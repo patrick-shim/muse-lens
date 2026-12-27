@@ -11,8 +11,20 @@ use uuid::Uuid;
 // Every value to correct after the first weeks of normal use is here. The waits after a
 // 429 are in `limits.rs`.
 
-/// Seconds, and the actions that one login may do in them at factor 1.
-pub const ACTION_LIMITS: [(i64, i64); 3] = [(600, 30), (3_600, 150), (86_400, 1_000)];
+/// Seconds, and how much one login may do in them.
+pub type Limits = [(i64, i64); 3];
+/// Posts at the normal speed. The owner chose the 300 in a day. In the records of real runs
+/// a 429 came mostly after 320 to 1,138 posts in 24 hours, and after every hour above 200.
+pub const POST_LIMITS: Limits = [(600, 35), (3_600, 150), (86_400, 300)];
+/// The same for [`Speed::Fast`], while nothing slows the login down.
+pub const FAST_POST_LIMITS: Limits = [(600, 50), (3_600, 150), (86_400, 400)];
+/// The same for [`Speed::Slow`], before [`SLOW_FACTOR`] divides them.
+pub const SLOW_POST_LIMITS: Limits = [(600, 30), (3_600, 120), (86_400, 400)];
+/// Starts of profiles and scrolls that load more of a list, counted beside the posts. An
+/// estimate.
+pub const LIST_LIMITS: Limits = [(600, 30), (3_600, 150), (86_400, 500)];
+/// The factor of [`Speed::Slow`] is at least this.
+pub const SLOW_FACTOR: i64 = 2;
 /// Seconds of work, and the seconds in which the program then does nothing.
 pub const WORK: i64 = 50 * 60;
 pub const REST: i64 = 10 * 60;
@@ -46,12 +58,67 @@ const COUNTED_DAYS: i64 = 30;
 const LONGEST_RETRY_AFTER: i64 = 7 * DAY;
 const VERSION: i64 = 1;
 
+/// How fast the owner wants to collect, for all computers. None of them passes a wait after
+/// a 429, the rests or the slow factor.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum Speed {
+    Slow,
+    #[default]
+    Normal,
+    /// Instagram is more likely to ask for a break.
+    Fast,
+}
+impl Speed {
+    pub const ALL: [Self; 3] = [Self::Slow, Self::Normal, Self::Fast];
+    /// About how long 100 posts take, from a simulation with 12 seconds for a post. To
+    /// correct with real runs.
+    pub const fn minutes_for_100_posts(self) -> u32 {
+        match self {
+            Self::Slow => 140,
+            Self::Normal => 30,
+            Self::Fast => 20,
+        }
+    }
+    /// Posts in 24 hours.
+    pub const fn posts_a_day(self) -> i64 {
+        match self {
+            Self::Slow => SLOW_POST_LIMITS[2].1 / SLOW_FACTOR,
+            Self::Normal => POST_LIMITS[2].1,
+            Self::Fast => FAST_POST_LIMITS[2].1,
+        }
+    }
+}
+/// What was opened in some time.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
+pub struct Opened {
+    /// Posts, and everything that the owner opened by hand.
+    pub posts: i64,
+    /// Starts of profiles, and times their list was loaded further.
+    pub lists: i64,
+}
+/// To see whether the limits fit. Holds nothing that names the login.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Used {
+    pub last_hour: Opened,
+    pub last_24_hours: Opened,
+    /// The hour with the most of both in the last 30 days.
+    pub busiest_hour: Opened,
+}
+
 /// What an app wants to do next.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Wanted {
-    /// Open one page or scroll once for more. Needs one permit each time.
+    /// Open one post. Needs one permit each time. Apps up to 0.00.14 also ask this for a
+    /// profile or a scroll.
     Action,
+    /// Open a profile, or scroll once for more of its list. Needs one permit each time, from its own limits.
+    List,
     /// Change slides and fetch photos of the open page. Not counted.
     Photos,
     /// Nothing. Only report, and hear whether an action would have to wait.
@@ -110,6 +177,11 @@ struct Day {
     requests: i64,
     signs: i64,
     slow_downs: i64,
+    #[serde(default)]
+    lists: i64,
+    /// The hour with the most until any moment of this day.
+    #[serde(default)]
+    busiest_hour: Opened,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Computer {
@@ -117,6 +189,9 @@ struct Computer {
     question: Uuid,
     wait: Option<Wait>,
 }
+
+/// Start of a group and its number, oldest first.
+pub type Counted = VecDeque<(i64, i64)>;
 
 /// Everything the server knows about one login. It holds no name and no credential.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -126,7 +201,14 @@ pub struct LoginPace {
     /// The server's clock at the last question.
     seen_at: i64,
     /// Start of a group and its number of actions, oldest first.
-    actions: VecDeque<(i64, i64)>,
+    actions: Counted,
+    /// The same for lists. Stored in a record of its own, because an earlier server refuses
+    /// a login with a field that it does not know.
+    #[serde(skip)]
+    lists: Counted,
+    /// The owner's choice, which belongs to no login.
+    #[serde(skip)]
+    speed: Speed,
     work_started_at: Option<i64>,
     last_action_at: Option<i64>,
     factor: i64,
@@ -156,7 +238,9 @@ impl LoginPace {
         Self {
             version: VERSION,
             seen_at: now,
-            actions: VecDeque::new(),
+            actions: Counted::new(),
+            lists: Counted::new(),
+            speed: Speed::Normal,
             work_started_at: None,
             last_action_at: None,
             factor: 1,
@@ -172,6 +256,38 @@ impl LoginPace {
             stopped: false,
             days: Vec::new(),
             computers: BTreeMap::new(),
+        }
+    }
+    /// Add what is stored apart from the login.
+    pub fn with(mut self, speed: Speed, lists: Counted) -> Self {
+        self.speed = speed;
+        self.lists = lists;
+        self
+    }
+    pub fn lists(&self) -> &Counted {
+        &self.lists
+    }
+    pub fn used(&self, now: i64) -> Used {
+        let now = now.max(self.seen_at);
+        Used {
+            last_hour: self.opened(now, 3_600),
+            last_24_hours: self.opened(now, DAY),
+            busiest_hour: self
+                .days
+                .iter()
+                .map(|day| day.busiest_hour)
+                .max_by_key(|hour| hour.posts + hour.lists)
+                .unwrap_or_default(),
+        }
+    }
+    fn opened(&self, now: i64, span: i64) -> Opened {
+        let sum = |groups: &Counted| {
+            let recent = groups.iter().rev().take_while(|(at, _)| now - at < span);
+            recent.map(|(_, count)| count).sum()
+        };
+        Opened {
+            posts: sum(&self.actions),
+            lists: sum(&self.lists),
         }
     }
     /// Refuse a stored record that another version wrote. Up to 0.00.11 a new login started
@@ -215,9 +331,19 @@ impl LoginPace {
             if self.work_started_at.is_none() {
                 self.work_started_at = Some(now);
             }
-            if wanted == Wanted::Action {
-                self.count(now, 1);
-                self.day(now).actions += 1;
+            match wanted {
+                Wanted::Action => {
+                    count(&mut self.actions, now, 1);
+                    self.day(now).actions += 1;
+                }
+                Wanted::List => {
+                    count(&mut self.lists, now, 1);
+                    self.day(now).lists += 1;
+                }
+                Wanted::Photos | Wanted::Nothing => {}
+            }
+            if matches!(wanted, Wanted::Action | Wanted::List) {
+                self.busiest(now);
                 self.work(now);
             }
             self.resumed = true;
@@ -326,7 +452,7 @@ impl LoginPace {
         let back = (self.seen_at - now).max(0);
         self.seen_at = now;
         if back > 0 {
-            for (at, _) in &mut self.actions {
+            for (at, _) in self.actions.iter_mut().chain(&mut self.lists) {
                 *at -= back;
             }
             for at in [
@@ -347,13 +473,13 @@ impl LoginPace {
                 }
             }
         }
-        let (longest, _) = ACTION_LIMITS[ACTION_LIMITS.len() - 1];
-        while self
-            .actions
-            .front()
-            .is_some_and(|(at, _)| free_at(*at, longest) <= now)
-        {
-            self.actions.pop_front();
+        for groups in [&mut self.actions, &mut self.lists] {
+            while groups
+                .front()
+                .is_some_and(|(at, _)| free_at(*at, DAY) <= now)
+            {
+                groups.pop_front();
+            }
         }
         self.wait_until = self.wait_until.filter(|until| *until > now);
         self.work_started_at = self
@@ -364,7 +490,8 @@ impl LoginPace {
     }
     fn take(&mut self, now: i64, report: Report) {
         if report.by_hand > 0 {
-            self.count(now, report.by_hand);
+            count(&mut self.actions, now, report.by_hand);
+            self.busiest(now);
         }
         let day = self.day(now);
         day.by_hand += report.by_hand;
@@ -391,13 +518,18 @@ impl LoginPace {
                 reason: WaitReason::Rest,
                 until: Some(start + WORK + REST),
             });
-        let limit = (wanted != Wanted::Photos)
-            .then(|| self.limited_until(now, factor))
-            .flatten()
-            .map(|until| Wait {
-                reason: WaitReason::Limit,
-                until: Some(until),
-            });
+        // Another list would only wait at its next scroll, so nothing else waits for it.
+        let limit = match wanted {
+            Wanted::Photos => None,
+            Wanted::List => limited_until(&self.lists, divided(LIST_LIMITS, factor), now),
+            Wanted::Action | Wanted::Nothing => {
+                limited_until(&self.actions, self.post_limits(gentler), now)
+            }
+        };
+        let limit = limit.map(|until| Wait {
+            reason: WaitReason::Limit,
+            until: Some(until),
+        });
         let slow_down = self.wait_until.map(|until| Wait {
             reason: WaitReason::SlowDown,
             until: Some(until),
@@ -423,31 +555,34 @@ impl LoginPace {
         }
     }
     fn factor_for(&self, gentler: bool) -> i64 {
-        let times = if gentler { 2 } else { 1 };
+        self.times(gentler || self.speed == Speed::Slow)
+    }
+    fn times(&self, slower: bool) -> i64 {
+        let times = if slower { SLOW_FACTOR } else { 1 };
         (self.factor * times).min(FACTOR_MOST)
     }
-    /// When every limit allows one more action, if not now.
-    fn limited_until(&self, now: i64, factor: i64) -> Option<i64> {
-        ACTION_LIMITS
-            .iter()
-            .filter_map(|(span, limit)| {
-                let most = limit / factor;
-                let mut room = most - 1;
-                // From the newest back to the one that has to be over first.
-                self.actions.iter().rev().find_map(|(at, count)| {
-                    room -= count;
-                    (room < 0).then(|| free_at(*at, *span))
-                })
-            })
-            .max()
-            .filter(|until| *until > now)
+    /// A login that is slowed down gets nothing from the fast choice, and the slow one never
+    /// allows more than the normal one would.
+    fn post_limits(&self, gentler: bool) -> Limits {
+        let factor = self.times(gentler);
+        let normal = divided(POST_LIMITS, factor);
+        match self.speed {
+            Speed::Fast if factor == 1 => FAST_POST_LIMITS,
+            Speed::Normal | Speed::Fast => normal,
+            Speed::Slow => {
+                let mut slow = divided(SLOW_POST_LIMITS, self.factor_for(gentler));
+                for ((_, most), (_, normal)) in slow.iter_mut().zip(normal) {
+                    *most = normal.min(*most);
+                }
+                slow
+            }
+        }
     }
-    fn count(&mut self, now: i64, actions: i64) {
-        let group = now - now.rem_euclid(GROUP);
-        match self.actions.back_mut() {
-            // After the clock was set back the groups no longer start at round times.
-            Some((at, count)) if *at + GROUP > now => *count += actions,
-            _ => self.actions.push_back((group, actions)),
+    fn busiest(&mut self, now: i64) {
+        let hour = self.opened(now, 3_600);
+        let day = self.day(now);
+        if hour.posts + hour.lists > day.busiest_hour.posts + day.busiest_hour.lists {
+            day.busiest_hour = hour;
         }
     }
     fn work(&mut self, now: i64) {
@@ -505,6 +640,32 @@ impl LoginPace {
                 wait,
             },
         );
+    }
+}
+fn divided(limits: Limits, factor: i64) -> Limits {
+    limits.map(|(span, most)| (span, most / factor))
+}
+/// When every limit allows one more, if not now.
+fn limited_until(groups: &Counted, limits: Limits, now: i64) -> Option<i64> {
+    limits
+        .iter()
+        .filter_map(|(span, most)| {
+            let mut room = most - 1;
+            // From the newest back to the one that has to be over first.
+            groups.iter().rev().find_map(|(at, count)| {
+                room -= count;
+                (room < 0).then(|| free_at(*at, *span))
+            })
+        })
+        .max()
+        .filter(|until| *until > now)
+}
+fn count(groups: &mut Counted, now: i64, more: i64) {
+    let group = now - now.rem_euclid(GROUP);
+    match groups.back_mut() {
+        // After the clock was set back the groups no longer start at round times.
+        Some((at, count)) if *at + GROUP > now => *count += more,
+        _ => groups.push_back((group, more)),
     }
 }
 /// When a group of actions no longer counts in a span, even if its last action started as

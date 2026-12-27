@@ -1213,7 +1213,7 @@ impl Runner {
                     }
                     posts.insert(shortcode.clone(), post);
                     if navigated {
-                        browser.dwell(s.post_delay).await?;
+                        browser.rest_after_post().await?;
                     }
                 }
                 Err(error) => {
@@ -1240,7 +1240,7 @@ impl Runner {
                             acquisition_skipped.insert(shortcode.clone());
                             *consecutive = 0;
                             self.refresh_progress(job).await?;
-                            browser.dwell(s.post_delay).await?;
+                            browser.rest_after_post().await?;
                             continue;
                         }
                         true
@@ -1317,11 +1317,11 @@ impl Runner {
                         {
                             acquisition_skipped.insert(shortcode.clone());
                         }
-                        browser.dwell(s.post_delay).await?;
+                        browser.rest_after_post().await?;
                     }
                     Ok(None) => {
                         self.pipe.news(News::PostUnread,None,"A registered post could not be checked reliably. It remains unfinished; other registered posts will continue.",true).await?;
-                        browser.dwell(s.post_delay).await?;
+                        browser.rest_after_post().await?;
                     }
                     Err(error) => return Err(error),
                 }

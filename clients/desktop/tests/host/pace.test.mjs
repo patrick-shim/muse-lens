@@ -138,7 +138,7 @@ const paused = (reason, seconds, more = {}) => ({
 
 function app(t, { current = job, results = [], files = new Map() } = {}) {
   const time = t.time ?? (t.time = clock(t));
-  const state = { files, current, results, calls: [], offline: false };
+  const state = { files, current, results, calls: [], told: [], offline: false };
   state.run = async (mode, input, host) => {
     state.calls.push(mode === 'run' ? input : mode);
     if (mode === 'profiles') {
@@ -212,7 +212,7 @@ function app(t, { current = job, results = [], files = new Map() } = {}) {
     { ...system, files: kept },
     storage,
     { engine: here, processor: here, resources: directory },
-    () => {},
+    (next) => state.told.push(structuredClone(next)),
   );
   const settle = async () => {
     for (let quiet = 0; quiet < 3; quiet = controller.busy ? 0 : quiet + 1) await time.idle();
@@ -262,6 +262,52 @@ test('a wait of the server ends by itself for one and for all profiles', async (
       assert.equal(a.kept(), null);
       await a.controller.close();
     }
+});
+
+test('a rest calls nobody: from the first word on it is a wait with its end', async (t) => {
+  const { viewFromState } = await import('../../out/test/engine-view.mjs');
+  const { notification } = await import('../../out/test/presentation.mjs');
+  /** What every change says, as `main.ts` would notify of it. */
+  const notified = (told) =>
+    told.map((state) => viewFromState(state)).flatMap((view, i, all) => (i && notification(all[i - 1], view)) || []);
+  /** Longer than the 35 ms in which changes are gathered. */
+  const shown = async ({ idle }) => {
+    for (let i = 0; i < 5; i++) await idle();
+  };
+  /** The engine takes its time, so what is told meanwhile reaches the screens. */
+  const slowly = ({ state, time }, first = () => {}) => {
+    const { run } = state;
+    state.told.length = 0;
+    state.run = async (...all) => {
+      first();
+      await shown(time);
+      return run(...all);
+    };
+  };
+  for (const [current, wait] of [
+    ...['pace_limit', 'pace_rest', 'app_update'].flatMap((reason) => [job, everyProfile].map((current) => [current, paused(reason, 900)])),
+    [job, paused('pace_slow_down', 8 * 3_600, { rate_limit_browser_response: 1 })],
+  ]) {
+    const a = app(t, { current, results: [wait] });
+    await a.open();
+    slowly(a);
+    await a.resume();
+    await shown(a.time);
+    assert.ok(a.state.told.some(({ run }) => run.phase === 'starting'));
+    assert.deepEqual(notified(a.state.told), []);
+    assert.ok(!a.state.told.some(({ run }) => run.phase === 'needs_attention'));
+    assert.equal(viewFromState(a.controller.state).run.state, 'waiting');
+    await a.controller.close();
+  }
+  // Work that cannot go on by itself after all still calls the owner, once.
+  const lost = app(t, { results: [paused('pace_rest', 900)] });
+  await lost.open();
+  slowly(lost, () => (lost.state.current = { ...job, disposition: 'needs_attention' }));
+  await lost.resume();
+  await shown(lost.time);
+  assert.equal(lost.controller.state.run.phase, 'needs_attention');
+  assert.equal(notified(lost.state.told).length, 1);
+  await lost.controller.close();
 });
 
 test('after a 429 the server decides the time and one profile goes on alone', async (t) => {

@@ -6,7 +6,10 @@
 # each: server, MuseLens-mac-arm64 and Windows-Setup-*. So nothing that was made on a
 # computer at home is ever published.
 # WITHOUT_WINDOWS=yes leaves the setup out: apps on Windows then stay as they are.
-# For the workflows also: check-build, is-published, built.
+# `add-windows <folder>` adds the setup to a release that is out without one, in the workflow "Add
+# Windows to a release". It needs no key: the signed list stays as it is, and people install this
+# file by hand. The next release with Windows then updates them like the others.
+# For the workflows also: check-build, is-published, built, lacks-windows.
 set -euo pipefail
 umask 077
 # Only the signing itself may see it.
@@ -43,6 +46,22 @@ from_main() {
         stop 'A release is made from main.'
     ! is_published || stop "$version is published already. Raise it with scripts/release.mjs --next."
 }
+# Main may be at the next version already. Then the fixes for Windows are on release/<version>.
+lacks_windows() {
+    local manifest commit
+    commit=$(git -C "$repo" rev-parse HEAD)
+    [[ ${GITHUB_REPOSITORY:-$home} == "$home" ]] || stop "Installed programs look for releases in $home."
+    [[ ${GITHUB_REF:-} == refs/heads/main || ${GITHUB_REF:-} == "refs/heads/release/$version" ]] ||
+        stop "This needs main or release/$version."
+    is_published || stop "$version is not published yet. Windows can be a part of it: see release.yml."
+    ! gh api "repos/$home/releases/tags/$version" --jq '.assets[].name' | grep -xF "$setup" >/dev/null ||
+        stop "$version has a setup for Windows already. What is out never changes."
+    gh release download "$version" --repo "$home" --pattern manifest.json --dir "$work"
+    manifest=$(node -p "require('$work/manifest.json').build")
+    [[ $manifest == "$build" ]] || stop "$version is out as build $manifest, not $build."
+    [[ $(gh api "repos/$home/compare/$version...$commit" --jq .status) =~ ^(ahead|identical)$ ]] ||
+        stop "This commit does not contain the published $version."
+}
 is_published() { gh api "repos/$home/git/ref/tags/$version" >/dev/null 2>&1; }
 # The newest run of "Build a release" on main for this very commit, once it has passed. Runs of
 # pull requests and of other copies of the repository do not count.
@@ -66,12 +85,22 @@ mode=${1:-}
 case $mode in
     check-build) check; exit ;;
     is-published) is_published; exit ;;
+    lacks-windows) lacks_windows; exit ;;
     built) from_main; check; built; exit ;;
     publish)
         [[ ${GITHUB_ACTIONS:-} == true ]] || stop 'Only the workflow "Publish a release" publishes.'
         from_main; check ;;
+    add-windows)
+        [[ ${GITHUB_ACTIONS:-} == true ]] || stop 'Only the workflow "Add Windows to a release" adds it.'
+        lacks_windows
+        made=("${2:?The folder with the files}"/Windows-Setup-*/"$setup")
+        (( ${#made[@]} == 1 )) && [[ -f ${made[0]} ]] || stop "Missing: $setup"
+        # Without --clobber, GitHub refuses a second file of this name.
+        gh release upload "$version" "${made[0]}" --repo "$home"
+        echo "$version is there for Windows too." | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+        exit ;;
     rehearse) ;;
-    *) sed -n '2,10p' "$0"; exit 2 ;;
+    *) sed -n '2,13p' "$0"; exit 2 ;;
 esac
 folder=$(cd "${2:?The folder with the files}" && pwd -P)
 release=$work/release; mkdir "$release"

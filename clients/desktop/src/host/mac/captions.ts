@@ -1,9 +1,22 @@
 // The caption computers on macOS. The program beside the app has its own settings file, and it
 // is the one that asks the computers. The host changes that file and shows what came of it.
+import { rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import type { AutoCaptionState, CaptionCommand, CommandReply } from '../contracts';
 import { ClientFault, exact } from '../protocol';
+import { MacCaptions } from '../mac-captions';
 import type { CaptionDesk, HostSystem } from '../system';
-import { autoCommand, choiceCommand, chooseCaptions, configureAutomatic, discoverAutomatic, readAutomatic } from './automatic';
+import {
+  autoCommand,
+  captionHome,
+  choiceCommand,
+  chooseCaptions,
+  configureAutomatic,
+  discoverAutomatic,
+  isNew,
+  keepCaptions,
+  readAutomatic,
+} from './automatic';
 
 export function captionCommand(value: Record<string, unknown>): CaptionCommand | undefined {
   switch (value['type']) {
@@ -18,6 +31,9 @@ export function captionCommand(value: Record<string, unknown>): CaptionCommand |
       return undefined;
   }
 }
+
+/** The answer when the system did not take the program. */
+export const CAPTIONS_NOT_KEPT = 'captions_setup_failed';
 
 type Needs = Parameters<HostSystem['captionDesk']>[0];
 
@@ -42,7 +58,10 @@ export class MacCaptionDesk implements CaptionDesk {
   async execute(command: CaptionCommand): Promise<CommandReply> {
     const { state, storage, changed } = this.needs;
     if (command.type === 'caption-status') {
-      if (!this.read()) delete state.automaticCaptions;
+      if (!this.read()) {
+        delete state.automaticCaptions;
+        await this.look();
+      }
       changed();
       return { ok: true, message: '' };
     }
@@ -57,7 +76,13 @@ export class MacCaptionDesk implements CaptionDesk {
     if (command.type !== 'auto-captions') throw new ClientFault('protocol');
     this.saving = true;
     try {
-      const reply = await configureAutomatic(storage.root, command);
+      const first = isNew(storage.root);
+      if (first) await this.look();
+      const reply = await configureAutomatic(storage.root, command, state.captionHome?.archive);
+      if (first && reply.ok && command.action === 'save') {
+        const failed = await this.begin();
+        if (failed) return { ok: false, message: failed };
+      }
       state.testedModels = { origin: command.origin, names: reply.names };
       this.read();
       if (reply.ok) this.refresh();
@@ -73,10 +98,34 @@ export class MacCaptionDesk implements CaptionDesk {
       this.saving = false;
     }
   }
+  /** Before the first setup: what is here for it. */
+  private async look(): Promise<void> {
+    const { state, storage, engine } = this.needs;
+    delete state.captionHome;
+    if (isNew(storage.root)) state.captionHome = await captionHome(storage.root, engine);
+  }
+  /** The first setup is done as a whole or not at all, so it can be tried again. */
+  private async begin(): Promise<string | undefined> {
+    const { state, storage, engine } = this.needs;
+    const folder = join(storage.root, 'Captions');
+    try {
+      new MacCaptions(folder, dirname(engine), () => undefined).renew();
+      await keepCaptions(storage.root, engine);
+      return undefined;
+    } catch (error) {
+      console.error('The caption program was not set up', error);
+      rmSync(join(folder, 'config.json'), { force: true });
+      delete state.automaticCaptions;
+      return CAPTIONS_NOT_KEPT;
+    }
+  }
   /** The settings as they are now. Unreadable ones leave on the screen what was there. */
   private read(): AutoCaptionState | undefined {
     const current = readAutomatic(this.needs.storage.root);
-    if (current) this.needs.state.automaticCaptions = current;
+    if (current) {
+      this.needs.state.automaticCaptions = current;
+      delete this.needs.state.captionHome;
+    }
     return current;
   }
 }

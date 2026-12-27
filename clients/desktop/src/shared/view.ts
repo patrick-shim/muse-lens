@@ -1,6 +1,6 @@
 // What the screens, the tray and the notifications show, and what the owner can ask for.
 // `EngineBackend` produces this. The screens know nothing else.
-import type { PhotoChoice, Profile } from '../../../../server/generated/web-v1';
+import type { PhotoChoice, Profile, Speed, SpeedState } from '../../../../server/generated/web-v1';
 import type { Situation } from '../../../../ui/src/words';
 
 export type RunState = 'idle' | 'working' | 'paused' | 'waiting' | 'needs_you' | 'done';
@@ -64,11 +64,15 @@ export type AppView = {
     autoResume: boolean;
     /** A notification when a long collection has ended. */
     notify: boolean;
+    /** The band below the menu that tells how busy the computer is. */
+    ticker: boolean;
   };
   history: { at: number; tone: 'ok' | 'warn' | 'bad'; text: string }[];
   engine: EngineView;
   /** Which photos are saved. Left out with a server from before this. */
   choice?: ChoiceView;
+  /** How fast is collected. Left out with a server from before this. */
+  speed?: SpeedView;
   /** The photos that were judged last to draw the line by. */
   trial?: TrialView;
   /** Whether a login of Instagram is kept here. Left out until it was looked up. */
@@ -83,6 +87,13 @@ export type AppView = {
   update?: UpdateView;
   /** A short answer to the last request, when there is something to say. */
   said?: string;
+};
+
+/** The server holds it for all computers, from their next step on Instagram. */
+export type SpeedView = Omit<SpeedState, 'offers'> & {
+  /** Being changed on the server. */
+  busy: boolean;
+  offers: readonly SpeedState['offers'][number][];
 };
 
 /** Which photos are saved, with photos that were judged on this computer as examples. */
@@ -158,6 +169,8 @@ export type EngineView = {
   /** The last things that happened, newest first. */
   recent: { at: number; tone: 'ok' | 'warn' | 'bad'; text: string }[];
   captions?: CaptionsView;
+  /** Instead of them, until the program that writes captions is set up here for the first time. */
+  captionSetup?: CaptionSetup;
 };
 
 export type Facts = {
@@ -242,6 +255,12 @@ export type CaptionComputer = {
   place?: number;
   seconds?: number;
 };
+/** What the first setup found. Only `ready` can start with one press. */
+export type CaptionSetup = {
+  state: 'ready' | 'captions_no_ollama' | 'captions_no_model' | 'captions_no_server';
+  /** Models of this computer that can see, the best one for it first. */
+  models: string[];
+};
 export type CaptionMode = 'auto' | 'own' | 'chosen';
 export type CaptionsView = {
   computers: CaptionComputer[];
@@ -277,6 +296,8 @@ export type Command =
   | { type: 'all-profiles' | 'retry' | 'check-connection' }
   /** `confirmed` when the owner agreed on the command line, so no window asks. */
   | { type: 'switch-account'; confirmed?: true }
+  /** The first setup with a model of this computer. Without a name the best one is taken. */
+  | { type: 'caption-setup'; model?: string }
   | { type: 'caption-save'; slot: number; address: string; model: string }
   | { type: 'caption-remove'; slot: number }
   | { type: 'caption-limit'; seconds: number | null }
@@ -287,10 +308,11 @@ export type Command =
   | { type: 'caption-name'; address: string; name: string }
   /** With `from`, any trace counts from this score on. Without it the line stays where it is. */
   | { type: 'photo-choice'; choice: PhotoChoice; from?: number }
+  | { type: 'speed'; speed: Speed }
   /** Judges so many photos of the server, to draw the line by. */
   | { type: 'photo-trial'; count: number }
   | { type: 'photo-trial-stop' }
-  | { type: 'auto-resume' | 'notify'; on: boolean }
+  | { type: 'auto-resume' | 'notify' | 'ticker'; on: boolean }
   | { type: 'update-now' }
   | { type: 'caption-refresh' }
   | { type: 'enroll'; code: string; computer: string }
@@ -314,6 +336,17 @@ export type ProfileAnswer = { status: number; body?: unknown };
 
 export type Screen = 'collect' | 'captions' | 'profiles' | 'history' | 'settings';
 
+/** How busy this computer is, as the engine measured it: shares from 0 to 1, bytes, and bytes
+ * each second. What the system does not tell is left out. */
+export type MachineReading = {
+  cpu?: number;
+  gpu?: number;
+  memory?: { used: number; total: number };
+  /** The disk with the data of the app. */
+  disk?: { ssd?: boolean; free: number; total: number; read?: number; written?: number };
+  network?: { received: number; sent: number };
+};
+
 export type Viewport = { x: number; y: number; width: number; height: number; visible: boolean };
 
 export type Bridge = {
@@ -330,4 +363,5 @@ export type Bridge = {
   onScreen(listener: (screen: Screen) => void): () => void;
   /** Whether the window is on the desktop. Without that nothing has to move. */
   onSeen(listener: (seen: boolean) => void): () => void;
+  onMachine(listener: (reading: MachineReading) => void): () => void;
 };

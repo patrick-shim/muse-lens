@@ -201,6 +201,26 @@
         }
       ]
     },
+    "Opened": {
+      "description": "What was opened in some time.",
+      "properties": {
+        "lists": {
+          "description": "Starts of profiles, and times their list was loaded further.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "posts": {
+          "description": "Posts, and everything that the owner opened by hand.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "posts",
+        "lists"
+      ],
+      "type": "object"
+    },
     "PaceReason": {
       "description": "Why the shared pace makes a computer wait.",
       "oneOf": [
@@ -909,6 +929,87 @@
       ],
       "type": "object"
     },
+    "Speed": {
+      "description": "How fast the owner wants to collect, for all computers. None of them passes a wait after\na 429, the rests or the slow factor.",
+      "oneOf": [
+        {
+          "enum": [
+            "slow",
+            "normal"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "fast",
+          "description": "Instagram is more likely to ask for a break.",
+          "type": "string"
+        }
+      ]
+    },
+    "SpeedChange": {
+      "additionalProperties": false,
+      "description": "`PUT /api/v1/speed`. It holds for every computer from its next step on Instagram.",
+      "properties": {
+        "speed": {
+          "$ref": "#/$defs/Speed"
+        }
+      },
+      "required": [
+        "speed"
+      ],
+      "type": "object"
+    },
+    "SpeedOffer": {
+      "description": "One of the speeds that the owner can choose.",
+      "properties": {
+        "minutes_for_100_posts": {
+          "description": "About how long 100 posts take.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "posts_a_day": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "speed": {
+          "$ref": "#/$defs/Speed"
+        }
+      },
+      "required": [
+        "speed",
+        "minutes_for_100_posts",
+        "posts_a_day"
+      ],
+      "type": "object"
+    },
+    "SpeedState": {
+      "description": "`GET /api/v1/speed`, and the answer to a change of it.",
+      "properties": {
+        "offers": {
+          "items": {
+            "$ref": "#/$defs/SpeedOffer"
+          },
+          "type": "array"
+        },
+        "speed": {
+          "$ref": "#/$defs/Speed"
+        },
+        "used": {
+          "description": "What was opened on Instagram, for each login that was used in the last 24 hours.",
+          "items": {
+            "$ref": "#/$defs/Used"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "speed",
+        "offers",
+        "used"
+      ],
+      "type": "object"
+    },
     "TodayCounts": {
       "description": "Counts since midnight in Korea.",
       "properties": {
@@ -1010,6 +1111,27 @@
           "type": "string"
         }
       ]
+    },
+    "Used": {
+      "description": "To see whether the limits fit. Holds nothing that names the login.",
+      "properties": {
+        "busiest_hour": {
+          "$ref": "#/$defs/Opened",
+          "description": "The hour with the most of both in the last 30 days."
+        },
+        "last_24_hours": {
+          "$ref": "#/$defs/Opened"
+        },
+        "last_hour": {
+          "$ref": "#/$defs/Opened"
+        }
+      },
+      "required": [
+        "last_hour",
+        "last_24_hours",
+        "busiest_hour"
+      ],
+      "type": "object"
     },
     "WaitReason": {
       "description": "Why unfinished work of a profile is not running now.",

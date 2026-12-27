@@ -425,7 +425,7 @@ function noticesOf(view: AppView, go: (screen: 'settings' | 'profiles' | 'captio
       <Notice
         key="why"
         tone={why.tone}
-        icon={run.situation === 'rest' || run.situation === 'pace' ? 'clock' : 'triangle-alert'}
+        icon={['rest', 'pace', 'pace_day'].includes(run.situation ?? '') ? 'clock' : 'triangle-alert'}
         title={why.title}
         {...(run.state === 'waiting' && run.until !== undefined
           ? { actions: <Button onClick={() => ask({ type: 'cancel-wait' })}>자동으로 이어서 하지 않기</Button> }

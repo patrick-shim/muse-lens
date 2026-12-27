@@ -67,6 +67,14 @@ export interface NextRelease {
 /** When a skipped post, or a finished one with a missing photo, is opened again. */
 export type NextTry = "next_run" | "later" | "on_request" | "outside_dates" | "never";
 
+/** What was opened in some time. */
+export interface Opened {
+  /** Starts of profiles, and times their list was loaded further. */
+  lists: number;
+  /** Posts, and everything that the owner opened by hand. */
+  posts: number;
+}
+
 /** Why the shared pace makes a computer wait. */
 export type PaceReason = "limit" | "rest" | "slow_down" | "stopped";
 
@@ -265,6 +273,33 @@ export interface SkippedRetry {
   request_id: string;
 }
 
+/**
+ * How fast the owner wants to collect, for all computers. None of them passes a wait after
+ * a 429, the rests or the slow factor.
+ */
+export type Speed = "slow" | "normal" | "fast";
+
+/** `PUT /api/v1/speed`. It holds for every computer from its next step on Instagram. */
+export interface SpeedChange {
+  speed: Speed;
+}
+
+/** One of the speeds that the owner can choose. */
+export interface SpeedOffer {
+  /** About how long 100 posts take. */
+  minutes_for_100_posts: number;
+  posts_a_day: number;
+  speed: Speed;
+}
+
+/** `GET /api/v1/speed`, and the answer to a change of it. */
+export interface SpeedState {
+  offers: SpeedOffer[];
+  speed: Speed;
+  /** What was opened on Instagram, for each login that was used in the last 24 hours. */
+  used: Used[];
+}
+
 /** Counts since midnight in Korea. */
 export interface TodayCounts {
   photos_failed: number;
@@ -281,6 +316,14 @@ export type UpdateProblem = "access_refused" | "unreachable" | "not_genuine" | "
 
 /** Where the update of the server stands. */
 export type UpdateState = "up_to_date" | "fetching" | "waiting_for_owner" | "waiting_for_work" | "installing";
+
+/** To see whether the limits fit. Holds nothing that names the login. */
+export interface Used {
+  /** The hour with the most of both in the last 30 days. */
+  busiest_hour: Opened;
+  last_24_hours: Opened;
+  last_hour: Opened;
+}
 
 /** Why unfinished work of a profile is not running now. */
 export type WaitReason = "archive_unavailable" | "profile_off" | "rate_limited" | "signed_out" | "restricted" | "paused" | "saving" | "computer_not_answering" | "scheduled" | "waiting_for_computer";

@@ -48,13 +48,12 @@ one goes on. An answer that was lost is said again, which means the same.
 
 ### Installing the caption worker on the Mac
 
-The app only wakes an installed worker (`launchctl kickstart`); the first install is by hand.
+`muselens app captions setup`, or the button on the screen of the captions, does all of it: it looks
+for the Ollama of this Mac and its models that can see, asks the server for its archive, writes
+`config.json` (0600) and the worker into `~/Library/Application Support/MuseLens/Captions`, and
+gives the worker to launchd. `captions save 0 --address … --model …` begins with another computer.
+If one step fails nothing is left, so it can be tried again.
 
-- Build in `clients/engine`:
-  `cargo +1.90.0 build --locked --release --target aarch64-apple-darwin --bin muselens-captions`.
-- Ad hoc sign it and put it in `~/Library/Application Support/MuseLens/Captions`
-  (mode 0700), with `clients/mac/Tests/Fixtures/OpenCV.LICENSE` beside it.
-  Keep a private `config.json` (0600) there with the archive UUID, model and digest. No API key.
 - The login agent `kr.co.neostation.MuseLens.captions`
   (`~/Library/LaunchAgents/<label>.plist`) runs `muselens-captions --follow` at login and
   every five minutes, without overlapping itself.
@@ -304,8 +303,12 @@ One release is published by running the workflow
 [Publish a release](../../.github/workflows/release.yml) on `main`. It signs the files that
 [Build a release](../../.github/workflows/build.yml) made and tested when that commit came to
 `main`, and waits for them if that still goes on. For Windows too, run Build a release on
-`main` with `windows` first and publish with `windows`. Everything after that
-goes by itself. `muselens-update.timer` starts `muselens-ops update` every three minutes on
+`main` with `windows` first and publish with `windows`. When Windows is ready only later,
+[Add Windows to a release](../../.github/workflows/windows.yml) builds, tests and adds the setup
+to the release that is out; its other files and its signed list do not change, so that setup is
+installed by hand.
+
+Everything after a publication goes by itself. `muselens-update.timer` starts `muselens-ops update` every three minutes on
 this host. A pass finds the newest release, checks its signature, size and digest, asks the
 server to give out no new work, waits until nothing runs, makes a scheduled backup and
 replaces the container. If the new server does not become healthy, the release before it
@@ -387,7 +390,8 @@ and never a secret of the whole repository. Its public half is in
 
 ### The publishing key
 
-It is in two places: the keychain of the owner's Mac (`muselens-update-key`) and the GitHub
+It is in two places: the keychain of the owner's Mac (`muselens-update-key`, or
+still its name from before MuseLens; `scripts/update-key.sh` finds both) and the GitHub
 secret `MUSELENS_UPDATE_KEY`. `release.yml` needs only the secret, so releases go on without
 the Mac. GitHub never shows a secret again. When the key of the Mac is lost, change to a new
 one while GitHub still has the old one, in this order:

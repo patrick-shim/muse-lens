@@ -16,7 +16,9 @@ use muselens_core::{
     contracts::captions::{
         CaptionClaimWish, CaptionClaimed, CaptionFinish, CaptionFinished, CaptionOffers,
     },
-    contracts::web::{CaptionCounts, PhotoChoiceChange, PhotoChoiceState, PhotoSample},
+    contracts::web::{
+        CaptionCounts, PhotoChoiceChange, PhotoChoiceState, PhotoSample, SpeedChange, SpeedState,
+    },
     control::{Agents, AuthenticationMode},
     media::ByteIdentity,
     web_views::{CaptionWork, LibraryOverview},
@@ -114,6 +116,7 @@ pub fn library_router(state: AppLibrary) -> Router {
         .route("/api/v1/photos/{id}/caption/claim", post(claim))
         .route("/api/v1/photos/{id}/caption/finish", post(finish))
         .route("/api/v1/photo-choice", get(choice).put(choose))
+        .route("/api/v1/speed", get(speed).put(choose_speed))
         .route("/api/v1/photos/sample", get(sample))
         .route("/api/v1/photos/{id}/file", get(file))
         .with_state(state)
@@ -213,6 +216,25 @@ async fn choose(
         app.library
             .choose_photos(&change, &actor.to_string())
             .await?,
+    ))
+}
+
+async fn speed(State(app): State<AppLibrary>, headers: HeaderMap) -> ApiResult<Json<SpeedState>> {
+    app.computer(&headers, AuthenticationMode::ReadOnly).await?;
+    Ok(Json(app.library.speed().await?))
+}
+
+async fn choose_speed(
+    State(app): State<AppLibrary>,
+    request: Request,
+) -> ApiResult<Json<SpeedState>> {
+    let (parts, content) = request.into_parts();
+    let actor = app
+        .computer(&parts.headers, AuthenticationMode::RecordUse)
+        .await?;
+    let SpeedChange { speed } = body(&parts.headers, content).await?;
+    Ok(Json(
+        app.library.choose_speed(speed, &actor.to_string()).await?,
     ))
 }
 

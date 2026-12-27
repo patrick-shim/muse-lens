@@ -554,7 +554,7 @@ wants something else. Each has a default, Try it and Back to default:
 | Which photos should be saved? | Drag a line through example photos | Current behavior |
 | Where are captions written? | Choose for me, only this computer, I choose | Choose for me |
 | How slow is too slow? | Drag a line over the measured speeds | Automatic |
-| How gently should it collect? | Normal, gentler | Normal |
+| How fast should it collect? | Slow, normal, fast, each with the time for 100 posts | Normal |
 | When should the NAS be checked? | Hourly, daily, weekly and a time | Hourly, full check 03:00 |
 | Which look do you like? | Light, dark, like the device | Like the device |
 
@@ -562,7 +562,7 @@ Before adding any question, button or message, ask whether the owner has to know
 do it. If not, decide it in the program. Everything else is chosen by the program.
 Numbers, addresses, keys of hosted services and diagnostics are in a closed Advanced
 section. There is no JSON editor, caption slot number or second place to enter the same
-address. Nothing makes collection faster than the normal pace.
+address. The fast speed is the only thing that collects faster than the normal pace.
 
 Both apps and the server share one set of parts, words and colors. The approved UI
 mockups v1 set the look. The interface is pretty, modern, fast, lively, intuitive, easy
@@ -653,17 +653,35 @@ The owner signs in with a real, personal account. The app therefore puts little 
 Instagram and slows down early. It cannot promise that Instagram never limits an
 account that is used by a program. The app says so once, before the first collection.
 
-An *action* is one page opened or one scroll that loads more. Every action needs one
-permit from the server, which counts for each Instagram login over all computers. A page
+An *action* is one post opened, one profile opened or one scroll that loads more of its
+list. Every action needs one permit from the server, which counts for each Instagram login
+over all computers, posts on their own and lists (profiles and scrolls) on their own. A page
 loads its list in groups of posts. Scrolling through posts that are loaded already asks
 Instagram for no further group and is no action. Whenever the list became longer or ended, and
 after two uncounted scrolls in any case, the next scroll is an action again.
 
-| Limit for one login | Normal | Why |
+The owner chooses one of three speeds. The server holds it for all computers, and it counts
+from the next action on, also while one collects.
+
+| Limit for one login | Slow | Normal | Fast | Why |
+|---|---|---|---|---|
+| Posts in 10 minutes | 15 | 35 | 50 | Estimate, from the time that 100 posts may take |
+| Posts in an hour | 60 | 150 | 150 | In the records from November to December 2026 every hour above 200 posts was followed by a 429. The best hour without one had 176 |
+| Posts in 24 hours | 200 | 300 | 400 | The owner chose 300. A 429 came mostly after 320 to 1,138 posts in 24 hours. The best days without one had 508, 506, 426 and 397 |
+| Lists in 10 minutes, an hour, 24 hours | 15, 75, 250 | 30, 150, 500 | 30, 150, 500 | Estimate |
+| About how long 100 posts take | 140 minutes | 30 minutes | 20 minutes | Simulation with 12 seconds for a post. Correct it with real runs |
+
+- Slow is a slow factor of at least 2, so its waits are longer too. The table shows its
+  limits after the division.
+- Fast has its higher limits only while the slow factor is 1. The screen says that Instagram
+  is more likely to ask for a break.
+- No speed changes a wait after a 429, the slow factor, the rest or that one profile is
+  collected at a time.
+- The server keeps the posts and lists of each day and of the busiest hour for 30 days, to
+  see whether the limits fit. `muselens app speed` shows them.
+
+| For every speed | | Why |
 |---|---|---|
-| Last 10 minutes | 30 | Estimate. The present app reaches 35 to 60 on one computer and 95 to 190 on three |
-| Last hour | 150 | Estimate. One computer opening posts with photos does up to about 180 today, and more while only scrolling |
-| Last 24 hours | 1,000 | Estimate. A first pass over 1,000 posts takes a little more than a day |
 | Work without a pause | 50 minutes, then 10 minutes in which the program opens no page, scrolls, changes no slide and fetches no photo. What the open page or the owner does is only counted | Estimate |
 
 For comparison, the public tool instaloader allows itself 200 requests of one kind in 11
@@ -671,17 +689,19 @@ minutes. One of our actions can cause several requests, so the values above are 
 Count the requests that the page itself makes, only their number, and correct the limits
 with that later.
 
-- **Waits.** The random 1 to 10 seconds before every page, scroll, carousel step and photo
-  stay, except on the way down a profile's list. There the app scrolls five times in a row
+- **Waits.** The limits hold how much is asked of Instagram. At a slow factor of 1 the app
+  waits only 1 to 3 seconds before a page, and slides and photos of the open page follow at
+  once. Above 1 it waits a random 1 to 10 seconds, times the factor, before every page,
+  scroll, carousel step and photo. On the way down a profile's list the app scrolls five times in a row
   and then rests 1 to 3 seconds. It never scrolls on at the end of the loaded posts: it
   waits there until the next ones came, or for the random time. Every scroll asks the server first, so none follows a 429. While the slow factor is above
-  1, which includes Gentler, every scroll counts and waits like the other actions.
+  1, which includes the slow speed, every scroll counts and waits like the other actions.
 - **Slow factor.** The server keeps one factor for each login, from 1 to 8. It
-  multiplies the random and the base waits and divides the three action limits, rounded
+  multiplies the random and the base waits and divides the limits, rounded
   down. It does not change the 50 and 10 minutes or the wait after a 429. It starts at 1,
   also for a login the server sees for the first time. It has a floor below which it does
-  not fall: 1 normally, 4 after a 429. Gentler doubles the result, still at most 8, and
-  with the shared pace it acts only through this factor.
+  not fall: 1 normally, 4 after a 429. The slow speed and the older setting Gentler of an app
+  double the result once, still at most 8.
   - Doubled when the median of the last 10 page loads of one computer is more than twice
     its own median of the last 7 days and more than 4 seconds, or when Instagram itself
     answered 3 of the 10 with an error. Until a computer has 50 loads, only the 4 seconds
@@ -700,13 +720,15 @@ with that later.
   the limit of an hour keeps it too, because the list would begin at its top again; an update
   or a 429 ends that wait. For a longer one, save, give the job back, let the computer sleep
   and continue by itself. Uploads, checks and captions go on.
-  The screen says why it waits and until when. This wait is not an error or a 429 attempt.
+  The screen says why it waits and until when, and tells the limit of a day from the others.
+  A faster speed that the owner chooses meanwhile ends a wait for a limit that it does not
+  reach. This wait is not an error or a 429 attempt.
 - **What the owner does by hand** in the app's browser is counted and never held back. The
   program cannot see the Instagram app on the phone.
 - **Not part of this program:** copying a person's behavior to hide the automation, changing
   the browser's identity, switching Instagram logins to get around a limit, or getting past
   a check screen. A check screen, a restriction or a sign-out stops the work and tells the
-  owner. No setting makes collection faster than Normal.
+  owner. No setting skips a wait.
 
 ### Menu bar and notification area (target)
 
@@ -996,8 +1018,9 @@ Supported targeted Retry creates a distinct campaign while preserving accepted
 history and privately archiving its old failed checkpoint. Save/Restore changes
 which idle client checkpoint is current; it does not silently start or cancel work.
 
-New campaigns default to steady 1× pacing. Gentler doubles the waits. Their base navigation, carousel,
-scroll and post waits are 2, 2, 0.8 and 3 seconds. The shared pace described above adds to them. Activation and profile
+New campaigns default to steady 1× pacing. Their base navigation, carousel,
+scroll and post waits are 2, 2, 0.8 and 3 seconds, and the one after a post counts only above a slow
+factor of 1. The shared pace described above adds to them. Activation and profile
 settings edits affect jobs that have not started yet, through ordinary policy snapshotting.
 
 Pacing adoptions already recorded stay in effect. Changing the pace
@@ -1230,7 +1253,7 @@ partitions, when accepting a release. No hidden copy, dump or compatibility tabl
 | processing_tasks | Typed durable work with attempts, expiry, result and retry time. Target kinds: `move`, `archive_scan`, `dedupe`, and queued captions with their starting caption. `scan` already means Instagram discovery. |
 | clients | Computers, workers, their keys, waiting connection requests and administrator sessions. Kept apart from library readers. |
 | storage_roots | Root ID, key, archive identity, verified mount state and platform mappings. |
-| settings | Versioned policy, active references, deployment identity, migration ledger, schedules, the pace, slow factor and waiting time of each login, and the exact product label. |
+| settings | Versioned policy, active references, deployment identity, migration ledger, schedules, the speed, the pace, slow factor and waiting time of each login, and the exact product label. |
 | receipts | Request and asset identities, owner, digest, acknowledged result, analysis, publication and verification evidence. |
 | events | Immutable typed history with original identifiers, actor, time, sequence and links. Never a live queue or authentication state. |
 
@@ -1365,7 +1388,7 @@ Every value has one definition in `core`. Change one only with a test that shows
 | Wait after 429 | 8, 16, 24 hours, three resumes |
 | Lists | 200 rows at most |
 | Writer retry | 2 seconds, doubling to 60 seconds |
-| Shared pace | 30 actions in 10 minutes, 150 in an hour, 1,000 in 24 hours, divided by the slow factor and rounded down. 10 minutes of rest after 50 minutes. Factor 1 to 8, at least 4 after a 429 |
+| Shared pace | Normal: 35 posts in 10 minutes, 150 in an hour, 300 in 24 hours, and 30, 150 and 500 for lists. Slow and fast as in the table of the shared pace. Divided by the slow factor and rounded down. 10 minutes of rest after 50 minutes. Factor 1 to 8, at least 4 after a 429 |
 | After sleep | Noticed when the wall clock ran 30 seconds further than the other clock. Server asked after 2 seconds, doubling to 60 seconds, without an end |
 
 An operation of the archive writer is one `processing_tasks` row of kind `move`. Its

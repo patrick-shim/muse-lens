@@ -1,5 +1,5 @@
 //! What the app shows and changes on the server itself: its profiles, how many captions are
-//! missing and which photos are saved. One request in, the answer of the server out. The key
+//! missing, which photos are saved and how fast is collected. One request in, the answer of the server out. The key
 //! of this computer never leaves the engine, and nothing but these routes can be asked.
 use crate::{
     api::ApiClient,
@@ -13,6 +13,7 @@ use std::{path::PathBuf, time::Duration};
 const ROOT: &str = "/api/v1/profiles";
 const CAPTIONS: &str = "/api/v1/captions";
 const CHOICE: &str = "/api/v1/photo-choice";
+const SPEED: &str = "/api/v1/speed";
 const STEPS: [&str; 5] = ["pause", "resume", "archive", "restore", "priority"];
 const RETRY: &str = "skipped/retry";
 /// Longest wait for an answer. The screen repeats a change as the same request.
@@ -30,8 +31,8 @@ pub struct Request {
 /// The method, if this is a request of a screen of the app.
 fn allowed(method: &str, path: &str, has_body: bool) -> Option<Method> {
     match (method, path, has_body) {
-        ("GET", CAPTIONS | CHOICE, false) => return Some(Method::GET),
-        ("PUT", CHOICE, true) => return Some(Method::PUT),
+        ("GET", CAPTIONS | CHOICE | SPEED, false) => return Some(Method::GET),
+        ("PUT", CHOICE | SPEED, true) => return Some(Method::PUT),
         _ => {}
     }
     let rest = path.strip_prefix(ROOT)?;
@@ -109,6 +110,8 @@ mod tests {
             ("GET", "/api/v1/captions", false),
             ("GET", "/api/v1/photo-choice", false),
             ("PUT", "/api/v1/photo-choice", true),
+            ("GET", "/api/v1/speed", false),
+            ("PUT", "/api/v1/speed", true),
             (
                 "GET",
                 "/api/v1/profiles?q=%ED%95%98+a&state=on&cursor=-3.1.2",
@@ -134,6 +137,7 @@ mod tests {
             ("GET", "/api/v1/captions?x=1", false),
             ("POST", "/api/v1/photos/7/caption/claim", true),
             ("GET", "/api/v1/photo-choice", true),
+            ("POST", "/api/v1/speed", true),
             ("GET", "/api/v1/profiles?q=a#b", false),
             ("GET", "/api/v1/profiles/../agents", false),
             ("DELETE", "/api/v1/profiles/7", true),

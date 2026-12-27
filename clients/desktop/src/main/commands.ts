@@ -65,11 +65,12 @@ export function parseCommand(value: unknown): Command | undefined {
     return { type, address: input['address'], name: input['name'].trim() };
   if (type === 'photo-choice' && keys('choice', 'from') && input['choice'] === 'any_trace' && number(input['from'], 0, 1))
     return { type, choice: 'any_trace', from: input['from'] };
+  if (type === 'speed' && keys('speed') && oneOf(input['speed'], ['slow', 'normal', 'fast'] as const)) return { type, speed: input['speed'] };
   if (type === 'photo-trial' && keys('count') && whole(input['count'], 1, 3000)) return { type, count: input['count'] };
   if (type === 'photo-trial-stop' && keys()) return { type };
   if (type === 'photo-choice' && keys('choice') && oneOf(input['choice'], ['any_trace', 'person'] as const))
     return { type, choice: input['choice'] };
-  if (oneOf(type, ['auto-resume', 'notify'] as const) && keys('on') && typeof input['on'] === 'boolean') return { type, on: input['on'] };
+  if (oneOf(type, ['auto-resume', 'notify', 'ticker'] as const) && keys('on') && typeof input['on'] === 'boolean') return { type, on: input['on'] };
   if (type === 'select-profile' && keys('name') && name(input['name'])) return { type, name: input['name'] };
   if (type === 'enroll' && keys('code', 'computer') && typeof input['code'] === 'string' &&
     input['code'].length > 0 && input['code'].length <= 512 && name(input['computer']))

@@ -230,19 +230,13 @@ async fn download(
         }
         _ => true,
     };
-    let renewed = || {
+    let mut replies = vec![
         Reply::Json(
             200,
             json!({"cancel_requested":false,"lease_expires_at":job.lease_expires_at}),
-        )
-    };
-    let mut replies = vec![
-        renewed(),
+        ),
         Reply::Json(200, receipt(&job, &identity, preflight, None)),
     ];
-    if photo.iter().any(|answer| matches!(answer, Late(_))) {
-        replies.push(renewed());
-    }
     replies.extend([
         answer(saved),
         Reply::Json(
@@ -332,6 +326,10 @@ async fn download(
     lease.stop().await.unwrap();
     drop(pipe);
     let asked = native.await.unwrap();
+    if photo.iter().any(|answer| matches!(answer, Late(_))) {
+        let beats = peer.later_beats.load(std::sync::atomic::Ordering::SeqCst);
+        assert!(beats > 0, "the lease was not renewed");
+    }
     let requests = peer.seen();
     Outcome {
         result,

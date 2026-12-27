@@ -3,6 +3,7 @@ pub mod api;
 pub mod bootstrap;
 pub mod browser;
 pub mod campaign;
+pub mod caption_home;
 pub mod caption_routing;
 pub mod caption_server;
 pub mod captions;
@@ -12,7 +13,10 @@ pub mod error;
 pub mod former;
 pub mod host_files;
 pub mod journal;
+#[cfg(unix)]
+pub mod launchd;
 pub mod lease;
+pub mod machine;
 mod make_way;
 pub mod media;
 pub mod pace;

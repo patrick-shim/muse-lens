@@ -125,6 +125,7 @@ mod caption_commands;
 mod former_commands;
 #[cfg(windows)]
 mod host_storage;
+mod machine_command;
 mod photo_command;
 mod profile_command;
 mod update_commands;
@@ -132,11 +133,13 @@ mod update_commands;
 fn main() {
     let mut arguments = std::env::args_os().skip(1);
     match arguments.next().as_deref().and_then(OsStr::to_str) {
+        Some("caption-home") => std::process::exit(caption_commands::home(arguments)),
         Some("--caption-model") => std::process::exit(caption_commands::model()),
         Some("--caption-plan") => std::process::exit(caption_commands::plan()),
         Some("--try-photos") => std::process::exit(photo_command::run()),
         Some("--profile-request") => std::process::exit(profile_command::run()),
         Some("--trace-contract-sha256") => std::process::exit(trace_contract(arguments)),
+        Some("machine") => std::process::exit(machine_command::run(arguments)),
         Some("app-folder") => std::process::exit(former_commands::run(arguments)),
         Some("update-look") => std::process::exit(update_commands::look(arguments)),
         Some("update-install") => std::process::exit(update_commands::install(arguments)),

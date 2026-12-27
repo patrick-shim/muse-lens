@@ -17,6 +17,11 @@ node tests/soak/run.mjs --minutes 480                      # then on in random o
 node tests/soak/run.mjs --scenarios pause --seed 7 --keep  # one of them, and look at what is left
 ```
 
+On Windows it needs Docker Desktop with Linux containers and Git for Windows, which brings the
+shell for `world/server.sh`. The commands are the same without `--platform mac`. Everything it
+makes in Docker is named `muselens-soak-…` and goes away with the run. `captions` stays out there
+until the Windows app keeps the program that writes captions.
+
 After every scenario `world/books.mjs` compares Instagram, the database and the archive: nothing
 may be missing, there twice or changed. A failure prints the logs of the app and the server, and
 the seed that repeats the order.

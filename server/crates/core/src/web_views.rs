@@ -5,9 +5,10 @@ use crate::{
     contracts::captions::{CaptionClaimWish, CaptionEnd, CaptionOffer},
     contracts::web::{
         CaptionCounts, PhotoChoiceChange, PhotoChoiceState, PhotoSample, Profile, ProfilePage,
-        ProfilePriority, ProfileState, ProfileWork, Progress, SkippedPage, WaitReason,
+        ProfilePriority, ProfileState, ProfileWork, Progress, SkippedPage, SpeedState, WaitReason,
     },
     media::ByteIdentity,
+    pace::Speed,
     training::Outcome,
 };
 use async_trait::async_trait;
@@ -115,6 +116,9 @@ pub trait LibraryOverview: Send + Sync {
         change: &PhotoChoiceChange,
         actor: &str,
     ) -> Result<PhotoChoiceState>;
+    async fn speed(&self) -> Result<SpeedState>;
+    /// From the next step of every computer on.
+    async fn choose_speed(&self, speed: Speed, actor: &str) -> Result<SpeedState>;
     /// Photos of `archive` in no order, that `kept_photo` finds. Both are refused as
     /// unavailable while the archive is away.
     async fn photo_sample(&self, archive: Uuid, count: u16) -> Result<PhotoSample>;

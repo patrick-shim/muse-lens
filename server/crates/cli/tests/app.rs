@@ -52,6 +52,8 @@ const COMMANDS: &[&str] = &[
     "profiles skipped fixture",
     "profiles retry fixture",
     "captions show",
+    "captions setup",
+    "captions setup --model model",
     "captions save 1 --address http://computer:11434 --model model",
     "captions remove 1",
     "captions limit 20",
@@ -67,6 +69,8 @@ const COMMANDS: &[&str] = &[
     "photo-choice",
     "photo-choice person",
     "photo-choice any_trace --from 0.2",
+    "speed",
+    "speed fast",
     "photo-trial start",
     "photo-trial start --count 20 --wait --timeout 5",
     "photo-trial show",
@@ -74,6 +78,8 @@ const COMMANDS: &[&str] = &[
     "photo-trial stop",
     "auto-resume on",
     "notify off",
+    "ticker off",
+    "machine",
     "update show",
     "update install",
     "theme dark",
@@ -93,6 +99,9 @@ struct App {
 
 fn view(state: &str) -> Value {
     json!({"version":"0.0.0","run":{"state":state,"postsDone":3,"postsTotal":9,"profile":"fixture"},
+            "speed":{"speed":"normal","busy":false,"used":[{"last_hour":{"posts":1,"lists":2},
+                "last_24_hours":{"posts":3,"lists":4},"busiest_hour":{"posts":5,"lists":6}}],
+                "offers":[{"speed":"normal","minutes_for_100_posts":30,"posts_a_day":300}]},
         "trial":{"state":"ended"},"choice":{"choice":"any_trace","judged":{"all":3,"any_trace":2,"person":1}},
         "engine":{"connection":"connected","selected":"fixture",
             "captions":{"computers":[{"slot":1,"address":"http://c:1","model":"m","status":"s"}],"limit":null,
@@ -109,6 +118,13 @@ async fn answer(request: Value, state: &str, stream: &mut (impl AsyncWriteExt + 
         "watch" => {
             say(json!({"ok":true,"view":view("working")})).await;
             say(json!({"ok":true,"view":view(state)})).await;
+        }
+        "machine" => {
+            say(
+                json!({"ok":true,"reading":{"cpu":0.25,"memory":{"used":3,"total":9},
+                "network":{"received":1500,"sent":0}}}),
+            )
+            .await;
         }
         "trial" => {
             let mut trial = json!({"state":"ended","all":3,"judged":2,"skipped":1});

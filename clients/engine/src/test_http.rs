@@ -1,6 +1,7 @@
 //! Test-only owned loopback HTTP peer; it has no production endpoint configuration.
 use crate::api::ApiClient;
 use serde_json::Value;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{
     sync::{Arc, Mutex},
     time::Duration,
@@ -50,11 +51,17 @@ pub struct Observation {
 }
 pub struct Peer {
     pub client: ApiClient,
+    pub origin: String,
     pub observed: Arc<Mutex<Vec<Observation>>>,
+    /// How many heartbeats of a job came after the first one of an ordered server.
+    pub later_beats: Arc<AtomicUsize>,
     task: JoinHandle<()>,
     endless: bool,
 }
 impl Peer {
+    /// A server with one reply for each request, in this order. A lease beats every 15 seconds,
+    /// so how often it does depends on how busy the computer is: the first beat takes its place
+    /// in the order, and the later ones get the same reply beside it and are not recorded.
     pub async fn start(replies: Vec<Reply>, agent: Uuid) -> Self {
         let requests = replies.len();
         let mut replies = replies.into_iter();
@@ -75,11 +82,16 @@ impl Peer {
         mut reply: impl FnMut(&Observation) -> Reply + Send + 'static,
     ) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let client = ApiClient::loopback(listener.local_addr().unwrap(), agent);
+        let address = listener.local_addr().unwrap();
+        let client = ApiClient::loopback(address, agent);
         let observed = Arc::new(Mutex::new(Vec::new()));
         let records = observed.clone();
+        let later_beats = Arc::new(AtomicUsize::new(0));
+        let counted = later_beats.clone();
         let task = tokio::spawn(async move {
-            for _ in 0..requests {
+            let mut beat = None;
+            let mut answered = 0;
+            while answered < requests {
                 // Longer than any test lets its clock jump.
                 let (stream, _) = tokio::time::timeout(Duration::from_secs(120), listener.accept())
                     .await
@@ -131,8 +143,24 @@ impl Peer {
                     authenticated,
                     profile_folders_requested,
                 };
-                let reply = reply(&observation);
-                records.lock().unwrap().push(observation);
+                let beats = requests != usize::MAX
+                    && observation.path.starts_with("/api/v1/jobs/")
+                    && observation.path.ends_with("/heartbeat");
+                let reply = match &beat {
+                    Some(body) if beats => {
+                        counted.fetch_add(1, Ordering::SeqCst);
+                        Reply::Json(200, Value::clone(body))
+                    }
+                    _ => {
+                        answered += 1;
+                        let reply = reply(&observation);
+                        if let (true, Reply::Json(200, body)) = (beats, &reply) {
+                            beat = Some(body.clone());
+                        }
+                        records.lock().unwrap().push(observation);
+                        reply
+                    }
+                };
                 let place = match &reply {
                     Reply::Part(place, _) => format!("Content-Range: {place}\r\n"),
                     Reply::Photo(sha256, _) => format!("X-Content-SHA256: {sha256}\r\n"),
@@ -165,7 +193,9 @@ impl Peer {
         });
         Self {
             client,
+            origin: format!("http://{address}"),
             observed,
+            later_beats,
             task,
             endless: false,
         }
@@ -184,4 +214,34 @@ impl Peer {
         let mut records = self.observed.lock().unwrap();
         std::mem::take(&mut *records)
     }
+}
+
+#[tokio::test]
+async fn a_later_beat_of_a_lease_takes_no_reply_of_another_request() {
+    let json = |name: &str| Reply::Json(200, serde_json::json!({ "is": name }));
+    let peer = Peer::start(vec![json("beat"), json("other"), json("last")], Uuid::nil()).await;
+    let beat = format!("/api/v1/jobs/{}/heartbeat", Uuid::nil());
+    for (path, is) in [
+        (beat.as_str(), "beat"),
+        (&beat, "beat"),
+        ("/api/v1/other", "other"),
+        (&beat, "beat"),
+        ("/api/v1/last", "last"),
+    ] {
+        let body = serde_json::json!({});
+        let answer = peer
+            .client
+            .request(
+                reqwest::Method::POST,
+                path,
+                Some(&body),
+                Some(Uuid::new_v4()),
+                false,
+            )
+            .await
+            .unwrap();
+        assert_eq!(answer.unwrap()["is"], is);
+    }
+    assert_eq!(peer.later_beats.load(Ordering::SeqCst), 2);
+    assert_eq!(peer.finish().await.len(), 3);
 }

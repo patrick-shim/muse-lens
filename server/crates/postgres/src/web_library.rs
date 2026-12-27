@@ -1,6 +1,7 @@
 //! What the connected apps show and set for the whole library.
 use super::{
     configurations::ConfigurationRepository,
+    pace,
     web_progress::{TODAY, count},
 };
 use muselens_core::{
@@ -8,10 +9,11 @@ use muselens_core::{
     configuration::OWNER_UNCERTAIN_THRESHOLD,
     configuration::ValidatedConfiguration,
     contracts::web::{
-        CaptionCounts, PhotoChoice, PhotoChoiceChange, PhotoChoiceState, PhotoSample,
+        CaptionCounts, PhotoChoice, PhotoChoiceChange, PhotoChoiceState, PhotoSample, SpeedState,
     },
     control::Configurations,
     media::ByteIdentity,
+    pace::Speed,
     web_views::{KeptPhoto, LibraryOverview},
 };
 use sqlx::{PgPool, Row};
@@ -153,6 +155,21 @@ impl LibraryOverview for LibraryRepository {
             PhotoChoice::Person => configurations.save_sure_photos(id, actor).await?,
         };
         self.photo_choice().await
+    }
+
+    async fn speed(&self) -> Result<SpeedState> {
+        Ok(SpeedState::new(
+            pace::speed(&self.pool).await?,
+            pace::used(&self.pool).await?,
+        ))
+    }
+
+    async fn choose_speed(&self, speed: Speed, actor: &str) -> Result<SpeedState> {
+        // A repeated request finds its work done.
+        if pace::speed(&self.pool).await? != speed {
+            pace::save_speed(&self.pool, speed, actor).await?;
+        }
+        self.speed().await
     }
 
     async fn photo_sample(&self, archive: Uuid, count: u16) -> Result<PhotoSample> {

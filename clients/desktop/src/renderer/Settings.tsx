@@ -1,7 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { Button, Dialog, Icon, Notice, PageHead, Panel, Segmented, SettingRow, Status, Switch, TextField, count } from '../../../../ui/src';
 import type { AppView, ChoiceView, EngineView } from '../shared/view';
-import { PHOTO_CHOICES } from '../shared/presentation';
+import { PHOTO_CHOICES, SPEEDS, speedNote } from '../shared/presentation';
 import { ask, bridge } from './bridge';
 import { PhotoLine } from './PhotoLine';
 import { VersionFacts } from './Version';
@@ -33,11 +33,19 @@ export function Settings({ view, onCollect }: { view: AppView; /** The sign-in i
       {choice && <Choice view={choice} onDraw={() => setDrawing(true)} />}
       <div className="settings-pair">
         <Panel title="앱 동작">
+          {view.speed && (
+            <SettingRow title="수집 속도" note={speedNote(view.speed)}>
+              <Segmented label="수집 속도" value={view.speed.speed} onChange={(speed) => ask({ type: 'speed', speed })} options={SPEEDS} />
+            </SettingRow>
+          )}
           <SettingRow title={mac ? 'Mac을 켜면 자동으로 이어서 수집' : 'PC를 켜면 자동으로 이어서 수집'}>
             <Switch label="켜면 자동으로 이어서 수집" checked={view.settings.autoResume} onChange={(on) => ask({ type: 'auto-resume', on })} />
           </SettingRow>
           <SettingRow title="수집이 끝나면 알림 받기">
             <Switch label="수집이 끝나면 알림 받기" checked={view.settings.notify} onChange={(on) => ask({ type: 'notify', on })} />
+          </SettingRow>
+          <SettingRow title="메뉴 아래 전광판 보기">
+            <Switch label="메뉴 아래 전광판 보기" checked={view.settings.ticker} onChange={(on) => ask({ type: 'ticker', on })} />
           </SettingRow>
           <SettingRow title="화면 모양">
             <Segmented

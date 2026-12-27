@@ -14,19 +14,21 @@ import { check } from './world/books.mjs';
 import { Captions } from './world/captions.mjs';
 import { Instagram } from './world/instagram.mjs';
 import { startServer } from './world/server.mjs';
+import { system } from './world/system.mjs';
 
 // The engine that is built with `--features soak` gets photos only from SITE_PORT.
 const SERVER_PORT = 18081;
 const SITE_PORT = 18443;
 const here = fileURLToPath(new URL('.', import.meta.url));
-const all = readdirSync(join(here, 'scenarios')).map((file) => file.replace(/\.mjs$/, '')).sort();
+const all = readdirSync(join(here, 'scenarios')).map((file) => file.replace(/\.mjs$/, '')).sort()
+  .filter((name) => name !== 'captions' || system.captions);
 const { values } = parseArgs({
   options: {
     scenarios: { type: 'string', default: all.join(',') },
     minutes: { type: 'string', default: '0' },
     seed: { type: 'string', default: String(Date.now() % 1_000_000) },
-    engine: { type: 'string', default: join(here, '../../clients/engine/target/debug/muselens-engine') },
-    muselens: { type: 'string', default: join(here, '../../server/target/debug/muselens') },
+    engine: { type: 'string', default: join(here, '../../clients/engine/target/debug', system.program('muselens-engine')) },
+    muselens: { type: 'string', default: join(here, '../../server/target/debug', system.program('muselens')) },
     image: { type: 'string', default: 'muselens-soak-server' },
     keep: { type: 'boolean', default: false },
   },

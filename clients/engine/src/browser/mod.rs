@@ -917,8 +917,15 @@ impl Browser {
                 .store(false, Ordering::Relaxed);
         }
         if matches!(op, "navigate" | "reload") {
-            self.action_pause(Action::Navigation).await?;
-            self.admit(Action::Navigation).await?;
+            // Everything but a post is the profile, whose list has limits of its own.
+            let post = args["url"].as_str().is_none_or(|url| url.contains("/p/"));
+            let action = if post {
+                Action::Navigation
+            } else {
+                Action::Profile
+            };
+            self.action_pause(action).await?;
+            self.admit(action).await?;
             self.begin_load(true);
         }
         self.pipe
@@ -1225,9 +1232,11 @@ impl Browser {
     }
     fn permitted(&self, action: Action) -> bool {
         match action {
-            Action::Navigation | Action::Scroll => self.permit.lock().is_ok_and(|current| {
-                current.is_some_and(|(kind, permit)| kind == action && permit.valid())
-            }),
+            Action::Navigation | Action::Profile | Action::Scroll => {
+                self.permit.lock().is_ok_and(|current| {
+                    current.is_some_and(|(kind, permit)| kind == action && permit.valid())
+                })
+            }
             Action::Carousel | Action::LoadedPosts | Action::Photo => {
                 self.settings.action_pacing.at_work()
             }
@@ -1319,6 +1328,13 @@ impl Browser {
     }
     pub async fn dwell(&self, base: f64) -> Result<()> {
         self.wait(self.dwell_duration(base).as_secs_f64()).await
+    }
+    /// The rest after a post, when the pace has one.
+    pub async fn rest_after_post(&self) -> Result<()> {
+        if self.settings.action_pacing.rests_after_a_post() {
+            self.dwell(self.settings.post_delay).await?;
+        }
+        Ok(())
     }
     fn dwell_duration(&self, base: f64) -> Duration {
         let variation = if self.settings.rhythm == "steady" {
@@ -1901,7 +1917,7 @@ impl Browser {
         let grown;
         let mut before = before;
         if before.bottom {
-            let usual = pacing.sample();
+            let usual = pacing.long_sample();
             if !usual.is_zero()
                 && let Some(more) = self.more_of_the_list(before, usual, poll).await?
             {
@@ -2625,8 +2641,8 @@ impl Browser {
     ) -> Result<ShortProfileCheck> {
         let profile_url = format!("https://www.instagram.com/{}/", self.settings.profile);
         let expected = format!("https://www.instagram.com/p/{shortcode}/");
-        self.action_pause(Action::Navigation).await?;
-        self.admit(Action::Navigation).await?;
+        self.action_pause(Action::Profile).await?;
+        self.admit(Action::Profile).await?;
         // The dwell inside this budget grows with the shared pace.
         let mut deadline = Instant::now() + budget.mul_f64(self.settings.action_pacing.factor());
         let dwell_end = self.dwell_deadline(self.settings.navigation_delay);
@@ -2955,10 +2971,10 @@ impl Browser {
                     self.pipe
                         .event("Returning from the open post to its profile grid.", false)
                         .await?;
-                    self.action_pause(Action::Navigation).await?;
+                    self.action_pause(Action::Profile).await?;
                     let returned = self
                         .act(
-                            Action::Navigation,
+                            Action::Profile,
                             &scripts::history(&self.settings.profile, &previous)?,
                         )
                         .await;

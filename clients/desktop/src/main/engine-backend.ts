@@ -5,10 +5,10 @@ import type { AppView, CaptionsView, Command, CommandAnswer, Judgement, ProfileR
 import { choiceNote } from '../shared/presentation';
 import { TRIALS } from '../../../../server/generated/situations';
 import type { Beside } from './captions';
-import { captionRepair, captionsView, changesCaptions, LONGEST, readsCaptions } from './captions';
+import { captionRepair, captionSetup, captionsView, changesCaptions, LONGEST, readsCaptions } from './captions';
 import { Collections } from './collections';
 import { Directory, type Ask } from './directory';
-import { SOON, hostCommands, viewFromState } from './engine-view';
+import { SOON, hostCommands, problemWords, viewFromState } from './engine-view';
 import type { Judged } from './judged';
 import { Library } from './library';
 import { Own } from './own';
@@ -137,7 +137,7 @@ export class EngineBackend {
     this.#own = own;
     this.#collections = collections;
     this.#takesUp = own.settings.autoResume && own.settings.working;
-    this.#library = new Library(askLibrary, () => this.#emit());
+    this.#library = new Library(askLibrary, () => this.#emit(), () => this.#lookAgain());
     this.#looking = setInterval(() => this.#look(), LOOK);
     this.#looking.unref();
     this.#directory = new Directory(ask, (byOwner) => {
@@ -442,8 +442,8 @@ export class EngineBackend {
       const last = choice.name ? this.#collections.last(choice.name) : undefined;
       if (last) choice.last = last;
     }
-    const { autoResume, notify } = this.#own.settings;
-    view.settings = { ...view.settings, autoResume, notify };
+    const { autoResume, notify, ticker } = this.#own.settings;
+    view.settings = { ...view.settings, autoResume, notify, ticker };
     // The time of the collection, and of this run since it was last added up.
     delete view.run.startedAt;
     if (this.#counting !== undefined) view.run.startedAt = this.#counting;
@@ -462,6 +462,8 @@ export class EngineBackend {
         line: { now: choice.choice === 'person' ? choice.person_from : choice.any_trace_from, person: choice.person_from },
         ...(this.#judged?.view(choice) ?? { examples: [], judged: { all: 0, any_trace: 0, person: 0 } }),
       };
+    const { speed, speeding } = this.#library;
+    if (speed) view.speed = { ...speed, speed: speeding ?? speed.speed, busy: speeding !== undefined };
     if (this.#trial?.view) view.trial = { ...this.#trial.view };
     if (this.#signedIn !== undefined) view.signedIn = this.#signedIn;
     // A page that is only read further, after a pause, is there from the start.
@@ -519,6 +521,8 @@ export class EngineBackend {
         return this.#keep(() => this.#own.change({ autoResume: command.on }));
       case 'notify':
         return this.#keep(() => this.#own.change({ notify: command.on }));
+      case 'ticker':
+        return this.#keep(() => this.#own.change({ ticker: command.on }));
       case 'caption-name':
         return this.#keep(() => this.#own.name(command.address, command.name));
       case 'caption-retry': {
@@ -533,6 +537,13 @@ export class EngineBackend {
         const refused = await this.#library.choose(command.choice, command.from);
         const answer = refused ? this.#refuse(refused) : DONE;
         if (!refused && command.from !== undefined) this.#said = '기준을 바꿨습니다. 다음에 시작하는 수집부터 이 선으로 받습니다.';
+        this.#emit();
+        return answer;
+      }
+      case 'speed': {
+        if (!this.#library.speed || this.#library.speeding) return NOTHING;
+        const refused = await this.#library.chooseSpeed(command.speed);
+        const answer = refused ? this.#refuse(refused) : DONE;
         this.#emit();
         return answer;
       }
@@ -651,6 +662,13 @@ export class EngineBackend {
     return { ok: false, code, message };
   }
 
+  /** A wait for a limit may be over with a faster speed. The server decides that anew. */
+  async #lookAgain() {
+    if (this.host?.controller.state.run.waitReason !== 'pace_limit') return;
+    await this.#run({ type: 'cancel-wait' });
+    await this.#run({ type: 'resume' });
+  }
+
   async #run(command: Command): Promise<CommandAnswer> {
     const controller = this.host?.controller;
     if (controller && ['collect', 'resume', 'retry', 'check-connection', 'enroll', 'switch-account'].includes(command.type)) {
@@ -678,7 +696,7 @@ export class EngineBackend {
     if (!controller || !requests.length) return NOTHING;
     let answer = DONE;
     // Without the settings the first request only reads them.
-    const unread = changesCaptions(command) && !['caption-refresh', 'caption-check'].includes(command.type) &&
+    let unread = changesCaptions(command) && !['caption-refresh', 'caption-check'].includes(command.type) &&
       !readsCaptions(controller.state);
     for (const [index, entry] of requests.entries()) {
       // The second half of a choice needs the stopped work out of the way.
@@ -691,10 +709,15 @@ export class EngineBackend {
         break;
       }
       const reply = request && (await controller.execute(request, command.type === 'switch-account' && command.confirmed));
+      // What the look found says better why there is no first setup.
+      if (!request && unread) break;
+      if (reply?.ok && index > 0) unread = false;
       if (!reply?.ok) {
         // The hosts answer about captions in English, so the screen has its own sentence.
         answer = this.#refuse(
-          changesCaptions(command)
+          reply?.message === 'captions_setup_failed'
+          ? problemWords('captions_setup_failed')
+          : changesCaptions(command)
           ? '캡션 컴퓨터를 확인하지 못했습니다. 주소와 모델 이름, 그 컴퓨터가 켜져 있는지 살펴 보고 잠시 뒤 다시 해 주세요.'
           : chooses(command)
             ? '프로필을 바꾸지 못했습니다. 잠시 뒤 다시 골라 주세요.'
@@ -708,7 +731,11 @@ export class EngineBackend {
     }
     if (unread && answer.ok) {
       if (readsCaptions(controller.state)) answer = this.#refuse('캡션 설정을 이제 읽었습니다. 한 번 더 해 주세요.');
-      else answer = this.#refuse('이 컴퓨터에는 캡션 프로그램이 아직 설치되지 않았습니다.', 'not_installed');
+      else {
+        const found = captionSetup(controller.state)?.state;
+        const why = found && (found !== 'ready' ? problemWords(found) : `캡션을 아직 시작하지 않았습니다. 캡션 화면이나 ${'`muselens app captions setup`'}으로 먼저 시작해 주세요.`);
+        answer = this.#refuse(why ?? '이 컴퓨터에는 캡션 프로그램이 아직 설치되지 않았습니다.', 'not_installed');
+      }
     }
     // The host tells its news a moment later, and whoever asked looks at once.
     this.#state = structuredClone(controller.state);

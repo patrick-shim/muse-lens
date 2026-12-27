@@ -121,7 +121,7 @@ before(async () => {
         export const nativeTheme = { themeSource: 'system' };
         export const powerMonitor = { on() {}, removeListener() {} };
         export const safeStorage = { isEncryptionAvailable: () => false };
-        export const dialog = {};
+        export const dialog = {}, screen = {};
         export const shell = { openExternal: (...args) => scoped.openExternal(...args) };
         export class WebContentsView { constructor() { throw new Error('Unexpected real browser construction in controller fixture'); } }
       `,

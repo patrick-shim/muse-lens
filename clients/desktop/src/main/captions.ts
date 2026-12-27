@@ -1,8 +1,9 @@
 // The caption computers of the two hosts, which keep them in different shapes, as one list
 // on the screen, and the screen's requests as the requests of the host that has them. Pure.
 import { cpus, totalmem } from 'node:os';
+import type { CaptionHome } from '../host/contracts';
 import type { CaptionReport, HostState } from '../host/types';
-import type { CaptionComputer, CaptionMode, CaptionsView, Command } from '../shared/view';
+import type { CaptionComputer, CaptionMode, CaptionSetup, CaptionsView, Command } from '../shared/view';
 
 type Observation = { id: number; reason: string; ms: number | null };
 type Speed = { count: number; first: number; rest: number };
@@ -20,6 +21,7 @@ type Windows = {
 };
 type CaptionState = HostState & {
   automaticCaptions?: Mac | Windows;
+  captionHome?: CaptionHome;
   captionPlan?: { order: number[]; observations: Observation[] };
   captionModelLookup?: { id: number; origin: string; model: string; digest: string };
 };
@@ -95,8 +97,16 @@ export type Beside = {
   today?: number | undefined;
 };
 
-const CHANGES = ['caption-save', 'caption-remove', 'caption-limit', 'caption-check', 'caption-choice'];
+const CHANGES = ['caption-setup', 'caption-save', 'caption-remove', 'caption-limit', 'caption-check', 'caption-choice'];
 export const changesCaptions = (command: Command) => CHANGES.includes(command.type);
+
+/** What the first setup needs, once the host has looked for it. */
+export function captionSetup(from: HostState): CaptionSetup | undefined {
+  const { automaticCaptions, captionHome: home } = from as CaptionState;
+  if (automaticCaptions || !home) return undefined;
+  const state = !home.ollama ? 'captions_no_ollama' : !home.models.length ? 'captions_no_model' : !home.archive ? 'captions_no_server' : 'ready';
+  return { state, models: home.models };
+}
 
 export function captionsView(state: HostState, { report, names = {}, picture, waiting: without, today }: Beside = {}, now = Date.now()): CaptionsView | undefined {
   const { given_up: givenUp = [], given_up_total: total = 0 } = report ?? {};
@@ -211,12 +221,23 @@ const autoCaptions = (slot: number, action: 'save' | 'remove' | 'limit', origin:
 /** The host has told its caption settings. */
 export const readsCaptions = (state: HostState) => Boolean((state as CaptionState).automaticCaptions);
 
-type Change = Extract<Command, { type: `caption-${'save' | 'remove' | 'limit' | 'check' | 'refresh' | 'choice'}` }>;
+type Change = Extract<Command, { type: `caption-${'setup' | 'save' | 'remove' | 'limit' | 'check' | 'refresh' | 'choice'}` }>;
 
 export function captionRequests(state: HostState, command: Change): HostRequest[] {
   const s = state as CaptionState;
   const settings = s.automaticCaptions;
-  if (command.type === 'caption-refresh' || !settings) return [{ type: 'caption-status' }];
+  if (command.type === 'caption-refresh' || (settings && command.type === 'caption-setup')) return [{ type: 'caption-status' }];
+  if (!settings || command.type === 'caption-setup') {
+    // The first computer begins the settings. The host looks first for what is here.
+    const first = (after: HostState) => {
+      const { captionHome: home } = after as CaptionState;
+      if (readsCaptions(after) || !home?.archive) return undefined;
+      if (command.type === 'caption-save') return autoCaptions(command.slot, 'save', command.address, command.model, null);
+      const model = command.type === 'caption-setup' ? (command.model ?? home.models[0]) : undefined;
+      return model ? autoCaptions(0, 'save', LOCAL, model, null) : undefined;
+    };
+    return ['caption-setup', 'caption-save'].includes(command.type) ? [{ type: 'caption-status' }, first] : [{ type: 'caption-status' }];
+  }
   if (command.type === 'caption-choice') {
     // Only the program of macOS lets the owner choose. A list without a computer is no choice.
     const { mode } = command;

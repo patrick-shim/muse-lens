@@ -143,9 +143,20 @@ export interface CaptionPlan {
   order: number[];
   observations: { id: number; local: boolean; reason: string; ms: number | null }[];
 }
+/** What the first setup needs, as the engine found it. */
+export interface CaptionHome {
+  /** Left out while the server does not tell it. */
+  archive?: string;
+  /** An Ollama runs here. */
+  ollama: boolean;
+  /** Its own models that can see, the best one for this computer first. */
+  models: string[];
+}
 /** What the caption desk of the system tells. Only it writes these. */
 export interface CaptionState {
   automaticCaptions?: AutoCaptionState | AutomaticCaptionSettings;
+  /** Of macOS, while no computer was ever saved: what is here to write captions with. */
+  captionHome?: CaptionHome;
   /** Of macOS: the models that the last asked address has. */
   testedModels?: { origin: string; names: string[] };
   /** Of Windows. */

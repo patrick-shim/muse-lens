@@ -80,6 +80,10 @@ said! {
         Pace "pace" Warn
             "계정을 지키려고 천천히 가고 있습니다"
             "{when} 자동으로 이어서 합니다.";
+        PaceDay "pace_day" Ok
+            "오늘 받을 만큼 받았습니다"
+            "계정을 지키려고 하루에 받는 양을 정해 두었습니다. {when} 자동으로 이어서 받습니다."
+            youcan "하루에 받는 포스트 수는 설정의 수집 속도에서 바꿀 수 있습니다.";
         Rest "rest" Ok
             "잠깐 쉬는 시간입니다"
             "{when} 자동으로 이어서 합니다.";
@@ -158,6 +162,18 @@ said! {
             "캡션 프로그램이 서버에 닿지 않습니다"
             "캡션만 쉬고 사진은 계속 받습니다. 다시 닿으면 남은 캡션을 저절로 이어서 씁니다."
             youcan "서버가 켜져 있는데도 계속되면 Mac의 시스템 설정, 개인정보 보호 및 보안, 로컬 네트워크에서 MuseLens와 muselens-captions를 켜 주세요.";
+        CaptionsNoOllama "captions_no_ollama" Warn
+            "캡션을 쓰는 Ollama를 찾지 못했습니다"
+            "캡션만 쉬고 사진은 계속 받습니다."
+            youcan "ollama.com에서 Ollama를 설치해 켜 주세요. 이미 있다면 켜져 있는지 봐 주세요.";
+        CaptionsNoModel "captions_no_model" Warn
+            "Ollama에 사진을 볼 수 있는 모델이 없습니다"
+            "캡션만 쉬고 사진은 계속 받습니다."
+            youcan "Ollama에서 사진을 볼 수 있는(vision) 모델을 하나 받은 뒤 다시 찾아 주세요.";
+        CaptionsSetupFailed "captions_setup_failed" Warn
+            "캡션 프로그램을 시작하지 못했습니다"
+            "바뀐 것은 없습니다. 사진은 계속 받습니다."
+            youcan "잠시 뒤 다시 시작해 주세요. 되풀이되면 앱을 새로 설치해 주세요.";
         DetectorBroken "detector_broken" Bad
             "사람 확인이 작동하지 않습니다"
             "확인하지 못한 사진을 올리지 않도록 멈췄습니다."

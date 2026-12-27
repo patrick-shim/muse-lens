@@ -5,7 +5,7 @@ use muselens_core::contracts::updates::{AgreeToUpdate, ServerUpdate};
 use muselens_core::contracts::web::{
     CaptionCounts, ErrorBody, Event, PhotoChoiceChange, PhotoChoiceState, PhotoSample, Profile,
     ProfileAction, ProfileChanged, ProfileCreate, ProfilePage, ProfilePriorityChange,
-    ProfileUpdate, Progress, Session, SkippedPage, SkippedRetry,
+    ProfileUpdate, Progress, Session, SkippedPage, SkippedRetry, SpeedChange, SpeedState,
 };
 
 use crate::Registry;
@@ -31,5 +31,7 @@ pub fn registry() -> Registry {
     registry.response::<PhotoChoiceState>();
     registry.request::<PhotoChoiceChange>();
     registry.response::<PhotoSample>();
+    registry.response::<SpeedState>();
+    registry.request::<SpeedChange>();
     registry
 }

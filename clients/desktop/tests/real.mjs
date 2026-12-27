@@ -56,6 +56,32 @@ try {
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
   assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 1);
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].show());
+  if (process.env.MUSELENS_HELPERS) {
+    // The engine measures this computer, and only while the window shows.
+    const ticker = page.locator('.sui-ticker');
+    const says = async () => /CPU \d+%/.test(await ticker.getAttribute('aria-label'));
+    await until(says);
+    const words = () => ticker.getAttribute('aria-label');
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].hide());
+    await page.waitForFunction(() => document.documentElement.hasAttribute('data-unseen'));
+    await page.waitForTimeout(500);
+    const before = await words();
+    await page.waitForTimeout(5_000);
+    assert.equal(await words(), before, 'nothing is measured behind a hidden window');
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].show());
+    await until(async () => (await words()) !== before);
+    if (process.platform === 'darwin') {
+      // Another window lies over all of it. This one still calls itself visible.
+      await app.evaluate(({ BrowserWindow }) => {
+        const [ours] = BrowserWindow.getAllWindows();
+        const { x, y, width, height } = ours.getBounds();
+        globalThis.over = new BrowserWindow({ x: x - 20, y: y - 20, width: width + 40, height: height + 40, frame: false, roundedCorners: false, enableLargerThanScreen: true, backgroundColor: '#000000' });
+      });
+      await page.waitForFunction(() => document.documentElement.hasAttribute('data-unseen'));
+      await app.evaluate(() => globalThis.over.destroy());
+      await page.waitForFunction(() => !document.documentElement.hasAttribute('data-unseen'));
+    }
+  }
   if (pictures) await page.screenshot({ path: join(pictures, 'real-collect.png') });
   const card = page.getByRole('region', { name: '버전 정보' });
   await page.locator('.version').click();

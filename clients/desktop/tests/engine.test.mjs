@@ -34,8 +34,9 @@ test('each state of the engine shows as what it is', () => {
   assert.equal(show({ phase: 'idle' }, stopped).state, 'paused');
   const wait = show({ phase: 'paused', retryAt: '2030-01-01T00:00:00Z' }, stopped);
   assert.deepEqual([wait.state, wait.situation], ['waiting', 'too_many_requests']);
-  for (const [waitReason, situation] of [['pace_limit', 'pace'], ['pace_rest', 'rest'], ['pace_slow_down', 'too_many_requests']])
+  for (const [waitReason, situation] of [['pace_limit', 'pace_day'], ['pace_rest', 'rest'], ['pace_slow_down', 'too_many_requests']])
     assert.equal(show({ phase: 'paused', retryAt: '2030-01-01T00:00:00Z', waitReason }, stopped).situation, situation);
+  assert.equal(show({ phase: 'paused', retryAt: new Date(Date.now() + 40 * 60_000).toISOString(), waitReason: 'pace_limit' }, stopped).situation, 'pace');
   assert.equal(show({ phase: 'starting', claimWait: 'claim_archive_unavailable' }).situation, 'storage_away');
   // The computer may sleep while it waits for the server, so this must not count as work.
   const away = show({ phase: 'working', claimWait: 'server_unreachable' });

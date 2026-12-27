@@ -40,6 +40,8 @@ pub trait Platform {
     type Keys: KeyStore;
     type Decoder: ImageDecoder;
     type Awake: KeepAwake;
+    type Gauges: Gauges;
+    type Beside: Beside;
     /// The name that the server stores for this system.
     const NAME: &'static str = std::env::consts::OS;
     /// Browsers of earlier apps on this system. An enrollment that they left
@@ -121,6 +123,35 @@ pub trait KeyStore {
     fn store(service: &str, account: &str, secret: &[u8]) -> Result<()>;
     fn remove(_service: &str, _account: &str) -> Result<()> {
         Err(Error::new(Kind::Bootstrap))
+    }
+}
+
+/// What each system tells in its own way about how busy the computer is. Everything here can
+/// be read without rights of an administrator.
+pub trait Gauges {
+    fn open() -> Self;
+    /// How busy the graphics processor is, from 0 to 1. None where the system does not tell.
+    fn gpu(&mut self) -> Option<f32>;
+    /// Whether the traffic of this network goes over a wire or through the air. What passes a
+    /// tunnel or a bridge would count twice.
+    fn real_network(name: &str) -> bool;
+    /// Whether other windows hide this one completely. False where Electron knows it itself.
+    fn covered(_window: u64) -> bool {
+        false
+    }
+}
+
+/// Keeps a program of ours running for this user, also while the app is closed.
+pub trait Beside {
+    /// Starts it now, when the user signs in, and so often after it has ended. What the system
+    /// knows by this name already stays as it is, and so does what the owner turned off.
+    fn keep(name: &str, program: &Path, words: &[&str], every: Duration) -> std::io::Result<()>;
+}
+/// Where no app writes captions beside itself yet.
+pub struct NotYet;
+impl Beside for NotYet {
+    fn keep(_: &str, _: &Path, _: &[&str], _: Duration) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::Unsupported.into())
     }
 }
 

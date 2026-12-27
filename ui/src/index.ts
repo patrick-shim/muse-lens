@@ -15,4 +15,5 @@ export * from './requests';
 export * from './spaced';
 export * from './speed';
 export * from './theme';
+export * from './ticker';
 export * from './words';

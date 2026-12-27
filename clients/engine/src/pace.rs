@@ -29,7 +29,10 @@ use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
     path::PathBuf,
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{
+        Arc, Mutex, MutexGuard,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, SystemTime},
 };
 use uuid::Uuid;
@@ -38,7 +41,7 @@ use uuid::Uuid;
 const PATIENCE: Duration = Duration::from_secs(5 * 60);
 /// The job's lease goes on during this report, but the browser stands on the refused page.
 const REPORT_PATIENCE: Duration = Duration::from_secs(45);
-/// How often a long wait looks for a reason to end early.
+/// How often a long wait or one for a limit looks for a reason to end early.
 const LOOK_AGAIN: Duration = Duration::from_secs(30);
 /// A permit that is almost over when its answer comes is not used.
 const LEAST_PERMIT: Duration = Duration::from_secs(2);
@@ -283,6 +286,8 @@ pub struct Pace {
     stored: tokio::sync::Mutex<Stored>,
     current: Mutex<Option<Current>>,
     live: Mutex<Live>,
+    /// The server does not count lists on their own.
+    without_lists: AtomicBool,
     /// Without the time between two actions.
     #[cfg(all(test, unix))]
     pub(crate) hurried: bool,
@@ -315,6 +320,7 @@ impl Pace {
                 factor: 1,
                 rest: None,
             }),
+            without_lists: AtomicBool::new(false),
             #[cfg(all(test, unix))]
             hurried: false,
             #[cfg(all(test, unix))]
@@ -408,17 +414,17 @@ impl Pace {
         }
     }
 
-    /// One page or one scroll, to start before the returned time.
-    /// A scroll down a `list` waits for a limit of up to an hour with its page and job.
-    pub(crate) async fn permit_for(
+    /// One page or one scroll for more of a list, to start before the returned time. A list
+    /// waits for a limit of up to an hour with its page and job.
+    pub(crate) async fn permit(
         &self,
-        list: bool,
+        wants: Wanted,
         gentler: bool,
         cancel: &Cancellation,
     ) -> Result<Until> {
         let mut late = 0;
         loop {
-            let (answer, sent) = self.ask(Wanted::Action, gentler, cancel).await?;
+            let (answer, sent) = self.ask(wants, gentler, cancel).await?;
             if answer.granted {
                 let until = answer
                     .use_within_seconds
@@ -443,12 +449,9 @@ impl Pace {
                 cancel.wait(f64::from(late)).await?;
                 continue;
             }
-            self.sit_out(&answer, sent, list, cancel).await?;
+            self.sit_out(&answer, sent, (wants, gentler), cancel)
+                .await?;
         }
-    }
-    #[cfg(all(test, unix))]
-    pub(crate) async fn permit(&self, gentler: bool, cancel: &Cancellation) -> Result<Until> {
-        self.permit_for(false, gentler, cancel).await
     }
     /// True while slides and photos of the open page need no question.
     pub(crate) fn at_work(&self) -> bool {
@@ -468,7 +471,8 @@ impl Pace {
             if answer.granted {
                 return Ok(());
             }
-            self.sit_out(&answer, sent, false, cancel).await?;
+            self.sit_out(&answer, sent, (Wanted::Photos, gentler), cancel)
+                .await?;
         }
     }
 
@@ -698,7 +702,7 @@ impl Pace {
         let known = stored.logins.entry(login.mark.clone()).or_default();
         let by_hand = known.by_hand.min(MOST_BY_HAND);
         let requests = known.requests.min(MOST_REQUESTS);
-        let request = PaceAskRequest {
+        let mut request = PaceAskRequest {
             login: login.number.clone(),
             wants,
             gentler,
@@ -708,9 +712,26 @@ impl Pace {
             progress_since_round: known.progress.then_some(known.round),
         };
         let key = Uuid::new_v4();
-        let (answer, sent) = self
+        if wants == Wanted::List && self.without_lists.load(Ordering::Relaxed) {
+            request.wants = Wanted::Action;
+        }
+        let mut result = self
             .send(PATIENCE, cancel, || self.server.ask(key, request.clone()))
-            .await?;
+            .await;
+        if request.wants == Wanted::List
+            && result
+                .as_ref()
+                .is_err_and(|error| error.status == Some(422))
+        {
+            // A server up to 0.00.14 counts a scroll like a page.
+            request.wants = Wanted::Action;
+            let key = Uuid::new_v4();
+            result = self
+                .send(PATIENCE, cancel, || self.server.ask(key, request.clone()))
+                .await;
+            self.without_lists.store(result.is_ok(), Ordering::Relaxed);
+        }
+        let (answer, sent) = result?;
         let known = stored.logins.entry(login.mark.clone()).or_default();
         known.by_hand -= by_hand;
         known.requests -= requests;
@@ -794,11 +815,11 @@ impl Pace {
         &self,
         answer: &PaceAnswer,
         sent: Sent,
-        list: bool,
+        (wants, gentler): (Wanted, bool),
         cancel: &Cancellation,
     ) -> Result<()> {
         let hold = held(answer, sent).ok_or_else(|| Error::new(Kind::Protocol))?;
-        let keeps_page = list
+        let keeps_page = wants == Wanted::List
             && hold.reason == WaitReason::Limit
             && hold
                 .seconds
@@ -820,10 +841,35 @@ impl Pace {
             Some(long) => long,
             None => time,
         };
-        if hold.keeps_job() {
-            cancel.wait(time).await
-        } else {
+        if !hold.keeps_job() {
             self.stay_on_the_page(time, cancel).await
+        } else if wants == Wanted::Action && hold.reason == WaitReason::Limit {
+            self.wait_for_the_limit(time, gentler, cancel).await
+        } else {
+            cancel.wait(time).await
+        }
+    }
+    /// The owner may choose another speed meanwhile, which can end a wait for a limit.
+    async fn wait_for_the_limit(
+        &self,
+        seconds: f64,
+        gentler: bool,
+        cancel: &Cancellation,
+    ) -> Result<()> {
+        let end = Instant::now() + Duration::from_secs_f64(seconds);
+        loop {
+            let left = end.saturating_duration_since(Instant::now());
+            if left <= LOOK_AGAIN {
+                return cancel.wait(left.as_secs_f64()).await;
+            }
+            cancel.wait(LOOK_AGAIN.as_secs_f64()).await?;
+            let (answer, _) = self.ask(Wanted::Nothing, gentler, cancel).await?;
+            if answer
+                .wait
+                .is_none_or(|wait| wait.reason != WaitReason::Limit)
+            {
+                return Ok(());
+            }
         }
     }
     /// Nothing else can happen while a job waits this long, so an update ends the wait and

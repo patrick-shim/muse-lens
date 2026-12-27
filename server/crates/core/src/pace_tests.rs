@@ -68,9 +68,23 @@ fn stored(pace: &LoginPace) -> LoginPace {
 #[test]
 fn values_equal_the_specification() {
     assert_eq!(
-        ACTION_LIMITS,
-        [(10 * MINUTE, 30), (HOUR, 150), (24 * HOUR, 1_000)]
+        POST_LIMITS,
+        [(10 * MINUTE, 35), (HOUR, 150), (24 * HOUR, 300)]
     );
+    assert_eq!(
+        SLOW_POST_LIMITS,
+        [(10 * MINUTE, 30), (HOUR, 120), (24 * HOUR, 400)]
+    );
+    assert_eq!(Speed::ALL.map(Speed::posts_a_day), [200, 300, 400]);
+    assert_eq!(
+        FAST_POST_LIMITS,
+        [(10 * MINUTE, 50), (HOUR, 150), (24 * HOUR, 400)]
+    );
+    assert_eq!(
+        LIST_LIMITS,
+        [(10 * MINUTE, 30), (HOUR, 150), (24 * HOUR, 500)]
+    );
+    assert_eq!(SLOW_FACTOR, 2);
     assert_eq!((WORK, REST), (50 * MINUTE, 10 * MINUTE));
     assert_eq!((FACTOR_AFTER_429, FACTOR_MOST), (4, 8));
     assert_eq!((FACTOR_FALLS_AFTER, FLOOR_FALLS_AFTER_DAYS), (HOUR, 7));
@@ -83,7 +97,7 @@ fn values_equal_the_specification() {
 }
 #[test]
 fn every_factor_divides_the_limits_rounded_down() {
-    for (factor, most) in [(1, 30), (2, 15), (4, 7), (8, 3)] {
+    for (factor, most) in [(1, 35), (2, 17), (4, 8), (8, 4)] {
         let (done, refused) = burst(&mut at_factor(factor), T);
         assert_eq!(done, most);
         let (why, until) = reason(refused).unwrap();
@@ -102,7 +116,7 @@ fn the_wait_for_a_limit_ends_when_the_server_says() {
 }
 #[test]
 fn gentler_doubles_the_factor_for_the_computer_that_asks() {
-    for (factor, shown, most) in [(1, 2, 15), (2, 4, 7), (4, 8, 3), (8, 8, 3)] {
+    for (factor, shown, most) in [(1, 2, 17), (2, 4, 8), (4, 8, 4), (8, 8, 4)] {
         let mut pace = at_factor(factor);
         let mut done = 0;
         loop {
@@ -117,6 +131,88 @@ fn gentler_doubles_the_factor_for_the_computer_that_asks() {
         assert_eq!(done, most);
         assert_eq!(pace.factor, factor);
     }
+}
+#[test]
+fn a_speed_changes_the_limits_and_never_a_wait() {
+    let at = |speed, factor| at_factor(factor).with(speed, Counted::new());
+    for (speed, factor, shown, most) in [
+        (Speed::Slow, 1, 2, 15),
+        (Speed::Normal, 1, 1, 35),
+        (Speed::Fast, 1, 1, 50),
+        // A slowed login gets nothing from the fast choice, and the slow one doubles.
+        (Speed::Fast, 4, 4, 8),
+        (Speed::Slow, 4, 8, 3),
+        (Speed::Slow, 8, 8, 3),
+    ] {
+        let mut pace = at(speed, factor);
+        assert_eq!(
+            ask(&mut pace, T, Wanted::Nothing, Report::default()).factor,
+            shown
+        );
+        assert_eq!(burst(&mut pace, T).0, most, "{speed:?} {factor}");
+    }
+    // The slow choice never allows more than the normal one, however slow the login is.
+    for (factor, gentler) in (1..=8).flat_map(|factor| [(factor, false), (factor, true)]) {
+        let slow = at(Speed::Slow, factor).post_limits(gentler);
+        let normal = at(Speed::Normal, factor).post_limits(gentler);
+        assert!(
+            slow.iter()
+                .zip(normal)
+                .all(|(slow, normal)| slow.1 >= 1 && slow.1 <= normal.1)
+        );
+    }
+    // Together with the gentler setting of an app the slow choice counts once.
+    let asked = (MAC, Uuid::new_v4());
+    let gentler = at(Speed::Slow, 1).ask(T, asked, Wanted::Nothing, true, Report::default());
+    assert_eq!(gentler.factor, 2);
+    for speed in Speed::ALL {
+        let mut pace = at(speed, 1);
+        act(&mut pace, T);
+        assert_eq!(reason(act(&mut pace, T + WORK)).unwrap().0, Rest);
+        let refused = pace.slow_down(T + WORK, asked, 0, None, false);
+        assert_eq!(reason(refused), Some((SlowDown, Some(T + WORK + 8 * HOUR))));
+    }
+}
+#[test]
+fn another_speed_holds_from_the_next_question() {
+    let mut pace = new();
+    burst(&mut pace, T);
+    let lists = pace.lists().clone();
+    let mut pace = pace.with(Speed::Fast, lists.clone());
+    assert_eq!(burst(&mut pace, T + 40).0, 15);
+    let mut pace = pace.with(Speed::Normal, lists);
+    assert!(!act(&mut pace, T + 70).granted);
+}
+#[test]
+fn lists_and_pages_have_limits_of_their_own() {
+    let list = |pace: &mut LoginPace, now| ask(pace, now, Wanted::List, Report::default());
+    let mut pace = new();
+    for n in 0..30 {
+        assert!(list(&mut pace, T + n).granted);
+    }
+    assert_eq!(reason(list(&mut pace, T + 30)).unwrap().0, Limit);
+    assert_eq!(burst(&mut pace, T + 31).0, 35);
+    let used = pace.used(T + 70);
+    let both = Opened {
+        posts: 35,
+        lists: 30,
+    };
+    assert_eq!((used.last_hour, used.last_24_hours), (both, both));
+    let later = pace.used(T + 2 * HOUR);
+    assert_eq!(
+        (later.last_hour, later.last_24_hours, later.busiest_hour),
+        (Opened::default(), both, both)
+    );
+    // An earlier server reads the login without the lists, and this one adds them again.
+    let login = serde_json::to_value(&pace).unwrap();
+    assert!(login.get("lists").is_none() && login.get("speed").is_none());
+    let mut again = stored(&pace).with(Speed::Normal, pace.lists().clone());
+    assert_eq!(again, pace);
+    assert!(!list(&mut again, T + 70).granted);
+    // Lists are divided by the factor as well.
+    let mut slowed = at_factor(4);
+    let granted = (0..20).filter(|n| list(&mut slowed, T + n).granted).count();
+    assert_eq!(granted, 7);
 }
 #[test]
 fn photos_and_reports_cost_no_permit_but_photos_rest_too() {
@@ -160,7 +256,7 @@ fn fifty_minutes_of_work_and_ten_of_rest_for_all_computers_together() {
 fn what_the_owner_does_is_counted_and_only_the_program_waits() {
     let mut pace = at_factor(1);
     let by_hand = Report {
-        by_hand: 29,
+        by_hand: 34,
         requests: 400,
         ..Report::default()
     };
@@ -181,7 +277,7 @@ fn what_the_owner_does_is_counted_and_only_the_program_waits() {
     let until = act(&mut pace, T + 2).wait.unwrap().until.unwrap();
     assert!(until > T + 24 * HOUR && act(&mut pace, until).granted);
     let day = &pace.days[0];
-    assert_eq!((day.by_hand, day.requests, day.actions), (1_029, 800, 1));
+    assert_eq!((day.by_hand, day.requests, day.actions), (1_034, 800, 1));
 }
 #[test]
 fn a_repeated_question_costs_a_permit_but_its_report_counts_once() {
@@ -204,7 +300,7 @@ fn a_repeated_question_costs_a_permit_but_its_report_counts_once() {
 fn a_new_login_starts_at_the_normal_pace() {
     let mut pace = new();
     assert_eq!((pace.factor, pace.floor), (1, 1));
-    assert_eq!(burst(&mut pace, T).0, 30);
+    assert_eq!(burst(&mut pace, T).0, 35);
 }
 #[test]
 fn a_login_that_started_at_half_the_pace_goes_on_at_the_normal_one() {
@@ -219,7 +315,7 @@ fn a_login_that_started_at_half_the_pace_goes_on_at_the_normal_one() {
     };
     let mut pace = half(2, 0, 0);
     assert_eq!((pace.factor, pace.floor), (1, 1));
-    assert_eq!(burst(&mut pace, T).0, 30);
+    assert_eq!(burst(&mut pace, T).0, 35);
     // What Instagram caused stays: a sign until calm work ends it, and the floor after a 429.
     let mut signed = half(4, 1, 0);
     assert_eq!((signed.factor, signed.floor), (4, 1));
@@ -299,9 +395,9 @@ fn a_clock_that_moves_never_shortens_a_wait_or_keeps_one_for_ever() {
     for jump in [1, 45, HOUR, 400 * 24 * HOUR] {
         let mut pace = at_factor(1);
         let (_, refused) = burst(&mut pace, T);
-        let left = refused.wait.unwrap().until.unwrap() - T - 30;
+        let left = refused.wait.unwrap().until.unwrap() - T - 35;
         // The refused question was the last one the server saw.
-        let back = T + 30 - jump;
+        let back = T + 35 - jump;
         assert_eq!(
             reason(act(&mut pace, back)),
             Some((Limit, Some(back + left)))
@@ -564,7 +660,7 @@ fn simulate(jobs: &[Vec<i64>], mut pace: LoginPace, seed: u64, rough: bool) -> i
         computer.now = start + 2 + rng.below(9) * answer.factor;
     }
     actions.sort_unstable();
-    for (span, limit) in ACTION_LIMITS {
+    for (span, limit) in POST_LIMITS {
         let mut low = 0;
         for high in 0..actions.len() {
             while actions[high].0 - actions[low].0 >= span {

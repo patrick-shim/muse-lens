@@ -1,10 +1,11 @@
 import { test as run } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, readFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, rmSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import { autoCommand, configureAutomatic, readAutomatic } from '../../out/test/host/mac/automatic.mjs';
+import { autoCommand, captionHome, configureAutomatic, readAutomatic } from '../../out/test/host/mac/automatic.mjs';
+import { MacCaptionDesk } from '../../out/test/host/mac/captions.mjs';
 import { files } from '../../out/test/host/mac/files.mjs';
 
 // Private files by mode bits, which Windows does not have.
@@ -50,6 +51,51 @@ test('ordered commands bind route kinds, approval, keys and optional controls to
   assert.doesNotThrow(() => autoCommand(command(local, { slot: 1, action: 'remove', approved: false })));
   for(const slot of [1,2,3])for(const target of [local,lan,docker])assert.doesNotThrow(()=>autoCommand(command(target,{slot})));
   assert.throws(() => autoCommand(command(lan, { action: 'limit', approved: false })));
+});
+
+test('the first computer begins the settings, and brings the program', async (t) => {
+  const root = mkdtempSync(join(homedir(), 'muselens-auto-test-'));
+  t.after(() => rmSync(root, { recursive: true }));
+  const helpers = join(root, 'Helpers');
+  mkdirSync(helpers, { mode: 0o700 });
+  const engine = join(helpers, 'muselens-engine');
+  const archive = randomUUID();
+  const says = (home, keep) => {
+    writeFileSync(engine, `#!/bin/sh\necho "$@" >> '${root}/asked'\n[ "$3" = keep ] && echo '${JSON.stringify(keep)}' || echo '${JSON.stringify(home)}'\n`);
+    chmodSync(engine, 0o700);
+  };
+  writeFileSync(join(helpers, 'muselens-captions'), 'program');
+  const gb = 1024 ** 3;
+  const models = [{ name: 'small', bytes: 3 * gb }, { name: 'huge', bytes: 60 * gb }, { name: local.model, bytes: 20 * gb }, { name: 'large', bytes: 30 * gb }];
+  says({ archive, ollama: true, models }, { kept: false, why: 'no' });
+  assert.deepEqual(await captionHome(root, engine, 64 * gb), { archive, ollama: true, models: [local.model, 'large', 'small', 'huge'] });
+  assert.equal((await captionHome(root, engine, 16 * gb)).models[0], 'small');
+
+  const state = {};
+  const desk = new MacCaptionDesk({ storage: { root }, engine, state, changed() {}, trial: false });
+  t.after(() => desk.close());
+  await desk.execute({ type: 'caption-status' });
+  assert.equal(state.captionHome.archive, archive);
+  t.mock.method(globalThis, 'fetch', async (url) =>
+    Response.json(url.endsWith('/tags') ? { models: [{ name: local.model, digest: 'c'.repeat(64) }] } : { capabilities: ['vision'] }));
+  const config = join(root, 'Captions', 'config.json');
+  const first = command(local, { slot: 1 });
+  // The system did not take the program, so it is as if nothing was asked.
+  assert.deepEqual(await desk.execute(first), { ok: false, message: 'captions_setup_failed' });
+  assert.equal(existsSync(config), false);
+  assert.equal(state.automaticCaptions, undefined);
+  says({ archive, ollama: true, models }, { kept: true });
+  assert.equal((await desk.execute(first)).ok, true);
+  const saved = JSON.parse(readFileSync(config, 'utf8'));
+  assert.deepEqual([saved.slots[0].archive, saved.slots[0].model, saved.slots[0].approved, saved.slots[1], saved.threshold], [archive, local.model, null, null, null]);
+  assert.equal(statSync(config).mode & 0o777, 0o600);
+  assert.equal(readFileSync(join(root, 'Captions', 'muselens-captions'), 'utf8'), 'program');
+  assert.equal(state.captionHome, undefined);
+  assert.equal(state.automaticCaptions.slots[0].model, local.model);
+  // Settings that cannot be read are never begun anew.
+  writeFileSync(config, '{', { mode: 0o600 });
+  assert.equal((await desk.execute(first)).ok, false);
+  assert.equal(readFileSync(config, 'utf8'), '{');
 });
 
 test('verified slot changes preserve order, archive, threshold and worker provenance', async (t) => {

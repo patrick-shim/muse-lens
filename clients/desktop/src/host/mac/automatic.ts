@@ -1,4 +1,6 @@
-import { join } from 'node:path';
+import { existsSync } from 'node:fs';
+import { totalmem } from 'node:os';
+import { dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import {
@@ -6,6 +8,7 @@ import {
   type AutoCaptionState,
   type AutoChoice,
   type AutoTarget,
+  type CaptionHome,
 } from '../contracts';
 import { exact, object, uuid, ClientFault } from '../protocol';
 import { captionNames } from './caption-names';
@@ -195,6 +198,55 @@ function settings(root: string) {
     invalid();
   return { slots: items, threshold, ...(choice ? { choice } : {}) };
 }
+/** Nobody ever saved a computer. Settings that cannot be read are something else. */
+export const isNew = (root: string) => !existsSync(file(root));
+
+/** A model that needs more of the memory leaves too little for the rest. */
+const ROOM = 0.7;
+const FAVORITE = 'qwen4:35b-a3b';
+
+/** One line of JSON from `muselens-engine caption-home`. */
+function askEngine(engine: string, words: string[]): Promise<Record<string, unknown>> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(engine, ['caption-home', ...words], { stdio: ['ignore', 'pipe', 'ignore'], timeout: 60_000 });
+    let out = '';
+    child.stdout.on('data', (more: Buffer) => {
+      out += more.toString();
+      if (out.length > 65_536) child.kill();
+    });
+    child.once('error', reject);
+    child.once('close', (code) => {
+      try {
+        if (code !== 0) throw new ClientFault('unavailable');
+        resolve(object(JSON.parse(out)));
+      } catch (error) {
+        reject(error instanceof Error ? error : new ClientFault('protocol'));
+      }
+    });
+  });
+}
+
+export async function captionHome(root: string, engine: string, memory = totalmem()): Promise<CaptionHome> {
+  const { archive, ollama, models } = await askEngine(engine, [root]);
+  if (!Array.isArray(models)) invalid();
+  const all = models
+    .map((entry) => object(entry))
+    .filter((m): m is { name: string; bytes: number } => modelName(m['name']) && typeof m['bytes'] === 'number')
+    .sort((a, b) => b.bytes - a.bytes);
+  const fits = (m: { bytes: number }) => m.bytes <= memory * ROOM;
+  // The largest one that fits sees best. One that does not fit is better than none.
+  const order = [...all.filter(fits), ...all.filter((m) => !fits(m)).reverse()];
+  const favorite = order.findIndex((m) => m.name === FAVORITE && fits(m));
+  if (favorite > 0) order.unshift(...order.splice(favorite, 1));
+  return { ...(uuid(archive) ? { archive } : {}), ollama: ollama === true, models: order.map((m) => m.name) };
+}
+
+/** The system starts the program from now on. False for the folder of a test. */
+export async function keepCaptions(root: string, engine: string): Promise<void> {
+  const { why } = await askEngine(engine, [root, 'keep']);
+  if (typeof why === 'string') throw new Error(`The caption program is not kept running: ${why}`);
+}
+
 export function readAutomatic(root: string): AutoCaptionState | undefined {
   try {
     const cfg = settings(root);
@@ -387,9 +439,14 @@ async function helper(
     child.stdin.end(JSON.stringify([cfg, key]));
   });
 }
-export async function configureAutomatic(root: string, raw: AutoCommand) {
-  const c = autoCommand(raw),
-    current = settings(root);
+/** `archive` is whose photos they are. Only the first computer needs it. */
+export async function configureAutomatic(root: string, raw: AutoCommand, archive?: string) {
+  const c = autoCommand(raw);
+  // The first computer begins the settings.
+  const begins = isNew(root) && c.action === 'save' && uuid(archive);
+  const read = (): ReturnType<typeof settings> =>
+    begins && isNew(root) ? { slots: [null, null, null, null], threshold: null } : settings(root);
+  const current = read();
   const old = current.slots[c.slot - 1];
   if (c.reuse && (!old?.keyed || account(c) !== account(old))) invalid();
   if (c.action === 'limit' || c.action === 'remove') {
@@ -467,7 +524,7 @@ export async function configureAutomatic(root: string, raw: AutoCommand) {
     }
   }
   const cfg = {
-    archive: current.slots.find((s) => s !== null)!.archive,
+    archive: current.slots.find((s) => s !== null)?.archive ?? archive!,
     ...target(c),
     digest: id,
     keyed: !!c.key || c.reuse,
@@ -484,7 +541,8 @@ export async function configureAutomatic(root: string, raw: AutoCommand) {
           : 'Vision test passed using a sample image.',
     };
   }
-  if (JSON.stringify(settings(root)) !== JSON.stringify(current)) invalid();
+  if (JSON.stringify(read()) !== JSON.stringify(current)) invalid();
+  if (begins) files.directory(dirname(file(root)), true);
   if (c.key) await helper(root, '--store-key', cfg, c.key);
   current.slots[c.slot - 1] = cfg;
   files.write(file(root), current, 16384);

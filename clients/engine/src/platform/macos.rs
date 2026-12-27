@@ -1,7 +1,11 @@
 //! macOS: POSIX files, the login keychain, power assertions and `sw_vers`.
 #![allow(unsafe_code)]
-use super::{ImageDecoder, KeepAwake, KeyStore, Platform, unix};
-use crate::error::{Error, Kind, Result};
+mod gauges;
+use super::{Beside, ImageDecoder, KeepAwake, KeyStore, Platform, unix};
+use crate::{
+    error::{Error, Kind, Result},
+    launchd::Launchd,
+};
 use core_foundation::{
     base::TCFType,
     string::{CFString, CFStringRef},
@@ -9,6 +13,7 @@ use core_foundation::{
 use security_framework::passwords::{
     delete_generic_password, get_generic_password, set_generic_password,
 };
+use std::{path::Path, time::Duration};
 
 pub struct MacOs;
 impl Platform for MacOs {
@@ -17,6 +22,8 @@ impl Platform for MacOs {
     type Keys = Keychain;
     type Decoder = ImageIo;
     type Awake = Assertion;
+    type Gauges = gauges::Registry;
+    type Beside = Launchd;
     const BROWSERS_BEFORE: &'static [&'static str] = &["webkit"];
     fn os_version() -> Option<String> {
         std::process::Command::new("/usr/bin/sw_vers")
@@ -27,6 +34,14 @@ impl Platform for MacOs {
             .and_then(|output| String::from_utf8(output.stdout).ok())
             .map(|version| version.trim().to_owned())
             .filter(|version| !version.is_empty() && version.len() <= 512)
+    }
+}
+
+impl Beside for Launchd {
+    fn keep(name: &str, program: &Path, words: &[&str], every: Duration) -> std::io::Result<()> {
+        Self::this()
+            .ok_or(std::io::ErrorKind::NotFound)?
+            .set_up(name, program, words, every)
     }
 }
 

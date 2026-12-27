@@ -13,7 +13,8 @@ import { awayOf, Outage } from '../out/test/outage.mjs';
 import { Own } from '../out/test/own.mjs';
 import { Pictures } from '../out/test/pictures.mjs';
 import { SignIn, SIGN_IN } from '../out/test/sign-in.mjs';
-import { mainAction, workChoice } from '../out/test/presentation.mjs';
+import { mainAction, speedNote, workChoice } from '../out/test/presentation.mjs';
+import { parseCommand } from '../out/test/commands.mjs';
 
 const progress = {
   profile: 'demo_haru', folder: '하루', phase: 'posts', scope_total: 10, posts_processed: 2, history_terminal: 1, discovered: 10,
@@ -329,6 +330,63 @@ test('another choice of photos holds from the next work on, and the present one 
   assert.match(backend.view().choice.note, /이어서 받으면 시작할 때 고른/);
   assert.match(workChoice(backend.view()), /조금이라도 보이면 모두/);
   backend.close();
+});
+
+test('a faster choice looks again at a wait for a limit, and a slower one leaves it', async () => {
+  const offers = [['slow', 140, 200], ['normal', 30, 300], ['fast', 20, 400]].map(([speed, minutes_for_100_posts, posts_a_day]) => ({ speed, minutes_for_100_posts, posts_a_day }));
+  let speed = 'normal';
+  let refusing = false;
+  const backend = new EngineBackend({
+    own: new Own(),
+    askLibrary: async ({ method, path, body }) => {
+      if (path !== '/speed') return { status: 404 };
+      if (method === 'PUT' && refusing) return { status: 0 };
+      if (method === 'PUT') ({ speed } = body);
+      return { status: 200, body: { speed, offers, used: [] } };
+    },
+  });
+  const recovery = { current: work('demo_haru', '1'), saved: [], canSave: true };
+  const day = { phase: 'paused', progress, waitReason: 'pace_limit', retryAt: new Date(Date.now() + 20 * 36e5).toISOString() };
+  let now = state({ run: day, recovery });
+  const sent = [];
+  backend.host = { setHandsOn() {}, controller: { busy: false, get state() { return now; }, async execute({ type }) {
+    sent.push(type);
+    now = type === 'stop' ? state({ run: { phase: 'paused', progress }, recovery }) : state({ run: day, recovery });
+    return { ok: true, message: '' };
+  } } };
+  backend.publish(now);
+  await new Promise((done) => setTimeout(done, 5));
+  assert.equal(backend.view().run.situation, 'pace_day');
+  assert.match(speedNote(backend.view().speed), /100개에 약 30분, 하루 최대 300개입니다\.$/);
+  assert.deepEqual(await backend.command({ type: 'speed', speed: 'slow' }), { ok: true });
+  assert.match(speedNote(backend.view().speed), /약 2시간 20분, 하루 최대 200개/);
+  assert.deepEqual(sent, []);
+  assert.deepEqual(await backend.command({ type: 'speed', speed: 'fast' }), { ok: true });
+  assert.match(speedNote(backend.view().speed), /막을 가능성이 더 큽니다/);
+  assert.deepEqual(sent, ['stop', 'resume']);
+  // Another computer chose another one, which this one has not seen yet.
+  speed = 'slow';
+  assert.deepEqual(await backend.command({ type: 'speed', speed: 'fast' }), { ok: true });
+  assert.equal(speed, 'fast');
+  assert.deepEqual(sent, ['stop', 'resume']);
+  refusing = true;
+  assert.equal((await backend.command({ type: 'speed', speed: 'normal' })).ok, false);
+  assert.equal(backend.view().speed.speed, 'fast');
+  assert.equal(parseCommand({ type: 'speed', speed: 'none' }), undefined);
+  backend.close();
+});
+
+test('a faster choice on another computer ends the wait of this one, too', async () => {
+  let speed = 'normal';
+  let faster = 0;
+  const offers = ['slow', 'normal', 'fast'].map((name) => ({ speed: name, minutes_for_100_posts: 30, posts_a_day: 300 }));
+  const library = new Library(async ({ path }) => (path === '/speed' ? { status: 200, body: { speed, offers, used: [] } } : { status: 404 }), () => {}, async () => void faster++);
+  await library.begin();
+  for (const [next, times] of [['normal', 0], ['fast', 1], ['slow', 1], ['normal', 2]]) {
+    speed = next;
+    await library.begin();
+    assert.deepEqual([library.speed.speed, faster], [next, times]);
+  }
 });
 
 test('the photos judged last show what each choice saves', (t) => {

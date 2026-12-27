@@ -6,6 +6,7 @@ import { ask, bridge, useView } from './bridge';
 import { Captions } from './Captions';
 import { Collect } from './Collect';
 import { History } from './History';
+import { MachineTicker } from './Machine';
 import { logo } from './logo';
 import { Profiles } from './Profiles';
 import { Settings } from './Settings';
@@ -72,6 +73,7 @@ export function App() {
           <Status tone={LINK[view.engine.connection][0]}>{LINK[view.engine.connection][1]}</Status>
         </button>
       </AppBar>
+      {view.settings.ticker && <MachineTicker view={view} />}
       {view.said && (
         <div className="said">
           <Notice icon="images" title={view.said} actions={<Button onClick={() => ask({ type: 'dismiss' })}>닫기</Button>} />
@@ -80,7 +82,7 @@ export function App() {
       {screen === 'collect' && (
         <Collect view={view} go={setScreen} />
       )}
-      {screen === 'captions' && <Captions captions={view.engine.captions} connected={view.engine.connection === 'connected'} />}
+      {screen === 'captions' && <Captions captions={view.engine.captions} setup={view.engine.captionSetup} connected={view.engine.connection === 'connected'} />}
       {screen === 'profiles' && <Profiles view={view} onSettings={() => setScreen('settings')} />}
       {screen === 'history' && <History view={view} />}
       {screen === 'settings' && <Settings view={view} onCollect={() => setScreen('collect')} />}

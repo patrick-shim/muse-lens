@@ -1,8 +1,6 @@
 // Compares what is on the fake Instagram with what the server and its archive have. Whatever
 // happened in between, at the end nothing is missing, nothing is there twice and nothing is changed.
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
@@ -11,11 +9,9 @@ export async function check({ site, server }, accounts = [...site.accounts.keys(
   const wrong = [];
   const say = (text) => wrong.push(text);
   const files = new Map();
-  for (const entry of readdirSync(server.archive, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile()) continue;
-    const path = join(entry.parentPath, entry.name).slice(server.archive.length + 1);
+  for (const [path, sum] of await server.files()) {
     if (path.startsWith('.instagram-tmp/')) say(`left in the temporary folder: ${path}`);
-    else if (path !== '.instagram-archive-id') files.set(path, sha256(readFileSync(join(server.archive, path))));
+    else if (path !== '.instagram-archive-id') files.set(path, sum);
   }
   const places = await server.rows(`SELECT l.relative_path AS path, p.sha256 FROM photo_locations l JOIN photos p ON p.id=l.file_id WHERE l.state='retained'`);
   const slides = await server.rows(`SELECT r.username AS account, o.shortcode AS code, s.slide_index AS slide, s.status, p.sha256, l.relative_path AS path, l.state

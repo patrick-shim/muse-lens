@@ -30,10 +30,13 @@ function told(command: Command): Partial<Fields> {
       return { name: command.name };
     case 'photo-choice':
       return { choice: command.choice, ...(command.from === undefined ? {} : { from: command.from }) };
+    case 'speed':
+      return { speed: command.speed };
     case 'photo-trial':
       return { photos: command.count };
     case 'auto-resume':
     case 'notify':
+    case 'ticker':
       return { on: command.on };
     case 'theme':
       return { theme: command.theme };

@@ -29,6 +29,27 @@ class WebContents extends EventEmitter {
   getURL() {
     return 'https://www.instagram.com/fixture_owner/';
   }
+  crashed = false;
+  told = null;
+  shown = false;
+  /** As Electron, which ends the app for a view without a living page. */
+  enableDeviceEmulation(told) {
+    assert.ok(this.shown && !this.crashed);
+    this.told = told;
+  }
+  disableDeviceEmulation() {
+    assert.ok(this.shown && !this.crashed);
+    this.told = null;
+  }
+  isCrashed() {
+    return this.crashed;
+  }
+  /** A new address, which forgets the size that the page was told. */
+  arrive() {
+    this.shown = true;
+    this.told = null;
+    this.emit('did-navigate', {}, this.getURL(), 200);
+  }
   zoom = 1;
   getZoomFactor() {
     return this.zoom;
@@ -70,7 +91,10 @@ before(async () => {
     await mkdir(parent, { mode: 0o700, recursive: true });
   harness = await realpath(await mkdtemp(join(parent, 'muselens-browser-layout-test-')));
   await chmod(harness, 0o700);
-  globalThis[Symbol.for(stubKey)] = { WebContentsView };
+  globalThis[Symbol.for(stubKey)] = {
+    WebContentsView,
+    screen: { getDisplayMatching: () => ({ size: { width: 1920, height: 1080 } }) },
+  };
   const outfile = join(harness, 'browser-layout.bundle.mjs');
   const compiled = await build({
     stdin: {
@@ -95,7 +119,7 @@ before(async () => {
           }));
           plugin.onLoad({ filter: /.*/, namespace: 'browser-layout-test' }, () => ({
             loader: 'js',
-            contents: `export const WebContentsView = globalThis[Symbol.for(${JSON.stringify(stubKey)})].WebContentsView;`,
+            contents: `export const { WebContentsView, screen } = globalThis[Symbol.for(${JSON.stringify(stubKey)})];`,
           }));
         },
       },
@@ -232,6 +256,29 @@ test('a minimized window that has no size keeps the page and its replacement at 
   const replacement = window.contentView.children[0];
   assert.notEqual(replacement, view);
   assert.deepEqual([replacement.bounds, replacement.visible], [{ ...slot, width: 600 }, true]);
+
+  // The page of the replacement is told its size, at every address, until the window is back.
+  const page = replacement.webContents;
+  for (let address = 0; address < 2; address++) {
+    page.arrive();
+    assert.deepEqual(page.told, {
+      screenPosition: 'desktop',
+      screenSize: { width: 1920, height: 1080 },
+      viewPosition: { x: 20, y: 30 },
+      deviceScaleFactor: 0,
+      viewSize: { width: 600, height: 700 },
+      scale: 1,
+    });
+  }
+  browser.setViewport({ ...slot, width: 500, visible: true });
+  assert.equal(page.told.viewSize.width, 500);
+  page.crashed = true;
+  browser.layout();
+  page.crashed = false;
+  window.minimized = false;
+  window.bounds = { x: 0, y: 0, width: 1320, height: 960 };
+  browser.layout();
+  assert.equal(page.told, null);
   browser.dispose();
 
   // An app that began minimized.

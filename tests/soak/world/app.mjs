@@ -1,10 +1,10 @@
 // The real app with the engine of this test, used only through `muselens app`.
-import { execFile, spawn } from 'node:child_process';
-import { chmodSync, copyFileSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { chmodSync, copyFileSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
+import { system } from './system.mjs';
 import { sleep, until } from './waiting.mjs';
 
 const clients = fileURLToPath(new URL('../../../clients/', import.meta.url));
@@ -23,17 +23,21 @@ export class App {
     const helpers = join(around, 'Contents', 'Helpers');
     const resources = join(around, 'Contents', 'Resources');
     for (const folder of [helpers, resources]) mkdirSync(folder, { recursive: true });
-    symlinkSync(join(clients, 'mac', 'Resources'), join(resources, 'processing'));
-    this.#engine = join(helpers, 'muselens-engine');
-    copyFileSync(engine, this.#engine);
-    copyFileSync(join(dirname(engine), 'muselens-captions'), join(helpers, 'muselens-captions'));
-    // The app starts it without the PATH of this shell.
-    const processor = readFileSync(new URL('../helpers/muselens-processor', import.meta.url), 'utf8');
-    writeFileSync(join(helpers, 'muselens-processor'), processor.replace(/^#!.*/, `#!${process.execPath}`));
-    for (const name of ['muselens-engine', 'muselens-captions', 'muselens-processor']) chmodSync(join(helpers, name), 0o700);
+    const processing = join(clients, system.clients, 'Resources');
+    symlinkSync(processing, join(resources, 'processing'), 'junction');
+    const bring = (from, name) => {
+      const to = join(helpers, system.program(name));
+      copyFileSync(from, to);
+      chmodSync(to, 0o700);
+      return to;
+    };
+    const built = (name) => join(dirname(engine), system.program(name));
+    this.#engine = bring(engine, 'muselens-engine');
+    bring(built('muselens-captions'), 'muselens-captions');
+    bring(built('soak-processor'), 'muselens-processor');
     this.#env = {
       ...process.env, MUSELENS_APP_DATA: data, MUSELENS_DATA: data, MUSELENS_HELPERS: helpers,
-      MUSELENS_RESOURCES: join(clients, 'mac', 'Resources'), SSL_CERT_FILE: authority,
+      MUSELENS_RESOURCES: processing, SSL_CERT_FILE: authority,
     };
     for (const name of ['HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'ALL_PROXY', 'all_proxy']) delete this.#env[name];
   }
@@ -60,7 +64,7 @@ export class App {
   start() {
     // Chromium finds every address on this computer, so nothing of the test can leave it.
     return this.ask([
-      'start', '--program', electron, '--', ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
+      'start', '--program', electron, '--', ...system.browser,
       '--no-proxy-server', '--ignore-certificate-errors',
       `--host-resolver-rules=MAP *:443 127.0.0.1:${this.#sitePort}, MAP * 127.0.0.1`, join(clients, 'desktop'),
     ]);
@@ -102,16 +106,13 @@ export class App {
   /** Ends the app and all it started in the middle of everything, as a power cut does. */
   async kill() {
     const { pid } = JSON.parse(readFileSync(join(this.data, 'Operations', 'Control', 'control.json'), 'utf8'));
-    process.kill(-pid, 'SIGKILL');
+    await system.killTree(pid);
     await until('the end of the app', 20, () => { try { process.kill(pid, 0); return false; } catch { return true; } }, 100);
     await sleep(300);
   }
   /** Ends only the engine, as a crash of it does. The app stays. */
   async killEngine() {
-    const { stdout } = await promisify(execFile)('ps', ['-axo', 'pid=,command=']);
-    const engines = stdout.split('\n').filter((line) => line.includes(this.#engine)).map((line) => parseInt(line, 10));
-    if (!engines.length) throw new Error('no engine runs');
-    for (const pid of engines) process.kill(pid, 'SIGKILL');
+    if (!(await system.killProgram(this.#engine))) throw new Error('no engine runs');
   }
   async logs(last = 40) { return (await this.run(['logs', '--last', String(last)])).answers; }
 }

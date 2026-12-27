@@ -29,6 +29,7 @@ test('every state says what happened and what the program does, without codes', 
   const states = [
     'too_many_requests',
     'pace',
+    'pace_day',
     'rest',
     'network',
     'server_away',
@@ -41,6 +42,9 @@ test('every state says what happened and what the program does, without codes', 
     'other_computer',
     'no_caption_computer',
     'captions_no_server',
+    'captions_no_ollama',
+    'captions_no_model',
+    'captions_setup_failed',
     'update_required',
     'updating',
     'gave_up',
@@ -54,6 +58,10 @@ test('every state says what happened and what the program does, without codes', 
   }
   const now = new Date(2026, 11, 27, 1, 0);
   assert.match(words.situation('pace', new Date(2026, 11, 27, 7, 20), now).doing, /^07:20에 /);
+  const wait = (hours) => words.paceWait('limit', new Date(now.getTime() + hours * 3_600_000), now);
+  assert.equal(wait(1).title, words.situation('pace').title);
+  assert.equal(wait(25).title, '오늘 받을 만큼 받았습니다');
+  assert.match(wait(25).doing, /내일 02:00에 자동으로 이어서/);
 });
 
 test('an unknown request code gets honest words and is never shown', () => {

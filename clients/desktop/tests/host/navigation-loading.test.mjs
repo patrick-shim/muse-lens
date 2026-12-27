@@ -1331,7 +1331,11 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
           (error) => ({ accepted: false, code: error.code }),
         );
         await deadline(response.requested.promise, 2000, 'uncommitted refusal request');
-        if (kind === 'cancelled') signal.abort();
+        // Cancelled so early, a page of Windows may have no program that tells its end.
+        if (kind === 'cancelled') {
+          result.neverBegan = contents.getOSProcessId() === 0 ? 1 : 0;
+          signal.abort();
+        }
         if (kind === 'stale_context') {
           browser.invocation++;
           response.headers.resolve();
@@ -2549,8 +2553,11 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
         const viewport = JSON.parse(await invoke('evaluate', { script: viewportScript }));
         assert.deepEqual(viewport, { width: retainedBounds.width, height: retainedBounds.height });
         // The screen of a test computer may have made the window smaller already.
-        window.setSize(Math.min(1100, nativeWidth - 100), 600);
-        await until(() => room().width < nativeWidth, 1500, 'minimized resize');
+        // Windows keeps the size of a minimized window.
+        if (process.platform !== 'win32') {
+          window.setSize(Math.min(1100, nativeWidth - 100), 600);
+          await until(() => room().width < nativeWidth, 1500, 'minimized resize');
+        }
         assert.deepEqual(browser.view.getBounds(), retainedBounds, 'a resize alone moves nothing while minimized');
         assert.equal(browser.setViewport({ x: 0, y: 0, width: 900, height: 354, visible: true }), true);
         assert.equal(browser.view, retainedView);
@@ -4741,7 +4748,7 @@ if (process.versions.electron) {
       assert.equal(
         result.rendererGone,
         caseName === 'profile-commit'
-          ? 3
+          ? 3 - result.neverBegan
           : caseName === 'direct-worklist'
             ? 2
             : ['settlement', 'replacement-direct'].includes(caseName)

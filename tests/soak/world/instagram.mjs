@@ -6,13 +6,14 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import { join } from 'node:path';
 import { draw } from './drawing.mjs';
+import { system } from './system.mjs';
 
 const page = readFileSync(new URL('instagram.html', import.meta.url), 'utf8');
 const DAY = 86_400_000;
 
 function certificate(folder) {
   const at = (name) => join(folder, name);
-  const openssl = (...words) => execFileSync('openssl', words, { stdio: 'ignore' });
+  const openssl = (...words) => execFileSync(system.openssl, words, { stdio: 'ignore' });
   writeFileSync(at('leaf.ext'), 'subjectAltName=DNS:*.instagram.com,DNS:instagram.com,DNS:*.cdninstagram.com\nbasicConstraints=critical,CA:FALSE\nextendedKeyUsage=serverAuth\n');
   openssl('req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-days', '7', '-subj', '/CN=Soak', '-keyout', at('ca.key'), '-out', at('ca.crt'));
   openssl('req', '-nodes', '-newkey', 'rsa:2048', '-subj', '/CN=instagram.com', '-keyout', at('leaf.key'), '-out', at('leaf.csr'));

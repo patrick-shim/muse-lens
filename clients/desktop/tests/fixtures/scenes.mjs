@@ -76,6 +76,10 @@ export function scenes({ viewFromState, PhotoFeed }) {
   const view = (state, feed = calm, more = {}) => {
     const shown = viewFromState({ ...state, activity: state.activity.length ? state.activity : activity }, { live: feed.view(Date.now(), undefined, () => ({ name: '이 Mac', seconds: 2.8 })), directory, beside: { report: captions, names: NAMES, picture: (id) => person([21, 58, 47, 34][Number(id.slice(1)) % 4]), waiting: 45, today: 352 }, ...more });
     shown.signedIn = true;
+    shown.speed = {
+      speed: 'normal', busy: false, used: [],
+      offers: [['slow', 140, 200], ['normal', 30, 300], ['fast', 20, 400]].map(([speed, minutes_for_100_posts, posts_a_day]) => ({ speed, minutes_for_100_posts, posts_a_day })),
+    };
     shown.choice = {
       choice: 'any_trace', busy: false, line: { now: 0.291, person: 0.4 }, judged: { all: 100, any_trace: 86, person: 79 },
       examples: [object(1), object(2), object(3), person(104), person(76), person(21), person(34), person(47), person(58)]

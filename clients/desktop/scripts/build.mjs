@@ -66,7 +66,7 @@ for (const system of ['mac', 'windows']) {
 // The parts of the host on their own. They share one copy of what they have in common.
 await build({
   ...common,
-  entryPoints: ['awake-limit', 'contracts', 'engine', 'protocol', 'storage', 'trace', 'mac/automatic', 'mac/files', 'mac/system', 'windows/caption-routing', 'windows/files', 'windows/system'].map((n) => at(`src/host/${n}.ts`)),
+  entryPoints: ['awake-limit', 'contracts', 'engine', 'protocol', 'storage', 'trace', 'mac/automatic', 'mac/captions', 'mac/files', 'mac/system', 'windows/caption-routing', 'windows/files', 'windows/system'].map((n) => at(`src/host/${n}.ts`)),
   outdir: at('out/test/host'),
   outbase: at('src/host'),
   outExtension: { '.js': '.mjs' },
@@ -78,8 +78,8 @@ await build({
 // The pure modules on their own, for the tests.
 await build({
   ...common,
-  entryPoints: ['away', 'captions', 'data-copy', 'directory', 'collections', 'commands', 'control', 'former', 'former-app', 'engine-view', 'engine-backend', 'judged', 'library', 'login-copy', 'log', 'outage', 'own', 'photo-trial', 'photos', 'pictures', 'requests', 'screen-again', 'second-start', 'sign-in'].map((n) => at(`src/main/${n}.ts`)).concat(
-    ['presentation', 'icons', 'line'].map((n) => at(`src/shared/${n}.ts`)),
+  entryPoints: ['away', 'captions', 'data-copy', 'directory', 'collections', 'commands', 'control', 'former', 'former-app', 'engine-view', 'engine-backend', 'judged', 'library', 'login-copy', 'log', 'machine', 'outage', 'own', 'photo-trial', 'photos', 'pictures', 'requests', 'screen-again', 'second-start', 'sign-in'].map((n) => at(`src/main/${n}.ts`)).concat(
+    ['presentation', 'icons', 'line', 'ticker'].map((n) => at(`src/shared/${n}.ts`)),
     at('src/host/mac-captions.ts'),
   ),
   outdir: at('out/test'),

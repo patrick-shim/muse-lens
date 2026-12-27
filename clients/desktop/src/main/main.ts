@@ -23,6 +23,7 @@ import { Judged } from './judged';
 import { PhotoTrial } from './photo-trial';
 import { Own } from './own';
 import { Pictures } from './pictures';
+import { Machine } from './machine';
 import { Requests } from './requests';
 import { ScreenAgain } from './screen-again';
 import { runsSilently } from './second-start';
@@ -125,6 +126,7 @@ let quitTask: Promise<void> | undefined;
 let tray: TrayIcon | undefined;
 let awake: number | undefined;
 let quitting = false;
+let machine: Machine | undefined;
 let toldAboutClose = false;
 /** A notification is kept until it is gone, or the system may drop its click. */
 let shown: Notification | undefined;
@@ -185,6 +187,8 @@ if (await runsSilently(operations)) {
   app.exit(1);
 } else if (!app.requestSingleInstanceLock()) app.exit(0);
 else {
+  // Beside somebody who uses this Mac a test neither comes to the front nor into the Dock.
+  if (!app.isPackaged && process.argv.includes('--hidden')) app.setActivationPolicy?.('accessory');
   if (app.isPackaged || trying) {
     updater = createUpdater();
     updater.begin();
@@ -212,6 +216,16 @@ function act(action: MenuAction) {
   }
 }
 
+/** Other windows hide ours all over. macOS tells it, and on Windows the engine looks. */
+let covered = false;
+function seen() {
+  if (!window || window.isDestroyed()) return;
+  if (!window.webContents.isCrashed()) window.webContents.send('muselens:seen', visible() && !covered);
+  // Windows is asked whether it is still covered by the engine that measures.
+  const watched = visible() && (process.platform === 'win32' || !covered);
+  machine?.watch(watched && !!engine?.host && engine.view().settings.ticker);
+}
+
 function follow(before: AppView, view: AppView) {
   if (window && !window.isDestroyed()) {
     if (!window.webContents.isCrashed()) window.webContents.send('muselens:changed', view);
@@ -227,6 +241,7 @@ function follow(before: AppView, view: AppView) {
     powerSaveBlocker.stop(awake);
     awake = undefined;
   }
+  if (before.settings.ticker !== view.settings.ticker) seen();
   if (app.isPackaged && before.settings.autoResume !== view.settings.autoResume)
     app.setLoginItemSettings({ openAtLogin: view.settings.autoResume, args: ['--hidden'] });
   const message = notification(before, view);
@@ -438,8 +453,12 @@ async function start() {
   const presented = () => engine?.host?.presentation();
   for (const name of ['minimize', 'restore', 'maximize', 'unmaximize', 'hide', 'show', 'focus', 'blur', 'resize'] as const)
     host.on(name as 'show', presented);
-  for (const name of ['minimize', 'restore', 'hide', 'show'] as const)
-    host.on(name as 'show', () => host.isDestroyed() || host.webContents.send('muselens:seen', visible()));
+  for (const name of ['minimize', 'restore', 'hide', 'show', 'focus'] as const)
+    host.on(name as 'show', () => {
+      // On macOS `hide` comes for a covered window, too, which still calls itself visible.
+      covered = process.platform === 'darwin' && (name === 'hide' || name === 'minimize');
+      seen();
+    });
 
   // Alt+Tab also brings it back, and then it belongs on the taskbar again.
   if (process.platform === 'win32') host.on('restore', () => host.setSkipTaskbar(false));
@@ -468,6 +487,19 @@ async function start() {
   else if (['--updated', '--not-updated', '--moved'].some((flag) => process.argv.includes(flag))) host.showInactive();
   else host.show();
 
+  machine = new Machine({
+    engine: ENGINE,
+    folder: app.getPath('userData'),
+    window: () => (process.platform === 'win32' ? host.getNativeWindowHandle().readBigUInt64LE().toString() : undefined),
+    tell: (reading) => {
+      if (covered !== !reading) {
+        covered = !reading;
+        seen();
+      }
+      if (reading && !host.isDestroyed()) host.webContents.send('muselens:machine', reading);
+    },
+    failed: (error) => keepError(error, 'machine_unavailable'),
+  });
   engine = new EngineBackend({
     updater,
     ask: askThrough(ENGINE, enrolled),
@@ -555,12 +587,14 @@ async function start() {
   nowReady();
   if (process.argv.includes('--updated')) notify('새 버전으로 바뀌었습니다', `이제 ${PRODUCT_VERSION} 버전입니다.`);
   follow(last, last);
+  seen();
   control = new Control({
     folder: operations,
     version: PRODUCT_VERSION,
     requests,
     view: () => engine!.view(),
     trial: (from) => engine!.trialInNumbers(from),
+    machine: () => machine!.once(),
     subscribe: (listener) => engine!.subscribe(listener),
     open,
     quit: () => app.quit(),

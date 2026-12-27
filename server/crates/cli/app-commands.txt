@@ -12,6 +12,7 @@ command caption-refresh
 command caption-remove
 command caption-retry
 command caption-save
+command caption-setup
 command check-connection
 command collect
 command dismiss
@@ -25,9 +26,11 @@ command photo-trial-stop
 command resume
 command retry
 command select-profile
+command speed
 command stop
 command switch-account
 command theme
+command ticker
 command update-now
 screen captions
 screen collect

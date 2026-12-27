@@ -4,13 +4,26 @@ import { count, profileLabel, until } from '../../../../ui/src/format';
 import { situation } from '../../../../ui/src/words';
 import type { PhotoChoice } from '../../../../server/generated/web-v1';
 import { PRODUCT_BUILD, PRODUCT_NAME, PRODUCT_VERSION } from './release';
-import type { AppView, Command, Run } from './view';
+import type { AppView, Command, Run, SpeedView } from './view';
 
 /** Which photos are saved, in the words of the settings. */
 export const PHOTO_CHOICES = [
   { value: 'any_trace', label: '조금이라도 보이면 모두' },
   { value: 'person', label: '사람이 있는 사진' },
 ] as const;
+/** How fast is collected, in the words of the settings. */
+export const SPEEDS = [
+  { value: 'slow', label: '천천히' },
+  { value: 'normal', label: '보통' },
+  { value: 'fast', label: '빠르게' },
+] as const;
+const spell = (minutes: number) => [minutes >= 60 ? `${Math.floor(minutes / 60)}시간` : '', minutes % 60 ? `${minutes % 60}분` : ''].filter(Boolean).join(' ');
+/** What the chosen speed means. The numbers are the server's. */
+export function speedNote({ speed, offers }: SpeedView): string {
+  const offer = offers.find((o) => o.speed === speed);
+  const time = offer ? `포스트 100개에 약 ${spell(offer.minutes_for_100_posts)}, 하루 최대 ${count(offer.posts_a_day)}개입니다.` : '';
+  return `${time}${speed === 'fast' ? ' 인스타그램이 요청을 잠시 막을 가능성이 더 큽니다.' : ''}`.trim();
+}
 const choiceLabel = (choice: PhotoChoice) => PHOTO_CHOICES.find((c) => c.value === choice)!.label;
 /** Work keeps the choice it began with, so with another one it is told when that begins to hold. */
 export function choiceNote(work: PhotoChoice, running: boolean, everyone: boolean): string {

@@ -209,6 +209,41 @@ test('on Windows a permission is taken back even when no computer answers', () =
   assert.equal(hostCommands(windows, { type: 'caption-remove', slot: 0 }).length, 1, 'nothing left to turn on for');
 });
 
+test('the first setup takes the best model of this computer, or says what is missing', async () => {
+  const { EngineBackend } = await import('../out/test/engine-backend.mjs');
+  const asked = async (captionHome, command, saves = { ok: true, message: '' }) => {
+    const state = { ...mac, automaticCaptions: undefined };
+    const sent = [];
+    const backend = new EngineBackend();
+    backend.host = { setHandsOn() {}, controller: { enrolled: '/connection.json', state, async execute(request) {
+      sent.push(request);
+      if (request.type === 'caption-status') state.captionHome = captionHome;
+      else if (saves.ok) state.automaticCaptions = mac.automaticCaptions;
+      return request.type === 'caption-status' ? { ok: true, message: '' } : saves;
+    } } };
+    const answer = await backend.command(command);
+    return { answer, sent, setup: backend.view().engine.captionSetup };
+  };
+  const home = { archive: '4c5e29dd-2b0c-4b1e-9d6f-0a4f3a1f7b11', ollama: true, models: ['best', 'other'] };
+  const first = await asked(home, { type: 'caption-setup' });
+  assert.equal(first.answer.ok, true);
+  assert.equal(first.setup, undefined);
+  assert.doesNotThrow(() => macAccepts(first.sent[1]));
+  assert.deepEqual([first.sent.length, first.sent[1].model, first.sent[1].slot, first.sent[1].origin], [2, 'best', 1, 'http://127.0.0.1:11434']);
+  assert.equal((await asked(home, { type: 'caption-setup', model: 'other' })).sent[1].model, 'other');
+  // Another computer can begin too, also while this one has no Ollama.
+  const other = await asked({ ...home, ollama: false, models: [] }, save);
+  assert.deepEqual([other.answer.ok, other.sent[1].origin], [true, save.address]);
+  for (const [found, state] of [[{ ...home, ollama: false, models: [] }, 'captions_no_ollama'], [{ ...home, models: [] }, 'captions_no_model'], [{ ollama: true, models: ['best'] }, 'captions_no_server']]) {
+    const { answer, sent, setup } = await asked(found, { type: 'caption-setup' });
+    assert.deepEqual([answer.ok, answer.code, sent.length, setup.state], [false, 'not_installed', 1, state]);
+  }
+  const failed = await asked(home, { type: 'caption-setup' }, { ok: false, message: 'captions_setup_failed' });
+  assert.match(failed.answer.message, /캡션 프로그램을 시작하지 못했습니다/);
+  assert.equal(failed.setup.state, 'ready');
+  assert.match((await asked(home, { type: 'caption-limit', seconds: 30 })).answer.message, /captions setup/);
+});
+
 test('before the app is connected nothing about captions changes, whatever the system keeps', async () => {
   const { EngineBackend } = await import('../out/test/engine-backend.mjs');
   for (const state of [windows, mac, { ...mac, automaticCaptions: undefined }]) {

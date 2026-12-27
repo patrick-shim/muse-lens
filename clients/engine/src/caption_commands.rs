@@ -1,12 +1,33 @@
 //! Caption setup answers for the app: one JSON request on stdin, one line back.
 use muselens_client_engine::{
-    caption_routing,
+    caption_home, caption_routing,
     error::{Error, Kind},
     strict_json,
 };
 use serde_json::json;
-use std::{io::Read, path::PathBuf};
+use std::{ffi::OsString, io::Read, path::PathBuf};
 
+/// `caption-home <folder>` tells what is there to write captions with, and `caption-home <folder>
+/// keep` has the system start the program beside the app.
+#[tokio::main(flavor = "current_thread")]
+pub async fn home(arguments: impl Iterator<Item = OsString>) -> i32 {
+    let words: Vec<_> = arguments.collect();
+    let (folder, answer) = match &words[..] {
+        [folder] => (folder, None),
+        [folder, word] if word == "keep" => (folder, Some(())),
+        _ => return 1,
+    };
+    let folder = PathBuf::from(folder);
+    let answer = match answer {
+        None => json!(caption_home::look(&folder).await),
+        Some(()) => match caption_home::keep(&folder) {
+            Ok(kept) => json!({ "kept": kept }),
+            Err(error) => json!({ "kept": false, "why": error.to_string() }),
+        },
+    };
+    println!("{answer}");
+    0
+}
 #[tokio::main(flavor = "multi_thread", worker_threads = 2)]
 pub async fn plan() -> i32 {
     #[derive(serde::Deserialize)]

@@ -15,6 +15,7 @@ export type Situation =
   | 'too_many_requests'
   | 'too_many_requests_open'
   | 'pace'
+  | 'pace_day'
   | 'rest'
   | 'network'
   | 'server_away'
@@ -36,6 +37,9 @@ export type Situation =
   | 'scheduled'
   | 'no_caption_computer'
   | 'captions_no_server'
+  | 'captions_no_ollama'
+  | 'captions_no_model'
+  | 'captions_setup_failed'
   | 'detector_broken'
   | 'updating'
   | 'update_required'
@@ -64,11 +68,29 @@ export const SITUATIONS: Record<Situation, Words> = {
     "title": "이 일은 취소됐습니다",
     "tone": "ok"
   },
+  "captions_no_model": {
+    "doing": "캡션만 쉬고 사진은 계속 받습니다.",
+    "title": "Ollama에 사진을 볼 수 있는 모델이 없습니다",
+    "tone": "warn",
+    "youCan": "Ollama에서 사진을 볼 수 있는(vision) 모델을 하나 받은 뒤 다시 찾아 주세요."
+  },
+  "captions_no_ollama": {
+    "doing": "캡션만 쉬고 사진은 계속 받습니다.",
+    "title": "캡션을 쓰는 Ollama를 찾지 못했습니다",
+    "tone": "warn",
+    "youCan": "ollama.com에서 Ollama를 설치해 켜 주세요. 이미 있다면 켜져 있는지 봐 주세요."
+  },
   "captions_no_server": {
     "doing": "캡션만 쉬고 사진은 계속 받습니다. 다시 닿으면 남은 캡션을 저절로 이어서 씁니다.",
     "title": "캡션 프로그램이 서버에 닿지 않습니다",
     "tone": "warn",
     "youCan": "서버가 켜져 있는데도 계속되면 Mac의 시스템 설정, 개인정보 보호 및 보안, 로컬 네트워크에서 MuseLens와 muselens-captions를 켜 주세요."
+  },
+  "captions_setup_failed": {
+    "doing": "바뀐 것은 없습니다. 사진은 계속 받습니다.",
+    "title": "캡션 프로그램을 시작하지 못했습니다",
+    "tone": "warn",
+    "youCan": "잠시 뒤 다시 시작해 주세요. 되풀이되면 앱을 새로 설치해 주세요."
   },
   "check_screen": {
     "doing": "확인이 끝날 때까지 멈춰 있습니다.",
@@ -163,6 +185,12 @@ export const SITUATIONS: Record<Situation, Words> = {
     "doing": "{when} 자동으로 이어서 합니다.",
     "title": "계정을 지키려고 천천히 가고 있습니다",
     "tone": "warn"
+  },
+  "pace_day": {
+    "doing": "계정을 지키려고 하루에 받는 양을 정해 두었습니다. {when} 자동으로 이어서 받습니다.",
+    "title": "오늘 받을 만큼 받았습니다",
+    "tone": "ok",
+    "youCan": "하루에 받는 포스트 수는 설정의 수집 속도에서 바꿀 수 있습니다."
   },
   "paused": {
     "doing": "받은 것은 그대로 있습니다.",

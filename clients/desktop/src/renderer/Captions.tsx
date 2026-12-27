@@ -18,7 +18,7 @@ import {
   type Computer,
   situation,
 } from '../../../../ui/src';
-import type { CaptionComputer, CaptionMode, CaptionsView, Command } from '../shared/view';
+import type { CaptionComputer, CaptionMode, CaptionSetup, CaptionsView, Command } from '../shared/view';
 import { ask, bridge } from './bridge';
 
 /** A choice that is dragged is sent when the hand rests, and shown at once. */
@@ -45,26 +45,93 @@ function useSettled<T>(value: T, send: (value: T) => void): [T, (value: T) => vo
   ];
 }
 
-export function Captions({ captions, connected }: { captions: CaptionsView | undefined; connected: boolean }) {
+export function Captions({ captions, setup, connected }: { captions: CaptionsView | undefined; setup: CaptionSetup | undefined; connected: boolean }) {
   const place = bridge().platform === 'windows' ? '이 PC' : '이 Mac';
   const [open, setOpen] = useState<number>();
+  const settled = !!captions || setup?.state === 'ready';
+  useEffect(() => {
+    // An Ollama that is started meanwhile is found without a press.
+    if (!connected || settled) return;
+    ask({ type: 'caption-refresh' });
+    const timer = setInterval(() => ask({ type: 'caption-refresh' }), 15_000);
+    return () => clearInterval(timer);
+  }, [connected, settled]);
   useEffect(() => {
     if (!captions?.watch) return;
     ask({ type: 'caption-refresh' });
     const timer = setInterval(() => ask({ type: 'caption-refresh' }), 10_000);
     return () => clearInterval(timer);
   }, [captions?.watch]);
+  if (!captions && connected && setup) return <First setup={setup} />;
   if (!captions)
     return (
       <main className="captions-page">
         <PageHead title="캡션은 어떤 컴퓨터가 쓸까요?" />
         <Panel>
-          <Empty icon="sparkles" title={connected ? '이 컴퓨터에서는 아직 캡션을 쓸 수 없습니다' : '서버에 연결하면 볼 수 있습니다'} />
+          <Empty icon="sparkles" title={connected ? '캡션을 쓸 방법을 찾고 있습니다' : '서버에 연결하면 볼 수 있습니다'} />
         </Panel>
       </main>
     );
   return <Ready captions={captions} place={place} open={open} setOpen={setOpen} />;
 }
+
+/** The first setup: one press where all is there, and else what is missing. */
+function First({ setup: { state, models } }: { setup: CaptionSetup }) {
+  const [wish, setModel] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [other, setOther] = useState(false);
+  const model = wish && models.includes(wish) ? wish : models[0];
+  const run = (command: Command) => {
+    setBusy(true);
+    void bridge()
+      .command(command)
+      .finally(() => setBusy(false));
+  };
+  const words = state === 'ready' ? undefined : situation(state);
+  return (
+    <main className="captions-page">
+      <PageHead title="캡션은 어떤 컴퓨터가 쓸까요?" lead="저장한 사진마다 무엇이 찍혔는지 AI가 짧은 글을 씁니다." />
+      <Panel>
+        <Empty icon={words ? 'server' : 'sparkles'} title={words?.title ?? '이 컴퓨터에서 바로 시작할 수 있습니다'}>
+          <p>{words ? (words.youCan ?? words.doing) : '사진은 이 컴퓨터 밖으로 나가지 않습니다. 앱을 닫아도 남은 사진의 캡션을 이어서 씁니다.'}</p>
+          {!words && models.length > 1 && (
+            <label className="caption-model">
+              <span>모델</span>
+              <select value={model} onChange={(event) => setModel(event.target.value)}>
+                {models.map((name, i) => (
+                  <option key={name} value={name}>
+                    {i === 0 ? `${name} (추천)` : name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {!words && models.length === 1 && <p className="sui-small sui-muted">모델: {model}</p>}
+          <div className="caption-first">
+            {words ? (
+              <Button tone="primary" icon="refresh-cw" disabled={busy} onClick={() => run({ type: 'caption-refresh' })}>
+                {busy ? '찾는 중' : '다시 찾기'}
+              </Button>
+            ) : (
+              <Button tone="primary" icon="sparkles" disabled={busy} onClick={() => model && run({ type: 'caption-setup', model })}>
+                {busy ? '준비하는 중' : '캡션 시작하기'}
+              </Button>
+            )}
+            {state !== 'captions_no_server' && (
+              <Button icon="plus" disabled={busy} onClick={() => setOther(true)}>
+                다른 컴퓨터로 시작하기
+              </Button>
+            )}
+          </div>
+        </Empty>
+      </Panel>
+      <Dialog open={other} title="컴퓨터 추가" onClose={() => setOther(false)}>
+        {other && <Edit computer={NEW} locked={busy} onDone={() => setOther(false)} />}
+      </Dialog>
+    </main>
+  );
+}
+const NEW: CaptionComputer = { slot: 0, name: '', detail: '', own: false, address: '', model: '', saved: false, removable: false, state: 'unknown', status: '' };
 
 function Ready({ captions, place, open, setOpen }: { captions: CaptionsView; place: string; open: number | undefined; setOpen: (slot?: number) => void }) {
   const saved = captions.computers.filter((c) => c.saved);

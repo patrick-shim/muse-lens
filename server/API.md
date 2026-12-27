@@ -142,7 +142,9 @@ imitates a person, changes the login or passes a check screen.
 - `login` is the number of the signed-in account, never its name. The server stores only
   an HMAC of it, made with the token secret. With a new secret every login is a new one,
   and its counts and waits are lost.
-- Ask with `wants: "action"` before each page and each scroll for more. Ask with
+- Ask with `wants: "action"` before each post, and with `wants: "list"` before each profile
+  and each scroll for more. They have limits of their own. A server up to 0.00.14 refuses
+  `list` with `422`; ask it for an `action` instead. Ask with
   `wants: "photos"` when only slides or photos of the open page follow after a rest. Photos
   are not counted, but no wait allows them. `wants: "nothing"` only reports.
 - A refusal is a `200` with `granted: false` and `wait`. Ask again after `wait.seconds`,
@@ -250,6 +252,8 @@ All routes except enrollment require the agent bearer token.
 | `POST` | `/api/v1/photos/{id}/caption/claim` | Yes | Claim such a photo for a model, for six minutes. `ticket` is null when another computer has it. |
 | `POST` | `/api/v1/photos/{id}/caption/finish` | Yes | Say what became of the claim: a caption, nobody in the photo, or a reason. The same answer comes when it is said again. |
 | `GET` | `/api/v1/photo-choice` | No | Whether photos with an uncertain person are saved too, and from which score. |
+| `GET` | `/api/v1/speed` | No | How fast is collected (`slow`, `normal`, `fast`), what each speed means, and what each login opened lately. |
+| `PUT` | `/api/v1/speed` | Yes | Change it for all computers, from their next question about the pace on. |
 | `GET` | `/api/v1/photos/sample` | No | Numbers of up to `count` (1 to 3000) kept photos at random. A quarter, when there are enough, are ones in which a person was doubtful. |
 | `GET` | `/api/v1/photos/{id}/file` | No | The bytes of a kept photo of at most 20 MB, checked against its hashes. |
 | `PUT` | `/api/v1/photo-choice` | Yes | Change that for all computers, also while one collects. `any_trace_from` draws another line for `any_trace`, from 0.01 to below `person_from` in steps of 0.001. Work that has begun keeps its choice, and every job that begins later takes the new one. `409` when a profile has a value of its own that does not fit. |

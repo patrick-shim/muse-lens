@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::Timestamp;
+use crate::pace::{Speed, Used};
 
 impl JsonSchema for Timestamp {
     fn inline_schema() -> bool {
@@ -443,6 +444,43 @@ impl PhotoChoiceChange {
         fits.then_some(())
             .ok_or_else(|| crate::Error::invalid("The line for saved photos is out of range."))
     }
+}
+
+/// One of the speeds that the owner can choose.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SpeedOffer {
+    pub speed: Speed,
+    /// About how long 100 posts take.
+    pub minutes_for_100_posts: u32,
+    pub posts_a_day: i64,
+}
+/// `GET /api/v1/speed`, and the answer to a change of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SpeedState {
+    pub speed: Speed,
+    pub offers: Vec<SpeedOffer>,
+    /// What was opened on Instagram, for each login that was used in the last 24 hours.
+    pub used: Vec<Used>,
+}
+impl SpeedState {
+    pub fn new(speed: Speed, used: Vec<Used>) -> Self {
+        let offers = Speed::ALL.map(|speed| SpeedOffer {
+            speed,
+            minutes_for_100_posts: speed.minutes_for_100_posts(),
+            posts_a_day: speed.posts_a_day(),
+        });
+        Self {
+            speed,
+            offers: offers.into(),
+            used,
+        }
+    }
+}
+/// `PUT /api/v1/speed`. It holds for every computer from its next step on Instagram.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SpeedChange {
+    pub speed: Speed,
 }
 
 /// Below this score the detector sees nothing at all.

@@ -2,12 +2,11 @@
 // starts the real one. Here the test does, and only while a scenario wants captions.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { sleep } from './waiting.mjs';
 
-const ARCHIVE = '11111111-1111-4111-8111-111111111111';
 const MODEL = 'soak-vision:latest';
 const digest = createHash('sha256').update(MODEL).digest('hex');
 const LIGHT = ['soft morning light', 'warm evening light', 'cool even light', 'bright noon light'];
@@ -71,7 +70,7 @@ export class Captions {
   constructor(app) { this.#app = app; }
 
   /**
-   * What the first setup of the owner leaves, and then the program as launchd keeps it: started
+   * The first setup as the owner does it, and then the program as launchd keeps it: started
    * again whenever it ends.
    */
   async start() {
@@ -79,12 +78,7 @@ export class Captions {
     await this.model.on();
     const folder = join(this.#app.data, 'Captions');
     if (!existsSync(join(folder, 'config.json'))) {
-      await this.#app.quit();
-      mkdirSync(folder, { recursive: true, mode: 0o700 });
-      const slot = { archive: ARCHIVE, provider: 'ollama', origin: this.model.address, model: MODEL, digest, approved: null, keyed: false };
-      writeFileSync(join(folder, 'config.json'), JSON.stringify({ slots: [slot, null, null, null], threshold: null }), { mode: 0o600 });
-      // The app brings the program when it starts.
-      await this.#app.start();
+      await this.#app.ask(['captions', 'save', '0', '--address', this.model.address, '--model', MODEL]);
     }
     this.#running = true;
     this.#loop = this.#keep(join(folder, 'muselens-captions'));

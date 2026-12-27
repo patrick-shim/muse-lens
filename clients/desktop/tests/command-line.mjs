@@ -115,9 +115,14 @@ try {
   assert.equal((await muselens(1, 'stop'))[0].error.code, 'nothing_to_do');
   await muselens(0, 'auto-resume', 'on');
   await muselens(0, 'notify', 'off');
-  assert.deepEqual((await status()).settings, { theme: 'dark', autoResume: true, notify: false });
+  await muselens(0, 'ticker', 'off');
+  assert.deepEqual((await status()).settings, { theme: 'dark', autoResume: true, notify: false, ticker: false });
+  const [{ reading }] = await muselens(0, 'machine');
+  assert.ok(reading.cpu >= 0 && reading.cpu <= 1 && reading.memory.total > 0, 'measured by the engine');
   await muselens(0, 'auto-resume', 'off');
   assert.equal((await muselens(1, 'photo-choice', 'person'))[0].error.code, 'nothing_to_do');
+  assert.equal((await muselens(1, 'speed'))[0].error.code, 'not_known');
+  assert.equal((await muselens(1, 'speed', 'fast'))[0].error.code, 'nothing_to_do');
   for (const words of [['limit', '20'], ['save', '1', '--address', 'http://127.0.0.1:9', '--model', 'demo'], ['remove', '1'], ['choice', 'own']])
     assert.equal((await muselens(1, 'captions', ...words))[0].error.code, 'not_connected', words[0]);
   await muselens(0, 'open', 'captions');

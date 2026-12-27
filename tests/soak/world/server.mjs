@@ -1,21 +1,27 @@
 // The real server in its container, and what a test may do to it.
 import { execFile } from 'node:child_process';
-import { renameSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { system } from './system.mjs';
 import { until } from './waiting.mjs';
 
-const MARK = '.instagram-archive-id';
+const MARK = '/archive/.instagram-archive-id';
 const run = promisify(execFile);
 const script = fileURLToPath(new URL('server.sh', import.meta.url));
 
 export async function startServer({ folder, name, image, port, profiles, muselens }) {
   const container = `${name}-server`;
   const docker = (...words) => run('docker', words, { maxBuffer: 1 << 26 }).then(({ stdout }) => stdout);
-  await run('bash', [script, 'start', folder, name, image, String(port), ...profiles]);
+  const shell = (...words) => run(system.bash, [system.folder(script), ...words], { env: system.shell });
+  await shell('start', system.folder(folder), name, image, String(port), ...profiles);
   const server = {
-    archive: join(folder, 'archive'),
+    /** What is in the archive, by path: the SHA-256 of each file. */
+    async files() {
+      const said = await docker('exec', '-w', '/archive', container, 'find', '.', '-type', 'f', '-exec', 'sha256sum', '-z', '{}', '+');
+      return new Map(said.split('\0').filter(Boolean).map((line) => [line.slice(68), line.slice(0, 64)]));
+    },
     /** `muselens server …`: everything it said, one answer in each line. */
     answers: async (...words) => {
       const { stdout } = await run(muselens, ['server', '--json', '--address', `http://127.0.0.1:${port}`, '--username', 'soak', '--password-file', join(folder, 'private', 'admin'), ...words], { maxBuffer: 1 << 26 });
@@ -61,8 +67,8 @@ export async function startServer({ folder, name, image, port, profiles, muselen
     },
     /** The place of the archive no longer proves to be it, as when the NAS is not mounted. */
     storage: {
-      leave: () => renameSync(join(folder, 'archive', MARK), join(folder, MARK)),
-      comeBack: () => renameSync(join(folder, MARK), join(folder, 'archive', MARK)),
+      leave: () => docker('exec', container, 'mv', MARK, `${MARK}.away`),
+      comeBack: () => docker('exec', container, 'mv', `${MARK}.away`, MARK),
     },
     /** One value or many rows straight from the database: tests look there, they never change it. */
     rows: async (query) =>
@@ -71,7 +77,7 @@ export async function startServer({ folder, name, image, port, profiles, muselen
           `SET default_transaction_read_only=on; SET search_path=library,pg_catalog; SELECT coalesce(json_agg(t),'[]') FROM (${query}) t`)).trim(),
       ),
     output: () => run('docker', ['logs', '--tail', '60', container]).then(({ stdout, stderr }) => stdout + stderr),
-    remove: () => run('bash', [script, 'remove', name]),
+    remove: () => shell('remove', name),
   };
   return server;
 }

@@ -13,14 +13,14 @@ const EXCEPTIONS = [
   /^clients\/engine\/src\/former\//,
   /^clients\/desktop\/src\/main\/former(-app)?\.ts$/,
   /^clients\/desktop\/src\/host\/mac\/(caption-names|files)\.ts$/,
-  /^clients\/desktop\/tests\/(former|former-app|former-names|captions|data-copy|host\/mac-settings)\.test\.mjs$/,
+  /^clients\/desktop\/tests\/(former|former-app|former-names|captions|data-copy|update-key|host\/mac-settings)\.test\.mjs$/,
   /^clients\/desktop\/tests\/(moving|moving-windows|installed)\.mjs$/,
   /^clients\/windows\/Scripts\/MuseLens\.iss$/,
   /^server\/crates\/core\/src\/app_folder\.rs$/,
   /^server\/crates\/http\/src\/(former|compact_http)\.rs$/,
   /^server\/operations\/sql\/changes\/[0-9a-f-]+\.sql$/,
   /^\.github\/workflows\/desktop\.yml$/,
-  /^scripts\/names\.mjs$/,
+  /^scripts\/(names\.mjs|update-key\.sh)$/,
 ];
 
 const root = fileURLToPath(new URL('../', import.meta.url));

@@ -1,9 +1,9 @@
 // From the state of the native host to what the screens show, and from a request of the
 // screens to the requests of the host. Pure, so it is tested without Electron.
 import type { HostState } from '../host/types';
-import { CLAIM_WAITS, newsLine, situation as wordsOf } from '../../../../ui/src/words';
+import { CLAIM_WAITS, newsLine, paceLimit, situation as wordsOf } from '../../../../ui/src/words';
 import { skipOf } from '../shared/messages';
-import { captionRequests, captionsView, type Beside, type HostRequest } from './captions';
+import { captionRequests, captionSetup, captionsView, type Beside, type HostRequest } from './captions';
 import type { Away } from './outage';
 import { PhotoFeed } from './photos';
 import { PRODUCT_BUILD, PRODUCT_NOTES } from '../shared/release';
@@ -14,7 +14,7 @@ type Situation = NonNullable<AppView['run']['situation']>;
 type Live = ReturnType<PhotoFeed['view']>;
 
 /** The other waits are after Instagram asked to slow down. */
-const pauses: Record<string, Situation> = { pace_limit: 'pace', pace_rest: 'rest', app_update: 'updating' };
+const pauses: Record<string, Situation> = { pace_rest: 'rest', app_update: 'updating' };
 
 const steps: Record<string, Step> = {
   discovery: 'find',
@@ -73,7 +73,8 @@ function run(state: HostState, live: Live, away?: Away): AppView['run'] {
   let situation: Situation | undefined;
   const phase = state.run.phase;
   const busy = phase === 'starting' || phase === 'working';
-  if (retry !== undefined) [what, situation] = ['waiting', pauses[state.run.waitReason ?? ''] ?? 'too_many_requests'];
+  if (retry !== undefined)
+    [what, situation] = ['waiting', state.run.waitReason === 'pace_limit' ? paceLimit(new Date(retry)) : (pauses[state.run.waitReason ?? ''] ?? 'too_many_requests')];
   else if (away && !busy) [what, situation] = ['waiting', away];
   // The server always needs a moment to prepare the work. That is no wait to be told.
   else if (state.run.claimWait !== undefined && busy && !(Date.now() - Date.parse(state.run.startedAt ?? '') < SOON && !AT_ONCE.has(state.run.claimWait)))
@@ -164,17 +165,24 @@ function history(state: HostState): AppView['history'] {
 /** Why there is no connection yet, where the code is put in. */
 function joinProblem(state: HostState): string {
   const { situation } = state.connection;
-  const { title, youCan } = wordsOf(situation && situation !== 'problem' ? situation : 'not_connected');
+  return problemWords(situation && situation !== 'problem' ? situation : 'not_connected');
+}
+
+/** A situation as one answer: what it is, and what the owner can do. */
+export function problemWords(situation: Parameters<typeof wordsOf>[0]): string {
+  const { title, youCan } = wordsOf(situation);
   return `${title}. ${youCan ?? ''}`.trim();
 }
 
 function engine(state: HostState, live: Live, what: AppView['run'], lines: AppView['history'], directory: AppView['directory'], computer: string, beside: Beside): EngineView {
   const captions = captionsView(state, beside);
+  const setup = captionSetup(state);
   const current = state.recovery.current;
   const phase = state.connection.phase;
   const told = facts(state, live);
   return {
     ...(captions ? { captions } : {}),
+    ...(setup ? { captionSetup: setup } : {}),
     connection: !state.connection.bootstrapSelected
       ? 'needs_code'
       : phase === 'ready'
@@ -239,7 +247,7 @@ export function viewFromState(
     serverReachable: state.connection.phase === 'ready',
     run: what,
     saved: progress?.saved ?? 0,
-    settings: { theme: state.preferences.theme, autoResume: false, notify: true },
+    settings: { theme: state.preferences.theme, autoResume: false, notify: true, ticker: true },
     history: lines,
     ...(directory ? { directory } : {}),
     engine: engine(state, live, what, lines, directory, computer, beside),
@@ -267,6 +275,7 @@ export function hostCommands(state: HostState, command: Command): HostRequest[] 
     }
     case 'gallery':
       return [{ type: 'open-photo-library' }];
+    case 'caption-setup':
     case 'caption-save':
     case 'caption-remove':
     case 'caption-limit':

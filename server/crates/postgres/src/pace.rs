@@ -5,11 +5,11 @@ use muselens_core::{
     Error, Result,
     contracts::pace::{PaceAnswer, PaceAskRequest, PaceGoOnRequest, PaceSlowDownRequest},
     control,
-    pace::{Allowance, LoginPace, Report, Wait, Wanted},
+    pace::{Allowance, Counted, LoginPace, Opened, Report, Speed, Used, Wait, Wanted},
     security::derive_login_name,
 };
 use serde_json::Value;
-use sqlx::{PgPool, Postgres, Transaction};
+use sqlx::{PgExecutor, PgPool, Postgres, Transaction};
 use std::collections::BTreeMap;
 use uuid::Uuid;
 
@@ -19,6 +19,19 @@ const CREATE: &str = "INSERT INTO library.settings(category,name,revision_no,sch
  VALUES('pace',$1,1,1,$2,'pace',clock_timestamp(),true) ON CONFLICT DO NOTHING";
 const SAVE: &str =
     "UPDATE library.settings SET document=$2 WHERE category='pace' AND name=$1 AND active";
+/// Lists are counted in a record of their own, under the lock of the login: an earlier
+/// server reads the login only without them.
+const LISTS: &str =
+    "SELECT document FROM library.settings WHERE category='pace_lists' AND name=$1 AND active";
+const SAVE_LISTS: &str = "INSERT INTO library.settings(category,name,revision_no,schema_version,document,created_by,created_at,active)
+ VALUES('pace_lists',$1,1,1,$2,'pace',clock_timestamp(),true)
+ ON CONFLICT(category,name,revision_no) DO UPDATE SET document=EXCLUDED.document";
+const SPEED: &str =
+    "SELECT document FROM library.settings WHERE category='speed' AND name='collection' AND active";
+const SAVE_SPEED: &str = "INSERT INTO library.settings(category,name,revision_no,schema_version,document,created_by,created_at,activated_at,activated_by,active)
+ VALUES('speed','collection',1,1,$1,$2,clock_timestamp(),clock_timestamp(),$2,true)
+ ON CONFLICT(category,name,revision_no) DO UPDATE SET document=EXCLUDED.document,
+ activated_at=EXCLUDED.activated_at,activated_by=EXCLUDED.activated_by";
 /// Asked after the lock was won, so no later question has an earlier time.
 const NOW: &str = "SELECT floor(extract(epoch FROM clock_timestamp()))::bigint";
 
@@ -72,7 +85,14 @@ impl PaceRepository {
                     .ok_or_else(|| Error::unavailable("The pace of this login is unavailable."))?
             }
         };
-        let mut pace = read(stored)?;
+        let lists = sqlx::query_scalar(LISTS)
+            .bind(&name)
+            .fetch_optional(&mut *transaction)
+            .await
+            .map_err(super::database_error)?;
+        let speed = speed(&mut *transaction).await?;
+        let lists = read_lists(lists)?;
+        let mut pace = read(stored)?.with(speed, lists.clone());
         let now = now(&mut transaction).await?;
         let allowance = decide(&mut pace, now);
         sqlx::query(SAVE)
@@ -81,12 +101,81 @@ impl PaceRepository {
             .execute(&mut *transaction)
             .await
             .map_err(super::database_error)?;
+        // Also after the clock was set back, or when old ones are over.
+        if *pace.lists() != lists {
+            sqlx::query(SAVE_LISTS)
+                .bind(&name)
+                .bind(written(pace.lists())?)
+                .execute(&mut *transaction)
+                .await
+                .map_err(super::database_error)?;
+        }
         transaction.commit().await.map_err(super::database_error)?;
         Ok(PaceAnswer::new(allowance, wanted, now))
     }
 }
-fn written(pace: &LoginPace) -> Result<Value> {
+fn written(pace: &impl serde::Serialize) -> Result<Value> {
     serde_json::to_value(pace).map_err(|_| Error::internal("The pace could not be encoded."))
+}
+fn read_lists(document: Option<Value>) -> Result<Counted> {
+    document.map_or_else(
+        || Ok(Counted::new()),
+        |document| {
+            serde_json::from_value::<Counted>(document)
+                .ok()
+                .filter(|lists| lists.iter().all(|(_, count)| *count > 0))
+                .ok_or_else(|| Error::conflict("The stored pace of this login is invalid."))
+        },
+    )
+}
+/// The owner's choice, or the normal speed.
+pub(crate) async fn speed(from: impl PgExecutor<'_>) -> Result<Speed> {
+    let stored: Option<Value> = sqlx::query_scalar(SPEED)
+        .fetch_optional(from)
+        .await
+        .map_err(super::database_error)?;
+    // Only a newer server knows more of them.
+    Ok(stored
+        .and_then(|document| serde_json::from_value(document["speed"].clone()).ok())
+        .unwrap_or_default())
+}
+pub(crate) async fn save_speed(pool: &PgPool, speed: Speed, actor: &str) -> Result<()> {
+    sqlx::query(SAVE_SPEED)
+        .bind(serde_json::json!({ "speed": speed }))
+        .bind(actor)
+        .execute(pool)
+        .await
+        .map_err(super::database_error)?;
+    tracing::info!(
+        ?speed,
+        stage = "speed",
+        "The owner chose how fast to collect"
+    );
+    Ok(())
+}
+/// What each login that was used in the last day opened.
+pub(crate) async fn used(pool: &PgPool) -> Result<Vec<Used>> {
+    let now: i64 = sqlx::query_scalar(NOW)
+        .fetch_one(pool)
+        .await
+        .map_err(super::database_error)?;
+    let stored: Vec<(Value, Option<Value>)> = sqlx::query_as(
+        "SELECT p.document,l.document FROM library.settings p
+         LEFT JOIN library.settings l ON l.category='pace_lists' AND l.name=p.name AND l.active
+         WHERE p.category='pace' AND p.active ORDER BY p.id",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(super::database_error)?;
+    Ok(stored
+        .into_iter()
+        .filter_map(|(pace, lists)| {
+            let pace = read(pace)
+                .ok()?
+                .with(Speed::default(), read_lists(lists).ok()?);
+            Some(pace.used(now)).filter(|used| used.last_24_hours != Opened::default())
+        })
+        .collect())
 }
 async fn find(transaction: &mut Transaction<'_, Postgres>, name: &str) -> Result<Option<Value>> {
     sqlx::query_scalar(FIND)

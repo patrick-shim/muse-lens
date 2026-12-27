@@ -1,4 +1,4 @@
-import { WebContentsView } from 'electron';
+import { WebContentsView, screen } from 'electron';
 import type { BrowserWindow, Session, WebContents, WebFrameMain } from 'electron';
 import type { BrowserViewport, DesktopState } from './contracts';
 import { AwakeLimit } from './awake-limit';
@@ -206,6 +206,9 @@ export class BrowserHost {
   get pageRequests(): number {
     return this.requestsSent;
   }
+  /** The contents that showed a first page, and whether `draw` told that page its size. */
+  private shown: WebContents | undefined;
+  private drawn = false;
   private lastRoom: { width: number; height: number } | undefined;
   constructor(
     private readonly window: BrowserWindow,
@@ -415,6 +418,9 @@ export class BrowserHost {
     });
     c.on('did-navigate', (_event, url, httpResponseCode) => {
       if (c !== this.contents) return;
+      this.shown = c;
+      this.drawn = false;
+      this.draw();
       this.fit();
       this.pace.page(url, !this.open);
       this.document++;
@@ -570,9 +576,37 @@ export class BrowserHost {
       });
       this.viewHasBounds = true;
     }
+    this.draw();
     this.fit();
     this.view.setVisible(this.viewport.visible && drawable);
     this.contents.setBackgroundThrottling(false);
+  }
+  /**
+   * In a minimized window of Windows a page gets no size from its view, and a new one stays empty.
+   * It is told the size that its view has, and nothing else about this computer: the screen, its
+   * scale and the place of the window stay the real ones. Every new address forgets it.
+   */
+  private draw(): void {
+    const c = this.contents;
+    // Electron ends the whole app when a view without a living page is told a size.
+    if (c !== this.shown || c.isDestroyed() || c.isCrashed()) return;
+    const { x, y, width, height } = this.view.getBounds();
+    const sizeless = this.window.isMinimized() && this.window.getContentBounds().width < 1;
+    if (sizeless && width > 0 && height > 0) {
+      const place = this.window.getNormalBounds();
+      c.enableDeviceEmulation({
+        screenPosition: 'desktop',
+        screenSize: screen.getDisplayMatching(place).size,
+        viewPosition: { x: place.x + x, y: place.y + y },
+        deviceScaleFactor: 0,
+        viewSize: { width, height },
+        scale: 1,
+      });
+      this.drawn = true;
+    } else if (this.drawn) {
+      c.disableDeviceEmulation();
+      this.drawn = false;
+    }
   }
   /** Watching must not disturb the work: the page then takes no click, scroll or key. */
   setHandsOn(on: boolean): void {
@@ -588,6 +622,11 @@ export class BrowserHost {
     // The page keeps its scale until the next change, also over a new address.
     if (Math.abs(c.getZoomFactor() - scale) > 0.01) c.setZoomFactor(scale);
   }
+  /**
+   * Nobody knows whether the last action still happens, so its page has to end first. A page whose
+   * program has not begun, or never tells its end, is given up with its view for a new one. So
+   * the browser stays locked only while this waits, or when not even that can be done.
+   */
   private async uncertain(): Promise<void> {
     this.unsafe = true;
     const c = this.contents;
@@ -596,21 +635,33 @@ export class BrowserHost {
       this.unsafe = false;
       return;
     }
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const gone = new Promise<boolean>((resolve) => {
-      const done = (): void => {
-        if (timer) clearTimeout(timer);
-        resolve(true);
-      };
-      c.once('render-process-gone', done);
-      timer = setTimeout(() => {
-        c.removeListener('render-process-gone', done);
-        resolve(false);
-      }, 2500);
-    });
+    /** Whether `event` came within so many milliseconds. */
+    const tells = (event: 'render-process-gone' | 'destroyed', within: number): Promise<boolean> =>
+      new Promise((resolve) => {
+        const came = (): void => {
+          clearTimeout(timer);
+          resolve(true);
+        };
+        const timer = setTimeout(() => {
+          c.removeListener(event as 'destroyed', came);
+          resolve(false);
+        }, within);
+        c.once(event as 'destroyed', came);
+      });
     try {
+      // Before its first page a view has no program, and ending none tells nothing.
+      const gone = c.getOSProcessId() === 0 ? false : tells('render-process-gone', 2500);
       c.forcefullyCrashRenderer();
       if (await gone) this.unsafe = false;
+    } catch {
+      /* It is given up below. */
+    }
+    if (!this.unsafe || this.window.isDestroyed()) return;
+    try {
+      // Electron ends a closed page a moment later.
+      const gone = tells('destroyed', 2500);
+      this.renew();
+      if ((await gone) || c.isDestroyed()) this.unsafe = false;
     } catch {
       /* Keep manual work quarantined until process exit. */
     }
@@ -666,6 +717,10 @@ export class BrowserHost {
   }
   private replace(): void {
     if (this.unsafe) throw new ClientFault('unavailable');
+    this.renew();
+  }
+  /** A new view and page in the place of the old ones, which are gone afterwards. */
+  private renew(): void {
     this.forgetResponse();
     this.pendingLoadObservation = null;
     this.rateLimitObserver?.close();

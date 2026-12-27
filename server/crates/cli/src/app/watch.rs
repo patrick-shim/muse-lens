@@ -74,6 +74,44 @@ pub(super) fn version(view: &Value) -> String {
     lines.join("\n")
 }
 
+/// How busy the computer is. What it does not tell is left out.
+pub(super) fn machine(reading: &Value) -> String {
+    let share = |value: &Value| value.as_f64().map(|share| format!("{:.0}%", share * 100.0));
+    let bytes = |value: &Value| {
+        value.as_f64().map(|bytes| match bytes {
+            0.0..1e6 => format!("{:.0} KB", bytes / 1e3),
+            1e6..1e9 => format!("{:.1} MB", bytes / 1e6),
+            1e9..1e12 => format!("{:.1} GB", bytes / 1e9),
+            _ => format!("{:.2} TB", bytes / 1e12),
+        })
+    };
+    let (memory, disk, network) = (&reading["memory"], &reading["disk"], &reading["network"]);
+    let of = |part: &Value, all: &Value| Some(format!("{} / {}", bytes(part)?, bytes(all)?));
+    let each = |value: &Value| bytes(value).map(|bytes| bytes + "/s");
+    let disk_name = if disk["ssd"] == true {
+        "SSD"
+    } else {
+        "디스크"
+    };
+    [
+        ("CPU".to_owned(), share(&reading["cpu"])),
+        ("GPU".to_owned(), share(&reading["gpu"])),
+        ("메모리".to_owned(), of(&memory["used"], &memory["total"])),
+        (
+            format!("{disk_name} 남음"),
+            of(&disk["free"], &disk["total"]),
+        ),
+        (format!("{disk_name} 읽기"), each(&disk["read"])),
+        (format!("{disk_name} 쓰기"), each(&disk["written"])),
+        ("네트워크 받기".to_owned(), each(&network["received"])),
+        ("네트워크 보내기".to_owned(), each(&network["sent"])),
+    ]
+    .into_iter()
+    .filter_map(|(name, value)| Some(format!("{name}: {}", value?)))
+    .collect::<Vec<_>>()
+    .join("\n")
+}
+
 pub(super) fn words(view: &Value) -> String {
     let run = &view["run"];
     let engine = &view["engine"];

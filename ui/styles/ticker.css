@@ -1,0 +1,33 @@
+/* A sign of lamps is dark by day, too. */
+.sui-ticker {
+  position: relative;
+  height: 28px;
+  padding: 1px 0;
+  overflow: hidden;
+  background: #1a1d3f;
+  box-shadow: inset 0 1px #ffffff12, inset 0 -1px #ffffff12;
+  contain: strict;
+}
+.sui-ticker canvas {
+  display: block;
+  height: 26px;
+  image-rendering: pixelated;
+  will-change: transform;
+  animation: sui-ticker var(--time, 60s) steps(var(--lamps, 1)) infinite;
+}
+.sui-ticker:hover canvas {
+  animation-play-state: paused;
+}
+/* The room between the lamps, which stand still. */
+.sui-ticker::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at center, #0d0f2400 50%, #0d0f24b0 80%) 0 0 / 2px 2px;
+  pointer-events: none;
+}
+@keyframes sui-ticker {
+  to {
+    transform: translateX(var(--round, 0));
+  }
+}

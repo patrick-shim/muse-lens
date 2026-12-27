@@ -8,6 +8,7 @@ fail() { echo "FAILED: $*" >&2; exit 1; }
 remove() {
     docker rm --force --volumes "$1-server" "$1" >/dev/null 2>&1 || true
     docker network rm "$1" >/dev/null 2>&1 || true
+    docker volume rm "$1" >/dev/null 2>&1 || true
 }
 if [[ ${1:-} == remove ]]; then remove "$2"; exit; fi
 [[ ${1:-} == start && $# -ge 6 ]] || fail 'usage: server.sh start FOLDER NAME IMAGE PORT PROFILE...'
@@ -18,7 +19,7 @@ trap 'remove "$name"' ERR
 source tests/fixtures/compact-database.sh
 
 archive_id=11111111-1111-4111-8111-111111111111
-mkdir -p "$work"/{staging,updates/shared,updates/answers,database}
+mkdir -p "$work"/{trust,staging,updates/shared,updates/answers,database}
 mkdir -m 700 -p "$work/archive/.instagram-tmp"
 chmod 700 "$work/staging"
 echo "$archive_id" > "$work/archive/.instagram-archive-id"
@@ -44,9 +45,15 @@ SQL
 } | run_sql -1 >/dev/null
 
 chmod 600 "$work/private"/*
-# The server runs as the user of its image. Docker Desktop shares folders with everybody, and on
-# Linux this script has to be root to hand them over.
-[[ $(uname) != Linux ]] || chown -R "$(docker run --rm --entrypoint /usr/bin/id "$image" -u)" "$work"/{private,staging,updates,database,archive}
+cp "$work/private/ca.crt" "$work/trust/$address.crt"
+# The server gets a disk of its own, as on Linux at home. Folders that Docker shares with a Mac
+# or with Windows know neither its user nor all that the archive does with files.
+docker volume create "$name" >/dev/null
+owner=$(docker run --rm --entrypoint /usr/bin/id "$image" -u)
+tar -C "$work" -c private trust staging updates database archive |
+    docker run --rm -i --user 0 --network none --entrypoint /bin/sh -v "$name:/work" "$image" \
+        -c "tar -C /work --no-same-owner -x && chown -R $owner /work && chmod 700 /work/private /work/staging /work/archive/.instagram-tmp && chmod 600 /work/private/*"
+part() { echo "type=volume,src=$name,dst=$2,volume-subpath=$1"; }
 docker create --name "$name-server" --init --read-only --cap-drop ALL \
     --security-opt no-new-privileges:true --tmpfs /tmp:rw,noexec,nosuid,nodev,size=256m,mode=1777 \
     --publish "127.0.0.1:$port:8080" \
@@ -62,8 +69,8 @@ docker create --name "$name-server" --init --read-only --cap-drop ALL \
     -e MUSELENS_SITE_HOST=127.0.0.1 -e MUSELENS_SITE_PORT="$port" -e MUSELENS_BASE_URL="http://127.0.0.1:$port" \
     -e MUSELENS_ADMIN_FQDN=soak.invalid -e MUSELENS_ADMIN_PUBLIC_URL=https://soak.invalid \
     -e MUSELENS_TRUSTED_EDGE_ADDRESS=192.0.2.1 -e MUSELENS_WORKER_NAME=soak-worker \
-    -v "$work/private:/run/secrets:ro" -v "$work/private/ca.crt:/run/trust/$address.crt:ro" \
-    -v "$work/staging:/var/lib/muselens/staging" -v "$work/updates:/var/lib/muselens/updates" \
-    -v "$work/database:/var/lib/muselens/database" -v "$work/archive:/archive" "$image" >/dev/null
+    --mount "$(part private /run/secrets),readonly" --mount "$(part trust /run/trust),readonly" \
+    --mount "$(part staging /var/lib/muselens/staging)" --mount "$(part updates /var/lib/muselens/updates)" \
+    --mount "$(part database /var/lib/muselens/database)" --mount "$(part archive /archive)" "$image" >/dev/null
 docker network connect "$name" "$name-server"
 docker start "$name-server" >/dev/null

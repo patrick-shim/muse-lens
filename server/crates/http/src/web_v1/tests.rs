@@ -11,9 +11,10 @@ use muselens_core::{
     contracts::captions::{CaptionClaimWish, CaptionEnd, CaptionOffer},
     contracts::web::{
         CaptionCounts, PhotoChoice, PhotoChoiceChange, PhotoChoiceState, PhotoSample, Profile,
-        ProfilePage, ProfilePriority, ProfileState, Progress, SkippedPage, TodayCounts,
+        ProfilePage, ProfilePriority, ProfileState, Progress, SkippedPage, SpeedState, TodayCounts,
     },
     control::{AdminSession, Agents, AuthenticatedAgent, AuthenticationMode, MutationReply},
+    pace::Speed,
     training::Outcome,
     web_views::{
         Caller, CaptionWork, Change, ChangeOutcome, KeptPhoto, LibraryOverview, ProfileFilter,
@@ -205,6 +206,16 @@ impl LibraryOverview for Fake {
             any_trace_from: change.any_trace_from.unwrap_or(0.291),
             ..photo_choice(change.choice)
         })
+    }
+    async fn speed(&self) -> Result<SpeedState> {
+        Ok(SpeedState::new(Speed::Normal, vec![]))
+    }
+    async fn choose_speed(&self, speed: Speed, actor: &str) -> Result<SpeedState> {
+        self.calls
+            .lock()
+            .unwrap()
+            .push(format!("{speed:?} {actor}"));
+        Ok(SpeedState::new(speed, vec![]))
     }
     async fn photo_sample(&self, _: Uuid, count: u16) -> Result<PhotoSample> {
         Ok(PhotoSample {
@@ -712,6 +723,43 @@ async fn a_connected_app_reads_captions_and_chooses_photos_with_its_own_key() {
     let lower = r#"{"choice":"any_trace","any_trace_from":0.125}"#;
     let (status, answer) = from_app(&router, "PUT", choice, true, lower).await;
     assert_eq!((status, &answer["any_trace_from"]), (200, &json!(0.125)));
+}
+
+#[tokio::test]
+async fn a_connected_app_reads_and_chooses_the_speed() {
+    let fake = Arc::new(Fake::default());
+    let router = library_router(AppLibrary {
+        agents: fake.clone(),
+        library: fake.clone(),
+        captions: fake.clone(),
+        updates: Updates::default(),
+        originals: None,
+    });
+    let (path, fast) = ("/api/v1/speed", r#"{"speed":"fast"}"#);
+    assert_eq!(from_app(&router, "GET", path, false, "").await.0, 401);
+    assert_eq!(from_app(&router, "PUT", path, false, fast).await.0, 401);
+    let (status, answer) = from_app(&router, "GET", path, true, "").await;
+    assert_eq!((status, &answer["speed"]), (200, &json!("normal")));
+    let offers: Vec<_> = answer["offers"].as_array().unwrap().iter().collect();
+    assert_eq!(offers.len(), 3);
+    assert_eq!(
+        offers[1],
+        &json!({"speed":"normal","minutes_for_100_posts":30,"posts_a_day":300})
+    );
+    // Nothing but the three, so also no way around a wait.
+    for wrong in [
+        "{}",
+        r#"{"speed":"none"}"#,
+        r#"{"speed":"fast","factor":1}"#,
+        r#"{"speed":0}"#,
+    ] {
+        assert_eq!(from_app(&router, "PUT", path, true, wrong).await.0, 422);
+    }
+    fake.calls.lock().unwrap().clear();
+    let (status, answer) = from_app(&router, "PUT", path, true, fast).await;
+    assert_eq!((status, &answer["speed"]), (200, &json!("fast")));
+    let made = format!("Fast {COMPUTER}");
+    assert_eq!(*fake.calls.lock().unwrap(), ["RecordUse".to_owned(), made]);
 }
 
 #[tokio::test]

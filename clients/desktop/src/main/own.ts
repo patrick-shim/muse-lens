@@ -5,13 +5,14 @@ import { dirname } from 'node:path';
 export type OwnSettings = {
   autoResume: boolean;
   notify: boolean;
+  ticker: boolean;
   /** Work was going on when the app was last seen, and the owner had not stopped it. */
   working: boolean;
   /** Names of the caption computers by their address. */
   names: Record<string, string>;
 };
 
-const DEFAULTS: OwnSettings = { autoResume: false, notify: true, working: false, names: {} };
+const DEFAULTS: OwnSettings = { autoResume: false, notify: true, ticker: true, working: false, names: {} };
 
 /** A small file of JSON that nothing depends on: unreadable is the same as empty. */
 export function readFile<T>(path: string): Partial<T> {
@@ -41,6 +42,7 @@ export class Own {
     this.#now = {
       autoResume: kept.autoResume === true,
       notify: kept.notify !== false,
+      ticker: kept.ticker !== false,
       working: kept.working === true,
       names: { ...DEFAULTS.names, ...kept.names },
     };

@@ -39,7 +39,7 @@ use std::{
 pub const CAPTIONS: &str = "kr.co.neostation.MuseLens.captions";
 pub const FORMER_CAPTIONS: &str = "kr.co.neostation.InstagramScrapper.captions";
 /// The caption program in its folder, now and before.
-const PROGRAM: [&str; 2] = ["muselens-captions", "scrapper-captions"];
+pub(crate) const PROGRAM: [&str; 2] = ["muselens-captions", "scrapper-captions"];
 
 /// What only one system has.
 pub trait System {

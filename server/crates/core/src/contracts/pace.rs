@@ -102,7 +102,7 @@ impl PaceAnswer {
                     .map(Timestamp::from),
             }),
             use_within_seconds: rest
-                .filter(|_| wanted == Wanted::Action)
+                .filter(|_| matches!(wanted, Wanted::Action | Wanted::List))
                 .map(|rest| rest.min(PERMIT_SECONDS)),
             rest_in_seconds: rest,
             factor: allowance.factor,

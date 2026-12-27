@@ -252,7 +252,7 @@
 
 /* Collecting: the page is as high as the window, its lists scroll. */
 .collect {
-  height: calc(100vh - 61px);
+  height: calc(100vh - 61px - var(--ticker, 0px));
   padding: 26px 32px 36px;
   display: flex;
   flex-direction: column;
@@ -874,6 +874,34 @@
 .captions-page > .sui-notice {
   margin-top: 20px;
 }
+.captions-page > .sui-panel:has(> .sui-empty) {
+  margin-top: 24px;
+}
+.captions-page .sui-empty > p {
+  max-width: 34em;
+}
+.caption-model {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.caption-model select {
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.caption-first {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 14px;
+}
 .captions-page > .sui-choices {
   margin-top: 22px;
 }
@@ -1286,4 +1314,8 @@
   max-width: 100%;
   max-height: 70vh;
   margin: auto;
+}
+
+:root:has(.sui-ticker) {
+  --ticker: 28px;
 }

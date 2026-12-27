@@ -20,5 +20,6 @@ contextBridge.exposeInMainWorld(
     subscribe: (listener: (view: never) => void) => listen('muselens:changed', listener),
     onScreen: (listener: (screen: never) => void) => listen('muselens:screen', listener),
     onSeen: (listener: (seen: never) => void) => listen('muselens:seen', listener),
+    onMachine: (listener: (reading: never) => void) => listen('muselens:machine', listener),
   }),
 );

@@ -10,7 +10,7 @@ import { createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LOWEST } from '../shared/line';
-import type { AppView, Screen } from '../shared/view';
+import type { AppView, MachineReading, Screen } from '../shared/view';
 import { parseCommand, parseProfileRequest } from './commands';
 import type { Requests } from './requests';
 
@@ -28,6 +28,7 @@ export type ControlNeeds = {
   view(): AppView;
   /** The photos to draw the line by, and what another line would save of them. */
   trial(from?: number): object;
+  machine(): Promise<MachineReading | undefined>;
   subscribe(listener: (view: AppView) => void): () => void;
   open(screen?: Screen): void;
   quit(): void;
@@ -160,6 +161,10 @@ export class Control {
         const from = request['from'];
         if (from !== undefined && !(typeof from === 'number' && from >= LOWEST && from <= 1)) return unknown();
         return reply({ ok: true, ...this.#needs.trial(from) });
+      }
+      case 'machine': {
+        const reading = await this.#needs.machine();
+        return reply(reading ? { ok: true, reading } : { ok: false, code: 'failed' });
       }
       case 'open': {
         const screen = request['screen'];

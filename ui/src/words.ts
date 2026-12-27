@@ -39,9 +39,14 @@ export function waiting(reason: WaitReason, when?: Date, now?: Date): Words & { 
   return { label: at(shown.label, when, now), ...situation(shown.situation, when, now) };
 }
 
+/** The limits of ten minutes and of an hour end sooner, so a longer wait is for the day. */
+const HOURLY = 3_700_000;
+export const paceLimit = (when?: Date, now = new Date()): Situation =>
+  when && when.getTime() - now.getTime() > HOURLY ? 'pace_day' : PACE_WAITS.limit;
+
 /** Why the shared pace makes a computer wait. */
 export function paceWait(reason: PaceReason, when?: Date, now?: Date): Words {
-  return situation(PACE_WAITS[reason], when, now);
+  return situation(reason === 'limit' ? paceLimit(when, now) : PACE_WAITS[reason], when, now);
 }
 
 /** One line of the history of a collection. */

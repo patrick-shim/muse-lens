@@ -238,6 +238,10 @@ class WebContents extends EventEmitter {
   isCrashed() {
     return this.crashed === true;
   }
+  process = 4711;
+  getOSProcessId() {
+    return this.process;
+  }
   isLoadingMainFrame() {
     return this.loading;
   }
@@ -259,9 +263,13 @@ class WebContents extends EventEmitter {
     return this.evaluate(script, gesture);
   }
   stop() {}
+  /** As Electron, it is gone a moment later. */
   close() {
-    this.destroyed = true;
-    this.emit('destroyed');
+    this.closing = true;
+    setImmediate(() => {
+      this.destroyed = true;
+      this.emit('destroyed');
+    });
   }
   forcefullyCrashRenderer() {
     this.crashes++;
@@ -285,7 +293,7 @@ before(async () => {
   const parent = await realpath(process.env['MUSELENS_BROWSER_FAILURES_TEST_ROOT'] ?? homedir());
   harness = await realpath(await mkdtemp(join(parent, 'muselens-browser-failures-test-')));
   await chmod(harness, 0o700);
-  globalThis[Symbol.for(stubKey)] = { WebContentsView };
+  globalThis[Symbol.for(stubKey)] = { WebContentsView, screen: {} };
   const outfile = join(harness, 'browser-failures.bundle.mjs');
   const compiled = await build({
     stdin: {
@@ -310,7 +318,7 @@ before(async () => {
           }));
           plugin.onLoad({ filter: /.*/, namespace: 'browser-failures-test' }, () => ({
             loader: 'js',
-            contents: `export const WebContentsView = globalThis[Symbol.for(${JSON.stringify(stubKey)})].WebContentsView;`,
+            contents: `export const { WebContentsView, screen } = globalThis[Symbol.for(${JSON.stringify(stubKey)})];`,
           }));
         },
       },
@@ -381,7 +389,7 @@ test('Instagram account switch replaces the owned view and clears Instagram cook
   const cleared = deferred();
   const calls = [];
   session.clearData = (options) => {
-    assert.equal(contents.isDestroyed(), true);
+    assert.equal(contents.closing, true);
     assert.notEqual(browser.contents, contents);
     assert.deepEqual(options, {
       origins: ['https://www.instagram.com'],
@@ -1618,6 +1626,7 @@ test('known unavailable frames are refused before dispatch without quarantining 
     const original = f.browser.contents;
     assert.equal(await f.invoke(f.request('replace', {previous_generation: 1}, 2)), 'replaced');
     assert.notEqual(f.browser.contents, original);
+    await new Promise(setImmediate);
     assert.equal(original.isDestroyed(), true);
     assert.equal(f.browser.quarantined, false);
     f.browser.dispose();
@@ -1641,26 +1650,29 @@ test('known unavailable frames are refused before dispatch without quarantining 
   }
 });
 
-test('unconfirmed renderer termination keeps the existing replacement quarantine closed', async () => {
-  const f = await fixture();
-  const original = f.contents;
-  f.contents.evaluate = () => new Promise(() => {});
-  f.contents.forcefullyCrashRenderer = () => {
-    f.contents.crashes++;
-    f.contents.frameDestroyed = true;
-    f.contents.frameDetached = true;
-    // Deliberately omit native termination acknowledgment.
-  };
-  await assert.rejects(
-    f.invoke(f.request('evaluate', { script: 'pending' })),
-    (error) => error.code === 'timeout',
-  );
-  assert.equal(f.browser.quarantined, true);
-  await assert.rejects(
-    f.invoke(f.request('replace', { previous_generation: 1 }, 2)),
-    (error) => error.code === 'unavailable',
-  );
-  assert.equal(f.browser.contents, original);
-  assert.equal(f.contents.crashes, 1);
-  f.browser.dispose();
+test('a page that never tells its end is given up for a new one, and only one that stays keeps the lock', async () => {
+  for (const kind of ['silent', 'not_begun', 'stays']) {
+    const f = await fixture();
+    const original = f.contents;
+    original.evaluate = () => new Promise(() => {});
+    original.forcefullyCrashRenderer = () => original.crashes++;
+    if (kind === 'not_begun') original.process = 0;
+    if (kind === 'stays') original.close = () => {};
+    const began = performance.now();
+    await assert.rejects(
+      f.invoke(f.request('evaluate', { script: 'pending' })),
+      (error) => error.code === 'timeout',
+    );
+    if (kind === 'not_begun') assert.ok(performance.now() - began < 2000, 'nothing to wait for');
+    assert.equal(original.crashes, 1);
+    assert.equal(f.browser.quarantined, kind === 'stays');
+    const next = f.invoke(f.request('replace', { previous_generation: 1 }, 2));
+    if (kind === 'stays') await assert.rejects(next, (error) => error.code === 'unavailable');
+    else {
+      assert.equal(original.isDestroyed(), true);
+      assert.equal(await next, 'replaced');
+      assert.notEqual(f.browser.contents, original);
+    }
+    f.browser.dispose();
+  }
 });

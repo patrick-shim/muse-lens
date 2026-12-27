@@ -1,5 +1,5 @@
 use super::*;
-use muselens_core::pace::{LoginPace, Report};
+use muselens_core::pace::{LoginPace, Report, Speed};
 use muselens_core::situations::News;
 use std::{
     collections::VecDeque,
@@ -101,7 +101,7 @@ impl Server for FakeServer {
                 },
             );
             let mut answer = PaceAnswer::new(allowance, request.wants, now);
-            if request.wants == Wanted::Action && answer.granted {
+            if matches!(request.wants, Wanted::Action | Wanted::List) && answer.granted {
                 rules.granted += 1;
                 if let Some(seconds) = rules.permits.pop_front() {
                     answer.use_within_seconds = Some(seconds);
@@ -282,7 +282,7 @@ struct Generous;
 impl Server for Generous {
     fn ask(&self, _: Uuid, request: PaceAskRequest) -> BoxFuture<'_, Result<PaceAnswer>> {
         Box::pin(async move {
-            if request.wants == Wanted::Action {
+            if matches!(request.wants, Wanted::Action | Wanted::List) {
                 LEDGER.with(|ledger| {
                     let (_, without) = ledger.get();
                     // An unused permit is worth nothing later.
@@ -360,11 +360,15 @@ fn cancel() -> Cancellation {
 }
 async fn permits(pace: &Pace, count: usize) {
     for _ in 0..count {
-        pace.permit(false, &cancel()).await.unwrap();
+        pace.permit(Wanted::Action, false, &cancel()).await.unwrap();
     }
 }
 async fn refused(pace: &Pace) -> Hold {
-    let error = pace.permit(false, &cancel()).await.err().unwrap();
+    let error = pace
+        .permit(Wanted::Action, false, &cancel())
+        .await
+        .err()
+        .unwrap();
     assert_eq!(error.kind, Kind::PaceWait);
     error.hold().unwrap()
 }
@@ -443,16 +447,64 @@ async fn without_an_answer_there_is_no_permit() {
     let pace = fixture.open();
     fixture.rules().failures = vec![(transport(), false); 100].into();
     let started = Instant::now();
-    let error = pace.permit(false, &cancel()).await.err().unwrap();
+    let error = pace
+        .permit(Wanted::Action, false, &cancel())
+        .await
+        .err()
+        .unwrap();
     assert_eq!(error.kind, Kind::Transport);
     assert!(started.elapsed() >= PATIENCE);
     // An older server has no such route.
     fixture.rules().failures = [(Error::new(Kind::Protocol), false)].into();
     assert_eq!(
-        pace.permit(false, &cancel()).await.err().unwrap().kind,
+        pace.permit(Wanted::Action, false, &cancel())
+            .await
+            .err()
+            .unwrap()
+            .kind,
         Kind::Protocol
     );
     assert_eq!(fixture.rules().granted, 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_scroll_has_its_own_permit_unless_the_server_is_older() {
+    let fixture = Fixture::new();
+    let pace = fixture.open();
+    let scroll = async || pace.permit(Wanted::List, false, &cancel()).await;
+    let wants = || -> Vec<_> {
+        let rules = fixture.rules();
+        rules.asked.iter().map(|(_, asked)| asked.wants).collect()
+    };
+    scroll().await.unwrap();
+    assert_eq!(wants(), [Wanted::List]);
+    let refused = || Error::http(422, "invalid_request".into());
+    // Refused as an action too, so it was not the list.
+    fixture.rules().failures = [(refused(), false), (refused(), false)].into();
+    assert_eq!(scroll().await.err().unwrap().status, Some(422));
+    fixture.rules().failures = [(refused(), false)].into();
+    for _ in 0..2 {
+        scroll().await.unwrap();
+    }
+    assert_eq!(wants(), [Wanted::List, Wanted::Action, Wanted::Action]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn another_speed_ends_a_wait_for_a_limit() {
+    let fixture = Fixture::new();
+    let pace = fixture.open();
+    for _ in 0..35 {
+        permits(&pace, 1).await;
+        tokio::time::advance(Duration::from_secs(4)).await;
+    }
+    let started = Instant::now();
+    let faster = async {
+        tokio::time::sleep(Duration::from_secs(100)).await;
+        let mut rules = fixture.rules();
+        rules.pace = rules.pace.clone().with(Speed::Fast, Default::default());
+    };
+    tokio::join!(permits(&pace, 1), faster);
+    assert!((100..=140).contains(&started.elapsed().as_secs()));
 }
 
 #[tokio::test(start_paused = true)]
@@ -461,7 +513,7 @@ async fn a_stop_ends_a_wait_and_a_repeated_question() {
     let pace = fixture.open();
     fixture.rules().failures = vec![(transport(), false); 100].into();
     let cancel = cancel();
-    let work = pace.permit(false, &cancel);
+    let work = pace.permit(Wanted::Action, false, &cancel);
     let stop = async {
         tokio::time::sleep(Duration::from_secs(3)).await;
         cancel.cancel();
@@ -476,8 +528,8 @@ async fn a_stop_ends_a_wait_and_a_repeated_question() {
 async fn a_short_limit_keeps_the_job_and_a_long_one_gives_it_back() {
     let fixture = Fixture::new();
     let pace = fixture.open();
-    // All 30 for ten minutes.
-    for _ in 0..30 {
+    // All 35 for ten minutes.
+    for _ in 0..35 {
         permits(&pace, 1).await;
         tokio::time::advance(Duration::from_secs(4)).await;
     }
@@ -517,7 +569,7 @@ async fn a_scroll_waits_for_the_limit_of_an_hour_and_keeps_the_job() {
     let started = Instant::now();
     let scroll = async || {
         tokio::time::advance(Duration::from_secs(2)).await;
-        pace.permit_for(true, false, &cancel()).await
+        pace.permit(Wanted::List, false, &cancel()).await
     };
     // More than an hour allows, with the rests between.
     for _ in 0..200 {
@@ -534,7 +586,7 @@ async fn a_scroll_waits_for_the_limit_of_an_hour_and_keeps_the_job() {
                 let hold = error.hold().unwrap();
                 assert_eq!(hold.reason, WaitReason::Limit);
                 assert!(hold.seconds.unwrap() > KEEP_LIST_WAIT);
-                assert_eq!(fixture.rules().granted, 1_000);
+                assert_eq!(fixture.rules().granted, 500);
                 return;
             }
         }
@@ -562,7 +614,7 @@ async fn the_owner_ends_a_long_wait_down_the_list_at_once() {
     }));
     let error = loop {
         tokio::time::advance(Duration::from_secs(2)).await;
-        if let Err(error) = pace.permit_for(true, false, &cancel).await {
+        if let Err(error) = pace.permit(Wanted::List, false, &cancel).await {
             break error;
         }
     };
@@ -599,7 +651,7 @@ async fn an_update_or_a_429_ends_a_long_wait_down_the_list() {
         }));
         let error = loop {
             tokio::time::advance(Duration::from_secs(2)).await;
-            if let Err(error) = pace.permit_for(true, false, &cancel()).await {
+            if let Err(error) = pace.permit(Wanted::List, false, &cancel()).await {
                 break error;
             }
         };
@@ -641,10 +693,14 @@ async fn a_late_answer_is_no_permit() {
     let fixture = Fixture::new();
     let pace = fixture.open();
     fixture.rules().delay = Duration::from_secs(29);
-    let error = pace.permit(false, &cancel()).await.err().unwrap();
+    let error = pace
+        .permit(Wanted::Action, false, &cancel())
+        .await
+        .err()
+        .unwrap();
     assert_eq!(error.kind, Kind::Transport);
     fixture.rules().delay = Duration::from_secs(10);
-    let until = pace.permit(false, &cancel()).await.unwrap();
+    let until = pace.permit(Wanted::Action, false, &cancel()).await.unwrap();
     assert!(until.left() <= Duration::from_secs(20));
     tokio::time::advance(Duration::from_secs(20)).await;
     assert!(until.over());

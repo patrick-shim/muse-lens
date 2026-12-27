@@ -1,5 +1,6 @@
 //! Windows filesystem and credential boundary. Native handles remain owned throughout I/O.
 #![allow(unsafe_code)]
+mod gauges;
 use super::{FileLock, ImageDecoder, KeepAwake, KeyStore, Platform, PrivateDirectory, Stamp};
 use crate::error::{Error, Kind, Result};
 use std::{
@@ -947,6 +948,8 @@ impl Platform for Windows {
     type Keys = DataProtection;
     type Decoder = NativeProcessor;
     type Awake = PowerRequest;
+    type Gauges = gauges::Counters;
+    type Beside = super::NotYet;
     const CAPABILITIES_ADDED: &'static [&'static str] = &[
         "claim_conflict_reasons",
         "covered_posts_contracts",

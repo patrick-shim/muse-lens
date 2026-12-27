@@ -6,12 +6,16 @@ use crate::{
     pipe::NativePipe,
     shown::Pause,
 };
+use muselens_core::pace::Wanted;
 use std::{sync::Arc, time::Duration};
 
 /// The list of a profile is read in one go: this many scrolls, then one short rest.
 const SCROLLS_IN_A_ROW: u32 = 5;
 /// Scrolls through posts that the page has already, before the next one counts in any case.
 pub(crate) const FREE_SCROLLS: u32 = 2;
+/// Milliseconds before a page, and before everything while the pace is slowed.
+const BEFORE_A_PAGE: std::ops::RangeInclusive<u64> = 1_000..=3_000;
+const SLOWED: std::ops::RangeInclusive<u64> = 1_000..=10_000;
 const LIST_REST: std::ops::RangeInclusive<u64> = 1_000..=3_000;
 /// How soon the page is looked at again after such a scroll.
 pub(crate) const LIST_POLL: f64 = 0.4;
@@ -30,6 +34,8 @@ struct Shared {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Action {
     Navigation,
+    /// The start of a profile, which loads the first posts of its list.
+    Profile,
     Carousel,
     Scroll,
     /// A scroll through posts that the page has already.
@@ -39,7 +45,7 @@ pub(crate) enum Action {
 impl Action {
     fn label(self) -> &'static str {
         match self {
-            Self::Navigation => "navigation",
+            Self::Navigation | Self::Profile => "navigation",
             Self::Carousel => "carousel advance",
             Self::Scroll | Self::LoadedPosts => "grid scroll",
             Self::Photo => "photo request",
@@ -48,7 +54,7 @@ impl Action {
     /// A page or a scroll for more. Slides, photos and posts that are loaded belong to a
     /// page that is open.
     fn counts(self) -> bool {
-        matches!(self, Self::Navigation | Self::Scroll)
+        matches!(self, Self::Navigation | Self::Profile | Self::Scroll)
     }
 }
 /// Allows one action until a time.
@@ -97,10 +103,28 @@ impl ActionPacing {
     pub(crate) fn pace(&self) -> Option<&Arc<Pace>> {
         self.shared.as_ref().map(|shared| &shared.pace)
     }
-    pub(crate) fn sample(&self) -> Duration {
+    /// The time before an action. The limits of the shared pace hold how much is asked of
+    /// Instagram, so at the normal pace only a page waits here, and slides and photos of the
+    /// open page follow at once. A slowed pace waits longer before everything.
+    fn sample(&self, action: Action) -> Duration {
+        if self.fixed.is_none() && self.factor() <= 1.0 {
+            return if action.counts() {
+                Duration::from_millis(rand::random_range(BEFORE_A_PAGE))
+            } else {
+                Duration::ZERO
+            };
+        }
+        self.long_sample()
+    }
+    /// The time before every action of a slowed pace.
+    pub(crate) fn long_sample(&self) -> Duration {
         self.fixed
-            .unwrap_or_else(|| Duration::from_millis(rand::random_range(1000..=10_000)))
+            .unwrap_or_else(|| Duration::from_millis(rand::random_range(SLOWED)))
             .mul_f64(self.factor())
+    }
+    /// Whether to rest after a post. The next page has its own wait at the normal pace.
+    pub(crate) fn rests_after_a_post(&self) -> bool {
+        self.fixed.is_some() || self.factor() > 1.0
     }
     /// The list is only read in one go at the normal pace. After a sign or a 429, and with
     /// the gentler setting, every scroll waits like any other action.
@@ -122,7 +146,7 @@ impl ActionPacing {
         pipe: Option<&NativePipe>,
         action: Action,
     ) -> Result<Duration> {
-        self.announce_for(pipe, action, self.sample()).await
+        self.announce_for(pipe, action, self.sample(action)).await
     }
     pub(crate) async fn announce_for(
         &self,
@@ -153,10 +177,11 @@ impl ActionPacing {
             return Ok(Permit(None));
         };
         if action.counts() {
-            let until = shared
-                .pace
-                .permit_for(action == Action::Scroll, shared.gentler, cancel)
-                .await?;
+            let wants = match action {
+                Action::Profile | Action::Scroll => Wanted::List,
+                _ => Wanted::Action,
+            };
+            let until = shared.pace.permit(wants, shared.gentler, cancel).await?;
             Ok(Permit(Some(until)))
         } else if action == Action::LoadedPosts {
             // The last scroll may have met a 429 that only the app saw, so ask every time.
@@ -181,14 +206,37 @@ mod tests {
             fixed: None,
             shared: None,
         };
-        let samples: std::collections::BTreeSet<_> = (0..256).map(|_| pacing.sample()).collect();
+        let samples: std::collections::BTreeSet<_> =
+            (0..256).map(|_| pacing.long_sample()).collect();
         assert!(samples.len() > 1);
         assert!(
             samples
                 .iter()
                 .all(|sample| (Duration::from_secs(1)..=Duration::from_secs(10)).contains(sample))
         );
-        assert_eq!(ActionPacing::disabled().sample(), Duration::ZERO);
+        assert_eq!(ActionPacing::disabled().long_sample(), Duration::ZERO);
+    }
+    #[test]
+    fn at_the_normal_pace_only_pages_wait() {
+        let pacing = ActionPacing {
+            fixed: None,
+            shared: None,
+        };
+        for action in [Action::Navigation, Action::Profile, Action::Scroll] {
+            assert!((0..256).all(|_| {
+                (Duration::from_secs(1)..=Duration::from_secs(3)).contains(&pacing.sample(action))
+            }));
+        }
+        for action in [Action::Carousel, Action::Photo] {
+            assert!(pacing.sample(action).is_zero());
+        }
+        assert!(!pacing.rests_after_a_post());
+        #[cfg(unix)]
+        {
+            let slowed = ActionPacing::shared(crate::pace::tests::slowed(2), false);
+            assert!(slowed.sample(Action::Photo) >= Duration::from_secs(2));
+            assert!(slowed.rests_after_a_post());
+        }
     }
     #[test]
     fn the_list_rests_shortly_after_some_scrolls() {

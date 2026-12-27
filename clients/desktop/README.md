@@ -41,9 +41,11 @@ muselens app start                     # without its window
 muselens app status --watch
 muselens app collect ACCOUNT --wait --timeout 600
 muselens app logs --follow
+muselens app machine                   # what the ticker below the menu tells of this computer
 muselens app photo-trial start --count 500 --wait   # judges saved photos on this computer
 muselens app photo-trial show --from 0.2            # what that line would save
 muselens app photo-choice any_trace --from 0.2      # draws it for all computers
+muselens app speed fast                # slow, normal or fast, for all computers
 node tests/command-line.mjs ../../server/target/debug/muselens   # the whole way
 ```
 
@@ -69,6 +71,7 @@ from 0.00.10 and the way back.
   minutes. What it keeps is in `<data folder>-updates`, with `update.log` and `last.json`. A
   release that did not work is tried again after a day, three times. `engine/tests/update_installed.rs`
   checks this with the real packages in `desktop.yml`.
+- To use a change on your own Mac before it is published: `scripts/try-mac.sh`, and `scripts/try-mac.sh back`.
 - Without GitHub: `scripts/release-mac.sh` and `scripts/release-windows.ps1` test and package on a
   person's own computer. They leave the installed app, its data and Instagram alone.
 - The version, the build and what is new (`notes`) come from `release.json`, for the app, the
@@ -103,6 +106,7 @@ from 0.00.10 and the way back.
 | `src/shared/presentation.ts`, `icons.ts` | Rules of the menu, the four icon forms, progress, notifications |
 | `src/main/engine-view.ts`, `photos.ts` | From the state of the host and the live news of the engine to that view |
 | `src/main/photo-trial.ts` | Trying the line of the person check: photos come from the server, the engine judges them here (`--try-photos`), nothing saved changes |
+| `src/main/machine.ts` | How busy the computer is, for the ticker below the menu: the engine measures (`machine`), only while the window shows |
 | `src/main/directory.ts` | The profiles of the server: held list, changes through the engine (`--profile-request`) |
 | `src/main/main.ts`, `tray.ts` | Window, menu bar or tray, sleep blocker |
 | `src/renderer/` | The screens |

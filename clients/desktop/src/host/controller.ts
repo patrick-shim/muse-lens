@@ -92,6 +92,8 @@ type Cooldown = {
   timer: ReturnType<typeof setTimeout> | null;
   detachBrowser: (() => void) | null;
   message: string;
+  /** How the run ended, until the server confirmed that it may go on by itself. */
+  ended?: DesktopState['run']['phase'];
 };
 type LaunchContext = { automatic: Cooldown } | { cooldown: Cooldown };
 type AutomaticPreclaim = { cooldown: Cooldown; browserRequested: boolean };
@@ -689,7 +691,7 @@ export class Controller {
     const cooldown = this.cooldown;
     if (cooldown?.target) {
       if (c.cooldown_readiness === 'blocked' || !this.matchesCooldown(c.recovery, cooldown))
-        this.clearCooldown(cooldownCancelled);
+        this.notAlone(cooldown);
       else if (c.cooldown_readiness === 'ready' && !this.expireReadiness(cooldown))
         cooldown.readinessDeadline = null;
     }
@@ -979,6 +981,11 @@ export class Controller {
     preclaim.cooldown.detachBrowser?.();
     preclaim.cooldown.detachBrowser = null;
   }
+  /** The work cannot go on by itself. The first time that is seen, the run ends as it did. */
+  private notAlone(cooldown: Cooldown): void {
+    if (cooldown.ended) this.state.run.phase = cooldown.ended;
+    this.clearCooldown(cooldownCancelled);
+  }
   private clearCooldown(message?: string): void {
     this.cooldownEpoch++;
     this.releasePreclaim();
@@ -1076,9 +1083,10 @@ export class Controller {
       catalog.cooldown_readiness === 'blocked' ||
       !this.matchesCooldown(current, cooldown)
     ) {
-      this.clearCooldown(cooldownCancelled);
+      this.notAlone(cooldown);
       return;
     }
+    delete cooldown.ended;
     // A temporary local projection only narrows the identity for later reads.
     // An authenticated ready result is still mandatory at the deadline.
     cooldown.target ??= { campaignId: current.campaign_id, jobId: current.job_id };
@@ -1281,6 +1289,15 @@ export class Controller {
         } else {
           refresh = outcome.result.ok;
           this.state.run.message = outcome.result.message;
+        }
+        // The rest is told with the end, or the owner would be called for nothing. It is still
+        // checked, and only a work that cannot go on by itself needs them.
+        if (pendingCooldown && this.cooldown === pendingCooldown) {
+          pendingCooldown.ended = this.state.run.phase;
+          this.state.run.phase = 'paused';
+          this.state.run.retryAt = new Date(pendingCooldown.dueAt).toISOString();
+          if (pendingCooldown.reason) this.state.run.waitReason = pendingCooldown.reason;
+          else delete this.state.run.waitReason;
         }
         if (limit || pace) {
           const level = pace && isPause(pace.reason) ? 'info' : 'warning';

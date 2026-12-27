@@ -5,9 +5,13 @@ use muselens_core::{
         pace::{PaceAnswer, PaceAskRequest, PaceGoOnRequest, PaceSlowDownRequest},
     },
     control::Pace,
-    pace::{ACTION_LIMITS, FACTOR_AFTER_429, WaitReason},
+    pace::{FACTOR_AFTER_429, POST_LIMITS, WaitReason},
 };
-use muselens_postgres::pace::{PaceRepository, waiting_computers};
+use muselens_core::{pace::Speed, web_views::LibraryOverview};
+use muselens_postgres::{
+    pace::{PaceRepository, waiting_computers},
+    web_library::LibraryRepository,
+};
 use serde_json::{Value, json};
 use sqlx::{
     PgPool,
@@ -107,7 +111,7 @@ async fn computers_share_the_pace_of_one_login() {
     // Three computers ask at the same moment, also for a login nobody knew yet.
     let mut questions = tokio::task::JoinSet::new();
     for computer in computers {
-        for _ in 0..12 {
+        for _ in 0..15 {
             let pace = pace.clone();
             questions.spawn(async move {
                 pace.ask(computer, Uuid::new_v4(), &ask(shared, "action"))
@@ -117,7 +121,7 @@ async fn computers_share_the_pace_of_one_login() {
         }
     }
     let answers = questions.join_all().await;
-    let (_, limit) = ACTION_LIMITS[0];
+    let (_, limit) = POST_LIMITS[0];
     let granted: Vec<_> = answers.iter().filter(|a| a.granted).collect();
     assert_eq!(granted.len() as i64, limit);
     for answer in granted {
@@ -216,5 +220,44 @@ async fn computers_share_the_pace_of_one_login() {
         .execute(&pool)
         .await
         .unwrap();
+
+    // Lists have their own record beside the login's, which stays as an earlier server reads it.
+    let third = "71000000003";
+    let computer = computers[0];
+    let list = ask(third, "list");
+    for _ in 0..30 {
+        let answer = pace.ask(computer, Uuid::new_v4(), &list).await.unwrap();
+        assert!(answer.granted && answer.use_within_seconds.is_some());
+    }
+    let answer = pace.ask(computer, Uuid::new_v4(), &list).await.unwrap();
+    waits_for(&answer, WaitReason::Limit, 640);
+    let logins = records(&pool).await;
+    assert!(
+        logins
+            .iter()
+            .all(|(.., login)| login.get("lists").is_none())
+    );
+
+    // The owner's choice holds from the next question on, for every login.
+    let library = LibraryRepository::new(pool.clone());
+    let speed = async |speed| library.choose_speed(speed, "fixture").await.unwrap();
+    assert_eq!(library.speed().await.unwrap().speed, Speed::Normal);
+    let page = ask(third, "action");
+    assert_eq!(speed(Speed::Slow).await.speed, Speed::Slow);
+    let answer = pace.ask(computer, Uuid::new_v4(), &page).await.unwrap();
+    assert_eq!((answer.granted, answer.factor), (true, 2));
+    for _ in 0..2 {
+        assert_eq!(speed(Speed::Fast).await.speed, Speed::Fast);
+    }
+    for _ in 0..49 {
+        let answer = pace.ask(computer, Uuid::new_v4(), &page).await.unwrap();
+        assert_eq!((answer.granted, answer.factor), (true, 1));
+    }
+    let now = speed(Speed::Normal).await;
+    let answer = pace.ask(computer, Uuid::new_v4(), &page).await.unwrap();
+    waits_for(&answer, WaitReason::Limit, 640);
+    let used = now.used.last().unwrap();
+    assert_eq!((used.last_hour.posts, used.last_hour.lists), (50, 30));
+    assert_eq!(used.busiest_hour, used.last_24_hours);
     pool.close().await;
 }

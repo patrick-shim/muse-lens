@@ -87,5 +87,6 @@ a record.** A feature without its command is not finished.
 
 The two systems are one app with the same rules. What truly differs lies behind one place each:
 `engine/src/platform/` in Rust and `desktop/src/host/` in the app. Other code does not ask for
-the system to decide a rule. Run `bash scripts/check-windows.sh` on Linux before a pull request
-that touches the clients or the command line. It compiles for Windows and runs nothing there.
+the system to decide a rule. Run `bash scripts/check-windows.sh` and `bash scripts/check-mac.sh`
+on Linux before a pull request that touches the clients or the command line. They compile for
+each system and run nothing there.

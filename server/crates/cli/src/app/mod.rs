@@ -128,6 +128,12 @@ enum Command {
         #[arg(long, requires = "choice")]
         from: Option<f64>,
     },
+    /// 수집 속도: slow는 천천히, normal은 보통, fast는 빠르게. 모든 컴퓨터에 다음 동작부터
+    /// 적용됩니다. fast는 인스타그램이 요청을 막을 가능성이 더 큽니다. 적지 않으면 지금 것을 보여 줍니다
+    Speed {
+        #[arg(value_parser = ["slow", "normal", "fast"])]
+        speed: Option<String>,
+    },
     /// 기준을 정하려고 서버의 사진 일부를 이 컴퓨터에서 다시 판정해 보기. 저장된 사진은 그대로입니다
     #[command(subcommand)]
     PhotoTrial(Trial),
@@ -135,6 +141,10 @@ enum Command {
     AutoResume { state: Switch },
     /// 오래 걸린 수집이 끝나면 알리기
     Notify { state: Switch },
+    /// 메뉴 아래에 흐르는 전광판을 보이거나 숨기기
+    Ticker { state: Switch },
+    /// 이 컴퓨터가 지금 얼마나 바쁜지: CPU, GPU, 메모리, 디스크, 네트워크. 잴 수 없는 것은 빼고 보여 줍니다
+    Machine,
     /// 앱의 새 버전
     #[command(subcommand)]
     Update(Update),
@@ -183,6 +193,12 @@ enum Trial {
 enum Captions {
     /// 컴퓨터와 상태
     Show,
+    /// 이 컴퓨터에서 처음 시작하기: Ollama를 찾고 캡션 프로그램을 설치해 켭니다
+    Setup {
+        /// 쓸 모델. 적지 않으면 이 컴퓨터에 가장 맞는 것
+        #[arg(long)]
+        model: Option<String>,
+    },
     /// 컴퓨터 넣기
     Save {
         /// 자리 0, 1, 2
@@ -471,6 +487,13 @@ impl App<'_> {
     async fn captions(&self, command: Captions) -> Done {
         match command {
             Captions::Show => {}
+            Captions::Setup { model } => {
+                let mut command = json!({"type": "caption-setup"});
+                if let Some(model) = model {
+                    command["model"] = json!(model);
+                }
+                self.command(command).await?;
+            }
             Captions::Save {
                 slot,
                 address,
@@ -519,6 +542,11 @@ impl App<'_> {
         }
         let view = self.view().await?;
         let captions = &view["engine"]["captions"];
+        let setup = &view["engine"]["captionSetup"];
+        if captions.is_null() && setup.is_object() {
+            self.out.tell(&json!({"setup": setup}), || first(setup));
+            return Ok(());
+        }
         if captions.is_null() {
             return Err(Failure::new(
                 Exit::Refused,
@@ -552,6 +580,19 @@ impl App<'_> {
         });
         Ok(())
     }
+}
+
+/// What the first setup found, and how to begin.
+fn first(setup: &Value) -> String {
+    if let Some(missing) = setup["state"].as_str().and_then(Situation::named) {
+        let words = missing.words();
+        return format!("{}. {}\n", words.title, words.you_can.unwrap_or_default());
+    }
+    let models: Vec<_> = setup["models"].as_array().into_iter().flatten().collect();
+    format!(
+        "아직 시작하지 않았습니다. `muselens app captions setup`으로 시작하세요.\n쓸 수 있는 모델: {}\n",
+        models.into_iter().map(text).collect::<Vec<_>>().join(", ")
+    )
 }
 
 /// The program that writes captions cannot reach the server.
@@ -711,6 +752,53 @@ pub async fn run(arguments: AppArguments, out: &Out) -> Done {
             );
             Ok(())
         }
+        Command::Speed { speed } => {
+            if let Some(speed) = speed {
+                app.command(json!({"type": "speed", "speed": speed}))
+                    .await?;
+            }
+            let view = app.view().await?;
+            let speed = &view["speed"];
+            if speed.is_null() {
+                return Err(Failure::new(
+                    Exit::Refused,
+                    "not_known",
+                    "앱이 수집 속도를 아직 알지 못합니다. 서버에 연결된 뒤 다시 하세요.",
+                ));
+            }
+            out.tell(speed, || {
+                let offers = speed["offers"].as_array().into_iter().flatten();
+                let mut lines: Vec<_> = offers
+                    .map(|offer| {
+                        format!(
+                            "{} {}: 포스트 100개에 약 {}분, 하루 최대 {}개",
+                            if offer["speed"] == speed["speed"] {
+                                "*"
+                            } else {
+                                " "
+                            },
+                            text(&offer["speed"]),
+                            offer["minutes_for_100_posts"],
+                            offer["posts_a_day"]
+                        )
+                    })
+                    .collect();
+                for used in speed["used"].as_array().into_iter().flatten() {
+                    let part = |name: &str| {
+                        let part = &used[name];
+                        format!("포스트 {}, 목록 {}", part["posts"], part["lists"])
+                    };
+                    lines.push(format!(
+                        "인스타그램에서 연 것: 한 시간 {} / 24시간 {} / 가장 많던 한 시간 {}",
+                        part("last_hour"),
+                        part("last_24_hours"),
+                        part("busiest_hour")
+                    ));
+                }
+                lines.join("\n")
+            });
+            Ok(())
+        }
         Command::PhotoTrial(Trial::Start { count, wait }) => {
             app.command(json!({"type": "photo-trial", "count": count}))
                 .await?;
@@ -730,6 +818,16 @@ pub async fn run(arguments: AppArguments, out: &Out) -> Done {
         Command::Notify { state } => {
             app.once(json!({"type": "notify", "on": state == Switch::On}))
                 .await
+        }
+        Command::Ticker { state } => {
+            app.once(json!({"type": "ticker", "on": state == Switch::On}))
+                .await
+        }
+        Command::Machine => {
+            let mut found = channel::ask(folder, json!({"ask": "machine"})).await?;
+            let reading = found["reading"].take();
+            out.tell(&json!({"reading": reading}), || watch::machine(&reading));
+            Ok(())
         }
         Command::Update(Update::Show) => {
             let view = app.view().await?;

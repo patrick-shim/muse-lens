@@ -28,12 +28,23 @@ if (!wanted.length)
     { name: 'version-fetching', view: 'idle', card: 'fetching' },
     { name: 'version-settings', view: 'idle', card: 'latest', screen: '설정', press: '버전과 업데이트' },
   );
+// Before captions were ever set up here.
+const setups = {
+  'setup-ready': { state: 'ready', models: ['qwen4:35b-a3b', 'demo-vision:8b'] },
+  'setup-no-ollama': { state: 'captions_no_ollama', models: [] },
+};
+for (const name of Object.keys(setups)) if (!wanted.length || wanted.includes(name)) shots.push(...['light', 'dark'].map((theme) => ({ name: `${name}-${theme}`, view: 'idle', theme, screen: '캡션', setup: setups[name] })));
 const { version } = JSON.parse(await readFile(new URL('../../../release.json', import.meta.url), 'utf8'));
 const NEXT = '0.00.99';
 const UPDATES = {
   latest: { state: 'latest', title: '최신 버전입니다', text: '새 버전이 나오면 컴퓨터를 쓰지 않을 때 저절로 바뀝니다.', now: false },
   fetching: { state: 'fetching', version: NEXT, title: `${NEXT} 버전을 받는 중입니다`, text: '받는 동안에도 하던 일은 계속합니다.', now: false },
   ready: { state: 'ready', version: NEXT, title: `${NEXT} 버전이 나왔습니다`, text: '컴퓨터를 쓰지 않을 때 스스로 바꿉니다. 바뀐 점: 더 빨라짐', now: true },
+};
+// A computer that writes captions while it collects.
+const READING = {
+  cpu: 0.34, gpu: 0.93, memory: { used: 41e9, total: 64e9 },
+  disk: { ssd: true, free: 712e9, total: 2e12, read: 1.2e6, written: 18.4e6 }, network: { received: 6.3e6, sent: 420e3 },
 };
 const PROFILES = {
   total: 6,
@@ -57,19 +68,27 @@ const trials = {
 };
 for (const name of Object.keys(trials)) if (!wanted.length || wanted.includes(name)) shots.push(...['light', 'dark'].map((theme) => ({ name: theme === 'dark' ? `${name}-dark` : name, view: 'idle', theme, screen: '설정', line: trials[name] })));
 if (!wanted.length || wanted.includes('line')) shots.push({ name: 'line-720', view: 'idle', screen: '설정', width: 720, height: 600, line: trials.line });
+// The band of lamps: later in its round, and where nothing may move.
+if (!wanted.length || wanted.includes('ticker'))
+  shots.push(
+    ...['light', 'dark'].map((theme) => ({ name: `ticker-${theme}`, view: 'working', theme, passed: 30_000 })),
+    ...['light', 'dark'].map((theme) => ({ name: `ticker-work-${theme}`, view: 'working', theme, passed: 1 })),
+    { name: 'ticker-still', view: 'working', still: true },
+    { name: 'ticker-still-720', view: 'working', width: 720, height: 600, still: true },
+  );
 const TYPES = { js: 'text/javascript', css: 'text/css', html: 'text/html', woff2: 'font/woff2' };
 const browser = await chromium.launch();
 const queue = [...shots];
 async function worker() {
   for (let shot = queue.shift(); shot; shot = queue.shift()) {
-    const { name, view, theme = 'light', width = 1600, height = 1000, screen, card, press, line } = shot;
-    const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: Number(process.env.SCALE ?? 1), colorScheme: theme });
+    const { name, view, theme = 'light', width = 1600, height = 1000, screen, card, press, line, passed, still, setup } = shot;
+    const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: Number(process.env.SCALE ?? 1), colorScheme: theme, reducedMotion: still ? 'reduce' : 'no-preference' });
     page.on('pageerror', (error) => console.error(name, error));
     await page.addInitScript(
       (value) => {
-        window.muselens = { platform: 'mac', view: async () => value, command: async () => {}, subscribe: () => () => {}, onScreen: () => () => {}, onSeen: () => () => {}, profiles: async () => ({ status: 200, body: value.fakePage }), viewport: async () => true, trial: async () => value.judged };
+        window.muselens = { platform: 'mac', view: async () => value, command: async () => {}, subscribe: () => () => {}, onScreen: () => () => {}, onSeen: () => () => {}, onMachine: (tell) => (setTimeout(tell, 50, value.reading), () => {}), profiles: async () => ({ status: 200, body: value.fakePage }), viewport: async () => true, trial: async () => value.judged };
       },
-      { ...all[view], settings: { ...all[view].settings, theme }, fakePage: PROFILES, version, serverVersion: version, judged: line?.photos ?? judged, ...(line?.trial ? { trial: line.trial } : {}), update: UPDATES[card ?? 'latest'] },
+      { ...all[view], ...(setup ? { engine: { ...all[view].engine, captions: undefined, captionSetup: setup } } : {}), settings: { ...all[view].settings, theme }, fakePage: PROFILES, version, serverVersion: version, reading: READING, judged: line?.photos ?? judged, ...(line?.trial ? { trial: line.trial } : {}), update: UPDATES[card ?? 'latest'] },
     );
     await page.route('**/*', async (route) => {
       const file = new URL(route.request().url()).pathname.slice(1) || 'index.html';
@@ -93,6 +112,7 @@ async function worker() {
     else if (card) await page.locator('.version').click();
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(700);
+    if (passed) await page.locator('.sui-ticker canvas').evaluate((sign, at) => (sign.getAnimations()[0].currentTime = at), passed);
     await page.screenshot({ path: `${out}/${name}.png` });
     await page.close();
   }

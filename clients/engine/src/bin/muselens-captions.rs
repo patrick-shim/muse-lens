@@ -17,7 +17,6 @@ use muselens_client_engine::{
     former,
     platform::{Directory, FileLock, NativeLock, PrivateDirectory},
 };
-use muselens_core::app_folder::AppFolder;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -273,7 +272,11 @@ fn home() -> Option<PathBuf> {
     #[cfg(feature = "soak")]
     return std::env::var_os("MUSELENS_APP_DATA").map(PathBuf::from);
     #[cfg(not(feature = "soak"))]
-    Some(AppFolder::of_this_computer()?.in_use().to_owned())
+    Some(
+        muselens_core::app_folder::AppFolder::of_this_computer()?
+            .in_use()
+            .to_owned(),
+    )
 }
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> std::process::ExitCode {
