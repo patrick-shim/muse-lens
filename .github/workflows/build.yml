@@ -1,0 +1,95 @@
+name: Build a release
+# Makes and tests every file of a release as soon as its commit is on main, so that publishing
+# has nothing left to wait for: release.yml only signs what this run made. It holds no secret,
+# signs with a throwaway key and publishes nothing. By hand it rehearses a release on any branch.
+# A version that is published already is not built again, and neither is a commit whose message
+# says to skip the workflows.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      windows:
+        description: Also for Windows
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ready:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.what.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Newer than what is published, and with a way for the database
+        id: what
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ $GITHUB_EVENT_NAME == push ]] && bash scripts/publish.sh is-published; then
+            echo 'This version is published. Nothing to build.' | tee -a "$GITHUB_STEP_SUMMARY"
+            exit
+          fi
+          bash scripts/publish.sh check-build
+          echo "build=$(jq -r .build release.json)" >> "$GITHUB_OUTPUT"
+  apps:
+    needs: ready
+    if: needs.ready.outputs.build
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/desktop.yml
+    with:
+      platform: ${{ inputs.windows && 'both' || 'mac' }}
+  server:
+    needs: ready
+    if: needs.ready.outputs.build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build the image and the host programs
+        env:
+          BUILD: ${{ needs.ready.outputs.build }}
+        run: |
+          set -euo pipefail
+          df -h /
+          MUSELENS_BUILD_JOBS=$(nproc) bash server/scripts/package-server.sh "$BUILD" "$RUNNER_TEMP/release/server.tar"
+          df -h /
+          mkdir "$RUNNER_TEMP/look" && tar -xf "$RUNNER_TEMP/release/server.tar" -C "$RUNNER_TEMP/look"
+          "$RUNNER_TEMP/look/bin/muselens-ops" --version
+          ls -lR "$RUNNER_TEMP/look"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: server
+          path: ${{ runner.temp }}/release/server.tar
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+  rehearsal:
+    needs: [apps, server]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          path: ${{ runner.temp }}/built
+      - name: Build the program that signs
+        run: cd server && cargo build --locked --release -p muselens-release
+      - name: Sign with a throwaway key and check
+        env:
+          WITHOUT_WINDOWS: ${{ !inputs.windows && 'yes' || '' }}
+        run: bash scripts/publish.sh rehearse "$RUNNER_TEMP/built"

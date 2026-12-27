@@ -1,0 +1,99 @@
+/* Colors of UI mockups v1. The device decides until data-theme says otherwise. */
+:root {
+  --bg: #eef0f8;
+  --surface: #ffffff;
+  --surface-2: #f5f6fb;
+  --raised: #ffffff;
+  --text: #191a33;
+  --text-2: #555878;
+  --text-3: #666989;
+  --line: #dfe2ef;
+  --ink: #191a33;
+  --on-ink: #ffffff;
+  --ok: #0a7a57;
+  --ok-bg: #dff5ec;
+  --warn: #965200;
+  --warn-bg: #ffeed3;
+  --bad: #bd2445;
+  --bad-bg: #ffe4e9;
+  --select: #e9e6ff;
+  --on-select: #4a2fd0;
+  --accent: #7a4dff;
+  --switch-on: #4a2fd0;
+  --switch-off: #7f829f;
+  --mark: #d6186f;
+  --name: linear-gradient(95deg, #5b35e6, #c81d8c 70%, #e0455a);
+  --shadow: 0 1px 2px #2a2c5012, 0 10px 30px #2a2c5012;
+  /* Only for what is in progress right now. */
+  --live: linear-gradient(90deg, #3b4bff, #9a27f0 38%, #ff2b92 70%, #ff9a3d);
+  --font: 'Wanted Sans Variable', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+  --radius-panel: 20px;
+  --radius-control: 12px;
+  --target: 42px;
+  --fast: 140ms;
+  --move: 420ms;
+  --ease: cubic-bezier(0.22, 0.8, 0.26, 1);
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --bg: #14152b;
+  --surface: #1e2040;
+  --surface-2: #282a50;
+  --raised: #4a4d85;
+  --text: #f3f3fc;
+  --text-2: #b9bbd9;
+  --text-3: #9ea0c4;
+  --line: #34375f;
+  --ink: #f3f3fc;
+  --on-ink: #191a33;
+  --ok: #63dcae;
+  --ok-bg: #17433f;
+  --warn: #ffc46f;
+  --warn-bg: #48371f;
+  --bad: #ff93a8;
+  --bad-bg: #4a2140;
+  --select: #3a3378;
+  --on-select: #d3caff;
+  --name: linear-gradient(95deg, #a393ff, #ff6fb5 70%, #ff9a7a);
+  --switch-on: #7a63ff;
+  --switch-off: #7376a3;
+  --shadow: 0 12px 34px #0a0b1c55;
+  color-scheme: dark;
+}
+
+/* The same dark colors when the device is dark and nothing was chosen. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --bg: #14152b;
+    --surface: #1e2040;
+    --surface-2: #282a50;
+    --raised: #4a4d85;
+    --text: #f3f3fc;
+    --text-2: #b9bbd9;
+    --text-3: #9ea0c4;
+    --line: #34375f;
+    --ink: #f3f3fc;
+    --on-ink: #191a33;
+    --ok: #63dcae;
+    --ok-bg: #17433f;
+    --warn: #ffc46f;
+    --warn-bg: #48371f;
+    --bad: #ff93a8;
+    --bad-bg: #4a2140;
+    --select: #3a3378;
+    --on-select: #d3caff;
+    --name: linear-gradient(95deg, #a393ff, #ff6fb5 70%, #ff9a7a);
+    --switch-on: #7a63ff;
+    --switch-off: #7376a3;
+    --shadow: 0 12px 34px #0a0b1c55;
+    color-scheme: dark;
+  }
+}
+
+/* Fingers need 44 px. */
+@media (pointer: coarse), (max-width: 700px) {
+  :root {
+    --target: 44px;
+  }
+}

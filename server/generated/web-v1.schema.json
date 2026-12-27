@@ -1,0 +1,1109 @@
+{
+  "$defs": {
+    "AgreeToUpdate": {
+      "additionalProperties": false,
+      "description": "`POST /web/v1/update/agree`: the build that the page showed. It also asks for another\ntry of a release that did not work.",
+      "properties": {
+        "build": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "build"
+      ],
+      "type": "object"
+    },
+    "CaptionCounts": {
+      "description": "`GET /api/v1/captions`. Photos of the whole library.",
+      "properties": {
+        "waiting": {
+          "description": "Photos on the NAS that still get a caption.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "written_today": {
+          "description": "Written by a model since midnight in Korea.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "waiting",
+        "written_today"
+      ],
+      "type": "object"
+    },
+    "Computer": {
+      "properties": {
+        "last_seen": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "online": {
+          "description": "It asked the server within the last two minutes.",
+          "type": "boolean"
+        },
+        "waiting": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ComputerWait"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Set while the shared pace of its Instagram login makes it wait."
+        }
+      },
+      "required": [
+        "name",
+        "online"
+      ],
+      "type": "object"
+    },
+    "ComputerWait": {
+      "properties": {
+        "reason": {
+          "$ref": "#/$defs/PaceReason"
+        },
+        "until": {
+          "description": "Absent when only the owner ends the wait.",
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "type": "object"
+    },
+    "ErrorBody": {
+      "description": "The body of every refused or failed request.",
+      "properties": {
+        "code": {
+          "description": "Stable name of the reason. A screen chooses its words by this.",
+          "type": "string"
+        },
+        "message": {
+          "description": "What happened, never shown as the only message when the code is known.",
+          "type": "string"
+        },
+        "retryable": {
+          "description": "Whether another attempt can help.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retryable"
+      ],
+      "type": "object"
+    },
+    "Event": {
+      "description": "One server-sent event of `GET /web/v1/events`. It carries no content: the page loads\nwhat changed.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/EventKind"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "type": "object"
+    },
+    "EventKind": {
+      "description": "What an event is about.",
+      "enum": [
+        "profile",
+        "progress"
+      ],
+      "type": "string"
+    },
+    "NextRelease": {
+      "description": "A release that is not installed yet.",
+      "properties": {
+        "build": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "changes_database": {
+          "description": "It changes the database, which is installed only after the owner agreed.",
+          "type": "boolean"
+        },
+        "notes": {
+          "description": "What changed, one line each.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "build",
+        "notes",
+        "changes_database"
+      ],
+      "type": "object"
+    },
+    "NextTry": {
+      "description": "When a skipped post, or a finished one with a missing photo, is opened again.",
+      "oneOf": [
+        {
+          "const": "next_run",
+          "description": "In one of the next collections of the profile, a limited number in each.",
+          "type": "string"
+        },
+        {
+          "const": "later",
+          "description": "It failed often enough for this month.",
+          "type": "string"
+        },
+        {
+          "const": "on_request",
+          "description": "Given up, or gone from the profile. The owner can ask for it.",
+          "type": "string"
+        },
+        {
+          "const": "outside_dates",
+          "description": "Its date is outside the dates that are collected now.",
+          "type": "string"
+        },
+        {
+          "const": "never",
+          "description": "It was never proven to belong to the profile.",
+          "type": "string"
+        }
+      ]
+    },
+    "PaceReason": {
+      "description": "Why the shared pace makes a computer wait.",
+      "oneOf": [
+        {
+          "const": "limit",
+          "description": "Enough actions for now.",
+          "type": "string"
+        },
+        {
+          "const": "rest",
+          "description": "A pause after a long stretch of work.",
+          "type": "string"
+        },
+        {
+          "const": "slow_down",
+          "description": "Instagram asked to slow down.",
+          "type": "string"
+        },
+        {
+          "const": "stopped",
+          "description": "Instagram asked again after the last automatic resume. The owner decides.",
+          "type": "string"
+        }
+      ]
+    },
+    "PhotoChoice": {
+      "description": "Which photos new work saves.",
+      "oneOf": [
+        {
+          "const": "any_trace",
+          "description": "Also those of which it is not sure that somebody is in them.",
+          "type": "string"
+        },
+        {
+          "const": "person",
+          "description": "Only those with somebody in them for sure.",
+          "type": "string"
+        }
+      ]
+    },
+    "PhotoChoiceChange": {
+      "additionalProperties": false,
+      "description": "`PUT /api/v1/photo-choice`. It holds for every computer from the next work on.",
+      "properties": {
+        "any_trace_from": {
+          "description": "Another line for `any_trace`. Without it the line stays where the owner left it.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "choice": {
+          "$ref": "#/$defs/PhotoChoice"
+        }
+      },
+      "required": [
+        "choice"
+      ],
+      "type": "object"
+    },
+    "PhotoChoiceState": {
+      "description": "`GET /api/v1/photo-choice`, and the answer to a change of it.",
+      "properties": {
+        "any_trace_from": {
+          "description": "The line that the owner drew: a photo is saved from this score on with `any_trace`.",
+          "format": "double",
+          "type": "number"
+        },
+        "choice": {
+          "$ref": "#/$defs/PhotoChoice"
+        },
+        "person_from": {
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "choice",
+        "any_trace_from",
+        "person_from"
+      ],
+      "type": "object"
+    },
+    "PhotoSample": {
+      "description": "`GET /api/v1/photos/sample?count=N`: photos of the library by which the owner can judge\na line. Up to a quarter of them are ones in which a person was doubtful.",
+      "properties": {
+        "photos": {
+          "items": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "photos"
+      ],
+      "type": "object"
+    },
+    "Problem": {
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "count": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/ProblemKind"
+        },
+        "username": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "count"
+      ],
+      "type": "object"
+    },
+    "ProblemKind": {
+      "oneOf": [
+        {
+          "const": "failed_job",
+          "description": "A job of the last seven days ended without success.",
+          "type": "string"
+        },
+        {
+          "const": "failed_photos",
+          "description": "Photos of the last seven days could not be saved.",
+          "type": "string"
+        },
+        {
+          "const": "archive",
+          "description": "The photo archive is switched off or cannot be verified.",
+          "type": "string"
+        },
+        {
+          "const": "database_certificate",
+          "description": "A certificate of the database connection ends at `at`, in `count` whole days.",
+          "type": "string"
+        }
+      ]
+    },
+    "Profile": {
+      "properties": {
+        "folder": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "last_check": {
+          "description": "When the last collection of this profile completed.",
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "photos": {
+          "description": "Photos that posts of this profile show.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "priority": {
+          "$ref": "#/$defs/ProfilePriority"
+        },
+        "state": {
+          "$ref": "#/$defs/ProfileState"
+        },
+        "username": {
+          "type": "string"
+        },
+        "version": {
+          "description": "Send this back with a change.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "work": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProfileWork"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "username",
+        "state",
+        "priority",
+        "version",
+        "photos"
+      ],
+      "type": "object"
+    },
+    "ProfileAction": {
+      "additionalProperties": false,
+      "description": "`POST /web/v1/profiles/{id}/pause`, `/resume`, `/archive` and `/restore`.",
+      "properties": {
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "version": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "request_id",
+        "version"
+      ],
+      "type": "object"
+    },
+    "ProfileChanged": {
+      "description": "The body of 409 `profile_changed`: the profile as it is now.",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "profile": {
+          "$ref": "#/$defs/Profile"
+        },
+        "retryable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retryable",
+        "profile"
+      ],
+      "type": "object"
+    },
+    "ProfileCreate": {
+      "additionalProperties": false,
+      "description": "`POST /web/v1/profiles`. The new profile is on and takes effect with the next\ncollection that an app starts.",
+      "properties": {
+        "folder": {
+          "type": "string"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "username",
+        "folder"
+      ],
+      "type": "object"
+    },
+    "ProfilePage": {
+      "description": "`GET /web/v1/profiles?q=&state=&cursor=`. Without `state`: on and paused.",
+      "properties": {
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "profiles": {
+          "items": {
+            "$ref": "#/$defs/Profile"
+          },
+          "type": "array"
+        },
+        "total": {
+          "description": "Profiles that match `q` and `state`, over all pages.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "profiles",
+        "total"
+      ],
+      "type": "object"
+    },
+    "ProfilePriority": {
+      "description": "Which profiles a run of all profiles collects first. Equal ones follow the usual order.",
+      "enum": [
+        "normal",
+        "high",
+        "highest"
+      ],
+      "type": "string"
+    },
+    "ProfilePriorityChange": {
+      "additionalProperties": false,
+      "description": "`POST /web/v1/profiles/{id}/priority`. It counts from the next run of all profiles.",
+      "properties": {
+        "priority": {
+          "$ref": "#/$defs/ProfilePriority"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "version": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "request_id",
+        "version",
+        "priority"
+      ],
+      "type": "object"
+    },
+    "ProfileState": {
+      "description": "Whether a profile takes part in collections.",
+      "enum": [
+        "on",
+        "paused",
+        "archived"
+      ],
+      "type": "string"
+    },
+    "ProfileUpdate": {
+      "additionalProperties": false,
+      "description": "`PUT /web/v1/profiles/{id}`.",
+      "properties": {
+        "folder": {
+          "type": "string"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        },
+        "version": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "request_id",
+        "version",
+        "username",
+        "folder"
+      ],
+      "type": "object"
+    },
+    "ProfileWork": {
+      "description": "The unfinished work of a profile.",
+      "properties": {
+        "computer": {
+          "description": "The computer that has, or last had, the job.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "until": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "waiting": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WaitReason"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Absent while a computer is collecting."
+        }
+      },
+      "type": "object"
+    },
+    "Progress": {
+      "description": "`GET /web/v1/progress`. Holds no photo.",
+      "properties": {
+        "computers": {
+          "items": {
+            "$ref": "#/$defs/Computer"
+          },
+          "type": "array"
+        },
+        "problems": {
+          "items": {
+            "$ref": "#/$defs/Problem"
+          },
+          "type": "array"
+        },
+        "running": {
+          "items": {
+            "$ref": "#/$defs/RunningJob"
+          },
+          "type": "array"
+        },
+        "today": {
+          "$ref": "#/$defs/TodayCounts"
+        },
+        "waiting": {
+          "description": "The first waiting jobs.",
+          "items": {
+            "$ref": "#/$defs/WaitingJob"
+          },
+          "type": "array"
+        },
+        "waiting_total": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "running",
+        "waiting",
+        "waiting_total",
+        "problems",
+        "today",
+        "computers"
+      ],
+      "type": "object"
+    },
+    "RunningJob": {
+      "description": "A job that a computer is collecting.",
+      "properties": {
+        "computer": {
+          "type": "string"
+        },
+        "job_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "photos_failed": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "photos_left": {
+          "description": "Photos already found that are not finished. More can still be found.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "photos_saved": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "photos_without_person": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "post": {
+          "description": "The post it is at and how many this run goes through, when the app said so.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "posts": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "profile_id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "started_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "job_id",
+        "profile_id",
+        "username",
+        "computer",
+        "started_at",
+        "photos_saved",
+        "photos_left",
+        "photos_without_person",
+        "photos_failed"
+      ],
+      "type": "object"
+    },
+    "ServerUpdate": {
+      "description": "`GET /web/v1/update`: the version of this server and its next one.",
+      "properties": {
+        "automatic": {
+          "description": "Updates are set up and the updater gave a sign of life lately.",
+          "type": "boolean"
+        },
+        "build": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "checked_at": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NextRelease"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "problem": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UpdateProblem"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UpdateState"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "build",
+        "automatic"
+      ],
+      "type": "object"
+    },
+    "Session": {
+      "description": "The signed-in administrator. A change sends `csrf_token` as the `X-CSRF-Token` header.",
+      "properties": {
+        "csrf_token": {
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "username",
+        "csrf_token"
+      ],
+      "type": "object"
+    },
+    "SkippedPage": {
+      "description": "`GET /web/v1/profiles/{id}/skipped?cursor=`.",
+      "properties": {
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "posts": {
+          "items": {
+            "$ref": "#/$defs/SkippedPost"
+          },
+          "type": "array"
+        },
+        "total": {
+          "description": "Over all pages.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "posts",
+        "total"
+      ],
+      "type": "object"
+    },
+    "SkippedPost": {
+      "description": "A post without all of its photos on the NAS.",
+      "properties": {
+        "last_try": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "missing_photos": {
+          "description": "Saved photos of a finished post that are not on the NAS any more. 0: a skipped post.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "next": {
+          "$ref": "#/$defs/NextTry"
+        },
+        "post": {
+          "description": "The code in the address of the post.",
+          "type": "string"
+        },
+        "published_at": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "description": "Why the last try failed, such as `download_failed`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tries": {
+          "description": "Tries in vain since the loss, or since the owner asked last.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "post",
+        "url",
+        "missing_photos",
+        "tries",
+        "next"
+      ],
+      "type": "object"
+    },
+    "SkippedRetry": {
+      "additionalProperties": false,
+      "description": "`POST /web/v1/profiles/{id}/skipped/retry`. The next collections of the profile open these\nposts within the same limits as all others.",
+      "properties": {
+        "posts": {
+          "description": "The codes of the posts. Empty: every post of the list that may be opened, except those\nwhere the last try took everything there was.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "posts"
+      ],
+      "type": "object"
+    },
+    "TodayCounts": {
+      "description": "Counts since midnight in Korea.",
+      "properties": {
+        "photos_failed": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "photos_saved": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "photos_without_person": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "profiles_finished": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "photos_saved",
+        "photos_without_person",
+        "photos_failed",
+        "profiles_finished"
+      ],
+      "type": "object"
+    },
+    "UpdateProblem": {
+      "description": "What needs the owner's attention. Every one of them leaves a working server except\n`needs_help`.",
+      "oneOf": [
+        {
+          "const": "access_refused",
+          "description": "GitHub refuses the access key: it is missing, ended or lacks the repository.",
+          "type": "string"
+        },
+        {
+          "const": "unreachable",
+          "description": "GitHub did not answer. Tried again by itself.",
+          "type": "string"
+        },
+        {
+          "const": "not_genuine",
+          "description": "The release is not signed with the known key or a file differs from it.",
+          "type": "string"
+        },
+        {
+          "const": "not_fitting",
+          "description": "The release cannot be installed over the present one.",
+          "type": "string"
+        },
+        {
+          "const": "backup_failed",
+          "description": "The backup before the change failed, so nothing was changed.",
+          "type": "string"
+        },
+        {
+          "const": "went_back",
+          "description": "The new version did not work and the previous one runs again.",
+          "type": "string"
+        },
+        {
+          "const": "needs_help",
+          "description": "Neither version could be started.",
+          "type": "string"
+        }
+      ]
+    },
+    "UpdateState": {
+      "description": "Where the update of the server stands.",
+      "oneOf": [
+        {
+          "const": "up_to_date",
+          "description": "Nothing newer is published.",
+          "type": "string"
+        },
+        {
+          "const": "fetching",
+          "description": "A newer release is being fetched and checked.",
+          "type": "string"
+        },
+        {
+          "const": "waiting_for_owner",
+          "description": "The release changes the database, so the owner has to agree.",
+          "type": "string"
+        },
+        {
+          "const": "waiting_for_work",
+          "description": "Ready. New work is held back until the running work ended.",
+          "type": "string"
+        },
+        {
+          "const": "installing",
+          "description": "Backing up, replacing and checking.",
+          "type": "string"
+        }
+      ]
+    },
+    "WaitReason": {
+      "description": "Why unfinished work of a profile is not running now.",
+      "oneOf": [
+        {
+          "const": "archive_unavailable",
+          "description": "The photo archive cannot be used.",
+          "type": "string"
+        },
+        {
+          "const": "profile_off",
+          "description": "The profile is paused or archived.",
+          "type": "string"
+        },
+        {
+          "const": "rate_limited",
+          "description": "Instagram asked to slow down.",
+          "type": "string"
+        },
+        {
+          "const": "signed_out",
+          "description": "The computer has to sign in to Instagram.",
+          "type": "string"
+        },
+        {
+          "const": "restricted",
+          "description": "Instagram restricted the account or shows a check.",
+          "type": "string"
+        },
+        {
+          "const": "paused",
+          "description": "The job was paused.",
+          "type": "string"
+        },
+        {
+          "const": "saving",
+          "description": "The server is still checking and saving photos.",
+          "type": "string"
+        },
+        {
+          "const": "computer_not_answering",
+          "description": "The computer that had the job stopped answering.",
+          "type": "string"
+        },
+        {
+          "const": "scheduled",
+          "description": "Another start is due at `until`.",
+          "type": "string"
+        },
+        {
+          "const": "waiting_for_computer",
+          "description": "No computer has taken the job yet.",
+          "type": "string"
+        }
+      ]
+    },
+    "WaitingJob": {
+      "properties": {
+        "computer": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "job_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "profile_id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "reason": {
+          "$ref": "#/$defs/WaitReason"
+        },
+        "until": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "username": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "job_id",
+        "profile_id",
+        "username",
+        "reason"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

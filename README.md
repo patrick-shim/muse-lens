@@ -6,16 +6,16 @@
 
 | 폴더 | 내용 |
 |---|---|
-| [scrapper-clients](scrapper-clients/README.md) | macOS·Windows 앱과 엔진 |
-| [scrapper-server](scrapper-server/README.md) | Rust 서버, 관리 화면, 배포와 운영 |
-| `scrapper-ui` | 앱과 서버 화면이 함께 쓰는 부품 |
+| [clients](clients/README.md) | macOS·Windows 앱과 엔진 |
+| [server](server/README.md) | Rust 서버, 관리 화면, 배포와 운영 |
+| `ui` | 앱과 서버 화면이 함께 쓰는 부품 |
 | `scripts` | 시험, 설치 파일, 게시 |
 
 ## 문서
 
-- [SPECS](scrapper-server/SPECS.md): 요구사항과 규칙(기준 문서)
-- [API](scrapper-server/API.md): 서버 경로와 형식
-- [운영](scrapper-server/operations/README.md): 설치, 백업, 업데이트
+- [SPECS](server/SPECS.md): 요구사항과 규칙(기준 문서)
+- [API](server/API.md): 서버 경로와 형식
+- [운영](server/operations/README.md): 설치, 백업, 업데이트
 - [AGENTS](AGENTS.md): 작업 규칙
 
 ## 버전, 시험, 게시
@@ -25,8 +25,10 @@
 
 - Mac: `bash scripts/release-mac.sh test|package <새 폴더>`
 - Windows: `pwsh -File scripts\release-windows.ps1 -Mode test|package -Work <새 폴더>`
-- 게시: main에서 `.github/workflows/release.yml`을 한 번 실행합니다. 게시되는 파일은 모두
-  이때 GitHub의 기계가 만듭니다.
+- 게시: main에 새 버전이 들어오면 GitHub의 기계가 `.github/workflows/build.yml`로 모든 파일을
+  만들고 시험해 둡니다. main에서 `.github/workflows/release.yml`을 한 번 실행하면 그 파일에
+  서명해 올리기만 합니다. Windows도 게시하려면 main에서 `build.yml`을 `windows`를 켜고 먼저
+  실행한 뒤, 게시할 때도 `windows`를 켭니다. 켜지 않으면 Windows 앱은 그대로 남습니다.
 
 ## 라이선스
 

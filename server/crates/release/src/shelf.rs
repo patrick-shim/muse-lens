@@ -1,0 +1,211 @@
+//! The folder through which the updater on the host and the server in its container meet.
+//!
+//! `shared/` is written by the updater and only read by the server: what it may show and
+//! the packages it may hand to apps. `answers/` is written by the server: which build the
+//! owner agreed to. An answer can only point at a release that the updater has already
+//! verified, so the server can start nothing else.
+use crate::{MANIFEST_FILE, Manifest, Package, Result, SIGNATURE_FILE};
+use muselens_core::contracts::updates::{OfferedUpdate, UpdateStatus};
+use std::{
+    fs::{self, File},
+    io::{ErrorKind, Read, Write},
+    path::{Path, PathBuf},
+};
+
+const STATUS: &str = "status.json";
+const AGREED: &str = "agreed";
+
+#[derive(Debug, Clone)]
+pub struct Shelf {
+    shared: PathBuf,
+    answers: PathBuf,
+}
+
+impl Shelf {
+    pub fn new(root: &Path) -> Self {
+        Self {
+            shared: root.join("shared"),
+            answers: root.join("answers"),
+        }
+    }
+
+    // What the server reads.
+
+    /// Nothing when no updater was ever set up here, or when its note cannot be read.
+    pub fn status(&self) -> Option<UpdateStatus> {
+        serde_json::from_str(&read(&self.shared.join(STATUS), 64 * 1024)?).ok()
+    }
+    /// The release that apps may have now.
+    pub fn offered(&self) -> Option<OfferedUpdate> {
+        let build = self.status()?.apps?;
+        let folder = self.apps(build);
+        Some(OfferedUpdate {
+            build,
+            manifest: read(
+                &folder.join(MANIFEST_FILE),
+                crate::manifest::MANIFEST_BYTES as usize,
+            )?,
+            signature: read(&folder.join(SIGNATURE_FILE), 256)?,
+        })
+    }
+    /// A package of the offered release. The updater checked its bytes when it put them
+    /// here, and the app checks them again.
+    pub fn package(&self, build: i64, file: &str) -> Option<(File, u64)> {
+        let offered = self.offered().filter(|offered| offered.build == build)?;
+        let manifest: Manifest = serde_json::from_str(&offered.manifest).ok()?;
+        // Only a name from the manifest reaches the file system.
+        let package = manifest.app_packages().find(|known| known.file == file)?;
+        let file = File::open(self.apps(build).join(&package.file)).ok()?;
+        let size = file.metadata().ok()?.len();
+        (size == package.bytes).then_some((file, size))
+    }
+    pub fn agree(&self, build: i64) -> Result<()> {
+        replace(&self.answers, AGREED, build.to_string().as_bytes())
+    }
+
+    // What the updater does.
+
+    pub fn prepare(&self) -> Result<()> {
+        fs::create_dir_all(self.shared.join("apps"))?;
+        Ok(fs::create_dir_all(&self.answers)?)
+    }
+    pub fn tell(&self, status: &UpdateStatus) -> Result<()> {
+        let text = serde_json::to_vec(status).map_err(std::io::Error::from)?;
+        replace(&self.shared, STATUS, &text)
+    }
+    pub fn agreed(&self) -> Option<i64> {
+        read(&self.answers.join(AGREED), 32)?.trim().parse().ok()
+    }
+    pub fn forget_answers(&self) {
+        let _ = fs::remove_file(self.answers.join(AGREED));
+    }
+    /// Put verified packages where apps can get them. `from` holds the release files.
+    pub fn stock(&self, manifest: &Manifest, from: &Path) -> Result<()> {
+        let folder = self.apps(manifest.build);
+        let partial = folder.with_extension("partial");
+        let _ = fs::remove_dir_all(&partial);
+        fs::create_dir_all(&partial)?;
+        let names = [MANIFEST_FILE, SIGNATURE_FILE]
+            .into_iter()
+            .chain(manifest.app_packages().map(|package| package.file.as_str()));
+        for name in names {
+            let (source, target) = (from.join(name), partial.join(name));
+            if fs::hard_link(&source, &target).is_err() {
+                fs::copy(&source, &target)?;
+            }
+        }
+        for package in manifest.app_packages() {
+            Package::verify(package, &partial.join(&package.file))?;
+        }
+        let _ = fs::remove_dir_all(&folder);
+        Ok(fs::rename(partial, folder)?)
+    }
+    /// Remove the packages of every other build.
+    pub fn keep_only(&self, builds: &[i64]) {
+        let Ok(entries) = fs::read_dir(self.shared.join("apps")) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let build = entry.file_name().to_string_lossy().parse::<i64>().ok();
+            if build.is_some_and(|build| !builds.contains(&build)) {
+                let _ = fs::remove_dir_all(entry.path());
+            }
+        }
+    }
+
+    fn apps(&self, build: i64) -> PathBuf {
+        self.shared.join("apps").join(build.to_string())
+    }
+}
+
+/// A small text file, or nothing when it is missing, larger or not text.
+fn read(path: &Path, most: usize) -> Option<String> {
+    let mut text = String::new();
+    let file = File::open(path).ok()?;
+    file.take(most as u64 + 1).read_to_string(&mut text).ok()?;
+    (text.len() <= most).then_some(text)
+}
+
+/// Readers see the old file or the new one, never a part.
+pub fn replace(folder: &Path, name: &str, content: &[u8]) -> Result<()> {
+    let partial = folder.join(format!(".{name}.partial"));
+    match fs::remove_file(&partial) {
+        Err(error) if error.kind() != ErrorKind::NotFound => return Err(error.into()),
+        _ => {}
+    }
+    let mut file = File::create_new(&partial)?;
+    file.write_all(content)?;
+    file.sync_all()?;
+    Ok(fs::rename(partial, folder.join(name))?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Target, manifest::tests::sample};
+    use muselens_core::contracts::updates::UpdateState;
+
+    fn status(apps: Option<i64>) -> UpdateStatus {
+        serde_json::from_value(serde_json::json!({
+            "seen_at":"2026-12-27T00:00:00Z","state":UpdateState::UpToDate,"apps":apps
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn apps_get_only_the_stocked_release_and_only_its_files() {
+        let folder = tempfile::tempdir().unwrap();
+        let shelf = Shelf::new(folder.path());
+        assert!(shelf.status().is_none() && shelf.offered().is_none());
+        shelf.prepare().unwrap();
+
+        let inbox = folder.path().join("inbox");
+        fs::create_dir(&inbox).unwrap();
+        fs::write(inbox.join("MuseLens.dmg"), b"app").unwrap();
+        fs::write(inbox.join("server.tar"), b"server").unwrap();
+        let mut manifest = sample(161);
+        manifest.packages = vec![
+            Package::describe(Target::MacArm64, &inbox.join("MuseLens.dmg")).unwrap(),
+            Package::describe(Target::Server, &inbox.join("server.tar")).unwrap(),
+        ];
+        fs::write(
+            inbox.join(MANIFEST_FILE),
+            serde_json::to_vec(&manifest).unwrap(),
+        )
+        .unwrap();
+        fs::write(inbox.join(SIGNATURE_FILE), "signature").unwrap();
+        shelf.stock(&manifest, &inbox).unwrap();
+        assert!(shelf.offered().is_none(), "Not before the status says so");
+        shelf.tell(&status(Some(161))).unwrap();
+        assert_eq!(shelf.offered().unwrap().signature, "signature");
+        assert_eq!(shelf.package(161, "MuseLens.dmg").unwrap().1, 3);
+        for (build, file) in [
+            (160, "MuseLens.dmg"),
+            (161, "server.tar"),
+            (161, MANIFEST_FILE),
+            (161, "../../status.json"),
+        ] {
+            assert!(shelf.package(build, file).is_none(), "{file}");
+        }
+
+        fs::write(inbox.join("MuseLens.dmg"), b"bad").unwrap();
+        let mut newer = manifest.clone();
+        newer.build = 162;
+        assert!(shelf.stock(&newer, &inbox).is_err());
+        shelf.keep_only(&[162]);
+        assert!(shelf.offered().is_none());
+    }
+
+    #[test]
+    fn answers_are_replaced_and_forgotten() {
+        let folder = tempfile::tempdir().unwrap();
+        let shelf = Shelf::new(folder.path());
+        shelf.prepare().unwrap();
+        assert_eq!(shelf.agreed(), None);
+        shelf.agree(161).unwrap();
+        shelf.agree(162).unwrap();
+        assert_eq!(shelf.agreed(), Some(162));
+        shelf.forget_answers();
+        assert_eq!(shelf.agreed(), None);
+    }
+}

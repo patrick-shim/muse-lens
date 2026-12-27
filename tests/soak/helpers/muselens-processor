@@ -1,0 +1,50 @@
+#!/usr/bin/env node
+// Stands in for the person check of the app. It speaks the same lines, and sees in a photo what
+// world/drawing.mjs wrote into it.
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+
+const manifest = JSON.parse(readFileSync(join(process.argv[3], 'native-processing.json'), 'utf8'));
+const DECISIONS = { person: 'human', none: 'no_human', unsure: 'uncertain' };
+const SCORES = { human: 0.9, uncertain: 0.3, no_human: 0.02 };
+
+function look({ path, policy }, analyze) {
+  const bytes = readFileSync(path);
+  const width = bytes.readUInt32BE(16);
+  const height = bytes.readUInt32BE(20);
+  const metadata = { width, height, format: 'PNG', mime_type: 'image/png', file_suffix: '.png' };
+  if (!analyze) return metadata;
+  const kind = /KIND:(\w+);/.exec(bytes.subarray(0, 300).toString('latin1'))?.[1] ?? 'none';
+  let decision = DECISIONS[kind];
+  // Only the third contract knows photos that may show a person.
+  if (decision === 'uncertain' && policy.contract_version !== 3) decision = 'no_human';
+  const box = { bbox_xywh: [width * 0.2, height * 0.15, width * 0.6, height * 0.8], score: 0.9 };
+  return {
+    metadata,
+    analysis: {
+      decision, had_error: false,
+      policy_sha256: policy.policy_sha256, model_manifest_sha256: policy.model_manifest_sha256,
+      analyzer_version: policy.analyzer_version, decision_policy_version: policy.decision_policy_version,
+      runtime_provider: 'onnx_cpu', runtime_versions: {},
+      evidence: {
+        original_sha256: createHash('sha256').update(bytes).digest('hex'), original_byte_size: bytes.length,
+        components: [{ state: 'ok', decision, error_type: null, score: SCORES[decision], detections: decision === 'human' ? [box] : [] }],
+      },
+    },
+  };
+}
+
+for await (const line of createInterface({ input: process.stdin })) {
+  const { id, op, args } = JSON.parse(line);
+  const result =
+    op === 'processing_readiness'
+      ? {
+          provider: 'onnx_cpu', model_manifest: manifest.model_manifest_sha256, detector_version: manifest.analyzer_version,
+          decision_policy_version: manifest.decision_policy_version,
+          preprocessing_manifest_sha256: manifest.preprocessing_manifest_sha256, models: ['ultralytics/yolo11n'],
+        }
+      : look(args, op === 'analyze_image');
+  process.stdout.write(`${JSON.stringify({ v: 1, type: 'response', id, generation: 0, ok: true, result: JSON.stringify(result) })}\n`);
+}

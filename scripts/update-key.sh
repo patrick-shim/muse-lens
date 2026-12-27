@@ -4,19 +4,19 @@
 #   bash scripts/update-key.sh new        make it, keep it in the keychain, print the public half
 #   bash scripts/update-key.sh public     print the public half again
 #   bash scripts/update-key.sh to-github  store it for release.yml, in the environment `release`
-# The public half belongs in TRUSTED_KEYS of scrapper-server/crates/release/src/signature.rs.
+# The public half belongs in TRUSTED_KEYS of server/crates/release/src/signature.rs.
 # GitHub never gives a secret back, so the keychain holds the only copy that can be read. How to
-# go on without it: scrapper-server/operations/README.md, "The publishing key".
+# go on without it: server/operations/README.md, "The publishing key".
 set -euo pipefail
 set +x
 umask 077
-service=scrapper-update-key
+service=muselens-update-key
 repo=$(cd "$(dirname "$0")/.." && pwd -P)
 stop() { echo "$1" >&2; exit 1; }
 stored() { security find-generic-password -s "$service" -w 2>/dev/null; }
 tool() {
-    (cd "$repo/scrapper-server" && cargo build --quiet --locked --release -p scrapper-release)
-    echo "${CARGO_TARGET_DIR:-$repo/scrapper-server/target}/release/scrapper-release"
+    (cd "$repo/server" && cargo build --quiet --locked --release -p muselens-release)
+    echo "${CARGO_TARGET_DIR:-$repo/server/target}/release/muselens-release"
 }
 [[ $(uname) == Darwin ]] || stop 'The key lives in the keychain of a Mac.'
 case ${1:-} in
@@ -42,7 +42,7 @@ case ${1:-} in
         # This replaces a key that nobody can read again. Installed programs have to know the new one.
         program=$(tool)
         public=$(MUSELENS_UPDATE_KEY=$key "$program" public-key)
-        known=scrapper-server/crates/release/src/signature.rs
+        known=server/crates/release/src/signature.rs
         latest=$(gh api "repos/$home/releases?per_page=100" --jq 'map(select((.draft or .prerelease) | not))[0].tag_name // ""')
         if [[ -n $latest ]]; then source=$(gh api -H 'Accept: application/vnd.github.raw+json' "repos/$home/contents/$known?ref=$latest")
         else source=$(cat "$repo/$known"); fi

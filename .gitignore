@@ -31,6 +31,6 @@ secrets/
 backups/
 
 # NAS-only operator records with live profile, campaign and recovery evidence.
-/scrapper-server/BUGS.md
-/scrapper-server/RELEASE-MILESTONES.md
-/scrapper-server/operations/QUALIFICATION.md
+/server/BUGS.md
+/server/RELEASE-MILESTONES.md
+/server/operations/QUALIFICATION.md
