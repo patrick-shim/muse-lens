@@ -363,6 +363,9 @@ impl App<'_> {
                 Some("connected") | None => Some(Ok(())),
                 Some(_) => {
                     let why = match (&joining["problem"], &engine["problem"]["title"]) {
+                        _ if engine["connection"] == "unread" => {
+                            "앱이 서버의 답을 읽지 못했습니다. `muselens app logs --level error`에 까닭이 있습니다.".into()
+                        }
                         (Value::Null, Value::Null) => "서버에 연결되지 않았습니다.".into(),
                         (Value::Null, why) | (why, _) => text(why),
                     };

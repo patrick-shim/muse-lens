@@ -16,6 +16,8 @@ export class ClientFault extends Error {
       | 'stale_session'
       | 'unavailable'
       | 'configuration',
+    /** What did not fit, for the log. It names a part, never what the part holds. */
+    readonly detail = '',
   ) {
     super(code);
   }
@@ -26,8 +28,11 @@ export function object(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 export function exact(value: Record<string, unknown>, keys: string[]): void {
-  if (Object.keys(value).sort().join('\0') !== [...keys].sort().join('\0'))
-    throw new ClientFault('protocol');
+  const wrong = [
+    ...keys.filter((key) => !Object.hasOwn(value, key)),
+    ...Object.keys(value).filter((key) => !keys.includes(key)),
+  ];
+  if (wrong.length > 0) throw new ClientFault('protocol', `fields ${wrong.join(', ')}`);
 }
 export const integer = (value: unknown, max = Number.MAX_SAFE_INTEGER): value is number =>
   Number.isSafeInteger(value) && typeof value === 'number' && value >= 0 && value <= max;
@@ -583,7 +588,7 @@ function recovery(value: unknown): Recovery {
     typeof r['disposition'] !== 'string' ||
     !['resumable', 'retryable_failed', 'cancelled', 'needs_attention'].includes(r['disposition'])
   )
-    throw new ClientFault('protocol');
+    throw new ClientFault('protocol', 'recovery');
   return r as unknown as Recovery;
 }
 export function catalog(frame: Record<string, unknown>): Catalog {
@@ -607,7 +612,7 @@ export function catalog(frame: Record<string, unknown>): Catalog {
     frame['saved_runs'].length > 256 ||
     typeof frame['can_save_current'] !== 'boolean'
   )
-    throw new ClientFault('protocol');
+    throw new ClientFault('protocol', 'profiles frame');
   let prior = 0;
   const names = new Set<string>();
   const profiles = frame['profiles'].map((v) => {
@@ -621,7 +626,7 @@ export function catalog(frame: Record<string, unknown>): Catalog {
       (hasFolder && !folderComponent(p['folder'])) ||
       names.has(p['username'])
     )
-      throw new ClientFault('protocol');
+      throw new ClientFault('protocol', 'profile');
     prior = p['id'];
     names.add(p['username']);
     return p as unknown as Profile;
@@ -630,19 +635,19 @@ export function catalog(frame: Record<string, unknown>): Catalog {
     saved = frame['saved_runs'].map(recovery),
     ids = new Set<string>();
   for (const r of [...(current ? [current] : []), ...saved]) {
-    if (ids.has(r.campaign_id)) throw new ClientFault('protocol');
+    if (ids.has(r.campaign_id)) throw new ClientFault('protocol', 'the same run twice');
     ids.add(r.campaign_id);
   }
+  // A run over all profiles has no profile here, and it waits and goes on like any other.
   if (
     readiness !== 'blocked' &&
     (current === null ||
       current.job_id === null ||
-      current.profile_username === null ||
       (readiness === 'temporarily_unverified'
         ? current.disposition !== 'needs_attention' || frame['can_save_current']
         : current.disposition !== 'resumable'))
   )
-    throw new ClientFault('protocol');
+    throw new ClientFault('protocol', `${readiness} does not fit the present run`);
   return {
     profiles,
     recovery: current,

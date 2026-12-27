@@ -22,6 +22,7 @@ const LINK = {
   connected: ['ok', '서버와 연결됨'],
   checking: ['off', '서버 확인 중'],
   problem: ['warn', '서버에 닿지 않음'],
+  unread: ['warn', '서버 답을 읽지 못함'],
   needs_code: ['warn', '연결 전'],
 } as const;
 

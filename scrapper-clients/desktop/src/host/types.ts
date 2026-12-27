@@ -6,7 +6,7 @@ import type { Outline, PhotoStep } from '../shared/view';
 
 export type HostState = {
   version: string;
-  connection: { phase: string; server: string; message: string; bootstrapSelected: boolean };
+  connection: { phase: string; server: string; message: string; bootstrapSelected: boolean; unread?: boolean };
   profiles: { id: number; username: string; folder?: string }[];
   selectedProfile: string;
   mode: 'one' | 'all';

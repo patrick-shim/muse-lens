@@ -9,6 +9,7 @@ const CONNECTION = {
   connected: ['ok', '연결됨'],
   checking: ['off', '확인하는 중'],
   problem: ['warn', '닿지 않음'],
+  unread: ['warn', '답을 읽지 못함'],
   needs_code: ['warn', '연결하지 않음'],
 } as const;
 

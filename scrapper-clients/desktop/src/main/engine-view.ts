@@ -169,7 +169,9 @@ function engine(state: HostState, live: Live, what: AppView['run'], lines: AppVi
       : phase === 'ready'
         ? 'connected'
         : phase === 'error'
-          ? 'problem'
+          ? state.connection.unread
+            ? 'unread'
+            : 'problem'
           : 'checking',
     choices: choices(state, directory),
     selected: state.mode === 'all' ? '' : state.selectedProfile,
@@ -178,7 +180,7 @@ function engine(state: HostState, live: Live, what: AppView['run'], lines: AppVi
       ? {
           unfinished: {
             canResume: current.disposition === 'resumable',
-            canRetry: current.disposition === 'retryable_failed' && current.job_id !== null,
+            canRetry: current.disposition === 'retryable_failed' && current.job_id !== null && current.profile_username !== null,
           },
         }
       : !current && keptWork(state)
@@ -275,7 +277,7 @@ export function hostCommands(state: HostState, command: Command): HostRequest[] 
       return current ? [{ type: 'save-current' }, pick] : [pick(state)];
     }
     case 'retry':
-      return current?.job_id
+      return current?.job_id && current.profile_username
         ? [{ type: 'retry', campaignId: current.campaign_id, jobId: current.job_id }]
         : [];
     case 'enroll':

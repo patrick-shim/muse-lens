@@ -541,6 +541,7 @@ export class EngineHost {
         }, 1000),
       );
     });
+    let said = 'nothing';
     child.stdout.on('data', (chunk: Buffer) => {
       if (invocation.invalid) return;
       try {
@@ -552,9 +553,14 @@ export class EngineHost {
             Buffer.byteLength(line) >= MAX_FRAME
           )
             throw new ClientFault('protocol');
+          said = typeof frame['type'] === 'string' ? frame['type'] : said;
           this.receive(invocation, frame);
         }
-      } catch {
+      } catch (error: unknown) {
+        const why = error instanceof ClientFault ? error.detail || error.code : 'unexpected';
+        observe(() =>
+          this.options.event('error', `The app could not read what its engine told: ${mode}, ${said}, ${why}.`.slice(0, 512)),
+        );
         this.fault(invocation);
       }
     });
@@ -714,11 +720,10 @@ export class EngineHost {
         ]) {
           if (typeof selection.disposition !== 'string') throw new ClientFault('protocol');
           if (
-            (selection.disposition === 'retryable_failed' &&
-              (selection.job_id === null || selection.profile_username === null)) ||
-            (selection.disposition === 'cancelled' && selection.job_id === null)
+            ['retryable_failed', 'cancelled'].includes(selection.disposition) &&
+            selection.job_id === null
           )
-            throw new ClientFault('protocol');
+            throw new ClientFault('protocol', `${selection.disposition} without a job`);
         }
         invocation.catalog = value;
         return;

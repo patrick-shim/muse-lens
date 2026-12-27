@@ -105,7 +105,8 @@ export type UpdateView = {
 };
 
 export type EngineView = {
-  connection: 'connected' | 'checking' | 'problem' | 'needs_code';
+  /** `problem`: the server is not reached. `unread`: it is, and the app cannot read its answer. */
+  connection: 'connected' | 'checking' | 'problem' | 'unread' | 'needs_code';
   /** What can be collected. The first one is every profile that is on, and has no name. */
   choices: Choice[];
   selected: string;

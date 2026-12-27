@@ -47,6 +47,9 @@ const cooldownReadWindowMs = 8 * 60 * 60_000;
 const maximumDesktopState = 131_072;
 const paceCheckMs = 60_000;
 const slowDownReportMs = 2_000;
+/** The engine reached the server and could not read what it said. engine/src/error.rs */
+const UNREAD =
+  /did not satisfy the required client protocol|did not match its required identity or contract/;
 const cooldownElapsed = (): number => process.uptime() * 1000;
 const cooldownCancelled = 'Automatic resume cancelled. Your campaign and progress are preserved.';
 
@@ -1223,6 +1226,10 @@ export class Controller {
         } else if (['profiles', 'check', 'enroll'].includes(mode)) {
           this.state.connection.phase = outcome.result.ok ? 'ready' : 'error';
           this.state.connection.message = outcome.result.message;
+          this.state.connection.unread =
+            !outcome.result.ok &&
+            !outcome.stopped &&
+            (!outcome.transportValid || UNREAD.test(outcome.result.message));
           this.lookForServer();
           refresh = outcome.result.ok && (mode === 'enroll' || mode === 'check');
           if (
@@ -1260,6 +1267,7 @@ export class Controller {
           this.state.run.updatedAt = new Date().toISOString();
         } else if (['profiles', 'check', 'enroll'].includes(mode)) {
           this.state.connection.phase = 'error';
+          this.state.connection.unread = false;
           this.state.connection.message = this.message(error);
         }
         this.event('error', this.message(error));
