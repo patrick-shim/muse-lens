@@ -1,0 +1,36 @@
+# Shared source only. Native models, manifests and licenses are build inputs.
+.DS_Store
+._*
+Thumbs.db
+.idea/
+.native/
+node_modules/
+target/
+*.app/
+*.dmg
+*.msi
+*.p12
+*.pfx
+*.pem
+*.key
+*.keychain*
+.env
+.env.*
+!.env.example
+*.log
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite*-wal
+*.sqlite*-shm
+*.sqlite*-journal
+*.dump
+bootstrap.toml
+secrets/
+backups/
+
+# NAS-only operator records with live profile, campaign and recovery evidence.
+/scrapper-server/BUGS.md
+/scrapper-server/RELEASE-MILESTONES.md
+/scrapper-server/operations/QUALIFICATION.md

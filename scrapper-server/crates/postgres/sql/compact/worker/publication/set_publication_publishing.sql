@@ -1,0 +1,1 @@
+SELECT library.append_fact('archive_publication',t.source_key,jsonb_build_object('state',('publishing')::text)) FROM library.events t CROSS JOIN LATERAL (SELECT library.fact_detail('archive_publication',t.source_key) AS body) current_fact WHERE (t.task_id=$1 AND (current_fact.body->>'state')::text IN ('preparing','error')) AND t.event_type='archive_publication'

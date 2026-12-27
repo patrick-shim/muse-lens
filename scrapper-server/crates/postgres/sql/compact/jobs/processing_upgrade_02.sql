@@ -1,0 +1,1 @@
+SELECT jobs.id,jobs.state,jobs.config_revision_id,jobs.config_overrides_snapshot,revisions.document FROM library.jobs jobs JOIN library.settings revisions ON revisions.id=jobs.config_revision_id AND revisions.category='policy' AND revisions.name='download' WHERE jobs.campaign_id=$1 AND jobs.state NOT IN ('succeeded','failed','cancelled') ORDER BY jobs.id FOR UPDATE OF jobs

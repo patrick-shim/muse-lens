@@ -1,0 +1,569 @@
+.sui-panel {
+  background: var(--surface);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow);
+  padding: 20px 22px;
+  min-width: 0;
+}
+.sui-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.sui-panel-head > :first-child {
+  margin-right: auto;
+}
+
+.sui-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 650;
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.sui-tag[data-tone='ok'] {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.sui-tag[data-tone='warn'] {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.sui-tag[data-tone='bad'] {
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+.sui-tag[data-tone='select'] {
+  background: var(--select);
+  color: var(--on-select);
+}
+
+/* Shape differs as well as color. */
+.sui-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+.sui-status::before {
+  content: '';
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+.sui-status[data-tone='warn']::before {
+  border-radius: 2px;
+  background: var(--warn);
+}
+.sui-status[data-tone='bad']::before {
+  border-radius: 0;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  background: var(--bad);
+}
+.sui-status[data-tone='off']::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--text-3);
+}
+
+.sui-progress {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--line);
+  overflow: hidden;
+}
+.sui-progress i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--live);
+  transition: width var(--move) var(--ease);
+}
+.sui-progress[data-still] i {
+  background: var(--text-3);
+}
+.sui-progress[data-unknown] i {
+  width: 34%;
+  animation: sui-sweep 1.4s var(--ease) infinite;
+}
+/* An amount nobody knows never looks like a share: stripes over the whole bar. */
+.sui-progress[data-unknown][data-still] i {
+  transition: none;
+  width: 100%;
+  animation: none;
+  background: repeating-linear-gradient(135deg, var(--text-3) 0 6px, transparent 6px 12px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sui-progress[data-unknown] i {
+    width: 100%;
+    background: repeating-linear-gradient(135deg, var(--text-3) 0 6px, transparent 6px 12px);
+  }
+}
+@keyframes sui-sweep {
+  from {
+    translate: -100% 0;
+  }
+  to {
+    translate: 300% 0;
+  }
+}
+
+.sui-stat b {
+  display: block;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+.sui-stat span {
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+.sui-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 34px;
+}
+
+.sui-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--select);
+  color: var(--on-select);
+  font-weight: 800;
+}
+/* White on each of these is at least 4.5 to 1. */
+.sui-avatar[data-tint] {
+  color: #fff;
+}
+.sui-avatar[data-tint='0'] {
+  background: linear-gradient(135deg, #4a55ff, #7a35e8);
+}
+.sui-avatar[data-tint='1'] {
+  background: linear-gradient(135deg, #8a2be0, #c81d8c);
+}
+.sui-avatar[data-tint='2'] {
+  background: linear-gradient(135deg, #d6186f, #c23a2b);
+}
+.sui-avatar[data-tint='3'] {
+  background: linear-gradient(135deg, #b8441a, #9a5a00);
+}
+.sui-avatar[data-tint='4'] {
+  background: linear-gradient(135deg, #0a7a57, #0b6f86);
+}
+.sui-avatar[data-tint='5'] {
+  background: linear-gradient(135deg, #1a6fc4, #3f4fd8);
+}
+.sui-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sui-photos {
+  display: flex;
+  gap: 8px;
+  overflow: hidden;
+  min-width: 0;
+}
+.sui-photos img {
+  width: 84px;
+  height: 94px;
+  flex: none;
+  object-fit: cover;
+  border-radius: 12px;
+}
+
+.sui-notice {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 16px 18px;
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  animation: sui-arrive var(--move) var(--ease);
+}
+.sui-notice-mark {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  font-size: 18px;
+  background: var(--surface-2);
+}
+.sui-notice[data-tone='warn'] .sui-notice-mark {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.sui-notice[data-tone='bad'] .sui-notice-mark {
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+.sui-notice[data-tone='ok'] .sui-notice-mark {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.sui-notice-body {
+  flex: 1;
+  min-width: 0;
+}
+.sui-notice-body p {
+  color: var(--text-2);
+}
+.sui-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+@keyframes sui-arrive {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+
+.sui-empty {
+  text-align: center;
+  padding: 44px 20px;
+  color: var(--text-2);
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+.sui-empty > .sui-icon {
+  font-size: 30px;
+  color: var(--text-3);
+}
+.sui-empty h2 {
+  color: var(--text);
+}
+
+.sui-skeleton {
+  height: 80px;
+  border-radius: var(--radius-panel);
+  background: linear-gradient(100deg, var(--surface) 30%, var(--surface-2) 50%, var(--surface) 70%)
+    0 0 / 300% 100%;
+  animation: sui-shimmer 1.4s linear infinite;
+}
+@keyframes sui-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+/* A profile in a list. Narrow screens stack it and drop the photos. */
+.sui-rows {
+  display: grid;
+  gap: 12px;
+}
+.sui-row {
+  display: grid;
+  grid-template-columns: 52px minmax(150px, 220px) minmax(0, 1fr) 230px auto;
+  align-items: center;
+  gap: 8px 20px;
+  padding: 16px 24px;
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  transition: box-shadow var(--fast);
+}
+.sui-row[data-selected] {
+  outline: 3px solid var(--accent);
+}
+/* Only pictures fade. The words stay readable, the row still works. */
+.sui-row[data-off] > :is(.sui-avatar, .sui-row-middle) {
+  opacity: 0.45;
+}
+.sui-row[data-off] .sui-row-open b {
+  color: var(--text-2);
+}
+.sui-row-open {
+  grid-column: 2;
+  text-align: left;
+  padding: 0;
+  min-height: var(--target);
+  min-width: 0;
+}
+.sui-row-open b {
+  display: block;
+  font-size: 16px;
+}
+.sui-row-middle {
+  grid-column: 3;
+  min-width: 0;
+}
+.sui-row-state {
+  grid-column: 4;
+  text-align: right;
+  min-width: 0;
+}
+.sui-row-state .sui-progress {
+  width: 220px;
+  margin-top: 8px;
+}
+.sui-row-end {
+  grid-column: 5;
+}
+@media (max-width: 900px) {
+  .sui-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    padding: 14px 14px 14px 16px;
+  }
+  .sui-row-open {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .sui-row-end {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .sui-row-middle {
+    display: none;
+  }
+  .sui-row-state {
+    grid-column: 1 / -1;
+    text-align: left;
+  }
+  .sui-row-state .sui-progress {
+    width: 100%;
+  }
+  .sui-row-state:empty {
+    display: none;
+  }
+}
+
+/* One answer out of a few, each with a sentence. */
+.sui-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 18px;
+}
+.sui-choice {
+  display: flex;
+  gap: 15px;
+  align-items: flex-start;
+  text-align: left;
+  padding: 20px 22px;
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  transition: transform var(--fast) var(--ease);
+}
+.sui-choice:hover {
+  transform: translateY(-2px);
+}
+.sui-choice[aria-checked='true'] {
+  outline: 3px solid var(--accent);
+}
+.sui-choice > span:first-child {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  font-size: 20px;
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.sui-choice b > .sui-tag {
+  margin-left: 6px;
+  vertical-align: 2px;
+}
+.sui-choice[aria-checked='true'] > span:first-child {
+  background: var(--select);
+  color: var(--on-select);
+}
+.sui-choice b {
+  display: block;
+  font-size: 18px;
+}
+
+/* Computers in the order they are used, with how long one photo takes. */
+.sui-speeds {
+  --columns: 36px 74px 290px minmax(0, 1fr) 150px;
+  position: relative;
+}
+.sui-speed {
+  display: grid;
+  grid-template-columns: var(--columns);
+  align-items: center;
+  height: 142px;
+}
+.sui-speed + .sui-speed {
+  border-top: 1px solid var(--line);
+}
+.sui-speed-grip {
+  width: 36px;
+  height: var(--target);
+  padding: 0;
+  text-align: left;
+  font-size: 20px;
+  color: var(--text-3);
+  cursor: grab;
+  touch-action: none;
+}
+.sui-speed-icon {
+  padding-left: 10px;
+  font-size: 29px;
+}
+.sui-speed-name {
+  min-width: 0;
+  padding-right: 16px;
+}
+.sui-speed-name > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sui-speed-measure {
+  position: relative;
+  height: 60px;
+  margin-right: 34px;
+}
+.sui-speed-bar {
+  position: absolute;
+  inset: 13px 0;
+  border-radius: 17px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.sui-speed-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 17px;
+  background: var(--text-3);
+  opacity: 0.45;
+  transition: width var(--move) var(--ease);
+}
+.sui-speed[data-state='using'] .sui-speed-bar i {
+  background: var(--live);
+  opacity: 1;
+}
+.sui-speed-measure > b {
+  position: absolute;
+  top: 17px;
+  margin-left: 14px;
+  white-space: nowrap;
+}
+.sui-speed-measure > b[data-photo] {
+  margin-left: 38px;
+}
+/* No room behind the end of a long bar. */
+.sui-speed-measure > b[data-far] {
+  left: 16px !important;
+  margin: 0;
+}
+.sui-speed-measure > img {
+  position: absolute;
+  top: -5px;
+  width: 54px;
+  height: 70px;
+  margin-left: -30px;
+  object-fit: cover;
+  border: 3px solid #fff;
+  border-radius: 10px;
+  rotate: 5deg;
+  box-shadow: 0 8px 18px #20104040;
+}
+.sui-speed:is([data-state='left_out'], [data-state='away']) > :is(.sui-speed-icon, .sui-speed-name, .sui-speed-measure) {
+  opacity: 0.5;
+}
+.sui-speed-state {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.sui-speed-limit {
+  position: absolute;
+  z-index: 2;
+  left: 400px;
+  right: 184px;
+  top: -42px;
+  bottom: 0;
+  pointer-events: none;
+}
+.sui-speed-limit u {
+  position: absolute;
+  top: 36px;
+  bottom: 0;
+  margin-left: -1.5px;
+  border-left: 3px dashed #ff2b92;
+}
+.sui-speed-limit .sui-line {
+  height: 37px;
+}
+.sui-speed-limit .sui-line-rail {
+  display: none;
+}
+.sui-speed-limit .sui-line-thumb {
+  pointer-events: auto;
+  touch-action: none;
+  height: 37px;
+  translate: -50% 0;
+}
+@media (max-width: 1100px) {
+  .sui-speeds {
+    --columns: 30px 50px 190px minmax(0, 1fr) 130px;
+  }
+  .sui-speed-limit {
+    left: 270px;
+    right: 164px;
+  }
+}
+@media (max-width: 700px) {
+  .sui-speed {
+    height: auto;
+    padding: 14px 0;
+    grid-template-columns: 44px 44px minmax(0, 1fr) auto;
+  }
+  .sui-speed-grip {
+    width: 44px;
+  }
+  .sui-speed-limit :is(.sui-line, .sui-line-thumb) {
+    height: 44px;
+  }
+  .sui-speed-measure {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin-right: 0;
+  }
+  .sui-speed-limit {
+    position: relative;
+    inset: auto;
+  }
+  .sui-speed-limit u {
+    display: none;
+  }
+}
+/* A finger needs more than the drawn size. */
+@media (pointer: coarse) {
+  .sui-speeds {
+    --columns: 44px 66px 290px minmax(0, 1fr) 150px;
+  }
+  .sui-speed-grip {
+    width: 44px;
+  }
+  .sui-speed-limit :is(.sui-line, .sui-line-thumb) {
+    height: 44px;
+  }
+}

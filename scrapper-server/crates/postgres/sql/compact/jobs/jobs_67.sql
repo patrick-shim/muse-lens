@@ -1,0 +1,1 @@
+UPDATE library.jobs SET state=CASE WHEN cancel_requested THEN 'cancelled'ELSE 'queued'END,finished_at=CASE WHEN cancel_requested THEN clock_timestamp()ELSE NULL END,last_error_type='LeaseExpired',last_error_message='Client lease expired.'WHERE id=$1 AND state IN('leased','running')

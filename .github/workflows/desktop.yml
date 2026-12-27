@@ -1,0 +1,249 @@
+name: Desktop packages
+# The installers of the app that connects to the real server. Unsigned, and nothing is
+# published: the files stay with the run. Start by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        type: choice
+        description: Which installers
+        required: true
+        options: [both, windows, mac]
+        default: both
+      arm64:
+        type: boolean
+        description: Also Windows on ARM, in the same setup
+        default: false
+      setup_run:
+        type: string
+        description: Only check the Windows setup that this earlier run made (its number)
+        default: ''
+  # From release.yml, which signs and publishes the same files.
+  workflow_call:
+    inputs:
+      platform: { type: string, default: both }
+      arm64: { type: boolean, default: false }
+      setup_run: { type: string, default: '' }
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: desktop-${{ github.ref }}-${{ inputs.platform }}
+  cancel-in-progress: false
+jobs:
+  windows:
+    if: inputs.platform != 'mac' && !inputs.setup_run
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(inputs.arm64 && '["x64","arm64"]' || '["x64"]') }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'windows-11-arm' || 'windows-2025' }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Build and verify processor, engine, storage and interface
+        shell: pwsh
+        env:
+          TMP: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
+        run: |
+          node scripts/release.mjs
+          if ($LASTEXITCODE) { throw 'Release identity mismatch' }
+          rustup toolchain install 1.90.0 --profile minimal --no-self-update
+          if ($LASTEXITCODE) { throw 'Missing Rust toolchain' }
+          ./scrapper-clients/scrapper-windows/Scripts/Build-Windows.ps1 -Architecture '${{ matrix.arch }}' -ProviderRuntime Cpu -OutputDirectory "$env:RUNNER_TEMP/qualified" -Verify
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ matrix.arch }}
+          path: ${{ runner.temp }}/qualified
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 1
+  installer:
+    needs: windows
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          path: ${{ runner.temp }}/payloads
+          pattern: '*64'
+      - name: Verify inventories and compile one per-user setup executable
+        shell: pwsh
+        run: |
+          ./scrapper-clients/scrapper-windows/Scripts/Build-Installer.ps1 -InputDirectory "$env:RUNNER_TEMP/payloads" -OutputDirectory "$env:RUNNER_TEMP/setup" -Revision $env:GITHUB_SHA ${{ inputs.arm64 && '-Architectures x64,arm64' || '-Architectures x64' }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Windows-Setup-${{ github.sha }}
+          path: ${{ runner.temp }}/setup/*-Windows-Setup.exe
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+  mac:
+    if: inputs.platform != 'windows'
+    # The tools of the older image refuse the prebuilt detector library.
+    runs-on: macos-26
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Apple Silicon only
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          node scripts/release.mjs
+          rustup toolchain install 1.90.0 --profile minimal --no-self-update
+          root=$(mktemp -d "$HOME/scrapper-react-build.XXXXXXXX")
+          cd scrapper-clients/scrapper-mac
+          bash Scripts/build-apple-silicon.sh "$root"
+          (cd ../desktop && npm ci --ignore-scripts --no-fund --no-audit &&
+            node node_modules/electron/install.js && node scripts/build.mjs --platform mac)
+          cd DesktopClient
+          npm ci --ignore-scripts --no-fund --no-audit
+          node scripts/package.mjs "$root" --personal
+          mkdir "$root/disk"
+          name=$(node -p "require('$GITHUB_WORKSPACE/release.json').name")
+          ditto "$root/package/$name-darwin-arm64/$name.app" "$root/disk/$name.app"
+          ln -s /Applications "$root/disk/Applications"
+          version=$(node -p "require('$GITHUB_WORKSPACE/release.json').version")
+          mkdir "$RUNNER_TEMP/setup"
+          hdiutil create -volname "$name" -srcfolder "$root/disk" -fs HFS+ -format UDZO \
+            "$RUNNER_TEMP/setup/$name-$version-mac-arm64.dmg"
+          cd "$RUNNER_TEMP/setup" && shasum -a 256 *.dmg | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Scrapper-mac-arm64
+          path: ${{ runner.temp }}/setup
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+      - name: Install from the disk image and start it
+        timeout-minutes: 6
+        run: |
+          set -euo pipefail
+          app=/Applications/$(node -p "require('./release.json').name").app
+          echo "app=$app" >>"$GITHUB_ENV"
+          hdiutil attach "$RUNNER_TEMP"/setup/*.dmg -nobrowse -mountpoint /tmp/scrapper-disk
+          ditto /tmp/scrapper-disk/*.app "$app"
+          hdiutil detach /tmp/scrapper-disk
+          codesign --verify --deep --strict "$app"
+          echo '{"v":1,"type":"request","id":1,"generation":0,"op":"processing_readiness","args":{},"timeout":120}' |
+            env -i "$app/Contents/Helpers/muselens-processor" --resources "$app/Contents/Resources/processing" |
+            tee /dev/stderr | grep -q '"ok":true'
+          node scrapper-clients/desktop/tests/installed.mjs "$app/Contents/MacOS/$(basename "$app" .app)"
+      # The updater of the app with this very package: once it has to come back, once to stay.
+      - name: Replace the installed app by an update
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          rm -rf "$HOME/Library/Application Support/MuseLens-before-"*
+          cd scrapper-clients/engine
+          SCRAPPER_UPDATE_APP="$app" SCRAPPER_UPDATE_PACKAGE=$(ls "$RUNNER_TEMP"/setup/*.dmg) \
+            cargo +1.90.0 test --locked --test update_installed -- --ignored --nocapture
+          codesign --verify --deep --strict "$app"
+          # Or every update would wait for the password of the computer.
+          ! security find-generic-password -s 'Scrapper Safe Storage'
+          ! security find-generic-password -s 'MuseLens Safe Storage'
+  installed:
+    needs: installer
+    if: ${{ !cancelled() && (needs.installer.result == 'success' || inputs.setup_run) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(inputs.arm64 && '["windows-2025","windows-11-arm"]' || '["windows-2025"]') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: Windows-Setup-*
+          merge-multiple: true
+          run-id: ${{ inputs.setup_run || github.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/setup
+      # The person has 0.00.10. Its login must live through the update, and through going back.
+      - name: Update from 0.00.10, start, remove and go back
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = Join-Path $env:LOCALAPPDATA 'Programs/MuseLens'
+          $data = Join-Path $env:LOCALAPPDATA 'MuseLens'
+          # The names before 0.00.13.
+          $formerApp = Join-Path $env:LOCALAPPDATA 'Programs/InstagramScrapper/Scrapper.exe'
+          $formerData = Join-Path $env:LOCALAPPDATA 'Neostation/Scrapper.Chromium'
+          $version = (Get-Content scrapper-clients/desktop/package.json | ConvertFrom-Json).version
+          $new = (Get-Item "$env:RUNNER_TEMP/setup/*-Windows-Setup.exe").FullName
+          $old = "$env:RUNNER_TEMP/old/Scrapper-Windows-Setup.exe"
+          function Install($setup) {
+            $done = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+            if ($done.ExitCode) { throw "Installation failed $($done.ExitCode)" }
+          }
+          function Check([string[]] $flags) {
+            $program = if ($flags -contains '--old') { $formerApp } else { "$app/MuseLens.exe" }
+            node scrapper-clients/desktop/tests/installed.mjs $program @flags
+            if ($LASTEXITCODE) { throw "Check failed: $flags" }
+          }
+          function Uninstall {
+            $done = Start-Process "$app/unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+            if ($done.ExitCode -or (Test-Path "$app/MuseLens.exe")) { throw 'Uninstall failed.' }
+          }
+          # A repository that began later does not have it. Then the new version updates itself.
+          $releases = gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name'
+          if ($LASTEXITCODE) { throw 'The releases could not be read.' }
+          $known = $releases -contains '0.00.10'
+          if ($known) {
+            gh release download 0.00.10 --repo $env:GITHUB_REPOSITORY --pattern Scrapper-Windows-Setup.exe --dir "$env:RUNNER_TEMP/old"
+            if ((Get-FileHash $old).Hash -ne 'e3cad0cf54dc7c08ba0b2ab3e32016986b9909162f7abb097e894f15228d8426') { throw 'Not the known 0.00.10' }
+            Install $old; Check '--old'
+            Install $new; Check '--signed-in'
+            if (Test-Path $formerData) { throw 'The data did not move.' }
+            Uninstall
+            if (!(Test-Path $data)) { throw 'Removing the app removed its data.' }
+            Remove-Item -Recurse -Force $data
+            New-Item -ItemType Directory -Force (Split-Path $formerData) | Out-Null
+            Move-Item "$data-before-$version" $formerData
+            Install $old; Check '--old','--signed-in'
+            # The new one again, for its updater.
+            Install $new
+          } else {
+            Install $new; Check
+            # The copy that this first start made is in the way of the updater's test.
+            Remove-Item -Recurse -Force "$data-before-$version"
+          }
+          # The updater of the app with this very setup: once it has to come back, once to stay.
+          rustup toolchain install 1.90.0 --profile minimal --no-self-update
+          $env:SCRAPPER_UPDATE_APP = $app
+          $env:SCRAPPER_UPDATE_PACKAGE = $new
+          Push-Location scrapper-clients/engine
+          cargo +1.90.0 test --locked --test update_installed -- --ignored --nocapture
+          if ($LASTEXITCODE) { throw 'The update of the installed app failed.' }
+          Pop-Location
+          Add-Content $env:GITHUB_STEP_SUMMARY '- [x] The updater replaced the installed version, and brought it back when no server answered'
+          Uninstall
+          if ($known) { Add-Content $env:GITHUB_STEP_SUMMARY '- [x] Updated from 0.00.10 with its login, removed, and went back to 0.00.10' }
+          Get-FileHash $new | ForEach-Object { Add-Content $env:GITHUB_STEP_SUMMARY "SHA-256 $($_.Hash.ToLower())" }

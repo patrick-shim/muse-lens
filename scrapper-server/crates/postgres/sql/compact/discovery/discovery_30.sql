@@ -1,0 +1,1 @@
+UPDATE library.processing_tasks SET details=details||jsonb_build_object('posts_discovered',(SELECT count(*) FROM library.events WHERE event_type='discovery' AND scan_id=$1),'reached_end',CASE WHEN $2 THEN 1 ELSE coalesce((details->>'reached_end')::integer,0) END) WHERE kind='scan' AND scan_id=$1

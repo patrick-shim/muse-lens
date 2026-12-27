@@ -1,0 +1,1 @@
+UPDATE library.settings SET document=jsonb_build_object('singleton',true,'last_profile_id',$1::bigint,'last_job_id',$2::uuid),created_at=clock_timestamp() WHERE category='scheduler' AND name='cursor' AND active

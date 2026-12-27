@@ -1,0 +1,12 @@
+# Runs the backup every day at 03:20 local time. Persistent=true runs a missed run
+# after the host was off at that time. Only one run can hold the backup directory lock.
+[Unit]
+Description=Daily verified database backup timer
+
+[Timer]
+OnCalendar=*-*-* 03:20:00
+Persistent=true
+Unit=scrapper-backup.service
+
+[Install]
+WantedBy=timers.target

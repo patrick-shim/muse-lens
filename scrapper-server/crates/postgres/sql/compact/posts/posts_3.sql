@@ -1,0 +1,1 @@
+UPDATE library.job_posts SET job_state='outside_window',date_action='outside_window',published_at_utc=$1,publication_calendar_date=$2,inspected_at=COALESCE(inspected_at,clock_timestamp()),updated_at=clock_timestamp() WHERE job_id=$3 AND post_id=$4

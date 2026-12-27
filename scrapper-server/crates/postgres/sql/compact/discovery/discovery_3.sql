@@ -1,0 +1,1 @@
+UPDATE library.processing_tasks SET state='running',finished_at=NULL,details=details||jsonb_build_object('completed_at',NULL),error_type=NULL,error_message=NULL WHERE kind='scan' AND scan_id=$1 AND state='interrupted'

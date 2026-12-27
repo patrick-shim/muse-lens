@@ -1,0 +1,1 @@
+UPDATE library.jobs SET current_run_id=$2,scan_id=$3,last_batch_sequence=0,discovery_closed=FALSE,reached_end=FALSE,coverage_incomplete=FALSE,browser_started_at=clock_timestamp(),browser_updated_at=clock_timestamp() WHERE id=$1 AND current_run_id IS NULL RETURNING *,current_run_id AS run_id,id AS job_id

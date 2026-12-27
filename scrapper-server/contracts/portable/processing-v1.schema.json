@@ -1,0 +1,1159 @@
+{
+  "$comment": "DTO/application validation additionally enforces UTF-8 byte lengths, trimming/control rules, finite numbers, JSON depth/size, digests and authenticated proof/fence invariants. Integer DTO inputs must be actual integers excluding booleans and float-valued decodes; generic JSON Schema considers 1.0 mathematically integral. Policy 2/person_filter is current; policy 1/human_filter is immutable historical read/replay data only. Report and receipt envelopes remain version 1.",
+  "$defs": {
+    "AnalysisPolicy": {
+      "$comment": "Policy 1 (historical) or 2 (current) hashes canonical JSON without policy_sha256; versions require their exclusive human_filter or person_filter shape. Current execution only accepts policy 2 and approved ONNX provider identities.",
+      "additionalProperties": false,
+      "properties": {
+        "analyzer_version": {
+          "$ref": "#/$defs/BoundedText"
+        },
+        "contract_version": {
+          "type": "integer",
+          "enum": [
+            1,
+            2
+          ]
+        },
+        "decision_policy_version": {
+          "$ref": "#/$defs/BoundedText"
+        },
+        "human_filter": {
+          "$ref": "#/$defs/HumanFilter"
+        },
+        "model_manifest_sha256": {
+          "$ref": "#/$defs/SHA256"
+        },
+        "policy_sha256": {
+          "$ref": "#/$defs/SHA256"
+        },
+        "person_filter": {
+          "$ref": "#/$defs/PersonFilter"
+        }
+      },
+      "required": [
+        "contract_version",
+        "policy_sha256",
+        "model_manifest_sha256",
+        "analyzer_version",
+        "decision_policy_version"
+      ],
+      "type": "object",
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "contract_version": {
+                "const": 1
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "human_filter"
+            ],
+            "not": {
+              "required": [
+                "person_filter"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "contract_version": {
+                "const": 2
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "person_filter"
+            ],
+            "not": {
+              "required": [
+                "human_filter"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "AnalysisResult": {
+      "$comment": "Consumers validate policy/model/version identity against the exact job-pinned policy.",
+      "additionalProperties": false,
+      "not": {
+        "properties": {
+          "decision": {
+            "const": "no_human"
+          },
+          "had_error": {
+            "const": true
+          }
+        },
+        "required": [
+          "had_error",
+          "decision"
+        ]
+      },
+      "properties": {
+        "analyzer_version": {
+          "$ref": "#/$defs/BoundedText"
+        },
+        "decision": {
+          "enum": [
+            "human",
+            "no_human",
+            "uncertain"
+          ],
+          "type": "string"
+        },
+        "decision_policy_version": {
+          "$ref": "#/$defs/BoundedText"
+        },
+        "evidence": {
+          "$ref": "#/$defs/JsonObject"
+        },
+        "had_error": {
+          "type": "boolean"
+        },
+        "model_manifest_sha256": {
+          "$ref": "#/$defs/SHA256"
+        },
+        "policy_sha256": {
+          "$ref": "#/$defs/SHA256"
+        },
+        "runtime_provider": {
+          "$ref": "#/$defs/BoundedText"
+        },
+        "runtime_versions": {
+          "$ref": "#/$defs/JsonObject"
+        }
+      },
+      "required": [
+        "decision",
+        "had_error",
+        "policy_sha256",
+        "model_manifest_sha256",
+        "analyzer_version",
+        "decision_policy_version",
+        "runtime_provider",
+        "runtime_versions",
+        "evidence"
+      ],
+      "type": "object"
+    },
+    "AnalysisSubmissionRequest": {
+      "$comment": "Job/asset scope is in the authenticated route. Server validates lease/fence, receipt, exact byte identity, pinned policy and immutable report ID. Idempotent mutation.",
+      "additionalProperties": false,
+      "properties": {
+        "contract_version": {
+          "const": 1,
+          "type": "integer"
+        },
+        "fence_generation": {
+          "maximum": 9223372036854776000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "lease_token": {
+          "pattern": "^[!-~]{32,256}$",
+          "type": "string"
+        },
+        "receipt_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "report": {
+          "$ref": "#/$defs/ProcessingReport"
+        },
+        "run_id": {
+          "$ref": "#/$defs/UUID"
+        }
+      },
+      "required": [
+        "run_id",
+        "lease_token",
+        "fence_generation",
+        "contract_version",
+        "receipt_id",
+        "report"
+      ],
+      "type": "object"
+    },
+    "AssetDescriptor": {
+      "$comment": "DTOs enforce slide_index <= expected_assets, lowercase hostname parsing, timezone-aware observation normalized to UTC, trimming and UTF-8 bounds.",
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "else": {
+            "properties": {
+              "declared_byte_size": {
+                "type": "null"
+              },
+              "declared_content_type": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "photo"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "declared_byte_size": {
+                "maximum": 52428800,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "declared_content_type": {
+                "maxLength": 255,
+                "minLength": 1,
+                "pattern": "^image/[A-Za-z0-9.+-]+$",
+                "type": "string",
+                "x-maxUtf8Bytes": 255
+              }
+            }
+          }
+        },
+        {
+          "else": {
+            "properties": {
+              "expected_assets": {
+                "type": "null"
+              }
+            }
+          },
+          "if": {
+            "properties": {
+              "carousel_complete": {
+                "const": true
+              }
+            },
+            "required": [
+              "carousel_complete"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected_assets": {
+                "maximum": 10000,
+                "minimum": 1,
+                "type": "integer"
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "carousel_complete": {
+          "type": "boolean"
+        },
+        "declared_byte_size": {
+          "anyOf": [
+            {
+              "maximum": 52428800,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "declared_content_type": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "pattern": "^image/[A-Za-z0-9.+-]+$",
+              "type": "string",
+              "x-maxUtf8Bytes": 255
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expected_assets": {
+          "anyOf": [
+            {
+              "maximum": 10000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "file_suffix": {
+          "anyOf": [
+            {
+              "pattern": "^\\.[A-Za-z0-9]{1,16}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "enum": [
+            "photo",
+            "video"
+          ],
+          "type": "string"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[^\\u0000-\\u001f\\u007f]+$",
+          "type": "string",
+          "x-maxUtf8Bytes": 64
+        },
+        "post_shortcode": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "type": "string"
+        },
+        "provider_media_id": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "pattern": "^[^\\u0000-\\u001f\\u007f]+$",
+              "type": "string",
+              "x-maxUtf8Bytes": 512
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "slide_index": {
+          "maximum": 10000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "source_host": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "pattern": "^[^/\\\\@?#A-Z\\u0000-\\u001f\\u007f]+$",
+              "type": "string",
+              "x-maxUtf8Bytes": 255
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source_path": {
+          "anyOf": [
+            {
+              "maxLength": 4096,
+              "minLength": 1,
+              "pattern": "^/[^?#\\u0000-\\u001f\\u007f]*$",
+              "type": "string",
+              "x-maxUtf8Bytes": 4096
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source_url_sha256": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SHA256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stable_key": {
+          "maxLength": 512,
+          "pattern": "^[A-Za-z0-9_.:-]{1,512}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "post_shortcode",
+        "slide_index",
+        "stable_key",
+        "provider_media_id",
+        "kind",
+        "declared_byte_size",
+        "declared_content_type",
+        "file_suffix",
+        "source_url_sha256",
+        "source_host",
+        "source_path",
+        "observed_at",
+        "carousel_complete",
+        "expected_assets"
+      ],
+      "type": "object"
+    },
+    "AssetReceiptSnapshot": {
+      "$comment": "Terminal photo receipts require a genuine client report; retained receipts additionally require authenticated verified archive binding.",
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "properties": {
+                "action": {
+                  "const": "analyze"
+                },
+                "state": {
+                  "const": "awaiting_analysis"
+                }
+              }
+            },
+            {
+              "properties": {
+                "action": {
+                  "const": "upload"
+                },
+                "state": {
+                  "const": "awaiting_upload"
+                }
+              }
+            },
+            {
+              "properties": {
+                "action": {
+                  "const": "wait"
+                },
+                "state": {
+                  "const": "verifying_existing"
+                }
+              }
+            },
+            {
+              "properties": {
+                "action": {
+                  "const": "wait"
+                },
+                "state": {
+                  "const": "publishing"
+                }
+              }
+            },
+            {
+              "properties": {
+                "action": {
+                  "const": "complete"
+                },
+                "state": {
+                  "const": "retained"
+                }
+              }
+            },
+            {
+              "properties": {
+                "action": {
+                  "const": "complete"
+                },
+                "state": {
+                  "const": "filtered"
+                }
+              }
+            },
+            {
+              "properties": {
+                "action": {
+                  "const": "wait"
+                },
+                "state": {
+                  "const": "deferred_error"
+                }
+              }
+            },
+            {
+              "properties": {
+                "action": {
+                  "const": "wait"
+                },
+                "state": {
+                  "const": "quarantined"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "const": "retained"
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "properties": {
+              "verification_origin": {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[^\\u0000-\\u001f\\u007f]+$",
+                "type": "string",
+                "x-maxUtf8Bytes": 128
+              },
+              "verified_file_version_id": {
+                "maximum": 9223372036854776000,
+                "minimum": 1,
+                "type": "integer"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "state": {
+                "enum": [
+                  "awaiting_upload",
+                  "verifying_existing",
+                  "publishing",
+                  "retained",
+                  "filtered"
+                ]
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          "then": {
+            "properties": {
+              "report_id": {
+                "$ref": "#/$defs/UUID"
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "action": {
+          "enum": [
+            "analyze",
+            "upload",
+            "wait",
+            "complete"
+          ],
+          "type": "string"
+        },
+        "asset_id": {
+          "maximum": 9223372036854776000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "byte_identity": {
+          "$ref": "#/$defs/ByteIdentity"
+        },
+        "contract_version": {
+          "const": 1,
+          "type": "integer"
+        },
+        "job_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "receipt_id": {
+          "$ref": "#/$defs/UUID"
+        },
+        "replayed": {
+          "type": "boolean"
+        },
+        "report_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UUID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "enum": [
+            "awaiting_analysis",
+            "awaiting_upload",
+            "verifying_existing",
+            "publishing",
+            "retained",
+            "filtered",
+            "deferred_error",
+            "quarantined"
+          ],
+          "type": "string"
+        },
+        "upload_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UUID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "verification_origin": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[^\\u0000-\\u001f\\u007f]+$",
+              "type": "string",
+              "x-maxUtf8Bytes": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "verified_file_version_id": {
+          "anyOf": [
+            {
+              "maximum": 9223372036854776000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "contract_version",
+        "receipt_id",
+        "job_id",
+        "asset_id",
+        "state",
+        "action",
+        "byte_identity",
+        "report_id",
+        "upload_id",
+        "verified_file_version_id",
+        "verification_origin",
+        "replayed"
+      ],
+      "type": "object"
+    },
+    "BoundedText": {
+      "maxLength": 256,
+      "minLength": 1,
+      "pattern": "^[^\\u0000-\\u001f\\u007f]+$",
+      "type": "string",
+      "x-maxUtf8Bytes": 256
+    },
+    "ByteIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "blake3": {
+          "$ref": "#/$defs/SHA256"
+        },
+        "byte_size": {
+          "maximum": 52428800,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "sha256": {
+          "$ref": "#/$defs/SHA256"
+        },
+        "sha512": {
+          "$ref": "#/$defs/SHA512"
+        }
+      },
+      "required": [
+        "byte_size",
+        "sha256",
+        "sha512",
+        "blake3"
+      ],
+      "type": "object"
+    },
+    "HumanFilter": {
+      "$comment": "Historical policy-1 settings, readable for immutable accepted reports. No retired model executor is admitted.",
+      "additionalProperties": false,
+      "properties": {
+        "device": {
+          "enum": [
+            "auto",
+            "cpu"
+          ],
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "face_threshold": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "type": "number"
+        },
+        "face_weak_threshold": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "type": "number"
+        },
+        "max_decode_pixels": {
+          "maximum": 1000000000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "palm_threshold": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "type": "number"
+        },
+        "palm_weak_threshold": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "type": "number"
+        },
+        "person_threshold": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "type": "number"
+        },
+        "person_weak_threshold": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "type": "number"
+        },
+        "segmentation_threshold": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "type": "number"
+        },
+        "segmentation_weak_threshold": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "type": "number"
+        },
+        "uncertain_policy": {
+          "enum": [
+            "keep",
+            "filter",
+            "review"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "enabled",
+        "uncertain_policy",
+        "person_threshold",
+        "person_weak_threshold",
+        "face_threshold",
+        "face_weak_threshold",
+        "palm_threshold",
+        "palm_weak_threshold",
+        "segmentation_threshold",
+        "segmentation_weak_threshold",
+        "max_decode_pixels",
+        "device"
+      ],
+      "type": "object"
+    },
+    "ImageMetadata": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "file_suffix": {
+              "enum": [
+                ".jpg",
+                ".jpeg"
+              ]
+            },
+            "format": {
+              "const": "JPEG"
+            },
+            "mime_type": {
+              "const": "image/jpeg"
+            }
+          }
+        },
+        {
+          "properties": {
+            "file_suffix": {
+              "enum": [
+                ".png"
+              ]
+            },
+            "format": {
+              "const": "PNG"
+            },
+            "mime_type": {
+              "const": "image/png"
+            }
+          }
+        },
+        {
+          "properties": {
+            "file_suffix": {
+              "enum": [
+                ".webp"
+              ]
+            },
+            "format": {
+              "const": "WEBP"
+            },
+            "mime_type": {
+              "const": "image/webp"
+            }
+          }
+        },
+        {
+          "properties": {
+            "file_suffix": {
+              "enum": [
+                ".avif"
+              ]
+            },
+            "format": {
+              "const": "AVIF"
+            },
+            "mime_type": {
+              "const": "image/avif"
+            }
+          }
+        },
+        {
+          "properties": {
+            "file_suffix": {
+              "enum": [
+                ".heic"
+              ]
+            },
+            "format": {
+              "const": "HEIC"
+            },
+            "mime_type": {
+              "const": "image/heic"
+            }
+          }
+        },
+        {
+          "properties": {
+            "file_suffix": {
+              "enum": [
+                ".heif"
+              ]
+            },
+            "format": {
+              "const": "HEIF"
+            },
+            "mime_type": {
+              "const": "image/heif"
+            }
+          }
+        }
+      ],
+      "properties": {
+        "file_suffix": {
+          "enum": [
+            ".jpg",
+            ".jpeg",
+            ".png",
+            ".webp",
+            ".avif",
+            ".heic",
+            ".heif"
+          ],
+          "type": "string"
+        },
+        "format": {
+          "enum": [
+            "JPEG",
+            "PNG",
+            "WEBP",
+            "AVIF",
+            "HEIC",
+            "HEIF"
+          ],
+          "type": "string"
+        },
+        "height": {
+          "maximum": 1000000000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "mime_type": {
+          "enum": [
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+            "image/avif",
+            "image/heic",
+            "image/heif"
+          ],
+          "type": "string"
+        },
+        "width": {
+          "maximum": 1000000000,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "width",
+        "height",
+        "format",
+        "mime_type",
+        "file_suffix"
+      ],
+      "type": "object"
+    },
+    "JsonKey": {
+      "maxLength": 128,
+      "minLength": 1,
+      "not": {
+        "enum": [
+          "password",
+          "cookie",
+          "cookies",
+          "authorization",
+          "access_token",
+          "refresh_token",
+          "token",
+          "source_url",
+          "signed_url",
+          "local_path",
+          "dsn",
+          "postgres_dsn",
+          "database_url",
+          "credentials"
+        ]
+      },
+      "pattern": "^[^\\u0000-\\u001f\\u007f]+$",
+      "type": "string",
+      "x-maxUtf8Bytes": 128
+    },
+    "JsonObject": {
+      "$comment": "Canonical UTF-8 size <=65536, depth <=20. Secret keys are rejected recursively after lowercasing and replacing hyphens with underscores. DTOs enforce every case variant.",
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      },
+      "maxProperties": 4096,
+      "propertyNames": {
+        "$ref": "#/$defs/JsonKey"
+      },
+      "type": "object",
+      "x-maxCanonicalJsonUtf8Bytes": 65536,
+      "x-maxDepth": 20
+    },
+    "JsonValue": {
+      "$comment": "Only finite numbers; depth and UTF-8 bounds also require canonical DTO validation.",
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "maxLength": 65536,
+          "type": "string"
+        },
+        {
+          "items": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "maxItems": 4096,
+          "type": "array"
+        },
+        {
+          "$ref": "#/$defs/JsonObject"
+        }
+      ]
+    },
+    "LeaseIdentity": {
+      "additionalProperties": false,
+      "properties": {
+        "fence_generation": {
+          "maximum": 9223372036854776000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "lease_token": {
+          "pattern": "^[!-~]{32,256}$",
+          "type": "string"
+        },
+        "run_id": {
+          "$ref": "#/$defs/UUID"
+        }
+      },
+      "required": [
+        "run_id",
+        "lease_token",
+        "fence_generation"
+      ],
+      "type": "object"
+    },
+    "PositiveInteger": {
+      "maximum": 9223372036854776000,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "PreflightRequest": {
+      "$comment": "Job scope is in the authenticated route. Server validates current lease/fence and descriptor/identity binding. Idempotent mutation.",
+      "additionalProperties": false,
+      "properties": {
+        "byte_identity": {
+          "$ref": "#/$defs/ByteIdentity"
+        },
+        "contract_version": {
+          "const": 1,
+          "type": "integer"
+        },
+        "descriptor": {
+          "$ref": "#/$defs/AssetDescriptor"
+        },
+        "fence_generation": {
+          "maximum": 9223372036854776000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "lease_token": {
+          "pattern": "^[!-~]{32,256}$",
+          "type": "string"
+        },
+        "run_id": {
+          "$ref": "#/$defs/UUID"
+        }
+      },
+      "required": [
+        "run_id",
+        "lease_token",
+        "fence_generation",
+        "contract_version",
+        "descriptor",
+        "byte_identity"
+      ],
+      "type": "object"
+    },
+    "ProcessingReport": {
+      "additionalProperties": false,
+      "properties": {
+        "analysis": {
+          "$ref": "#/$defs/AnalysisResult"
+        },
+        "byte_identity": {
+          "$ref": "#/$defs/ByteIdentity"
+        },
+        "metadata": {
+          "$ref": "#/$defs/ImageMetadata"
+        },
+        "report_id": {
+          "$ref": "#/$defs/UUID"
+        }
+      },
+      "required": [
+        "report_id",
+        "byte_identity",
+        "metadata",
+        "analysis"
+      ],
+      "type": "object"
+    },
+    "SHA256": {
+      "maxLength": 64,
+      "minLength": 64,
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "SHA512": {
+      "maxLength": 128,
+      "minLength": 128,
+      "pattern": "^[0-9a-f]{128}$",
+      "type": "string"
+    },
+    "UUID": {
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "type": "string"
+    },
+    "PersonFilter": {
+      "title": "PersonFilter",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "confidence_threshold": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "device": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "cpu"
+          ]
+        },
+        "max_decode_pixels": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 80000000
+        }
+      },
+      "required": [
+        "confidence_threshold",
+        "device",
+        "max_decode_pixels"
+      ]
+    }
+  },
+  "$id": "urn:instagram-contracts:processing:1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/ByteIdentity"
+    },
+    {
+      "$ref": "#/$defs/ImageMetadata"
+    },
+    {
+      "$ref": "#/$defs/AnalysisPolicy"
+    },
+    {
+      "$ref": "#/$defs/AnalysisResult"
+    },
+    {
+      "$ref": "#/$defs/ProcessingReport"
+    },
+    {
+      "$ref": "#/$defs/AssetDescriptor"
+    },
+    {
+      "$ref": "#/$defs/AssetReceiptSnapshot"
+    },
+    {
+      "$ref": "#/$defs/PreflightRequest"
+    },
+    {
+      "$ref": "#/$defs/AnalysisSubmissionRequest"
+    }
+  ],
+  "description": "Canonical DTOs and additive processing HTTP envelopes; HTTP API generation is a separate namespace.",
+  "title": "Instagram processing contract version 1"
+}

@@ -1,0 +1,10 @@
+UPDATE library.processing_tasks AS t SET state=$1,
+    not_before=clock_timestamp(),
+    worker_id=NULL,
+    lease_token_sha256=NULL,
+    lease_expires_at=NULL,
+    last_heartbeat_at=NULL,
+    finished_at=CASE WHEN $2 THEN clock_timestamp() ELSE NULL END,
+    pending_archive_proof=CASE WHEN $2 THEN NULL ELSE t.pending_archive_proof END,
+    error_type='WorkerLeaseExpired',
+    error_message='Archive verification lease expired.' WHERE (t.id=$3) AND (t.kind='verify')

@@ -1,0 +1,1 @@
+UPDATE library.jobs SET state=$1,not_before=CASE WHEN $1='queued'THEN clock_timestamp()+interval '30 seconds'ELSE not_before END,finished_at=CASE WHEN $1 IN('failed','cancelled')THEN clock_timestamp()ELSE NULL END,last_error_type=$2,last_error_message=$3 WHERE id=$4

@@ -1,0 +1,1 @@
+SELECT EXISTS(SELECT 1 FROM library.job_posts states JOIN library.jobs prior ON prior.id=states.job_id WHERE prior.profile_id=$1 AND states.job_state='acquisition_skipped' AND (states.membership_state='unresolved' OR states.defer_stage='membership'))

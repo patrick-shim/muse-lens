@@ -1,0 +1,1 @@
+SELECT library.append_fact('file_version',t.source_key,jsonb_build_object('retention_outcome',('missing')::text,'deleted_at',(COALESCE((current_fact.body->>'deleted_at')::text,$1))::text)) FROM library.events t CROSS JOIN LATERAL (SELECT library.fact_detail('file_version',t.source_key) AS body) current_fact WHERE (t.location_id=$2) AND t.event_type='file_version'

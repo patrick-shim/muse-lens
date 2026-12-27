@@ -1,0 +1,1 @@
+INSERT INTO library.events(event_type,source_key,receipt_id,occurred_at,detail) SELECT 'verification',jsonb_build_array($1::uuid)::text,$2::uuid,clock_timestamp(),jsonb_build_object('id',$1::uuid,'origin',$3::text,'byte_size',$4::bigint,'sha256',$5::text,'sha512',$6::text,'blake3',$7::text,'evidence',$8::jsonb) FROM library.receipts WHERE kind='asset' AND id=$2

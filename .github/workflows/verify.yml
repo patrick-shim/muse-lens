@@ -1,0 +1,450 @@
+name: Verify Scrapper
+# Every pull request to main. It gets no secrets.
+on:
+  pull_request:
+    branches: [main]
+    paths-ignore: ['**/*.md']
+  workflow_dispatch:
+    inputs:
+      backend:
+        description: Also build the unified backend image and the compact operator export
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+# Every check is its own step and runs even after an earlier one failed, so one run
+# lists everything that is wrong. Any failed step turns its job red.
+
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    outputs:
+      mac: ${{ steps.changes.outputs.mac }}
+      windows: ${{ steps.changes.outputs.windows }}
+      ui: ${{ steps.changes.outputs.ui }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      # macOS and Windows run by hand only, and a manual run checks both.
+      - name: Choose the client systems and packages to check
+        id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          shared='^(\.github/workflows/verify\.yml|scrapper-server/(crates/core/|contracts/|Cargo\.toml$|rust-toolchain\.toml$)|scrapper-clients/(caption-engine/|engine/|desktop/|shared-processing/))'
+          # A manual run has no base: check everything.
+          if [[ -n $BASE ]] && changed=$(git diff --no-renames --name-only "$BASE...HEAD" 2>/dev/null); then
+            changed=$(grep -v '\.md$' <<<"$changed" || true)
+          else
+            changed=.github/workflows/verify.yml
+          fi
+          for system in mac windows; do
+            if grep -Eq "$shared|^scrapper-clients/scrapper-$system/" <<<"$changed"; then
+              echo "$system=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "$system=false" >> "$GITHUB_OUTPUT"
+            fi
+          done
+          if grep -Eq '^(\.github/workflows/verify\.yml$|scrapper-ui/|scrapper-server/web/|scrapper-server/generated/)' <<<"$changed"; then
+            echo "ui=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ui=false" >> "$GITHUB_OUTPUT"
+          fi
+          cat "$GITHUB_OUTPUT"
+      - name: Check release inputs and shared contracts
+        run: |
+          set -euo pipefail
+          node scripts/release.mjs
+          git ls-files -z | node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            import { createHash } from "node:crypto";
+            import assert from "node:assert/strict";
+            const files = new Set(readFileSync(0,"utf8").split("\0"));
+            for (const path of files) {
+              assert(!/(^|\/)(?:\.env(?:\..*)?|bootstrap\.toml|secrets|backups|node_modules|target)(\/|$)|\.(?:db|sqlite3?)(?:-.*)?$|\.(?:pem|pfx|key|p12|log)$/i.test(path), "Private or generated file in checkout");
+            }
+            function verify(path, digest) {
+              assert(files.has(path), "Missing release input");
+              assert.equal(createHash("sha256").update(readFileSync(path)).digest("hex"),digest,path);
+            }
+            const base="scrapper-server/contracts/";
+            for (const [name, hash] of Object.entries(JSON.parse(readFileSync(base+"manifest.json")).files)) verify(base+name,hash);
+            for (const host of ["mac","windows"]) {
+              const root="scrapper-clients/scrapper-"+host+"/Resources/";
+              const config=JSON.parse(readFileSync(root+"native-processing.json"));
+              for(const entry of Object.values(config.model_artifacts.models)) verify(root+"Models/"+entry.filename,entry.sha256);
+            }
+            assert(files.has("scrapper-clients/engine/src/captions.rs"));
+          '
+      - name: Type-check the app without installing binaries
+        if: ${{ !cancelled() }}
+        run: cd scrapper-clients/desktop && npm ci --ignore-scripts --no-fund --no-audit && npm run check
+
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      FEATURES: scrapper-media/decoders,scrapper-ops/library-sync
+      # Without these the build outputs fill the runner's disk.
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      # The same image the product is built in, so the photo decoders are the shipped ones.
+      - name: Free disk space
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+      - name: Start the build toolchain
+        id: tools
+        run: |
+          set -euo pipefail
+          docker pull postgres:18.4-bookworm
+          docker build --target rust-source --tag scrapper-tools scrapper-server
+          docker run --detach --name tools \
+            --mount "type=bind,source=$PWD,target=/checkout,readonly" \
+            --mount type=bind,source=/var/run/docker.sock,target=/var/run/docker.sock \
+            --mount "type=bind,source=$(realpath "$(command -v docker)"),target=/usr/local/bin/docker,readonly" \
+            --mount "type=bind,source=$(realpath "$(command -v node)"),target=/usr/local/bin/node,readonly" \
+            --workdir /work/scrapper-server \
+            --env CARGO_TARGET_DIR=/tmp/target --env FEATURES \
+            --env CARGO_PROFILE_DEV_DEBUG --env CARGO_PROFILE_TEST_DEBUG --env CARGO_INCREMENTAL \
+            scrapper-tools sleep infinity
+          # The operator refuses files that another user owns, so test a copy of the
+          # checkout that belongs to the container's user. The HEIF plugins provide the
+          # decoders the product ships and the encoders the decoder tests write with.
+          docker exec --workdir / tools bash -euo pipefail -c '
+            cp -a /checkout/. /work
+            chown -R root:root /work
+            chmod -R go-w /work
+            apt-get update -qq
+            apt-get install -qq --yes --no-install-recommends \
+              libheif-plugin-libde265 libheif-plugin-dav1d libheif-plugin-x265 libheif-plugin-aomenc >/dev/null
+          '
+          docker exec tools bash -c 'rustup component add rustfmt clippy && cargo fetch --locked'
+      - name: Format
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: docker exec tools cargo fmt --all -- --check
+      - name: Lint
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: docker exec tools bash -c 'cargo clippy --locked --workspace --all-targets --all-features -- -D warnings'
+      - name: Tests
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: docker exec tools bash -c 'cargo test --locked --workspace --no-fail-fast --features "$FEATURES"'
+      # Client crates that have no system-specific code are checked here as well.
+      - name: Portable client crates
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: |
+          docker exec --workdir /work/scrapper-clients/caption-engine tools bash -euo pipefail -c '
+            cargo fmt --check
+            cargo clippy --locked --all-targets --all-features -- -D warnings
+            cargo test --locked --all-features --no-fail-fast
+          '
+      - name: Compact database setup
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        timeout-minutes: 8
+        run: docker exec tools bash tests/compact-library.sh --setup
+      - name: Compact database typed access
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        timeout-minutes: 8
+        run: docker exec tools bash tests/compact-library.sh --typed
+      - name: Library synchronization
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        timeout-minutes: 8
+        run: docker exec tools bash tests/compact-library.sh --sync
+      - name: Compact database media publication
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        timeout-minutes: 8
+        run: docker exec tools bash tests/compact-library.sh --media
+      - name: Collected photos that are already known
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        timeout-minutes: 8
+        run: docker exec tools bash tests/compact-library.sh --arrivals
+      - name: Compact database operator roles
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        timeout-minutes: 8
+        run: docker exec tools bash tests/compact-library.sh --operators
+
+  # The database checks that run directly on the runner.
+  database:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: docker pull postgres:18.4-bookworm
+      - name: Library tables and view
+        run: bash scrapper-server/tests/compact-library.sh
+      - name: Schema markers
+        if: ${{ !cancelled() }}
+        run: bash scrapper-server/tests/compact-library.sh --markers
+      - name: Schema identity
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          cd scrapper-server
+          actual=$(bash tests/compact-library.sh --identity)
+          [[ $actual == "$(cat crates/postgres/sql/compact/identity.sha256)" ]]
+      - name: Backup and restore
+        if: ${{ !cancelled() }}
+        run: bash scrapper-server/tests/compact-library.sh --restore
+      - name: Runtime statements
+        if: ${{ !cancelled() }}
+        run: bash scrapper-server/tests/compact-library.sh --runtime
+      - name: Observation reads
+        if: ${{ !cancelled() }}
+        run: bash scrapper-server/tests/compact-library.sh --observation
+      - name: Administration statements
+        if: ${{ !cancelled() }}
+        run: bash scrapper-server/tests/compact-library.sh --directory
+      - name: Rules of photos, captions, moves and connections
+        if: ${{ !cancelled() }}
+        run: bash scrapper-server/tests/compact-rules.sh
+      - name: Build the operator for the backup and update tests
+        id: operator
+        if: ${{ !cancelled() }}
+        working-directory: scrapper-server
+        run: cargo build --locked -p scrapper-ops --bin scrapper-ops --example update-fixture
+      # Root only mounts the small backup filesystem; the operator runs unprivileged.
+      - name: Operator backup, retention and restore
+        if: ${{ !cancelled() && steps.operator.outcome == 'success' }}
+        timeout-minutes: 8
+        # The unprivileged user cannot enter the runner's home, so it gets a copy.
+        run: |
+          set -euo pipefail
+          copy=$(mktemp -d /tmp/scrapper-copy.XXXXXXXX)
+          chmod 755 "$copy"
+          git archive HEAD scrapper-server | tar -x -C "$copy"
+          sudo chown -R root:root "$copy"
+          sudo chmod -R go-w,a+rX "$copy"
+          sudo env "PATH=$PATH" bash "$copy/scrapper-server/tests/compact-backup.sh" \
+            "$PWD/scrapper-server/target/debug/scrapper-ops"
+          echo "COPY=$copy" >> "$GITHUB_ENV"
+      - name: Automatic update of the server, and the way back
+        if: ${{ !cancelled() && env.COPY != '' }}
+        timeout-minutes: 8
+        run: |
+          sudo env "PATH=$PATH" bash "$COPY/scrapper-server/tests/server-update.sh" \
+            "$PWD/scrapper-server/target/debug"
+
+  ui:
+    needs: source
+    if: ${{ !cancelled() && needs.source.outputs.ui == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Shared interface parts
+        working-directory: scrapper-ui
+        run: |
+          set -euo pipefail
+          npm ci --no-fund --no-audit
+          npx playwright install --with-deps chromium
+          npm test
+      - name: Server screens
+        if: ${{ !cancelled() }}
+        working-directory: scrapper-server/web
+        run: |
+          set -euo pipefail
+          npm ci --no-fund --no-audit
+          npx playwright install chromium
+          npm test
+
+  mac:
+    needs: source
+    # A failure in the source checks must not hide the engine results.
+    # By hand only: these machines use up most of the monthly allowance. Before a release,
+    # or `scripts/release-mac.sh` and `scripts/release-windows.ps1` on an own computer.
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.source.outputs.mac == 'true' }}
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      # macOS reaches its temporary folder through a link; the engine refuses linked paths.
+      - name: Use the real path of the temporary folder
+        run: echo "TMPDIR=$(cd "$TMPDIR" && pwd -P)/" >> "$GITHUB_ENV"
+      - name: Install Rust
+        id: rust
+        run: rustup toolchain install 1.90.0 --profile minimal -c rustfmt -c clippy --no-self-update
+      - name: Engine format
+        if: ${{ !cancelled() && steps.rust.outcome == 'success' }}
+        working-directory: scrapper-clients/engine
+        run: cargo fmt -- --check
+      - name: Engine lint
+        if: ${{ !cancelled() && steps.rust.outcome == 'success' }}
+        working-directory: scrapper-clients/engine
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Engine tests
+        if: ${{ !cancelled() && steps.rust.outcome == 'success' }}
+        working-directory: scrapper-clients/engine
+        # The engine tests expect the private permissions a person's own files get.
+        run: |
+          umask 077
+          cargo test --locked --no-fail-fast
+      - name: Engine executables
+        if: ${{ !cancelled() && steps.rust.outcome == 'success' }}
+        working-directory: scrapper-clients/engine
+        run: cargo build --locked --bins
+      - name: Command line lint and tests
+        if: ${{ !cancelled() && steps.rust.outcome == 'success' }}
+        working-directory: scrapper-server
+        run: |
+          cargo +1.90.0 clippy --locked -p scrapper-cli -p scrapper-logs --all-targets -- -D warnings && cargo +1.90.0 test --locked -p scrapper-cli -p scrapper-logs --no-fail-fast
+      - name: Caption engine format, lint and tests
+        if: ${{ !cancelled() && steps.rust.outcome == 'success' }}
+        working-directory: scrapper-clients/caption-engine
+        run: |
+          set -uo pipefail
+          status=0
+          cargo +1.90.0 fmt --check || status=1
+          cargo +1.90.0 clippy --locked --all-targets --all-features -- -D warnings || status=1
+          cargo +1.90.0 test --locked --all-features --no-fail-fast || status=1
+          exit $status
+      - name: Desktop app
+        if: ${{ !cancelled() }}
+        env:
+          SCRAPPER_CAPTION_WORKER: ${{ github.workspace }}/scrapper-clients/engine/target/debug/muselens-captions
+        working-directory: scrapper-clients/desktop
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-fund --no-audit
+          node node_modules/electron/install.js
+          npm test
+          node tests/real.mjs
+          node tests/starting.mjs
+          node tests/moving.mjs
+      - name: Desktop app, collecting with the window out of sight
+        if: ${{ !cancelled() }}
+        working-directory: scrapper-clients/desktop
+        run: node tests/hidden.mjs
+
+  windows:
+    needs: source
+    # By hand only, as for the Mac.
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.source.outputs.windows == 'true' }}
+    runs-on: windows-2025
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      # The engine accepts private folders only under the user's own temporary folder.
+      - name: Use the runner's temporary folder
+        run: |
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - name: Install Rust
+        id: rust
+        run: rustup toolchain install 1.90.0 --profile minimal -c rustfmt -c clippy --no-self-update
+      - name: Engine format
+        if: ${{ !cancelled() && steps.rust.outcome == 'success' }}
+        working-directory: scrapper-clients/engine
+        run: cargo fmt -- --check
+      - name: Engine lint
+        if: ${{ !cancelled() && steps.rust.outcome == 'success' }}
+        working-directory: scrapper-clients/engine
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Engine tests
+        if: ${{ !cancelled() && steps.rust.outcome == 'success' }}
+        working-directory: scrapper-clients/engine
+        run: cargo test --locked --no-fail-fast
+      - name: Command line lint and tests
+        if: ${{ !cancelled() && steps.rust.outcome == 'success' }}
+        working-directory: scrapper-server
+        run: |
+          cargo +1.90.0 clippy --locked -p scrapper-cli -p scrapper-logs --all-targets -- -D warnings && cargo +1.90.0 test --locked -p scrapper-cli -p scrapper-logs --no-fail-fast
+      - name: Caption engine format, lint and tests
+        if: ${{ !cancelled() && steps.rust.outcome == 'success' }}
+        working-directory: scrapper-clients/caption-engine
+        run: |
+          set -uo pipefail
+          status=0
+          cargo +1.90.0 fmt --check || status=1
+          cargo +1.90.0 clippy --locked --all-targets --all-features -- -D warnings || status=1
+          cargo +1.90.0 test --locked --all-features --no-fail-fast || status=1
+          exit $status
+      - name: Build the engine
+        if: ${{ !cancelled() && steps.rust.outcome == 'success' }}
+        working-directory: scrapper-clients/engine
+        run: cargo build --locked
+      - name: Desktop app
+        if: ${{ !cancelled() }}
+        working-directory: scrapper-clients/desktop
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-fund --no-audit
+          node node_modules/electron/install.js
+          npm test
+          SCRAPPER_TEST_ENGINE="$(cygpath -w "$GITHUB_WORKSPACE/scrapper-clients/engine/target/debug/muselens-engine.exe")" node --test tests/host/windows-files.mjs
+          # Playwright's Electron launcher does not come up on this runner, so the smoke
+          # test starts the app itself.
+          SCRAPPER_HELPERS="$(cygpath -w "$GITHUB_WORKSPACE/scrapper-clients/engine/target/debug")" timeout 200 node tests/smoke.mjs
+      - name: Desktop app, collecting with the window out of sight
+        if: ${{ !cancelled() }}
+        working-directory: scrapper-clients/desktop
+        run: node tests/hidden.mjs
+
+  backend:
+    if: github.event_name == 'workflow_dispatch' && inputs.backend
+    needs: [source, server, database]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the unified backend and compact operator export
+        working-directory: scrapper-server
+        run: |
+          set -euo pipefail
+          docker build --target unified \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "scrapper-unified:$GITHUB_SHA" .
+          docker build --target compact-operations \
+            --output "type=local,dest=$RUNNER_TEMP/scrapper-compact-operations" .
+          test -x "$RUNNER_TEMP/scrapper-compact-operations/scrapper-ops"
+          test -x "$RUNNER_TEMP/scrapper-compact-operations/scrapper-caption-source"
+          docker image inspect --format '{{.Id}}' "scrapper-unified:$GITHUB_SHA"

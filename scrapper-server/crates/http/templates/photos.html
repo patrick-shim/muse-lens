@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="intro">Verified archive records, newest file IDs first. Paths reflect registered storage mappings.</p>
+{% for p in page.photos %}
+<article class="card">
+  <h2><bdi>{{ p.filename }}</bdi></h2>
+  <p class="muted">#{{ p.file_id }} · {{ p.byte_size }} bytes{% if p.pixel_width and p.pixel_height %} · {{ p.pixel_width }} × {{ p.pixel_height }}{% endif %}</p>
+  {% for s in p.sources %}
+    <p>@{{ s.username }} · {{ s.shortcode }} · Slide {{ s.slide }} · {{ s.original_detection or 'Detection unknown' }}</p>
+  {% endfor %}
+  <p>{{ p.caption or 'No caption recorded' }}</p>
+  {% if p.caption %}<p class="muted">{{ p.caption_origin }}{% if p.provider %} · {{ p.provider }}{% endif %}{% if p.model %} · {{ p.model }}{% endif %}</p>{% endif %}
+  <details><summary>Locations and file details</summary>
+    {% for l in p.locations %}
+    <p><bdi>{{ l.relative_path }}</bdi></p>
+    <dl>
+      <dt>macOS</dt><dd>{{ l.mac_path or 'Not configured' }}</dd>
+      <dt>Windows</dt><dd>{{ l.windows_path or 'Not configured' }}</dd>
+      <dt>Linux</dt><dd>{{ l.linux_path or 'Not configured' }}</dd>
+      <dt>Last verified</dt><dd>{{ l.verified_at or 'Unknown' }}</dd>
+    </dl>
+    {% endfor %}
+    <p>Person recheck · {{ p.person_result or 'Unknown' }}</p>
+    <p>EXIF · {% if p.exif_present is none %}Unknown{% elif p.exif_present %}Present{% else %}Absent{% endif %}{% if p.exif_orientation %} · Orientation {{ p.exif_orientation }}{% endif %}</p>
+    <pre>SHA-256  {{ p.sha256 }}
+SHA-512  {{ p.sha512 or 'Unknown' }}
+BLAKE3   {{ p.blake3 }}</pre>
+    {% for s in p.sources %}{% for id in s.job_ids %}<p>Job {{ id }}</p>{% endfor %}{% endfor %}
+  </details>
+</article>
+{% else %}<p class="empty">No archived photos on this page.</p>{% endfor %}
+<a href="/photos">Newest photos</a>
+{% if page.before %}<a class="button" href="/photos?before={{ page.before }}">Older photos</a>{% endif %}
+{% endblock %}

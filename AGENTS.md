@@ -1,0 +1,87 @@
+# MuseLens working agreement
+
+## Where things are
+
+| Folder | Content |
+|---|---|
+| `scrapper-server/` | Rust API, worker, admin screen, operations and deployment |
+| `scrapper-clients/desktop/` | The macOS and Windows app (Electron and React) |
+| `scrapper-clients/engine/` | Rust engine of the app |
+| `scrapper-clients/caption-engine/` | Caption writer on the Mac |
+| `scrapper-clients/shared-processing/` | Person detection (YOLO11n, ONNX Runtime) |
+| `scrapper-clients/scrapper-{mac,windows}/` | Code and assets of the old apps that builds, tests, scripts and installation still use |
+| `scrapper-ui/` | Screen parts shared by the app and the server |
+| `scripts/`, `release.json` | Version, tests, installers, publishing |
+
+`scrapper-server/SPECS.md` is the authority on requirements and rules. `API.md` holds routes
+and formats, `operations/README.md` installation, backups and updates, and each `README.md`
+how to use its component. Change SPECS only for a change of behavior that the owner asked for.
+
+Before deleting anything under `scrapper-{mac,windows}`, check that the builds, tests,
+`scripts/` and installation steps do not read it. A search by name is not enough.
+
+## Branches and checks
+
+- Work on a branch and merge into `main` after an independent review and a green `Verify`.
+  Releases are published from `main`.
+- Before publishing, run `scripts/release-mac.sh` and `scripts/release-windows.ps1` on real
+  machines too. Never run code from an outside pull request on the owner's machines.
+- `node scripts/release.mjs` checks that every file carries the version of `release.json`.
+- Test what changed and what depends on it. Say what was built, tested, installed and seen
+  working in real use; these are different things.
+
+## Data and safety
+
+- The photo files on the NAS are the originals; the database holds facts about them. A photo
+  counts as saved only after the server has verified the archived file.
+- Keep accepted photos and metadata, the app's login and enrollment, preferences, work in
+  progress and the newest complete backup set. No global Docker or cache pruning. No direct production SQL repair and no hand edits of journals.
+- Do not change production, or collect from Instagram with the owner's account, unless the
+  owner asked for it.
+- Test databases have names ending in `_dev` and are dropped afterwards. Delete the temporary
+  files you made.
+- Never print or commit credentials or private state. This repository is made to be public:
+  no real address, domain, account, computer or profile name in code, tests or documents.
+  They are settings of one installation. Use `192.168.0.x`, `example.com`, `sample.account`.
+
+## Code
+
+- One place for each business rule. Cohesive modules with narrow typed interfaces; no SQL or
+  secrets in the clients.
+- No new database, table or compatibility copy without a stated need.
+
+## Communication
+
+Use Korean or English only. Keep Unicode filenames and captions exactly as stored.
+
+## Command line and logs (명령줄과 기록)
+
+Binding from 0.00.13 on, by decision of the owner: **whatever a person can do or see on a
+screen of the server or the app, `muselens` can do and show without the screen, and it leaves
+a record.** A feature without its command is not finished.
+
+1. A command takes the way of the screen. `muselens server` calls the same `/web/v1` routes;
+   `muselens app` hands the running app the same `Command` or `ProfileRequest` that a button
+   does. Rules, limits and texts stay in the server or the app, never in the command line.
+2. There is no switch around request limits, rests or the protection of the account, and none
+   may be added.
+3. Every command answers people by default and programs with `--json`, one object a line. It
+   ends with 0 done, 1 refused, 2 wrong use, 3 not reachable, 4 the owner has to act (sign in,
+   or repeat with `--yes`), 5 the wait ran out. What takes long has `--wait` or `--watch`.
+4. Records are JSON lines with time, what happened, why and how it ended. They never hold a
+   password, token, cookie, connection code or request body. Files end at 10 MB or three
+   days, ten a source, and are gone after 30 days.
+5. Tests hold this up. `everything_the_screens_can_do_has_a_command` (`crates/http`) fails for
+   a server route without a command. `desktop/tests/command-line.test.mjs` fails for a command
+   or screen of the app that is missing in `scrapper-server/crates/cli/app-commands.txt`, and
+   a test of `scrapper-cli` for a line there that the program does not send. Do not add an
+   exception to pass; add the command.
+6. Try a change without its screen first: `scrapper-server/tests/command-line.sh` against real
+   services and a disposable database, `desktop/tests/command-line.mjs` against the real app.
+
+## macOS and Windows
+
+The two systems are one app with the same rules. What truly differs lies behind one place each:
+`engine/src/platform/` in Rust and `desktop/src/host/` in the app. Other code does not ask for
+the system to decide a rule. Run `bash scripts/check-windows.sh` on Linux before a pull request
+that touches the clients or the command line. It compiles for Windows and runs nothing there.

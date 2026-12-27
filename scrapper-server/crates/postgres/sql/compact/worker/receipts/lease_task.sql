@@ -1,0 +1,10 @@
+UPDATE library.processing_tasks AS t SET state='processing',
+    worker_id=$1,
+    attempt_number=$2,
+    fence_generation=$3,
+    lease_token_sha256=$4,
+    lease_expires_at=clock_timestamp()+make_interval(secs=>$5),
+    last_heartbeat_at=clock_timestamp(),
+    finished_at=NULL,
+    error_type=NULL,
+    error_message=NULL WHERE (t.id=$6) AND (t.kind='verify')

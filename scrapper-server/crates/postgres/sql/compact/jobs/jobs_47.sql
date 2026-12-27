@@ -1,0 +1,1 @@
+SELECT COALESCE(MAX(sequence),0)FROM (SELECT run_id,sequence,(detail->>'event_id')::uuid AS event_id,detail->>'event_type' AS event_type,detail->>'payload_sha256' AS payload_sha256 FROM library.events WHERE event_type='job') WHERE run_id=$1

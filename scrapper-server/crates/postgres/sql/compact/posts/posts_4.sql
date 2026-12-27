@@ -1,0 +1,1 @@
+SELECT count(*)FROM library.job_posts job_post_states WHERE discovery_disposition<>'missing_photo' AND job_id=$1 AND scan_id=$2 AND date_action='process'AND job_state IN('actionable','accepted','deferred_error')

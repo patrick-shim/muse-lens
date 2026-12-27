@@ -1,0 +1,1 @@
+UPDATE library.post_photos SET status='processing',response_metadata=response_metadata||jsonb_build_object('response_content_type',$1::text,'response_content_length',$2::bigint,'byte_size',$2::bigint,'sha256',$3::text,'sha512',$4::text,'blake3',$5::text,'hash_completeness','complete_triple_hash'),attempts=attempts+1,last_attempt_at=$6,updated_at=$6 WHERE id=$7

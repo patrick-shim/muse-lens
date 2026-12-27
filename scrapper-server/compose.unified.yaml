@@ -1,0 +1,102 @@
+name: instagram-scrapper
+services:
+  backend:
+    image: instagram-scrapper-backend:${SCRAPPER_IMAGE_TAG:?Qualified image tag required}
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 13m
+    user: "${SCRAPPER_CONTAINER_UID:-1000}:${SCRAPPER_CONTAINER_GID:-1000}"
+    extra_hosts:
+      - "${SCRAPPER_POSTGRES_HOST:?Database host name required}=${SCRAPPER_POSTGRES_ADDRESS:?Database address required}"
+    ports:
+      - "${SCRAPPER_BIND_ADDRESS:?LAN address required}:${SCRAPPER_HTTP_PORT:-8081}:8080"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 1024
+    mem_limit: 6g
+    cpus: 6.0
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=256m,mode=1777
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "5"}
+    environment:
+      SCRAPPER_DATABASE_DSN_FILE: /run/secrets/postgres_runtime_dsn
+      SCRAPPER_POSTGRES_DATABASE: instagram_scrapper_db
+      SCRAPPER_POSTGRES_HOST: ${SCRAPPER_POSTGRES_HOST}
+      SCRAPPER_POSTGRES_PORT: ${SCRAPPER_POSTGRES_PORT:-5432}
+      SCRAPPER_POSTGRES_CA_FILE: /run/trust/${SCRAPPER_POSTGRES_HOST}.crt
+      SCRAPPER_ADMIN_USERNAME: ${SCRAPPER_ADMIN_USERNAME:?Admin account required}
+      SCRAPPER_ADMIN_PASSWORD_FILE: /run/secrets/admin_password
+      SCRAPPER_SESSION_SECRET_FILE: /run/secrets/session_secret
+      SCRAPPER_TOKEN_DERIVATION_SECRET_FILE: /run/secrets/token_derivation_secret
+      SCRAPPER_STAGING_ROOT: /var/lib/scrapper/staging
+      # Beside the staged photos: a folder that every installed server already keeps.
+      SCRAPPER_LOGS_DIR: /var/lib/scrapper/staging/logs
+      SCRAPPER_UPDATES_DIR: /var/lib/scrapper/updates
+      SCRAPPER_ARCHIVE_ROOT: /archive
+      SCRAPPER_ARCHIVE_UUID: ${SCRAPPER_ARCHIVE_UUID:?Archive ID required}
+      SCRAPPER_SITE_HOST: ${SCRAPPER_BIND_ADDRESS}
+      SCRAPPER_SITE_PORT: ${SCRAPPER_HTTP_PORT:-8081}
+      SCRAPPER_BASE_URL: http://${SCRAPPER_BIND_ADDRESS}:${SCRAPPER_HTTP_PORT:-8081}
+      SCRAPPER_ADMIN_PUBLIC_URL: https://${SCRAPPER_ADMIN_FQDN:?Administration host required}
+      SCRAPPER_ADMIN_FQDN: ${SCRAPPER_ADMIN_FQDN}
+      SCRAPPER_TRUSTED_EDGE_ADDRESS: ${SCRAPPER_TRUSTED_EDGE_ADDRESS:?Existing edge address required}
+      SCRAPPER_MAX_UPLOAD_BYTES: ${SCRAPPER_MAX_UPLOAD_BYTES:-52428800}
+      SCRAPPER_MAX_JSON_BYTES: ${SCRAPPER_MAX_JSON_BYTES:-1048576}
+      SCRAPPER_WORKER_NAME: ${SCRAPPER_WORKER_NAME:-archive-worker-1}
+      SCRAPPER_HTTP_REQUEST_TIMEOUT_SECONDS: ${SCRAPPER_HTTP_REQUEST_TIMEOUT_SECONDS:-110}
+      SCRAPPER_HTTP_UPLOAD_TIMEOUT_SECONDS: ${SCRAPPER_HTTP_UPLOAD_TIMEOUT_SECONDS:-660}
+      SCRAPPER_POSTGRES_STATEMENT_TIMEOUT_MS: ${SCRAPPER_POSTGRES_STATEMENT_TIMEOUT_MS:-120000}
+      SCRAPPER_POSTGRES_LOCK_TIMEOUT_MS: ${SCRAPPER_POSTGRES_LOCK_TIMEOUT_MS:-10000}
+      SCRAPPER_LEASE_SECONDS: ${SCRAPPER_LEASE_SECONDS:-120}
+      SCRAPPER_SESSION_HOURS: ${SCRAPPER_SESSION_HOURS:-12}
+      SCRAPPER_REMEMBER_SESSION_DAYS: ${SCRAPPER_REMEMBER_SESSION_DAYS:-30}
+      SCRAPPER_ADMIN_LOGIN_ATTEMPT_LIMIT: ${SCRAPPER_ADMIN_LOGIN_ATTEMPT_LIMIT:-5}
+      SCRAPPER_ADMIN_LOGIN_WINDOW_SECONDS: ${SCRAPPER_ADMIN_LOGIN_WINDOW_SECONDS:-300}
+      SCRAPPER_ADMIN_LOGIN_BLOCK_SECONDS: ${SCRAPPER_ADMIN_LOGIN_BLOCK_SECONDS:-900}
+      SCRAPPER_WORKER_LEASE_SECONDS: ${SCRAPPER_WORKER_LEASE_SECONDS:-300}
+      SCRAPPER_WORKER_POLL_SECONDS: ${SCRAPPER_WORKER_POLL_SECONDS:-2}
+      SCRAPPER_WORKER_MAX_ATTEMPTS: ${SCRAPPER_WORKER_MAX_ATTEMPTS:-3}
+      SCRAPPER_WORKER_BINDING_CHECK_SECONDS: ${SCRAPPER_WORKER_BINDING_CHECK_SECONDS:-60}
+      SCRAPPER_WORKER_RETRY_MAX_SECONDS: ${SCRAPPER_WORKER_RETRY_MAX_SECONDS:-60}
+      SCRAPPER_LOG_LEVEL: ${SCRAPPER_LOG_LEVEL:-info}
+    secrets: [postgres_runtime_dsn, admin_password, session_secret, token_derivation_secret]
+    volumes:
+      - type: bind
+        source: ${SCRAPPER_DATABASE_SETTINGS_DIR:-./database-settings}
+        target: /var/lib/scrapper/database
+        bind: {create_host_path: false}
+      # Where the updater on the host tells what it does and reads the owner's answers.
+      - type: bind
+        source: ${SCRAPPER_UPDATES_DIR:-./updates}/shared
+        target: /var/lib/scrapper/updates/shared
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${SCRAPPER_UPDATES_DIR:-./updates}/answers
+        target: /var/lib/scrapper/updates/answers
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${SCRAPPER_POSTGRES_CA_FILE:?Certificate required}
+        target: /run/trust/${SCRAPPER_POSTGRES_HOST}.crt
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${SCRAPPER_STAGING_HOST_PATH:?Local staging required}
+        target: /var/lib/scrapper/staging
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${SCRAPPER_ARCHIVE_HOST_PATH:?Mounted archive required}
+        target: /archive
+        bind: {create_host_path: false, propagation: rslave}
+secrets:
+  postgres_runtime_dsn:
+    file: ${SCRAPPER_STANDALONE_RUNTIME_DSN_FILE:?Standalone runtime credential file required}
+  admin_password:
+    file: ${SCRAPPER_ADMIN_PASSWORD_FILE:?Admin password file required}
+  session_secret:
+    file: ${SCRAPPER_SESSION_SECRET_FILE:?Session key file required}
+  token_derivation_secret:
+    file: ${SCRAPPER_TOKEN_DERIVATION_SECRET_FILE:?Token key file required}

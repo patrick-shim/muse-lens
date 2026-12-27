@@ -1,0 +1,54 @@
+[package]
+name = "scrapper-ops"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+library-sync = ["scrapper-media/decoders", "dep:rusqlite"]
+native-operator-tests = []
+
+[[test]]
+name = "gateway_contract"
+required-features = ["native-operator-tests"]
+
+[[bin]]
+name = "scrapper-caption-source"
+path = "src/bin/scrapper-caption-source.rs"
+
+[[bin]]
+name = "scrapper-sync-library"
+path = "src/bin/scrapper-sync-library.rs"
+required-features = ["library-sync"]
+
+[dependencies]
+async-trait.workspace = true
+rand.workspace = true
+regex.workspace = true
+proc-macro2.workspace = true
+syn.workspace = true
+scrapper-core.workspace = true
+scrapper-media.workspace = true
+scrapper-postgres.workspace = true
+scrapper-release.workspace = true
+clap.workspace = true
+chrono.workspace = true
+hex.workspace = true
+rusqlite = { workspace = true, optional = true }
+rustix.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+tar.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+url.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]

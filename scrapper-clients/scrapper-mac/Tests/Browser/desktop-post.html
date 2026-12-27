@@ -1,0 +1,182 @@
+<!doctype html><html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>html,body{margin:0;font:16px system-ui}main,.surface{position:relative;width:995px;min-height:907px}
+.card{position:relative;display:flex;width:785px;height:600px;margin-left:100px;top:20px}
+.left,.frame{position:relative;width:450px;height:600px;overflow:hidden;flex:none}.slides{display:flex;width:900px;height:600px}
+.photo{width:450px;height:600px;object-fit:contain;flex:none}.right,.rightWrapper,.metadata{width:335px;height:600px;flex:none}
+.authorRow{display:flex;width:335px;height:60px;align-items:center}.avatar{display:flex;width:44px;height:60px;align-items:center}
+.avatar img{width:30px;height:30px}.name{width:291px}.comments{height:433px;overflow:hidden}.commentPhoto{width:200px;height:180px}
+.sponsoredRow{height:111px}.sponsoredRow+.comments{height:382px}.sponsoredRow .name>div{line-height:22px}
+.sharedAvatars{position:relative;display:block;width:44px;height:44px;flex:none}.sharedAvatars img{position:absolute;width:28px;height:28px}
+.sharedAvatars img:first-child{left:0;top:2px}.sharedAvatars img+img{left:16px;top:16px}
+.sharedName{display:flex;align-items:center;gap:8px}.coauthors{display:inline-block;font-size:14px;white-space:nowrap}
+.twoAuthorAvatars{position:relative;width:44px;height:44px;flex:none}.twoAuthorAvatars span{position:absolute;left:0;top:2px;width:28px;height:28px}.twoAuthorAvatars span+span{left:16px;top:16px}.twoAuthorAvatars img{display:block;width:28px;height:28px}.twoAuthorNames{position:relative;display:flex;align-items:center;gap:8px;font-size:14px;white-space:nowrap}
+.countCover{position:absolute;inset:0;background:black;z-index:3}
+.footer{height:106px}.permalink{display:block;height:28px}.cover{position:absolute;inset:0;z-index:1;background:transparent}
+.next{position:absolute;right:12px;top:280px;z-index:2}.right .next{right:16px;top:250px}.neighbor{position:absolute;left:20px;top:650px}
+.neighbor img{width:300px;height:220px}.competing .card{position:absolute;left:10px;top:20px;margin:0;transform:scale(.6);transform-origin:top left}
+.competing .card.copy{left:500px}
+.desktopVideo,.desktopPoster{display:block;width:450px;height:600px}.desktopPoster{position:absolute;inset:0;z-index:1}
+.desktopPlay{position:absolute;left:157px;top:232px;width:135px;height:135px;z-index:2;cursor:pointer;background:transparent}
+.desktopPlayCover{position:absolute;left:153px;top:228px;width:143px;height:143px;z-index:3;background:black}
+.edge main,.edge .surface{width:100%;min-height:1200px}.edge .card{width:720px;height:491px;margin-left:20px;top:11px}
+.edge .left,.edge .frame{width:368px;height:491px}.edge .slides{width:736px;height:491px}.edge .photo{width:368px;height:491px}
+.edge .right,.edge .rightWrapper,.edge .metadata{width:352px;height:491px}.edge .authorRow{width:352px}
+.edge .name{width:308px}.edge .comments{height:325px}
+.edge .next{right:8px;top:229px;width:32px;height:32px;border:0;padding:0;border-radius:16px;background:white}
+.edgeBar{position:fixed;left:0;right:0;bottom:0;height:64px;background:#151515;z-index:20}
+</style></head><body><main><div class="surface"></div></main>
+<script>
+const selected='__DESKTOP_KIND__';
+const shared=selected.startsWith('shared:'),twoAuthors=selected.startsWith('twoAuthors:'),sponsored=selected.startsWith('sponsored:');
+const variant=shared||twoAuthors||sponsored?selected.slice(selected.indexOf(':')+1):selected;
+const video=variant.startsWith('video:'),edge=variant.startsWith('edge:');
+const kind=video?variant.slice(6):edge?variant.slice(5):variant;window.desktopClicks=0;window.desktopPlayClicks=0;window.edgeScrolls=0;window.revealScrolls=0;
+if(edge)document.documentElement.classList.add('edge');
+const picture=color=>URL.createObjectURL(new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="450" height="600"><rect width="450" height="600" fill="'+color+'"/></svg>'],{type:'image/svg+xml'}));
+const red=picture('red'),blue=picture('blue'),green=picture('green');
+const author=twoAuthors?'fixture_original':kind==='foreignAuthor'?'foreign_owner':'fixture_owner';
+const name='<div>'.repeat(10)+'<a href="/'+author+'/">'+(kind==='wrongName'?'unrelated_name':author)+'</a>'+'</div>'.repeat(10);
+let row='<div class="authorRow" '+(kind==='hiddenAuthor'?'hidden':kind==='inertAuthor'?'inert':'')+'><div class="avatar"><img src="'+red+'" alt="profile picture" '+(kind==='largeAvatar'?'style="width:110px;height:110px"':'')+'></div><div class="name">'+name+'</div>'+(kind==='extraAuthor'?'<a href="/other_owner/">other_owner</a>':'')+'</div>';
+if(kind==='missingAuthor') row='<div class="authorRow"><span>Unavailable author</span></div>';
+if(shared){
+  const firstAvatar='<img src="'+red+'" alt="profile picture" '+(kind==='largeAvatar'?'style="width:110px;height:110px"':'')+'>';
+  const secondAvatar='<img src="'+green+'" alt="collaborator profile picture">';
+  // Qualify only a count link independently bound to the intended post.
+  const actionTarget=kind==='foreignAction'?'/p/ForeignTwo/':kind==='foreignActionOwner'?'/foreign_owner/p/FixtureOne/':'/p/FixtureOne/';
+  const avatars='<div class="sharedAvatars">'+firstAvatar+secondAvatar+(kind==='extraAvatar'?secondAvatar:'')+'</div>';
+  const count=kind==='bogusCount'?'other authors':'외 2명';
+  let action='<a class="coauthors" href="'+actionTarget+'" '+(kind==='buttonRole'?'role="button"':'')+'>'+count+'</a>';
+  if(kind==='missingAction')action='<span>'+count+'</span>';
+  if(kind==='coveredAction')action='<span style="position:relative">'+action+'<span class="countCover"></span></span>';
+  const names='<div class="name sharedName"><a href="/'+author+'/">'+(kind==='wrongName'?'unrelated_name':author)+'</a>'+action
+    +(kind==='extraAuthor'?'<a href="/other_owner/">other_owner</a>':'')+(kind==='ambiguousAction'?action:'')+'</div>';
+  row='<div class="authorRow">'+(kind==='avatarAfterName'?names+avatars:avatars+names)+'</div>';
+}
+if(twoAuthors){
+  const first=kind==='swappedAuthors'?'fixture_owner':kind==='wrongOriginal'?'foreign_original':author,second=kind==='swappedAuthors'?author:kind==='foreignSelected'?'foreign_owner':'fixture_owner';
+  const avatars='<div class="twoAuthorAvatars"><span role="link"><img src="'+red+'" alt="profile picture"></span><span role="link"><img src="'+green+'" alt="collaborator profile picture"></span></div>';
+  const names='<div class="name twoAuthorNames"><div><a href="/'+first+'/">'+first+'</a></div><div>및</div><div'+(kind==='hiddenSelected'?' hidden':'')+'><a href="/'+second+'/">'+second+'</a></div>'
+    +(kind==='thirdAuthor'?'<div><a href="/third_owner/">third_owner</a></div>':'')+(kind==='coveredNames'?'<span class="countCover"></span>':'')+'</div>';
+  row='<div class="authorRow">'+avatars+names+'</div>';
+}
+if(sponsored){
+  const owner='<a href="/'+author+'/">'+author+'</a>';
+  const sponsor='<a href="/fixture_sponsor/">fixture_sponsor</a>';
+  const disclosure=kind==='fakeDisclosure'?'과(와) 함께하는 광고입니다':'과(와) 함께하는 협찬 광고입니다';
+  const location='<a href="/explore/locations/12345/fixture-location/">Fixture location</a>';
+  const foreign=kind==='foreignAnchor'?'<a href="/unrelated_owner/">unrelated_owner</a>':'';
+  row='<div class="authorRow sponsoredRow"><div class="avatar"><img src="'+red+'" alt="profile picture"></div>'
+    +'<div class="name"><div>'+owner+'</div><div>'+sponsor+disclosure+'</div><div>'+location+'</div>'+foreign+'</div></div>';
+}
+const next='<button class="next" aria-label="Next">Next</button>';
+let image='<img class="photo" id="desktopPhoto" src="'+red+'">';
+if(kind==='linkedPhoto') image='<a href="/fixture_owner/p/FixtureOne/">'+image+'</a>';
+if(kind.startsWith('empty')) image='';
+if(kind.startsWith('unready')) image='<img class="photo" id="desktopPhoto" src="'+URL.createObjectURL(new Blob(['not an image'],{type:'image/svg+xml'}))+'">';
+let media='<div class="left"><div class="frame"><div class="slides">'+image+'<img class="photo" src="'+blue+'"></div><div class="cover" '+(kind.startsWith('covered')&&kind!=='coveredAction'?'style="background:black"':'')+'></div>'+(kind==='outsideNext'?'':next)+'</div></div>';
+if(kind.startsWith('empty')) media='<div class="left"><div class="frame"></div></div>';
+if(video){
+  const current='<div class="frame" role="group" aria-label="Video player"><video class="desktopVideo" id="desktopVideo" preload="none" poster="'+red+'"></video>'
+    +'<img class="desktopPoster" id="desktopVideoCover" aria-hidden="true" src="'+red+'"><div class="desktopPlay" aria-label="Play"'+(kind==='hiddenPlay'?' hidden':'')+'></div>'
+    +(kind==='ambiguousPlay'?'<div class="desktopPlay" aria-label="Play" style="left:300px"></div>':'')
+    +(kind==='coveredPlay'?'<div class="desktopPlayCover"></div>':'')+'</div>';
+  media='<div class="left">'+(kind==='adjacentVideo'?'<div class="slides"><div class="photo"></div>'+current+'</div>':current)+'</div>';
+}
+let permalink=twoAuthors?'/fixture_original/p/FixtureOne/':'/fixture_owner/p/FixtureOne/';
+if(kind==='foreignPermalink') permalink='/fixture_owner/p/ForeignTwo/';
+if(kind==='foreignPermalinkOwner') permalink='/foreign_owner/p/FixtureOne/';
+if(sponsored&&kind==='missingPrefix') permalink='/p/FixtureOne/';
+const stamp=kind==='missingTimed'?'1 day ago':'<time datetime="'+(twoAuthors&&kind==='wrongTime'?'2026-01-02T00:00:00Z':'2026-01-01T00:00:00Z')+'">1 day ago</time>';
+const comments='<div class="comments"><a href="/commenter/">commenter</a> Caption <a href="/fixture_owner/">fixture_owner</a><img class="commentPhoto" src="'+blue+'" alt="comment attachment">'+(kind==='foreignPostInCard'?'<a href="/p/ForeignTwo/">Foreign post</a>':'')+(kind==='outsideNext'?next:'')+'</div>';
+const metadata='<div class="right"><div class="rightWrapper"><div class="metadata">'+row+comments+'<div class="footer"><a class="permalink" href="'+permalink+'">'+stamp+'</a></div></div></div></div>';
+const surface=document.querySelector('.surface');surface.innerHTML='<div class="card">'+media+metadata+'</div>';
+if(kind==='nestedClip')document.querySelector('.left .frame').style.height='90px';
+if(kind==='belowViewportPhoto')document.querySelector('.left .frame').style.top='270px';
+if(kind.startsWith('revealPhoto')){
+  document.documentElement.style.overflowX='hidden';
+  document.querySelector('.card').style.top='200px';
+  document.querySelector('.left .frame').style.top='100px';
+  document.querySelector('.left .next').remove();
+}
+if(kind.endsWith('LayoutEdge')){
+  document.documentElement.style.overflowX='auto';
+  for(const surface of document.querySelectorAll('main,.surface'))surface.style.width=(innerWidth+32)+'px';
+  const height=Math.min(innerHeight,document.documentElement.clientHeight);
+  if(video){const frame=document.querySelector('.left .frame').getBoundingClientRect();document.querySelector('.desktopPlay').style.top=(height+4-frame.top)+'px';}
+  else{const card=document.querySelector('.card').getBoundingClientRect();document.querySelector('.left .frame').style.top=(height+4-card.top)+'px';}
+}
+if(kind==='extraPane') document.querySelector('.card').insertAdjacentHTML('beforeend','<div style="position:absolute;left:446px;top:0;width:8px;height:600px;pointer-events:none"></div>');
+if(kind.endsWith('Before')||kind.endsWith('After')){
+  const neighbor='<div class="neighbor"><img src="'+green+'" alt="unrelated original"></div>';
+  surface.insertAdjacentHTML(kind.endsWith('Before')?'afterbegin':'beforeend',neighbor);
+}
+if(kind==='competingCards'){
+  surface.classList.add('competing');const copy=document.querySelector('.card').cloneNode(true);copy.classList.add('copy');surface.append(copy);
+}
+if(kind==='coveredCommentVideo'){
+  // The metadata/permalink ancestor includes both a covered original photo
+  // and a separately covered comment attachment. Its visible Play is not
+  // post-media authority, even though the generic owner proof is valid.
+  surface.innerHTML='<div style="position:relative;width:650px;min-height:700px"><header style="height:40px"><a href="/fixture_owner/">fixture_owner</a></header>'
+    +'<div class="frame" style="height:200px"><img class="photo" style="height:200px" src="'+red+'"><div class="cover" style="background:black"></div></div>'
+    +'<a class="permalink" href="/fixture_owner/p/FixtureOne/"><time datetime="2026-01-01T00:00:00Z">1 day ago</time></a>'
+    +'<section aria-label="Comment attachment"><div class="frame" role="group" aria-label="Video player" style="height:300px">'
+    +'<video class="desktopVideo" id="desktopVideo" preload="none" poster="'+blue+'" style="height:300px"></video>'
+    +'<img class="desktopPoster" id="desktopVideoCover" aria-hidden="true" src="'+blue+'" style="height:300px">'
+    +'<div class="desktopPlay" aria-label="Play" style="top:82px"></div></div></section></div>';
+}
+if(edge){
+  const tag=kind==='fixedOpaqueCover'||kind==='genericCover'?'div':'nav';
+  const overlay='<'+tag+' id="edgeSurface" class="edgeBar"'
+    +(kind==='modal'?' role="dialog" aria-modal="true" style="height:281px"':'')
+    +(kind==='genericCover'?' style="position:absolute;top:217px;bottom:auto"':'')+'></'+tag+'>';
+  document.body.insertAdjacentHTML('beforeend',kind==='foreignOverlay'?'<article>'+overlay+'</article>':overlay);
+  if(kind==='challenge')document.querySelector('#edgeSurface').innerHTML='<h2>Confirm it’s you</h2>';
+  if(kind==='nestedClip')document.querySelector('.left .frame').style.height='200px';
+  if(kind==='insufficientProof')document.querySelector('.authorRow').style.height='32px';
+  if(kind==='horizontalOverflow'){
+    for(const surface of document.querySelectorAll('main,.surface'))surface.style.width=(innerWidth+32)+'px';
+    document.querySelector('.authorRow').style.height='32px';
+  }
+  if(kind==='ambiguous'){const copy=document.querySelector('.left .next').cloneNode(true);copy.style.right='48px';document.querySelector('.left .frame').append(copy);}
+  const ordinaryScroll=window.scrollTo.bind(window);let changed=false;
+  window.scrollTo=(...args)=>{
+    window.edgeScrolls++;ordinaryScroll(...args);
+    if(changed||!kind.endsWith('Mutation'))return;changed=true;
+    if(kind==='sourceMutation')document.querySelector('#desktopPhoto').src=blue;
+    if(kind==='ownerMutation'){const name=document.querySelector('.authorRow a');name.href='/foreign_owner/';name.textContent='foreign_owner';}
+    if(kind==='routeMutation')history.replaceState(null,'','/p/ForeignTwo/');
+    if(kind==='proofMutation'){const row=document.querySelector('.authorRow');row.replaceWith(row.cloneNode(true));}
+    if(kind==='fixedMutation')document.querySelector('#edgeSurface').style.height='80px';
+    if(kind==='modalMutation')document.querySelector('#edgeSurface').setAttribute('aria-modal','true');
+    if(kind==='cardMutation')document.querySelector('.metadata').append(document.querySelector('#edgeSurface'));
+  };
+}
+if(kind.startsWith('offscreen')||kind.startsWith('revealPhoto')){
+  window.revealOriginalControl=document.querySelector('.desktopPlay');
+  const ordinaryScroll=window.scrollTo.bind(window);let changed=false;
+  window.scrollTo=(...args)=>{
+    window.revealScrolls++;ordinaryScroll(...args);
+    if(changed||!kind.endsWith('Mutation'))return;changed=true;window.revealMutationApplied=true;
+    if(kind.endsWith('SourceMutation')){
+      if(video)document.querySelector('#desktopVideo').src=blue;
+      else document.querySelector('#desktopPhoto').src=blue;
+    }
+    if(kind.endsWith('OwnerMutation')){const name=document.querySelector('.authorRow a');name.href='/foreign_owner/';name.textContent='foreign_owner';}
+    if(kind.endsWith('ProofMutation')){const row=document.querySelector('.authorRow');row.replaceWith(row.cloneNode(true));}
+    if(kind.endsWith('AssociationMutation'))document.querySelector('.left .frame').setAttribute('aria-label','Other player');
+    if(kind.endsWith('ControlMutation')){
+      const control=document.querySelector('.desktopPlay'),replacement=control.cloneNode(true);
+      replacement.addEventListener('click',()=>{window.desktopPlayClicks++;replacement.closest('.frame').querySelector('#desktopVideoCover')?.remove();});
+      control.replaceWith(replacement);
+    }
+  };
+}
+for(const control of document.querySelectorAll('.desktopPlay'))control.addEventListener('click',()=>{
+  window.desktopPlayClicks++;control.closest('.frame').querySelector('#desktopVideoCover')?.remove();
+});
+for(const button of document.querySelectorAll('.next'))button.addEventListener('click',()=>{
+  window.desktopClicks++;const photo=button.closest('.card').querySelector('#desktopPhoto');if(photo)photo.src=blue;button.remove();
+});
+</script></body></html>

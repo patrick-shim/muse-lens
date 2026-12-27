@@ -1,0 +1,1 @@
+UPDATE library.profiles SET bootstrap_status=CASE WHEN $7 THEN 'ready' ELSE coalesce(bootstrap_status,$2) END,committed_scan_id=$3,anchor_generation=coalesce(anchor_generation,0)+1,anchor_version=coalesce(anchor_version,1),last_successful_sync_at=$4,sync_created_at=coalesce(sync_created_at,$5),sync_updated_at=$6 WHERE id=$1

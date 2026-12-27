@@ -1,0 +1,1 @@
+UPDATE library.posts SET published_at_utc=COALESCE(published_at_utc,$1),publication_calendar_date=COALESCE(publication_calendar_date,$2),publication_timezone=COALESCE(publication_timezone,$3),publication_source=COALESCE(publication_source,'instagram_page'),publication_observed_at=COALESCE(publication_observed_at,$4),updated_at=$5 WHERE id=$6

@@ -1,0 +1,1 @@
+UPDATE library.processing_tasks AS t SET state='staged',error_type=NULL,error_message=NULL,details=t.details||jsonb_build_object('byte_size',$1::bigint,'sha256',$2::text,'sha512',$3::text,'blake3',$4::text,'staged_at',clock_timestamp()) WHERE t.id=$5 AND t.kind='upload'

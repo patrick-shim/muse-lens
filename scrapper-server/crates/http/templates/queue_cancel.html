@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="card">
+  {% if blocked %}
+  <p class="alert" role="alert">No jobs were cancelled.</p>
+  <p>A selected job changed or has unfinished work. Return to Jobs to see which jobs can be cancelled and what each blocked job is waiting for.</p>
+  {% elif cancelled %}
+  <h2>{{ cancelled }} job{% if cancelled != 1 %}s{% endif %} cancelled</h2>
+  <p>The cancelled jobs are available in History. Accepted photos, reports and download history stay saved.</p>
+  {% else %}
+  <h2>Cancel {{ count }} queued or paused job{% if count != 1 %}s{% endif %}?</h2>
+  <p>Cancellation ends these jobs permanently. Accepted photos, reports and download history stay saved. A cancelled job cannot resume.</p>
+  <ul class="deletion-targets">
+    {% for job in jobs %}
+    <li>
+      <strong>{% if job.pinned_username %}@{{ job.pinned_username }}{% else %}Profile unavailable{% endif %}</strong>
+      · {{ job.target.state|capitalize }} · <time datetime="{{ job.created_at }}">{{ job.created_at|replace("T", " ")|replace("Z", "") }} UTC</time>
+      <dl class="job-ids">
+        <dt>Job</dt><dd><code>{{ job.target.job_id }}</code></dd>
+        <dt>Pinned configuration</dt><dd><code>{{ job.target.configuration_revision_id }}</code></dd>
+        {% if job.target.latest_run_id %}<dt>Latest run</dt><dd><code>{{ job.target.latest_run_id }}</code></dd>{% endif %}
+      </dl>
+    </li>
+    {% endfor %}
+  </ul>
+  <form method="post" action="/jobs/queue-cancel{{ query_suffix or '' }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <input type="hidden" name="selection_json" value="{{ selection_json }}">
+    <input type="hidden" name="review_proof" value="{{ review_proof }}">
+    <button class="quiet danger" name="confirm" value="cancel_queued_jobs">Cancel {{ count }} job{% if count != 1 %}s{% endif %}</button>
+  </form>
+  {% endif %}
+  <a class="button quiet" href="{{ return_url }}">Return to Jobs</a>
+</section>
+{% endblock %}

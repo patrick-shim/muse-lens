@@ -1,0 +1,1 @@
+INSERT INTO library.jobs(id,job_type,profile_id,config_revision_id,storage_location_key,profile_snapshot,priority,requested_by,campaign_id,campaign_position,config_overrides_snapshot,execution_contract,state,not_before,cancel_requested,created_at)VALUES($1,$2,$3,$4,$5,$6,50,'campaign',$7,$8,$9,$10,'queued',clock_timestamp(),false,clock_timestamp())

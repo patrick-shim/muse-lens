@@ -1,0 +1,10 @@
+# The owner's answer on the screen starts a pass at once.
+[Unit]
+Description=Scrapper server update answers
+
+[Path]
+PathChanged=@HOME@/updates/answers
+Unit=scrapper-update.service
+
+[Install]
+WantedBy=paths.target

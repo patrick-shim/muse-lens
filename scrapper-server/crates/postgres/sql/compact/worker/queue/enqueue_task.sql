@@ -1,0 +1,1 @@
+INSERT INTO library.processing_tasks(id,kind,upload_id,job_id,state,priority,not_before,attempt_number,fence_generation) VALUES($1,'publish',$2,$3,'queued',50,clock_timestamp(),0,0) ON CONFLICT(upload_id) WHERE kind='publish' DO NOTHING RETURNING id

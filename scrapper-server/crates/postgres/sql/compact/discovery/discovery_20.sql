@@ -1,0 +1,1 @@
+UPDATE library.job_posts SET published_at_utc=COALESCE(published_at_utc,$1),publication_calendar_date=COALESCE(publication_calendar_date,$2),date_action=COALESCE(date_action,'process'),inspected_at=COALESCE(inspected_at,clock_timestamp()) WHERE job_id=$3 AND post_id=$4

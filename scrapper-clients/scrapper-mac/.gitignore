@@ -1,0 +1,5 @@
+*.log
+*.jsonl
+.native/
+DesktopClient/node_modules/
+DesktopClient/out/

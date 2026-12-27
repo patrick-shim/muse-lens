@@ -1,0 +1,1 @@
+UPDATE library.processing_tasks SET details=details||jsonb_build_object('last_batch_sequence',$1::integer,'reached_end',(details->>'reached_end')::boolean OR $2,'coverage_incomplete',(details->>'coverage_incomplete')::boolean OR $3) WHERE kind='scan_pass' AND job_id=$4 AND scan_id=$5 AND pass_number=$6

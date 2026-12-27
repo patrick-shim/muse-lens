@@ -1,0 +1,1 @@
+UPDATE library.processing_tasks AS t SET state='uploading',started_at=COALESCE(t.started_at,clock_timestamp()),error_type=NULL,error_message=NULL,details=t.details||jsonb_build_object('content_request_id',$1::uuid,'content_request_sha256',$2::bytea,'client_sha256',$3::text) WHERE t.id=$4 AND t.kind='upload'

@@ -1,0 +1,1 @@
+WITH parent AS MATERIALIZED (SELECT jobs.id,jobs.cancel_requested FROM library.jobs jobs JOIN library.job_runs runs ON runs.job_id=jobs.id WHERE runs.id=$1 FOR UPDATE OF jobs) SELECT runs.*,parent.cancel_requested FROM parent JOIN library.job_runs runs ON runs.job_id=parent.id WHERE runs.id=$1 FOR UPDATE OF runs

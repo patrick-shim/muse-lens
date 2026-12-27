@@ -1,0 +1,11 @@
+UPDATE library.processing_tasks AS t SET state=$1,
+    worker_id=$2,
+    attempt_number=$3,
+    fence_generation=$4,
+    lease_token_sha256=$5,
+    lease_expires_at=clock_timestamp()+make_interval(secs=>$6),
+    started_at=COALESCE(t.started_at,clock_timestamp()),
+    last_heartbeat_at=clock_timestamp(),
+    finished_at=NULL,
+    error_type=NULL,
+    error_message=NULL WHERE (t.id=$7) AND (t.kind='publish')

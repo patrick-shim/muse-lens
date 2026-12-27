@@ -1,0 +1,108 @@
+name: Publish a release
+# The one step that a person does. Everything after it goes by itself: the server
+# finds the release, replaces itself when nobody works, and gives the apps theirs.
+# The version is the one in release.json, so raise it first: scripts/release.mjs --next.
+# Publish only a commit whose tests passed with scripts/release-mac.sh and release-windows.ps1.
+# The machines of GitHub make every file of it. scripts/build-paths.mjs keeps their folders out.
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: What is new, for the owner. Separate several with a semicolon
+        type: string
+        default: ''
+      windows:
+        description: Also for Windows. Without it, apps on Windows stay as they are
+        type: boolean
+        default: true
+      rehearsal:
+        description: Rehearsal. Build and check everything with a throwaway key, publish nothing
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  ready:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.what.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: From main, newer than what is published, and with a way for the database
+        id: what
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash scripts/publish.sh ${{ inputs.rehearsal && 'check-rehearsal' || 'check' }}
+          echo "build=$(jq -r .build release.json)" >> "$GITHUB_OUTPUT"
+  apps:
+    needs: ready
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/desktop.yml
+    with:
+      platform: ${{ inputs.windows && 'both' || 'mac' }}
+  server:
+    needs: ready
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+      - name: Build the image and the host programs
+        env:
+          BUILD: ${{ needs.ready.outputs.build }}
+        run: |
+          set -euo pipefail
+          bash scrapper-server/scripts/package-server.sh "$BUILD" "$RUNNER_TEMP/release/server.tar"
+          mkdir "$RUNNER_TEMP/look" && tar -xf "$RUNNER_TEMP/release/server.tar" -C "$RUNNER_TEMP/look"
+          "$RUNNER_TEMP/look/bin/scrapper-ops" --version
+          ls -lR "$RUNNER_TEMP/look"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: server
+          path: ${{ runner.temp }}/release/server.tar
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+  publish:
+    needs: [ready, apps, server]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Holds the publishing key. Only main may use it.
+    environment: ${{ inputs.rehearsal && 'rehearsal' || 'release' }}
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          path: ${{ runner.temp }}/built
+      # The script takes the key out of its surroundings before it does anything else.
+      - name: Sign and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MUSELENS_UPDATE_KEY: ${{ !inputs.rehearsal && secrets.MUSELENS_UPDATE_KEY || '' }}
+          NOTES: ${{ inputs.notes }}
+          WITHOUT_WINDOWS: ${{ !inputs.windows && 'yes' || '' }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/release"
+          cd "$RUNNER_TEMP/built"
+          mv server/server.tar Scrapper-mac-arm64/*.dmg "$RUNNER_TEMP/release"
+          [[ -n $WITHOUT_WINDOWS ]] || mv Windows-Setup-*/*-Windows-Setup.exe "$RUNNER_TEMP/release"
+          bash "$GITHUB_WORKSPACE/scripts/publish.sh" ${{ inputs.rehearsal && 'rehearse' || 'publish' }} "$RUNNER_TEMP/release" "$NOTES"

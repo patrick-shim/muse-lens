@@ -1,0 +1,69 @@
+// The host of the app: the Instagram page, the engine, and the folder they share.
+import { join } from 'node:path';
+import { BrowserHost } from './browser';
+import { Controller } from './controller';
+import { exact, object } from './protocol';
+import { Storage } from './storage';
+import type { HostSystem } from './system';
+import type { HostModule } from './types';
+
+export function hostOf(system: HostSystem): HostModule {
+  let storage: Storage;
+  let trial = false;
+  return {
+    program: system.program,
+    prepare(helpers, data, inTrial) {
+      trial = inTrial;
+      system.begin(helpers);
+      storage = new Storage(data, system.files, trial ? undefined : system.earlierSettings);
+      system.files.directory(storage.chromium, true);
+      system.files.directory(join(storage.operations, 'crashes'), true);
+      return { userData: storage.chromium, operations: storage.operations };
+    },
+    async create(window, remote, paths, publish, live) {
+      let controller: Controller | undefined;
+      const browser = new BrowserHost(
+        window,
+        remote,
+        (patch) => controller?.browserChanged(patch),
+        (input) => controller?.trace(input),
+        () => controller?.slowedDown(),
+      );
+      // Until the screen names a place for it, the empty page covers nothing.
+      browser.setViewport({ x: 0, y: 0, width: 1, height: 1, visible: false });
+      const owner = new Controller(
+        window,
+        browser,
+        system,
+        storage,
+        {
+          engine: join(paths.helpers, system.program('engine')),
+          processor: join(paths.helpers, system.program('processor')),
+          resources: paths.resources,
+        },
+        publish,
+        live,
+        trial,
+      );
+      controller = owner;
+      await owner.initialize();
+      const captions = system.captionProgram?.(storage, paths.helpers);
+      captions?.renew();
+      return {
+        controller: owner,
+        setViewport(value) {
+          const bounds = object(value);
+          exact(bounds, ['x', 'y', 'width', 'height', 'visible']);
+          return browser.setViewport(bounds as never);
+        },
+        setHandsOn: (on) => browser.setHandsOn(on),
+        presentation() {
+          browser.layout();
+          owner.presentation();
+        },
+        dispose: () => browser.dispose(),
+        ...(captions ? { captions } : {}),
+      };
+    },
+  };
+}

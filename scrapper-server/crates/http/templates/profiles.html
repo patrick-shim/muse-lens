@@ -1,0 +1,72 @@
+{% extends 'base.html' %}
+{% block content %}
+<p class="intro">Configure the profiles available to your downloader clients. Deleting a profile removes it from {{ product }}; photos and download history stay saved.</p>
+<details class="card">
+  <summary>Add profile</summary>
+  <p class="muted">Re-add the same username later to reuse its saved history. Use its original archive folder.</p>
+  <form method="post" action="/profiles" class="grid">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}">
+    <label>Instagram username<input name="username" required maxlength="64" placeholder="sample.account"></label>
+    <label>Archive folder<input name="folder" required maxlength="255"></label>
+    <label>Selection weight<input type="number" name="selection_weight" min="1" max="1000" value="1" required></label>
+    <label class="check"><input type="checkbox" name="enabled" checked> Enabled</label>
+    <button>Add profile</button>
+  </form>
+</details>
+<form method="post" action="/profiles/delete/confirm" id="profile-delete-selection" class="card" hidden>
+  <input type="hidden" name="csrf_token" value="{{ csrf }}">
+  <input type="hidden" name="selection_json" value="[]">
+  <div class="row profile-actions">
+    <label class="check"><input type="checkbox" id="select-all-profiles"> Select all managed profiles</label>
+    <output id="profile-delete-count" aria-live="polite">0 selected</output>
+    <button class="quiet danger" disabled>Review selected profiles…</button>
+  </div>
+</form>
+<noscript><p class="muted">Use each profile’s Delete button below. Bulk selection requires JavaScript.</p></noscript>
+{% for p in profiles %}
+<section class="card">
+  <div class="row profile-actions">
+    <h2>@{{ p.username }}</h2>
+    <span class="badge">{% if not p.row_version %}Unmanaged{% elif p.archived_at %}Archived{% elif p.enabled %}Enabled{% else %}Disabled{% endif %}</span>
+    {% if p.row_version %}
+    <label class="check profile-delete-choice" hidden>
+      <input type="checkbox" form="profile-delete-selection" data-profile-id="{{ p.id }}" data-row-version="{{ p.row_version }}" disabled>
+      <span>Select @{{ p.username }}</span>
+    </label>
+    {% endif %}
+  </div>
+  <p class="muted">{{ p.folder or 'No archive folder' }}</p>
+  {% if not p.row_version %}
+  <p class="muted">This source profile has no control-plane settings and is read-only.</p>
+  {% else %}
+    {% if not p.archived_at %}
+    <details>
+      <summary>Edit settings</summary>
+      <form method="post" action="/profiles/{{ p.id }}/settings" class="grid">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}">
+        <input type="hidden" name="row_version" value="{{ p.row_version }}">
+        <label>Username<input name="username" value="{{ p.username }}" maxlength="64" required></label>
+        <label>Archive folder<input name="folder" value="{{ p.folder or '' }}" maxlength="255" required></label>
+        <label>Display order<input type="number" name="display_order" value="{{ p.display_order }}" min="1" required></label>
+        <label>Selection weight<input type="number" name="selection_weight" value="{{ p.selection_weight }}" min="1" max="1000" required></label>
+        <label class="check"><input type="checkbox" name="enabled"{% if p.enabled %} checked{% endif %}> Enabled</label>
+        <label class="full">Policy overrides (JSON)<textarea name="overrides_json" rows="7" maxlength="262144">{{ (p.overrides or {})|tojson }}</textarea></label>
+        <button>Save settings</button>
+      </form>
+    </details>
+    <form method="post" action="/profiles/{{ p.id }}/archive" class="inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <button class="quiet danger">Archive profile</button>
+    </form>
+    {% endif %}
+    <form method="post" action="/profiles/delete/confirm" class="inline">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <input type="hidden" name="selection_json" value='[{"id":{{ p.id }},"row_version":{{ p.row_version }}}]'>
+      <button class="quiet danger" aria-label="Review deletion of @{{ p.username }}">Delete profile…</button>
+    </form>
+  {% endif %}
+</section>
+{% else %}
+<section class="card empty">No profiles configured. Add a profile to begin.</section>
+{% endfor %}
+{% endblock %}

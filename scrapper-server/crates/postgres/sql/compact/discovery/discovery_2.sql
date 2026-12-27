@@ -1,0 +1,1 @@
+UPDATE library.job_posts SET job_state=CASE WHEN date_action='process'THEN 'actionable'ELSE 'discovered'END,defer_stage=NULL,defer_reason=NULL,deferred_at=NULL,updated_at=clock_timestamp()WHERE job_id=$1 AND job_state='deferred_error'AND deferred_at<(SELECT started_at FROM library.job_runs job_runs WHERE id=$2 AND job_id=$1)

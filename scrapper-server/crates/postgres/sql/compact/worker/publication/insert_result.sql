@@ -1,0 +1,1 @@
+UPDATE library.processing_tasks SET result=jsonb_build_object('fence_generation',$2::bigint,'retained',$3::boolean,'decision',$4::text,'action',$5::text,'metadata',$6::jsonb,'detection',$7::jsonb,'result_sha256',$8::text,'started_at',$9::timestamptz,'finished_at',$10::timestamptz,'created_at',clock_timestamp()) WHERE kind='publish' AND id=$1 AND result IS NULL

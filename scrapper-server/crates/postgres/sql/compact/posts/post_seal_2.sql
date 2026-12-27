@@ -1,0 +1,1 @@
+ AS upload_committed FROM (SELECT * FROM library.receipts WHERE kind='asset') receipts JOIN (SELECT a.*,a.file_id AS catalog_media_object_id,a.location_id AS catalog_file_instance_id FROM library.post_photos a) assets ON assets.id=receipts.asset_id WHERE receipts.job_id=$1 AND assets.post_id=$2 ORDER BY receipts.asset_id FOR UPDATE OF receipts

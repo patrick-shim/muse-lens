@@ -1,0 +1,1 @@
+UPDATE library.processing_tasks SET state='closed',finished_at=clock_timestamp(),details=details||jsonb_build_object('discovery_closed',true,'canonical_shortcode_count',$1::integer,'canonical_shortcode_sha256',$2::text) WHERE kind='scan_pass' AND job_id=$3 AND scan_id=$4 AND pass_number=$5

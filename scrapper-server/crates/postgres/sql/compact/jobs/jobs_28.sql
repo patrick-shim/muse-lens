@@ -1,0 +1,1 @@
+SELECT count(*)AS total,count(*)FILTER(WHERE job_state='history_terminal')AS history,count(*)FILTER(WHERE membership_state='unresolved' AND job_state NOT IN ('ownership_skipped','acquisition_skipped'))AS unresolved,count(*)FILTER(WHERE job_state='ownership_skipped')AS ownership_skipped FROM library.job_posts WHERE job_id=$1

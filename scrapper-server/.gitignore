@@ -1,0 +1,14 @@
+/target/
+/bin/
+/.env
+/.env.*
+!/.env.example
+/backups/
+/secrets/
+*.crt
+*.key
+*.pem
+*.log
+._*
+.DS_Store
+Thumbs.db

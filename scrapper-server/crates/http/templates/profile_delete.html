@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="card">
+  {% if completed %}
+  <h2>{{ count }} profile{% if count != 1 %}s{% endif %} removed</h2>
+  <p>Photos and download history remain saved. Re-add the same username later to reuse its saved history.</p>
+  {% elif can_delete %}
+  <h2>Delete {{ count }} selected profile{% if count != 1 %}s{% endif %}?</h2>
+  <p>These profiles will disappear from management, client selection and new downloads. Photos, past runs and download history stay saved.</p>
+  <p>Re-add the same username later to reuse its saved history.</p>
+  {% else %}
+  <p class="alert" role="alert">Nothing was deleted. {% if count == 1 %}The selected profile has{% else %}Selected profiles have{% endif %} unfinished download work.</p>
+  <p>Finish that work or explicitly cancel it in <a href="/jobs">Jobs</a>, then return to Profiles and select again. Saving a run for later keeps its unfinished work. No jobs were cancelled.</p>
+  {% endif %}
+  <ul class="deletion-targets">
+    {% for p in profiles %}
+    <li><strong>@{{ p.username }}</strong>{% if not completed and p.unfinished_jobs %} — {{ p.unfinished_jobs }} unfinished job{% if p.unfinished_jobs != 1 %}s{% endif %}{% endif %}</li>
+    {% endfor %}
+  </ul>
+  <div class="row profile-actions">
+    {% if can_delete and not completed %}
+    <form method="post" action="/profiles/delete">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <input type="hidden" name="selection_json" value="{{ selection_json }}">
+      <button class="quiet danger" name="confirm" value="delete_profiles">Delete {{ count }} profile{% if count != 1 %}s{% endif %}</button>
+    </form>
+    {% endif %}
+    <a class="button quiet" href="/profiles">{% if completed %}Return to profiles{% else %}Cancel and return{% endif %}</a>
+  </div>
+</section>
+{% endblock %}

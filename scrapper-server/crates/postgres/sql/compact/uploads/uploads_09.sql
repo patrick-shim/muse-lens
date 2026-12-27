@@ -1,0 +1,1 @@
+INSERT INTO library.events(event_type,source_key,job_id,asset_id,occurred_at,detail) SELECT 'attached_upload',jsonb_build_array($1::uuid,$2::bigint)::text,$1,$2,clock_timestamp(),jsonb_build_object('upload_id',$3::uuid) FROM library.processing_tasks u WHERE u.id=$3 AND u.kind='upload' AND u.job_id=$1 AND u.asset_id=$2 ON CONFLICT(event_type,source_key) DO NOTHING

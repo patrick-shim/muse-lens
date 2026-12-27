@@ -1,0 +1,833 @@
+{
+  "format": 1,
+  "max_frame_bytes": 8192,
+  "stages": [
+    "discovery",
+    "navigation",
+    "carousel",
+    "download",
+    "hash",
+    "analysis",
+    "server",
+    "browser",
+    "lifecycle",
+    "storage",
+    "verification"
+  ],
+  "events": [
+    "begin",
+    "end",
+    "observe",
+    "decision",
+    "retry",
+    "refuse",
+    "fail"
+  ],
+  "levels": [
+    "info",
+    "warning",
+    "error"
+  ],
+  "context": {
+    "uuid": [
+      "campaign_id",
+      "job_id",
+      "run_id",
+      "mutation_id"
+    ],
+    "profile": [
+      "profile"
+    ],
+    "shortcode": [
+      "shortcode"
+    ],
+    "integers": {
+      "slide": [
+        1,
+        10000
+      ],
+      "request_id": [
+        0,
+        9007199254740991
+      ],
+      "generation": [
+        0,
+        9007199254740991
+      ],
+      "document": [
+        0,
+        9007199254740991
+      ],
+      "invocation": [
+        0,
+        9007199254740991
+      ]
+    }
+  },
+  "facts": {
+    "booleans": [
+      "reached_end",
+      "complete",
+      "route_matches",
+      "has_main",
+      "has_article",
+      "next",
+      "signature_equal",
+      "first_slide",
+      "final_slide",
+      "prepared",
+      "replacement_requested",
+      "unknown_ack",
+      "reconciled",
+      "disabled",
+      "had_error",
+      "integrity_verified",
+      "acknowledged",
+      "document_changed",
+      "contents_destroyed",
+      "frame_destroyed",
+      "frame_detached",
+      "quarantined",
+      "native_loading",
+      "loading",
+      "profile_proven",
+      "association_present",
+      "scope_valid",
+      "pending_load",
+      "stale_context",
+      "raw_signature_equal",
+      "bottom",
+      "coverage_closed",
+      "expected_signature_valid",
+      "actual_signature_valid",
+      "direction_reversed",
+      "profile_reloaded"
+    ],
+    "integers": {
+      "resolver_popup_code": [
+        0,
+        99
+      ],
+      "pass": [
+        0,
+        1000000000
+      ],
+      "attempt": [
+        0,
+        1000000000
+      ],
+      "http_status": [
+        100,
+        599
+      ],
+      "observed_count": [
+        0,
+        1000000000
+      ],
+      "profile_total": [
+        0,
+        1000000000
+      ],
+      "scope_total": [
+        0,
+        1000000000
+      ],
+      "history_terminal": [
+        0,
+        1000000000
+      ],
+      "loaded_links": [
+        0,
+        1000000000
+      ],
+      "discovered": [
+        0,
+        1000000000
+      ],
+      "scroll_y": [
+        -1000000000,
+        1000000000
+      ],
+      "max_scroll": [
+        0,
+        1000000000
+      ],
+      "search_scrolls": [
+        0,
+        1000000
+      ],
+      "start_scroll_y": [
+        0,
+        1000000000000
+      ],
+      "start_grid_height": [
+        0,
+        1000000000000
+      ],
+      "end_scroll_y": [
+        0,
+        1000000000000
+      ],
+      "end_grid_height": [
+        0,
+        1000000000000
+      ],
+      "viewport_height": [
+        0,
+        1000000000
+      ],
+      "viewport_width": [
+        0,
+        1000000000
+      ],
+      "wrapper_depth": [
+        1,
+        8
+      ],
+      "wrapper_children": [
+        0,
+        4097
+      ],
+      "candidate_slot": [
+        0,
+        2
+      ],
+      "failing_slot": [
+        0,
+        2
+      ],
+      "rendered_image_count": [
+        0,
+        64
+      ],
+      "expected_assets": [
+        0,
+        10000
+      ],
+      "observed_slides": [
+        0,
+        10000
+      ],
+      "byte_size": [
+        0,
+        1099511627776
+      ],
+      "saved": [
+        0,
+        1000000000
+      ],
+      "filtered": [
+        0,
+        1000000000
+      ],
+      "pending": [
+        0,
+        1000000000
+      ],
+      "failed": [
+        0,
+        1000000000
+      ],
+      "weak_count": [
+        0,
+        1000000000
+      ],
+      "error_count": [
+        0,
+        1000000000
+      ],
+      "hash_count": [
+        0,
+        3
+      ],
+      "next_count": [
+        0,
+        10000
+      ],
+      "media_count": [
+        0,
+        10000
+      ],
+      "image_count": [
+        0,
+        10000
+      ],
+      "video_count": [
+        0,
+        10000
+      ],
+      "rejected_count": [
+        0,
+        1000000000
+      ],
+      "ready_count": [
+        0,
+        1000000000
+      ],
+      "dropped_count": [
+        0,
+        1000000000
+      ],
+      "native_error": [
+        -1000000,
+        1000000
+      ],
+      "budget_ms": [
+        0,
+        86400000
+      ],
+      "geometry_mask": [
+        0,
+        1023
+      ],
+      "anchor_width": [
+        0,
+        1000000000
+      ],
+      "anchor_height": [
+        0,
+        1000000000
+      ],
+      "held_index": [
+        0,
+        4096
+      ],
+      "sibling_index": [
+        0,
+        4096
+      ],
+      "detail_capped": [
+        0,
+        1
+      ],
+      "image_left_delta": [
+        -1000000000,
+        1000000000
+      ],
+      "image_top_delta": [
+        -1000000000,
+        1000000000
+      ],
+      "image_right_delta": [
+        -1000000000,
+        1000000000
+      ],
+      "image_bottom_delta": [
+        -1000000000,
+        1000000000
+      ],
+      "cell_left_delta": [
+        -1000000000,
+        1000000000
+      ],
+      "cell_top_delta": [
+        -1000000000,
+        1000000000
+      ],
+      "cell_right_delta": [
+        -1000000000,
+        1000000000
+      ],
+      "cell_bottom_delta": [
+        -1000000000,
+        1000000000
+      ],
+      "held_left_delta": [
+        -1000000000,
+        1000000000
+      ],
+      "held_top_delta": [
+        -1000000000,
+        1000000000
+      ],
+      "held_right_delta": [
+        -1000000000,
+        1000000000
+      ],
+      "held_bottom_delta": [
+        -1000000000,
+        1000000000
+      ],
+      "sibling_left_delta": [
+        -1000000000,
+        1000000000
+      ],
+      "sibling_top_delta": [
+        -1000000000,
+        1000000000
+      ],
+      "sibling_right_delta": [
+        -1000000000,
+        1000000000
+      ],
+      "sibling_bottom_delta": [
+        -1000000000,
+        1000000000
+      ],
+      "sibling_children": [
+        0,
+        4097
+      ],
+      "sibling_links": [
+        0,
+        4097
+      ],
+      "sibling_post_links": [
+        0,
+        4097
+      ],
+      "sibling_actions": [
+        0,
+        4097
+      ],
+      "sibling_semantics": [
+        0,
+        4097
+      ],
+      "unresolved_count": [
+        0,
+        1000000000
+      ],
+      "expected_strong_count": [
+        0,
+        65536
+      ],
+      "actual_strong_count": [
+        0,
+        65536
+      ],
+      "expected_fallback_count": [
+        0,
+        65536
+      ],
+      "actual_fallback_count": [
+        0,
+        65536
+      ],
+      "expected_blob_count": [
+        0,
+        65536
+      ],
+      "actual_blob_count": [
+        0,
+        65536
+      ],
+      "strong_match_count": [
+        0,
+        65536
+      ],
+      "fallback_match_count": [
+        0,
+        65536
+      ],
+      "identity_match_count": [
+        0,
+        65536
+      ]
+    },
+    "enums": {
+      "anchor_result": [
+        "found",
+        "not_found",
+        "above",
+        "below",
+        "loading",
+        "unclassified"
+      ],
+      "search_stop": [
+        "deadline",
+        "max_scrolls",
+        "top_revisited",
+        "bottom"
+      ],
+      "search_direction": [
+        "up",
+        "down"
+      ],
+      "resolver_stage": [
+        "route_invalid",
+        "selected_invalid",
+        "preflight_blocked",
+        "preflight_scope",
+        "preflight_error",
+        "summary_refused",
+        "summary_route_changed",
+        "summary_hit_failed",
+        "summary_read_error",
+        "summary_click_error",
+        "open_route_changed",
+        "open_article_detached",
+        "open_dialog_detached",
+        "popup_lost",
+        "popup_replaced",
+        "popup_not_recognized",
+        "popup_read_error",
+        "preclose_deadline",
+        "preclose_article_detached",
+        "preclose_dialog_detached",
+        "preclose_article_moved",
+        "preclose_popup_lost",
+        "preclose_popup_replaced",
+        "preclose_blocked",
+        "close_refused",
+        "close_read_error",
+        "close_click_error",
+        "close_route_changed",
+        "close_article_detached",
+        "close_dialog_detached",
+        "participants_refused",
+        "after_close_blocked",
+        "after_close_scope",
+        "after_close_summary",
+        "after_close_deadline",
+        "after_close_read_error",
+        "resolved"
+      ],
+      "operation": [
+        "begin",
+        "replace",
+        "close",
+        "navigate",
+        "reload",
+        "evaluate",
+        "processing_readiness",
+        "analyze_image",
+        "inspect_image",
+        "discover",
+        "scroll",
+        "reset",
+        "open_post",
+        "next",
+        "prepare",
+        "media",
+        "revalidate",
+        "calculate_hashes",
+        "download",
+        "analyze",
+        "verify",
+        "publish",
+        "job.claim",
+        "job.worklist",
+        "job.status",
+        "job.heartbeat",
+        "job.browser_seal",
+        "job.complete",
+        "job.release",
+        "job.fail",
+        "post.inspect",
+        "post.resume",
+        "post.seal",
+        "post.defer",
+        "post.skip",
+        "asset.preflight",
+        "asset.analysis",
+        "asset.receipt",
+        "upload.init",
+        "upload.content",
+        "discovery.batch",
+        "discovery.close",
+        "agent.heartbeat"
+      ],
+      "phase": [
+        "initial_readiness",
+        "canonical_readiness",
+        "independent_owner",
+        "profile_fallback",
+        "media_readiness",
+        "carousel_next",
+        "carousel_revalidation",
+        "publication",
+        "verification",
+        "discovery",
+        "grid",
+        "grid_membership",
+        "scroll",
+        "anchor_search",
+        "post_open",
+        "carousel_ingest",
+        "hash_calculation",
+        "image_analysis",
+        "preflight",
+        "upload",
+        "server_refresh",
+        "settlement",
+        "advance",
+        "advanced",
+        "prepare",
+        "finality",
+        "reuse",
+        "request",
+        "response",
+        "reconcile",
+        "closed",
+        "growth",
+        "deferred",
+        "settled",
+        "download"
+      ],
+      "mode": [
+        "direct_worklist",
+        "profile_link",
+        "head_sync",
+        "full_rescan",
+        "check",
+        "run",
+        "retry",
+        "profiles",
+        "enroll",
+        "save_run",
+        "restore_run",
+        "photo",
+        "video",
+        "new",
+        "resume",
+        "replay",
+        "all",
+        "single",
+        "independent",
+        "associated",
+        "up",
+        "down",
+        "forward",
+        "backward",
+        "bootstrap"
+      ],
+      "outcome": [
+        "ok",
+        "accepted",
+        "reused",
+        "skipped",
+        "pending",
+        "filtered",
+        "saved",
+        "deferred",
+        "failed",
+        "cancelled",
+        "rejected",
+        "queued",
+        "running",
+        "released",
+        "succeeded",
+        "exhausted",
+        "open",
+        "paused",
+        "complete",
+        "incomplete",
+        "unknown",
+        "suppressed"
+      ],
+      "kind": [
+        "photo",
+        "video",
+        "loading",
+        "navigation",
+        "empty_document",
+        "grid",
+        "media",
+        "pipe",
+        "pipe_timeout",
+        "protocol",
+        "validation",
+        "conflict",
+        "login",
+        "restriction",
+        "rate_limited",
+        "download",
+        "publication",
+        "processing",
+        "bootstrap",
+        "authentication",
+        "lease",
+        "stopped",
+        "cancelled",
+        "post_failure_ceiling",
+        "incomplete_work",
+        "unknown"
+      ],
+      "decision": [
+        "human",
+        "uncertain",
+        "non_human",
+        "disabled",
+        "error"
+      ],
+      "reason": [
+        "none",
+        "missing",
+        "ambiguous",
+        "not_visible",
+        "wrong_page",
+        "wrong_owner",
+        "already_changed",
+        "clicked",
+        "prepared",
+        "revealed",
+        "photo_revealed",
+        "unknown_acknowledgement",
+        "awaiting_stability",
+        "unstable_media",
+        "unchanged_slide",
+        "empty_document",
+        "navigation_failed",
+        "invalid_json",
+        "invalid_fields",
+        "stale_session",
+        "cancelled",
+        "timeout",
+        "busy",
+        "unavailable",
+        "configuration",
+        "protocol",
+        "navigation",
+        "media",
+        "pipe_timeout",
+        "login",
+        "rate_limited",
+        "restriction",
+        "validation",
+        "conflict",
+        "download",
+        "publication",
+        "grid",
+        "processing",
+        "bootstrap",
+        "authentication",
+        "lease",
+        "integrity",
+        "duplicate",
+        "normal",
+        "limit",
+        "scope_mismatch",
+        "scope_gap",
+        "scan_limit",
+        "no_change",
+        "read_failed",
+        "load_failed",
+        "load_rejected",
+        "execution_rejected",
+        "load_pending_at_stop",
+        "context_changed",
+        "stale_context",
+        "wrong_route",
+        "fresh_document",
+        "canonical_readiness",
+        "native_media_unavailable",
+        "missing_post_owner",
+        "ownership_skip_ineligible",
+        "ownership_skip_owned",
+        "ownership_skip_foreign_author",
+        "ownership_skip_missing_author",
+        "ownership_skip_possible_collaborator",
+        "ownership_skip_document_unavailable",
+        "ownership_skip_probe_unavailable",
+        "membership_main_missing",
+        "membership_metadata_missing",
+        "membership_marker_missing",
+        "membership_error_surface",
+        "ambiguous_active_media",
+        "ambiguous_controls",
+        "carousel_control_not_visible",
+        "missing_media_identity",
+        "missing_photo_url",
+        "unclassified_loading",
+        "unclassified",
+        "challenge",
+        "login_required",
+        "restricted",
+        "association_invalid",
+        "post_dialog_not_unique",
+        "dialog_obscured",
+        "article_not_unique",
+        "scope_offscreen",
+        "owner_conflict",
+        "route_owner_conflict",
+        "media_ambiguous",
+        "media_not_ready",
+        "linked_thumbnail",
+        "split_timed_owner_missing",
+        "split_inspection_limit",
+        "split_metadata_missing",
+        "split_owner_row",
+        "split_post_conflict",
+        "split_card",
+        "split_card_not_unique",
+        "main_not_unique",
+        "scope_inspection_limit",
+        "scope_owner_missing",
+        "scope_owner_conflict",
+        "scope_owner_header",
+        "scope_not_unique",
+        "scope_foreign_article",
+        "scope_foreign_post",
+        "carousel_current_media",
+        "carousel_next_request",
+        "carousel_lookahead_media",
+        "carousel_revalidation",
+        "carousel_reload",
+        "kind_changed",
+        "next_control_changed",
+        "identity_changed",
+        "safety_limit",
+        "completed_count",
+        "early_final",
+        "kind_identity",
+        "operator_requested",
+        "browser_used",
+        "app_closing",
+        "consecutive_recoverable_post_failures",
+        "deferred_acquisition_errors",
+        "cancel_requested",
+        "factory_header",
+        "factory_composite",
+        "factory_tabs_collection",
+        "factory_selected",
+        "factory_selected_route",
+        "candidate_collection",
+        "wrapper_grid",
+        "wrapper_path",
+        "wrapper_depth",
+        "tile_cell",
+        "tile_anchor",
+        "tile_action",
+        "tile_image_count",
+        "tile_image_ready",
+        "tile_geometry",
+        "row_structure",
+        "row_identity",
+        "row_geometry",
+        "row_spacing",
+        "admitted",
+        "foreign_reel_route",
+        "foreign_tv_route",
+        "intermediate_observation"
+      ],
+      "sibling_kind": [
+        "none",
+        "empty_div",
+        "structural_div",
+        "other",
+        "mixed",
+        "capped",
+        "missing_parent",
+        "outside_collection",
+        "nonstructural_parent",
+        "wrong_first_child"
+      ],
+      "hash_algorithms": [
+        "sha256_sha512_blake3"
+      ],
+      "expected_source_class": [
+        "invalid",
+        "strong_only",
+        "fallback_only",
+        "mixed"
+      ],
+      "actual_source_class": [
+        "invalid",
+        "strong_only",
+        "fallback_only",
+        "mixed"
+      ]
+    }
+  }
+}

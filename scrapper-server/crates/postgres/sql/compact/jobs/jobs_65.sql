@@ -1,0 +1,1 @@
+UPDATE library.job_runs SET state='interrupted',finished_at=clock_timestamp(),error_type='LeaseExpired',error_message='Client lease expired.'WHERE state IN('leased','running')AND lease_expires_at<=clock_timestamp()RETURNING id,job_id,fence_generation

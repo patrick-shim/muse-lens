@@ -1,0 +1,111 @@
+import { useId, useState } from 'react';
+import { Avatar } from './display';
+import { TextField } from './controls';
+import { Icon } from './icons';
+import { radioKeys } from './keys';
+
+export type PickerItem = {
+  /** Unique, and what `onPick` gives back. */
+  id: string;
+  label: string;
+  note?: string | undefined;
+  avatar?: string | undefined;
+  /** Stands for many, so it gets a drawing and not a letter. */
+  group?: boolean;
+  /** Work on it was stopped and can go on. */
+  mark?: string | undefined;
+};
+
+const MANY = 8;
+
+/**
+ * One out of a list that can be long. Searches by itself when there are many. `locked` says
+ * why nothing can be chosen now: a row that does nothing without a reason is a broken row.
+ */
+export function Picker({
+  label,
+  items,
+  value,
+  locked,
+  onPick,
+}: {
+  label: string;
+  items: readonly PickerItem[];
+  value: string;
+  locked?: string | undefined;
+  onPick: (id: string) => void;
+}) {
+  const [search, setSearch] = useState('');
+  const note = useId();
+  const wanted = search.trim().replace(/^@/, '').normalize('NFC').toLowerCase();
+  const shown = wanted ? items.filter((item) => item.label.normalize('NFC').toLowerCase().includes(wanted)) : items;
+  const reachable = shown.some((item) => item.id === value) ? value : shown[0]?.id;
+  return (
+    <div className="sui-picker" data-locked={locked ? '' : undefined}>
+      {locked && (
+        <p id={note} className="sui-picker-note">
+          <Icon name="lock" />
+          {locked}
+        </p>
+      )}
+      {items.length > MANY && (
+        <TextField
+          label={`${label} 찾기`}
+          hideLabel
+          icon="search"
+          placeholder="이름이나 폴더로 찾기"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+      )}
+      <div
+        className="sui-picker-list"
+        role="radiogroup"
+        aria-label={label}
+        aria-describedby={locked ? note : undefined}
+        onKeyDown={
+          locked
+            ? undefined
+            : radioKeys(
+                shown.map((item) => item.id),
+                value,
+                onPick,
+              )
+        }
+      >
+        {shown.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="radio"
+            aria-checked={item.id === value}
+            disabled={locked !== undefined && item.id !== value}
+            tabIndex={item.id === reachable ? 0 : -1}
+            onClick={() => !locked && item.id !== value && onPick(item.id)}
+          >
+            {item.group ? (
+              <span className="sui-picker-group" aria-hidden="true">
+                <Icon name="users" />
+              </span>
+            ) : (
+              <Avatar name={item.label} {...(item.avatar ? { src: item.avatar } : {})} size={40} />
+            )}
+            <span className="sui-picker-words">
+              <b title={item.label}>{item.label}</b>
+              {(item.mark || item.note) && (
+                <span>
+                  {item.mark && <em>{item.mark}</em>}
+                  {item.note}
+                </span>
+              )}
+            </span>
+            <span className="sui-picker-check" aria-hidden="true">
+              <Icon name="check" />
+            </span>
+          </button>
+        ))}
+        {shown.length === 0 && <p className="sui-picker-none">찾는 이름이 없습니다.</p>}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,1 @@
+INSERT INTO library.clients(id,kind,name,app_version,capabilities,enabled,created_at,last_seen_at) VALUES($1,'worker',$2,$3,$4,true,clock_timestamp(),clock_timestamp()) ON CONFLICT(name) WHERE kind='worker' DO UPDATE SET app_version=EXCLUDED.app_version,enabled=true,last_seen_at=clock_timestamp(),capabilities=EXCLUDED.capabilities RETURNING id

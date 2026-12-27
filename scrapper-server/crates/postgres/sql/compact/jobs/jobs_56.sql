@@ -1,0 +1,1 @@
+SELECT active.id AS revision_id,revisions.document FROM library.settings active JOIN library.settings revisions ON revisions.id=active.id WHERE active.category='policy' AND active.name='download' AND active.active FOR SHARE OF active

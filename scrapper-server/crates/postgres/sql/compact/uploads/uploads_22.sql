@@ -1,0 +1,1 @@
+INSERT INTO library.processing_tasks(id,kind,upload_id,job_id,state,priority,not_before,attempt_number,fence_generation)SELECT $1,'publish',$2,$3,'queued',50,clock_timestamp(),0,0 FROM library.processing_tasks u WHERE u.id=$2 AND u.kind='upload' AND u.job_id=$3 ON CONFLICT(upload_id) WHERE kind='publish' DO NOTHING
