@@ -22,7 +22,13 @@ pub const FAST_POST_LIMITS: Limits = [(600, 50), (3_600, 150), (86_400, 400)];
 pub const SLOW_POST_LIMITS: Limits = [(600, 30), (3_600, 120), (86_400, 400)];
 /// Starts of profiles and scrolls that load more of a list, counted beside the posts. An
 /// estimate.
-pub const LIST_LIMITS: Limits = [(600, 30), (3_600, 150), (86_400, 500)];
+pub const LISTS_A_DAY: i64 = 500;
+/// So many of them in a row, and then [`LIST_REST`] seconds without one. The owner chose five
+/// minutes after 1,000 posts, and one of them shows about 12.
+pub const LISTS_IN_A_ROW: i64 = 84;
+/// The same for [`Speed::Fast`], while nothing slows the login down: about 1,500 posts.
+pub const FAST_LISTS_IN_A_ROW: i64 = 125;
+pub const LIST_REST: i64 = 5 * 60;
 /// The factor of [`Speed::Slow`] is at least this.
 pub const SLOW_FACTOR: i64 = 2;
 /// Seconds of work, and the seconds in which the program then does nothing.
@@ -521,9 +527,9 @@ impl LoginPace {
         // Another list would only wait at its next scroll, so nothing else waits for it.
         let limit = match wanted {
             Wanted::Photos => None,
-            Wanted::List => limited_until(&self.lists, divided(LIST_LIMITS, factor), now),
+            Wanted::List => self.next_list(gentler, now),
             Wanted::Action | Wanted::Nothing => {
-                limited_until(&self.actions, self.post_limits(gentler), now)
+                limited_until(&self.actions, &self.post_limits(gentler), now)
             }
         };
         let limit = limit.map(|until| Wait {
@@ -577,6 +583,32 @@ impl LoginPace {
                 slow
             }
         }
+    }
+    /// When the list may be read on, if not now. The factor makes the rows shorter and the
+    /// rests longer. A row goes on over a shorter rest, also one that was long enough before
+    /// the factor rose. After the clock was set back, a group may start before the rest ended
+    /// and hold only what came after it.
+    fn next_list(&self, gentler: bool, now: i64) -> Option<i64> {
+        let factor = self.factor_for(gentler);
+        let in_a_row = if self.speed == Speed::Fast && factor == 1 {
+            FAST_LISTS_IN_A_ROW
+        } else {
+            LISTS_IN_A_ROW / factor
+        };
+        let rested = |group: i64| group + GROUP + LIST_REST * factor;
+        let mut row = 0;
+        let mut last = None;
+        for (at, count) in &self.lists {
+            if last.is_some_and(|last| rested(last) < *at + GROUP) {
+                row = 0;
+            }
+            row += count;
+            last = Some(*at);
+        }
+        let rest = last.filter(|_| row >= in_a_row).map(rested);
+        let day = [(DAY, LISTS_A_DAY / factor)];
+        rest.max(limited_until(&self.lists, &day, now))
+            .filter(|until| *until > now)
     }
     fn busiest(&mut self, now: i64) {
         let hour = self.opened(now, 3_600);
@@ -646,7 +678,7 @@ fn divided(limits: Limits, factor: i64) -> Limits {
     limits.map(|(span, most)| (span, most / factor))
 }
 /// When every limit allows one more, if not now.
-fn limited_until(groups: &Counted, limits: Limits, now: i64) -> Option<i64> {
+fn limited_until(groups: &Counted, limits: &[(i64, i64)], now: i64) -> Option<i64> {
     limits
         .iter()
         .filter_map(|(span, most)| {

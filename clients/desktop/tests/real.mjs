@@ -1,6 +1,7 @@
 // Starts the built app with an empty data folder. Nothing
 // is connected and nothing opens Instagram. It checks the wiring: the screen, the native
 // browser view in its slot, and a clean quit. `node tests/real.mjs [folder for pictures]`
+// Needs MUSELENS_HELPERS, the folder of the built engine programs.
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -8,6 +9,8 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron } from 'playwright';
 
+const helpers = process.env.MUSELENS_HELPERS;
+assert.ok(helpers, 'MUSELENS_HELPERS must name the folder of the built engine programs');
 const root = fileURLToPath(new URL('..', import.meta.url));
 const release = JSON.parse(await readFile(join(root, '../../release.json'), 'utf8'));
 const pictures = process.argv[2] && resolve(process.argv[2]);
@@ -19,7 +22,7 @@ const app = await _electron.launch({
   env: {
     ...process.env,
     MUSELENS_DATA: data,
-    MUSELENS_HELPERS: process.env.MUSELENS_HELPERS ?? join(data, 'no-helpers'),
+    MUSELENS_HELPERS: helpers,
     MUSELENS_RESOURCES: join(root, '..', process.platform === 'win32' ? 'windows' : 'mac', 'Resources'),
   },
 });
@@ -56,31 +59,29 @@ try {
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
   assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 1);
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].show());
-  if (process.env.MUSELENS_HELPERS) {
-    // The engine measures this computer, and only while the window shows.
-    const ticker = page.locator('.sui-ticker');
-    const says = async () => /CPU \d+%/.test(await ticker.getAttribute('aria-label'));
-    await until(says);
-    const words = () => ticker.getAttribute('aria-label');
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].hide());
+  // The engine measures this computer, and only while the window shows.
+  const ticker = page.locator('.sui-ticker');
+  const says = async () => /CPU \d+%/.test(await ticker.getAttribute('aria-label'));
+  await until(says);
+  const words = () => ticker.getAttribute('aria-label');
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].hide());
+  await page.waitForFunction(() => document.documentElement.hasAttribute('data-unseen'));
+  await page.waitForTimeout(500);
+  const before = await words();
+  await page.waitForTimeout(5_000);
+  assert.equal(await words(), before, 'nothing is measured behind a hidden window');
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].show());
+  await until(async () => (await words()) !== before);
+  if (process.platform === 'darwin') {
+    // Another window lies over all of it. This one still calls itself visible.
+    await app.evaluate(({ BrowserWindow }) => {
+      const [ours] = BrowserWindow.getAllWindows();
+      const { x, y, width, height } = ours.getBounds();
+      globalThis.over = new BrowserWindow({ x: x - 20, y: y - 20, width: width + 40, height: height + 40, frame: false, roundedCorners: false, enableLargerThanScreen: true, backgroundColor: '#000000' });
+    });
     await page.waitForFunction(() => document.documentElement.hasAttribute('data-unseen'));
-    await page.waitForTimeout(500);
-    const before = await words();
-    await page.waitForTimeout(5_000);
-    assert.equal(await words(), before, 'nothing is measured behind a hidden window');
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].show());
-    await until(async () => (await words()) !== before);
-    if (process.platform === 'darwin') {
-      // Another window lies over all of it. This one still calls itself visible.
-      await app.evaluate(({ BrowserWindow }) => {
-        const [ours] = BrowserWindow.getAllWindows();
-        const { x, y, width, height } = ours.getBounds();
-        globalThis.over = new BrowserWindow({ x: x - 20, y: y - 20, width: width + 40, height: height + 40, frame: false, roundedCorners: false, enableLargerThanScreen: true, backgroundColor: '#000000' });
-      });
-      await page.waitForFunction(() => document.documentElement.hasAttribute('data-unseen'));
-      await app.evaluate(() => globalThis.over.destroy());
-      await page.waitForFunction(() => !document.documentElement.hasAttribute('data-unseen'));
-    }
+    await app.evaluate(() => globalThis.over.destroy());
+    await page.waitForFunction(() => !document.documentElement.hasAttribute('data-unseen'));
   }
   if (pictures) await page.screenshot({ path: join(pictures, 'real-collect.png') });
   const card = page.getByRole('region', { name: '버전 정보' });

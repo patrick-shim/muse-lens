@@ -142,6 +142,22 @@ impl Server for FakeServer {
         Ok(format!("mark-{}", &login[login.len() - 2..]))
     }
 }
+impl Rules {
+    /// Two signs: a list then rests twenty minutes after each 21 permits.
+    pub(crate) fn slow_down_lists(&mut self) {
+        for change in 0..2 {
+            let report = Report {
+                sign: Some(change),
+                ..Report::default()
+            };
+            let question = (Uuid::nil(), Uuid::new_v4());
+            let answer = self
+                .pace
+                .ask(START, question, Wanted::Nothing, false, report);
+            assert_eq!(answer.change, change + 1);
+        }
+    }
+}
 type OnRest = Box<dyn FnMut(u64) + Send>;
 /// The app around the engine.
 pub(crate) struct FakeHost {
@@ -563,20 +579,20 @@ async fn a_short_limit_keeps_the_job_and_a_long_one_gives_it_back() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_scroll_waits_for_the_limit_of_an_hour_and_keeps_the_job() {
+async fn a_scroll_waits_for_a_long_rest_and_keeps_the_job() {
     let fixture = Fixture::new();
+    fixture.rules().slow_down_lists();
     let pace = fixture.open();
     let started = Instant::now();
     let scroll = async || {
         tokio::time::advance(Duration::from_secs(2)).await;
         pace.permit(Wanted::List, false, &cancel()).await
     };
-    // More than an hour allows, with the rests between.
-    for _ in 0..200 {
+    for _ in 0..100 {
         scroll().await.unwrap();
     }
     assert!(started.elapsed() > Duration::from_secs(3_600));
-    assert_eq!(fixture.rules().granted, 200);
+    assert_eq!(fixture.rules().granted, 100);
     // The owner's stop, a 429 and the limit of a day end it as before.
     let day = 24 * 3_600;
     while started.elapsed().as_secs() < day {
@@ -586,7 +602,7 @@ async fn a_scroll_waits_for_the_limit_of_an_hour_and_keeps_the_job() {
                 let hold = error.hold().unwrap();
                 assert_eq!(hold.reason, WaitReason::Limit);
                 assert!(hold.seconds.unwrap() > KEEP_LIST_WAIT);
-                assert_eq!(fixture.rules().granted, 500);
+                assert!(fixture.rules().granted >= 125);
                 return;
             }
         }
@@ -597,6 +613,7 @@ async fn a_scroll_waits_for_the_limit_of_an_hour_and_keeps_the_job() {
 #[tokio::test(start_paused = true)]
 async fn the_owner_ends_a_long_wait_down_the_list_at_once() {
     let fixture = Fixture::new();
+    fixture.rules().slow_down_lists();
     let pace = fixture.open();
     let cancel = cancel();
     let stop = cancel.clone();
@@ -629,6 +646,7 @@ async fn an_update_or_a_429_ends_a_long_wait_down_the_list() {
         .enumerate()
     {
         let fixture = Fixture::new();
+        fixture.rules().slow_down_lists();
         let pace = fixture.open();
         let (host, rules) = (fixture.host.clone(), fixture.server.rules.clone());
         let began = Arc::new(Mutex::new(None));

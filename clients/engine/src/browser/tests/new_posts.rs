@@ -490,6 +490,7 @@ impl World {
         configured.action_pacing =
             crate::pacing::ActionPacing::asking(crate::pace::tests::generous_in(&fixture));
         if let Some(Limits { lease, meanwhile }) = self.limits {
+            fixture.rules().slow_down_lists();
             let mut happened = false;
             // A wait that has to outlast a short lease.
             let long = if lease < 5 { 4.0 } else { 1.0 };
@@ -541,9 +542,9 @@ impl World {
     }
 }
 
-/// More posts than the limit of an hour allows to list.
+/// More posts than a slowed login lists without a long rest.
 fn large(lease: i64, meanwhile: Meanwhile) -> World {
-    let mut page = Page::new(tiles("Post", 2_400), 12);
+    let mut page = Page::new(tiles("Post", 480), 12);
     page.keep = Some(3.0 * VIEWPORT);
     let mut world = World::new(page, Server::default());
     world.ready = false;
@@ -555,14 +556,14 @@ async fn read_to_its_end(lease: i64, meanwhile: Meanwhile) -> usize {
     let world = large(lease, meanwhile);
     let work = world.scan().await.unwrap();
     assert!(work.reached_end && !work.passes[0].coverage_incomplete);
-    assert_eq!(world.server().seen.len(), 2_400);
+    assert_eq!(world.server().seen.len(), 480);
     // The page was not opened again.
     assert_eq!(world.page().loads, 0);
     world.server().heartbeats
 }
 
 #[tokio::test]
-async fn a_large_profile_is_read_to_its_end_through_the_limit_of_an_hour() {
+async fn a_large_profile_is_read_to_its_end_through_long_rests() {
     // The long wait lasts longer than the lease, which only the heartbeats keep.
     assert!(read_to_its_end(3, Meanwhile::Nothing).await > 4);
 }

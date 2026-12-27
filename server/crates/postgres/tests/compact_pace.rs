@@ -225,12 +225,12 @@ async fn computers_share_the_pace_of_one_login() {
     let third = "71000000003";
     let computer = computers[0];
     let list = ask(third, "list");
-    for _ in 0..30 {
+    for _ in 0..84 {
         let answer = pace.ask(computer, Uuid::new_v4(), &list).await.unwrap();
         assert!(answer.granted && answer.use_within_seconds.is_some());
     }
     let answer = pace.ask(computer, Uuid::new_v4(), &list).await.unwrap();
-    waits_for(&answer, WaitReason::Limit, 640);
+    waits_for(&answer, WaitReason::Limit, 310);
     let logins = records(&pool).await;
     assert!(
         logins
@@ -257,7 +257,7 @@ async fn computers_share_the_pace_of_one_login() {
     let answer = pace.ask(computer, Uuid::new_v4(), &page).await.unwrap();
     waits_for(&answer, WaitReason::Limit, 640);
     let used = now.used.last().unwrap();
-    assert_eq!((used.last_hour.posts, used.last_hour.lists), (50, 30));
+    assert_eq!((used.last_hour.posts, used.last_hour.lists), (50, 84));
     assert_eq!(used.busiest_hour, used.last_24_hours);
     pool.close().await;
 }

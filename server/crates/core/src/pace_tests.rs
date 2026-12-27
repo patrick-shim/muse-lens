@@ -80,10 +80,8 @@ fn values_equal_the_specification() {
         FAST_POST_LIMITS,
         [(10 * MINUTE, 50), (HOUR, 150), (24 * HOUR, 400)]
     );
-    assert_eq!(
-        LIST_LIMITS,
-        [(10 * MINUTE, 30), (HOUR, 150), (24 * HOUR, 500)]
-    );
+    assert_eq!((LISTS_IN_A_ROW, FAST_LISTS_IN_A_ROW), (84, 125));
+    assert_eq!((LIST_REST, LISTS_A_DAY), (5 * MINUTE, 500));
     assert_eq!(SLOW_FACTOR, 2);
     assert_eq!((WORK, REST), (50 * MINUTE, 10 * MINUTE));
     assert_eq!((FACTOR_AFTER_429, FACTOR_MOST), (4, 8));
@@ -187,15 +185,15 @@ fn another_speed_holds_from_the_next_question() {
 fn lists_and_pages_have_limits_of_their_own() {
     let list = |pace: &mut LoginPace, now| ask(pace, now, Wanted::List, Report::default());
     let mut pace = new();
-    for n in 0..30 {
+    for n in 0..84 {
         assert!(list(&mut pace, T + n).granted);
     }
-    assert_eq!(reason(list(&mut pace, T + 30)).unwrap().0, Limit);
-    assert_eq!(burst(&mut pace, T + 31).0, 35);
-    let used = pace.used(T + 70);
+    assert_eq!(reason(list(&mut pace, T + 84)).unwrap().0, Limit);
+    assert_eq!(burst(&mut pace, T + 85).0, 35);
+    let used = pace.used(T + 120);
     let both = Opened {
         posts: 35,
-        lists: 30,
+        lists: 84,
     };
     assert_eq!((used.last_hour, used.last_24_hours), (both, both));
     let later = pace.used(T + 2 * HOUR);
@@ -208,11 +206,7 @@ fn lists_and_pages_have_limits_of_their_own() {
     assert!(login.get("lists").is_none() && login.get("speed").is_none());
     let mut again = stored(&pace).with(Speed::Normal, pace.lists().clone());
     assert_eq!(again, pace);
-    assert!(!list(&mut again, T + 70).granted);
-    // Lists are divided by the factor as well.
-    let mut slowed = at_factor(4);
-    let granted = (0..20).filter(|n| list(&mut slowed, T + n).granted).count();
-    assert_eq!(granted, 7);
+    assert!(!list(&mut again, T + 120).granted);
 }
 #[test]
 fn photos_and_reports_cost_no_permit_but_photos_rest_too() {
@@ -556,6 +550,69 @@ fn the_screen_hears_which_computers_wait() {
     let waiting: Vec<_> = pace.waiting(T + 9).collect();
     assert_eq!(waiting, [(MAC, refused.wait.unwrap())]);
     assert_eq!(pace.waiting(until).count(), 0);
+}
+#[test]
+fn a_list_rests_five_minutes_after_a_thousand_posts() {
+    let read = |pace: &mut LoginPace, now| ask(pace, now, Wanted::List, Report::default());
+    // Reads until the first refusal: how many, when the last one was, and how long it rests.
+    let row = |pace: &mut LoginPace, mut now| {
+        let mut done = 0;
+        loop {
+            match read(pace, now).wait {
+                None => (done, now) = (done + 1, now + 5),
+                Some(wait) => return (done, wait.until.unwrap(), wait.until.unwrap() - now + 5),
+            }
+        }
+    };
+    for (speed, factor, most, minutes) in [
+        (Speed::Normal, 1, 84, 5),
+        (Speed::Slow, 1, 42, 10),
+        (Speed::Fast, 1, 125, 5),
+        // A sign or a 429 makes the rows shorter and the rests longer at every speed.
+        (Speed::Normal, 2, 42, 10),
+        (Speed::Fast, 4, 21, 20),
+        (Speed::Slow, 8, 10, 40),
+    ] {
+        let mut pace = at_factor(factor).with(speed, Counted::new());
+        let mut now = T;
+        for _ in 0..2 {
+            let (done, until, rest) = row(&mut pace, now);
+            assert_eq!(done, most, "{speed:?} {factor}");
+            let rest = rest - minutes * MINUTE;
+            assert!((0..=GROUP).contains(&rest), "{speed:?} {factor}: {rest}");
+            assert!(!read(&mut pace, until - 1).granted);
+            now = until;
+        }
+    }
+    // A shorter rest does not begin a new row, and a longer one does.
+    for (pause, left) in [(4 * MINUTE, 24), (6 * MINUTE, 84)] {
+        let mut pace = new();
+        for n in 0..60 {
+            assert!(read(&mut pace, T + n).granted);
+        }
+        assert_eq!(row(&mut pace, T + 60 + pause).0, left);
+    }
+    // Also after the clock was set back, when the groups start at odd times.
+    let mut pace = new();
+    let (_, until, _) = row(&mut pace, T);
+    let now = until - 4 * MINUTE - 3;
+    assert!(!read(&mut pace, now).granted);
+    let until = read(&mut pace, now).wait.unwrap().until.unwrap();
+    assert_eq!(row(&mut pace, until).0, 84);
+    // The day has its own end: 500 lists, whatever they rest.
+    let mut pace = new();
+    let (mut now, mut lists) = (T, 0);
+    while now < T + 20 * HOUR {
+        now = match read(&mut pace, now).wait {
+            None => {
+                lists += 1;
+                now + 5
+            }
+            Some(wait) => wait.until.unwrap(),
+        };
+    }
+    assert_eq!(lists, LISTS_A_DAY);
+    assert!(now >= T + 24 * HOUR);
 }
 #[test]
 fn a_stored_pace_continues_and_another_version_is_refused() {

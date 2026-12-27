@@ -366,7 +366,7 @@ jobs:
           npm ci --ignore-scripts --no-fund --no-audit
           node node_modules/electron/install.js
           npm test
-          node tests/real.mjs
+          MUSELENS_HELPERS="$GITHUB_WORKSPACE/clients/engine/target/debug" node tests/real.mjs
           node tests/starting.mjs
           node tests/moving.mjs
       - name: Desktop app, collecting with the window out of sight

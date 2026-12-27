@@ -668,9 +668,12 @@ from the next action on, also while one collects.
 | Posts in 10 minutes | 15 | 35 | 50 | Estimate, from the time that 100 posts may take |
 | Posts in an hour | 60 | 150 | 150 | In the records from November to December 2026 every hour above 200 posts was followed by a 429. The best hour without one had 176 |
 | Posts in 24 hours | 200 | 300 | 400 | The owner chose 300. A 429 came mostly after 320 to 1,138 posts in 24 hours. The best days without one had 508, 506, 426 and 397 |
-| Lists in 10 minutes, an hour, 24 hours | 15, 75, 250 | 30, 150, 500 | 30, 150, 500 | Estimate |
+| Lists in a row, then a rest without one | 42, 10 minutes | 84, 5 minutes | 125, 5 minutes | The owner chose 5 minutes after 1,000 posts. One list shows about 12, an estimate. Slow and fast follow from it |
+| Lists in 24 hours | 250 | 500 | 500 | Estimate |
 | About how long 100 posts take | 140 minutes | 30 minutes | 20 minutes | Simulation with 12 seconds for a post. Correct it with real runs |
 
+- A list that comes before the rest is over still belongs to the row before it. Posts do
+  not count in it, and may be opened during this rest.
 - Slow is a slow factor of at least 2, so its waits are longer too. The table shows its
   limits after the division.
 - Fast has its higher limits only while the slow factor is 1. The screen says that Instagram
@@ -697,8 +700,8 @@ with that later.
   waits there until the next ones came, or for the random time. Every scroll asks the server first, so none follows a 429. While the slow factor is above
   1, which includes the slow speed, every scroll counts and waits like the other actions.
 - **Slow factor.** The server keeps one factor for each login, from 1 to 8. It
-  multiplies the random and the base waits and divides the limits, rounded
-  down. It does not change the 50 and 10 minutes or the wait after a 429. It starts at 1,
+  multiplies the random and the base waits and the rest between two rows of lists, and
+  divides the limits and the rows, rounded down. It does not change the 50 and 10 minutes or the wait after a 429. It starts at 1,
   also for a login the server sees for the first time. It has a floor below which it does
   not fall: 1 normally, 4 after a 429. The slow speed and the older setting Gentler of an app
   double the result once, still at most 8.
@@ -716,8 +719,8 @@ with that later.
   one profile. In a new run over all profiles, those that need only new posts come first,
   the longest unchecked one first, and first complete passes come last. The screen shows
   how long a whole round will take.
-- **Waiting.** A wait up to 10 minutes keeps the job. Halfway down a profile's list a wait for
-  the limit of an hour keeps it too, because the list would begin at its top again; an update
+- **Waiting.** A wait up to 10 minutes keeps the job. Halfway down a profile's list a wait up
+  to an hour keeps it too, because the list would begin at its top again; an update
   or a 429 ends that wait. For a longer one, save, give the job back, let the computer sleep
   and continue by itself. Uploads, checks and captions go on.
   The screen says why it waits and until when, and tells the limit of a day from the others.
@@ -1388,7 +1391,7 @@ Every value has one definition in `core`. Change one only with a test that shows
 | Wait after 429 | 8, 16, 24 hours, three resumes |
 | Lists | 200 rows at most |
 | Writer retry | 2 seconds, doubling to 60 seconds |
-| Shared pace | Normal: 35 posts in 10 minutes, 150 in an hour, 300 in 24 hours, and 30, 150 and 500 for lists. Slow and fast as in the table of the shared pace. Divided by the slow factor and rounded down. 10 minutes of rest after 50 minutes. Factor 1 to 8, at least 4 after a 429 |
+| Shared pace | Normal: 35 posts in 10 minutes, 150 in an hour, 300 in 24 hours. 84 lists in a row, then 5 minutes without one, and 500 lists in 24 hours. Slow and fast as in the table of the shared pace. Divided by the slow factor and rounded down. 10 minutes of rest after 50 minutes. Factor 1 to 8, at least 4 after a 429 |
 | After sleep | Noticed when the wall clock ran 30 seconds further than the other clock. Server asked after 2 seconds, doubling to 60 seconds, without an end |
 
 An operation of the archive writer is one `processing_tasks` row of kind `move`. Its
