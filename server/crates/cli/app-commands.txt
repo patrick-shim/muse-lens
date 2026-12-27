@@ -1,0 +1,36 @@
+# The requests of the app that `muselens app` sends, and the screens that it opens. Both the
+# tests of the command line and those of the app read this list: a request or a screen that
+# is only in the app fails there.
+command all-profiles
+command auto-resume
+command cancel-wait
+command caption-check
+command caption-choice
+command caption-limit
+command caption-name
+command caption-refresh
+command caption-remove
+command caption-retry
+command caption-save
+command check-connection
+command collect
+command dismiss
+command enroll
+command gallery
+command notify
+command pause
+command photo-choice
+command photo-trial
+command photo-trial-stop
+command resume
+command retry
+command select-profile
+command stop
+command switch-account
+command theme
+command update-now
+screen captions
+screen collect
+screen history
+screen profiles
+screen settings

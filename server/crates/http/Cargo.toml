@@ -1,0 +1,51 @@
+[package]
+name = "muselens-http"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+integration-tests = ["muselens-media/decoders"]
+
+[[bin]]
+name = "muselens-core-apis"
+path = "src/bin/apis.rs"
+
+[[bin]]
+name = "muselens-profile-manager"
+path = "src/bin/profile_manager.rs"
+
+[dependencies]
+async-trait.workspace = true
+url.workspace = true
+muselens-core.workspace = true
+muselens-postgres.workspace = true
+muselens-media.workspace = true
+muselens-release.workspace = true
+muselens-logs.workspace = true
+axum.workspace = true
+bytes.workspace = true
+chrono.workspace = true
+futures-util.workspace = true
+hex.workspace = true
+hmac.workspace = true
+minijinja.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+tower.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+muselens-cli.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+sqlx.workspace = true
+image.workspace = true

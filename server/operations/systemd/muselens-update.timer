@@ -1,0 +1,11 @@
+# A look every three minutes, counted from the end of the last pass.
+[Unit]
+Description=MuseLens server update timer
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=3min
+Unit=muselens-update.service
+
+[Install]
+WantedBy=timers.target

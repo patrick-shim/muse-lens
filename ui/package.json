@@ -1,0 +1,39 @@
+{
+  "name": "muselens-ui",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "description": "Parts, colors and words shared by the server pages and the desktop apps.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./styles.css": "./styles/index.css",
+    "./font.css": "./styles/font.css"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "node scripts/build.mjs",
+    "test": "tsc --noEmit && node scripts/build.mjs && node --test tests/*.test.mjs",
+    "pictures": "node scripts/build.mjs && node scripts/pictures.mjs"
+  },
+  "peerDependencies": {
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0"
+  },
+  "dependencies": {
+    "wanted-sans": "1.0.3"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "esbuild": "0.28.2",
+    "playwright": "1.63.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "7.0.2"
+  }
+}

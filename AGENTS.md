@@ -4,20 +4,20 @@
 
 | Folder | Content |
 |---|---|
-| `scrapper-server/` | Rust API, worker, admin screen, operations and deployment |
-| `scrapper-clients/desktop/` | The macOS and Windows app (Electron and React) |
-| `scrapper-clients/engine/` | Rust engine of the app |
-| `scrapper-clients/caption-engine/` | Caption writer on the Mac |
-| `scrapper-clients/shared-processing/` | Person detection (YOLO11n, ONNX Runtime) |
-| `scrapper-clients/scrapper-{mac,windows}/` | Code and assets of the old apps that builds, tests, scripts and installation still use |
-| `scrapper-ui/` | Screen parts shared by the app and the server |
+| `server/` | Rust API, worker, admin screen, operations and deployment |
+| `clients/desktop/` | The macOS and Windows app (Electron and React) |
+| `clients/engine/` | Rust engine of the app |
+| `clients/caption-engine/` | Caption writer on the Mac |
+| `clients/shared-processing/` | Person detection (YOLO11n, ONNX Runtime) |
+| `clients/{mac,windows}/` | Code and assets of the old apps that builds, tests, scripts and installation still use |
+| `ui/` | Screen parts shared by the app and the server |
 | `scripts/`, `release.json` | Version, tests, installers, publishing |
 
-`scrapper-server/SPECS.md` is the authority on requirements and rules. `API.md` holds routes
+`server/SPECS.md` is the authority on requirements and rules. `API.md` holds routes
 and formats, `operations/README.md` installation, backups and updates, and each `README.md`
 how to use its component. Change SPECS only for a change of behavior that the owner asked for.
 
-Before deleting anything under `scrapper-{mac,windows}`, check that the builds, tests,
+Before deleting anything under `{mac,windows}`, check that the builds, tests,
 `scripts/` and installation steps do not read it. A search by name is not enough.
 
 ## Branches and checks
@@ -34,6 +34,10 @@ Before deleting anything under `scrapper-{mac,windows}`, check that the builds, 
 
 - The photo files on the NAS are the originals; the database holds facts about them. A photo
   counts as saved only after the server has verified the archived file.
+- The clients never open the NAS or the database. They ask the server through its contract
+  (`crates/core`, `API.md`), also for a photo they want to look at. Only what has to happen on
+  the computer itself, judging and captioning photos, happens there. Do not give a client a
+  path, a password or a library to go around the server; `engine/tests/boundary.rs` fails.
 - Keep accepted photos and metadata, the app's login and enrollment, preferences, work in
   progress and the newest complete backup set. No global Docker or cache pruning. No direct production SQL repair and no hand edits of journals.
 - Do not change production, or collect from Instagram with the owner's account, unless the
@@ -73,10 +77,10 @@ a record.** A feature without its command is not finished.
    days, ten a source, and are gone after 30 days.
 5. Tests hold this up. `everything_the_screens_can_do_has_a_command` (`crates/http`) fails for
    a server route without a command. `desktop/tests/command-line.test.mjs` fails for a command
-   or screen of the app that is missing in `scrapper-server/crates/cli/app-commands.txt`, and
-   a test of `scrapper-cli` for a line there that the program does not send. Do not add an
+   or screen of the app that is missing in `server/crates/cli/app-commands.txt`, and
+   a test of `muselens-cli` for a line there that the program does not send. Do not add an
    exception to pass; add the command.
-6. Try a change without its screen first: `scrapper-server/tests/command-line.sh` against real
+6. Try a change without its screen first: `server/tests/command-line.sh` against real
    services and a disposable database, `desktop/tests/command-line.mjs` against the real app.
 
 ## macOS and Windows

@@ -12,13 +12,13 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $repo = Split-Path $PSScriptRoot
-$clients = Join-Path $repo 'scrapper-clients'
+$clients = Join-Path $repo 'clients'
 if (([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole('Administrators')) { throw 'Start this without administrator rights.' }
 foreach ($tool in 'node', 'npm', 'cargo', 'rustup', 'cmake', 'git') {
     if (!(Get-Command $tool -ErrorAction Ignore)) { throw "Missing: $tool" }
 }
 if ((node --version) -notmatch '^v24\.') { throw 'Needs Node.js 24.' }
-if ($Mode -eq 'package') { $null = & "$clients/scrapper-windows/Scripts/Find-InnoSetup.ps1" }
+if ($Mode -eq 'package') { $null = & "$clients/windows/Scripts/Find-InnoSetup.ps1" }
 if (git -C $repo status --porcelain) { throw 'This checkout has changes.' }
 if (![IO.Path]::IsPathFullyQualified($Work) -or (Test-Path $Work)) { throw 'Name a new folder with its full path.' }
 $null = New-Item -ItemType Directory "$Work/logs"
@@ -37,8 +37,8 @@ function Step([string] $name, [string] $folder, [scriptblock] $what) {
         $script:failed += $name
     } finally { Pop-Location }
 }
-$engine = 'scrapper-clients/engine'; $captions = 'scrapper-clients/caption-engine'; $commands = 'scrapper-server'
-$app = 'scrapper-clients/desktop'
+$engine = 'clients/engine'; $captions = 'clients/caption-engine'; $commands = 'server'
+$app = 'clients/desktop'
 Write-Host "$revision, $Mode, $Work"
 Step 'release number' '.' { node scripts/release.mjs }
 Step 'rust' '.' { rustup toolchain install 1.90.0 --profile minimal -c rustfmt -c clippy --no-self-update }
@@ -52,18 +52,18 @@ if ($Mode -eq 'test') {
     Step 'captions format' $captions { cargo +1.90.0 fmt -- --check }
     Step 'captions lint' $captions { cargo +1.90.0 clippy --locked --all-targets --all-features -- -D warnings }
     Step 'captions tests' $captions { cargo +1.90.0 test --locked --all-features --no-fail-fast }
-    Step 'command line lint' $commands { cargo +1.90.0 clippy --locked -p scrapper-cli -p scrapper-logs --all-targets -- -D warnings }
-    Step 'command line tests' $commands { cargo +1.90.0 test --locked -p scrapper-cli -p scrapper-logs --no-fail-fast }
-    Step 'command line program' $commands { cargo +1.90.0 build --locked -p scrapper-cli --bin muselens }
+    Step 'command line lint' $commands { cargo +1.90.0 clippy --locked -p muselens-cli -p muselens-logs --all-targets -- -D warnings }
+    Step 'command line tests' $commands { cargo +1.90.0 test --locked -p muselens-cli -p muselens-logs --no-fail-fast }
+    Step 'command line program' $commands { cargo +1.90.0 build --locked -p muselens-cli --bin muselens }
     Step 'packages of the app' $app { npm ci --ignore-scripts --no-fund --no-audit; node node_modules/electron/install.js }
     Step 'app' $app { npm test }
-    Step 'private files' $app { $env:SCRAPPER_TEST_ENGINE = "$built\muselens-engine.exe"; node --test tests/host/windows-files.mjs }
+    Step 'private files' $app { $env:MUSELENS_TEST_ENGINE = "$built\muselens-engine.exe"; node --test tests/host/windows-files.mjs }
     Step 'going back' $app { node tests/going-back.mjs "$built\muselens-engine.exe" }
     Step 'moved folder' $app { node tests/moving-windows.mjs $built }
-    Step 'app with its engine' $app { $env:SCRAPPER_HELPERS = $built; node tests/smoke.mjs; node tests/command-line.mjs "$built\muselens.exe" }
+    Step 'app with its engine' $app { $env:MUSELENS_HELPERS = $built; node tests/smoke.mjs; node tests/command-line.mjs "$built\muselens.exe" }
     Step 'window out of sight' $app { node tests/hidden.mjs }
 } else {
-    $scripts = Join-Path $clients 'scrapper-windows/Scripts'
+    $scripts = Join-Path $clients 'windows/Scripts'
     $null = New-Item -ItemType Directory "$Work/payloads"
     Step 'app' '.' { pwsh -NoProfile -File "$scripts/Build-Windows.ps1" -Architecture x64 -ProviderRuntime Cpu -OutputDirectory "$Work/payloads/x64" -Revision $revision -Verify }
     Step 'licenses' '.' { & "$Work/payloads/x64/MuseLens-win32-x64/resources/helpers/muselens.exe" licenses | Out-Null }

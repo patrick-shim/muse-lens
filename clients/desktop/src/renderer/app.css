@@ -1,0 +1,1289 @@
+.said {
+  margin: 12px 22px 0;
+}
+.history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.history li {
+  display: flex;
+  gap: 22px;
+}
+.history time {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.skipped li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+.skipped li:last-child {
+  border: 0;
+}
+.skipped code {
+  color: var(--text-3);
+  font-size: 13px;
+}
+/* The version is quiet until there is something to say. */
+.version {
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  transition: color var(--fast);
+}
+/* The whole logo opens the card. */
+.version::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -7px -9px;
+  border-radius: 12px;
+  transition: background var(--fast);
+}
+.sui-brand:has(.version) {
+  anchor-name: --version;
+}
+.sui-brand:is(:hover, :has(:popover-open)) .version::after {
+  background: color-mix(in srgb, var(--text-3) 14%, transparent);
+}
+.version:focus-visible {
+  outline: none;
+}
+.version:focus-visible::after {
+  outline: 3px solid var(--accent);
+}
+.version:is([data-state='ready'], [data-state='fetching'], [data-state='installing']) {
+  color: var(--on-select);
+}
+.version[data-state='failed'] {
+  color: var(--warn);
+}
+.version i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--mark);
+}
+.version-card {
+  position: fixed;
+  inset: auto;
+  position-anchor: --version;
+  position-area: bottom span-right;
+  margin: 14px 0;
+  white-space: normal;
+  line-height: 1.5;
+  width: min(348px, calc(100vw - 24px));
+  max-height: calc(100vh - 84px);
+  overflow: auto;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 20px 60px #0a0b1c40;
+  opacity: 0;
+  translate: 0 -8px;
+  transition: opacity var(--fast), translate 260ms var(--ease), display 260ms allow-discrete, overlay 260ms allow-discrete;
+}
+.version-card:popover-open {
+  opacity: 1;
+  translate: 0;
+}
+@starting-style {
+  .version-card:popover-open {
+    opacity: 0;
+    translate: 0 -8px;
+  }
+}
+/* A press on the bar closes the card, so the bar does not move the window meanwhile. */
+:root:has(.version-card:popover-open) .sui-appbar[data-window] {
+  -webkit-app-region: no-drag;
+}
+.version-facts {
+  word-break: keep-all;
+  display: grid;
+  gap: 18px;
+}
+.version-facts header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.version-facts header img {
+  width: 52px;
+  height: 52px;
+}
+.version-facts header b {
+  display: block;
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.version-facts header span,
+.version-state p {
+  color: var(--text-2);
+  font-size: 13.5px;
+}
+.version-state {
+  display: flex;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+.version-state > span {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--select);
+  color: var(--on-select);
+}
+.version-state svg {
+  width: 17px;
+  height: 17px;
+}
+.version-state[data-state='latest'] > span {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.version-state[data-state='failed'] > span {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.version-state:is([data-state='fetching'], [data-state='installing']) svg {
+  animation: version-turn 1.6s linear infinite;
+}
+@keyframes version-turn {
+  to {
+    rotate: 1turn;
+  }
+}
+.version-state p {
+  margin: 2px 0 0;
+  line-height: 1.5;
+}
+.version-state .sui-button {
+  margin-top: 12px;
+}
+.version-notes h3 {
+  margin: 0 0 8px;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.version-notes ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 7px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.version-notes li {
+  position: relative;
+  padding-left: 16px;
+}
+.version-notes li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 0.58em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.version-server {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: 13.5px;
+}
+.version-server b {
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.version-server b span {
+  color: var(--text-2);
+  font-weight: 500;
+}
+.link-state {
+  padding: 6px 10px;
+  border-radius: 10px;
+}
+.link-state:hover {
+  background: var(--surface-2);
+}
+.enroll {
+  display: grid;
+  gap: 14px;
+}
+.enroll-end {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.enroll-end [data-tone='danger'] {
+  margin-right: auto;
+  padding-left: 0;
+}
+
+/* Collecting: the page is as high as the window, its lists scroll. */
+.collect {
+  height: calc(100vh - 61px);
+  padding: 26px 32px 36px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.collect > * {
+  flex: none;
+}
+.collect .sui-head {
+  flex-wrap: nowrap;
+}
+.collect .sui-head h1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.collect > .sui-progress {
+  margin-top: 20px;
+}
+.collect > .sui-notice {
+  margin-top: 14px;
+}
+.doing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  font-variant-numeric: tabular-nums;
+}
+.doing b {
+  color: var(--on-select);
+}
+.doing b[data-resting] {
+  color: var(--text);
+}
+.everyone {
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: var(--select);
+  color: var(--on-select);
+}
+.everyone svg {
+  width: 28px;
+  height: 28px;
+}
+
+/* The ribbon reaches from edge to edge. */
+.way {
+  position: relative;
+  margin: 14px -32px 0;
+}
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 22px;
+  margin: 0 32px;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+.collect[data-way='tall'] .facts {
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  top: 0;
+}
+.facts div {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+.facts dt {
+  color: var(--text-3);
+}
+.facts dd {
+  margin: 0;
+  font-weight: 650;
+  color: var(--text-2);
+}
+.facts dd button {
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.facts [data-first] dt {
+  color: var(--text-2);
+}
+.facts [data-first] dd {
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.facts [data-tone='warn'] * {
+  color: var(--warn);
+}
+.facts [data-tone='bad'] * {
+  color: var(--bad);
+}
+
+.below {
+  flex: 1;
+  min-height: 0;
+  margin-top: 4px;
+  display: grid;
+  grid-template-columns: minmax(0, 560fr) minmax(0, 536fr) minmax(0, 400fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 20px;
+}
+.below[data-wide] {
+  margin-top: 22px;
+  grid-template-columns: minmax(0, 1fr) 400px;
+}
+.below > .sui-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The page of Instagram is drawn above this element and cannot be cut by it. */
+.below > .page {
+  padding: 0 3px 3px;
+}
+.page .sui-panel-head {
+  margin: 0;
+  padding: 12px 15px;
+  font-size: 13.5px;
+  line-height: 20px;
+}
+.page h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.page h2 > svg {
+  color: var(--text-3);
+}
+.page h2 > span {
+  font-weight: 500;
+  color: var(--text-3);
+}
+.page :is(h2, .page-doing) {
+  white-space: nowrap;
+}
+@media (max-width: 1240px) {
+  .below:not([data-wide]) .page h2 > span {
+    display: none;
+  }
+}
+.page-doing {
+  font-size: 13.5px;
+  color: var(--text-3);
+}
+.page-doing[data-live] {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--on-select);
+}
+.page-doing[data-live]::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mark);
+  animation: page-live 1.4s ease-in-out infinite;
+}
+@keyframes page-live {
+  50% {
+    opacity: 0.35;
+    scale: 0.7;
+  }
+}
+.page-doing b {
+  font-weight: 650;
+  animation: words-in 260ms var(--ease);
+}
+@keyframes words-in {
+  from {
+    opacity: 0;
+    translate: 0 7px;
+  }
+}
+.browser-slot {
+  flex: 1;
+  min-height: 0;
+  border-radius: 3px 3px 17px 17px;
+  background: var(--surface-2);
+}
+.opening {
+  flex: 1;
+  display: grid;
+  align-content: center;
+  gap: 16px;
+  padding: 0 40px;
+  border-radius: 3px 3px 17px 17px;
+  background: var(--surface-2);
+}
+.opening li {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  color: var(--text-3);
+}
+.opening li > span {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface);
+  font-weight: 700;
+  font-size: 13.5px;
+}
+.opening [data-state='done'] {
+  color: var(--text-2);
+}
+.opening [data-state='done'] > span {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.opening [data-state='now'] {
+  color: var(--text);
+  font-weight: 700;
+}
+.opening [data-state='now'] > span {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+/* The photo that is worked on, and what is written about it. */
+.below > .now {
+  flex-direction: row;
+  gap: 18px;
+  padding: 18px;
+}
+.now-frame {
+  flex: none;
+  width: min(246px, 49%);
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--surface-2);
+  color: var(--text-3);
+}
+/* The next photo comes from the side of the page, and the light runs over it while a person is looked for. */
+.now-frame {
+  position: relative;
+}
+.now-frame .outlined {
+  animation: photo-in 520ms var(--ease);
+}
+@keyframes photo-in {
+  from {
+    opacity: 0;
+    translate: -46px 0;
+    scale: 0.94;
+  }
+}
+.now-scan {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 34%;
+  border-bottom: 2px solid #fff;
+  background: linear-gradient(#fff0, #ffffff6b);
+  animation: photo-scan 1.5s ease-in-out infinite alternate;
+}
+@keyframes photo-scan {
+  from {
+    top: -34%;
+  }
+  to {
+    top: 66%;
+  }
+}
+.now-frame strong {
+  position: absolute;
+  inset: auto 12px 12px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: #191a33e6;
+  color: #fff;
+  font-size: 13.5px;
+  text-align: center;
+  animation: words-in 320ms var(--ease);
+}
+.now-frame img {
+  transition: filter 0.5s;
+}
+.outlined > span {
+  animation: outline-in 420ms var(--ease);
+}
+@keyframes outline-in {
+  from {
+    opacity: 0;
+    scale: 1.12;
+  }
+}
+.photo-way {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: flex;
+}
+.photo-way li {
+  position: relative;
+  flex: 1;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  color: var(--text-3);
+}
+.photo-way li + li::before {
+  content: '';
+  position: absolute;
+  top: 13px;
+  right: calc(50% + 17px);
+  left: calc(-50% + 17px);
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--accent) 50%, var(--line) 50%) 100% 0 / 200% 100%;
+  transition: background-position 420ms var(--ease);
+}
+.photo-way li[data-state]::before {
+  background-position: 0 0;
+}
+.photo-way span {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  transition: background-color 260ms, color 260ms;
+}
+.photo-way svg {
+  width: 15px;
+  height: 15px;
+}
+.photo-way em {
+  font-size: 11.5px;
+  font-style: normal;
+  white-space: nowrap;
+}
+.photo-way [data-state='done'] > span {
+  background: var(--select);
+  color: var(--on-select);
+}
+.photo-way [data-state='now'] {
+  color: var(--text);
+}
+.photo-way [data-state='now'] > span {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.photo-way [data-state='now'] em,
+.photo-way [data-state='out'] em {
+  font-weight: 700;
+}
+.photo-way [data-state='out'] > span {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.now-caption {
+  animation: words-in 320ms var(--ease);
+}
+.now-caption[data-writing] i {
+  animation: page-live 1s ease-in-out infinite;
+}
+.now-frame > svg {
+  width: 28px;
+  height: 28px;
+}
+.now-frame[data-left] img {
+  filter: grayscale(1);
+}
+.outlined {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.outlined img {
+  position: absolute;
+  max-width: none;
+  animation: sui-appear var(--move) var(--ease);
+}
+.outlined > span {
+  position: absolute;
+  border: 3px solid #fff;
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px #0a0b1c1f, inset 0 0 0 1px #0a0b1c1f;
+}
+.outlined b {
+  position: absolute;
+  left: 9px;
+  top: 9px;
+  padding: 2px 9px;
+  border-radius: 8px;
+  background: #fff;
+  color: #191a33;
+  font-size: 13.5px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+.now-words {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.now-words h2 + p {
+  margin-top: 2px;
+}
+.now-caption {
+  flex: 1;
+  min-height: 0;
+  margin: 14px 0 12px;
+  line-height: 1.55;
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+.now-caption i,
+.written [data-now] p::after {
+  content: '';
+  display: inline-block;
+  width: 3px;
+  height: 17px;
+  margin-left: 3px;
+  vertical-align: -3px;
+  background: var(--live);
+}
+.now-who {
+  display: grid;
+  gap: 4px;
+}
+
+.below > .next {
+  padding: 18px 20px;
+}
+.next > p {
+  margin: 10px 0 0;
+}
+.next .sui-panel-head {
+  margin: 0;
+}
+.next .sui-panel-head .sui-button {
+  min-height: 34px;
+  font-size: 14px;
+}
+.next > ul {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+.next > ul > li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+}
+.next > ul > li > div {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+}
+.next li b,
+.next li div > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.next li .sui-button {
+  width: 34px;
+  min-height: 34px;
+  color: var(--text-3);
+}
+.next .sui-picker {
+  flex: 1;
+  margin-top: 6px;
+}
+.next .sui-picker-list > button {
+  grid-template-columns: 44px minmax(0, 1fr) 20px;
+  min-height: 62px;
+}
+.next .sui-picker-list :is(.sui-avatar, .sui-picker-group) {
+  width: 44px !important;
+  height: 44px !important;
+}
+.latest .sui-tiles {
+  flex: 1;
+}
+/* A face is mostly in the upper part: a square cut from the middle takes the head off. */
+.latest .sui-tiles img {
+  object-position: 50% 15%;
+}
+.latest .sui-empty {
+  margin: auto;
+}
+
+/* A rest: the ring and the clock run down together. */
+.below > .rest {
+  flex-direction: row;
+  align-items: center;
+  gap: 28px;
+  padding: 18px 30px;
+}
+.rest p {
+  margin-top: 6px;
+}
+.rest-clock {
+  position: relative;
+  flex: none;
+  width: min(190px, 44%);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+}
+.rest-clock svg {
+  position: absolute;
+  inset: 0;
+  rotate: -90deg;
+}
+.rest-clock circle {
+  fill: none;
+  stroke: var(--surface-2);
+  stroke-width: 9;
+}
+.rest-clock circle + circle {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  transition: stroke-dasharray 1s linear;
+}
+.rest-clock b {
+  font-size: 34px;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Less room: the photo needs less, the page and the list keep what they need. */
+@media (max-width: 1300px) {
+  .below:not([data-wide]) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 270px;
+    gap: 14px;
+  }
+  .below[data-wide] {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+  .now-frame {
+    width: 42%;
+  }
+}
+@media (max-width: 1000px) {
+  .collect {
+    padding: 16px 18px 18px;
+  }
+  .collect .sui-head h1 {
+    font-size: 21px;
+  }
+  .way {
+    margin: 12px 0 0;
+  }
+  .facts {
+    margin: 0 0 8px;
+  }
+  .below:not([data-wide]) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    margin-top: 12px;
+  }
+  .below:not([data-wide]) > .next {
+    display: none;
+  }
+}
+@media (max-height: 899px) {
+  .collect {
+    padding-top: 18px;
+    padding-bottom: 20px;
+  }
+  .collect > .sui-progress {
+    margin-top: 14px;
+  }
+}
+@media (max-height: 800px) {
+  .way {
+    margin: 12px 0 0;
+  }
+  .facts {
+    margin: 0 0 8px;
+  }
+  .below {
+    margin-top: 12px;
+  }
+}
+
+/* The screens with a question at the top. */
+.captions-page,
+.settings-page {
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 30px 60px 40px;
+}
+@media (max-width: 1000px) {
+  .captions-page,
+  .settings-page {
+    padding: 20px 22px 30px;
+  }
+}
+.captions-page > .sui-notice {
+  margin-top: 20px;
+}
+.captions-page > .sui-choices {
+  margin-top: 22px;
+}
+.captions-page > .speeds {
+  position: relative;
+  margin-top: 20px;
+  padding: 58px 34px 20px;
+}
+.speeds > p {
+  position: absolute;
+  top: 22px;
+  left: 34px;
+}
+.speeds .sui-speed-state .sui-button {
+  width: 34px;
+  min-height: 34px;
+  margin-right: -8px;
+}
+.promise {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+  font-size: 15.5px;
+}
+.promise > span {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.captions-page > .written {
+  display: grid;
+  grid-template-columns: 366px minmax(0, 1fr);
+  margin-top: 20px;
+  padding: 22px 34px;
+}
+.written dl {
+  display: flex;
+  gap: 34px;
+  margin: 12px 0 0;
+}
+.written dt {
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+.written dd {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+.written ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px 28px;
+}
+.written li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.written li > :is(img, svg) {
+  flex: none;
+  width: 54px;
+  height: 70px;
+  object-fit: cover;
+  border-radius: 10px;
+}
+.written li > svg {
+  padding: 15px;
+  background: var(--surface-2);
+  color: var(--text-3);
+}
+.written li p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  line-height: 1.4;
+}
+.written div > .sui-button {
+  margin-top: 14px;
+}
+.written li > :last-child:not(div) {
+  margin-left: auto;
+}
+.written li span {
+  font-size: 13px;
+  color: var(--text-3);
+}
+@media (max-width: 1000px) {
+  .captions-page > .written {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+}
+
+/* Which photos are saved: the photos of before, and the line between them. */
+.settings-page > .sui-panel {
+  margin-top: 22px;
+}
+.settings-page > .choice {
+  padding: 26px 34px 24px;
+}
+.choice-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+}
+.choice-head .sui-segmented button {
+  padding: 4px 18px;
+}
+.choice-head > b {
+  font-size: 17px;
+}
+.choice-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 0;
+}
+.choice-none {
+  padding: 60px 0 40px;
+  text-align: center;
+}
+.choice-row {
+  position: relative;
+  display: grid;
+  gap: 14px;
+  margin-top: 58px;
+}
+.choice-row > img {
+  width: 100%;
+  height: 196px;
+  object-fit: cover;
+  object-position: 50% 15%;
+  border-radius: 14px;
+  transition:
+    filter var(--move),
+    opacity var(--move);
+}
+.choice-row > img[data-out] {
+  filter: grayscale(1);
+  opacity: 0.38;
+}
+.choice-row > i {
+  position: absolute;
+  inset: -14px auto -14px;
+  width: 5px;
+  margin-left: -2.5px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+.choice-handle {
+  position: absolute;
+  top: 76px;
+  width: 44px;
+  height: 44px;
+  margin-left: -22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 19px;
+  box-shadow: 0 6px 18px #4a2fd066;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.choice-out,
+.choice-in {
+  position: absolute;
+  top: -40px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.choice-out {
+  color: var(--text-2);
+}
+.choice-in {
+  color: var(--ok);
+}
+.choice-scale {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 22px 0 8px;
+}
+.choice-scale i {
+  flex: 1;
+  height: 2px;
+  background: var(--line);
+}
+.settings-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+  gap: 20px;
+  margin-top: 20px;
+}
+.settings-pair > .sui-panel {
+  padding: 22px 30px;
+}
+.settings-pair .sui-panel-head {
+  margin-bottom: 4px;
+}
+.settings-pair .sui-setting {
+  min-height: 52px;
+}
+.link-row {
+  width: 100%;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0;
+  text-align: left;
+}
+.link-row > span {
+  margin-left: auto;
+}
+.link-row > svg {
+  color: var(--text-3);
+}
+.link-row:hover > svg {
+  color: var(--text);
+}
+.more {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+}
+.more > button {
+  min-height: var(--target);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  font-weight: 700;
+  color: var(--text-2);
+}
+.more + .settings-pair {
+  margin-top: 10px;
+}
+.speeds > .sui-button {
+  position: absolute;
+  top: 12px;
+  right: 26px;
+}
+.collect .sui-head-actions {
+  gap: 18px;
+}
+@media (pointer: fine) {
+  .sui-appbar .sui-nav button {
+    min-height: 37px;
+  }
+}
+.sui-appbar[data-window='mac'] {
+  padding-left: 97px;
+}
+.choice .sui-segmented button {
+  min-height: 38px;
+}
+/* The narrowest window: the dot alone tells whether the server is there. */
+@media (max-width: 860px) {
+  .sui-appbar[data-window='mac'] {
+    padding-left: 84px;
+  }
+  .sui-nav {
+    margin-left: 6px;
+  }
+  .sui-nav button {
+    padding: 0 9px;
+  }
+  .sui-appbar-end {
+    gap: 4px;
+  }
+  .link-state .sui-status {
+    max-width: 9px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+}
+
+/* The window is open before the app is ready. */
+.starting {
+  min-height: 100vh;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 40px;
+  text-align: center;
+}
+.starting p {
+  max-width: 34em;
+}
+.choice-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  margin-top: 18px;
+}
+
+/* The line between the photos of the owner. */
+.line-page > .sui-panel,
+.line-page > .sui-notice {
+  margin-top: 22px;
+}
+.line-page > .sui-button {
+  display: flex;
+  margin: 18px auto;
+}
+.line-tools,
+.line-counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+.line-tools > .sui-button,
+.line-counts > .sui-button {
+  margin-left: auto;
+}
+.sui-progress + .line-tools {
+  margin-top: 14px;
+}
+.line-tools + p {
+  margin: 14px 0 0;
+}
+/* It stays in sight while the photos are looked through. */
+.line-page > .line-choice {
+  position: sticky;
+  /* Under the bar of the window. */
+  top: 70px;
+  z-index: 1;
+  padding: 14px 24px 16px;
+}
+.line-choice .choice-scale {
+  justify-content: space-between;
+  margin: 2px 0 10px;
+}
+.line-counts {
+  gap: 12px 44px;
+}
+.line-notes {
+  margin: 14px 4px 0;
+}
+.line-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 14px;
+  margin-top: 18px;
+}
+.line-photos figure {
+  margin: 0;
+}
+.line-photos figure > button {
+  display: block;
+  width: 100%;
+  padding: 0;
+}
+.line-photos img {
+  display: block;
+  width: 100%;
+  height: 196px;
+  object-fit: cover;
+  object-position: 50% 15%;
+  border-radius: 14px;
+}
+.line-photos [data-out] img {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+.line-photos figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 2px 0;
+}
+.line-here {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 26px 0 4px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.line-here::before,
+.line-here::after {
+  content: '';
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.line-large {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  margin: auto;
+}

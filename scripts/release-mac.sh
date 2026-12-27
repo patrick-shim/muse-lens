@@ -16,7 +16,7 @@ for tool in node cargo rustup cmake ninja xcrun git; do command -v $tool >/dev/n
 mkdir -p "$work/logs"; work=$(cd "$work" && pwd -P)
 export CARGO_TARGET_DIR="$work/cargo"
 TMPDIR="$(cd "${TMPDIR:-/tmp}" && pwd -P)/"; export TMPDIR
-clients="$repo/scrapper-clients"
+clients="$repo/clients"
 product=$(node -p "require('$repo/release.json').name") || exit 2
 contents="$work/native/package/$product-darwin-arm64/$product.app/Contents"
 failed=()
@@ -29,17 +29,17 @@ step() {
 # `set -e` does not count inside a function that `if` calls, so every line says so itself.
 modules() { cd "$1" && npm ci --ignore-scripts --no-fund --no-audit && node node_modules/electron/install.js; }
 engine() { cd "$clients/engine" && cargo +1.90.0 "$@"; }
-commands() { cd "$repo/scrapper-server" && cargo +1.90.0 "$@"; }
+commands() { cd "$repo/server" && cargo +1.90.0 "$@"; }
 captions() { cd "$clients/caption-engine" && cargo +1.90.0 "$@"; }
-app() { cd "$clients/desktop" && SCRAPPER_CAPTION_WORKER="$CARGO_TARGET_DIR/debug/muselens-captions" npm test && node tests/real.mjs && node tests/starting.mjs && node tests/moving.mjs && SCRAPPER_HELPERS="$CARGO_TARGET_DIR/debug" node tests/moving.mjs; }
+app() { cd "$clients/desktop" && MUSELENS_CAPTION_WORKER="$CARGO_TARGET_DIR/debug/muselens-captions" npm test && node tests/real.mjs && node tests/starting.mjs && node tests/moving.mjs && MUSELENS_HELPERS="$CARGO_TARGET_DIR/debug" node tests/moving.mjs; }
 # Everything the app can do, asked of the running app without its window.
 without_window() { cd "$clients/desktop" && node tests/command-line.mjs "$CARGO_TARGET_DIR/debug/muselens"; }
 hidden() { cd "$clients/desktop" && node tests/hidden.mjs; }
-native() { mkdir -m 700 "$work/native" && cd "$clients/scrapper-mac" && bash Scripts/build-apple-silicon.sh "$work/native"; }
-processor() { mkdir -m 700 "$work/$1" && cd "$clients/scrapper-mac" && node Tests/native-processing.mjs "$contents/Helpers/muselens-processor" "$work/$1" "$1" "$contents/Resources/processing"; }
+native() { mkdir -m 700 "$work/native" && cd "$clients/mac" && bash Scripts/build-apple-silicon.sh "$work/native"; }
+processor() { mkdir -m 700 "$work/$1" && cd "$clients/mac" && node Tests/native-processing.mjs "$contents/Helpers/muselens-processor" "$work/$1" "$1" "$contents/Resources/processing"; }
 bundle() {
     cd "$clients/desktop" && node scripts/build.mjs --platform mac &&
-        cd "$clients/scrapper-mac/DesktopClient" && node scripts/package.mjs "$work/native" --personal
+        cd "$clients/mac/DesktopClient" && node scripts/package.mjs "$work/native" --personal
 }
 image() {
     local version
@@ -62,7 +62,7 @@ look() {
 echo "$(git -C "$repo" rev-parse HEAD), $mode, $work"
 step 'release number' node "$repo/scripts/release.mjs"
 step 'rust' rustup toolchain install 1.90.0 --profile minimal -c rustfmt -c clippy --no-self-update
-step 'packages of the packager' modules "$clients/scrapper-mac/DesktopClient"
+step 'packages of the packager' modules "$clients/mac/DesktopClient"
 step 'packages of the app' modules "$clients/desktop"
 if [[ $mode == test ]]; then
     step 'engine format' engine fmt -- --check
@@ -72,9 +72,9 @@ if [[ $mode == test ]]; then
     step 'captions format' captions fmt -- --check
     step 'captions lint' captions clippy --locked --all-targets --all-features -- -D warnings
     step 'captions tests' captions test --locked --all-features --no-fail-fast
-    step 'command line lint' commands clippy --locked -p scrapper-cli -p scrapper-logs --all-targets -- -D warnings
-    step 'command line tests' commands test --locked -p scrapper-cli -p scrapper-logs --no-fail-fast
-    step 'command line program' commands build --locked -p scrapper-cli --bin muselens
+    step 'command line lint' commands clippy --locked -p muselens-cli -p muselens-logs --all-targets -- -D warnings
+    step 'command line tests' commands test --locked -p muselens-cli -p muselens-logs --no-fail-fast
+    step 'command line program' commands build --locked -p muselens-cli --bin muselens
     step 'app' app
     step 'app without its window' without_window
     step 'window out of sight' hidden

@@ -18,7 +18,7 @@ on:
         type: string
         description: Only check the Windows setup that this earlier run made (its number)
         default: ''
-  # From release.yml, which signs and publishes the same files.
+  # From build.yml. release.yml signs and publishes the same files.
   workflow_call:
     inputs:
       platform: { type: string, default: both }
@@ -57,7 +57,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Release identity mismatch' }
           rustup toolchain install 1.90.0 --profile minimal --no-self-update
           if ($LASTEXITCODE) { throw 'Missing Rust toolchain' }
-          ./scrapper-clients/scrapper-windows/Scripts/Build-Windows.ps1 -Architecture '${{ matrix.arch }}' -ProviderRuntime Cpu -OutputDirectory "$env:RUNNER_TEMP/qualified" -Verify
+          ./clients/windows/Scripts/Build-Windows.ps1 -Architecture '${{ matrix.arch }}' -ProviderRuntime Cpu -OutputDirectory "$env:RUNNER_TEMP/qualified" -Verify
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: ${{ matrix.arch }}
@@ -81,7 +81,7 @@ jobs:
       - name: Verify inventories and compile one per-user setup executable
         shell: pwsh
         run: |
-          ./scrapper-clients/scrapper-windows/Scripts/Build-Installer.ps1 -InputDirectory "$env:RUNNER_TEMP/payloads" -OutputDirectory "$env:RUNNER_TEMP/setup" -Revision $env:GITHUB_SHA ${{ inputs.arm64 && '-Architectures x64,arm64' || '-Architectures x64' }}
+          ./clients/windows/Scripts/Build-Installer.ps1 -InputDirectory "$env:RUNNER_TEMP/payloads" -OutputDirectory "$env:RUNNER_TEMP/setup" -Revision $env:GITHUB_SHA ${{ inputs.arm64 && '-Architectures x64,arm64' || '-Architectures x64' }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Windows-Setup-${{ github.sha }}
@@ -102,6 +102,27 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      # What others wrote and this repository only pins, already compiled. Our own programs are
+      # always compiled again. GitHub gives main only what main itself stored, so nothing that a
+      # pull request or another branch made can get into a release.
+      - name: Name the compiled libraries
+        id: libraries
+        run: |
+          set -euo pipefail
+          # Our own version rises with every release and changes none of them. A new Xcode does,
+          # and what CMake kept names the old one.
+          name=$({ sed '/^name = "muselens-/{n;d;}' clients/engine/Cargo.lock server/Cargo.lock
+            xcodebuild -version && xcode-select -p
+            cat scripts/build-paths.mjs clients/mac/Scripts/*.sh; } | shasum -a 256)
+          echo "name=mac-${name:0:32}" >>"$GITHUB_OUTPUT"
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/muselens-build/cargo-client
+            ~/muselens-build/cargo-test
+            ~/muselens-build/deps-arm64
+          key: ${{ steps.libraries.outputs.name }}
       - name: Apple Silicon only
         shell: bash
         run: |
@@ -109,8 +130,9 @@ jobs:
           umask 077
           node scripts/release.mjs
           rustup toolchain install 1.90.0 --profile minimal --no-self-update
-          root=$(mktemp -d "$HOME/scrapper-react-build.XXXXXXXX")
-          cd scrapper-clients/scrapper-mac
+          root=$HOME/muselens-build
+          mkdir -p "$root" && chmod 700 "$root"
+          cd clients/mac
           bash Scripts/build-apple-silicon.sh "$root"
           (cd ../desktop && npm ci --ignore-scripts --no-fund --no-audit &&
             node node_modules/electron/install.js && node scripts/build.mjs --platform mac)
@@ -128,7 +150,7 @@ jobs:
           cd "$RUNNER_TEMP/setup" && shasum -a 256 *.dmg | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: Scrapper-mac-arm64
+          name: MuseLens-mac-arm64
           path: ${{ runner.temp }}/setup
           if-no-files-found: error
           retention-days: 14
@@ -139,27 +161,41 @@ jobs:
           set -euo pipefail
           app=/Applications/$(node -p "require('./release.json').name").app
           echo "app=$app" >>"$GITHUB_ENV"
-          hdiutil attach "$RUNNER_TEMP"/setup/*.dmg -nobrowse -mountpoint /tmp/scrapper-disk
-          ditto /tmp/scrapper-disk/*.app "$app"
-          hdiutil detach /tmp/scrapper-disk
+          hdiutil attach "$RUNNER_TEMP"/setup/*.dmg -nobrowse -mountpoint /tmp/muselens-disk
+          ditto /tmp/muselens-disk/*.app "$app"
+          hdiutil detach /tmp/muselens-disk
           codesign --verify --deep --strict "$app"
           echo '{"v":1,"type":"request","id":1,"generation":0,"op":"processing_readiness","args":{},"timeout":120}' |
             env -i "$app/Contents/Helpers/muselens-processor" --resources "$app/Contents/Resources/processing" |
             tee /dev/stderr | grep -q '"ok":true'
-          node scrapper-clients/desktop/tests/installed.mjs "$app/Contents/MacOS/$(basename "$app" .app)"
+          node clients/desktop/tests/installed.mjs "$app/Contents/MacOS/$(basename "$app" .app)"
       # The updater of the app with this very package: once it has to come back, once to stay.
       - name: Replace the installed app by an update
         timeout-minutes: 10
         run: |
           set -euo pipefail
           rm -rf "$HOME/Library/Application Support/MuseLens-before-"*
-          cd scrapper-clients/engine
-          SCRAPPER_UPDATE_APP="$app" SCRAPPER_UPDATE_PACKAGE=$(ls "$RUNNER_TEMP"/setup/*.dmg) \
+          cd clients/engine
+          CARGO_TARGET_DIR=$HOME/muselens-build/cargo-test CARGO_INCREMENTAL=0 \
+            MUSELENS_UPDATE_APP="$app" MUSELENS_UPDATE_PACKAGE=$(ls "$RUNNER_TEMP"/setup/*.dmg) \
             cargo +1.90.0 test --locked --test update_installed -- --ignored --nocapture
           codesign --verify --deep --strict "$app"
           # Or every update would wait for the password of the computer.
           ! security find-generic-password -s 'Scrapper Safe Storage'
           ! security find-generic-password -s 'MuseLens Safe Storage'
+      # The other direction. An app that cannot be replaced by the next version leaves its owner
+      # with it, so no such app may be published.
+      - name: Change the installed app to the version after it
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          key=$(node clients/desktop/tests/next.mjs key "$RUNNER_TEMP/next.key")
+          trusted=server/crates/release/src/signature.rs
+          sed -i '' -E "s/^    &\[\"[0-9a-f]{64}\"\];$/    \&[\"$key\"];/" "$trusted"
+          grep -qF "$key" "$trusted"
+          export CARGO_TARGET_DIR=$HOME/muselens-build/cargo-test CARGO_INCREMENTAL=0
+          (cd clients/engine && cargo +1.90.0 build --locked --bin muselens-engine)
+          node clients/desktop/tests/next.mjs "$app" "$CARGO_TARGET_DIR/debug/muselens-engine" "$RUNNER_TEMP/next.key"
   installed:
     needs: installer
     if: ${{ !cancelled() && (needs.installer.result == 'success' || inputs.setup_run) }}
@@ -196,7 +232,7 @@ jobs:
           # The names before 0.00.13.
           $formerApp = Join-Path $env:LOCALAPPDATA 'Programs/InstagramScrapper/Scrapper.exe'
           $formerData = Join-Path $env:LOCALAPPDATA 'Neostation/Scrapper.Chromium'
-          $version = (Get-Content scrapper-clients/desktop/package.json | ConvertFrom-Json).version
+          $version = (Get-Content clients/desktop/package.json | ConvertFrom-Json).version
           $new = (Get-Item "$env:RUNNER_TEMP/setup/*-Windows-Setup.exe").FullName
           $old = "$env:RUNNER_TEMP/old/Scrapper-Windows-Setup.exe"
           function Install($setup) {
@@ -205,7 +241,7 @@ jobs:
           }
           function Check([string[]] $flags) {
             $program = if ($flags -contains '--old') { $formerApp } else { "$app/MuseLens.exe" }
-            node scrapper-clients/desktop/tests/installed.mjs $program @flags
+            node clients/desktop/tests/installed.mjs $program @flags
             if ($LASTEXITCODE) { throw "Check failed: $flags" }
           }
           function Uninstall {
@@ -237,9 +273,9 @@ jobs:
           }
           # The updater of the app with this very setup: once it has to come back, once to stay.
           rustup toolchain install 1.90.0 --profile minimal --no-self-update
-          $env:SCRAPPER_UPDATE_APP = $app
-          $env:SCRAPPER_UPDATE_PACKAGE = $new
-          Push-Location scrapper-clients/engine
+          $env:MUSELENS_UPDATE_APP = $app
+          $env:MUSELENS_UPDATE_PACKAGE = $new
+          Push-Location clients/engine
           cargo +1.90.0 test --locked --test update_installed -- --ignored --nocapture
           if ($LASTEXITCODE) { throw 'The update of the installed app failed.' }
           Pop-Location
