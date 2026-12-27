@@ -169,6 +169,8 @@ export interface DesktopState extends CaptionState {
     server: string;
     message: string;
     bootstrapSelected: boolean;
+    /** An answer came, but it could not be read. The server may well be there. */
+    unread?: boolean;
   };
   profiles: Profile[];
   selectedProfile: string;

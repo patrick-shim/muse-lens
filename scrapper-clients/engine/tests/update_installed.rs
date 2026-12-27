@@ -122,6 +122,9 @@ fn the_installed_app_is_replaced_and_comes_back() {
 
     // The time for the network of a slow computer does not matter now.
     plan.patience.server = Duration::from_secs(300);
+    // Left from the first time. The wait below would take it for the second one, answer before the
+    // update begins, and the updater removes such an early answer.
+    let _ = fs::remove_file(folder.running());
     let answered = {
         let folder = folder.clone();
         thread::spawn(move || {
@@ -132,8 +135,6 @@ fn the_installed_app_is_replaced_and_comes_back() {
             fs::write(folder.works(), PRODUCT_BUILD.to_string()).unwrap();
         })
     };
-    // Left from the first time.
-    let _ = fs::remove_file(folder.running());
     let last = update(&plan);
     answered.join().unwrap();
     assert_eq!((last.problem, last.build), (None, PRODUCT_BUILD));

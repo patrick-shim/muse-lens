@@ -328,6 +328,17 @@ function noticesOf(view: AppView, go: (screen: 'settings' | 'profiles' | 'captio
         받은 것은 그대로 있습니다. 서버가 켜져 있는지 확인해 주세요.
       </Notice>
     ),
+    engine.connection === 'unread' && (
+      <Notice
+        key="server"
+        tone="warn"
+        icon="server"
+        title="서버의 답을 읽지 못했습니다"
+        actions={<Button onClick={() => ask({ type: 'check-connection' })}>다시 확인</Button>}
+      >
+        받은 것은 그대로 있습니다. 서버가 꺼진 것이 아니라 앱이 답을 이해하지 못했습니다. 저절로 다시 확인하며, 새 버전이 나오면 고쳐질 수 있습니다.
+      </Notice>
+    ),
     engine.problem && (
       <Notice
         key="problem"
@@ -337,7 +348,7 @@ function noticesOf(view: AppView, go: (screen: 'settings' | 'profiles' | 'captio
         {engine.problem.text}
       </Notice>
     ),
-    engine.captions?.no_server && engine.connection !== 'problem' && !engine.problem && (
+    engine.captions?.no_server && !['problem', 'unread'].includes(engine.connection) && !engine.problem && (
       <Notice
         key="captions-server"
         tone="warn"

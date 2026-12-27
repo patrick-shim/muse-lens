@@ -253,7 +253,7 @@ test('engine admits only closed, coherent cooldown readiness projections', async
     [{ ...ready, cooldown_readiness: undefined }, true, false],
     [{ ...ready, cooldown_readiness: 'unknown' }, true, false],
     [{ ...ready, recovery: { ...current, job_id: null } }, true, false],
-    [{ ...ready, recovery: { ...current, profile_username: null } }, true, false],
+    [{ ...ready, recovery: { ...current, profile_username: null } }, true, true],
     [{ ...ready, cooldown_readiness: 'temporarily_unverified' }, true, false],
     [{ ...temporary, can_save_current: true }, false, false],
   ]) {

@@ -527,7 +527,9 @@ export class EngineBackend {
         return refuse(
           controller.state.connection.phase === 'ready'
             ? '아직 저장을 마무리하지 못한 사진이 있습니다. 계속을 눌러 끝낸 뒤 다른 프로필을 골라 주세요.'
-            : '서버에 닿지 않아 하던 일을 옮겨 둘 수 없습니다. 연결되면 다시 골라 주세요.',
+            : controller.state.connection.unread
+              ? '서버의 답을 읽지 못해 하던 일을 옮겨 둘 수 없습니다. 잠시 뒤 다시 골라 주세요.'
+              : '서버에 닿지 않아 하던 일을 옮겨 둘 수 없습니다. 연결되면 다시 골라 주세요.',
         );
       const answer = await this.#run(command);
       await this.#settled();

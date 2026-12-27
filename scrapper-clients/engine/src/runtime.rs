@@ -168,22 +168,26 @@ pub async fn profiles(path: &Path, pipe: &Arc<NativePipe>) -> Result<BTreeMap<St
         let _ = pace.refresh(&Cancellation::default()).await;
     }
     if let Err(error) = &result {
-        let current = recovery::unavailable(&local.current, recovery::transient_status_read(error));
-        let saved = local
-            .saved
-            .iter()
-            .filter_map(|state| recovery::unavailable(state, false).recovery)
-            .collect::<Vec<_>>();
-        pipe.profiles(
-            json!([]),
-            json!(current.recovery),
-            json!(saved),
-            false,
-            current.cooldown_readiness,
-        )
-        .await?;
+        profiles_away(pipe, &local, error).await?;
     }
     result
+}
+/// What is known here while the server tells nothing.
+async fn profiles_away(pipe: &NativePipe, local: &Snapshot, error: &Error) -> Result<()> {
+    let current = recovery::unavailable(&local.current, recovery::transient_status_read(error));
+    let saved = local
+        .saved
+        .iter()
+        .filter_map(|state| recovery::unavailable(state, false).recovery)
+        .collect::<Vec<_>>();
+    pipe.profiles(
+        json!([]),
+        json!(current.recovery),
+        json!(saved),
+        false,
+        current.cooldown_readiness,
+    )
+    .await
 }
 async fn profiles_from_api(
     client: &ApiClient,
@@ -627,6 +631,115 @@ mod tests {
             assert!(requests[1].path.ends_with("/status"));
             assert!(!requests[1].profile_folders_requested);
         }
+    }
+    /// The app refuses an answer that it does not expect, and then shows nothing at all. So
+    /// it is tested with everything that can be told here: desktop/tests/host/catalog.test.mjs
+    #[tokio::test]
+    async fn the_app_is_tested_with_what_is_told_here() {
+        use tokio::io::{AsyncBufReadExt, BufReader};
+        let agent = uuid::Uuid::new_v4();
+        let run = |number: u128, name: Option<&str>, job: bool| {
+            let mut state = checkpoint();
+            let campaign = state.campaign.as_mut().unwrap();
+            campaign.campaign_id = uuid::Uuid::from_u128(number);
+            campaign.profile_username = name.map(Into::into);
+            campaign.processing_model_manifest = APPROVED_MODEL_MANIFEST.into();
+            match campaign.job.as_mut().filter(|_| job) {
+                Some(job) => job.job_id = uuid::Uuid::from_u128(number + 1),
+                None => campaign.job = None,
+            }
+            state
+        };
+        let mut lines = Vec::new();
+        for (whose, name) in [("one", Some("fixture_profile")), ("all", None)] {
+            for (kind, pending, parked) in [
+                ("nothing", 0, false),
+                ("no job yet", 0, false),
+                ("queued", 0, false),
+                ("queued", 1, false),
+                ("queued", 0, true),
+                ("leased", 0, false),
+                ("running", 0, false),
+                ("processing", 1, false),
+                ("paused", 0, false),
+                ("succeeded", 0, false),
+                ("failed", 0, false),
+                ("failed", 1, false),
+                ("failed", 0, true),
+                ("cancelled", 0, false),
+                ("cancelled", 1, false),
+                ("unknown", 0, false),
+                ("away", 0, false),
+            ] {
+                let mut current = run(16, name, kind != "no job yet");
+                if parked {
+                    let job = current.campaign.as_mut().unwrap().job.as_mut().unwrap();
+                    job.resolution_intent = Some("park_profile".into());
+                }
+                if kind == "nothing" {
+                    current = State::default();
+                }
+                let local = Snapshot {
+                    current,
+                    saved: vec![run(32, None, true), run(48, Some("another_profile"), true)],
+                };
+                let mut answers = std::collections::BTreeMap::new();
+                for (index, state) in std::iter::once(&local.current)
+                    .chain(&local.saved)
+                    .enumerate()
+                    .filter(|(_, state)| state.campaign.as_ref().is_some_and(|c| c.job.is_some()))
+                {
+                    let mut told = status(state, if index == 0 { kind } else { "queued" });
+                    if index == 0 {
+                        told["processing"]["pending"] = json!(pending);
+                        told["processing"]["total"] = json!(pending);
+                    }
+                    answers.insert(job_path(state), told);
+                }
+                let peer = Peer::answering(agent, move |request| match answers.get(&request.path) {
+                    Some(told) if told["state"] == "unknown" => Reply::Json(
+                        503,
+                        json!({"code":"service_unavailable","message":"Temporary fixture outage."}),
+                    ),
+                    Some(told) => Reply::Json(200, told.clone()),
+                    None => Reply::Json(
+                        200,
+                        json!({"agent_id":agent,"profiles":[{"id":1,"username":"another_profile"},{"id":7,"username":"fixture_profile","folder":"뷰티 사진"}],"next_after_profile_id":null}),
+                    ),
+                })
+                .await;
+                let (engine, native) = std::os::unix::net::UnixStream::pair().unwrap();
+                native.set_nonblocking(true).unwrap();
+                let output = rustix::io::dup(&engine).unwrap();
+                let pipe = NativePipe::from_descriptors(engine.into(), output).unwrap();
+                let mut reader = BufReader::new(tokio::net::UnixStream::from_std(native).unwrap());
+                let ok = kind != "away";
+                if ok {
+                    profiles_from_api(&peer.client, agent, &pipe, &local, |_| true)
+                        .await
+                        .unwrap();
+                } else {
+                    profiles_away(&pipe, &local, &Error::new(Kind::Transport))
+                        .await
+                        .unwrap();
+                }
+                let mut line = String::new();
+                reader.read_line(&mut line).await.unwrap();
+                let frame: Value = serde_json::from_str(&line).unwrap();
+                let case = format!("{whose}, {kind}, pending {pending}, parked {parked}");
+                lines.push(json!({"case": case, "ok": ok, "frame": frame}).to_string());
+            }
+        }
+        let told = lines.join("\n") + "\n";
+        let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../desktop/tests/fixtures/engine-profiles.jsonl");
+        if std::env::var_os("SCRAPPER_WRITE_FIXTURES").is_some() {
+            fs::write(&file, &told).unwrap();
+        }
+        assert!(
+            fs::read_to_string(&file).unwrap() == told,
+            "The engine tells something else now. Run this test with SCRAPPER_WRITE_FIXTURES=1, then the tests of the app."
+        );
     }
     /// Cancelled work leaves this computer, but not while a photo of it is on its way.
     #[tokio::test]
