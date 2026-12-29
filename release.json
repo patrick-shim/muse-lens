@@ -5,7 +5,7 @@
   "stage": "0.00.46",
   "client": {
     "version": "0.00.46",
-    "build": 214,
+    "build": 215,
     "contract": {
       "number": 1,
       "accepts_from": 1

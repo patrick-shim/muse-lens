@@ -5,12 +5,15 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checks, choose, done, seen } from './check.mjs';
+import { checks, choose, done, readable, seen, short } from './check.mjs';
+import { closure, modules } from './uses.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const { layers } = JSON.parse(readFileSync(join(root, 'scripts/tidy.json'), 'utf8'));
 const server = execFileSync('bash', [join(root, 'scripts/check-server.sh'), 'list'], { encoding: 'utf8' }).trim().split('\n');
-const all = checks(layers, server);
+const tracked = execFileSync('git', ['-C', root, '-c', 'core.quotePath=false', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8', maxBuffer: 1 << 26 }).split('\0').filter((file) => file && existsSync(join(root, file)));
+const sources = new Map(tracked.map((file) => [file, readable(file) ? readFileSync(join(root, file), 'utf8') : '']));
+const all = checks(layers, server, sources);
 const reading = (file) => all.filter((check) => check.reads(file)).map(({ name }) => name);
 
 test('a path that leaves the folder of a check is one that the check looks at', () => {
@@ -19,7 +22,8 @@ test('a path that leaves the folder of a check is one that the check looks at', 
   const missed = new Set();
   let met = 0;
   for (const { name, folder, reads } of all.filter((check) => check.folder)) {
-    for (const file of files.filter((one) => one.startsWith(`${folder}/`))) {
+    // The checks of the engine share the folder, and each reads its own modules in it.
+    for (const file of files.filter((one) => one.startsWith(`${folder}/`) && reads(one))) {
       for (const [path] of readFileSync(join(root, file), 'utf8').matchAll(/(?:\.\.\/)+[\w./-]*\w/g)) {
         // A crate or a module names its file without the ending.
         const target = ['', '.ts', '.tsx', '/Cargo.toml'].map((end) => join(root, dirname(file), path) + end)
@@ -36,15 +40,35 @@ test('a path that leaves the folder of a check is one that the check looks at', 
 });
 
 test('a change runs what it touches and leaves out the rest', () => {
-  assert.deepEqual(reading('clients/engine/src/pace/permits.rs').sort(), ['app', 'engine', 'mac', 'scripts', 'tidy', 'windows']);
-  for (const name of ['typed', 'engine', 'captions', 'windows', 'mac', 'plans', 'backup']) assert.ok(reading('server/crates/core/src/lib.rs').includes(name), name);
-  for (const name of ['typed', 'tables', 'setup', 'backup']) assert.ok(reading('server/crates/postgres/src/lib.rs').includes(name), name);
-  assert.ok(!reading('server/crates/http/src/lib.rs').includes('engine'));
+  const has = (file, yes, no) => {
+    assert.ok(sources.has(file), file);
+    const read = reading(file);
+    for (const name of yes) assert.ok(read.includes(name), `${file} needs ${name}`);
+    for (const name of no) assert.ok(!read.includes(name), `${file} does not need ${name}`);
+  };
+  // One module of the engine: its own tests and those of what uses it.
+  has('clients/engine/src/pace/permits.rs', ['app', 'windows', 'mac', 'scripts', 'tidy', 'engine:pace', 'engine:campaign'], ['engine:base', 'engine:commands', 'typed:gallery', 'captions']);
+  has('clients/engine/src/commands/mod.rs', ['engine:commands', 'engine:whole'], ['engine:campaign', 'engine:pace']);
+  has('scripts/publish.sh', ['publish', 'scripts'], ['engine:pace', 'cuts']);
+  // What only a screen shows has nothing to do with how photos are saved, and what saves them has.
+  has('server/crates/postgres/src/screens/progress.rs', ['typed:web_views', 'tests:postgres', 'plans', 'slides'], ['typed:gallery', 'cuts', 'arrivals', 'backup', 'update', 'zips', 'engine:base']);
+  has('server/crates/postgres/src/collection/jobs.rs', ['cuts', 'arrivals', 'crowd', 'typed:compact_runtime'], ['typed:gallery', 'typed:phones', 'backup']);
+  has('server/crates/media/src/publishing/steps.rs', ['cuts', 'arrivals', 'media', 'tests:media'], ['typed:chosen', 'tests:cli']);
+  has('server/crates/ops/src/update/mod.rs', ['update', 'backup', 'tests:ops'], ['cuts', 'typed:chosen', 'tests:media']);
+  // A test that changed runs itself.
+  has('server/crates/postgres/tests/gallery.rs', ['typed:gallery'], ['typed:chosen', 'cuts']);
+  has('server/crates/http/tests/compact_media/cuts.rs', ['cuts'], ['arrivals', 'crowd']);
+  has('server/tests/server-update.sh', ['update'], ['cuts', 'backup', 'zips']);
+  // What all share: the rules in core, the contracts and the structure of the database.
+  for (const file of ['server/crates/core/src/lib.rs', 'server/crates/postgres/sql/compact/tables.sql'])
+    for (const { name } of all) if (/^(typed|cuts|arrivals|crowd|before|plans|backup)/.test(name) && !/mover|library_check/.test(name)) assert.ok(reading(file).includes(name), `${file} needs ${name}`);
+  has('server/crates/core/src/lib.rs', ['engine:pace', 'captions', 'windows', 'mac'], []);
+  assert.ok(!reading('server/crates/http/src/lib.rs').some((name) => name.startsWith('engine')));
   assert.deepEqual(reading('ROADMAP.md').filter((name) => !['tidy', 'scripts'].includes(name)), []);
 });
 
 test('a check of the server that nobody described reads all of the server', () => {
-  const [unknown] = checks(layers, ['brand-new']);
+  const [unknown] = checks(layers, ['brand-new'], sources);
   assert.ok(unknown.reads('server/crates/media/src/lib.rs') && unknown.reads('server/tests/anything.sh'));
 });
 
@@ -56,6 +80,29 @@ test('a check that passed with these files or whose files are those of the base 
   assert.deepEqual(choose([one, two, three], now, base, (number) => number === before).map(({ why }) => why), ['not touched', 'passed with these files', undefined]);
   // A file that went away is a change.
   assert.notEqual(seen(one, []), seen(one, base));
+});
+
+test('every check of the server is there, whole or in pieces', () => {
+  assert.deepEqual(short(all.filter((check) => check.server).map(({ name }) => name), all).sort(), [...server].sort());
+  assert.deepEqual(short(['typed:gallery', 'cuts'], all), ['typed:gallery', 'cuts']);
+});
+
+test('the paths in the code say what uses what', () => {
+  const files = new Map(Object.entries({
+    'a/lib.rs': 'pub mod low;\npub mod high;\n',
+    'a/low.rs': 'pub mod one;\npub mod two;\n',
+    'a/low/one.rs': 'pub struct Shelf;\n#[cfg(test)]\nmod tests {\n    use crate::high::top;\n}\n',
+    'a/low/two.rs': 'use super::one::Shelf;\nimpl Shelf {\n    pub fn count(&self) {}\n}\n',
+    'a/high/top.rs': 'use crate::{\n    low::{one as first, two::{self}},\n};\n',
+    'b/lib.rs': 'fn f(shelf: muselens_a::low::one::Shelf) { shelf.count() }\n',
+  }));
+  const graph = modules({ a: 'a', b: 'b' }, files);
+  const from = (name, tests) => [...closure(graph, [name], tests)].sort();
+  assert.deepEqual(from('a/high/top'), ['a/high/top', 'a/low', 'a/low/one', 'a/low/two']);
+  assert.deepEqual(from('a/low/one', false), ['a/low/one']);
+  assert.deepEqual(from('a/low/one'), ['a/high/top', 'a/low', 'a/low/one', 'a/low/two']);
+  // It names only the type, and calls what another module adds to it.
+  assert.deepEqual(from('b'), ['a/low', 'a/low/one', 'a/low/two', 'b']);
 });
 
 test('only what the script of the server calls ok is done', () => {

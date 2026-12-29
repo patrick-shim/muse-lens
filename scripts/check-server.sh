@@ -3,6 +3,7 @@
 # format, lints, tests, every check against a disposable database, the backup and the update.
 #   scripts/check-server.sh                    # all of it, before a server goes home
 #   scripts/check-server.sh typed plans        # only these, for example after they failed
+#   scripts/check-server.sh typed:gallery tests:media  # one suite with a database, one crate
 #   scripts/check-server.sh list               # their names
 # `node scripts/check.mjs` chooses the ones that a change needs.
 # The checks of the database are the ones that tests/compact-library.sh knows, so a new one
@@ -43,6 +44,10 @@ check() {
     lint) cargo clippy --locked --workspace --all-targets --all-features -- -D warnings &&
       cargo test --locked -p muselens-logs --lib fields ;;
     tests) cargo test --locked --workspace --no-fail-fast --features muselens-media/decoders,muselens-ops/library-sync ;;
+    # Those of one crate, with the same features.
+    tests:media) cargo test --locked --no-fail-fast -p muselens-media --features decoders ;;
+    tests:ops) cargo test --locked --no-fail-fast -p muselens-ops --features library-sync ;;
+    tests:*) cargo test --locked --no-fail-fast -p "muselens-${1#*:}" ;;
     tables) bash "$library" ;;
     identity) [[ $(bash "$library" --identity) == "$(cat crates/postgres/sql/compact/identity.sha256)" ]] ;;
     before) unprivileged bash "$library" --before ;;
@@ -56,12 +61,13 @@ check() {
 }
 failed=()
 for name in "${chosen[@]}"; do
-  [[ " ${all[*]} ${as_root[*]} ${cuts[*]} " == *" $name "* ]] || { echo "No such check: $name. There are: ${all[*]}"; exit 2; }
+  [[ " ${all[*]} ${as_root[*]} ${cuts[*]} " == *" $name "* || $name == @(tests|typed):?* ]] || { echo "No such check: $name. There are: ${all[*]}"; exit 2; }
 done
 # These need every processor, or find in seconds what would fail all others. Then the longest
 # ones begin first, so that none is left alone at the end.
 alone=() beside=()
 for name in tidy format lint tests; do [[ " ${chosen[*]} " != *" $name "* ]] || alone+=("$name"); done
+for name in "${chosen[@]}"; do [[ $name != tests:* ]] || alone+=("$name"); done
 for name in update "${cuts[@]}" typed arrivals before "${chosen[@]}"; do
   [[ $name != cuts && " ${alone[*]} ${beside[*]} " != *" $name "* ]] || continue
   [[ " ${chosen[*]} " == *" $name "* || ($name == cuts:* && " ${chosen[*]} " == *" cuts "*) ]] || continue

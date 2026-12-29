@@ -19,7 +19,7 @@ export async function writeNotices({ target, cargoTarget, licenses, output }) {
     .filter((name) => !name.startsWith('.'))
     .map((name) => `${name}=${join(licenses, name)}`);
   files.push(`Electron=${join(app, 'node_modules', 'electron', 'dist', 'LICENSE')}`);
-  const words = join(repository, 'server', 'crates', 'core', 'src', 'clip', 'LICENSE');
+  const words = join(repository, 'server', 'crates', 'core', 'src', 'captions', 'clip', 'LICENSE');
   files.push(`CLIP=${words}`);
   execFileSync(
     'cargo',

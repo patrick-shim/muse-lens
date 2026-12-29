@@ -227,7 +227,7 @@ function knots(crate, plain) {
 const TEST_MODULE = /#\[cfg\((?:all\()?test[^\]]*\)\]\s*(?:pub(?:\([^)]*\))? )?mod \w+ \{\n/;
 
 /** The code without its comments and the tests in it. A module of tests ends with its indentation. */
-function withoutTests(file, text) {
+export function withoutTests(file, text) {
   if (file.endsWith('.rs')) {
     for (let at; (at = TEST_MODULE.exec(text)); ) {
       const indent = text.slice(text.lastIndexOf('\n', at.index) + 1, at.index);
