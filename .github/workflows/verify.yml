@@ -139,11 +139,14 @@ jobs:
           set -euo pipefail
           docker pull postgres:18.4-bookworm
           docker build --target rust-source --tag muselens-tools server
+          mkdir /tmp/muselens-tests
           docker run --detach --name tools \
             --mount "type=bind,source=$PWD,target=/checkout,readonly" \
             --mount type=bind,source=/var/run/docker.sock,target=/var/run/docker.sock \
             --mount "type=bind,source=$(realpath "$(command -v docker)"),target=/usr/local/bin/docker,readonly" \
             --mount "type=bind,source=$(realpath "$(command -v node)"),target=/usr/local/bin/node,readonly" \
+            --mount type=bind,source=/tmp/muselens-tests,target=/tmp/muselens-tests \
+            --env MUSELENS_FIXTURE_ROOT=/tmp/muselens-tests \
             --workdir /work/server \
             --env CARGO_TARGET_DIR=/tmp/target --env FEATURES \
             --env CARGO_PROFILE_DEV_DEBUG --env CARGO_PROFILE_TEST_DEBUG --env CARGO_INCREMENTAL \
@@ -156,7 +159,7 @@ jobs:
             chown -R root:root /work
             chmod -R go-w /work
             apt-get update -qq
-            apt-get install -qq --yes --no-install-recommends \
+            apt-get install -qq --yes --no-install-recommends curl \
               libheif-plugin-libde265 libheif-plugin-dav1d libheif-plugin-x265 libheif-plugin-aomenc >/dev/null
           '
           docker exec tools bash -c 'rustup component add rustfmt clippy && cargo fetch --locked'

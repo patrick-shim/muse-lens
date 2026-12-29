@@ -11,8 +11,9 @@ if [[ ${1:-} == --cuts && -z ${2:-} ]]; then
     exit 0
 fi
 # On Linux the tests reach the socket of the database itself, which is many times faster than
-# through `docker exec`. Only this account can enter the folder.
-sockets=$(mktemp -d /tmp/muselens-sockets.XXXXXXXX)
+# through `docker exec`. Only this account can enter the folder. A caller that is in a container
+# itself names a folder that has the same path in it and on the machine.
+sockets=$(mktemp -d "${MUSELENS_FIXTURE_ROOT:-/tmp}/muselens-sockets.XXXXXXXX")
 mkdir -m 777 "$sockets/of"
 chmod 777 "$sockets/of"
 near=()
