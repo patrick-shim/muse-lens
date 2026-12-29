@@ -1,6 +1,11 @@
 //! The program: starting, going on and stopping.
 use super::*;
 
+/// How often a step that takes long is looked at. One photo needs seconds.
+const LOOK_AT_STEP: Duration = Duration::from_secs(10 * 60);
+/// So many looks in a row found that everything answers, and the step still did not end.
+const STUCK: u8 = 3;
+
 async fn wait_for_shutdown(
     mut terminate: tokio::signal::unix::Signal,
     mut interrupt: tokio::signal::unix::Signal,
@@ -39,6 +44,26 @@ pub(super) async fn start_until_ready(
         }
     }
     Ok(false)
+}
+/// Ends a step that waits for an answer that never comes, as from a database whose computer lost
+/// its power. The error ends this program, and the next one takes the work up. A step that waits
+/// for an archive or a database that is away now goes on waiting.
+pub(super) async fn unless_stuck<T>(
+    step: impl Future<Output = Result<T>>,
+    look_every: Duration,
+    all_answer: impl AsyncFn() -> bool,
+) -> Result<T> {
+    let mut step = std::pin::pin!(step);
+    let mut answered = 0;
+    loop {
+        if let Ok(end) = tokio::time::timeout(look_every, &mut step).await {
+            return end;
+        }
+        answered = if all_answer().await { answered + 1 } else { 0 };
+        if answered >= STUCK {
+            return Err(Error::internal("A step of the archive worker hangs."));
+        }
+    }
 }
 pub async fn run(healthcheck: bool) -> Result<()> {
     let environment = worker_environment(std::env::vars_os())?;
@@ -105,8 +130,23 @@ pub async fn run(healthcheck: bool) -> Result<()> {
         })
         .collect();
     let watch = started.then(|| tokio::spawn(worker.archive_watch().serve(stopped.clone())));
+    // A check that is not finished is done again by the next worker.
+    let beside: Vec<_> = checks
+        .into_iter()
+        .chain(chores)
+        .chain(watch)
+        .chain([listening])
+        .collect();
+    let answers = worker.archive_watch();
     while started && !*stopped.borrow() {
-        match worker.process_one().await {
+        // They end only when they break down, and nobody else would begin them again.
+        if beside.iter().any(|task| task.is_finished()) && !*stopped.borrow() {
+            return Err(Error::internal("A task of the archive worker broke down."));
+        }
+        let step = unless_stuck(worker.process_one(), LOOK_AT_STEP, async || {
+            answers.all_answer().await
+        });
+        match step.await {
             Ok(processed) => {
                 backoff.reset();
                 if !processed {
@@ -124,14 +164,8 @@ pub async fn run(healthcheck: bool) -> Result<()> {
             }
         }
     }
-    // A check that is not finished is done again by the next worker.
-    for beside in checks
-        .into_iter()
-        .chain(chores)
-        .chain(watch)
-        .chain([listening])
-    {
-        beside.abort();
+    for task in beside {
+        task.abort();
     }
     signals
         .await

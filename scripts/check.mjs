@@ -8,7 +8,8 @@
 // Each check knows the files that it reads: for the server and the engine module by module, from the
 // paths in the code (uses.mjs). What all share runs everything: core, the contracts, the database. A check is left out while those are the ones of the base, or
 // the ones that it passed with before, in any checkout of this repository on this computer.
-// Changes that are not committed count, too. What it cannot see is a change of the computer
+// The numbers of a version and what is new in it are no change: the program that shows them is built
+// by `app`, name it for that. Changes that are not committed count, too. What it cannot see is a change of the computer
 // itself, for example another Docker or Node.js: name the checks then.
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -173,6 +174,22 @@ export function checks(layers, server, files) {
   ];
 }
 
+const NUMBERS = {
+  'Cargo.toml': [/^(version = ")[\d.]+(?=")/gm],
+  'Cargo.lock': [/^(name = "muselens-[^"]+"\nversion = ")[\d.]+(?=")/gm],
+  'package.json': [/^( {2}"version": ")[\d.]+(?=")/gm],
+  // Its own version stands twice before the packages of others.
+  'package-lock.json': [/^( {2}"version": ")[\d.]+(?=")/gm, /^( {4}"": \{\n {6}"name": "[^"]+",\n {6}"version": ")[\d.]+(?=")/gm],
+  'product.rs': [/^(pub const (?:CLIENT|SERVER)_(?:VERSION|BUILD): [&\w]+ = "?)[\d.]+/gm],
+  'release.ts': [/^(export const CLIENT_(?:VERSION|BUILD) = '?)[\d.]+/gm, /^(export const CLIENT_NOTES[^\n]*= \[)[^]*?(?=\n?\];$)/gm],
+  'version.mjs': [/^(export const \w+ = ')[\d.]+(?=';)/gm],
+  'release.json': [/^( {2}"stage": ")[\d.]+/gm, /^( {4}"version": ")[\d.]+/gm, /^( {4}"build": )\d+/gm, /^( {4}"notes": \[)[^]*?(?=\n? *\])/gm],
+};
+/** The files that release.mjs writes the numbers and the notes into. */
+export const numbered = (file) => Object.hasOwn(NUMBERS, file.split('/').at(-1));
+/** Such a file without them: another number is no other code. Whether they are right, release.mjs looks. */
+export const plainly = (file, text) => NUMBERS[file.split('/').at(-1)].reduce((left, one) => left.replace(one, '$1'), text);
+
 /** What a check would see: one number for the files that it reads, with their contents. */
 export function seen(check, files) {
   const sum = createHash('sha256').update(`${check.name}\n${check.run ?? ''}\n`);
@@ -230,7 +247,7 @@ async function main() {
   process.on('exit', () => rmSync(folder, { recursive: true, force: true }));
   const list = (tree) => git(['-c', 'core.quotePath=false', 'ls-tree', '-r', '-z', tree]).split('\0').filter(Boolean).map((line) => {
     const [about, file] = line.split('\t');
-    return [file, about];
+    return [file, numbered(file) ? plainly(file, git(['cat-file', 'blob', about.split(' ')[2]])) : about];
   });
   const present = () => {
     const index = join(folder, 'index');

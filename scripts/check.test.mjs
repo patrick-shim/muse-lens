@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checks, choose, done, readable, seen, short } from './check.mjs';
+import { checks, choose, done, numbered, plainly, readable, seen, short } from './check.mjs';
 import { closure, modules } from './uses.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -107,4 +107,24 @@ test('the paths in the code say what uses what', () => {
 
 test('only what the script of the server calls ok is done', () => {
   assert.deepEqual(done(['tests', 'typed', 'plans', 'zips'], 'ok      tests:core (3s)\nFAILED  tests:http (3s)\nok      typed (4s)\nok      plans (1s)\n'), ['typed', 'plans']);
+});
+
+test('another version is no change, and everything beside its number is one', () => {
+  const { client, server: served } = JSON.parse(readFileSync(join(root, 'release.json'), 'utf8'));
+  const files = tracked.filter((file) => numbered(file));
+  let met = 0;
+  for (const file of files) {
+    const text = readFileSync(join(root, file), 'utf8');
+    const left = plainly(file, text);
+    if (left !== text) met += 1;
+    const packed = (version) => version.split('.').map(Number).join('.');
+    const own = file.endsWith('lock.json') ? left.slice(0, left.indexOf('"node_modules/')) : left;
+    for (const { version } of [client, served]) for (const one of [version, `"${packed(version)}"`]) assert.ok(!own.includes(one), `${file}: ${one}`);
+    // What stands around the numbers stays, and so does the version of a package of somebody else.
+    if (file.endsWith('Cargo.lock')) assert.match(left, /name = "serde"\nversion = "\d/);
+    if (file.endsWith('release.json')) assert.match(left, /"accepts_from": \d/);
+    if (file.endsWith('product.rs')) assert.match(left, /DATABASE_VERSION: i64 = \d+;/);
+  }
+  assert.ok(met >= 14, `only ${met} files hold numbers`);
+  assert.notEqual(plainly('release.json', '    "number": 1,'), plainly('release.json', '    "number": 2,'));
 });

@@ -52,6 +52,17 @@ impl ArchiveWatch {
         (self.every, self.patience) = (every, patience);
         self
     }
+    /// Whether the database and the archive both answer now.
+    pub(crate) async fn all_answer(&self) -> bool {
+        let storage = self.storage.clone();
+        let archive = self.archive;
+        let look = tokio::task::spawn_blocking(move || storage.verify_archive(archive));
+        let (database, archive) = tokio::join!(
+            timeout(self.patience, self.maintenance.standstill()),
+            timeout(self.patience, look)
+        );
+        matches!(database, Ok(Ok(_))) && matches!(archive, Ok(Ok(Ok(_))))
+    }
     pub async fn serve(mut self, mut stopped: watch::Receiver<bool>) {
         while !*stopped.borrow() {
             tokio::select! {

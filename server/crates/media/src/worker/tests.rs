@@ -1,4 +1,4 @@
-use super::running::start_until_ready;
+use super::running::{start_until_ready, unless_stuck};
 use super::{command_arguments, invalid_command_event, runtime_failure_event, worker_environment};
 use muselens_core::{Error, ErrorKind, base::retry::Backoff};
 use std::{ffi::OsString, time::Duration};
@@ -149,4 +149,32 @@ fn non_utf8_process_input_is_rejected_without_panicking() {
     )])
     .unwrap();
     assert!(ignored.is_empty());
+}
+
+#[tokio::test]
+async fn a_step_that_hangs_ends_only_while_everything_answers() {
+    let look = Duration::from_millis(20);
+    let hangs = || std::future::pending::<Result<(), Error>>();
+    let looks = std::cell::Cell::new(0);
+    let looked = || {
+        looks.set(looks.get() + 1);
+        looks.get()
+    };
+    let error = unless_stuck(hangs(), look, async || looked() > 0)
+        .await
+        .unwrap_err();
+    // The program ends with it and does not try the same step again.
+    assert_eq!((error.kind, looks.take()), (ErrorKind::Internal, 3));
+
+    // The archive is away at every third look, so it is waited for.
+    let waits = unless_stuck(hangs(), look, async || looked() % 3 != 0);
+    assert!(tokio::time::timeout(look * 15, waits).await.is_err());
+
+    // One that takes long and ends is left alone.
+    let slow = async {
+        tokio::time::sleep(look * 2).await;
+        Ok(7)
+    };
+    let ended = unless_stuck(slow, look, async || true).await;
+    assert_eq!(ended.unwrap(), 7);
 }

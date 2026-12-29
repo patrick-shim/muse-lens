@@ -40,6 +40,24 @@ use tokio::{
 /// What each check found last.
 type Found = Vec<Vec<Problem>>;
 
+/// Whether it is the problem that was told before. Its number alone may change with every look.
+fn same(one: &Problem, other: &Problem) -> bool {
+    let known = |problem: &Problem| Problem {
+        count: 0,
+        ..problem.clone()
+    };
+    known(one) == known(other)
+}
+
+/// Those that nobody told so far, and how many fewer there are.
+fn news(before: &[Problem], now: &[Problem]) -> (Vec<Problem>, usize) {
+    let new = |problem: &&Problem| !before.iter().any(|before| same(before, problem));
+    (
+        now.iter().filter(new).cloned().collect(),
+        before.len().saturating_sub(now.len()),
+    )
+}
+
 /// Look until the service ends. A check that did not work keeps what was found before.
 async fn look(mut check: Box<dyn Check>, place: usize, found: watch::Sender<Found>) {
     let code = check.name();
@@ -54,19 +72,22 @@ async fn look(mut check: Box<dyn Check>, place: usize, found: watch::Sender<Foun
                 } else {
                     every.min(CHECK_AGAIN)
                 };
-                let changed = found.send_if_modified(|before| {
+                let (mut new, mut gone) = (Vec::new(), 0);
+                found.send_if_modified(|before| {
+                    (new, gone) = news(&before[place], &now);
                     let changed = before[place] != now;
-                    before[place].clone_from(&now);
+                    before[place] = now;
                     changed
                 });
-                if changed && now.is_empty() {
+                if gone > 0 {
                     tracing::info!(
                         event = "problem_gone",
                         problem = code,
+                        count = gone,
                         "A problem of the server is gone"
                     );
                 }
-                for problem in now.iter().filter(|_| changed) {
+                for problem in new {
                     tracing::warn!(event="problem_found",problem=code,count=problem.count,since=?problem.at,"The server has a problem");
                 }
                 wait
@@ -343,6 +364,34 @@ mod tests {
         async fn find(&mut self) -> Result<Vec<Problem>> {
             Ok(self.0.borrow().clone())
         }
+    }
+    #[test]
+    fn a_problem_is_logged_when_it_comes_and_not_with_every_number() {
+        let problem = |kind, username: Option<&str>, count, day: i64| Problem {
+            kind,
+            username: username.map(str::to_owned),
+            count,
+            at: DateTime::from_timestamp(day * 86_400, 0).map(Into::into),
+            files: Vec::new(),
+        };
+        let small = |count| vec![problem(ProblemKind::SmallPhotos, None, count, 0)];
+        assert_eq!(news(&[], &small(95)), (small(95), 0));
+        assert_eq!(news(&small(95), &small(131)), (Vec::new(), 0));
+        assert_eq!(news(&small(131), &[]), (Vec::new(), 1));
+        // Of another profile, of a later check or of another kind is another one.
+        let damaged = |name, day| problem(ProblemKind::DamagedPhotos, Some(name), 1, day);
+        let (one, two) = (damaged("one", 1), damaged("two", 1));
+        let both = [one.clone(), two.clone()];
+        assert_eq!(news(&both[..1], &both), (vec![two], 0));
+        assert_eq!(news(&both, &both[..1]), (Vec::new(), 1));
+        let later = damaged("one", 2);
+        assert_eq!(news(&[one], std::slice::from_ref(&later)), (vec![later], 0));
+        let ended = problem(ProblemKind::DatabaseCertificateEnded, None, 0, 9);
+        let ends = problem(ProblemKind::DatabaseCertificate, None, 1, 9);
+        assert_eq!(
+            news(&[ends], std::slice::from_ref(&ended)),
+            (vec![ended], 0)
+        );
     }
     #[tokio::test(start_paused = true)]
     async fn what_was_found_is_in_the_progress_and_changes_it() {

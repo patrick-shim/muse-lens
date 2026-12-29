@@ -94,23 +94,30 @@ pub struct CopiesRead {
     pub damaged: Vec<String>,
 }
 
+/// The copy itself counts, not the note for the server. But then the server may tell the owner
+/// something wrong about the copies, or nothing.
+fn noted(note: std::result::Result<(), impl std::fmt::Display>) {
+    if let Err(error) = note {
+        tracing::warn!(event="copies_not_noted",stage="backup",detail=%error,"The server does not know about the copies of the backups");
+    }
+}
 /// Copies, and leaves the time of the newest copy for the server.
 pub async fn carry(settings: &DeploymentSettings) -> Result<Copied> {
     let copies = Copies::of(settings)?;
     let shelf = settings.updates();
     if let Some(shelf) = &shelf {
-        let _ = shelf.expect_copies(true);
+        noted(shelf.expect_copies(true));
     }
     let done = copies.copy().await?;
     if let (Some(shelf), Some(newest)) = (&shelf, done.copies.first()) {
-        let _ = shelf.note_copy(&newest.created_at.into());
+        noted(shelf.note_copy(&newest.created_at.into()));
     }
     Ok(done)
 }
 /// Without a second folder the server must not wait for copies.
 pub fn none_expected(settings: &DeploymentSettings) {
     if let Some(shelf) = settings.updates() {
-        let _ = shelf.expect_copies(false);
+        noted(shelf.expect_copies(false));
     }
 }
 
