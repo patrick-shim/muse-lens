@@ -12,7 +12,7 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, Stdio},
     thread::sleep,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 pub struct Bundle {
@@ -93,12 +93,32 @@ fn only_app(disk: &Path) -> io::Result<PathBuf> {
     }
 }
 
+/// Longer than a slow disk needs for the whole app. The app is closed meanwhile, so a tool of the
+/// system that hangs must not keep it from starting again.
+const PATIENCE: Duration = Duration::from_secs(10 * 60);
+
 fn run(program: &str, options: &[&str], paths: &[&Path]) -> io::Result<String> {
-    let output = Command::new(program)
+    // They say a few lines at most, so nobody has to read before they end.
+    let mut child = Command::new(program)
         .args(options)
         .args(paths)
         .stdin(Stdio::null())
-        .output()?;
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let until = Instant::now() + PATIENCE;
+    while child.try_wait()?.is_none() {
+        if Instant::now() >= until {
+            child.kill()?;
+            child.wait()?;
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                format!("{program} did not end"),
+            ));
+        }
+        sleep(Duration::from_millis(20));
+    }
+    let output = child.wait_with_output()?;
     if output.status.success() {
         return Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned());
     }

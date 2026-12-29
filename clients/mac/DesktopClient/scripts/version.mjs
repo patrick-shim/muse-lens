@@ -1,3 +1,3 @@
-export const candidateBuild = '215';
-export const packageVersion = '0.0.46';
-export const productVersion = '0.00.46';
+export const candidateBuild = '216';
+export const packageVersion = '0.0.47';
+export const productVersion = '0.00.47';

@@ -260,9 +260,10 @@ impl Check for Sizes {
         Ok(sizes_problem(small, new).into_iter().collect())
     }
 }
-/// A few posts have small photos of their own. When most are small, it is Instagram or the app.
+/// Many posts have small photos of their own, on some days more than half of the new ones, and those
+/// stay as they are. When nearly all are small, it is Instagram or the app.
 fn sizes_problem(small: u64, new: u64) -> Option<Problem> {
-    (new >= SIZES_TELL && small * 2 > new).then_some(Problem {
+    (new >= SIZES_TELL && small * 10 >= new * 9).then_some(Problem {
         kind: ProblemKind::SmallPhotos,
         username: None,
         count: small,
@@ -424,7 +425,7 @@ mod tests {
         }
     }
     #[test]
-    fn small_photos_are_a_problem_once_most_are_small() {
+    fn small_photos_are_a_problem_once_nearly_all_are_small() {
         for (small, new, told) in [
             (0, 0, false),
             (29, 29, false),
@@ -432,8 +433,9 @@ mod tests {
             (131, 143, true),
             (53, 2146, false),
             (286, 1331, false),
-            (15, 30, false),
-            (16, 30, true),
+            (16, 30, false),
+            (89, 100, false),
+            (90, 100, true),
         ] {
             assert_eq!(
                 sizes_problem(small, new).is_some(),

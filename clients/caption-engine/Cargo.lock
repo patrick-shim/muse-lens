@@ -880,7 +880,7 @@ dependencies = [
 
 [[package]]
 name = "muselens-caption-engine"
-version = "0.0.46"
+version = "0.0.47"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
@@ -897,7 +897,7 @@ dependencies = [
 
 [[package]]
 name = "muselens-core"
-version = "0.0.46"
+version = "0.0.47"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
