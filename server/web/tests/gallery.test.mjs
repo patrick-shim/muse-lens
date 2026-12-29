@@ -44,6 +44,9 @@ test('the gallery fits, its rows are straight, and it goes on to the last photo'
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
     const rows = await tiles(page).evaluateAll((all) => {
       const rows = new Map();
+      // The browser may not have placed the photos of a group that is far away.
+      const groups = document.querySelectorAll('.gal-rows');
+      for (const group of groups) group.style.contentVisibility = 'visible';
       for (const [at, tile] of all.slice(0, 40).entries()) {
         const { top, right, width } = tile.getBoundingClientRect();
         const row = rows.get(Math.round(top)) ?? { heights: [], right: 0, said: '' };
@@ -52,6 +55,7 @@ test('the gallery fits, its rows are straight, and it goes on to the last photo'
         row.right = Math.max(row.right, right);
         rows.set(Math.round(top), row);
       }
+      for (const group of groups) group.style.contentVisibility = '';
       return [...rows.values()];
     });
     for (const { heights, right, said } of rows.slice(0, -1)) {
