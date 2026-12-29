@@ -53,6 +53,17 @@ jobs:
           rustup toolchain install 1.90.0 --profile minimal --no-self-update
           if ($LASTEXITCODE) { throw 'Missing Rust toolchain' }
           ./clients/windows/Scripts/Build-Windows.ps1 -Architecture '${{ matrix.arch }}' -ProviderRuntime Cpu -OutputDirectory "$env:RUNNER_TEMP/qualified" -Verify
+      # Here a new folder belongs to all administrators, which the computers of owners may not show.
+      - name: The data of before are accepted when they are put back
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm --prefix ui ci --ignore-scripts --no-fund --no-audit
+          Set-Location clients/desktop
+          npm ci --ignore-scripts --no-fund --no-audit
+          node scripts/build.mjs
+          node tests/going-back.mjs "$env:RUNNER_TEMP/qualified/MuseLens-win32-${{ matrix.arch }}/resources/helpers/muselens-engine.exe"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: ${{ matrix.arch }}

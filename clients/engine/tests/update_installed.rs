@@ -4,7 +4,7 @@
 //! No server can be reached there. So the first update has to end with the version before,
 //! and for the second one this test says in place of the app that the server answered.
 use muselens_client_engine::upkeep::update::{
-    Folder, Install, Installed, Last, Patience, Problem, install,
+    Folder, Install, Installed, Patience, Problem, install,
 };
 use muselens_core::{CLIENT_BUILD, CLIENT_VERSION, computers::app_folder::AppFolder};
 use muselens_release::{
@@ -34,6 +34,19 @@ fn end_the_app() {
         Command::new("pkill").args(["-x", "MuseLens"]).status()
     };
     thread::sleep(Duration::from_secs(5));
+}
+/// The end of its own records, for whoever reads why this test failed.
+fn what_the_app_said(data: &Path) {
+    let logs = muselens_core::computers::app_folder::logs(data);
+    for entry in fs::read_dir(&logs).into_iter().flatten().flatten() {
+        let said = fs::read(entry.path()).unwrap_or_default();
+        let said = String::from_utf8_lossy(&said);
+        let lines: Vec<_> = said.lines().collect();
+        println!("== {}", entry.path().display());
+        for line in &lines[lines.len().saturating_sub(40)..] {
+            println!("{line}");
+        }
+    }
 }
 /// Tells one installed copy from another. On macOS both have the same version.
 #[cfg(unix)]
@@ -93,13 +106,16 @@ fn the_installed_app_is_replaced_and_comes_back() {
             look: MOMENT,
         },
     };
-    let update = |plan: &Install| -> Last {
+    let update = |plan: &Install, expected: Option<Problem>| {
         release(&folder.offer(), &package, &signer);
         let target = Target::of_this_app();
         let last = install(plan, &machine, &keys, target, CLIENT_BUILD - 1, false);
         let last = last.unwrap().unwrap();
         println!("{last:?}");
-        last
+        if last.problem != expected {
+            what_the_app_said(&data);
+        }
+        assert_eq!((last.problem, last.build), (expected, CLIENT_BUILD));
     };
     fs::create_dir_all(&folder.0).unwrap();
     let copy = data.with_file_name(format!(
@@ -115,7 +131,7 @@ fn the_installed_app_is_replaced_and_comes_back() {
     #[cfg(windows)]
     fs::write(app.join(MARK), "").unwrap();
     let before = mark(&app);
-    assert_eq!(update(&plan).problem, Some(Problem::NoServer));
+    update(&plan, Some(Problem::NoServer));
     assert_eq!(mark(&app), before, "the version before is not back");
     assert!(
         !copy.exists() && ours.exists(),
@@ -128,7 +144,8 @@ fn the_installed_app_is_replaced_and_comes_back() {
     // Left from the first time. The wait below would take it for the second one, answer before the
     // update begins, and the updater removes such an early answer.
     let _ = fs::remove_file(folder.running());
-    let answered = {
+    // Nobody waits for it, as an app that does not start never says that it runs.
+    {
         let folder = folder.clone();
         thread::spawn(move || {
             while !folder.running().exists() {
@@ -136,11 +153,9 @@ fn the_installed_app_is_replaced_and_comes_back() {
             }
             thread::sleep(Duration::from_secs(10));
             fs::write(folder.works(), CLIENT_BUILD.to_string()).unwrap();
-        })
-    };
-    let last = update(&plan);
-    answered.join().unwrap();
-    assert_eq!((last.problem, last.build), (None, CLIENT_BUILD));
+        });
+    }
+    update(&plan, None);
     assert_ne!(mark(&app), before, "the new version is not in place");
     assert!(copy.join("update-test").exists());
     end_the_app();
