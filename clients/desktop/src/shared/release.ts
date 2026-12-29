@@ -1,6 +1,6 @@
 // Generated from release.json by scripts/release.mjs.
 export const CLIENT_VERSION = '0.00.46';
-export const CLIENT_BUILD = 214;
+export const CLIENT_BUILD = 215;
 export const PRODUCT_NAME = 'MuseLens';
 /** What this app speaks, and the oldest of the server that it still understands. */
 export const CLIENT_CONTRACT = { number: 1, accepts_from: 1 };

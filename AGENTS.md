@@ -128,6 +128,7 @@ the system to decide a rule. Run `bash scripts/check-windows.sh` and `bash scrip
 on Linux before a pull request that touches the clients or the command line. They compile for
 each system and run nothing there.
 
-Before a server goes home, `bash scripts/check-server.sh` runs every check of the server, about 12
-minutes. While you work, `node scripts/check.mjs` runs only the checks of the server and the clients
-that your change needs and that have not passed with these files yet; `--preview` says which.
+While you work, before a pull request and before an installation, run `node scripts/check.mjs`, not
+everything. It runs only the tests of the parts that you changed and of the parts that use them, and
+leaves out what passed with these files; `--preview` says which. A change of core, the contracts or
+the database runs everything by itself. By hand (`--all`) only before publishing.

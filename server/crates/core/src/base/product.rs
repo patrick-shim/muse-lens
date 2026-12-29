@@ -2,7 +2,7 @@
 use crate::base::contract::Contract;
 
 pub const CLIENT_VERSION: &str = "0.00.46";
-pub const CLIENT_BUILD: i64 = 214;
+pub const CLIENT_BUILD: i64 = 215;
 pub const SERVER_VERSION: &str = "0.00.46";
 pub const SERVER_BUILD: i64 = 214;
 /// The number of the schema in `sql/compact`.
