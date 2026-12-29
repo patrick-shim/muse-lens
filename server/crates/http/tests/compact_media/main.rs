@@ -2,6 +2,12 @@
 #![cfg(feature = "integration-tests")]
 mod arrivals;
 mod before;
+mod computers;
+mod crowd;
+mod cuts;
+mod ended;
+mod promises;
+mod random;
 mod support;
 use axum::{body::Body, http::StatusCode};
 use muselens_core::{media::AnalysisDecision, training::REVISION};
@@ -13,6 +19,7 @@ use uuid::Uuid;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "Requires explicit disconnected compact media fixture socket"]
+#[expect(clippy::too_many_lines, reason = "one story, told in order")]
 async fn compact_media_publication_contract() {
     let h = Harness::new().await;
     let client = h.downloader().await;
@@ -30,6 +37,7 @@ async fn compact_media_publication_contract() {
     let claim = h.claim(&client).await;
     h.discover(&client, &claim, &["KEEP"]).await;
     h.inspect(&client, &claim, "KEEP").await;
+    promises::the_apps_are_heard(&h, &client).await;
     let job = claim["job_id"].as_str().unwrap();
     let payload = png([20, 80, 180, 255]);
     let identity = hash_bytes(&payload).unwrap();
@@ -173,6 +181,10 @@ async fn compact_media_publication_contract() {
     h.complete(&client, &second).await;
     worker.process_one().await.unwrap();
     assert_eq!(h.terminal(&client, &second).await["state"], "succeeded");
+    // One was sent and the other was there already. Both jobs lead to the photo.
+    for claim in [&claim, &second] {
+        promises::the_job_leads_to_its_photo(&claim["job_id"], proof.get("id"));
+    }
 
     // A computer writes the caption, by the routes of the apps alone.
     let api = async |method: &str, path: &str, body: Option<Value>| {
@@ -202,6 +214,8 @@ async fn compact_media_publication_contract() {
         let ended = api("POST", &path, Some(finish.clone())).await.json();
         assert_eq!(ended["ended"], "saved");
     }
+    let kept = proof.get("id");
+    promises::the_caption_belongs_to_the_job(&h, &client, &second["job_id"], kept).await;
     assert_eq!(api("GET", waiting, None).await.json()["photos"], json!([]));
     assert!(api("POST", &claim, Some(writer)).await.json()["ticket"].is_null());
     let stored: (String, i64) =
@@ -233,6 +247,7 @@ async fn compact_media_publication_contract() {
     }
     let shape:(i64,i64)=sqlx::query_as("SELECT count(*) FILTER(WHERE n.nspname='library'),count(*) FILTER(WHERE n.nspname IN ('instagram_control','instagram_ingest','media_catalog')) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind IN ('r','p')").fetch_one(h.pool()).await.unwrap();
     assert_eq!(shape, (18, 0));
+    promises::every_broken_promise_is_found(&h).await;
     drop(worker);
     let root = h.files.path().to_path_buf();
     drop(h.api);

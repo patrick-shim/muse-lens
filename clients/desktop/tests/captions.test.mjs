@@ -1,19 +1,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { MacCaptions } from '../out/test/mac-captions.mjs';
+import { CaptionFolder } from '../out/test/host/captions/program.mjs';
+import { mac as macSystem } from '../out/test/host/mac/system.mjs';
+import { windows as windowsSystem } from '../out/test/host/windows/system.mjs';
 import { captionsView } from '../out/test/captions.mjs';
 import { hostCommands, viewFromState } from '../out/test/engine-view.mjs';
 import { parseCommand } from '../out/test/commands.mjs';
 import { command as macAccepts } from '../out/test/host-mac.mjs';
 import { command as windowsAccepts } from '../out/test/host-windows.mjs';
 
+const HERE = process.platform === 'win32' ? '이 PC' : '이 Mac';
+const NAMES = { ours: 'muselens-captions', kept: 'muselens-captions' };
+
 test('the report of the caption program is read again when it was written again', (t) => {
   const folder = mkdtempSync(join(tmpdir(), 'captions-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
-  const captions = new MacCaptions(folder, folder, () => assert.fail('nothing asked for it'));
+  const captions = new CaptionFolder(folder, folder, NAMES, () => assert.fail('nothing asked for it'));
   assert.equal(captions.report(), undefined);
   writeFileSync(join(folder, 'config.json'), '{}');
   const state = join(folder, 'worker.json');
@@ -25,6 +30,9 @@ test('the report of the caption program is read again when it was written again'
   const server = join(folder, 'no-server.json');
   writeFileSync(server, '{}');
   assert.equal(captions.report().no_server, true);
+  assert.equal(captions.report().server_unread, undefined);
+  writeFileSync(server, '{"v":1,"at":1,"reason":"server_unread"}');
+  assert.equal(captions.report().server_unread, true);
   rmSync(server);
   assert.equal(captions.report().no_server, undefined);
 });
@@ -34,13 +42,19 @@ test('the program is renewed under the name that its folder knows', (t) => {
   t.after(() => rmSync(support, { recursive: true, force: true }));
   const helpers = join(support, 'MuseLens.app', 'Contents', 'Helpers');
   mkdirSync(helpers, { recursive: true });
-  writeFileSync(join(helpers, 'muselens-captions'), 'new');
-  for (const [data, program] of [['InstagramScrapper', 'scrapper-captions'], ['MuseLens', 'muselens-captions']]) {
-    const folder = join(support, data, 'Captions');
+  for (const name of ['muselens-captions', 'muselens-captions.exe']) writeFileSync(join(helpers, name), 'new');
+  for (const [system, data, program] of [
+    [macSystem, 'InstagramScrapper', 'scrapper-captions'], [macSystem, 'MuseLens', 'muselens-captions'],
+    [windowsSystem, 'MuseLens', 'muselens-captions.exe'],
+  ]) {
+    const root = join(support, data);
+    const folder = join(root, 'Captions');
     mkdirSync(folder, { recursive: true });
     writeFileSync(join(folder, 'config.json'), '{}');
-    new MacCaptions(folder, helpers).renew();
+    writeFileSync(join(folder, program), 'old');
+    system.captionProgram({ root }, helpers).renew();
     assert.equal(readFileSync(join(folder, program), 'utf8'), 'new');
+    assert.equal(readFileSync(join(folder, 'app-contents'), 'utf8'), dirname(helpers));
   }
 });
 
@@ -48,7 +62,7 @@ test('photos without a caption are told with their reason and tried again when t
   const folder = mkdtempSync(join(tmpdir(), 'captions-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   let begun = 0;
-  const captions = new MacCaptions(folder, folder, () => void begun++);
+  const captions = new CaptionFolder(folder, folder, NAMES, () => void begun++);
   assert.equal(captions.retry(null), false, 'nothing is set up here');
   assert.equal(begun, 0);
   writeFileSync(join(folder, 'config.json'), '{}');
@@ -87,11 +101,10 @@ const base = {
   mode: 'one',
   recovery: { current: null, saved: [], canSave: false },
   run: { phase: 'idle', startedAt: null, progress: null },
-  preferences: { theme: 'system' },
+  preferences: { extensiveTracing: false },
   activity: [],
   browser: { address: '' },
 };
-const digest = 'a'.repeat(64);
 const mac = {
   ...base,
   automaticCaptions: {
@@ -100,35 +113,19 @@ const mac = {
     routing: { order: [0], observations: [{ id: 0, reason: 'ready', ms: 900 }] },
   },
 };
-const windows = {
-  ...base,
-  automaticCaptions: {
-    enabled: true,
-    threshold: 20,
-    targets: [
-      { id: 0, origin: 'http://127.0.0.1:11434', model: 'demo-vision', digest, approved: true },
-      { id: 1, origin: 'http://10.0.0.2:11434', model: 'demo-vision', digest: '', approved: false },
-      { id: 2, origin: '', model: '', digest: '', approved: false },
-    ],
-  },
-  captionPlan: { order: [0], observations: [{ id: 0, reason: 'slow_only', ms: 30000 }] },
-};
 const save = { type: 'caption-save', slot: 1, address: 'http://10.0.0.2:11434', model: 'demo-vision' };
 
-test('both hosts show three computers with what is known of each', () => {
+test('the screen shows three computers with what is known of each', () => {
   const a = viewFromState(mac).engine.captions;
   assert.equal(a.computers.length, 3);
   const { detail, ...first } = a.computers[0];
   assert.match(detail, /\d+GB$/);
-  assert.deepEqual(first, { slot: 0, name: '이 Mac', own: true, address: 'http://127.0.0.1:11434', model: 'demo-vision', saved: true, removable: false, state: 'ready', status: '쓸 수 있음', place: 1, seconds: 0.9 });
+  assert.deepEqual(first, { slot: 0, name: HERE, own: true, address: 'http://127.0.0.1:11434', model: 'demo-vision', saved: true, removable: false, state: 'ready', status: '쓸 수 있음', place: 1, seconds: 0.9 });
   assert.equal(a.mode, 'auto');
-  assert.equal(a.watch, true);
-  const b = viewFromState(windows).engine.captions;
-  assert.deepEqual([b.computers[0].status, b.computers[1].saved, b.limit, b.watch], ['느리지만 이것만 있어 씀', false, 20, false]);
   assert.equal(viewFromState(base).engine.captions, undefined);
 });
 
-test('the macOS host accepts every request about captions', () => {
+test('both hosts accept every request about captions', () => {
   for (const request of [
     save,
     { type: 'caption-remove', slot: 0 },
@@ -140,11 +137,10 @@ test('the macOS host accepts every request about captions', () => {
     { type: 'caption-choice', mode: 'chosen', order: [1, 0] },
   ]) {
     const [first] = hostCommands(mac, request);
-    assert.doesNotThrow(() => macAccepts(first), request.type);
+    for (const accepts of [macAccepts, windowsAccepts]) assert.doesNotThrow(() => accepts(first), request.type);
   }
   assert.deepEqual(hostCommands(mac, { type: 'caption-remove', slot: 2 }), []);
   assert.deepEqual(hostCommands(mac, { type: 'caption-choice', mode: 'chosen', order: [] }), []);
-  assert.deepEqual(hostCommands(windows, { type: 'caption-choice', mode: 'own', order: [] }), []);
   // The hosted service has no place on the screen, and stays the last resort that it was.
   const { slots } = mac.automaticCaptions;
   const hosted = { ...mac, automaticCaptions: { ...mac.automaticCaptions, slots: [slots[0], slots[0], null, { provider: 'claude', origin: 'https://example.invalid/v1/messages', model: 'demo' }] } };
@@ -158,8 +154,8 @@ test('the report of the caption program shows who writes, how fast, and when nob
   const names = { 'http://10.0.0.2:11434': '서재 PC' };
   const at = (more, now = 2000) => viewFromState(two, { beside: { report: { ...report, ...more }, names, waiting: 3, today: 2 } }, now).engine.captions;
   const shown = captionsView(two, { report, names, waiting: 3, today: 2 }, 2000);
-  assert.deepEqual(shown.computers.slice(0, 2).map((c) => [c.name, c.state, c.seconds]), [['이 Mac', 'using', 3], ['서재 PC', 'left_out', undefined]]);
-  assert.deepEqual([shown.now.computer, shown.now.text, shown.last.length, shown.waiting, shown.today, shown.stuck], ['이 Mac', '해변에서', 2, 3, 2, false]);
+  assert.deepEqual(shown.computers.slice(0, 2).map((c) => [c.name, c.state, c.seconds]), [[HERE, 'using', 3], ['서재 PC', 'left_out', undefined]]);
+  assert.deepEqual([shown.now.computer, shown.now.text, shown.last.length, shown.waiting, shown.today, shown.stuck], [HERE, '해변에서', 2, 3, 2, false]);
   // Broken off long ago: it is not writing any more.
   assert.equal(captionsView(two, { report }, 900 + 400_000).now, undefined);
   // The report is as old as the last run of the program, so the list of computers decides.
@@ -167,21 +163,8 @@ test('the report of the caption program shows who writes, how fast, and when nob
   two.automaticCaptions.routing = { order: [], observations: [{ id: 0, reason: 'offline', ms: null }] };
   assert.equal(at({ away: true, now: undefined }).stuck, true);
   // Without the server no computer has anything to write.
-  assert.deepEqual([at({}).no_server, at({ no_server: true }).no_server], [false, true]);
-});
-
-test('on Windows photos go only to the model the host found', () => {
-  const [lookup, then] = hostCommands(windows, save);
-  assert.doesNotThrow(() => windowsAccepts(lookup));
-  assert.equal(then(windows), undefined, 'nothing is saved before the model was found');
-  const found = { ...windows, captionModelLookup: { id: 1, origin: save.address, model: save.model, digest } };
-  const routing = then(found);
-  assert.doesNotThrow(() => windowsAccepts(routing));
-  assert.deepEqual(routing.settings.targets[1], { id: 1, origin: save.address, model: save.model, digest, approved: true });
-  const other = { ...windows, captionModelLookup: { id: 1, origin: save.address, model: 'another', digest } };
-  assert.equal(then(other), undefined);
-  for (const request of [{ type: 'caption-remove', slot: 1 }, { type: 'caption-limit', seconds: null }, { type: 'caption-check' }])
-    assert.doesNotThrow(() => windowsAccepts(hostCommands(windows, request)[0]), request.type);
+  assert.deepEqual([at({}).no_server, at({ no_server: true }).no_server], [false, 'captions_no_server']);
+  assert.equal(at({ no_server: true, server_unread: true }).no_server, 'server_unread');
 });
 
 test('only well formed caption requests of the screen pass', () => {
@@ -190,28 +173,46 @@ test('only well formed caption requests of the screen pass', () => {
     assert.equal(parseCommand(bad), undefined);
 });
 
-test('a removed computer never comes back with a change that was on its way', () => {
-  const found = { ...windows, captionModelLookup: { id: 2, origin: save.address, model: save.model, digest } };
-  const now = { ...found, automaticCaptions: { ...found.automaticCaptions, threshold: 90, targets: found.automaticCaptions.targets.map((t) => (t.id === 0 ? { ...t, origin: '', model: '', digest: '', approved: false } : t)) } };
-  const [, then] = hostCommands(windows, { ...save, slot: 2 });
-  const { settings } = then(now);
-  assert.equal(settings.targets[0].approved, false);
-  assert.equal(settings.threshold, 90);
-});
-
-test('on Windows a permission is taken back even when no computer answers', () => {
-  const two = { ...windows, automaticCaptions: { ...windows.automaticCaptions, targets: windows.automaticCaptions.targets.map((t) => (t.id === 1 ? { ...t, digest, approved: true } : t)) } };
-  const [off, on] = hostCommands(two, { type: 'caption-remove', slot: 0 });
-  assert.doesNotThrow(() => windowsAccepts(off));
-  assert.deepEqual([off.settings.enabled, off.settings.targets[0].approved, off.settings.targets[0].origin], [false, false, '']);
-  const again = on({ ...two, automaticCaptions: off.settings });
-  assert.deepEqual([again.settings.enabled, again.settings.targets[0].approved], [true, false]);
-  assert.equal(hostCommands(windows, { type: 'caption-remove', slot: 0 }).length, 1, 'nothing left to turn on for');
+test('the first setup takes the best model of this computer, or says what is missing', async () => {
+  const { EngineBackend } = await import('../out/test/engine-backend.mjs');
+  const asked = async (captionHome, command, saves = { ok: true, message: '' }) => {
+    const state = { ...mac, automaticCaptions: undefined };
+    const sent = [];
+    const backend = new EngineBackend();
+    backend.host = { setHandsOn() {}, controller: { enrolled: '/connection.json', state, async execute(request) {
+      sent.push(request);
+      if (request.type === 'caption-status') state.captionHome = captionHome;
+      else if (saves.ok) state.automaticCaptions = mac.automaticCaptions;
+      return request.type === 'caption-status' ? { ok: true, message: '' } : saves;
+    } } };
+    const answer = await backend.command(command);
+    return { answer, sent, setup: backend.view().engine.captionSetup };
+  };
+  const home = { archive: '4c5e29dd-2b0c-4b1e-9d6f-0a4f3a1f7b11', ollama: true, address: 'http://127.0.0.1:12000', models: ['best', 'other'] };
+  for (const right of [{ type: 'caption-setup' }, { type: 'caption-setup', model: 'demo:8b' }]) assert.deepEqual(parseCommand(right), right);
+  for (const wrong of ['', 'a b', 1, null]) assert.equal(parseCommand({ type: 'caption-setup', model: wrong }), undefined);
+  const first = await asked(home, { type: 'caption-setup' });
+  assert.equal(first.answer.ok, true);
+  assert.equal(first.setup, undefined);
+  assert.doesNotThrow(() => macAccepts(first.sent[1]));
+  assert.deepEqual([first.sent.length, first.sent[1].model, first.sent[1].slot, first.sent[1].origin], [2, 'best', 1, home.address]);
+  assert.equal((await asked(home, { type: 'caption-setup', model: 'other' })).sent[1].model, 'other');
+  // Another computer can begin too, also while this one has no Ollama.
+  const other = await asked({ ...home, ollama: false, models: [] }, save);
+  assert.deepEqual([other.answer.ok, other.sent[1].origin], [true, save.address]);
+  for (const [found, state] of [[{ ...home, ollama: false, models: [] }, 'captions_no_ollama'], [{ ...home, models: [] }, 'captions_no_model'], [{ ollama: true, models: ['best'] }, 'captions_no_server'], [{ ollama: true, models: ['best'], trouble: 'files_unreadable' }, 'files_unreadable']]) {
+    const { answer, sent, setup } = await asked(found, { type: 'caption-setup' });
+    assert.deepEqual([answer.ok, answer.code, sent.length, setup.state], [false, 'not_installed', 1, state]);
+  }
+  const failed = await asked(home, { type: 'caption-setup' }, { ok: false, message: 'captions_setup_failed' });
+  assert.match(failed.answer.message, /캡션 프로그램을 시작하지 못했습니다/);
+  assert.equal(failed.setup.state, 'ready');
+  assert.match((await asked(home, { type: 'caption-limit', seconds: 30 })).answer.message, /captions setup/);
 });
 
 test('before the app is connected nothing about captions changes, whatever the system keeps', async () => {
   const { EngineBackend } = await import('../out/test/engine-backend.mjs');
-  for (const state of [windows, mac, { ...mac, automaticCaptions: undefined }]) {
+  for (const state of [mac, { ...mac, automaticCaptions: undefined }]) {
     const sent = [];
     const backend = new EngineBackend();
     backend.host = { setHandsOn() {}, controller: { enrolled: null, state, execute: async ({ type }) => (sent.push(type), { ok: true, message: '' }) } };
@@ -223,7 +224,7 @@ test('before the app is connected nothing about captions changes, whatever the s
 
 test('the caption list stays as it was until a change is done, and changes run in turn', async () => {
   const { EngineBackend } = await import('../out/test/engine-backend.mjs');
-  let now = windows;
+  let now = { ...mac, automaticCaptions: { ...mac.automaticCaptions, threshold: 20 } };
   const sent = [];
   let release;
   const backend = new EngineBackend();
@@ -234,8 +235,8 @@ test('the caption list stays as it was until a change is done, and changes run i
       get state() { return now; },
       async execute(request) {
         sent.push(request.type);
-        if (request.type === 'caption-routing') {
-          now = { ...now, automaticCaptions: request.settings };
+        if (request.threshold === 90 && !release) {
+          now = { ...now, automaticCaptions: { ...now.automaticCaptions, threshold: 90 } };
           await new Promise((done) => { release = done; });
         }
         return { ok: true, message: '' };
@@ -247,8 +248,35 @@ test('the caption list stays as it was until a change is done, and changes run i
   backend.command({ type: 'caption-check' });
   await until(() => release);
   assert.deepEqual([backend.view().engine.captions.limit, backend.view().engine.captions.locked], [20, true]);
-  assert.deepEqual(sent, ['caption-routing']);
+  assert.deepEqual(sent, ['auto-captions']);
   release();
   await until(() => sent.length === 2 && !backend.view().engine.captions.locked);
   assert.equal(backend.view().engine.captions.limit, 90);
+});
+
+test('the computer that writes is told with its model, and why the first one does not', () => {
+  const see = ({ reasons = ['ready', 'ready', 'ready'], choice, ...more } = {}) => {
+    const slots = [['http://127.0.0.1:11434', 'own:8b'], ['http://10.0.0.2:11434', 'other:30b'], ['http://10.0.0.3:11434', 'third:8b']]
+      .map(([origin, model]) => ({ provider: 'ollama', origin, model }));
+    const good = [1, 0, 2].filter((id) => ['ready', 'slow_local'].includes(reasons[id]));
+    const automaticCaptions = { slots, threshold: null, ...(choice ? { choice } : {}), routing: { order: good, observations: reasons.map((reason, id) => ({ id, reason, ms: null })) } };
+    const { report = {}, waiting = 3 } = more;
+    return captionsView({ automaticCaptions }, { report: { written: 0, done: [], away: false, ...report }, names: { 'http://10.0.0.2:11434': 'Desk' }, waiting }).use;
+  };
+  const writes = (slot) => ({ now: { sha256: 'a', slot, since: Date.now(), text: '' } });
+  assert.deepEqual(see({ report: writes(0) }), { state: 'writing', tone: 'ok', text: '캡션 쓰는 중', computer: HERE, model: 'own:8b' });
+  // Another one writes, as this computer is away.
+  const other = see({ report: writes(1), reasons: ['offline', 'ready', 'ready'] });
+  assert.deepEqual([other.computer, other.model, other.why], ['Desk', 'other:30b', `${HERE}: 연결되지 않음`]);
+  // It could write too, so nothing is wrong with it.
+  assert.equal(see({ report: writes(1) }).why, undefined);
+  assert.equal(see({ report: writes(1), reasons: ['slow_local', 'ready', 'ready'] }).why, `${HERE}: 느려서 다른 컴퓨터를 먼저 씀`);
+  const chosen = see({ choice: { mode: 'chosen', order: [2, 1] }, reasons: ['ready', 'ready', 'changed_model'] });
+  assert.deepEqual([chosen.state, chosen.computer, chosen.why], ['next', 'Desk', '10.0.0.3: third:8b 모델이 바뀌어 다시 저장해야 함']);
+  assert.equal(see({ choice: { mode: 'chosen', order: [2, 1] }, reasons: ['ready', 'ready', 'missing_model'] }).why, '10.0.0.3: Ollama에 third:8b 모델이 없음');
+  assert.equal(see({ waiting: 0 }).state, 'resting');
+  const none = see({ reasons: ['offline', 'offline', 'timed_out'] });
+  assert.deepEqual([none.state, none.computer, none.why], ['none', HERE, `${HERE}: 연결되지 않음`]);
+  assert.equal(see({ report: { no_server: true } }).state, 'no_server');
+  assert.equal(captionsView({ automaticCaptions: { slots: [{ provider: 'ollama', origin: 'http://10.0.0.2:11434', model: 'm' }, null, null, null], threshold: null } }).use.state, 'checking');
 });

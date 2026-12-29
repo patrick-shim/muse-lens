@@ -25,6 +25,22 @@ pub fn parse(text: &str) -> Result<String> {
     Ok(address.to_owned())
 }
 
+/// The address as somebody typed it, or copied it from a browser: with the path of a screen,
+/// or without `http://`.
+pub fn typed(text: &str) -> Result<String> {
+    let text = text.trim();
+    let address = if text.contains("://") {
+        text.to_owned()
+    } else {
+        format!("http://{text}")
+    };
+    let url = Url::parse(&address).map_err(|_| Error::new(Kind::ConnectionCode))?;
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err(Error::new(Kind::ConnectionCode));
+    }
+    parse(&url.origin().ascii_serialization()).map_err(|_| Error::new(Kind::ConnectionCode))
+}
+
 /// What the server screen shows: `http://192.168.0.10:8081#igenroll1.…`.
 pub struct ConnectionCode<'a> {
     pub server: String,
@@ -71,6 +87,35 @@ mod tests {
             "https://-oproxycommand=touch",
         ] {
             assert!(parse(bad).is_err(), "{bad}");
+        }
+    }
+    #[test]
+    fn an_address_is_taken_as_people_write_it() {
+        for text in [
+            "http://192.168.0.10:8081",
+            "192.168.0.10:8081",
+            " http://192.168.0.10:8081/app/computers ",
+            "http://192.168.0.10:8081/login?next=/app",
+        ] {
+            assert_eq!(typed(text).unwrap(), "http://192.168.0.10:8081", "{text}");
+        }
+        assert_eq!(
+            typed("http://192.168.0.10:80/").unwrap(),
+            "http://192.168.0.10"
+        );
+        assert_eq!(
+            typed("https://photos.example.com/app").unwrap(),
+            "https://photos.example.com"
+        );
+        for bad in [
+            "",
+            "my server",
+            "photos.example.com",
+            "http://203.0.113.5:8081",
+            "http://user:secret@192.168.0.10:8081",
+            "file:///tmp",
+        ] {
+            assert_eq!(typed(bad).unwrap_err().kind, Kind::ConnectionCode, "{bad}");
         }
     }
     #[test]

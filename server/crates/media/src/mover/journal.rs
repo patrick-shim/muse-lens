@@ -55,6 +55,7 @@ impl MoveJournal for DatabaseJournal {
             archive: claim.archive,
             root: claim.root.clone(),
             needs_other_copy: claim.reason == MoveReason::Trash && !claim.also_the_last_copy,
+            for_good: claim.reason == MoveReason::Delete,
             from: claim.from.clone().into(),
             to: claim.to.clone().into(),
             expected: expected(claim.bytes.clone())?,

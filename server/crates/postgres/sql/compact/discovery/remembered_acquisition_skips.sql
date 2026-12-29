@@ -16,6 +16,7 @@ WITH remembered AS (
 )
 UPDATE library.job_posts current
 SET job_state='acquisition_skipped', frontier_member=FALSE,
+    membership_state=CASE WHEN remembered.defer_stage<>'membership' THEN 'verified' ELSE current.membership_state END,
     defer_stage=remembered.defer_stage, defer_reason=remembered.defer_reason,
     deferred_at=remembered.deferred_at, updated_at=clock_timestamp()
 FROM remembered WHERE current.job_id=$1 AND current.post_id=remembered.post_id

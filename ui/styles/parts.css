@@ -2,27 +2,31 @@
   background: var(--surface);
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow);
-  padding: 20px 22px;
+  padding: var(--space-20) var(--space-20);
   min-width: 0;
 }
 .sui-panel-head {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 10px;
+  gap: var(--space-12);
+  margin-bottom: var(--space-10);
 }
 .sui-panel-head > :first-child {
   margin-right: auto;
+}
+.sui-panel-head > .sui-tag {
+  flex: none;
+  white-space: nowrap;
 }
 
 .sui-tag {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 10px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 650;
+  gap: var(--space-4);
+  padding: 2px var(--space-10);
+  border-radius: var(--radius-8);
+  font-size: var(--size-13);
+  font-weight: var(--weight-strong);
   background: var(--surface-2);
   color: var(--text-2);
 }
@@ -42,13 +46,17 @@
   background: var(--select);
   color: var(--on-select);
 }
+.sui-tag[data-tone='other'] {
+  background: var(--other);
+  color: var(--on-other);
+}
 
 /* Shape differs as well as color. */
 .sui-status {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  font-size: 13.5px;
+  gap: var(--space-8);
+  font-size: var(--size-14);
   color: var(--text-2);
 }
 .sui-status::before {
@@ -60,7 +68,7 @@
   background: var(--ok);
 }
 .sui-status[data-tone='warn']::before {
-  border-radius: 2px;
+  border-radius: var(--radius-2);
   background: var(--warn);
 }
 .sui-status[data-tone='bad']::before {
@@ -75,23 +83,25 @@
 
 .sui-progress {
   height: 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   background: var(--line);
   overflow: hidden;
 }
 .sui-progress i {
   display: block;
   height: 100%;
-  border-radius: 4px;
+  border-radius: var(--radius-4);
   background: var(--live);
   transition: width var(--move) var(--ease);
 }
 .sui-progress[data-still] i {
   background: var(--text-3);
+  /* A rest runs out every second, and a transition would then draw all the time. */
+  transition: none;
 }
 .sui-progress[data-unknown] i {
   width: 34%;
-  animation: sui-sweep 1.4s var(--ease) infinite;
+  animation: sui-sweep var(--sweep) var(--ease) infinite;
 }
 /* An amount nobody knows never looks like a share: stripes over the whole bar. */
 .sui-progress[data-unknown][data-still] i {
@@ -117,19 +127,19 @@
 
 .sui-stat b {
   display: block;
-  font-size: 26px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
+  font-size: var(--size-26);
+  font-weight: var(--weight-black);
+  letter-spacing: var(--track-title);
   line-height: 1.15;
 }
 .sui-stat span {
-  font-size: 13.5px;
+  font-size: var(--size-14);
   color: var(--text-2);
 }
 .sui-stats {
   display: flex;
   flex-wrap: wrap;
-  gap: 14px 34px;
+  gap: var(--space-14) var(--space-32);
 }
 
 .sui-avatar {
@@ -140,29 +150,28 @@
   overflow: hidden;
   background: var(--select);
   color: var(--on-select);
-  font-weight: 800;
+  font-weight: var(--weight-black);
 }
-/* White on each of these is at least 4.5 to 1. */
 .sui-avatar[data-tint] {
-  color: #fff;
+  color: var(--on-face);
 }
 .sui-avatar[data-tint='0'] {
-  background: linear-gradient(135deg, #4a55ff, #7a35e8);
+  background: var(--face-0);
 }
 .sui-avatar[data-tint='1'] {
-  background: linear-gradient(135deg, #8a2be0, #c81d8c);
+  background: var(--face-1);
 }
 .sui-avatar[data-tint='2'] {
-  background: linear-gradient(135deg, #d6186f, #c23a2b);
+  background: var(--face-2);
 }
 .sui-avatar[data-tint='3'] {
-  background: linear-gradient(135deg, #b8441a, #9a5a00);
+  background: var(--face-3);
 }
 .sui-avatar[data-tint='4'] {
-  background: linear-gradient(135deg, #0a7a57, #0b6f86);
+  background: var(--face-4);
 }
 .sui-avatar[data-tint='5'] {
-  background: linear-gradient(135deg, #1a6fc4, #3f4fd8);
+  background: var(--face-5);
 }
 .sui-avatar img {
   width: 100%;
@@ -172,7 +181,7 @@
 
 .sui-photos {
   display: flex;
-  gap: 8px;
+  gap: var(--space-8);
   overflow: hidden;
   min-width: 0;
 }
@@ -181,14 +190,15 @@
   height: 94px;
   flex: none;
   object-fit: cover;
-  border-radius: 12px;
+  border-radius: var(--radius-12);
 }
 
 .sui-notice {
+  container: notice / inline-size;
   display: flex;
-  gap: 14px;
+  gap: var(--space-14);
   align-items: flex-start;
-  padding: 16px 18px;
+  padding: var(--space-16) var(--space-16);
   border-radius: var(--radius-panel);
   background: var(--surface);
   box-shadow: var(--shadow);
@@ -200,8 +210,8 @@
   height: 38px;
   display: grid;
   place-items: center;
-  border-radius: 12px;
-  font-size: 18px;
+  border-radius: var(--radius-12);
+  font-size: var(--size-18);
   background: var(--surface-2);
 }
 .sui-notice[data-tone='warn'] .sui-notice-mark {
@@ -226,8 +236,21 @@
 .sui-notice-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 10px;
+  gap: var(--space-8);
+  margin-top: var(--space-10);
+}
+/* Where there is room, what can be done stands beside the words and takes no line. */
+@container notice (min-width: 760px) {
+  .sui-notice-body:has(> .sui-notice-actions) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-20);
+  }
+  .sui-notice-actions {
+    grid-area: 1 / 2 / span 2;
+    align-self: center;
+    margin: 0;
+  }
 }
 @keyframes sui-arrive {
   from {
@@ -238,14 +261,14 @@
 
 .sui-empty {
   text-align: center;
-  padding: 44px 20px;
+  padding: 44px var(--space-20);
   color: var(--text-2);
   display: grid;
   justify-items: center;
-  gap: 8px;
+  gap: var(--space-8);
 }
 .sui-empty > .sui-icon {
-  font-size: 30px;
+  font-size: var(--size-30);
   color: var(--text-3);
 }
 .sui-empty h2 {
@@ -255,30 +278,26 @@
 .sui-skeleton {
   height: 80px;
   border-radius: var(--radius-panel);
-  background: linear-gradient(100deg, var(--surface) 30%, var(--surface-2) 50%, var(--surface) 70%)
-    0 0 / 300% 100%;
-  animation: sui-shimmer 1.4s linear infinite;
+  background: var(--surface);
+  animation: sui-shimmer var(--shimmer) ease-in-out infinite alternate;
 }
 @keyframes sui-shimmer {
-  from {
-    background-position: 100% 0;
-  }
   to {
-    background-position: 0 0;
+    opacity: 0.5;
   }
 }
 
 /* A profile in a list. Narrow screens stack it and drop the photos. */
 .sui-rows {
   display: grid;
-  gap: 12px;
+  gap: var(--space-12);
 }
 .sui-row {
   display: grid;
   grid-template-columns: 52px minmax(150px, 220px) minmax(0, 1fr) 230px auto;
   align-items: center;
-  gap: 8px 20px;
-  padding: 16px 24px;
+  gap: var(--space-8) var(--space-20);
+  padding: var(--space-16) var(--space-24);
   border-radius: var(--radius-panel);
   background: var(--surface);
   box-shadow: var(--shadow);
@@ -303,7 +322,7 @@
 }
 .sui-row-open b {
   display: block;
-  font-size: 16px;
+  font-size: var(--size-16);
 }
 .sui-row-middle {
   grid-column: 3;
@@ -316,7 +335,7 @@
 }
 .sui-row-state .sui-progress {
   width: 220px;
-  margin-top: 8px;
+  margin-top: var(--space-8);
 }
 .sui-row-end {
   grid-column: 5;
@@ -324,7 +343,7 @@
 @media (max-width: 900px) {
   .sui-row {
     grid-template-columns: auto minmax(0, 1fr) auto;
-    padding: 14px 14px 14px 16px;
+    padding: var(--space-14) var(--space-14) var(--space-14) var(--space-16);
   }
   .sui-row-open {
     grid-column: 2;
@@ -353,14 +372,19 @@
 .sui-choices {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-  gap: 18px;
+  gap: var(--space-16);
+}
+@media (max-width: 1000px) {
+  .sui-choices {
+    grid-template-columns: repeat(auto-fit, minmax(205px, 1fr));
+  }
 }
 .sui-choice {
   display: flex;
-  gap: 15px;
+  gap: var(--space-16);
   align-items: flex-start;
   text-align: left;
-  padding: 20px 22px;
+  padding: var(--space-20) var(--space-20);
   border-radius: var(--radius-panel);
   background: var(--surface);
   box-shadow: var(--shadow);
@@ -378,13 +402,13 @@
   height: 46px;
   display: grid;
   place-items: center;
-  border-radius: 14px;
-  font-size: 20px;
+  border-radius: var(--radius-14);
+  font-size: var(--size-20);
   background: var(--surface-2);
   color: var(--text-2);
 }
 .sui-choice b > .sui-tag {
-  margin-left: 6px;
+  margin-left: var(--space-6);
   vertical-align: 2px;
 }
 .sui-choice[aria-checked='true'] > span:first-child {
@@ -393,7 +417,7 @@
 }
 .sui-choice b {
   display: block;
-  font-size: 18px;
+  font-size: var(--size-18);
 }
 
 /* Computers in the order they are used, with how long one photo takes. */
@@ -405,7 +429,7 @@
   display: grid;
   grid-template-columns: var(--columns);
   align-items: center;
-  height: 142px;
+  height: 96px;
 }
 .sui-speed + .sui-speed {
   border-top: 1px solid var(--line);
@@ -415,18 +439,18 @@
   height: var(--target);
   padding: 0;
   text-align: left;
-  font-size: 20px;
+  font-size: var(--size-20);
   color: var(--text-3);
   cursor: grab;
   touch-action: none;
 }
 .sui-speed-icon {
-  padding-left: 10px;
-  font-size: 29px;
+  padding-left: var(--space-10);
+  font-size: var(--size-30);
 }
 .sui-speed-name {
   min-width: 0;
-  padding-right: 16px;
+  padding-right: var(--space-16);
 }
 .sui-speed-name > * {
   overflow: hidden;
@@ -436,19 +460,19 @@
 .sui-speed-measure {
   position: relative;
   height: 60px;
-  margin-right: 34px;
+  margin-right: var(--space-32);
 }
 .sui-speed-bar {
   position: absolute;
   inset: 13px 0;
-  border-radius: 17px;
+  border-radius: var(--radius-16);
   background: var(--surface-2);
   overflow: hidden;
 }
 .sui-speed-bar i {
   position: absolute;
   inset: 0 auto 0 0;
-  border-radius: 17px;
+  border-radius: var(--radius-16);
   background: var(--text-3);
   opacity: 0.45;
   transition: width var(--move) var(--ease);
@@ -460,11 +484,11 @@
 .sui-speed-measure > b {
   position: absolute;
   top: 17px;
-  margin-left: 14px;
+  margin-left: var(--space-14);
   white-space: nowrap;
 }
 .sui-speed-measure > b[data-photo] {
-  margin-left: 38px;
+  margin-left: var(--space-40);
 }
 /* No room behind the end of a long bar. */
 .sui-speed-measure > b[data-far] {
@@ -476,12 +500,12 @@
   top: -5px;
   width: 54px;
   height: 70px;
-  margin-left: -30px;
+  margin-left: calc(-1 * var(--space-28));
   object-fit: cover;
-  border: 3px solid #fff;
-  border-radius: 10px;
+  border: 3px solid var(--on-photo);
+  border-radius: var(--radius-10);
   rotate: 5deg;
-  box-shadow: 0 8px 18px #20104040;
+  box-shadow: var(--shadow-photo);
 }
 .sui-speed:is([data-state='left_out'], [data-state='away']) > :is(.sui-speed-icon, .sui-speed-name, .sui-speed-measure) {
   opacity: 0.5;
@@ -490,7 +514,7 @@
   justify-self: end;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-4);
   white-space: nowrap;
 }
 .sui-speed-limit {
@@ -507,7 +531,7 @@
   top: 36px;
   bottom: 0;
   margin-left: -1.5px;
-  border-left: 3px dashed #ff2b92;
+  border-left: 3px dashed var(--live-3);
 }
 .sui-speed-limit .sui-line {
   height: 37px;
@@ -530,11 +554,13 @@
     right: 164px;
   }
 }
-@media (max-width: 700px) {
+/* The smallest window of the app: the bars get a line of their own. */
+@media (max-width: 860px) {
   .sui-speed {
     height: auto;
-    padding: 14px 0;
-    grid-template-columns: 44px 44px minmax(0, 1fr) auto;
+    row-gap: var(--space-8);
+    padding: var(--space-14) 0;
+    grid-template-columns: 44px 56px minmax(0, 1fr) auto;
   }
   .sui-speed-grip {
     width: 44px;
@@ -566,4 +592,71 @@
   .sui-speed-limit :is(.sui-line, .sui-line-thumb) {
     height: 44px;
   }
+}
+
+.sui-facts {
+  margin: 0;
+}
+.sui-facts dd {
+  margin: 0;
+}
+.sui-facts[data-way='line'] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-20);
+  font-size: var(--size-14);
+}
+.sui-facts[data-way='line'] > div {
+  display: flex;
+  gap: var(--space-8);
+}
+.sui-facts[data-way='line'] dt {
+  color: var(--text-3);
+}
+.sui-facts[data-way='line'] dd {
+  font-weight: var(--weight-medium);
+}
+.sui-facts[data-way='numbers'] {
+  display: flex;
+  gap: var(--space-32);
+}
+.sui-facts[data-way='numbers'] dt {
+  font-size: var(--size-14);
+  color: var(--text-2);
+}
+.sui-facts[data-way='numbers'] dd {
+  font-size: var(--size-26);
+  font-weight: var(--weight-black);
+  letter-spacing: var(--track-title);
+  line-height: 1.2;
+}
+.sui-facts[data-way='rows'] {
+  display: grid;
+  gap: var(--space-12);
+}
+.sui-facts[data-way='rows'] > div {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: var(--space-12);
+}
+.sui-facts[data-way='rows'] dt {
+  color: var(--text-2);
+}
+.sui-facts[data-way='rows'] dd {
+  user-select: text;
+}
+.sui-facts[data-way='ends'] {
+  display: grid;
+  gap: var(--space-6);
+  color: var(--text-2);
+  font-size: var(--size-14);
+}
+.sui-facts[data-way='ends'] > div {
+  display: flex;
+  justify-content: space-between;
+}
+.sui-facts[data-way='ends'] dd {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
 }

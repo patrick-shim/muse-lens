@@ -1,5 +1,6 @@
 //! What the updater on the server's host tells the server, and what the screens show of it.
 use super::Timestamp;
+use crate::contract::Contract;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -95,6 +96,11 @@ impl UpdateStatus {
 pub struct ServerUpdate {
     pub version: String,
     pub build: i64,
+    /// When this server was made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made: Option<Timestamp>,
+    /// The version of the database that this server works with.
+    pub database: i64,
     /// Updates are set up and the updater gave a sign of life lately.
     pub automatic: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -117,7 +123,7 @@ pub struct AgreeToUpdate {
 }
 
 /// A signed release as published. The app checks it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct OfferedUpdate {
     pub build: i64,
     pub manifest: String,
@@ -126,7 +132,7 @@ pub struct OfferedUpdate {
 
 /// `GET /api/v1/updates`: what an app has to know about new versions. Later servers may
 /// add fields, so an app ignores what it does not know.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AppUpdates {
     /// The server waits for a pause to replace itself. The app stops at the next post,
     /// gives its job back and claims again.
@@ -134,6 +140,9 @@ pub struct AppUpdates {
     /// The release that this server belongs to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offered: Option<OfferedUpdate>,
+    /// What the server speaks. Left out by a server from before the number.
+    #[serde(default)]
+    pub contract: Contract,
 }
 
 /// Apps that know [`AppUpdates`] and the refusal of a claim with `server_updating` say so
@@ -141,3 +150,5 @@ pub struct AppUpdates {
 /// then waits until they end by themselves.
 pub const CAPABILITY: &str = "server_update_contracts";
 pub const SERVER_UPDATING: &str = "server_updating";
+/// A claim of an app that has to be updated before it may work again.
+pub const APP_TOO_OLD: &str = "client_update_required";

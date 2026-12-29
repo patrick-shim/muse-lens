@@ -135,6 +135,19 @@ BEGIN
  PERFORM checks.ok((SELECT removed FROM photo_presence WHERE file_id=a),'both in the trash');
  job:=request_move(two,'restore','moves','b.jpg','owner',false); PERFORM claim_move(w,60); PERFORM close_move(job,1,NULL,'moves','b.jpg');
  PERFORM checks.ok((SELECT present AND NOT removed FROM photo_presence WHERE file_id=a),'restored');
+ -- For good, and only out of the trash.
+ PERFORM checks.ok(checks.refused(format('SELECT library.request_move(%s,''delete'',NULL,NULL,''x'',true)',two),'55000'),'a file outside the trash stays');
+ job:=request_move(one,'delete',NULL,NULL,'owner',false);
+ PERFORM checks.ok(job=request_move(one,'delete',NULL,NULL,'owner',false),'one intent to delete');
+ PERFORM checks.ok(checks.refused(format('SELECT library.request_move(%s,''restore'',''moves'',''back.jpg'',''x'',false)',one),'23505'),'not back meanwhile');
+ PERFORM claim_move(w,60); PERFORM close_move(job,1,'changed',NULL,NULL);
+ PERFORM checks.ok((SELECT state='trashed' AND deleted_at IS NULL FROM photo_locations WHERE id=one),'not deleted, so still in the trash');
+ job:=request_move(one,'delete',NULL,NULL,'owner',false); PERFORM claim_move(w,60);
+ PERFORM checks.ok(close_move(job,1,NULL,'.muselens-trash',one::text),'deleted');
+ PERFORM checks.ok((SELECT l.state='deleted' AND l.deleted_at IS NOT NULL AND p.removed_at IS NULL FROM photo_locations l JOIN photos p ON p.id=l.file_id WHERE l.id=one),'gone, and the other copy is there');
+ PERFORM checks.ok(checks.refused(format('SELECT library.request_move(%s,''restore'',''moves'',''back.jpg'',''x'',false)',one),'55000'),'nothing comes back');
+ PERFORM checks.ok(checks.refused(format('INSERT INTO library.processing_tasks(kind,state,file_id,requested_by,details) SELECT kind,''waiting'',file_id,requested_by,details FROM library.processing_tasks WHERE id=%L OR id=%L',request_move(two,'standard_name','moves','twice.jpg','x',false),NULL),'23505'),'a second intent for one file');
+ UPDATE processing_tasks SET state='stopped',finished_at=now() WHERE kind='move' AND state='waiting';
  -- The other copy went between the request and the move.
  one:=checks.place(a,'moves','last.jpg'); job:=request_move(one,'trash',NULL,NULL,'owner',false);
  UPDATE photo_locations SET state='missing' WHERE id=two;

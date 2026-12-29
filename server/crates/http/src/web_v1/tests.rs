@@ -1,5 +1,15 @@
 //! What the routes refuse and answer, against invented repositories. The repositories
 //! themselves are checked by `muselens-postgres/tests/web_views.rs`.
+mod archive_check;
+mod chosen;
+mod cleanup;
+mod computers;
+mod gallery;
+mod library;
+mod maintenance;
+mod settings;
+mod speed;
+
 use super::*;
 use async_trait::async_trait;
 use axum::{Router, body::Body, body::to_bytes, http::Request, http::header};
@@ -10,14 +20,20 @@ use muselens_core::{
     contracts::agents::*,
     contracts::captions::{CaptionClaimWish, CaptionEnd, CaptionOffer},
     contracts::web::{
-        CaptionCounts, PhotoChoice, PhotoChoiceChange, PhotoChoiceState, PhotoSample, Profile,
-        ProfilePage, ProfilePriority, ProfileState, Progress, SkippedPage, TodayCounts,
+        CaptionCounts, HealthPart, HealthTone, HoursState, LargerPhotos, PartHealth, PhotoChoice,
+        PhotoChoiceChange, PhotoChoiceState, PhotoSample, Profile, ProfilePage, ProfilePriority,
+        ProfileState, Progress, ServerHealth, SkippedPage, SpeedChange, SpeedState, TodayCounts,
     },
-    control::{AdminSession, Agents, AuthenticatedAgent, AuthenticationMode, MutationReply},
+    control::{
+        AdminSession, AdminSessions, Agents, AuthenticatedAgent, AuthenticationMode, MutationReply,
+    },
+    hours::Hours,
+    pace::{Logins, Speed},
+    security::{self, SESSION_COOKIE},
     training::Outcome,
     web_views::{
-        Caller, CaptionWork, Change, ChangeOutcome, KeptPhoto, LibraryOverview, ProfileFilter,
-        WatchKind, Watermarks,
+        Caller, CaptionWork, Change, ChangeOutcome, HealthReader, KeptPhoto, LibraryOverview,
+        ProfileFilter, WatchKind, Watermarks,
     },
 };
 use muselens_media::{
@@ -167,6 +183,25 @@ impl ProfileDirectory for Fake {
     ) -> Result<ChangeOutcome> {
         self.changed(change, format!("ask_again {id} {posts:?}"))
     }
+    async fn want_larger(
+        &self,
+        change: Change<'_>,
+        id: i64,
+        posts: &[String],
+        photos: &LargerPhotos,
+    ) -> Result<ChangeOutcome> {
+        let width = photos.narrower_than;
+        self.changed(change, format!("want_larger {id} {posts:?} {width}"))
+    }
+    async fn want_photo(
+        &self,
+        change: Change<'_>,
+        id: i64,
+        post: &str,
+        slide: u32,
+    ) -> Result<ChangeOutcome> {
+        self.changed(change, format!("want_photo {id} {post} {slide}"))
+    }
 }
 
 fn photo_choice(choice: PhotoChoice) -> PhotoChoiceState {
@@ -205,6 +240,20 @@ impl LibraryOverview for Fake {
             any_trace_from: change.any_trace_from.unwrap_or(0.291),
             ..photo_choice(change.choice)
         })
+    }
+    async fn speed(&self) -> Result<SpeedState> {
+        let hours = HoursState::new(Hours::default(), 0);
+        Ok(SpeedState::new(Speed::default(), hours, Logins::default()))
+    }
+    async fn change_speed(&self, change: &SpeedChange, actor: &str) -> Result<SpeedState> {
+        let hours = change.hours_after(Hours::default(), 0)?;
+        let speed = change.speed.unwrap_or_default();
+        self.calls.lock().unwrap().push(match change.count {
+            Some(_) => format!("{speed:?} anew {actor}"),
+            None => format!("{speed:?} {actor}"),
+        });
+        let hours = HoursState::new(hours.unwrap_or_default(), 0);
+        Ok(SpeedState::new(speed, hours, Logins::default()))
     }
     async fn photo_sample(&self, _: Uuid, count: u16) -> Result<PhotoSample> {
         Ok(PhotoSample {
@@ -266,6 +315,24 @@ impl CaptionWork for Fake {
 }
 
 #[async_trait]
+impl HealthReader for Fake {
+    async fn health(&self) -> Result<ServerHealth> {
+        if self.stale.load(Ordering::SeqCst) {
+            return Err(Error::database_away());
+        }
+        Ok(ServerHealth {
+            parts: vec![PartHealth {
+                part: HealthPart::Backup,
+                tone: HealthTone::Ok,
+                text: "Fixture.".into(),
+                at: None,
+            }],
+            problems: Vec::new(),
+        })
+    }
+}
+
+#[async_trait]
 impl ProgressReader for Fake {
     async fn progress(&self) -> Result<Progress> {
         Ok(Progress {
@@ -273,6 +340,7 @@ impl ProgressReader for Fake {
             waiting: Vec::new(),
             waiting_total: 0,
             problems: Vec::new(),
+            health: Vec::new(),
             today: TodayCounts {
                 photos_saved: 0,
                 photos_without_person: 0,
@@ -302,26 +370,40 @@ fn fixture() -> Fixture {
     fixture_with(1)
 }
 
-fn fixture_with(streams: usize) -> Fixture {
-    let fake = Arc::new(Fake::default());
+fn state(fake: Arc<Fake>, streams: usize) -> (WebV1State, watch::Sender<bool>) {
     let (stop, stopped) = watch::channel(false);
     let state = WebV1State {
-        sessions: fake.clone(),
-        username: "fixture-admin".into(),
-        password: Arc::new("fixture-admin-secret".into()),
-        session_secret: Arc::new(SECRET.to_vec()),
-        private_origin: "http://127.0.0.1:8081".into(),
-        public_origin: Some(ORIGIN.into()),
+        sign_in: Arc::new(crate::sign_in::tests::with(
+            fake.clone(),
+            "fixture-admin",
+            "fixture-admin-secret",
+            SECRET,
+        )),
+        addresses: Addresses {
+            home: "http://127.0.0.1:8081".into(),
+            outside: Some(ORIGIN.into()),
+        },
         profiles: fake.clone(),
         progress: fake.clone(),
+        settings: fake.clone(),
         updates: Updates::default(),
+        maintenance: fake,
+        phones: crate::phones::tests::none(),
         stop: stopped,
         streams: Arc::new(Semaphore::new(streams)),
         reading: Default::default(),
     };
+    (state, stop)
+}
+
+fn fixture_with(streams: usize) -> Fixture {
+    let fake = Arc::new(Fake::default());
+    let (state, stop) = state(fake.clone(), streams);
     Fixture {
         fake,
-        router: routes().with_state(state),
+        router: routes()
+            .with_state(state.clone())
+            .merge(home_routes().with_state(state)),
         stop,
     }
 }
@@ -375,7 +457,7 @@ async fn send(router: &Router, method: &str, path: &str, sent: Sent, body: &str)
     )
 }
 
-const CHANGES: [(&str, &str); 9] = [
+const CHANGES: [(&str, &str); 11] = [
     ("POST", "/web/v1/profiles"),
     ("PUT", "/web/v1/profiles/7"),
     ("POST", "/web/v1/profiles/7/pause"),
@@ -384,11 +466,13 @@ const CHANGES: [(&str, &str); 9] = [
     ("POST", "/web/v1/profiles/7/restore"),
     ("POST", "/web/v1/profiles/7/priority"),
     ("POST", "/web/v1/profiles/7/skipped/retry"),
+    ("POST", "/web/v1/app-settings"),
     ("POST", "/web/v1/update/agree"),
+    ("POST", "/web/v1/maintenance"),
 ];
 
-/// The last one is about the server itself and has its own tests.
-const PROFILE_CHANGES: &[(&str, &str)] = CHANGES.split_last().unwrap().1;
+/// The last three have their own tests.
+const PROFILE_CHANGES: &[(&str, &str)] = CHANGES.split_at(CHANGES.len() - 3).0;
 
 fn content(method: &str, path: &str, request_id: Option<&str>) -> String {
     let mut body = match (method, path) {
@@ -398,6 +482,8 @@ fn content(method: &str, path: &str, request_id: Option<&str>) -> String {
         ("POST", path) if path.ends_with("/priority") => json!({"version":3,"priority":"high"}),
         ("POST", path) if path.ends_with("/retry") => json!({"posts":["Abc_1"]}),
         ("POST", "/web/v1/update/agree") => json!({"build":161}),
+        ("POST", "/web/v1/app-settings") => json!({"settings":{"theme":"dark"}}),
+        ("POST", "/web/v1/maintenance") => json!({"stop":true}),
         ("PUT", _) => json!({"version":3,"username":"fixture","folder":"f"}),
         _ => json!({"version":3}),
     };
@@ -516,6 +602,46 @@ async fn each_change_needs_a_session_its_token_its_origin_and_a_request_id() {
 }
 
 #[tokio::test]
+async fn one_photo_of_one_post_can_be_asked_for() {
+    let f = fixture();
+    let ask = async |posts: Value, slide: Value| {
+        let body = json!({"request_id":REQUEST,"posts":posts,"slide":slide}).to_string();
+        let path = "/web/v1/profiles/7/skipped/retry";
+        send(&f.router, "POST", path, Sent::default(), &body)
+            .await
+            .0
+    };
+    assert_eq!(ask(json!(["Abc_1"]), json!(3)).await, 200);
+    for posts in [json!([]), json!(["Abc_1", "Abc_2"])] {
+        assert_eq!(ask(posts, json!(3)).await, 422);
+    }
+    assert_eq!(ask(json!(["Abc_1"]), json!(-1)).await, 422);
+    assert_eq!(*f.fake.calls.lock().unwrap(), ["want_photo 7 Abc_1 3"]);
+}
+
+#[tokio::test]
+async fn larger_photos_can_be_asked_for() {
+    let f = fixture();
+    let ask = async |mut body: Value| {
+        body["request_id"] = json!(REQUEST);
+        let path = "/web/v1/profiles/7/skipped/retry";
+        send(&f.router, "POST", path, Sent::default(), &body.to_string())
+            .await
+            .0
+    };
+    let larger = json!({"narrower_than":1440,"since":"2026-12-26T00:00:00Z"});
+    assert_eq!(ask(json!({"posts":[],"larger":larger})).await, 200);
+    for wrong in [
+        json!({"posts":["Abc_1"],"slide":3,"larger":larger}),
+        json!({"posts":[],"larger":{"narrower_than":1440}}),
+        json!({"posts":[],"larger":{"narrower_than":-1,"since":"2026-12-26T00:00:00Z"}}),
+    ] {
+        assert_eq!(ask(wrong).await, 422);
+    }
+    assert_eq!(*f.fake.calls.lock().unwrap(), ["want_larger 7 [] 1440"]);
+}
+
+#[tokio::test]
 async fn an_old_version_answers_with_the_present_profile() {
     let f = fixture();
     f.fake.stale.store(true, Ordering::SeqCst);
@@ -547,6 +673,8 @@ async fn reading_needs_a_session_and_takes_known_questions_only() {
         "/web/v1/profiles/7/skipped",
         "/web/v1/progress",
         "/web/v1/events",
+        "/web/v1/app-settings",
+        "/web/v1/app-settings/history?name=theme",
     ] {
         let (status, answer) = send(&f.router, "GET", path, signed_out.clone(), "").await;
         assert_eq!(
@@ -662,189 +790,6 @@ async fn from_app(
 }
 
 #[tokio::test]
-async fn a_connected_app_reads_captions_and_chooses_photos_with_its_own_key() {
-    let fake = Arc::new(Fake::default());
-    let router = library_router(AppLibrary {
-        agents: fake.clone(),
-        library: fake.clone(),
-        captions: fake.clone(),
-        updates: Updates::default(),
-        originals: None,
-    });
-    let (captions, choice) = ("/api/v1/captions", "/api/v1/photo-choice");
-    let any = r#"{"choice":"any_trace"}"#;
-    assert_eq!(from_app(&router, "GET", captions, false, "").await.0, 401);
-    assert_eq!(from_app(&router, "GET", choice, false, "").await.0, 401);
-    assert_eq!(from_app(&router, "PUT", choice, false, any).await.0, 401);
-    assert!(fake.calls.lock().unwrap().is_empty());
-    assert_eq!(
-        from_app(&router, "GET", captions, true, "").await,
-        (200, json!({"waiting":12,"written_today":3}))
-    );
-    assert_eq!(
-        from_app(&router, "GET", choice, true, "").await.1["choice"],
-        "person"
-    );
-    for wrong in [
-        "",
-        "{}",
-        r#"{"choice":"large"}"#,
-        r#"{"choice":"person","x":1}"#,
-        r#"{"choice":"person","any_trace_from":0.2}"#,
-        r#"{"choice":"any_trace","any_trace_from":0.4}"#,
-        r#"{"choice":"any_trace","any_trace_from":0.001}"#,
-        r#"{"choice":"any_trace","any_trace_from":0.1234}"#,
-    ] {
-        assert_eq!(
-            from_app(&router, "PUT", choice, true, wrong).await.0,
-            422,
-            "{wrong}"
-        );
-    }
-    fake.calls.lock().unwrap().clear();
-    let (status, answer) = from_app(&router, "PUT", choice, true, any).await;
-    assert_eq!((status, &answer["choice"]), (200, &json!("any_trace")));
-    let made = format!("AnyTrace {COMPUTER}");
-    assert_eq!(*fake.calls.lock().unwrap(), ["RecordUse".to_owned(), made]);
-    fake.stale.store(true, Ordering::SeqCst);
-    assert_eq!(from_app(&router, "PUT", choice, true, any).await.0, 409);
-    fake.stale.store(false, Ordering::SeqCst);
-    let lower = r#"{"choice":"any_trace","any_trace_from":0.125}"#;
-    let (status, answer) = from_app(&router, "PUT", choice, true, lower).await;
-    assert_eq!((status, &answer["any_trace_from"]), (200, &json!(0.125)));
-}
-
-#[tokio::test]
-async fn a_connected_app_gets_photos_from_the_server_and_never_a_path() {
-    let root = tempfile::tempdir().unwrap();
-    let archive = Uuid::new_v4();
-    std::fs::write(root.path().join(ARCHIVE_SENTINEL), archive.to_string()).unwrap();
-    std::fs::create_dir(root.path().join("fixture")).unwrap();
-    std::fs::write(root.path().join("fixture/other.jpg"), b"other bytes").unwrap();
-    std::fs::write(root.path().join("fixture/photo.jpg"), PHOTO).unwrap();
-    let router = |originals| {
-        let fake = Arc::new(Fake::default());
-        library_router(AppLibrary {
-            agents: fake.clone(),
-            library: fake.clone(),
-            captions: fake,
-            updates: Updates::default(),
-            originals,
-        })
-    };
-    let with_archive = router(Some(Originals::new(FilesystemArchive {
-        staging_root: root.path().into(),
-        archive_root: root.path().into(),
-        archive_uuid: archive,
-        require_mount: false,
-    })));
-    let get = async |path: &str, key| from_app(&with_archive, "GET", path, key, "").await;
-    let (sample, photo) = ("/api/v1/photos/sample", "/api/v1/photos/7/file");
-    assert_eq!(get("/api/v1/photos/sample?count=2", false).await.0, 401);
-    assert_eq!(get(photo, false).await.0, 401);
-    assert_eq!(
-        get("/api/v1/photos/sample?count=2", true).await,
-        (200, json!({"photos":[1,2]}))
-    );
-    for wrong in ["", "?count=0", "?count=3001", "?count=x", "?count=1&x=1"] {
-        assert_eq!(
-            get(&format!("{sample}{wrong}"), true).await.0,
-            422,
-            "{wrong}"
-        );
-    }
-
-    let token = security::derive_agent_token(SECRET, COMPUTER, COMPUTER);
-    let request = Request::get(photo)
-        .header(header::AUTHORIZATION, format!("Bearer {token}"))
-        .body(Body::empty())
-        .unwrap();
-    let answer = with_archive.clone().oneshot(request).await.unwrap();
-    assert_eq!(answer.status(), 200);
-    let sha256 = hash_bytes(PHOTO).unwrap().sha256;
-    assert_eq!(answer.headers()["x-content-sha256"], sha256);
-    assert_eq!(answer.headers()["etag"], format!("\"{sha256}\""));
-    assert_eq!(
-        to_bytes(answer.into_body(), 100).await.unwrap().as_ref(),
-        PHOTO
-    );
-
-    for (path, code) in [
-        ("/api/v1/photos/9/file", "not_found"),
-        ("/api/v1/photos/x/file", "not_found"),
-        ("/api/v1/photos/8/file", "photo_changed"),
-    ] {
-        let (status, answer) = get(path, true).await;
-        assert_eq!((status, &answer["code"]), (404, &json!(code)), "{path}");
-    }
-    let waits = "/api/v1/captions/waiting";
-    assert_eq!(get(waits, false).await.0, 401);
-    let (status, page) = get(waits, true).await;
-    assert_eq!((status, &page["archive"]), (200, &json!(archive)));
-    assert_eq!(page["photos"][0]["photo"], 7);
-    assert_eq!(page["photos"][0]["identity"]["sha256"], sha256);
-    assert_eq!(page["photos"][0].get("request"), None);
-    let last = get("/api/v1/captions/waiting?before=7", true).await;
-    assert_eq!(last.1["photos"], json!([]));
-    assert_eq!(get("/api/v1/captions/waiting?before=x", true).await.0, 422);
-    // The archive is not there, or it is another one.
-    std::fs::write(root.path().join(ARCHIVE_SENTINEL), "other").unwrap();
-    assert_eq!(get(photo, true).await.0, 503);
-    for path in [photo, "/api/v1/photos/sample?count=2"] {
-        assert_eq!(from_app(&router(None), "GET", path, true, "").await.0, 503);
-    }
-}
-
-#[tokio::test]
-async fn a_connected_app_claims_a_photo_and_says_what_became_of_it() {
-    let fake = Arc::new(Fake::default());
-    let router = library_router(AppLibrary {
-        agents: fake.clone(),
-        library: fake.clone(),
-        captions: fake.clone(),
-        updates: Updates::default(),
-        originals: None,
-    });
-    let (claim, finish) = (
-        "/api/v1/photos/7/caption/claim",
-        "/api/v1/photos/7/caption/finish",
-    );
-    let writer = r#"{"provider":"ollama","model":"fixture:1","recipe":"sdxl-en-pair-v1"}"#;
-    let refused = json!({"ticket":COMPUTER,"outcome":{"refused":{"reason":"format_long"}}});
-    let refused = refused.to_string();
-    for (path, body) in [(claim, writer), (finish, &refused)] {
-        assert_eq!(from_app(&router, "POST", path, false, body).await.0, 401);
-        assert_eq!(from_app(&router, "POST", path, true, "{}").await.0, 422);
-    }
-    // A hosted model has one recipe, and a name is a name.
-    for wrong in [
-        writer.replace("ollama", "claude"),
-        writer.replace("ollama", "other"),
-        writer.replace("fixture:1", "a b"),
-        writer.replace("pair", "none"),
-    ] {
-        assert_eq!(from_app(&router, "POST", claim, true, &wrong).await.0, 422);
-    }
-    fake.calls.lock().unwrap().clear();
-    assert_eq!(
-        from_app(&router, "POST", claim, true, writer).await,
-        (200, json!({"ticket":COMPUTER}))
-    );
-    assert_eq!(
-        from_app(&router, "POST", finish, true, &refused).await,
-        (200, json!({"ended":"saved"}))
-    );
-    let calls: Vec<_> = fake.calls.lock().unwrap().drain(..).collect();
-    assert_eq!(calls[1], format!("claim 7 fixture:1 {COMPUTER}"));
-    assert_eq!(calls[3], r#"finish 7 {"refused":{"reason":"format_long"}}"#);
-    fake.stale.store(true, Ordering::SeqCst);
-    assert_eq!(
-        from_app(&router, "POST", claim, true, writer).await,
-        (200, json!({"ticket":null}))
-    );
-}
-
-#[tokio::test]
 async fn a_connected_app_changes_profiles_with_its_own_key_and_nothing_else() {
     let fake = Arc::new(Fake::default());
     let router = app_router(AppProfiles {
@@ -940,12 +885,18 @@ async fn open(router: &Router, path: &str, session: bool) -> axum::response::Res
 #[tokio::test]
 async fn a_screen_needs_a_session_and_leads_back_after_signing_in() {
     let f = fixture();
-    for path in ["/app", "/app/profiles", "/app/progress"] {
+    for path in [
+        "/app",
+        "/app/profiles",
+        "/app/progress",
+        "/app/progress?a=%EB%82%98&b=1",
+    ] {
         let answer = open(&f.router, path, false).await;
+        let next: String = url::form_urlencoded::byte_serialize(path.as_bytes()).collect();
         assert_eq!(answer.status().as_u16(), 303, "{path}");
         assert_eq!(
             answer.headers()[header::LOCATION],
-            format!("/login?next={path}").as_str()
+            format!("/login?next={next}").as_str()
         );
         let answer = open(&f.router, path, true).await;
         assert_eq!(answer.status().as_u16(), 200, "{path}");
@@ -968,7 +919,22 @@ async fn every_file_a_screen_names_is_served() {
         assert_eq!(answer.status().as_u16(), 200, "{part}");
         named += 1;
     }
-    assert_eq!(named, 3, "icon, style and script");
+    assert_eq!(named, 4, "two icons, style and script");
+    for path in ["/app/phone.js", "/app/phone.webmanifest"] {
+        let answer = open(&f.router, path, false).await;
+        assert_eq!(answer.status().as_u16(), 200, "{path}");
+        let text = to_bytes(answer.into_body(), 65536).await.unwrap();
+        let text = String::from_utf8(text.to_vec()).unwrap();
+        let icons: Vec<_> = text
+            .split(['"', '`'])
+            .filter(|part| part.starts_with("/app/assets/"))
+            .collect();
+        assert!(!icons.is_empty(), "{path}");
+        for icon in icons {
+            let answer = open(&f.router, icon, false).await;
+            assert_eq!(answer.status().as_u16(), 200, "{icon}");
+        }
+    }
     for path in ["/app/assets/missing.js", "/app/assets/..%2Findex.html"] {
         assert_eq!(open(&f.router, path, false).await.status().as_u16(), 404);
     }
@@ -1043,4 +1009,74 @@ async fn open_pages_share_one_reading_of_the_database() {
     .await;
     // One reading when they opened and one at the change.
     assert_eq!(f.fake.readings.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn a_phone_is_added_once_tried_and_removed() {
+    let f = fixture();
+    let sent = |body: Value| {
+        let mut body = body;
+        body["request_id"] = json!(Uuid::new_v4());
+        body.to_string()
+    };
+    let add = json!({"name":" 아이폰 ","endpoint":"https://web.push.apple.com/abc",
+        "p256dh":"BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+        "auth":"BTBZMqHH6r4Tts7J_aSIgg"});
+    for _ in 0..2 {
+        let (status, phones) = send(
+            &f.router,
+            "POST",
+            "/web/v1/phones",
+            Sent::default(),
+            &sent(add.clone()),
+        )
+        .await;
+        assert_eq!(status, 200);
+        assert_eq!(phones["phones"].as_array().unwrap().len(), 1);
+        assert_eq!(phones["phones"][0]["name"], "아이폰");
+        assert!(!phones.to_string().contains("push.apple.com"));
+    }
+    let (_, phones) = send(&f.router, "GET", "/web/v1/phones", Sent::default(), "").await;
+    assert_eq!(phones["key"], "public");
+    let id = phones["phones"][0]["id"].as_str().unwrap();
+    let to = |what: &str| format!("/web/v1/phones/{id}/{what}");
+    let (status, _) = send(
+        &f.router,
+        "POST",
+        &to("try"),
+        Sent::default(),
+        &sent(json!({})),
+    )
+    .await;
+    assert_eq!(status, 200);
+    let (status, phones) = send(
+        &f.router,
+        "POST",
+        &to("remove"),
+        Sent::default(),
+        &sent(json!({})),
+    )
+    .await;
+    assert_eq!((status, &phones["phones"]), (200, &json!([])));
+    let (status, _) = send(
+        &f.router,
+        "POST",
+        &to("try"),
+        Sent::default(),
+        &sent(json!({})),
+    )
+    .await;
+    assert_eq!(status, 404);
+
+    let mut elsewhere = add.clone();
+    elsewhere["endpoint"] = json!("https://10.0.0.1/abc");
+    let (status, _) = send(
+        &f.router,
+        "POST",
+        "/web/v1/phones",
+        Sent::default(),
+        &sent(elsewhere),
+    )
+    .await;
+    assert_eq!(status, 422);
 }

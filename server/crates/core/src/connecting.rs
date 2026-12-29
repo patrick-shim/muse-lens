@@ -1,12 +1,14 @@
-//! Connecting a computer without a code: the six digits both sides show, the states of a
-//! request, and the name of the computer.
+//! Connecting a computer without a code: the six digits both sides show, who answers, and the
+//! name of the computer. How long and how many requests wait is in `sql/compact/connections.sql`.
 use crate::{
     Error, Result,
-    limits::{COMPUTER_NAME_CHARS, CONNECTION_REQUEST_LIFETIME, CONNECTION_REQUESTS_WAITING},
+    contracts::computers::{ConnectedComputer, ConnectionAsk, ConnectionReply, WaitingComputer},
+    limits::COMPUTER_NAME_CHARS,
     profiles::folder_identity,
+    refusals::Refusal,
 };
+use async_trait::async_trait;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use chrono::{DateTime, Utc};
 use regex::Regex;
 use sha2::{Digest, Sha256};
 use std::{fmt, sync::LazyLock};
@@ -60,51 +62,56 @@ pub fn six_digits(request: Uuid, key_hash: &[u8; 32]) -> String {
     format!("{:06}", number % 1_000_000)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RequestState {
-    Waiting,
-    /// Accepted as this computer.
-    Accepted(Uuid),
-    Declined,
-    Expired,
+/// Beside the capabilities of a computer: which machine it is, so that it is known again after its
+/// system was installed anew. It says who asks and permits nothing.
+pub const MACHINE: &str = "machine";
+/// A computer whose app runs asks three times a minute which profiles are its own.
+pub const HEARD_WITHIN: i64 = 60;
+
+/// What is told of the number that a machine has from its maker. The number itself stays there.
+/// Nothing for one that many machines have, as their maker never filled it in.
+pub fn machine_hash(number: &str) -> Option<String> {
+    let number = Uuid::parse_str(number.trim()).ok()?;
+    let bytes = number.as_bytes();
+    let filler = bytes.iter().all(|byte| *byte == bytes[0]);
+    // Delivered by several makers of boards just as it is.
+    let known = number == Uuid::from_u128(0x03000200_0400_0500_0006_000700080009);
+    (!filler && !known).then(|| {
+        let digest = Sha256::new()
+            .chain_update(b"muselens-machine-v1\0")
+            .chain_update(bytes)
+            .finalize();
+        hex::encode(digest)
+    })
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Answer {
-    Accept,
-    Decline,
+/// What a computer said, if it can be that.
+pub fn told_machine(capabilities: &serde_json::Value) -> Option<&str> {
+    let hash = capabilities[MACHINE].as_str()?;
+    let hex = |byte: u8| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte);
+    (hash.len() == 64 && hash.bytes().all(hex)).then_some(hash)
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Outcome {
-    /// Create the connection, or remove the request.
-    Apply,
-    /// The same answer was given before. Return the same result.
-    AlreadyDone,
-    /// The request ended in another way and cannot be answered any more.
-    TooLate,
+
+/// Where a computer asks to be connected, and hears the answer.
+#[async_trait]
+pub trait ConnectionDesk: Send + Sync {
+    /// Asking again with the same request and key changes nothing.
+    async fn ask(&self, asked: &ConnectionAsk) -> Result<ConnectionReply>;
+    async fn state(&self, request: Uuid, key_sha256: &[u8; 32]) -> Result<ConnectionReply>;
+    /// The computer asks no longer. One that was accepted already hears that instead.
+    async fn withdraw(&self, request: Uuid, key_sha256: &[u8; 32]) -> Result<ConnectionReply>;
 }
-/// The state now. Only a waiting request can expire.
-pub fn state_at(stored: RequestState, asked_at: DateTime<Utc>, now: DateTime<Utc>) -> RequestState {
-    let lived = (now - asked_at).to_std().unwrap_or_default();
-    if stored == RequestState::Waiting && lived >= CONNECTION_REQUEST_LIFETIME {
-        RequestState::Expired
-    } else {
-        stored
-    }
+/// Where the owner answers.
+#[async_trait]
+pub trait ComputerDesk: Send + Sync {
+    async fn computers(&self) -> Result<(Vec<WaitingComputer>, Vec<ConnectedComputer>)>;
+    /// `same`: it is that known computer, whose old key ends. Without it the machine decides
+    /// whether it is one that was connected before. Returns the computer.
+    async fn accept(&self, request: Uuid, same: Option<Uuid>, who: &str) -> Result<Uuid>;
+    async fn decline(&self, request: Uuid, who: &str) -> Result<()>;
 }
-/// What pressing a button does in the state from [`state_at`].
-pub fn answer(state: RequestState, answer: Answer) -> Outcome {
-    match (state, answer) {
-        (RequestState::Waiting, _) => Outcome::Apply,
-        (RequestState::Accepted(_), Answer::Accept) | (RequestState::Declined, Answer::Decline) => {
-            Outcome::AlreadyDone
-        }
-        _ => Outcome::TooLate,
-    }
-}
-/// Whether another request may wait. `waiting` excludes expired ones. Repeating a request
-/// that already waits is not another one.
-pub fn may_ask(waiting: usize, repeated: bool) -> bool {
-    repeated || waiting < CONNECTION_REQUESTS_WAITING
+/// The request expired, or it was answered in the other way before.
+pub fn request_ended() -> Error {
+    Error::refused(Refusal::ConnectionEnded, "The connection request ended.")
 }
 
 /// Control, direction and other invisible characters.
@@ -127,22 +134,14 @@ pub fn same_name(a: &str, b: &str) -> bool {
     let key = |name| folder_identity(&shown_name(name));
     !key(a).is_empty() && key(a) == key(b)
 }
-/// The name for another computer: unchanged when free, otherwise with a number.
-pub fn numbered_name(name: &str, taken: &[&str]) -> String {
-    let name = shown_name(name);
-    let free = |wanted: &str| !taken.iter().any(|other| same_name(wanted, other));
-    if free(&name) {
-        return name;
-    }
-    let mut number = 2;
-    loop {
-        let tail = format!(" {number}");
-        let wanted = shortened(&name, COMPUTER_NAME_CHARS - tail.len()) + &tail;
-        if free(&wanted) {
-            return wanted;
-        }
-        number += 1;
-    }
+/// Whether a computer that was connected as `known` may be the one that now asks as `name`. A
+/// name that was in use got a number.
+pub fn before_under(name: &str, known: &str) -> bool {
+    let plain = known
+        .rsplit_once(' ')
+        .filter(|(_, number)| !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()))
+        .map(|(plain, _)| plain);
+    same_name(name, known) || plain.is_some_and(|plain| same_name(name, plain))
 }
 
 #[cfg(test)]
@@ -150,14 +149,35 @@ mod tests {
     use super::*;
 
     const REQUEST: Uuid = Uuid::from_u128(0x11111111_2222_4333_8444_555555555555);
-    const COMPUTER: Uuid = Uuid::from_u128(7);
     fn key() -> ConnectionKey {
         ConnectionKey::new(std::array::from_fn(|n| n as u8))
     }
-    fn time(second: i64) -> DateTime<Utc> {
-        DateTime::from_timestamp(second, 0).unwrap()
-    }
 
+    #[test]
+    fn a_machine_is_known_by_its_number_unless_many_have_the_same() {
+        let one = machine_hash(" 564D8F3E-1C2B-4A5D-9E8F-0A1B2C3D4E5F\n").unwrap();
+        let again = machine_hash("564d8f3e-1c2b-4a5d-9e8f-0a1b2c3d4e5f");
+        assert_eq!(again.as_deref(), Some(&*one));
+        assert_eq!(
+            told_machine(&serde_json::json!({MACHINE: one})),
+            Some(&*one)
+        );
+        for none in [
+            "",
+            "not a number",
+            "00000000-0000-0000-0000-000000000000",
+            "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF",
+            "03000200-0400-0500-0006-000700080009",
+        ] {
+            assert_eq!(machine_hash(none), None, "{none}");
+        }
+        for wrong in [
+            serde_json::json!({}),
+            serde_json::json!({MACHINE: "A".repeat(64)}),
+        ] {
+            assert_eq!(told_machine(&wrong), None);
+        }
+    }
     #[test]
     fn six_digits_match_the_fixed_example() {
         assert_eq!(six_digits(REQUEST, &key().hash()), "437410");
@@ -208,42 +228,6 @@ mod tests {
         assert_eq!(format!("{:?}", key()), "ConnectionKey(hidden)");
     }
     #[test]
-    fn a_waiting_request_lives_ten_minutes() {
-        use RequestState::*;
-        for (stored, now, expected) in [
-            (Waiting, 0, Waiting),
-            (Waiting, 599, Waiting),
-            (Waiting, 600, Expired),
-            (Waiting, 100_000, Expired),
-            // The server clock was set back.
-            (Waiting, -5, Waiting),
-            (Accepted(COMPUTER), 100_000, Accepted(COMPUTER)),
-            (Declined, 100_000, Declined),
-            (Expired, 0, Expired),
-        ] {
-            assert_eq!(state_at(stored, time(0), time(now)), expected);
-        }
-    }
-    #[test]
-    fn every_answer_in_every_state() {
-        use {Answer::*, Outcome::*, RequestState::*};
-        for (state, accept, decline) in [
-            (Waiting, Apply, Apply),
-            (Accepted(COMPUTER), AlreadyDone, TooLate),
-            (Declined, TooLate, AlreadyDone),
-            (Expired, TooLate, TooLate),
-        ] {
-            assert_eq!(answer(state, Accept), accept);
-            assert_eq!(answer(state, Decline), decline);
-        }
-    }
-    #[test]
-    fn five_requests_wait_at_once() {
-        assert!(may_ask(0, false) && may_ask(4, false));
-        assert!(!may_ask(5, false) && !may_ask(6, false));
-        assert!(may_ask(5, true));
-    }
-    #[test]
     fn names_are_shown_without_control_and_direction_characters() {
         for (name, expected) in [
             ("거실 맥", "거실 맥"),
@@ -267,14 +251,10 @@ mod tests {
         assert!(!same_name("", ""));
     }
     #[test]
-    fn another_computer_gets_a_number() {
-        assert_eq!(numbered_name("Mac", &[]), "Mac");
-        assert_eq!(numbered_name("Mac", &["PC", "mac"]), "Mac 2");
-        assert_eq!(numbered_name("Mac", &["Mac", "MAC 2", "Mac 4"]), "Mac 3");
-        let long = "界".repeat(64);
-        assert_eq!(
-            numbered_name(&long, &[&long]),
-            format!("{} 2", "界".repeat(62))
-        );
+    fn a_computer_is_found_under_its_numbered_name_too() {
+        assert!(before_under("Mac", "MAC") && before_under("Mac", "Mac 2"));
+        assert!(before_under("Mac 2", "Mac 2"));
+        assert!(!before_under("Mac 2", "Mac") && !before_under("Mac", "Mac mini"));
+        assert!(!before_under("", " 2"));
     }
 }

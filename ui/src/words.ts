@@ -1,14 +1,17 @@
 // Why work waits, stops or is refused, said as what happened, what the program does and
 // what the owner can do. The words are in `server/crates/core/src/situations.rs`,
 // so the screens and the command line say the same. A screen never shows a code.
-import type { PaceReason, Problem, WaitReason } from '../../server/generated/web-v1';
+import type { Limited, NextTry, PaceReason, Problem, WaitReason } from '../../server/generated/web-v1';
 import {
   CLAIM_WAITS,
   NEWS,
+  NEXT_TRIES,
   PACE_WAITS,
   PROBLEMS,
   REFUSALS,
   SITUATIONS,
+  SKIPS,
+  UNWRITTEN,
   WAITS,
   type News,
   type Situation,
@@ -27,10 +30,21 @@ export const isNews = (name: unknown): name is News =>
 const at = (text: string, when?: Date, now?: Date) =>
   text.replace('{when}', when ? `${until(when, now)}에` : '때가 되면');
 
+/** The browser of the screens and Node both have it. */
+const windows = () => globalThis.navigator?.platform?.startsWith('Win') ?? false;
+
 /** Why work waits or stands still. `when` is the time it continues, if one is known. */
 export function situation(which: Situation, when?: Date, now?: Date): Words {
-  const words = SITUATIONS[which];
+  const { onWindows, ...words } = SITUATIONS[which];
+  if (onWindows && windows()) words.youCan = onWindows;
   return { ...words, doing: at(words.doing, when, now) };
+}
+
+/** Why alone, for a place that says by itself when it goes on. */
+export function reason(which: Situation): string {
+  const { doing, youCan } = SITUATIONS[which];
+  const sentences = doing.split(/(?<=\.) /).filter((sentence) => !sentence.includes('{when}'));
+  return [...sentences, youCan].filter(Boolean).join(' ');
 }
 
 /** The words for a waiting job, with a `label` that fits in a list. */
@@ -39,9 +53,20 @@ export function waiting(reason: WaitReason, when?: Date, now?: Date): Words & { 
   return { label: at(shown.label, when, now), ...situation(shown.situation, when, now) };
 }
 
-/** Why the shared pace makes a computer wait. */
-export function paceWait(reason: PaceReason, when?: Date, now?: Date): Words {
-  return situation(PACE_WAITS[reason], when, now);
+/**
+ * A guess for a server that does not say which limit it is. The limits of ten minutes and of
+ * an hour end sooner, so a longer wait is for the day. A short one may be the end of it.
+ */
+const HOURLY = 3_700_000;
+export const paceLimit = (when?: Date, now = new Date()): Situation =>
+  when && when.getTime() - now.getTime() > HOURLY ? 'pace_day' : PACE_WAITS.limit;
+
+const LIMITS: Record<Limited, Situation> = { day: 'pace_day', day_lowered: 'pace_day_lowered', hours: 'hours' };
+
+/** Why the shared pace makes a computer wait. `limit` is which one it is, if the server says so. */
+export function paceWait(reason: PaceReason, when?: Date, now?: Date, limit?: Limited | null): Words {
+  const why = reason !== 'limit' ? PACE_WAITS[reason] : limit ? LIMITS[limit] : paceLimit(when, now);
+  return situation(why, when, now);
 }
 
 /** One line of the history of a collection. */
@@ -50,9 +75,11 @@ export function newsLine(news: News, number = 0): { tone: Words['tone']; text: s
   return { tone, text: text.replace('{count}', count(number)) };
 }
 
+const UNKNOWN_PROBLEM = { title: '서버에 문제가 있습니다', text: '이 화면을 새로 고치면 무슨 일인지 보입니다.' };
 /** What is wrong with the server or its work. */
 export function serverProblem(problem: Problem): { title: string; text: string } {
-  const { title, text } = PROBLEMS[problem.kind];
+  // A newer server can tell a page that is still open of a problem it does not know.
+  const { title, text } = Object.hasOwn(PROBLEMS, problem.kind) ? PROBLEMS[problem.kind] : UNKNOWN_PROBLEM;
   return {
     title: title.replace('{who}', problem.username ?? '').trim(),
     text: text.replace('{count}', count(problem.count)),
@@ -63,3 +90,17 @@ export function serverProblem(problem: Problem): { title: string; text: string }
 export function requestProblem(code: string): Words {
   return (Object.hasOwn(REFUSALS, code) ? REFUSALS[code] : undefined) ?? REFUSALS.unknown;
 }
+
+/** Why a post was left out, by the name that the engine gives. */
+export const skipped = (reason: string) => (Object.hasOwn(SKIPS, reason) ? SKIPS[reason]! : '읽지 못했습니다');
+/** When such a post is opened again. */
+export const nextTry = (next: NextTry) => NEXT_TRIES[next];
+
+/** Why no caption came of a photo, by the name that the app gives. */
+export const unwritten = (reason: string) => (Object.hasOwn(UNWRITTEN, reason) ? UNWRITTEN[reason]! : reason.startsWith('format') ? UNWRITTEN.format : UNWRITTEN.unknown);
+
+/** Which photos are saved. */
+export const PHOTO_CHOICES = [
+  { value: 'any_trace', label: '조금이라도 보이면 모두' },
+  { value: 'person', label: '사람이 있는 사진' },
+] as const;

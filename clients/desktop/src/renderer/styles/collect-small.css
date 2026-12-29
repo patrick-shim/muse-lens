@@ -1,0 +1,94 @@
+/* Collecting in smaller windows. */
+/* Less room: the photo needs less, the page and the list keep what they need. */
+@media (max-width: 1300px) {
+  .below[data-wide] {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+  .now-frame {
+    width: 42%;
+  }
+}
+@media (max-width: 1000px) {
+  .collect {
+    padding: var(--space-16) var(--space-16) var(--space-16);
+  }
+  .collect .sui-head h1 {
+    font-size: var(--size-20);
+  }
+  .way {
+    margin: var(--space-12) 0 0;
+  }
+  .sui-facts.facts {
+    margin: 0 0 var(--space-8);
+  }
+  .below:not([data-wide]) {
+    margin-top: var(--space-12);
+  }
+  .below:not([data-wide]) > .next {
+    display: none;
+  }
+}
+@media (max-height: 899px) {
+  .collect {
+    padding-top: var(--space-16);
+    padding-bottom: var(--space-20);
+  }
+  .collect > .sui-progress {
+    margin-top: var(--space-14);
+  }
+}
+@media (max-height: 800px) {
+  .below:not([data-wide]) .now-words h2 + p {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-wrap: nowrap;
+  }
+  .way {
+    margin: var(--space-12) 0 0;
+  }
+  .sui-facts.facts {
+    margin: 0 0 var(--space-8);
+  }
+  .below {
+    margin-top: var(--space-12);
+  }
+}
+/* The clock of a long rest takes its room from the photos below, so the profiles stay in sight. */
+.resting ~ .below:not([data-wide]) {
+  flex-basis: 322px;
+}
+.resting ~ .below .photo-way em {
+  display: none;
+}
+/* Collecting in the smallest windows: what only repeats the ribbon above leaves its room to the rest. */
+@media (max-width: 1000px) {
+  .collect .page-doing,
+  .finished li em,
+  .photo-way em {
+    display: none;
+  }
+  .below:not([data-wide]) > .now {
+    gap: var(--space-12);
+  }
+  .below:not([data-wide]) .now-words h2 {
+    margin: var(--space-12) 0 var(--space-10);
+    line-height: 20px;
+  }
+  .photo-way span {
+    width: 18px;
+    height: 18px;
+  }
+  .photo-way svg {
+    width: 11px;
+    height: 11px;
+  }
+  .photo-way li + li::before {
+    display: none;
+  }
+  .outlined b {
+    left: 4px;
+    top: 4px;
+    padding: 1px var(--space-6);
+    font-size: var(--size-12);
+  }
+}

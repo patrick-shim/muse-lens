@@ -1,6 +1,10 @@
 import { CLAIM_WAITS, type News, type Situation } from '../../../../ui/src/words';
-import { PRODUCT_VERSION } from '../shared/release';
+import { CLIENT_VERSION } from '../shared/release';
+import { HOME } from './instagram';
+import type { Refusal } from './refusal';
 
+/** A profile that could not be collected from, and why. */
+export type Passed = { name: string; situation: Situation };
 export type Route = 'workspace' | 'activity' | 'settings';
 export type Phase =
   | 'idle'
@@ -79,9 +83,6 @@ export interface Progress {
 }
 export interface Preferences {
   extensiveTracing: boolean;
-  theme: 'system' | 'light' | 'dark';
-  layout: 'automatic' | 'compact' | 'desktop';
-  motion: 'system' | 'reduced';
 }
 export interface ProcessingStatus {
   provider: 'onnx_cpu' | 'onnx_cuda' | 'onnx_coreml';
@@ -114,6 +115,8 @@ export interface Activity {
     | 'recovery'
     | 'system';
   message: string;
+  /** Whom it is about, where it tells of a profile that others follow. */
+  profile?: string;
   /** What the owner is told of it. Without one of them it is only for the log. */
   news?: News;
   count?: number;
@@ -133,25 +136,26 @@ export type AutoCaptionState={
   worker?:AutoTarget & {at:number; state:string;matches:boolean;reason:string};
 };
 export type AutoCommand=AutoTarget & {type:'auto-captions';action:'test'|'save'|'remove'|'limit';slot:number;threshold:number|null;approved:boolean;key:string;reuse:boolean};
-/** The three computers of the Windows host, and what was found there. */
-export interface AutomaticCaptionSettings {
-  enabled: boolean;
-  threshold: number | null;
-  targets: { id: number; origin: string; model: string; digest: string; approved: boolean }[];
-}
-export interface CaptionPlan {
-  order: number[];
-  observations: { id: number; local: boolean; reason: string; ms: number | null }[];
+/** What the first setup needs, as the engine found it. */
+export interface CaptionHome {
+  /** Left out while the server does not tell it. */
+  archive?: string;
+  /** The app is connected, and its own files about it cannot be read. */
+  trouble?: 'files_unreadable';
+  /** An Ollama runs here. */
+  ollama: boolean;
+  /** Where it was looked for. */
+  address: string;
+  /** Its own models that can see, the best one for this computer first. */
+  models: string[];
 }
 /** What the caption desk of the system tells. Only it writes these. */
 export interface CaptionState {
-  automaticCaptions?: AutoCaptionState | AutomaticCaptionSettings;
-  /** Of macOS: the models that the last asked address has. */
+  automaticCaptions?: AutoCaptionState;
+  /** While no computer was ever saved: what is here to write captions with. */
+  captionHome?: CaptionHome;
+  /** The models that the last asked address has. */
   testedModels?: { origin: string; names: string[] };
-  /** Of Windows. */
-  captionPlan?: CaptionPlan;
-  captionPlanMessage?: string;
-  captionModelLookup?: { id: number; origin: string; model: string; digest: string };
 }
 export interface DesktopState extends CaptionState {
   version: string;
@@ -165,6 +169,14 @@ export interface DesktopState extends CaptionState {
     /** Why the last check did not reach the server. */
     situation?: Situation;
     bootstrapSelected: boolean;
+    /** The number to compare, while the owner has not accepted this computer yet. */
+    digits?: string;
+    /** The owner gave up, and the server is told so. */
+    givingUp?: boolean;
+    /** Why the last request came to nothing. A connection of before still stands then. */
+    refusal?: Situation;
+    /** The app was closed while this computer waited to be accepted, and it still asks for that. */
+    asksOn?: boolean;
   };
   profiles: Profile[];
   selectedProfile: string;
@@ -176,6 +188,8 @@ export interface DesktopState extends CaptionState {
     message: string;
     /** Why it stands still, for the owner. */
     situation?: Situation;
+    /** For the log: the field of a message that could not be read. */
+    misfit?: string;
     retryAt?: string;
     /** Why the shared pace makes this run wait. Absent when an older server or the page said so. */
     waitReason?: 'pace_limit' | 'pace_rest' | 'pace_slow_down' | 'pace_stopped' | 'app_update';
@@ -183,9 +197,15 @@ export interface DesktopState extends CaptionState {
     startedAt: string | null;
     updatedAt: string | null;
     progress: Progress | null;
+    /** Profiles that a run of all went past without their posts. */
+    passed?: Passed[];
   };
+  /** The last time that Instagram refused a request of this computer. */
+  refused?: Refusal;
   browser: {
     address: string;
+    /** The site to which the page would have gone on, and which the app did not open. */
+    elsewhere?: string | undefined;
     loading: boolean;
     message: string;
     canGoBack: boolean;
@@ -203,10 +223,7 @@ export interface DesktopState extends CaptionState {
 export type CaptionCommand =
   | AutoCommand
   | { type: 'caption-status' }
-  | { type: 'caption-choice'; choice: AutoChoice }
-  | { type: 'caption-routing'; settings: AutomaticCaptionSettings }
-  | { type: 'caption-recheck' }
-  | { type: 'caption-model'; id: number; origin: string; model: string };
+  | { type: 'caption-choice'; choice: AutoChoice };
 export type Command =
   | CaptionCommand
   | { type: 'select-profile'; username: string }
@@ -216,20 +233,24 @@ export type Command =
         | 'refresh-profiles'
         | 'check-connection'
         | 'start'
-        | 'resume'
         | 'stop'
         | 'save-current'
         | 'switch-instagram-account'
         | 'open-photo-library';
     }
+  /** `sameProfile`: the owner said that this profile still is of the same person. */
+  | { type: 'resume'; sameProfile?: string }
   | { type: 'retry'; campaignId: string; jobId: string }
   | { type: 'restore'; campaignId: string }
   | { type: 'navigate'; address: string }
   | { type: 'preferences'; changes: Partial<Preferences> }
-  | { type: 'enroll'; code: string; name: string };
+  | { type: 'enroll'; code: string; name: string }
+  | { type: 'stop-enroll' };
 export interface CommandReply {
   ok: boolean;
   message: string;
+  /** What stood in the way, by the name of the fault, or `failed`. */
+  code?: string;
 }
 export interface BrowserViewport {
   x: number;
@@ -240,7 +261,7 @@ export interface BrowserViewport {
 }
 export function emptyState(): DesktopState {
   return {
-    version: PRODUCT_VERSION,
+    version: CLIENT_VERSION,
     initialized: false,
     revision: 0,
     connection: {
@@ -261,7 +282,7 @@ export function emptyState(): DesktopState {
       progress: null,
     },
     browser: {
-      address: 'https://www.instagram.com/',
+      address: HOME,
       loading: false,
       message: 'Your Instagram sign-in stays on this computer',
       canGoBack: false,
@@ -272,9 +293,6 @@ export function emptyState(): DesktopState {
     },
     preferences: {
       extensiveTracing: false,
-      theme: 'system',
-      layout: 'automatic',
-      motion: 'system',
     },
     processing: null,
     tracing: {

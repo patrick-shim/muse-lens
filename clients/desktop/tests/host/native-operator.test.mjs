@@ -9,13 +9,14 @@ import { system } from './system.mjs';
 // The actual controller, bundled in memory. No app, files, browser or network.
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const require = createRequire(import.meta.url);
-let Controller, emptyState;
+let Controller, Waiting, emptyState;
 const dialog = {};
 
 before(async () => {
   const compiled = await build({
     stdin: {
       contents: `export { Controller } from './controller';
+        export { Waiting } from './controller/waiting';
         export { emptyState } from './contracts';`,
       resolveDir: join(root, 'src/host'),
       sourcefile: 'account-switch-entry.ts',
@@ -35,7 +36,7 @@ before(async () => {
           plugin.onLoad({ filter: /.*/, namespace: 'operator' }, () => ({
             loader: 'js',
             contents: `export const dialog=globalThis.operatorDialog;
-              export const nativeTheme={},powerMonitor={on(){},removeListener(){}},safeStorage={},shell={},session={};
+              export const nativeTheme={},powerMonitor={on(){},removeListener(){}},safeStorage={},shell={},session={},screen={};
               export const WebContentsView=class {};`,
           }));
         },
@@ -46,7 +47,7 @@ before(async () => {
   globalThis.operatorDialog = dialog;
   const module = { exports: {} };
   new Function('module', 'exports', 'require', compiled.outputFiles[0].text)(module, module.exports, require);
-  ({ Controller, emptyState } = module.exports);
+  ({ Controller, Waiting, emptyState } = module.exports);
 });
 
 function deferred() {
@@ -69,10 +70,12 @@ function accountSwitchFixture() {
     browser: { quarantined: false },
     emit() {},
     window: host,
-    cooldown: null,
+    kept: { close() {} },
+    diagnostics: { record() {}, close: async () => {} },
     system,
     captions: system.captionDesk(),
   });
+  owner.waiting = new Waiting({ state: owner.state });
   owner.state.run.phase = 'paused';
   owner.state.connection.phase = 'ready';
   owner.state.recovery.current = { campaign_id: 'fixture-current' };
@@ -112,11 +115,11 @@ test('Instagram account switch requires confirmation and an idle owner without a
     return confirmation.promise;
   };
   try {
-    owner.cooldown = { target: null };
+    owner.waiting.cooldown = { target: null };
     assert.equal((await owner.execute(command)).ok, false);
     assert.equal(dialogs, 0);
-    assert.notEqual(owner.cooldown, null);
-    owner.cooldown = null;
+    assert.notEqual(owner.waiting.current, null);
+    owner.waiting.cooldown = null;
 
     owner.state.run.phase = 'working';
     assert.equal((await owner.execute(command)).ok, false);
@@ -155,7 +158,6 @@ test(
       switches++;
     };
     owner.engine.stop = async () => {};
-    owner.persist = () => {};
     dialog.showMessageBox = () => confirmation.promise;
     try {
       const switching = owner.execute({ type: 'switch-instagram-account' });
@@ -176,3 +178,19 @@ test(
     }
   },
 );
+
+test('quitting gives up a page that still opens and keeps what the run knows', async () => {
+  const { owner } = accountSwitchFixture();
+  const opening = deferred();
+  const order = [];
+  owner.engine.stop = async () => void order.push('engine');
+  owner.browser.leave = () => {
+    order.push('leave');
+    opening.reject(new Error('The load was stopped'));
+  };
+  owner.kept.close = () => void order.push('kept');
+  owner.diagnostics.close = async () => void order.push('diagnostics');
+  owner.manual = opening.promise;
+  await owner.close();
+  assert.deepEqual(order, ['engine', 'leave', 'kept', 'diagnostics']);
+});

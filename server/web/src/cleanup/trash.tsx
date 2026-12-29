@@ -1,0 +1,115 @@
+// The files in the trash. They stay there until the owner takes them back, or chooses them and
+// removes them for good. Nothing leaves it by itself.
+import { useState } from 'react';
+import { Button, Empty, Icon, Tag, date, fileSize } from 'muselens-ui';
+import type { TrashedPhoto } from '../../../generated/web-v1';
+import { changes, useChange, type Pages } from './data';
+import { Choosing } from './for-good';
+import { End, MoveProblem, Picture, Refused } from './parts';
+
+function About({ file, chosen }: { file: TrashedPhoto; chosen?: boolean }) {
+  return (
+    <>
+      <span className="cln-picture">
+        <Picture photo={file.photo} alt="" />
+        {chosen ? (
+          <span className="cln-mark" data-leaves="">
+            <Icon name="check" />
+            지울 사진
+          </span>
+        ) : (
+          file.only_here && <span className="cln-mark">NAS에 이것뿐</span>
+        )}
+      </span>
+      <b className="cln-name">{file.name}</b>
+      <span className="cln-folder">
+        <Icon name="folder" />
+        {file.folder || '맨 위 폴더'}
+      </span>
+      <span className="cln-size">
+        <span className="sui-small sui-muted">
+          {file.trashed_at ? `${date(new Date(file.trashed_at))}에 옮김` : '옮긴 날 모름'}
+        </span>
+        <Tag>{fileSize(file.bytes)}</Tag>
+      </span>
+    </>
+  );
+}
+
+export function Trash({ list }: { list: Pages<TrashedPhoto> }) {
+  const { busy, refused, run } = useChange(list.again);
+  /** The files that are chosen, while the owner chooses. */
+  const [places, setPlaces] = useState<ReadonlySet<number>>();
+  if (list.rows?.length === 0 && !list.problem)
+    return (
+      <Empty icon="trash-2" title="휴지통이 비어 있습니다">
+        <p>휴지통으로 옮긴 사진은 여기에서 되돌릴 수 있습니다.</p>
+      </Empty>
+    );
+  const rows = list.rows ?? [];
+  const free = rows.filter((file) => !file.moving && !file.deleting);
+  const choose = (files: readonly TrashedPhoto[]) => setPlaces(new Set(files.map((file) => file.place)));
+  const chosen = free.filter((file) => places?.has(file.place));
+  const toggle = (file: TrashedPhoto) =>
+    choose(chosen.includes(file) ? chosen.filter((one) => one !== file) : [...chosen, file]);
+  return (
+    <>
+      {places ? (
+        <Choosing
+          all={free}
+          chosen={chosen}
+          busy={busy}
+          onChoose={choose}
+          onStop={() => setPlaces(undefined)}
+          onDelete={async (files) => {
+            if (await run(() => changes.deleteForGood(files))) setPlaces(undefined);
+          }}
+        />
+      ) : (
+        <div className="cln-choosing">
+          <Button icon="trash-2" disabled={busy || free.length === 0} onClick={() => choose([])}>
+            아주 지울 사진 고르기
+          </Button>
+        </div>
+      )}
+      <Refused problem={refused} />
+      <ul className="cln-trash" aria-label="휴지통">
+        {rows.map((file) => (
+          <li key={file.place}>
+            {places && free.includes(file) ? (
+              <label>
+                <input
+                  type="checkbox"
+                  className="sui-sr"
+                  aria-label={file.name}
+                  checked={places.has(file.place)}
+                  disabled={busy}
+                  onChange={() => toggle(file)}
+                />
+                <About file={file} chosen={places.has(file.place)} />
+              </label>
+            ) : (
+              <About file={file} />
+            )}
+            <MoveProblem code={file.problem} />
+            {file.moving || file.deleting ? (
+              <span className="sui-small sui-muted">{file.deleting ? '아주 지우는 중' : '되돌리는 중'}</span>
+            ) : (
+              !places && (
+                <Button
+                  icon="rotate-ccw"
+                  disabled={busy}
+                  aria-label={`${file.name} 되돌리기`}
+                  onClick={() => void run(() => changes.restore(file.place))}
+                >
+                  되돌리기
+                </Button>
+              )
+            )}
+          </li>
+        ))}
+      </ul>
+      <End list={list} height={320} />
+    </>
+  );
+}

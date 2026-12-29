@@ -1,0 +1,89 @@
+// What the server keeps for the computers, in a real browser against the stand-in server.
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { chromium } from 'playwright';
+import { serve } from './server.mjs';
+
+let browser;
+before(async () => (browser = await chromium.launch()));
+after(() => browser.close());
+
+async function open(t) {
+  const server = await serve();
+  const page = await browser.newPage({ locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
+  page.setDefaultTimeout(10_000);
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  t.after(async () => {
+    await page.close();
+    await server.close();
+    assert.deepEqual(errors, []);
+  });
+  await page.goto(`${server.url}/app/settings`);
+  await page.getByRole('heading', { name: '컴퓨터의 앱' }).waitFor();
+  const asked = () => server.state.changes.map(({ path, method: _, request_id: __, ...body }) => [path.split('/').pop(), body]);
+  return { page, desk: server.state.settings, asked };
+}
+const pick = (page, group, name) => page.getByRole('radiogroup', { name: group }).getByRole('radio', { name }).click();
+const row = (page, words) => page.locator('.sui-setting', { hasText: words });
+
+test('the limit of a day, the hours and the photos are chosen for all computers', async (t) => {
+  const { page, asked } = await open(t);
+  await pick(page, '하루 한도', '중간 300');
+  await page.getByText('하루 최대 300개입니다').waitFor();
+  await page.getByRole('switch', { name: '정한 시간에만 받기' }).click();
+  await page.getByText('시간과 상관없이 받습니다').waitFor();
+  await pick(page, '받을 사진', '조금이라도 보이면 모두');
+  await page.getByRole('radio', { name: '조금이라도 보이면 모두', checked: true }).waitFor();
+  assert.deepEqual(asked(), [
+    ['speed', { change: { speed: 'normal' } }],
+    ['speed', { change: { hours: { on: false } } }],
+    ['photo-choice', { change: { choice: 'any_trace' } }],
+  ]);
+});
+
+test('the day is counted anew only after a second word', async (t) => {
+  const { page, asked } = await open(t);
+  await page.getByText('최근 24시간에 포스트 182개, 목록 14번').waitFor();
+  await page.getByRole('button', { name: '다시 세기' }).click();
+  await page.getByRole('button', { name: '그대로 두기' }).click();
+  assert.deepEqual(asked(), []);
+  await page.getByRole('button', { name: '다시 세기' }).click();
+  await page.getByRole('button', { name: '0부터 다시 세기' }).click();
+  await page.getByText('1월 2일 12:04부터 다시 세어 포스트 0개').waitFor();
+  assert.deepEqual(asked(), [['speed', { change: { count: 'anew' } }]]);
+});
+
+test('a setting holds for all computers, for one of them, and for all again', async (t) => {
+  const { page, asked } = await open(t);
+  const computer = '00000000-0000-4000-8000-000000000002';
+  await row(page, '화면 밝기').getByText('따로 정한 컴퓨터: 작업 PC').waitFor();
+  await page.getByRole('switch', { name: '메뉴 아래 계기판 보기' }).click();
+  const places = page.getByRole('combobox', { name: '설정할 컴퓨터' });
+  // One that is not connected any more is not offered.
+  assert.deepEqual(await places.locator('option').allTextContents(), ['모든 컴퓨터', '거실 Mac', '작업 PC']);
+  await places.selectOption('작업 PC');
+  await page.getByRole('switch', { name: '메뉴 아래 계기판 보기', checked: false }).waitFor();
+  await row(page, '화면 밝기').getByRole('button', { name: '공통 값 쓰기' }).click();
+  await row(page, '화면 밝기').getByRole('radio', { name: '시스템', checked: true }).waitFor();
+  await pick(page, '쓰지 않으면 창 최소화하기', '3분');
+  await row(page, '쓰지 않으면 창 최소화하기').getByText('작업 PC에만 따로 정했습니다').waitFor();
+  const address = page.getByRole('textbox', { name: /Ollama를 찾을 주소/ });
+  await address.fill('http://127.0.0.1:12000');
+  await address.press('Enter');
+  await row(page, 'Ollama를 찾을 주소').getByText('작업 PC에만').waitFor();
+  assert.deepEqual(asked(), [
+    ['app-settings', { settings: { ticker: false } }],
+    ['app-settings', { settings: { theme: null }, computer }],
+    ['app-settings', { settings: { auto_minimize: 3 }, computer }],
+    ['app-settings', { settings: { ollama_address: 'http://127.0.0.1:12000' }, computer }],
+  ]);
+});
+
+test('what is refused is told, and the page shows what still holds', async (t) => {
+  const { page, desk } = await open(t);
+  desk.refuses = 'conflict';
+  await pick(page, '하루 한도', '보수 100');
+  await page.locator('.sui-notice').waitFor();
+  await page.getByRole('radio', { name: '공격적 500', checked: true }).waitFor();
+});

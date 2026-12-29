@@ -1,7 +1,17 @@
 //! `app`: the running app on this computer, by the same requests that its screens make.
+mod arguments;
+mod captions;
 mod channel;
+mod door;
 mod launch;
-mod watch;
+mod log_sending;
+mod pace;
+pub(crate) mod photos;
+mod report;
+mod schedule;
+pub(crate) mod time;
+pub(crate) mod watch;
+mod window;
 
 use crate::{
     logs::{self, Logs},
@@ -9,236 +19,22 @@ use crate::{
     profiles::{Ask, Door, ProfileCommand, Step},
     show::{self, text},
 };
+use captions::Captions;
 use muselens_core::{
     app_folder::AppFolder,
-    situations::{self, Folder, Situation},
+    situations::{self, Folder},
 };
+use muselens_terminal::{Consent, Wait};
 use serde_json::{Value, json};
 use std::{io::Read, path::Path, path::PathBuf};
 
-#[derive(clap::Args)]
-pub struct AppArguments {
-    /// 앱의 데이터 폴더. 적지 않으면 설치한 앱의 폴더
-    #[arg(long, env = "MUSELENS_APP_DATA", hide_env_values = true, global = true)]
-    data: Option<PathBuf>,
-    #[command(subcommand)]
-    command: Command,
-}
-
-#[derive(clap::Args)]
-struct Wait {
-    /// 끝날 때까지 기다리기
-    #[arg(long)]
-    wait: bool,
-    /// --wait으로 기다릴 가장 긴 시간(초)
-    #[arg(long, default_value_t = 3600, requires = "wait")]
-    timeout: u64,
-}
-
-#[derive(clap::Args)]
-#[group(required = true, multiple = false)]
-struct Choice {
-    /// 프로필 이름
-    profile: Option<String>,
-    /// 켜 둔 프로필 모두
-    #[arg(long)]
-    all: bool,
-}
-
-#[derive(clap::Subcommand)]
-enum Command {
-    /// 앱을 창 없이 켜기
-    Start(launch::Start),
-    /// 하던 일을 안전하게 멈추고 앱 끝내기
-    Quit,
-    /// 앱 창 열기
-    Open {
-        #[arg(value_parser = SCREENS)]
-        screen: Option<String>,
-    },
-    /// 지금 무엇을 하는지
-    Status {
-        /// 바뀔 때마다 계속 보여 줍니다
-        #[arg(long)]
-        watch: bool,
-    },
-    /// 수집이 끝나거나 멈출 때까지 기다리기
-    Wait {
-        /// 가장 긴 시간(초)
-        #[arg(long, default_value_t = 3600)]
-        timeout: u64,
-    },
-    /// 받을 프로필 고르기
-    Choose(Choice),
-    /// 받기 시작하기. 멈춘 일이 있으면 이어서 합니다
-    Collect {
-        /// 이 프로필을 고른 뒤에. 적지 않으면 지금 고른 것
-        #[arg(conflicts_with = "all")]
-        profile: Option<String>,
-        /// 켜 둔 프로필 모두를 고른 뒤에
-        #[arg(long)]
-        all: bool,
-        #[command(flatten)]
-        wait: Wait,
-    },
-    /// 일시정지. 하던 사진까지 마무리될 때까지 기다립니다
-    Pause,
-    /// 그만두고 하던 일을 옮겨 두기. 다른 프로필을 고를 수 있고, 다시 고르면 이어서 합니다
-    Stop,
-    /// 이어서 하기
-    Resume {
-        #[command(flatten)]
-        wait: Wait,
-    },
-    /// 실패한 작업 다시 하기
-    Retry {
-        #[command(flatten)]
-        wait: Wait,
-    },
-    /// 기다린 뒤 저절로 이어서 하기를 취소
-    CancelWait,
-    /// 서버에 연결하기. 코드는 muselens server computers code로 만듭니다
-    Connect {
-        /// 연결 코드가 든 파일. -이면 표준 입력
-        #[arg(long)]
-        code_file: PathBuf,
-        /// 서버에 보일 이 컴퓨터의 이름
-        #[arg(long)]
-        name: String,
-    },
-    /// 서버 연결 확인
-    Check,
-    /// 인스타그램에서 로그아웃. 새 로그인은 앱 창에서 직접 합니다
-    SwitchAccount {
-        #[arg(long)]
-        yes: bool,
-    },
-    /// 서버의 프로필
-    #[command(subcommand)]
-    Profiles(ProfileCommand),
-    /// 캡션을 만드는 컴퓨터
-    #[command(subcommand)]
-    Captions(Captions),
-    /// 저장할 사진: any_trace는 사람이 조금이라도 보이면, person은 사람이 분명할 때만.
-    /// 적지 않으면 지금 것을 보여 줍니다
-    PhotoChoice {
-        #[arg(value_parser = ["any_trace", "person"])]
-        choice: Option<String>,
-        /// any_trace일 때 이 점수부터 저장하기. 0.01부터 확실한 사람의 점수 아래까지, 소수 셋째 자리까지
-        #[arg(long, requires = "choice")]
-        from: Option<f64>,
-    },
-    /// 기준을 정하려고 서버의 사진 일부를 이 컴퓨터에서 다시 판정해 보기. 저장된 사진은 그대로입니다
-    #[command(subcommand)]
-    PhotoTrial(Trial),
-    /// 컴퓨터를 켜면 앱도 켜고 하던 일을 이어서 하기
-    AutoResume { state: Switch },
-    /// 오래 걸린 수집이 끝나면 알리기
-    Notify { state: Switch },
-    /// 앱의 새 버전
-    #[command(subcommand)]
-    Update(Update),
-    /// 화면 색
-    Theme {
-        #[arg(value_parser = ["system", "light", "dark"])]
-        theme: String,
-    },
-    /// 서버의 사진 화면을 브라우저로 열기
-    Gallery,
-    /// 앱 화면의 알림 닫기
-    Dismiss,
-    /// 앱이 로그인, 설정, 기록을 두는 폴더. 앱이 꺼져 있어도 볼 수 있습니다
-    Folder,
-    /// 앱의 기록. 앱이 꺼져 있어도 볼 수 있습니다. --follow는 앱이 끝나면 함께 끝납니다
-    Logs(Logs),
-}
-
-#[derive(clap::ValueEnum, Clone, Copy, PartialEq)]
-enum Switch {
-    On,
-    Off,
-}
-
-#[derive(clap::Subcommand)]
-enum Trial {
-    /// 살펴보기 시작하기
-    Start {
-        /// 살펴볼 사진 수
-        #[arg(long, default_value_t = 500, value_parser = clap::value_parser!(u16).range(1..=3000))]
-        count: u16,
-        #[command(flatten)]
-        wait: Wait,
-    },
-    /// 살펴본 사진과, 지금 기준이나 다른 기준이면 몇 장을 저장하는지
-    Show {
-        /// 이 점수부터 저장한다면
-        #[arg(long)]
-        from: Option<f64>,
-    },
-    /// 그만 살펴보기. 지금까지 본 것은 남습니다
-    Stop,
-}
-
-#[derive(clap::Subcommand)]
-enum Captions {
-    /// 컴퓨터와 상태
-    Show,
-    /// 컴퓨터 넣기
-    Save {
-        /// 자리 0, 1, 2
-        #[arg(value_parser = clap::value_parser!(u8).range(0..=2))]
-        slot: u8,
-        /// http://이름:포트
-        #[arg(long)]
-        address: String,
-        #[arg(long)]
-        model: String,
-    },
-    /// 컴퓨터 빼기
-    Remove {
-        #[arg(value_parser = clap::value_parser!(u8).range(0..=2))]
-        slot: u8,
-    },
-    /// 사진 한 장에 이 시간(초)보다 오래 걸리면 다른 컴퓨터 쓰기
-    Limit {
-        #[arg(value_parser = clap::value_parser!(u16).range(1..=300), required_unless_present = "none")]
-        seconds: Option<u16>,
-        /// 한계 없음
-        #[arg(long, conflicts_with = "seconds")]
-        none: bool,
-    },
-    /// 누가 쓸지: auto는 앱이 고르고, own은 이 컴퓨터만, chosen은 적은 자리만 그 순서로
-    Choice {
-        #[arg(value_parser = ["auto", "own", "chosen"])]
-        mode: String,
-        /// chosen일 때 쓸 자리. 예: 1,0
-        #[arg(long, value_delimiter = ',', value_parser = clap::value_parser!(u8).range(0..=3),
-            required_if_eq("mode", "chosen"))]
-        order: Vec<u8>,
-    },
-    /// 컴퓨터에 이름 붙이기. 이름을 적지 않으면 붙인 이름을 지웁니다
-    Name { slot: u8, name: Option<String> },
-    /// 컴퓨터를 지금 다시 재기
-    Check,
-    /// 상태 다시 읽기
-    Refresh,
-    /// 캡션을 쓰지 못한 사진을 다시 써 보기. 사진 번호를 적지 않으면 모두
-    Retry {
-        /// show의 "사진" 번호
-        #[arg(value_parser = clap::value_parser!(i64).range(1..))]
-        photos: Vec<i64>,
-    },
-}
-
-#[derive(clap::Subcommand)]
-enum Update {
-    /// 앱과 서버의 버전, 이 버전에서 바뀐 것, 새 버전이 있는지
-    Show,
-    /// 기다리지 않고 지금 바꾸기. 하던 일은 멈췄다가 이어서 합니다
-    Install,
-}
-
-const SCREENS: [&str; 5] = ["collect", "captions", "profiles", "history", "settings"];
+pub use arguments::*;
+use door::*;
+use log_sending::log_sending;
+use pace::*;
+use photos::*;
+use schedule::ScheduleChange;
+use time::*;
 
 /// Where the installed app keeps its data. It changes once, when the app moves what an earlier
 /// version left.
@@ -269,7 +65,7 @@ fn folder_of(data: &Path, out: &Out) {
         if let (Some(former), Some(state)) = (&left, state) {
             let said = state.words();
             words += &format!("\n{}: {}\n{}", said.title, former.display(), said.doing);
-            if let Some(can) = said.you_can {
+            if let Some(can) = said.here() {
                 words += &format!(" {can}");
             }
         }
@@ -277,65 +73,58 @@ fn folder_of(data: &Path, out: &Out) {
     });
 }
 
-/// The running app.
-struct App<'a> {
-    folder: &'a Path,
-    out: &'a Out,
-}
-
-impl Door for App<'_> {
-    async fn ask(&self, ask: Ask, body: Option<Value>) -> Result<Value, Failure> {
-        let (method, path) = match ask {
-            Ask::Find(query) => ("GET", query),
-            Ask::Add => ("POST", String::new()),
-            Ask::Edit(id) => ("PUT", format!("/{id}")),
-            Ask::Skipped(id, query) => ("GET", format!("/{id}/skipped{query}")),
-            Ask::Retry(id) => ("POST", format!("/{id}/skipped/retry")),
-            Ask::Step(id, step) => {
-                let step = match step {
-                    Step::Pause => "pause",
-                    Step::Resume => "resume",
-                    Step::Archive => "archive",
-                    Step::Restore => "restore",
-                    Step::Priority => "priority",
-                };
-                ("POST", format!("/{id}/{step}"))
-            }
-        };
-        let mut request = json!({"method": method, "path": path});
-        if let Some(body) = body {
-            request["body"] = body;
-        }
-        let request = json!({"ask": "profiles", "request": request});
-        let mut reply = channel::ask(self.folder, request).await?;
-        let mut answer = reply["answer"].take();
-        match answer["status"].as_u64() {
-            Some(200..300) => Ok(answer["body"].take()),
-            None | Some(0 | 502..=504) => Err(Failure::away("앱이 서버에 닿지 못했습니다.")),
-            Some(_) => {
-                let code = answer["body"]["code"].as_str().unwrap_or("refused");
-                let message = match code {
-                    "app_not_connected" => "앱이 아직 서버에 연결되지 않았습니다.",
-                    "app_refused" => "서버가 이 앱의 연결을 받아들이지 않습니다.",
-                    "server_too_old" => "서버가 이 요청을 모르는 옛 버전입니다.",
-                    _ => answer["body"]["message"]
-                        .as_str()
-                        .unwrap_or("서버가 받아들이지 않았습니다."),
-                };
-                Err(Failure::new(Exit::Refused, code, message).with(json!({"answer": answer})))
-            }
-        }
-    }
-}
+/// How long the owner has to accept a computer, and a little for the way.
+const ACCEPTED: u64 = 11 * 60;
 
 impl App<'_> {
     async fn command(&self, command: Value) -> Done {
         channel::ask(self.folder, json!({"ask": "command", "command": command})).await?;
         Ok(())
     }
+    /// Turns a setting on or off, or tells how it is. `name` is that of the view.
+    async fn switch(&self, what: &str, name: &str, state: Option<Switch>) -> Done {
+        match state {
+            Some(state) => {
+                self.once(json!({"type": what, "on": state == Switch::On}))
+                    .await
+            }
+            None => self.setting(name, "on").await,
+        }
+    }
+    /// One setting as it is now, for a program under the name `key`.
+    async fn setting(&self, name: &str, key: &str) -> Done {
+        let value = self.view().await?["settings"][name].take();
+        self.out.tell(&json!({key: value}), || match &value {
+            Value::Bool(true) => "켜져 있습니다.".into(),
+            Value::Bool(false) => "꺼져 있습니다.".into(),
+            Value::Number(minutes) if minutes.as_u64() == Some(0) => {
+                "off: 저절로 최소화하지 않습니다.".into()
+            }
+            Value::Number(minutes) => format!("{minutes}분 동안 쓰지 않으면 최소화합니다."),
+            Value::String(theme) => match theme.as_str() {
+                "system" => "system: 컴퓨터의 설정을 따릅니다.".into(),
+                "light" => "light: 밝게 보입니다.".into(),
+                "dark" => "dark: 어둡게 보입니다.".into(),
+                _ => text(&value),
+            },
+            _ => "앱이 알려 주지 않았습니다. 앱과 muselens의 버전이 같은지 확인하세요.".into(),
+        });
+        Ok(())
+    }
     /// Asks for something that is over with the answer.
     async fn once(&self, command: Value) -> Done {
         self.command(command).await?;
+        self.said().await
+    }
+    async fn switch_account(&self, yes: Consent) -> Done {
+        agreed(
+            yes,
+            "인스타그램에서 로그아웃합니다. 다시 로그인하려면 앱 창에서 직접 해야 합니다.",
+            Value::Null,
+        )?;
+        let request = json!({"ask": "command", "command": {"type": "switch-account"},
+            "confirmed": true});
+        channel::ask(self.folder, request).await?;
         self.said().await
     }
     /// A request was taken: tells it, with what the app says about it.
@@ -357,15 +146,15 @@ impl App<'_> {
     async fn choose(&self, profile: Option<String>) -> Done {
         self.command(match profile {
             Some(name) => {
-                json!({"type": "select-profile", "name": name.trim_start_matches('@').to_lowercase()})
+                json!({"type": "select-profile", "name": name})
             }
             None => json!({"type": "all-profiles"}),
         })
         .await
     }
     /// Asks for work, and waits for its end when that is wanted.
-    async fn work(&self, kind: &str, wait: Wait) -> Done {
-        self.command(json!({"type": kind})).await?;
+    async fn work(&self, command: Value, wait: Wait) -> Done {
+        self.command(command).await?;
         if wait.wait {
             watch::wait(self.folder, wait.timeout, true, self.out).await
         } else {
@@ -402,7 +191,7 @@ impl App<'_> {
                 let words = situations::Trial::named(why)
                     .unwrap_or(situations::Trial::Failed)
                     .words();
-                let next = words.you_can.unwrap_or_default();
+                let next = words.here().unwrap_or_default();
                 format!("{}. {} {next}\n", words.title, words.doing)
             });
             if counts.is_null() {
@@ -442,16 +231,28 @@ impl App<'_> {
             }
         }
     }
-    /// The connection to the server once it is known.
-    async fn connected(&self) -> Done {
+    /// The connection to the server once it is known. The number to compare is told meanwhile.
+    /// `asked`: a new connection was asked for, and an old one that still stands is no answer.
+    async fn connected(&self, seconds: u64, asked: bool) -> Done {
+        let told = std::cell::Cell::new(false);
         let settled = |view: &Value| {
             let engine = &view["engine"];
             let joining = &engine["joining"];
+            if let Some(digits) = joining["digits"].as_str().filter(|_| !told.replace(true)) {
+                self.out.tell(&json!({"digits": digits}), || {
+                    format!(
+                        "확인 번호 {digits}. 서버 화면의 '컴퓨터'에서 같은 번호를 수락하면 연결됩니다.\n\
+                         CLI로는: muselens server computers accept {digits}"
+                    )
+                });
+            }
             match engine["connection"].as_str() {
                 Some("checking") => None,
                 _ if joining["busy"] == true => None,
-                Some("connected") | None => Some(Ok(())),
-                Some(_) => {
+                Some("connected") | None if !asked || !joining["problem"].is_string() => {
+                    Some(Ok(()))
+                }
+                _ => {
                     let why = joining["problem"]
                         .as_str()
                         .map(str::to_owned)
@@ -461,144 +262,16 @@ impl App<'_> {
                 }
             }
         };
-        let view = watch::until(self.folder, 60, settled).await?;
-        let facts =
-            json!({"connection": view["engine"]["connection"], "server": view["serverVersion"]});
-        self.out.tell(&facts, || "서버에 연결되어 있습니다.".into());
-        Ok(())
-    }
-
-    async fn captions(&self, command: Captions) -> Done {
-        match command {
-            Captions::Show => {}
-            Captions::Save {
-                slot,
-                address,
-                model,
-            } => {
-                self.command(
-                    json!({"type": "caption-save", "slot": slot, "address": address,
-                    "model": model}),
-                )
-                .await?;
-            }
-            Captions::Remove { slot } => {
-                self.command(json!({"type": "caption-remove", "slot": slot}))
-                    .await?;
-            }
-            Captions::Limit { seconds, .. } => {
-                self.command(json!({"type": "caption-limit", "seconds": seconds}))
-                    .await?;
-            }
-            Captions::Choice { mode, order } => {
-                self.command(json!({"type": "caption-choice", "mode": mode, "order": order}))
-                    .await?;
-            }
-            Captions::Name { slot, name } => {
-                let view = self.view().await?;
-                let computers = view["engine"]["captions"]["computers"].as_array();
-                let address = computers
-                    .into_iter()
-                    .flatten()
-                    .find(|computer| computer["slot"] == slot && computer["address"] != "")
-                    .map(|computer| &computer["address"])
-                    .ok_or_else(|| {
-                        Failure::new(Exit::Refused, "not_found", "그 자리에 컴퓨터가 없습니다.")
-                    })?;
-                let name = name.unwrap_or_default();
-                self.command(json!({"type": "caption-name", "address": address, "name": name}))
-                    .await?;
-            }
-            Captions::Check => self.command(json!({"type": "caption-check"})).await?,
-            Captions::Refresh => self.command(json!({"type": "caption-refresh"})).await?,
-            Captions::Retry { photos } => {
-                let photos = (!photos.is_empty()).then_some(photos);
-                self.command(json!({"type": "caption-retry", "photos": photos}))
-                    .await?;
-            }
-        }
-        let view = self.view().await?;
-        let captions = &view["engine"]["captions"];
-        if captions.is_null() {
-            return Err(Failure::new(
-                Exit::Refused,
-                "not_known",
-                "앱이 캡션 컴퓨터를 아직 알지 못합니다. 서버에 연결된 뒤 다시 하세요.",
-            ));
-        }
-        self.out.tell(captions, || {
-            let rows = captions["computers"]
-                .as_array()
-                .cloned()
-                .unwrap_or_default();
-            show::table(
-                &[
-                    ("자리", &|row| text(&row["slot"])),
-                    ("이름", &|row| text(&row["name"])),
-                    ("주소", &|row| text(&row["address"])),
-                    ("모델", &|row| text(&row["model"])),
-                    ("상태", &|row| text(&row["status"])),
-                    ("순서", &|row| text(&row["place"])),
-                ],
-                &rows,
-            ) + &format!(
-                "누가: {}\n한계(초): {}\n기다리는 사진: {}\n캡션을 쓰지 못한 사진: {}\n",
-                text(&captions["mode"]),
-                text(&captions["limit"]),
-                text(&captions["waiting"]),
-                text(&captions["given_up_total"])
-            ) + &given_up(captions)
-                + &no_server(captions)
+        let view = watch::until(self.folder, seconds, settled).await?;
+        let engine = &view["engine"];
+        let address = &engine["joining"]["server"];
+        let facts = json!({"connection": engine["connection"], "address": address,
+            "server": view["serverVersion"]});
+        self.out.tell(&facts, || match address.as_str() {
+            Some(address) if !address.is_empty() => format!("서버({address})에 연결되어 있습니다."),
+            _ => "서버에 연결되어 있습니다.".into(),
         });
         Ok(())
-    }
-}
-
-/// The program that writes captions cannot reach the server.
-fn no_server(captions: &Value) -> String {
-    if captions["no_server"] != true {
-        return String::new();
-    }
-    let words = Situation::CaptionsNoServer.words();
-    let you_can = words.you_can.unwrap_or_default();
-    format!("{}. {} {you_can}\n", words.title, words.doing)
-}
-
-/// The photos that no computer could write a caption for, each with its reason.
-fn given_up(captions: &Value) -> String {
-    let rows = captions["given_up"].as_array().cloned().unwrap_or_default();
-    if rows.is_empty() {
-        return String::new();
-    }
-    show::table(
-        &[
-            ("사진", &|row| text(&row["id"])),
-            ("이유", &|row| text(&row["reason"])),
-            ("마지막 글", &|row| text(&row["text"])),
-        ],
-        &rows,
-    )
-}
-
-fn code(file: &Path) -> Result<String, Failure> {
-    let mut code = String::new();
-    let read = if file.as_os_str() == "-" {
-        std::io::stdin().read_to_string(&mut code)
-    } else {
-        std::fs::File::open(file).and_then(|mut file| file.read_to_string(&mut code))
-    };
-    read.map_err(|error| Failure::usage(format!("연결 코드를 읽지 못했습니다: {error}")))?;
-    Ok(code.trim().to_owned())
-}
-
-impl AppArguments {
-    fn folder(&self) -> Option<PathBuf> {
-        self.data.clone().or_else(usual)
-    }
-    /// Where the app writes what it did, once it has run.
-    pub(crate) fn logs(&self) -> Option<PathBuf> {
-        let operations = self.folder()?.join("Operations");
-        operations.is_dir().then(|| operations.join("logs"))
     }
 }
 
@@ -623,127 +296,156 @@ pub async fn run(arguments: AppArguments, out: &Out) -> Done {
             out.tell(&json!({"done": true}), || "창을 열었습니다.".into());
             Ok(())
         }
+        Command::Window { what: Window::Show } => app.window().await,
+        Command::Window { what } => app.move_window(what).await,
         Command::Status { watch } => watch::status(folder, watch, out).await,
         Command::Wait { timeout } => watch::wait(folder, timeout, false, out).await,
         Command::Choose(choice) => {
             app.choose(choice.profile).await?;
             app.said().await
         }
-        Command::Collect { profile, all, wait } => {
+        Command::Collect {
+            mut profiles,
+            all,
+            switch,
+            rest,
+            wait,
+        } => {
+            let mut seen = std::collections::BTreeSet::new();
+            profiles.retain(|name| seen.insert(name.clone()));
+            if rest {
+                let was = app.view().await?["engine"]["chosen"]["left"].take();
+                let was = if was.is_array() { was } else { json!([]) };
+                let command = json!({"type": "change-chosen", "names": profiles, "was": was});
+                return app.work(command, wait).await;
+            }
+            if profiles.len() > 1 {
+                let mut command = json!({"type": "collect-chosen", "names": profiles});
+                if switch {
+                    command["switch"] = json!(true);
+                }
+                return app.work(command, wait).await;
+            }
+            let profile = profiles.pop();
+            if switch {
+                return app
+                    .work(json!({"type": "switch-profile", "name": profile}), wait)
+                    .await;
+            }
             if profile.is_some() || all {
                 app.choose(profile).await?;
             }
-            app.work("collect", wait).await
+            app.work(json!({"type": "collect"}), wait).await
         }
         Command::Pause => app.halt("pause").await,
         Command::Stop => app.halt("stop").await,
-        Command::Resume { wait } => app.work("resume", wait).await,
-        Command::Retry { wait } => app.work("retry", wait).await,
+        Command::Resume { wait } => app.work(json!({"type": "resume"}), wait).await,
+        Command::Retry { wait } => app.work(json!({"type": "retry"}), wait).await,
         Command::CancelWait => app.once(json!({"type": "cancel-wait"})).await,
-        Command::Connect { code_file, name } => {
-            let code = code(&code_file)?;
+        Command::Instagram { done } => {
+            let kind = if done {
+                "close-instagram"
+            } else {
+                "open-instagram"
+            };
+            app.once(json!({"type": kind})).await
+        }
+        Command::Connect { stop: true, .. } => app.once(json!({"type": "enroll-stop"})).await,
+        Command::Connect {
+            address,
+            code_file,
+            name,
+            ..
+        } => {
+            let code = match (address, code_file) {
+                (_, Some(file)) => code(&file)?,
+                (address, None) => address.unwrap_or_default().trim().to_owned(),
+            };
+            let name = match name {
+                Some(name) => json!(name),
+                None => app.view().await?["engine"]["joining"]["computer"].take(),
+            };
             app.command(json!({"type": "enroll", "code": code, "computer": name}))
                 .await?;
-            app.connected().await
+            app.connected(ACCEPTED, true).await
         }
         Command::Check => {
             app.command(json!({"type": "check-connection"})).await?;
-            app.connected().await
+            app.connected(60, false).await
         }
-        Command::SwitchAccount { yes } => {
-            agreed(
-                yes,
-                "인스타그램에서 로그아웃합니다. 다시 로그인하려면 앱 창에서 직접 해야 합니다.",
-                Value::Null,
-            )?;
-            let request = json!({"ask": "command", "command": {"type": "switch-account"},
-                "confirmed": true});
-            channel::ask(folder, request).await?;
-            app.said().await
-        }
+        Command::SwitchAccount { yes } => app.switch_account(yes).await,
         Command::Profiles(command) => crate::profiles::run(&app, command, out).await,
         Command::Captions(command) => app.captions(command).await,
-        Command::PhotoChoice { choice: None, .. } => {
-            let view = app.view().await?;
-            let choice = &view["choice"];
-            if choice.is_null() {
-                return Err(Failure::new(
-                    Exit::Refused,
-                    "not_known",
-                    "앱이 저장할 사진의 기준을 아직 알지 못합니다. 서버에 연결된 뒤 다시 하세요.",
-                ));
-            }
-            out.tell(choice, || {
-                format!(
-                    "{}{}\n최근 사진 {}장 가운데 any_trace는 {}장, person은 {}장 저장",
-                    text(&choice["choice"]),
-                    choice["note"]
-                        .as_str()
-                        .map(|note| format!("\n{note}"))
-                        .unwrap_or_default(),
-                    choice["judged"]["all"],
-                    choice["judged"]["any_trace"],
-                    choice["judged"]["person"]
-                )
-            });
-            Ok(())
+        Command::PhotoChoice { choice: None, .. } => app.photo_choice().await,
+        Command::PhotoChoice { choice, from } => app.choose_photos(choice, from).await,
+        Command::Speed(change) => app.speed(change).await,
+        Command::Hours(change) => app.hours(change).await,
+        Command::Schedule(change) => app.schedule(change).await,
+        Command::PhotoTrial(trial) => photo_trial(&app, trial).await,
+        Command::Dropped { profile } => dropped_photos(folder, profile, out).await,
+        Command::AutoResume { state } => app.switch("auto-resume", "autoResume", state).await,
+        Command::Notify { state } => app.switch("notify", "notify", state).await,
+        Command::StartMinimized { state } => {
+            app.switch("start-minimized", "startMinimized", state).await
         }
-        Command::PhotoChoice { choice, from } => {
-            let mut wanted = json!({"type": "photo-choice", "choice": choice});
-            if let Some(from) = from {
-                if wanted["choice"] != "any_trace" {
-                    return Err(Failure::usage("--from은 any_trace와 함께 쓰세요."));
-                }
-                if !(0.0..=1.0).contains(&from) {
-                    return Err(Failure::usage("--from은 0과 1 사이의 숫자입니다."));
-                }
-                wanted["from"] = json!(from);
-            }
-            app.command(wanted).await?;
-            let view = app.view().await?;
-            let choice = &view["choice"];
-            out.tell(
-                &json!({"done": true, "choice": choice, "run": view["run"]}),
-                || match &choice["note"] {
-                    Value::Null => "했습니다. 다음 수집부터 적용됩니다.".into(),
-                    note => text(note),
-                },
-            );
-            Ok(())
-        }
-        Command::PhotoTrial(Trial::Start { count, wait }) => {
-            app.command(json!({"type": "photo-trial", "count": count}))
-                .await?;
-            if !wait.wait {
-                return app.said().await;
-            }
-            let ended = |view: &Value| (view["trial"]["state"] == "ended").then_some(Ok(()));
-            watch::until(folder, wait.timeout, ended).await?;
-            app.trial(None, true).await
-        }
-        Command::PhotoTrial(Trial::Show { from }) => app.trial(from, false).await,
-        Command::PhotoTrial(Trial::Stop) => app.once(json!({"type": "photo-trial-stop"})).await,
-        Command::AutoResume { state } => {
-            app.once(json!({"type": "auto-resume", "on": state == Switch::On}))
+        Command::AutoMinimize { minutes: None } => app.setting("autoMinimize", "minutes").await,
+        Command::AutoMinimize {
+            minutes: Some(minutes),
+        } => {
+            let minutes: u8 = minutes.parse().unwrap_or(0);
+            app.once(json!({"type": "auto-minimize", "minutes": minutes}))
                 .await
         }
-        Command::Notify { state } => {
-            app.once(json!({"type": "notify", "on": state == Switch::On}))
+        Command::DetailedTracing { state } => {
+            app.switch("detailed-tracing", "detailedTracing", state)
                 .await
         }
+        Command::LogSending {
+            state,
+            level,
+            keep_mb,
+        } => log_sending(&app, state, level, keep_mb).await,
+        Command::Ticker { state } => app.switch("ticker", "ticker", state).await,
+        Command::Machine => {
+            let mut found = channel::ask(folder, json!({"ask": "machine"})).await?;
+            let reading = found["reading"].take();
+            out.tell(&json!({"reading": reading}), || watch::machine(&reading));
+            Ok(())
+        }
+        Command::Health => {
+            let view = app.view().await?;
+            out.tell(&view["health"], || watch::health(&view["health"]));
+            Ok(())
+        }
+        Command::Report { show: true } => app.once(json!({"type": "report"})).await,
+        Command::Report { show: false } => report::run(folder, out).await,
         Command::Update(Update::Show) => {
             let view = app.view().await?;
-            let facts: Value = ["version", "build", "notes", "serverVersion", "update"]
-                .into_iter()
-                .map(|name| (name.to_owned(), view[name].clone()))
-                .collect::<serde_json::Map<_, _>>()
-                .into();
+            let facts: Value = [
+                "version",
+                "build",
+                "made",
+                "notes",
+                "serverVersion",
+                "serverBuild",
+                "serverMade",
+                "databaseVersion",
+                "update",
+                "updates",
+            ]
+            .into_iter()
+            .map(|name| (name.to_owned(), view[name].clone()))
+            .collect::<serde_json::Map<_, _>>()
+            .into();
             out.tell(&facts, || watch::version(&facts));
             Ok(())
         }
+        Command::Update(Update::Look) => app.once(json!({"type": "update-look"})).await,
         Command::Update(Update::Install) => app.once(json!({"type": "update-now"})).await,
+        Command::Theme { theme: None } => app.setting("theme", "theme").await,
         Command::Theme { theme } => app.once(json!({"type": "theme", "theme": theme})).await,
         Command::Gallery => app.once(json!({"type": "gallery"})).await,
+        Command::FilesSeen => app.once(json!({"type": "files-seen"})).await,
         Command::Dismiss => app.once(json!({"type": "dismiss"})).await,
         Command::Folder => {
             folder_of(folder, out);
@@ -751,7 +453,33 @@ pub async fn run(arguments: AppArguments, out: &Out) -> Done {
         }
         Command::Logs(logs) => {
             let ended = |entry: &muselens_logs::Entry| entry.fields["code"] == "app_ended";
-            logs::run(logs, &folder.join("Operations").join("logs"), out, ended).await
+            logs::run(logs, &muselens_core::app_folder::logs(folder), out, ended).await
         }
+    }
+}
+
+async fn dropped_photos(folder: &Path, profile: Option<String>, out: &Out) -> Done {
+    let mut found = channel::ask(folder, json!({"ask": "dropped"})).await?;
+    let mut photos = found["photos"].take();
+    if let (Some(name), Some(photos)) = (&profile, photos.as_array_mut()) {
+        photos.retain(|photo| photo["profile"] == **name);
+    }
+    out.tell(&json!({"photos": photos}), || dropped(&photos));
+    Ok(())
+}
+async fn photo_trial(app: &App<'_>, trial: Trial) -> Done {
+    match trial {
+        Trial::Start { count, wait } => {
+            app.command(json!({"type": "photo-trial", "count": count}))
+                .await?;
+            if !wait.wait {
+                return app.said().await;
+            }
+            let ended = |view: &Value| (view["trial"]["state"] == "ended").then_some(Ok(()));
+            watch::until(app.folder, wait.timeout, ended).await?;
+            app.trial(None, true).await
+        }
+        Trial::Show { from } => app.trial(from, false).await,
+        Trial::Stop => app.once(json!({"type": "photo-trial-stop"})).await,
     }
 }

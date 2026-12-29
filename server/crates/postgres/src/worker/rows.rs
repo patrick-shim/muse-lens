@@ -126,3 +126,11 @@ pub(super) fn scope(row: &PgRow, attempt: AttemptIdentity) -> Result<MediaWorkSc
         analysis_policy: config.analysis_policy()?,
     })
 }
+
+/// Whether a claimed task is still ours to finish. PostgreSQL gave the lease until a time on
+/// its clock, so its clock says it, not that of this computer.
+pub(super) fn lease_live(task: &PgRow) -> Result<bool> {
+    task.try_get::<Option<bool>, _>("lease_live")
+        .map(|live| live == Some(true))
+        .map_err(database_error)
+}

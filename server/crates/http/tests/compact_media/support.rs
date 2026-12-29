@@ -6,6 +6,7 @@ use axum::{
 };
 use chrono::Utc;
 use muselens_core::{
+    Error, Result,
     configuration::{ValidatedConfiguration, default_configuration},
     control::*,
     media::*,
@@ -21,6 +22,7 @@ use muselens_media::{
     storage::{FilesystemArchive, StagingStore},
     worker::ArchiveWorker,
 };
+use muselens_postgres::maintenance::MaintenanceRepository;
 use muselens_postgres::{
     agents::{AgentAdministrationRepository, AgentRepository},
     archives::ArchiveRegistryRepository,
@@ -39,6 +41,14 @@ use sqlx::{
 use std::{io::Cursor, os::unix::fs::PermissionsExt, path::PathBuf, sync::Arc};
 use tower::ServiceExt;
 use uuid::Uuid;
+/// The checks of a server are tested where they are.
+struct NoHealth;
+#[async_trait::async_trait]
+impl muselens_core::web_views::HealthReader for NoHealth {
+    async fn health(&self) -> Result<muselens_core::contracts::web::ServerHealth> {
+        Err(Error::unavailable("Not here."))
+    }
+}
 pub const PRIVATE_HOST: &str = "fixture.invalid";
 pub struct Reply {
     pub status: StatusCode,
@@ -104,6 +114,7 @@ impl Harness {
         Self::with_jobs(|jobs| jobs).await
     }
     pub async fn with_jobs(jobs: impl FnOnce(JobRepository) -> JobRepository) -> Self {
+        crate::promises::listen();
         let socket = PathBuf::from(
             std::env::var_os("MUSELENS_COMPACT_FIXTURE_SOCKET")
                 .expect("Explicit disposable socket"),
@@ -123,8 +134,6 @@ impl Harness {
             .expect("Disconnected fixture connection");
         let safe:bool=sqlx::query_scalar("SELECT current_database()='muselens_db' AND current_user='muselens_runtime' AND current_setting('listen_addresses')='' AND current_setting('server_version_num')::integer/10000=18 AND NOT rolsuper AND NOT rolcreatedb FROM pg_roles WHERE rolname=current_user").fetch_one(&pool).await.unwrap();
         assert!(safe);
-        muselens_postgres::schema::verify_database_selection("muselens_db").unwrap();
-        assert!(muselens_postgres::schema::verify_database_selection("muselens").is_err());
         muselens_postgres::schema::verify(&pool).await.unwrap();
         let files = tempfile::tempdir().unwrap();
         let staging_root = files.path().join("staging");
@@ -166,7 +175,8 @@ impl Harness {
                 ),
             ),
             staging: Arc::new(StagingStore::new(staging_root.clone(), 1048576)),
-            updates: Default::default(),
+            updates: muselens_http::updates::Updates::default()
+                .with_maintenance(Arc::new(MaintenanceRepository::new(pool.clone()))),
             protocol_version: 1,
             max_json_bytes: 65536,
             max_upload_bytes: 1048576,
@@ -180,6 +190,7 @@ impl Harness {
             agents: state.agents.clone(),
             library: Arc::new(LibraryRepository::new(pool.clone())),
             captions: Arc::new(CaptionRepository::new(pool.clone())),
+            health: Arc::new(NoHealth),
             updates: state.updates.clone(),
             originals: Some(web_v1::Originals::new(FilesystemArchive {
                 staging_root: staging_root.clone(),
@@ -188,10 +199,20 @@ impl Harness {
                 require_mount: false,
             })),
         });
+        let logs = api::logs_router(api::LogsState::new(
+            state.agents.clone(),
+            Arc::new(muselens_postgres::log_names::LogNameRepository::new(
+                pool.clone(),
+            )),
+            false,
+        ));
         Self {
             pool,
             files,
-            api: api::router(state).merge(profiles).merge(library),
+            api: api::router(state)
+                .merge(logs)
+                .merge(profiles)
+                .merge(library),
             config: default_configuration().unwrap(),
             archive_uuid,
             archive_root,
@@ -294,6 +315,9 @@ impl Harness {
         self.worker_with(Arc::new(self.archive()))
     }
     pub fn worker_with(&self, storage: Arc<dyn ArchiveStorage>) -> ArchiveWorker {
+        self.worker_of(self.pool.clone(), storage)
+    }
+    pub fn worker_of(&self, pool: PgPool, storage: Arc<dyn ArchiveStorage>) -> ArchiveWorker {
         let settings = WorkerProcessSettings {
             database: DatabaseProcessSettings {
                 dsn_file: self.files.path().join("unused"),
@@ -316,12 +340,7 @@ impl Harness {
             binding_check_seconds: 60,
             retry_max_seconds: 60,
         };
-        ArchiveWorker::new(
-            settings,
-            self.pool.clone(),
-            storage,
-            Arc::new(NativeImageInspector),
-        )
+        ArchiveWorker::new(settings, pool, storage, Arc::new(NativeImageInspector))
     }
     pub async fn claim(&self, client: &Client) -> Value {
         self.claim_profile(client, "download_fixture").await
@@ -370,6 +389,21 @@ impl Harness {
         reply.expect(StatusCode::OK);
         reply.json()
     }
+    /// What the server has of a post that the app begins again.
+    pub async fn resume(&self, client: &Client, claim: &Value, code: &str) -> Value {
+        let job = claim["job_id"].as_str().unwrap();
+        let reply = self
+            .api(
+                "POST",
+                &format!("/api/v1/jobs/{job}/posts/{code}/resume"),
+                Some(&client.token),
+                Some(Uuid::new_v4()),
+                Some(lease(claim)),
+            )
+            .await;
+        reply.expect(StatusCode::OK);
+        reply.json()
+    }
     pub async fn inspect(&self, client: &Client, claim: &Value, code: &str) {
         let mut body = lease(claim);
         body["published_at_utc"] = json!("2026-10-01T00:00:00Z");
@@ -400,58 +434,73 @@ impl Harness {
             .await
     }
     /// The app tells the server about a photo and stops before the analysis.
-    pub async fn declare(&self, client: &Client, claim: &Value, code: &str, payload: &[u8]) {
+    pub async fn declare(
+        &self,
+        client: &Client,
+        claim: &Value,
+        code: &str,
+        payload: &[u8],
+    ) -> Value {
         let descriptor = Self::descriptor(code, payload);
         self.declare_descriptor(client, claim, &descriptor, payload)
-            .await;
+            .await
     }
-    fn descriptor(code: &str, payload: &[u8]) -> Value {
+    pub fn descriptor(code: &str, payload: &[u8]) -> Value {
         json!({"post_shortcode":code,"slide_index":1,"stable_key":format!("{code}:1"),"kind":"photo","declared_byte_size":payload.len(),"declared_content_type":"image/png","file_suffix":".png","observed_at":Utc::now().to_rfc3339(),"carousel_complete":true,"expected_assets":1})
     }
-    async fn declare_descriptor(
+    pub async fn declare_descriptor(
         &self,
         client: &Client,
         claim: &Value,
         descriptor: &Value,
         payload: &[u8],
     ) -> Value {
-        let mut body = lease(claim);
-        body["contract_version"] = json!(1);
-        body["descriptor"] = descriptor.clone();
-        let identity = hash_bytes(payload).unwrap();
-        let job = claim["job_id"].as_str().unwrap();
-        body["byte_identity"] = json!(identity);
-        let preflight = self
-            .api(
-                "POST",
-                &format!("/api/v1/jobs/{job}/assets/preflight"),
-                Some(&client.token),
-                Some(Uuid::new_v4()),
-                Some(body),
-            )
+        let reply = self
+            .send_preflight(client, claim, descriptor, payload)
             .await;
-        preflight.expect(StatusCode::OK);
-        preflight.json()
+        reply.expect(StatusCode::OK);
+        reply.json()
     }
-    pub async fn analyze_descriptor(
+    pub async fn preflight(
         &self,
         client: &Client,
         claim: &Value,
-        descriptor: Value,
+        code: &str,
         payload: &[u8],
-        decision: AnalysisDecision,
-    ) -> (Value, Value, ProcessingReport) {
-        let identity = hash_bytes(payload).unwrap();
-        let receipt = self
-            .declare_descriptor(client, claim, &descriptor, payload)
-            .await;
+    ) -> Reply {
+        self.send_preflight(client, claim, &Self::descriptor(code, payload), payload)
+            .await
+    }
+    async fn send_preflight(
+        &self,
+        client: &Client,
+        claim: &Value,
+        descriptor: &Value,
+        payload: &[u8],
+    ) -> Reply {
+        let mut body = lease(claim);
+        body["contract_version"] = json!(1);
+        body["descriptor"] = descriptor.clone();
+        body["byte_identity"] = json!(hash_bytes(payload).unwrap());
         let job = claim["job_id"].as_str().unwrap();
+        self.api(
+            "POST",
+            &format!("/api/v1/jobs/{job}/assets/preflight"),
+            Some(&client.token),
+            Some(Uuid::new_v4()),
+            Some(body),
+        )
+        .await
+    }
+    /// What the app says of a photo it looked at.
+    pub fn report(&self, payload: &[u8], decision: AnalysisDecision) -> ProcessingReport {
         let policy = self.config.analysis_policy().unwrap();
-        let report = ProcessingReport {
+        ProcessingReport {
             report_id: Uuid::new_v4().to_string(),
-            byte_identity: identity,
+            byte_identity: hash_bytes(payload).unwrap(),
             metadata: ImageMetadata {
-                width: 3,
+                // Where a PNG has it.
+                width: u32::from_be_bytes(payload[16..20].try_into().unwrap()),
                 height: 2,
                 format: "PNG".into(),
                 mime_type: "image/png".into(),
@@ -467,8 +516,23 @@ impl Harness {
                 runtime_provider: "onnx_cpu".into(),
                 runtime_versions: json!({"fixture":"synthetic client observation"}),
                 evidence: json!({}),
+                wanted: false,
             },
-        };
+        }
+    }
+    pub async fn analyze_descriptor(
+        &self,
+        client: &Client,
+        claim: &Value,
+        descriptor: Value,
+        payload: &[u8],
+        decision: AnalysisDecision,
+    ) -> (Value, Value, ProcessingReport) {
+        let receipt = self
+            .declare_descriptor(client, claim, &descriptor, payload)
+            .await;
+        let job = claim["job_id"].as_str().unwrap();
+        let report = self.report(payload, decision);
         let mut body = lease(claim);
         body["contract_version"] = json!(1);
         body["receipt_id"] = receipt["receipt_id"].clone();
@@ -539,7 +603,10 @@ pub fn lease(claim: &Value) -> Value {
     json!({"run_id":claim["run_id"],"lease_token":claim["lease_token"],"fence_generation":claim["fence_generation"]})
 }
 pub fn png(color: [u8; 4]) -> Vec<u8> {
-    let image = image::RgbaImage::from_pixel(3, 2, image::Rgba(color));
+    wide_png(3, color)
+}
+pub fn wide_png(width: u32, color: [u8; 4]) -> Vec<u8> {
+    let image = image::RgbaImage::from_pixel(width, 2, image::Rgba(color));
     let mut bytes = Cursor::new(Vec::new());
     image::DynamicImage::ImageRgba8(image)
         .write_to(&mut bytes, image::ImageFormat::Png)

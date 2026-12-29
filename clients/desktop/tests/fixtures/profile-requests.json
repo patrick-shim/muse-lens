@@ -1,0 +1,15 @@
+[
+  {"method": "GET", "path": ""},
+  {"method": "GET", "path": "?q=%ED%95%98%EB%A3%A8+%40a.b&state=on"},
+  {"method": "GET", "path": "?cursor=100"},
+  {"method": "POST", "path": "", "body": {"username": "demo_a", "folder": "하루"}},
+  {"method": "POST", "path": "/7/archive", "body": {"version": 1}},
+  {"method": "POST", "path": "/7/restore", "body": {"version": 1}},
+  {"method": "POST", "path": "/7/pause", "body": {"version": 1}},
+  {"method": "POST", "path": "/7/resume", "body": {"version": 1}},
+  {"method": "POST", "path": "/7/priority", "body": {"version": 1}},
+  {"method": "PUT", "path": "/7", "body": {"version": 1}},
+  {"method": "GET", "path": "/7/skipped"},
+  {"method": "GET", "path": "/7/skipped?cursor=12"},
+  {"method": "POST", "path": "/7/skipped/retry", "body": {"posts": []}}
+]

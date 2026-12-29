@@ -15,7 +15,7 @@ JOIN library.job_posts states ON states.job_id = jobs.id
 JOIN (SELECT p.*,p.carousel_complete::integer AS source_carousel_flag FROM library.posts p) posts ON posts.id = states.post_id
     AND posts.profile_id = jobs.profile_id AND posts.shortcode = $1
 WHERE jobs.id = $3 AND jobs.state IN ('leased', 'running')
-    AND sessions.run_id = $2 AND (sessions.discovery_closed OR sessions.reached_end)
+    AND sessions.run_id = $2
     AND states.membership_state = 'verified'
     AND sessions.browser_sealed_at IS NULL
 FOR UPDATE OF posts, states

@@ -1,0 +1,25 @@
+{
+  "name": "MuseLens",
+  "short_name": "MuseLens",
+  "lang": "ko",
+  "id": "/app/progress",
+  "start_url": "/app/progress",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#1e2040",
+  "theme_color": "#1e2040",
+  "icons": [
+    {
+      "src": "/app/assets/phone-192-1660A48B.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/app/assets/phone-512-B346C9BA.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

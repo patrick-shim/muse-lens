@@ -40,7 +40,7 @@ fn iso_collection(format: CompressionFormat, count: usize) -> Vec<u8> {
     let library = LibHeif::new_checked().unwrap();
     let mut encoder = library
         .encoder_for_format(format)
-        .expect("The qualification image must include its native test encoder");
+        .expect("libheif needs its encoder for this format");
     if format == CompressionFormat::Hevc {
         encoder
             .set_parameter_value("x265:pools", EncoderParameterValue::String("none".into()))
@@ -132,6 +132,7 @@ fn every_advertised_mime_has_a_real_native_decoder_and_correct_original_identity
                 runtime_provider: "opencv_cpu".into(),
                 runtime_versions: serde_json::json!({}),
                 evidence: serde_json::json!({}),
+                wanted: false,
             },
         };
         let raw_report = report.clone();

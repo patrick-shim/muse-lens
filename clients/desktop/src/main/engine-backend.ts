@@ -1,93 +1,71 @@
 import { hostname } from 'node:os';
+import { join } from 'node:path';
 import type { Host, HostState, Live } from '../host/types';
+import { ticks } from '../host/ticks';
 import { compare } from '../shared/line';
-import type { AppView, CaptionsView, Command, CommandAnswer, Judgement, ProfileRequest } from '../shared/view';
+import type { AppView, Command, CommandAnswer, DroppedPhoto, Judgement, ProfileRequest, Step } from '../shared/view';
 import { choiceNote } from '../shared/presentation';
 import { TRIALS } from '../../../../server/generated/situations';
+import { AppSettings, shown, type AppSettingValues } from './app-settings';
 import type { Beside } from './captions';
-import { captionRepair, captionsView, changesCaptions, LONGEST, readsCaptions } from './captions';
+import { CaptionChanges } from './caption-changes';
+import { captionsView, changesCaptions } from './captions';
 import { Collections } from './collections';
-import { Directory, type Ask } from './directory';
-import { SOON, hostCommands, viewFromState } from './engine-view';
+import { Directory } from './directory';
+import { Schedule } from './schedule';
+import type { Dropped } from './dropped';
+import { SOON, askedAbout, askedInVain, byHealth, goesOnFrom, problemWords, viewFromState } from './engine-view';
+import { Health } from './health';
 import type { Judged } from './judged';
-import { Library } from './library';
+import { changePace, Library } from './library';
+import { withoutNetwork } from './no-network';
 import { Own } from './own';
-import { awayOf, Outage } from './outage';
+import { showBegins, showElsewhere, showHours, showLists, showRefusal } from './refusal';
 import { PhotoFeed } from './photos';
 import { photoOf, type PhotoTrial } from './photo-trial';
 import type { Pictures } from './pictures';
-import { SIGN_IN, SignIn } from './sign-in';
+import { SIGN_IN } from '../host/instagram';
+import { isActive } from '../host/run-presentation';
+import { SignIn } from './sign-in';
 import type { Updater } from './updater';
+import { apart, ServerVersions } from './versions';
+import { CLIENT_CONTRACT } from '../shared/release';
+import { ByHand } from './backend/by-hand';
+import { BySchedule } from './backend/by-schedule';
+import { CaptionWatch } from './backend/caption-watch';
+import { Followed } from './backend/followed';
+import { GoingOn } from './backend/going-on';
+import { InTurn } from './backend/in-turn';
+import { LivePhotos } from './backend/live-photos';
+import { chooses, DONE, NOTHING, Orders } from './backend/orders';
+import type { Parts } from './backend/parts';
+import { cutOff, isCutOff, UNCONNECTED } from './backend/refusals';
+import { goesBack, wayBack } from './backend/way-back';
 
-type Choose = Extract<Command, { type: 'select-profile' }> | { type: 'all-profiles' };
-const chooses = (command: Command): command is Choose =>
-  command.type === 'select-profile' || command.type === 'all-profiles';
-/** A first suggestion for the name on the server, in the letters it takes. */
-const COMPUTER = hostname()
-  .replace(/\.local$/, '')
-  .replace(/[^A-Za-z0-9._ -]+/g, '-')
-  .replace(/^[^A-Za-z0-9]+/, '')
-  .slice(0, 64);
-/** How long stopped work may take to be put aside before the owner is told. */
-const SETTLE = 60_000;
-const RESTS = '쉬는 중입니다. 시간이 되면 저절로 이어서 합니다. 지금 바꾸려면 자동으로 이어서 하기를 먼저 취소해 주세요.';
+/** A first suggestion for the name on the server. */
+const COMPUTER = hostname().replace(/\.local$/, '').slice(0, 64);
 /** How often the program that writes captions is looked at. It only reads small files. */
 const LOOK = 1_000;
-/** After this many calls without an answer the program is called less often, but never given up. */
-const CALLS = 20;
-const SELDOM = 300;
-/** Caption computers that went away are looked for again after so many looks. */
-const AWAY = 60;
-/** Photos sent last may still be on their way through the server. */
-const THROUGH = 120_000;
-
-/** A server that did not answer is asked again by itself, less and less often. */
-const RECHECK = 15_000;
-const RECHECK_MOST = 5 * 60_000;
+/** No address and no code of a server is longer. */
+const ADDRESS = 512;
 /** With these the owner decides about the work, so nothing planned before holds any more. */
-const DECIDES: readonly Command['type'][] = ['collect', 'pause', 'resume', 'retry', 'stop', 'cancel-wait', 'select-profile', 'all-profiles', 'switch-account', 'enroll'];
+const DECIDES: readonly Command['type'][] = ['collect', 'pause', 'resume', 'retry', 'stop', 'cancel-wait', 'select-profile', 'switch-profile', 'all-profiles', 'collect-chosen', 'switch-account', 'enroll', 'open-instagram'];
 
-/** What the backend works with beside the host. All of it can be left out. */
-export type Parts = {
-  updater?: Updater | undefined;
-  /** Asks the server about profiles, and about the whole library. */
-  ask?: Ask;
-  askLibrary?: Ask;
-  pictures?: Pictures;
-  judged?: Judged;
-  trial?: PhotoTrial;
-  own?: Own;
-  collections?: Collections;
-};
-
-/** The server tells its version to anyone who can reach it, so nothing secret is sent. */
-async function askVersion(server: string): Promise<string | undefined> {
-  const reply = await fetch(new URL('/healthz', server), { redirect: 'error', signal: AbortSignal.timeout(5000) });
-  const { version } = (await reply.json()) as { version?: unknown };
-  return typeof version === 'string' && /^\d{1,4}(\.\d{1,4}){2}$/.test(version) ? version : undefined;
-}
-
-const DONE: CommandAnswer = { ok: true };
-/** The request fits nothing that can be done now. The screen does not offer it then. */
-const NOTHING: CommandAnswer = { ok: false, code: 'nothing_to_do', message: '지금은 그렇게 할 일이 없습니다.' };
-
-const RUNNING: readonly string[] = ['starting', 'working', 'stopping'];
+/** What work does before it is known whether the account still rests. `stop` ends no rest either. */
+const BEFORE_A_REST: readonly Step[] = ['prepare', 'find', 'stop'];
 
 export class EngineBackend {
   #listeners = new Set<(view: AppView) => void>();
   #state: HostState | undefined;
   #said: string | undefined;
-  /** Changes of the caption computers run one after another. */
-  #captions: Promise<unknown> = Promise.resolve();
-  #waiting = 0;
-  /** The list as it was before the changes now running, shown until they are done. */
-  #held: CaptionsView | undefined;
+  #undo: AppView['undo'];
+  readonly #captions: CaptionChanges;
   host: Host | undefined;
   readonly #photos = new PhotoFeed();
-  #started: string | null = null;
-  #switching = false;
   #phase = '';
-  #serverVersion: string | undefined;
+  /** When the host last found the server away. */
+  #lost = 0;
+  readonly #versions: ServerVersions;
 
   readonly #updater: Updater | undefined;
   readonly #pictures: Pictures | undefined;
@@ -96,52 +74,143 @@ export class EngineBackend {
   readonly #signIn = new SignIn();
 
   readonly #directory: Directory;
-  /** The owner changed a profile, and the host does not know yet. */
+  /** A profile was changed, here or elsewhere, and the host does not know yet. */
   #listStale = false;
   #renewal: ReturnType<typeof setTimeout> | undefined;
   #running = false;
 
   readonly #library: Library;
+  readonly #schedule: Schedule;
+  readonly #bySchedule: BySchedule;
+  readonly #health: Health;
   readonly #judged: Judged | undefined;
+  readonly #dropped: Dropped | undefined;
   readonly #trial: PhotoTrial | undefined;
+  readonly #settings: AppSettings;
   readonly #own: Own;
   readonly #collections: Collections;
-  /** The collection on the screen, by its name on the server, and since when its time is counted. */
-  #collection = '';
-  /** Whose collection runs or ran last, or nobody's when it was all profiles. */
-  #of: string | null = null;
-  #counting: number | undefined;
-  #sentAt = 0;
+  readonly #followed: Followed;
+  readonly #goingOn: GoingOn;
+  readonly #captionWatch: CaptionWatch;
+  readonly #livePhotos: LivePhotos;
+  readonly #orders: Orders;
+  readonly #inTurn: InTurn;
+  readonly #byHand = new ByHand();
+  readonly #report: () => Promise<boolean>;
+  readonly #logs: Parts['logs'];
+  readonly #network: () => boolean;
   readonly #looking: ReturnType<typeof setInterval>;
-  #looked = '';
-  #calls = 0;
-  #away = 0;
-  /** Whether the page of this run was opened yet. */
-  #page: 'before' | 'loading' | 'open' = 'before';
   #signedIn: boolean | undefined;
-  /** The work that was going on when the app was last closed is taken up once. */
-  #takesUp: boolean;
-  readonly #outage = new Outage();
-  #goesOn = false;
-  /** The stopped work is put aside as soon as it has ended, however long that takes. */
-  #putsAside = false;
-  /** When the server is asked again, and how often it was asked in vain. */
-  #recheck = { at: 0, tries: 0 };
+  /** Instagram asks for the sign-in, and there was none since. */
+  #asksSignIn = false;
+  #loginSpent = false;
+  /** Until when the last seen wait for a limit goes. */
+  #limited: string | undefined;
+  /** Until when the account rests, as last told. A pause does not end it. */
+  #restsUntil = 0;
+  /** Whether not even a list is read until then, whatever profile is chosen. */
+  #asksNothing = false;
 
-  constructor({ updater, ask = async () => ({ status: 0 }), askLibrary = async () => ({ status: 0 }), pictures, judged, trial, own = new Own(), collections = new Collections() }: Parts = {}) {
+  constructor({ updater, ask = async () => ({ status: 0 }), askLibrary = async () => ({ status: 0 }), askVersion = async () => ({ status: 0 }), pictures, judged, dropped, trial, settings = new AppSettings(), own = new Own(), collections = new Collections(), network = () => true, room = async () => true, report = async () => false, logs }: Parts = {}) {
     this.#updater = updater;
+    this.#versions = new ServerVersions(askVersion, () => this.#emit());
     this.#pictures = pictures;
     this.#judged = judged;
+    this.#dropped = dropped;
     this.#trial = trial;
     if (trial) trial.changed = () => this.#emit();
+    settings.changed = () => this.#emit();
+    this.#settings = settings;
     this.#own = own;
     this.#collections = collections;
-    this.#takesUp = own.settings.autoResume && own.settings.working;
-    this.#library = new Library(askLibrary, () => this.#emit());
+    this.#network = network;
+    this.#report = report;
+    this.#logs = logs;
+    const host = () => this.host;
+    const changed = () => this.#emit();
+    this.#followed = new Followed(collections, this.#photos);
+    this.#orders = new Orders({
+      host,
+      command: (command) => this.command(command),
+      refuse: (words, code) => this.#refuse(words, code),
+      read: (state) => {
+        this.#state = structuredClone(state);
+        // Or new work would show how far the last one got.
+        this.#followed.follow(this.#state, this.#running);
+      },
+      trace: () => this.#trace(),
+      // The work needs the page, whoever asked for it to go on.
+      begins: () => this.#byHand.end(),
+      changed,
+    });
+    this.#inTurn = new InTurn({
+      own,
+      state: () => this.host?.controller.state,
+      knows: () => this.#orders.knows(),
+      choose: (command) => this.#orders.choose(command),
+      run: (command) => this.#orders.run(command),
+      letsGo: (beginning) => this.#orders.letsGo(beginning),
+      changed,
+    });
+    this.#captions = new CaptionChanges({
+      settings,
+      own,
+      state: () => (this.host?.controller.enrolled ? this.host.controller.state : undefined),
+      list: () => (this.host ? this.view().engine?.captions : undefined),
+      run: (command) => this.#orders.run(command),
+      refuse: (words) => this.#refuse(words),
+      quietly: async (command) => {
+        const said = this.#said;
+        const answer = await this.#orders.run(command);
+        this.#said = said;
+        return answer;
+      },
+      sync: async () => {
+        if (this.#phase === 'ready') await this.#settings.sync();
+      },
+      changed,
+    });
+    this.#goingOn = new GoingOn((settings.values.auto_resume || own.cutOff) && own.state.working, {
+      own,
+      host,
+      room,
+      resume: async () => (await this.#orders.run({ type: 'resume' })).ok,
+      changed,
+    });
+    this.#library = new Library(askLibrary, () => this.#emit(), () => this.#lookAgain());
+    this.#schedule = new Schedule(askLibrary, () => this.#emit());
+    this.#bySchedule = new BySchedule({
+      own,
+      schedule: this.#schedule,
+      turns: this.#inTurn,
+      profiles: () => this.#directory.profiles ?? [],
+      idle: () => (this.#stands() ? { unfinished: !this.#inTurn.over && this.view().engine.unfinished !== undefined } : undefined),
+      collect: async (names) => {
+        const said = this.#said;
+        const answer = await this.command({ type: 'collect-chosen', names: [...names] });
+        this.#said = said;
+        return answer;
+      },
+    });
+    this.#captionWatch = new CaptionWatch({
+      photos: this.#photos,
+      library: this.#library,
+      touched: () => this.#followed.touched(),
+    });
+    this.#livePhotos = new LivePhotos({
+      photos: this.#photos,
+      collections,
+      followed: this.#followed,
+      pictures,
+      judged,
+      dropped,
+      sent: () => this.#captionWatch.sent(this.host),
+    });
+    this.#health = new Health(askLibrary, () => this.#emit(), () => this.#versions.again());
     this.#looking = setInterval(() => this.#look(), LOOK);
     this.#looking.unref();
-    this.#directory = new Directory(ask, (byOwner) => {
-      if (byOwner) {
+    this.#directory = new Directory(ask, (another) => {
+      if (another) {
         this.#listStale = true;
         this.#renewList();
       }
@@ -166,45 +235,67 @@ export class EngineBackend {
     }, 1_000);
   }
 
+  #works() {
+    const run = this.host?.controller.state.run;
+    return !!run && (isActive(run) || run.retryAt !== undefined);
+  }
+
   #quiet() {
     const state = this.host?.controller.state;
     return (
       state !== undefined &&
       !state.run.retryAt &&
       !['checking', 'enrolling'].includes(state.connection.phase) &&
-      !RUNNING.includes(state.run.phase)
+      !isActive(state.run)
     );
   }
 
-  profiles(request: ProfileRequest) {
-    return this.#directory.request(request);
+  async profiles(request: ProfileRequest) {
+    const answer = await this.#directory.request(request);
+    const { posts, slide } = request.body ?? {};
+    const profile = (answer.body as { username?: string } | null | undefined)?.username;
+    // From the screen or the command line alike.
+    if (answer.status === 200 && profile && Array.isArray(posts) && typeof slide === 'number') this.#dropped?.asked({ profile, post: String(posts[0]), slide });
+    return answer;
   }
 
   publish = (state: HostState) => {
     this.#state = state;
-    this.#follow(state);
-    if (state.run.phase === 'working' && state.run.progress) this.#photos.posts(state.run.progress.posts_processed);
+    if (state.connection.phase === 'ready' && isCutOff(this.#said)) this.#said = undefined;
+    const asks = state.run.situation === 'sign_in';
+    if (asks !== this.#asksSignIn) this.#loginSpent = asks;
+    this.#asksSignIn = asks;
+    this.#followed.follow(state, this.#running);
+    this.#goingOn.follow(state);
+    this.#inTurn.follow(state);
+    // Work that begins asks first, and is told of the rest once more.
+    if (state.run.retryAt !== undefined) {
+      this.#restsUntil = Date.parse(state.run.retryAt) || 0;
+      // At a limit another profile can still have its list read. After a refusal nothing is asked.
+      this.#asksNothing = !['pace_limit', 'app_update'].includes(state.run.waitReason ?? '');
+    }
     const whose = state.run.progress?.profile ?? (state.mode === 'one' ? state.selectedProfile : '');
     if (whose !== this.#whose) {
       this.#whose = whose;
       this.#photos.show(this.#pictures?.latest(whose) ?? []);
     }
-    const { phase, server } = state.connection;
+    const vain = askedInVain(state);
+    if (vain !== undefined) this.#own.change({ unconnected: vain ?? undefined });
+    const { phase } = state.connection;
     // Each time the connection is found good, as the server may have been renewed meanwhile.
     if (phase === 'ready' && this.#phase !== 'ready') {
       void this.#directory.read();
       void this.#library.begin();
-      askVersion(server)
-        .catch(() => undefined)
-        .then((version) => {
-          this.#serverVersion = version;
-          this.#emit();
-        });
+      void this.#schedule.begin();
+      this.#health.again();
+      this.#versions.begin();
+      void this.#settings.connected();
     }
+    if (phase === 'error' && this.#phase !== 'error') this.#lost = ticks.now();
     this.#phase = phase;
-    this.#takeUp(state);
+    if (!this.#byHand.on) this.#goingOn.takeUp(state);
     // A run that ended has changed the counts and the last checks.
-    const running = RUNNING.includes(state.run.phase);
+    const running = isActive(state.run);
     if (this.#running && !running) void this.#directory.read();
     this.#running = running;
     if (this.#listStale) this.#renewList();
@@ -215,197 +306,52 @@ export class EngineBackend {
     if (state.run.claimWait) setTimeout(this.#emit.bind(this), SOON).unref();
   };
 
-  /**
-   * Which collection this is. One that goes on after a pause or a rest keeps its numbers,
-   * also when the app was closed meanwhile.
-   */
-  #follow({ run, recovery, browser, mode, selectedProfile, processing }: HostState) {
-    const running = RUNNING.includes(run.phase);
-    if (running) this.#of = mode === 'one' ? selectedProfile : null;
-    const name = recovery.current?.campaign_id;
-    const begins = run.startedAt !== this.#started;
-    this.#started = run.startedAt;
-    const show = (next: string) => {
-      this.#collection = next;
-      this.#photos.begin(next ? this.#collections.of(next) : undefined);
-    };
-    if (begins) this.#page = 'before';
-    if (this.#page === 'before' && running && browser.loading) this.#page = 'loading';
-    else if (this.#page === 'loading' && !browser.loading) this.#page = 'open';
-    if (begins && run.startedAt) {
-      this.#count(false);
-      show(name ?? `new:${run.startedAt}`);
-    } else if (name && name !== this.#collection) {
-      // The host often learns the name only after the run has paused.
-      const same = !!recovery.current && [null, this.#of].includes(recovery.current.profile_username);
-      if (this.#collection.startsWith('new:') && (running || this.#running || (same && run.phase !== 'completed'))) {
-        this.#collections.rename(this.#collection, name);
-        this.#collection = name;
-      } else show(name);
-    } else if (!name && !run.progress && !running && this.#collection) show('');
-    if (running && processing && this.#collection) {
-      const collection = this.#collections.of(this.#collection);
-      const choice = processing.uncertain_threshold === null ? 'person' : 'any_trace';
-      if (collection.choice !== choice) {
-        collection.choice = choice;
-        this.#collections.touched(this.#collection);
-      }
-    }
-    if (running !== (this.#counting !== undefined)) this.#count(running);
-    // Only when it begins: a pause takes this back, and the run still has some steps to end.
-    if (running && !this.#running) this.#own.change({ working: true });
-    // Closing the app also stops the work, but not for good.
-    else if (['completed', 'failed', 'needs_attention'].includes(run.phase)) {
-      const away = this.#running && awayOf(run);
-      if (away) this.#outage.begins(away, run.progress?.posts_processed ?? 0);
-      if (!this.#outage.away) this.#own.change({ working: false });
-    }
-  }
-
-  /** The working time goes into the collection, so a crash loses little of it. */
-  #count(on: boolean) {
-    const now = Date.now();
-    if (this.#counting !== undefined && this.#collection) {
-      this.#collections.of(this.#collection).elapsed += now - this.#counting;
-      if (!on) this.#photos.end(now);
-      this.#collections.touched(this.#collection, !on);
-    }
-    this.#counting = on ? now : undefined;
-  }
-
-  /** Goes on with the work of before, once the server is there and the host knows the work. */
-  #takeUp(state: HostState) {
-    if (RUNNING.includes(state.run.phase) || state.run.retryAt) {
-      this.#takesUp = false;
-      this.#outage.ends();
-    }
-    if (!(this.#takesUp || this.#outage.away) || this.#goesOn || !this.host) return;
-    if (state.connection.phase !== 'ready' || this.host.controller.busy) return;
-    if (this.#outage.away && !this.#outage.due()) return;
-    if (state.recovery.current?.disposition === 'resumable') {
-      this.#takesUp = false;
-      this.#goesOn = true;
-      // Until it works again it still waits, and nobody is told otherwise.
-      void this.#goOn().then((ok) => {
-        this.#goesOn = false;
-        if (ok || !this.#outage.away) return;
-        this.#outage.ends();
-        this.#own.change({ working: false });
-        this.#emit();
-      });
-    } else if (this.#outage.away) {
-      // The server ended the work meanwhile, so nothing is left to wait for.
-      this.#outage.ends();
-      this.#own.change({ working: false });
-      this.#emit();
-    }
-  }
-
-  /** Whether the work goes on, or waits on because there is still no way to Instagram. */
-  async #goOn() {
-    if (this.#outage.away === 'network_away') {
-      const online = await this.host!.controller.online();
-      if (!online) this.#outage.looksAgain();
-      // The owner may have decided otherwise meanwhile.
-      if (!online || !this.#outage.away) return true;
-    }
-    return (await this.#run({ type: 'resume' })).ok;
-  }
-
-  /** Asks a server again that was away, for example because this computer had no network yet. */
-  #reconnect(state: HostState, now = Date.now()) {
-    const { phase, bootstrapSelected } = state.connection;
-    if (phase === 'ready' || !bootstrapSelected) this.#recheck = { at: 0, tries: 0 };
-    if (phase !== 'error' || !bootstrapSelected) return;
-    if (!this.#recheck.at) this.#recheck.at = now + RECHECK;
-    if (now < this.#recheck.at || this.#switching || this.#waiting || !this.#quiet() || this.host!.controller.busy) return;
-    const tries = this.#recheck.tries + 1;
-    this.#recheck = { at: now + Math.min(RECHECK * 2 ** tries, RECHECK_MOST), tries };
-    void this.host!.controller.execute({ type: 'check-connection' });
-  }
-
-  /** The owner stopped work that took long to end. */
-  #putAside(state: HostState) {
-    const controller = this.host!.controller;
-    if (!this.#putsAside || controller.busy || RUNNING.includes(state.run.phase)) return;
-    this.#putsAside = false;
-    if (state.recovery.canSave) void controller.execute({ type: 'save-current' });
-  }
-
   /** What the program that writes captions tells, and what the server counts. */
   #look() {
     const { host } = this;
     if (!host) return;
     const { state } = host.controller;
-    this.#putAside(state);
-    this.#takeUp(state);
-    this.#reconnect(state);
-    if (this.#phase === 'ready') void this.#library.look();
-    const { captions } = host;
-    if (!captions) return;
-    const report = captions.report();
-    const changed = this.#photos.captions(report);
-    const waiting = this.#photos.waiting;
-    if (changed) {
-      this.#collections.touched(this.#collection);
-      this.#calls = 0;
-      if (this.#phase === 'ready') void this.#library.look(true);
+    this.#orders.putAside(host);
+    if (this.#byHand.on) {
+      if (this.#byHand.forgotten(host)) void this.#giveBack();
+      else this.#emit();
+    } else this.#goingOn.takeUp(state);
+    this.#goingOn.reconnect(state, () => !this.#orders.switching && !this.#captions.busy && this.#quiet() && !host.controller.busy, this.#health.well);
+    void this.#trace();
+    const limited = state.run.waitReason?.startsWith('pace_') ? state.run.retryAt : undefined;
+    if (limited && limited !== this.#limited) this.#library.speedAgain();
+    this.#limited = limited;
+    // Also while the connection is lost, as the answer says what of the server is away.
+    if (host.controller.enrolled) void this.#health.look();
+    if (this.#phase === 'ready') {
+      this.#captions.follow();
+      void this.#library.look();
+      void this.#bySchedule.look();
+      // Another computer or the administrator may have changed the settings.
+      if (this.#versions.look()) void this.#settings.sync();
     }
-    if (waiting > 0 && !this.#running && this.#library.counts?.waiting === 0 && Date.now() - this.#sentAt > THROUGH && this.#photos.settled())
-      this.#collections.touched(this.#collection);
-    // It looks for photos by itself only now and then.
-    const writing = !!report?.now && Date.now() - report.now.since < LONGEST;
-    if (writing) this.#calls = this.#away = 0;
-    else if (report && (waiting > 0 || (this.#library.counts?.waiting ?? 0) > (report.given_up_total ?? 0))) {
-      if (!report.away) this.#away = 0;
-      else if (this.#away++ % AWAY === 0) host.controller.captions.refresh();
-      const every = this.#calls < CALLS * 10 ? 10 : report.away ? AWAY : SELDOM;
-      if (this.#calls++ % every === 0) captions.wake(false);
-    }
-    const looks = report ? [report.at, report.written, report.away, report.no_server, report.now?.sha256, report.now?.text.length, report.given_up_total, report.retrying].join() : '';
-    if (looks === this.#looked && !changed) return;
-    this.#looked = looks;
-    this.#emit();
+    if (this.#captionWatch.look(host, this.#running, this.#phase === 'ready')) this.#emit();
   }
 
   /** Something the owner should know, shown inside the window. */
   tell(words: string) {
     this.#said = words;
+    this.#undo = undefined;
     this.#emit();
   }
 
   /** The Instagram session of this app has a login, or has none. */
   signedIn(value: boolean) {
     this.#signedIn = value;
+    this.#loginSpent = false;
     this.#emit();
   }
 
   /** What the engine tells while it works. */
   readonly live: Live = {
-    photo: ({ post, slide, step, picture, person, outline, posted, sha256 }) => {
-      const address = picture ? this.#pictures?.live(picture) : undefined;
-      const id = `${post}:${slide}`;
-      const at = posted === null ? NaN : Date.parse(posted);
-      const shown = this.#photos.photo({
-        id,
-        slide,
-        step,
-        ...(address ? { picture: address } : {}),
-        ...(person === null ? {} : { person }),
-        ...(outline ? { outline } : {}),
-        ...(Number.isFinite(at) ? { posted: at } : {}),
-        ...(sha256 ? { sha256 } : {}),
-      });
-      const profile = this.#state?.run.progress?.profile;
-      if (shown && (person !== null || step === 'no_person')) this.#judged?.add(id, this.#pictures?.read(shown), person ?? 0, step === 'no_person');
-      if (step === 'sent') {
-        this.#sentAt = Date.now();
-        if (shown && profile && this.#pictures) this.#photos.moved(shown, this.#pictures.keep(profile, shown, sha256 ?? undefined));
-        if (profile) this.#collections.saved(profile, this.#collection);
-        this.#calls = 0;
-        this.host?.captions?.wake(true);
-      }
-      this.#count(this.#counting !== undefined);
+    photo: (news) => {
+      this.#livePhotos.photo(news, this.#state?.run.progress?.profile);
+      this.#followed.count();
       this.#emit();
     },
     pause: (news) => {
@@ -419,7 +365,7 @@ export class EngineBackend {
     const picture = (sha256: string) => this.#pictures?.named(sha256);
     const beside: Beside = {
       report: this.host?.captions?.report(),
-      names: this.#own.settings.names,
+      names: this.#own.state.names,
       picture,
       waiting: this.#library.counts?.waiting,
       today: this.#library.counts?.written_today,
@@ -427,32 +373,38 @@ export class EngineBackend {
     const computers = captionsView(state, beside)?.computers;
     const view = viewFromState(state, {
       said: this.#said,
+      unread: this.#own.state.unread,
       live: this.#photos.view(Date.now(), picture, (slot) => {
         const { name = '', seconds } = computers?.find((computer) => computer.slot === slot) ?? {};
         return { name, ...(seconds === undefined ? {} : { seconds }) };
       }),
       directory: this.#directory.profiles,
       computer: COMPUTER,
+      unconnected: this.#own.state.unconnected,
       beside,
-      away: this.#outage.away,
+      away: this.#goingOn.away,
+      settings: shown(this.#settings.values),
     });
     for (const choice of view.engine?.choices ?? []) {
       const face = choice.name && this.#pictures?.faces()[choice.name];
       if (face) choice.face = face;
       const last = choice.name ? this.#collections.last(choice.name) : undefined;
       if (last) choice.last = last;
+      const kept = choice.stopped && choice.name && [state.recovery.current, ...state.recovery.saved].find((work) => work && work.profile_username === choice.name && work.disposition !== 'cancelled');
+      const got = kept ? this.#collections.known(kept.campaign_id)?.reached : undefined;
+      if (got?.profile === choice.name) choice.reached = { done: got.done, total: got.total };
     }
-    const { autoResume, notify } = this.#own.settings;
-    view.settings = { ...view.settings, autoResume, notify };
+    const reached = this.#followed.now?.reached;
+    if (reached) goesOnFrom(view, reached);
     // The time of the collection, and of this run since it was last added up.
     delete view.run.startedAt;
-    if (this.#counting !== undefined) view.run.startedAt = this.#counting;
-    const elapsed = this.#collection ? this.#collections.of(this.#collection).elapsed : 0;
+    if (this.#followed.counting !== undefined) view.run.startedAt = this.#followed.counting;
+    const elapsed = this.#followed.now?.elapsed ?? 0;
     if (elapsed > 0) view.run.elapsed = elapsed;
     const { choice } = this.#library;
     const now = this.#library.choosing ?? choice?.choice;
     const running = ['working', 'waiting'].includes(view.run.state);
-    const work = this.#collection && (running || view.engine.unfinished) ? this.#collections.of(this.#collection).choice : undefined;
+    const work = running || view.engine.unfinished ? this.#followed.now?.choice : undefined;
     if (choice && now)
       view.choice = {
         choice: now,
@@ -462,28 +414,77 @@ export class EngineBackend {
         line: { now: choice.choice === 'person' ? choice.person_from : choice.any_trace_from, person: choice.person_from },
         ...(this.#judged?.view(choice) ?? { examples: [], judged: { all: 0, any_trace: 0, person: 0 } }),
       };
+    if (this.#schedule.view) view.schedule = this.#schedule.view;
+    const { speed, speeding } = this.#library;
+    if (speed) view.speed = { ...speed, speed: speeding ?? speed.speed, busy: speeding !== undefined };
+    this.#inTurn.tells(view);
+    const { triesAt } = this.#goingOn;
+    if (view.run.state === 'waiting' && triesAt !== undefined) view.run.triesAt = triesAt;
+    showHours(view, state);
+    showLists(view, state);
+    const { state: does, step, pause } = view.run;
+    // It goes on, so it is over, or it is told as the rest of this very work.
+    if (pause || (step !== undefined && !BEFORE_A_REST.includes(step))) this.#restsUntil = 0;
+    if ((does === 'paused' || does === 'working') && this.#restsUntil > Date.now()) view.run.restsUntil = this.#restsUntil;
+    showBegins(view, this.#asksNothing ? this.#restsUntil : 0);
+    showRefusal(view, state.refused);
+    showElsewhere(view, state);
+    if (this.#health.view && this.host?.controller.enrolled) view.health = this.#health.view;
+    if (this.#undo) view.undo = this.#undo;
+    if (this.#logs) view.logs = this.#logs.view;
+    if (this.#dropped) view.dropped = this.#dropped.count;
     if (this.#trial?.view) view.trial = { ...this.#trial.view };
-    if (this.#signedIn !== undefined) view.signedIn = this.#signedIn;
+    // A login that Instagram no longer takes is still kept here for a while.
+    if (this.#signedIn !== undefined) view.signedIn = this.#signedIn && !this.#loginSpent;
+    const byHand = this.#byHand.view(this.host);
+    if (byHand) {
+      view.engine.byHand = byHand;
+      // A rest that runs on is followed by the work too.
+      view.engine.afterHand = this.#afterHand(view) || !!state.run.retryAt;
+    }
+    if (byHand === 'open') view.engine.instagram = 'needed';
     // A page that is only read further, after a pause, is there from the start.
-    view.engine.pageOpen = this.#page === 'open' || (view.run.profile !== undefined && state.browser.address.includes(`/${view.run.profile}/`)) || view.engine.instagram === 'needed';
-    if (this.#switching && view.engine) view.engine.switching = true;
+    view.engine.pageOpen = this.#followed.pageOpen || (view.run.profile !== undefined && state.browser.address.includes(`/${view.run.profile}/`)) || view.engine.instagram === 'needed';
+    if (this.#orders.switching && view.engine) view.engine.switching = true;
     if (this.#pictures) view.faces = this.#pictures.faces();
-    if (this.#serverVersion) view.serverVersion = this.#serverVersion;
+    // Of a server that is away nobody knows what runs.
+    if (this.#phase === 'ready') {
+      const { contract, ...versions } = this.#versions.now;
+      Object.assign(view, versions);
+      const mismatch = (contract && apart(CLIENT_CONTRACT, contract)) ?? (this.#behind() ? 'server_behind' : undefined);
+      if (mismatch) view.mismatch = mismatch;
+    }
     const update = this.#updater?.view();
     if (update) view.update = update;
+    if (this.#updater?.ended.length) view.updates = this.#updater.ended;
+    const offers = this.#captions.offers(state);
+    if (offers.length) view.engine.captionOffers = offers;
     // Half done, the host shows computers it has not accepted yet.
-    if (this.#held && view.engine) view.engine.captions = { ...this.#held, locked: true };
-    return view;
+    const { held } = this.#captions;
+    if (held && view.engine) view.engine.captions = { ...held, locked: true };
+    byHealth(view, this.#health.well, this.#lost);
+    return this.#network() ? view : withoutNetwork(view);
   }
 
   /** The photos of the last trial, and those that were not saved lately, which the server has
    * not. The highest score first. */
   trial(): readonly Judgement[] {
     if (!this.#trial?.photos.length) return [];
-    return [...this.#trial.photos, ...(this.#judged?.dropped ?? [])].sort((a, b) => b.score - a.score);
+    return [...this.#trial.photos, ...(this.#dropped?.photos ?? [])].sort((a, b) => b.score - a.score);
   }
 
-  /** The same for the command line: the numbers of the photos on the server instead of their
+  /** The photos that were not saved lately because nobody was seen in them, those most like a
+   * photo with a person first. */
+  dropped(): readonly DroppedPhoto[] {
+    return this.#dropped?.photos ?? [];
+  }
+
+  /** The same for the command line: where each small picture lies instead of its address. */
+  droppedInFiles() {
+    return { photos: (this.#dropped?.photos ?? []).map(({ src: _, file, at, ...photo }) => ({ ...photo, at: new Date(at).toISOString(), file: join(this.#dropped!.folder, file) })) };
+  }
+
+  /** `trial` for the command line: the numbers of the photos on the server instead of their
    * pictures, and what the line `from` would save of them beside the present one. */
   trialInNumbers(from?: number) {
     const { choice, trial } = this.view();
@@ -498,29 +499,77 @@ export class EngineBackend {
   }
 
   async command(command: Command): Promise<CommandAnswer> {
+    // What another computer has is refused before anything here ends for it.
+    const asked = this.#orders.takes(command) && this.#schedule.asks(command, this.#directory.profiles ?? [], (name) => this.#orders.stopped(name));
+    const why = typeof asked === 'object' ? await asked : asked;
+    if (why) return this.#refuse(why);
+    const back = goesBack(command, this.#undo) ? (this.#undo.done ?? '바꾸기 전으로 되돌렸습니다.') : wayBack(command, this.#library);
     // The screen asks for this by itself, so it leaves the last answer where it is.
     if (command.type !== 'caption-refresh') {
-      this.#said = undefined;
+      this.#said = this.#undo = undefined;
     }
-    const waited = !!this.#outage.away;
+    // The host tells its news a moment later, and what the owner decides is about the work as it is.
+    if (DECIDES.includes(command.type) && this.host) this.#goingOn.follow(this.host.controller.state);
+    const waited = !!this.#goingOn.away || this.#orders.beginning;
+    // A choice that comes while another one is carried out is refused, and does not end that one.
+    const taken = this.#orders.takes(command);
     if (DECIDES.includes(command.type)) {
-      this.#takesUp = this.#putsAside = false;
-      this.#outage.forget();
+      this.#goingOn.decided();
+      // Asked for once more, the next of several profiles is already about to begin.
+      if (taken && !(command.type === 'collect' && this.#inTurn.between)) this.#orders.decided();
     }
+    const held = taken ? this.#inTurn.decided(command) : undefined;
     switch (command.type) {
       case 'dismiss':
+        this.#emit();
+        return DONE;
+      case 'files-seen':
+        if (!this.#own.state.unread) return NOTHING;
+        this.#own.change({ unread: undefined });
         this.#emit();
         return DONE;
       case 'update-now':
         if (!this.#updater?.view()?.now) return NOTHING;
         this.#updater.install();
         return DONE;
+      case 'update-look':
+        return this.#updater?.check() ? DONE : NOTHING;
+      case 'enroll':
+        if (command.code.length > ADDRESS) return this.#refuse(problemWords('connection_code'));
+        break;
+      case 'report':
+        if (!(await this.#report())) return this.#refuse('점검 보고서를 만들지 못했습니다. 이 컴퓨터의 디스크에 빈 곳이 있는지 확인해 주세요.', 'failed');
+        this.#said = '점검 보고서를 만들어 폴더에서 보여 드렸습니다. 파일은 이 컴퓨터에만 있습니다.';
+        this.#emit();
+        return DONE;
       case 'auto-resume':
-        return this.#keep(() => this.#own.change({ autoResume: command.on }));
+        return this.#set('auto_resume', command.on);
       case 'notify':
-        return this.#keep(() => this.#own.change({ notify: command.on }));
+        return this.#set('notify', command.on);
+      case 'ticker':
+        return this.#set('ticker', command.on);
+      case 'start-minimized':
+        return this.#set('start_minimized', command.on);
+      case 'auto-minimize':
+        return this.#set('auto_minimize', command.minutes);
+      case 'log-sending': {
+        const { on, level, keep_mb } = command;
+        if (on !== undefined) this.#set('send_logs', on);
+        if (level !== undefined) this.#set('log_level', level);
+        if (keep_mb !== undefined) this.#set('log_keep_mb', keep_mb);
+        return DONE;
+      }
+      case 'theme':
+        return this.#set('theme', command.theme);
+      case 'detailed-tracing':
+        return this.#set('detailed_tracing', command.on);
       case 'caption-name':
-        return this.#keep(() => this.#own.name(command.address, command.name));
+        void this.#captions.name(command.address, command.name);
+        return DONE;
+      case 'caption-accept':
+        return (await this.#captions.accept(command.address, command.model)) ?? NOTHING;
+      case 'caption-decline':
+        return (await this.#captions.decline(command.address)) ? DONE : NOTHING;
       case 'caption-retry': {
         const { captions } = this.host ?? {};
         if (!captions || (command.photos === null && !captions.report()?.given_up_total)) return NOTHING;
@@ -529,52 +578,85 @@ export class EngineBackend {
         return asked ? DONE : NOTHING;
       }
       case 'photo-choice': {
-        if (!this.#library.choice || this.#library.choosing) return NOTHING;
+        if (!this.#library.choice) await this.#library.begin();
+        if (!this.#library.choice) return this.#unread();
+        if (this.#library.choosing) return NOTHING;
         const refused = await this.#library.choose(command.choice, command.from);
-        const answer = refused ? this.#refuse(refused) : DONE;
-        if (!refused && command.from !== undefined) this.#said = '기준을 바꿨습니다. 다음에 시작하는 수집부터 이 선으로 받습니다.';
-        this.#emit();
-        return answer;
+        if (refused) return this.#refuse(refused);
+        return this.#changed(back);
       }
+      case 'speed':
+      case 'day-limit':
+      case 'count-anew':
+      case 'hours':
+      case 'free': {
+        if (!this.#library.speed) await this.#library.begin();
+        if (!this.#library.speed) return this.#unread();
+        if (this.#library.speeding) return NOTHING;
+        const refused = await changePace(this.#library, command);
+        if (refused) return this.#refuse(refused);
+        // The rest may end at another time now.
+        this.#restsUntil = 0;
+        return this.#changed(back);
+      }
+      case 'schedule': case 'schedule-left': {
+        const { ok, words } = await this.#schedule.changes(command, this.#directory.profiles ?? []);
+        if (ok) this.tell(words);
+        return ok ? DONE : this.#refuse(words);
+      }
+      case 'change-chosen': return this.#inTurn.change(command);
       case 'photo-trial':
         if (!this.host?.controller.enrolled) {
           const { title, youCan } = TRIALS['app_not_connected']!;
-          const answer = this.#refuse(`${title}. ${youCan}`, 'not_connected');
-          this.#emit();
-          return answer;
+          return this.#refuse(`${title}. ${youCan}`, 'not_connected');
         }
         return this.#trial?.start(command.count) ? DONE : NOTHING;
-      case 'photo-trial-stop':
-        return this.#trial?.stop() ? DONE : NOTHING;
+      case 'photo-trial-stop': return this.#trial?.stop() ? DONE : NOTHING;
+      case 'open-instagram':
+        return this.#lend(waited);
+      case 'close-instagram':
+        return this.#byHand.on ? this.#giveBack() : NOTHING;
       case 'pause':
       case 'stop':
       case 'cancel-wait':
+        this.#byHand.stands();
         this.#own.change({ working: false });
-        // Nothing runs while the server is away. Not going on by itself is all there is to do.
-        if (waited && command.type !== 'stop') {
+        // Nothing runs while the server is away or before it begins. That it does not is all there is to do.
+        if (waited && command.type !== 'stop' && !this.#works()) {
           this.#emit();
           return DONE;
         }
     }
-    if (chooses(command)) return this.#choose(command);
-    if (!changesCaptions(command)) return this.#run(command);
+    if (held) {
+      this.#emit();
+      return held;
+    }
+    if (command.type === 'collect') return this.#collects(command);
+    if (command.type === 'switch-profile') return this.#orders.switchTo(command.name);
+    if (command.type === 'collect-chosen') {
+      const free = await this.#orders.makesWay(command);
+      return free.ok ? this.#inTurn.these(command.names) : free;
+    }
+    if (chooses(command)) return this.#orders.choose(command);
+    // Only the owner's own press says whose it is, and nothing that goes on by itself comes this way.
+    if (!changesCaptions(command)) return this.#orders.run(command, command.type === 'resume' ? askedAbout(this.view()) : undefined);
     // The computers belong to the archive of the server. The two systems keep something else
     // before there is one, so this asks the connection and not them.
     if (command.type !== 'caption-check' && this.host && !this.host.controller.enrolled) {
-      const answer = this.#refuse('앱이 아직 서버에 연결되지 않았습니다. 설정에서 연결한 뒤 다시 해 주세요.', 'not_connected');
-      this.#emit();
-      return answer;
+      return this.#refuse(...UNCONNECTED);
     }
-    if (this.#waiting++ === 0) this.#held = this.host && this.view().engine?.captions;
-    this.#emit();
-    const answer = this.#captions
-      .then(() => this.#run(command))
-      .finally(() => {
-        if (--this.#waiting === 0) this.#held = undefined;
-        this.#emit();
-      });
-    this.#captions = answer.catch(() => undefined);
+    const answer = await this.#captions.ask(command);
+    // Often nothing is different afterwards, and whoever asked should know that it was done.
+    if (command.type === 'caption-check' && answer.ok) {
+      this.#said = '캡션 컴퓨터를 방금 다시 확인했습니다.';
+      this.#emit();
+    }
     return answer;
+  }
+
+  /** Without waiting for anything first, or a pause right after this would be overlooked. */
+  #collects(command: Command) {
+    return this.#inTurn.begin() ?? this.#orders.run(command);
   }
 
   /** New photos of every active profile, or the unfinished work if there is some. */
@@ -583,149 +665,109 @@ export class EngineBackend {
     if (unfinished() || (await ask({ type: 'all-profiles' })).ok || unfinished()) await ask({ type: 'collect' });
   }
 
-  /** Stopped work never stands in the way: it is put aside, and goes on when chosen again. */
-  async #choose(command: Choose): Promise<CommandAnswer> {
-    const controller = this.host?.controller;
-    if (!controller || this.#switching) return NOTHING;
-    const refuse = (words: string) => {
-      this.#emit();
-      return this.#refuse(words);
-    };
-    if (controller.state.run.phase === 'stopping') {
-      await this.#settled();
-      if (this.#switching) return NOTHING;
-    }
-    if (['starting', 'working', 'stopping'].includes(controller.state.run.phase))
-      return refuse('받는 중에는 바꿀 수 없습니다. 일시정지한 뒤 골라 주세요.');
-    const chosen = () => hostCommands(controller.state, command).length === 0;
-    if (chosen()) return DONE;
-    if (controller.state.run.retryAt !== undefined) return refuse(RESTS);
-    this.#switching = true;
-    this.#emit();
-    try {
-      await this.#settled();
-      const unlisted =
-        this.#listStale && command.type === 'select-profile' && !controller.state.profiles.some(({ username }) => username === command.name);
-      // The work may have been settled since the last look, or the profile was added only now.
-      if ((controller.state.recovery.current && !controller.state.recovery.canSave) || unlisted) {
-        await controller.execute({ type: 'refresh-profiles' });
-        await this.#settled();
-      }
-      // The work that was read just now may be of this very profile.
-      if (chosen()) return DONE;
-      const { current, canSave } = controller.state.recovery;
-      if (current && !canSave)
-        return refuse(
-          controller.state.connection.phase === 'ready'
-            ? '아직 저장을 마무리하지 못한 사진이 있습니다. 계속을 눌러 끝낸 뒤 다른 프로필을 골라 주세요.'
-            : controller.state.connection.situation === 'server_unread'
-              ? '서버의 답을 읽지 못해 하던 일을 옮겨 둘 수 없습니다. 잠시 뒤 다시 골라 주세요.'
-              : '서버에 닿지 않아 하던 일을 옮겨 둘 수 없습니다. 연결되면 다시 골라 주세요.',
-        );
-      const answer = await this.#run(command);
-      await this.#settled();
-      this.#state = structuredClone(controller.state);
-      return answer;
-    } finally {
-      this.#switching = false;
-      this.#emit();
-    }
-  }
-
-  async #settled() {
-    const controller = this.host!.controller;
-    const end = Date.now() + SETTLE;
-    while (controller.busy && Date.now() < end) await new Promise((done) => setTimeout(done, 50));
-  }
-
-  /** Changes what this app itself keeps. */
-  #keep(change: () => void): CommandAnswer {
-    change();
+  /** The server has taken a setting. `back`: the way back, or what to say when this was it. */
+  #changed(back: AppView['undo'] | string): CommandAnswer {
+    if (typeof back === 'string') this.#said = back;
+    else if (back) [this.#said, this.#undo] = [back.words, back];
     this.#emit();
     return DONE;
+  }
+
+  /** The page of Instagram for the owner. The work lets go of it first, and goes on afterwards. */
+  async #lend(waited: boolean): Promise<CommandAnswer> {
+    const state = this.host?.controller.state;
+    if (!state) return NOTHING;
+    const works = isActive(state.run) || this.#inTurn.between;
+    // A rest runs on, and what follows it waits for the page.
+    if (!this.#byHand.begin(works || (waited && !state.run.retryAt))) return NOTHING;
+    if (!works) {
+      this.#emit();
+      return DONE;
+    }
+    const answer = this.#inTurn.decided({ type: 'pause' }) ?? (await this.#orders.run({ type: 'pause' }));
+    if (!answer.ok) this.#byHand.end();
+    this.#emit();
+    return answer;
+  }
+
+  /** Whether the page that is given back starts the work again. */
+  #afterHand({ run }: AppView) {
+    return this.#byHand.resumes || run.situation === 'check_screen';
+  }
+
+  /** The page is the app's again. Work that stood still for it goes on, also after a question of Instagram. */
+  async #giveBack(): Promise<CommandAnswer> {
+    if (this.#orders.beginning) return NOTHING;
+    // The page is kept until the work has it, or its answer would be taken for a second beginning.
+    const resumes = this.#afterHand(this.view());
+    if (resumes) this.#inTurn.decided({ type: 'resume' });
+    const answer = resumes ? await this.#collects({ type: 'resume' }) : DONE;
+    this.#byHand.end();
+    this.#emit();
+    return answer;
+  }
+
+  /** No work goes on, waits or is about to begin, and nobody uses the page. */
+  #stands() {
+    const run = this.host?.controller.state.run;
+    const begins = this.#orders.beginning || this.#orders.switching || this.#goingOn.away || this.host?.controller.busy;
+    return !!run && !isActive(run) && run.retryAt === undefined && !this.#inTurn.between && !this.#byHand.on && !begins && this.#phase === 'ready';
+  }
+
+  /** It counts at once, and the server hears of it now or when it is there again. */
+  #set<N extends keyof AppSettingValues>(name: N, value: AppSettingValues[N]): CommandAnswer {
+    this.#settings.change(name, value);
+    if (this.#phase === 'ready') void this.#settings.sync();
+    void this.#trace();
+    this.#emit();
+    return DONE;
+  }
+
+  /** The host writes the detailed records itself, and changes that only between two jobs. A rest is such a time. */
+  async #trace() {
+    const controller = this.host?.controller;
+    const extensiveTracing = this.#settings.values.detailed_tracing;
+    if (!controller || controller.busy || isActive(controller.state.run) || controller.state.preferences.extensiveTracing === extensiveTracing) return;
+    await controller.execute({ type: 'preferences', changes: { extensiveTracing } });
   }
 
   /** Says why not, on the screen and to whoever asked. */
   #refuse(message: string, code: CommandAnswer['code'] = 'refused'): CommandAnswer {
     this.#said = message;
+    this.#undo = undefined;
+    this.#emit();
     return { ok: false, code, message };
   }
 
-  async #run(command: Command): Promise<CommandAnswer> {
-    const controller = this.host?.controller;
-    if (controller && ['collect', 'resume', 'retry', 'check-connection', 'enroll', 'switch-account'].includes(command.type)) {
-      // Nothing cuts a rest short except the owner's cancelling it.
-      if (['collect', 'resume', 'retry'].includes(command.type) && controller.state.run.retryAt !== undefined) {
-        const answer = this.#refuse(RESTS);
-        this.#emit();
-        return answer;
-      }
-      // Reading the profiles or an end of a run may still go on for a moment.
-      if (!['starting', 'working'].includes(controller.state.run.phase)) await this.#settled();
-      // The server was away at the last look, and may be back since.
-      const { phase, bootstrapSelected } = controller.state.connection;
-      if (['collect', 'resume', 'retry'].includes(command.type) && phase === 'error' && bootstrapSelected) {
-        await controller.execute({ type: 'check-connection' });
-        await this.#settled();
-        if (controller.state.connection.phase !== 'ready') {
-          const answer = this.#refuse('서버에 닿지 않아 시작할 수 없습니다. 연결되면 다시 해 주세요.');
-          this.#emit();
-          return answer;
-        }
-      }
-    }
-    const requests = controller ? hostCommands(controller.state, command) : [];
-    if (!controller || !requests.length) return NOTHING;
-    let answer = DONE;
-    // Without the settings the first request only reads them.
-    const unread = changesCaptions(command) && !['caption-refresh', 'caption-check'].includes(command.type) &&
-      !readsCaptions(controller.state);
-    for (const [index, entry] of requests.entries()) {
-      // The second half of a choice needs the stopped work out of the way.
-      if (chooses(command) || (!changesCaptions(command) && (index > 0 || typeof entry === 'function'))) await this.#settled();
-      const request = typeof entry === 'function' ? entry(controller.state) : entry;
-      // There is nothing left to put aside.
-      if (!request && command.type === 'stop') {
-        this.#putsAside = controller.busy;
-        if (index === 0 && !this.#putsAside) answer = NOTHING;
-        break;
-      }
-      const reply = request && (await controller.execute(request, command.type === 'switch-account' && command.confirmed));
-      if (!reply?.ok) {
-        // The hosts answer about captions in English, so the screen has its own sentence.
-        answer = this.#refuse(
-          changesCaptions(command)
-          ? '캡션 컴퓨터를 확인하지 못했습니다. 주소와 모델 이름, 그 컴퓨터가 켜져 있는지 살펴 보고 잠시 뒤 다시 해 주세요.'
-          : chooses(command)
-            ? '프로필을 바꾸지 못했습니다. 잠시 뒤 다시 골라 주세요.'
-            : '지금은 할 수 없습니다. 하던 일이 끝난 뒤 다시 해 주세요.',
-        );
-        if (changesCaptions(command) && command.type !== 'caption-check') {
-          for (const repair of captionRepair(controller.state)) await controller.execute(repair);
-        }
-        break;
-      }
-    }
-    if (unread && answer.ok) {
-      if (readsCaptions(controller.state)) answer = this.#refuse('캡션 설정을 이제 읽었습니다. 한 번 더 해 주세요.');
-      else answer = this.#refuse('이 컴퓨터에는 캡션 프로그램이 아직 설치되지 않았습니다.', 'not_installed');
-    }
-    // The host tells its news a moment later, and whoever asked looks at once.
-    this.#state = structuredClone(controller.state);
-    this.#emit();
-    return answer;
+  /** The server works with this app, but is from before something that the app asks it for. */
+  #behind() {
+    return this.#health.behind || this.#settings.behind || this.#library.behind || this.#schedule.behind;
   }
 
-  /** Opens the sign-in when the work needs it, and goes on after it. */
+  /** The server was asked and did not tell: it is away, or knows no such choice. */
+  #unread(): CommandAnswer {
+    const state = this.host?.controller.state;
+    if (state?.connection.phase === 'error') return this.#refuse(cutOff(state));
+    return this.#library.behind ? this.#refuse(problemWords('server_behind')) : NOTHING;
+  }
+
+  /** A wait for a limit may be over with a faster speed. The server decides that anew. */
+  async #lookAgain() {
+    if (this.host?.controller.state.run.waitReason !== 'pace_limit') return;
+    await this.#orders.run({ type: 'cancel-wait' });
+    await this.#orders.run({ type: 'resume' });
+  }
+
+  /** Opens the sign-in when the work needs it, and goes on after it or after a check. */
   #guide({ run }: AppView) {
     const controller = this.host?.controller;
     if (!controller) return;
-    const needed = run.situation === 'sign_in';
-    if (RUNNING.includes(controller.state.run.phase) && !needed) this.#signIn.works(Date.now());
+    const needed = run.situation === 'sign_in' ? 'sign_in' : run.situation === 'check_screen' ? 'check' : undefined;
+    if (isActive(controller.state.run) && !needed) this.#signIn.works(Date.now());
     if (controller.busy) return;
     const next = this.#signIn.next(needed, controller.state.browser.address);
     if (next === 'open') void controller.execute({ type: 'navigate', address: SIGN_IN });
-    if (next === 'go-on') void this.#run({ type: 'resume' });
+    if (next === 'go-on') void this.#orders.run({ type: 'resume' });
   }
 
   subscribe(listener: (view: AppView) => void) {
@@ -742,7 +784,7 @@ export class EngineBackend {
     clearTimeout(this.#renewal);
     clearInterval(this.#looking);
     this.#trial?.close();
-    this.#count(false);
+    this.#followed.count(false);
     this.#collections.write();
     this.#listeners.clear();
   }
@@ -750,8 +792,9 @@ export class EngineBackend {
   #emit() {
     if (!this.host && !this.#state) return;
     const view = this.view();
-    this.host?.setHandsOn(view.engine?.instagram === 'needed');
+    this.host?.setHandsOn(view.engine?.instagram === 'needed', this.#byHand.on && view.engine.byHand === 'open');
     for (const listener of this.#listeners) listener(view);
-    this.#guide(view);
+    // The owner says themselves when they are done with a page that they asked for.
+    if (!this.#byHand.on && !this.#orders.beginning) this.#guide(view);
   }
 }

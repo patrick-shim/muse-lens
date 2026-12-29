@@ -6,27 +6,27 @@
 //! An error leaves everything as it is, and the collection does not start.
 use crate::{
     inventory::{Inventory, Reading, Seen, complete, read_all},
+    nas::{
+        Nas, Readings, Registered, compared, known_photo, look_at, on_nas, settled_before, usable,
+    },
     perceptual,
     storage::FilesystemArchive,
 };
 use chrono::{DateTime, Utc};
 use muselens_core::{
-    Error, Result,
-    archive_plan::{
-        Action, Content, FoundFile, KnownPlace, PlaceState, Plan, Scan, Stamp, Step, is_skipped,
-        must_read, plan,
-    },
+    Result,
+    archive_plan::{Action, Content, FoundFile, KnownPlace, Plan, Scan, Step, is_skipped, plan},
     limits::{ARCHIVE_FOLDER_UNREADABLE, CHECK_ALL, CHECK_READS, CHECK_SEARCH, SETTLED_FOR},
 };
 use muselens_postgres::{
     archive_checks::ClaimedCheck,
-    compact_inventory::{self as library, Applied, Area, Eyes, Run},
+    compact_inventory::{self as library, Applied, Area, Run},
     reopened_posts::ReopenedPost,
 };
 use serde::Serialize;
 use sqlx::PgPool;
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashSet},
     time::{Duration, Instant},
 };
 
@@ -37,7 +37,7 @@ const ROUNDS: usize = 4;
 #[derive(Clone)]
 pub struct ProfileCheck {
     pool: PgPool,
-    files: FilesystemArchive,
+    nas: Nas,
     settled_for: Duration,
     searching_for: Duration,
 }
@@ -53,6 +53,8 @@ pub struct Report {
     pub missing: usize,
     /// Files that were not settled, or not read in time. The next check looks again.
     pub later: usize,
+    /// Photos whose file is there, but cannot be read or has other bytes. The owner decides.
+    pub damaged: Vec<String>,
     /// Whether the rest of the archive was searched for lost photos. None: nothing to
     /// search. False: not in time, or not every folder. Then nothing is recorded as missing,
     /// and only posts that were skipped are opened again.
@@ -81,7 +83,7 @@ impl ProfileCheck {
     pub fn new(pool: PgPool, files: FilesystemArchive) -> Self {
         Self {
             pool,
-            files,
+            nas: Nas(files),
             settled_for: SETTLED_FOR,
             searching_for: CHECK_SEARCH,
         }
@@ -97,9 +99,10 @@ impl ProfileCheck {
         self
     }
     pub async fn run(&self, check: &ClaimedCheck) -> Result<Report> {
+        let check = &self.spelled(check).await?;
         let mut pass = Pass::new(self, check);
         pass.reconcile(false).await?;
-        let lost = pass.lost().await?;
+        let mut lost = pass.lost().await?;
         let mut db = library::connect(&self.pool).await?;
         pass.report.finished = check.reopened().settle(&mut db).await?;
         drop(db);
@@ -111,10 +114,7 @@ impl ProfileCheck {
         }
         // A photo of a lost place is needed. One of a candidate is missing already.
         let mut wanted = Wanted::default();
-        for place in &lost {
-            wanted.photos.insert(place.photo);
-            wanted.sizes.insert(place.photo_size);
-        }
+        wanted.add(&lost);
         for post in &candidates {
             wanted.photos.extend(&post.photos);
             let sizes = post.sizes.iter().map(|size| size.cast_unsigned());
@@ -128,6 +128,22 @@ impl ProfileCheck {
             return Ok(pass.report);
         }
         pass.reconcile(true).await?;
+        // The absence of some was only noticed now: they are related to one that was known, or
+        // went away during the search. Each of them is searched for, too.
+        for _ in 0..ROUNDS {
+            let known: HashSet<i64> = lost.iter().map(|place| place.id).collect();
+            lost = pass.lost().await?;
+            if lost.iter().all(|place| known.contains(&place.id)) {
+                break;
+            }
+            let mut more = wanted.clone();
+            more.add(&lost);
+            if !pass.search(&more).await? {
+                break;
+            }
+            wanted = more;
+            pass.reconcile(true).await?;
+        }
         let undecided = pass.undecided_sizes();
         let reopened = self.reopened(check).await?.into_iter().filter(|post| {
             post.photos
@@ -141,52 +157,33 @@ impl ProfileCheck {
         pass.report.reopened = reopened.map(|post| post.post).collect();
         Ok(pass.report)
     }
+    /// The check with the folder as the NAS spells it. The records take that spelling over.
+    async fn spelled(&self, check: &ClaimedCheck) -> Result<ClaimedCheck> {
+        let folder = check.folder.clone();
+        let there = self
+            .nas
+            .work(move |files| Inventory::open(files)?.spelled(&folder))
+            .await?;
+        match there {
+            Some(folder) if folder != check.folder => check.respell(&self.pool, folder).await,
+            _ => Ok(check.clone()),
+        }
+    }
     async fn reopened(&self, check: &ClaimedCheck) -> Result<Vec<ReopenedPost>> {
         let mut db = library::connect(&self.pool).await?;
         check.reopened().choose(&mut db).await
     }
-    async fn on_nas<T: Send + 'static>(
-        &self,
-        work: impl FnOnce(&FilesystemArchive) -> Result<T> + Send + 'static,
-    ) -> Result<T> {
-        let files = self.files.clone();
-        tokio::task::spawn_blocking(move || work(&files))
-            .await
-            .map_err(|_| Error::unavailable("The check of the archive stopped unexpectedly."))?
-    }
 }
-#[async_trait::async_trait]
-impl Eyes for ProfileCheck {
-    async fn stamps(&self, paths: Vec<String>) -> Result<HashMap<String, Stamp>> {
-        let seen = self.on_nas(move |files| look_at(files, paths)).await?;
-        let stamps = seen.into_iter().map(|(path, seen)| (path, seen.stamp));
-        Ok(stamps.collect())
-    }
-}
-/// The files that are at exactly these paths.
-fn look_at(files: &FilesystemArchive, paths: Vec<String>) -> Result<HashMap<String, Seen>> {
-    let mut inventory = Inventory::open(files)?;
-    let mut found = HashMap::with_capacity(paths.len());
-    for path in paths {
-        let there = inventory.look(&path);
-        if there.is_err() {
-            // Nothing is there when the NAS went away. That is another error.
-            inventory.verify()?;
-        }
-        if let Some((actual, seen)) = there?
-            && actual == path
-        {
-            found.insert(path, seen);
-        }
-    }
-    inventory.verify()?;
-    Ok(found)
-}
-
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Wanted {
     photos: HashSet<i64>,
     sizes: HashSet<u64>,
+}
+impl Wanted {
+    fn add(&mut self, lost: &[KnownPlace]) {
+        self.photos.extend(lost.iter().map(|place| place.photo));
+        self.sizes.extend(lost.iter().map(|place| place.photo_size));
+    }
 }
 /// Everything that one check learned about the NAS.
 struct Pass<'a> {
@@ -195,8 +192,7 @@ struct Pass<'a> {
     run: Run,
     started: Instant,
     started_at: DateTime<Utc>,
-    /// What was read of a file with exactly this state.
-    readings: HashMap<String, (Seen, Reading)>,
+    readings: Readings,
     /// Unregistered files elsewhere that can be a lost photo.
     elsewhere: Vec<String>,
     /// The files of the last round.
@@ -211,7 +207,7 @@ impl<'a> Pass<'a> {
             run: Run::new("archive-check", task.id.to_string()),
             started: Instant::now(),
             started_at: Utc::now(),
-            readings: HashMap::new(),
+            readings: Readings::default(),
             elsewhere: Vec::new(),
             contents: Vec::new(),
             report: Report::default(),
@@ -223,7 +219,8 @@ impl<'a> Pass<'a> {
         for _ in 0..ROUNDS {
             let plan = self.compare().await?;
             self.report.later = plan.later;
-            let read = self.read_rows();
+            self.report.damaged = plan.damaged();
+            let read = self.readings.rows();
             let mut changed = false;
             for group in &plan.groups {
                 let ends = |step: &Step| matches!(step.action, Action::Gone { .. });
@@ -236,7 +233,7 @@ impl<'a> Pass<'a> {
                     group,
                     &read,
                     perceptual::PROFILE,
-                    self.check,
+                    &self.check.nas,
                     &self.run,
                 );
                 match applied.await? {
@@ -255,7 +252,8 @@ impl<'a> Pass<'a> {
         let folder = self.task.folder.clone();
         let mut files: BTreeMap<String, Seen> = self
             .check
-            .on_nas(move |files| {
+            .nas
+            .work(move |files| {
                 let listing = Inventory::open(files)?.list(&folder, is_skipped)?;
                 complete(&listing.unread_folders)?;
                 Ok(listing.photos)
@@ -288,14 +286,7 @@ impl<'a> Pass<'a> {
             }
         };
         let mut db = library::connect(&self.check.pool).await?;
-        let mut compared: Vec<i64> = contents.iter().filter_map(known_photo).collect();
-        let arrived: HashSet<&str> = contents
-            .iter()
-            .filter(|file| known_photo(file).is_some())
-            .map(|file| file.path.as_str())
-            .collect();
-        let replaced = places.iter().filter(|place| arrived.contains(&*place.path));
-        compared.extend(replaced.map(|place| place.photo));
+        let compared = compared(&contents, &places);
         let scan = Scan {
             sentinel_found: true,
             previous_listing: self.started_at,
@@ -344,7 +335,7 @@ impl<'a> Pass<'a> {
         let paths = paths.into_iter().filter(|path| looked.insert(path.clone()));
         let paths: Vec<String> = paths.collect();
         if !paths.is_empty() {
-            let look = self.check.on_nas(move |files| look_at(files, paths));
+            let look = self.check.nas.work(move |files| look_at(files, paths));
             files.extend(look.await?);
         }
         Ok(())
@@ -355,82 +346,13 @@ impl<'a> Pass<'a> {
         files: &BTreeMap<String, Seen>,
         places: &[KnownPlace],
     ) -> Result<Vec<FoundFile>> {
-        let mut at: HashMap<&str, Vec<&KnownPlace>> = HashMap::new();
-        for place in places.iter().filter(|place| on_nas(place)) {
-            at.entry(&place.path).or_default().push(place);
-        }
-        let unchanged = |path: &str, seen: &Seen| match at.get(path).map(Vec::as_slice) {
-            Some([place]) => !must_read(Some(place), seen.stamp, false),
-            // Which of two places this file belongs to is in its bytes.
-            _ => false,
-        };
-        let lost = places
-            .iter()
-            .filter(|place| on_nas(place) && !files.contains_key(&place.path));
-        let lost: HashSet<u64> = lost.map(|place| place.photo_size).collect();
-        let settled = self.settled_before();
-        let mut unread: Vec<(String, Seen)> = files
-            .iter()
-            .filter(|(path, seen)| {
-                usable(path, seen)
-                    && seen.changed_ns <= settled
-                    && !unchanged(path, seen)
-                    && !self
-                        .readings
-                        .get(*path)
-                        .is_some_and(|(read, _)| read == *seen)
-            })
-            .map(|(path, seen)| (path.clone(), *seen))
-            .collect();
-        // A file that can be a lost photo comes first.
-        unread.sort_by_key(|(_, seen)| !lost.contains(&seen.stamp.size));
+        let registered = Registered::new(places);
+        let mut unread = registered.unread(files, places, self.check.settled_for);
+        unread.retain(|(path, seen)| self.readings.now(path, seen).is_none());
         self.read(unread, self.started + CHECK_READS).await?;
 
         let mut db = library::connect(&self.check.pool).await?;
-        let read = |path: &str, seen: &Seen| match self.readings.get(path) {
-            Some((of, reading)) if of == seen => Some(reading),
-            _ => None,
-        };
-        let photos: Vec<_> = files
-            .iter()
-            .filter_map(|(path, seen)| match read(path, seen)? {
-                Reading::Photo(photo) => Some((path.as_str(), &photo.identity)),
-                _ => None,
-            })
-            .collect();
-        let identities: Vec<_> = photos.iter().map(|(_, identity)| *identity).collect();
-        let known = library::known_photos(&mut db, &identities).await?;
-        let known: HashMap<&str, Option<i64>> =
-            photos.iter().map(|(path, _)| *path).zip(known).collect();
-        let content = |path: &str, seen: &Seen| {
-            if !usable(path, seen) {
-                return Content::Unusable;
-            }
-            if unchanged(path, seen) {
-                return Content::Unread;
-            }
-            match read(path, seen) {
-                Some(Reading::Photo(photo)) => match known[path] {
-                    Some(id) => Content::Photo(id),
-                    None if photo.is_decoded() => Content::New(photo.identity.clone()),
-                    None => Content::Unusable,
-                },
-                Some(Reading::Unusable) => Content::Unusable,
-                Some(Reading::Changed) | None => Content::NotReady,
-            }
-        };
-        let found = files.iter().map(|(path, seen)| FoundFile {
-            path: path.clone(),
-            stamp: seen.stamp,
-            content: content(path, seen),
-        });
-        Ok(found.collect())
-    }
-    /// Only what the NAS did not change after this moment is read.
-    fn settled_before(&self) -> i64 {
-        let now = Utc::now().timestamp_nanos_opt().unwrap_or(i64::MAX);
-        let wait = i64::try_from(self.check.settled_for.as_nanos()).unwrap_or(i64::MAX);
-        now.saturating_sub(wait)
+        self.readings.contents(&mut db, files, &registered).await
     }
     async fn read(&mut self, files: Vec<(String, Seen)>, deadline: Instant) -> Result<()> {
         if files.is_empty() {
@@ -440,25 +362,11 @@ impl<'a> Pass<'a> {
             let read = read_all(archive, &files, READERS, deadline)?;
             Ok((files, read))
         };
-        let (files, mut read) = self.check.on_nas(work).await?;
+        let (files, read) = self.check.nas.work(work).await?;
         self.report.read += read.len();
-        for (path, seen) in files {
-            if let Some(reading) = read.remove(&path) {
-                self.readings.insert(path, (seen, reading));
-            }
-        }
+        self.readings.add(files, read);
         Ok(())
     }
-    fn read_rows(&self) -> library::Read {
-        let photos = self.readings.iter().filter_map(|(path, (_, reading))| {
-            let Reading::Photo(photo) = reading else {
-                return None;
-            };
-            Some((path.clone(), (photo.identity.clone(), photo.row.clone())))
-        });
-        photos.collect()
-    }
-
     /// Places whose file was not found, after what could be decided was applied.
     async fn lost(&self) -> Result<Vec<KnownPlace>> {
         let mut places = self.places(&[], &BTreeMap::new()).await?;
@@ -471,14 +379,20 @@ impl<'a> Pass<'a> {
         let deadline = self.started + self.check.searching_for;
         let paths = self
             .check
-            .on_nas(move |files| Inventory::open(files)?.paths(is_skipped, deadline))
+            .nas
+            .work(move |files| Inventory::open(files)?.paths(is_skipped, deadline))
             .await?;
         let Some(paths) = paths else {
             return Ok(false);
         };
         // The profile's own folder was read. One elsewhere only leaves the search open.
         if !paths.unread_folders.is_empty() {
-            tracing::warn!(folders=?paths.unread_folders,stage="archive_check","Lost photos cannot be searched for in these folders");
+            tracing::warn!(
+                event = "folders_unread",
+                folders = paths.unread_folders.len(),
+                stage = "archive_check",
+                "Lost photos cannot be searched for in these folders"
+            );
             return Ok(false);
         }
         let mut db = library::connect(&self.check.pool).await?;
@@ -489,7 +403,8 @@ impl<'a> Pass<'a> {
         let sizes = wanted.sizes.clone();
         let there = self
             .check
-            .on_nas(move |files| look_at(files, candidates))
+            .nas
+            .work(move |files| look_at(files, candidates))
             .await;
         let there = match there {
             // The names in a folder were visible, but not its files.
@@ -501,15 +416,15 @@ impl<'a> Pass<'a> {
             .filter(|(path, seen)| usable(path, seen) && sizes.contains(&seen.stamp.size))
             .collect();
         found.sort_by(|a, b| a.0.cmp(&b.0));
-        let settled = self.settled_before();
+        let settled = settled_before(self.check.settled_for);
         let read = found
             .iter()
-            .filter(|(path, seen)| seen.changed_ns <= settled && !self.readings.contains_key(path));
+            .filter(|(path, seen)| seen.changed_ns <= settled && self.readings.of(path).is_none());
         self.read(read.cloned().collect(), self.started + CHECK_ALL)
             .await?;
         let photos: Vec<_> = found
             .iter()
-            .filter_map(|(path, _)| match &self.readings.get(path)?.1 {
+            .filter_map(|(path, _)| match self.readings.of(path)? {
                 Reading::Photo(photo) => Some((path.clone(), &photo.identity)),
                 _ => None,
             })
@@ -539,17 +454,4 @@ impl<'a> Pass<'a> {
         let files = self.contents.iter().filter(waiting);
         files.map(|file| file.stamp.size).collect()
     }
-}
-
-fn on_nas(place: &KnownPlace) -> bool {
-    matches!(place.state, PlaceState::Present | PlaceState::Conflicting)
-}
-fn known_photo(file: &FoundFile) -> Option<i64> {
-    match file.content {
-        Content::Photo(photo) => Some(photo),
-        _ => None,
-    }
-}
-fn usable(path: &str, seen: &Seen) -> bool {
-    seen.regular && library::can_hold(path)
 }

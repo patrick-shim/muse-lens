@@ -1,0 +1,80 @@
+/* Below the ribbon: the page, the photo in work and the finished ones, and under them the profiles. */
+.below:not([data-wide]) {
+  gap: var(--space-14);
+  grid-template: 'page now finished' minmax(0, 1fr) 'next next next' 116px / minmax(0, 0.9fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+.below:not([data-wide]) > .page {
+  grid-area: page;
+  container-type: inline-size;
+}
+.below:not([data-wide]) > :is(.now, .rest) {
+  grid-area: now;
+}
+/* What says the least goes first: the post, then what the page does, then the words of the button. */
+@container (max-width: 640px) {
+  .page h2 > span {
+    display: none;
+  }
+}
+@container (max-width: 340px) {
+  .page .page-doing {
+    display: none;
+  }
+}
+@container (max-width: 250px) {
+  .page-use-words {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+.below > .finished {
+  grid-area: finished;
+}
+.below > .strip {
+  grid-area: next;
+}
+.below > .opened {
+  grid-area: 1 / 2 / 2 / 4;
+  z-index: 2;
+}
+/* The words at the top of all three stand on one line. */
+.below:not([data-wide]) .sui-panel-head {
+  margin: 0;
+  padding: 0;
+  min-height: 46px;
+  align-items: center;
+}
+.below:not([data-wide]) > .page .sui-panel-head {
+  padding: 0 var(--space-16);
+}
+.below:not([data-wide]) :is(.sui-panel-head, .now-words, .opened-head) h2 {
+  font-size: var(--size-16);
+  line-height: 46px;
+  font-weight: var(--weight-heavy);
+}
+.below:not([data-wide]) > .now {
+  padding: 0 var(--space-16) var(--space-14);
+  gap: var(--space-16);
+}
+.below:not([data-wide]) .now-frame {
+  width: 44%;
+  margin-top: var(--space-14);
+}
+.below:not([data-wide]) .now-words h2 + p {
+  margin-top: calc(-1 * var(--space-8));
+  text-wrap: balance;
+}
+.below:not([data-wide]) .photo-way {
+  margin-top: var(--space-10);
+}
+.lines {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.lines p {
+  margin: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}

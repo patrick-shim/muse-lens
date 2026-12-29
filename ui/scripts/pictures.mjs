@@ -1,4 +1,5 @@
 // Pictures of the gallery, light and dark, at desktop and 390 px width, into out/pictures.
+import { still } from './still.mjs';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
@@ -11,6 +12,7 @@ for (const [size, viewport] of Object.entries(sizes))
   for (const theme of ['light', 'dark'])
     for (const screen of ['collect', 'profiles', 'progress', 'captions', 'settings']) {
       const page = await browser.newPage({ viewport, deviceScaleFactor: 1 });
+      await still(page);
       page.on('pageerror', (error) => {
         throw error;
       });

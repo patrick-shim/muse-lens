@@ -4,7 +4,7 @@ use super::routes::{self, Route};
 use crate::outcome::{Exit, Failure};
 use muselens_core::{
     security::{LOGIN_CSRF_COOKIE, SESSION_COOKIE},
-    situations::{Refusal, Words},
+    situations::Refusal,
 };
 use reqwest::{
     Response,
@@ -67,8 +67,9 @@ pub(super) struct Credentials {
 pub(super) fn secret(file: &PathBuf) -> Result<String, Failure> {
     let text = std::fs::read_to_string(file).map_err(|error| {
         Failure::usage(format!(
-            "비밀번호 파일을 읽지 못했습니다: {}: {error}",
-            file.display()
+            "비밀번호 파일을 읽지 못했습니다: {}: {}",
+            file.display(),
+            crate::show::why(&error)
         ))
     })?;
     Ok(text.trim().to_owned())
@@ -137,8 +138,8 @@ impl Reply {
                 };
                 // The server's own words are for a log and stay in the answer below.
                 let message = match code.and_then(Refusal::named).map(Refusal::words) {
-                    Some(Words { title, you_can, .. }) => {
-                        format!("{title}. {}", you_can.unwrap_or_default())
+                    Some(words) => {
+                        format!("{}. {}", words.title, words.here().unwrap_or_default())
                     }
                     None => message
                         .unwrap_or("서버가 받아들이지 않았습니다.")
@@ -267,9 +268,28 @@ impl Request<'_> {
         request.send().await.map_err(away)
     }
     pub async fn send(self) -> Result<Reply, Failure> {
+        let (reply, body) = self.answer().await?;
+        Ok(Reply {
+            facts: serde_json::from_slice(&body).unwrap_or_default(),
+            ..reply
+        })
+    }
+    /// A file of the server as it is, or why it gave none.
+    pub async fn bytes(self) -> Result<Vec<u8>, Failure> {
+        let (reply, body) = self.answer().await?;
+        if (200..300).contains(&reply.status) {
+            return Ok(body);
+        }
+        let facts = serde_json::from_slice(&body).unwrap_or_default();
+        Err(Reply { facts, ..reply }
+            .done()
+            .err()
+            .unwrap_or_else(|| Failure::unexpected("서버가 파일을 주지 않았습니다.")))
+    }
+    async fn answer(self) -> Result<(Reply, Vec<u8>), Failure> {
         let response = tokio::time::timeout(ANSWER, self.open())
             .await
-            .map_err(|_| Failure::away("서버가 제때 답하지 않았습니다."))??;
+            .map_err(|_| late())??;
         let header = |name| {
             response
                 .headers()
@@ -291,17 +311,20 @@ impl Request<'_> {
         };
         let body = tokio::time::timeout(ANSWER, response.bytes())
             .await
-            .map_err(|_| Failure::away("서버가 제때 답하지 않았습니다."))?
+            .map_err(|_| late())?
             .map_err(away)?;
-        Ok(Reply {
-            facts: serde_json::from_slice(&body).unwrap_or_default(),
-            ..reply
-        })
+        Ok((reply, body.to_vec()))
     }
     /// What the server found or did.
     pub async fn done(self) -> Result<Value, Failure> {
         self.send().await?.done()
     }
+}
+
+fn late() -> Failure {
+    Failure::cut_off(
+        "서버가 제때 답하지 않았습니다. 바꾸는 일이었다면 됐는지 확인한 뒤 다시 하세요.",
+    )
 }
 
 fn away(error: reqwest::Error) -> Failure {
@@ -310,10 +333,21 @@ fn away(error: reqwest::Error) -> Failure {
     let mut why = error.to_string();
     let mut cause = std::error::Error::source(&error);
     while let Some(next) = cause {
-        why = next.to_string();
+        why = match next.downcast_ref::<std::io::Error>() {
+            Some(error) => crate::show::why(error),
+            None => next.to_string(),
+        };
         cause = next.source();
     }
-    Failure::away(format!("서버에 연결하지 못했습니다: {why}"))
+    // Only without a connection is it sure that the server never heard of it.
+    if error.is_connect() || error.is_builder() {
+        return Failure::away(format!(
+            "서버에 연결하지 못했습니다: {why}. 서버가 켜져 있는지, --address의 주소가 맞는지 확인하세요."
+        ));
+    }
+    Failure::cut_off(format!(
+        "서버가 답하다가 끊겼습니다: {why}. 바꾸는 일이었다면 됐는지 확인한 뒤 다시 하세요."
+    ))
 }
 
 impl Server {

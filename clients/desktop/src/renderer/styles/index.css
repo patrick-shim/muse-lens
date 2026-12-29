@@ -1,0 +1,22 @@
+/* The screens of the app. Later files may take back what earlier ones say, so the order counts:
+   the smaller windows come last. */
+@import './notes.css';
+@import './shares.css';
+@import './version.css';
+@import './connecting.css';
+@import './collect.css';
+@import './page.css';
+@import './photo.css';
+@import './next.css';
+@import './rest.css';
+@import './captions.css';
+@import './settings.css';
+@import './starting.css';
+@import './line.css';
+@import './below.css';
+@import './finished.css';
+@import './strip.css';
+@import './opened.css';
+@import './bar.css';
+@import './caption-use.css';
+@import './collect-small.css';

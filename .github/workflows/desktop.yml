@@ -143,7 +143,7 @@ jobs:
           name=$(node -p "require('$GITHUB_WORKSPACE/release.json').name")
           ditto "$root/package/$name-darwin-arm64/$name.app" "$root/disk/$name.app"
           ln -s /Applications "$root/disk/Applications"
-          version=$(node -p "require('$GITHUB_WORKSPACE/release.json').version")
+          version=$(node -p "require('$GITHUB_WORKSPACE/release.json').client.version")
           mkdir "$RUNNER_TEMP/setup"
           hdiutil create -volname "$name" -srcfolder "$root/disk" -fs HFS+ -format UDZO \
             "$RUNNER_TEMP/setup/$name-$version-mac-arm64.dmg"

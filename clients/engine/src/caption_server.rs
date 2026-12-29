@@ -7,10 +7,12 @@ use crate::{
 };
 use muselens_core::{
     contracts::{
+        JsonSchema,
         captions::{
             CaptionClaimWish, CaptionClaimed, CaptionEnd, CaptionFinish, CaptionFinished,
             CaptionOffers,
         },
+        read_answer,
         web::PhotoChoiceState,
     },
     media::ByteIdentity,
@@ -26,13 +28,15 @@ use uuid::Uuid;
 /// An answer that was lost is asked for again. The claim of the photo lasts longer.
 const TRIES: u32 = 7;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Refusal {
     /// It cannot be reached, or does not know this computer or these routes. With the reason.
     Away(&'static str),
     /// It is there and gives out no photos now: it is about to be replaced or without its
     /// archive.
     Rests,
+    /// It answered, and this program could not read it. With the field that does not fit.
+    Unread(String),
     /// It answered with something else.
     Failed,
 }
@@ -41,6 +45,9 @@ impl std::fmt::Display for Refusal {
         match self {
             Self::Away(reason) => write!(f, "The caption program cannot use the server: {reason}"),
             Self::Rests => f.write_str("The server gives out no photos now."),
+            Self::Unread(place) => {
+                write!(f, "An answer of the server could not be read: {place}")
+            }
             Self::Failed => f.write_str("The server refused a request for captions."),
         }
     }
@@ -110,7 +117,7 @@ impl CaptionServer {
         }
     }
 
-    async fn ask<T: DeserializeOwned>(
+    async fn ask<T: DeserializeOwned + JsonSchema>(
         &self,
         method: Method,
         path: &str,
@@ -120,7 +127,10 @@ impl CaptionServer {
         if status != 200 {
             return Err(refused(status));
         }
-        serde_json::from_value(answer).map_err(|_| Refusal::Failed)
+        read_answer(answer).map_err(|error| {
+            let place = error.misfit().map_or("answer", |misfit| &misfit.place);
+            Refusal::Unread(place.to_owned())
+        })
     }
 }
 fn content(value: &impl Serialize) -> Asked<Value> {
@@ -225,6 +235,10 @@ mod tests {
             (401, Refusal::Away("not_accepted")),
             (404, Refusal::Away("server_too_old")),
             (422, Refusal::Failed),
+            (
+                200,
+                Refusal::Unread("CaptionFinished.ended:required".into()),
+            ),
         ] {
             let (one, _peer) = server(vec![Reply::Json(status, json!({}))]).await;
             let ended = one.finish(1, Uuid::new_v4(), &refused).await;

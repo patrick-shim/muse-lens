@@ -12,7 +12,7 @@ use muselens_core::{
     media::ByteIdentity,
 };
 use serde_json::{Value, json};
-use sqlx::{PgConnection, PgPool, Postgres, Row, pool::PoolConnection};
+use sqlx::{PgConnection, PgPool, Postgres, Row, pool::PoolConnection, postgres::PgRow};
 use std::collections::{HashMap, HashSet};
 
 mod apply;
@@ -162,7 +162,8 @@ pub async fn add_places(
     }
     Ok(added)
 }
-/// Ends places whose file is not there any more. Returns how many were still on the NAS.
+/// Ends places whose file is not there any more, also in the trash. Returns how many had not
+/// ended before.
 pub async fn mark_missing(
     db: &mut PgConnection,
     places: &[i64],
@@ -172,7 +173,7 @@ pub async fn mark_missing(
     let done = sqlx::query(
         "WITH gone AS (
            UPDATE library.photo_locations SET state='missing',verified_at=$2,absent_at=NULL,asked_at=NULL
-           WHERE id=ANY($1) AND state IN ('retained','conflicting') RETURNING id,file_id,storage_location_key,relative_path)
+           WHERE id=ANY($1) AND state IN ('retained','conflicting','trashed') RETURNING id,file_id,storage_location_key,relative_path)
          INSERT INTO library.events(event_type,occurred_at,actor,file_id,location_id,source_key,detail)
          SELECT 'library_sync',clock_timestamp(),$5,file_id,id,
            jsonb_build_array($3::text,id)::text,
@@ -225,7 +226,9 @@ pub struct Area<'a> {
     pub paths: &'a [String],
 }
 /// The places in an area, and whatever else is registered at one of their paths. Every
-/// change of a place changes its row version.
+/// change of a place changes its row version. `LIMIT 1` (one place at most is retained at a path)
+/// and `OFFSET 0` keep the database looking each name up: it expects far more of them than there
+/// are, and would work out the key of every place of the library instead.
 pub async fn places(db: &mut PgConnection, area: Area<'_>) -> Result<Vec<KnownPlace>> {
     let rows = sqlx::query(
         "WITH here AS MATERIALIZED (SELECT library.portable_key($2) AS folder),
@@ -244,13 +247,16 @@ pub async fn places(db: &mut PgConnection, area: Area<'_>) -> Result<Vec<KnownPl
           UNION SELECT library.portable_key(relative_path) FROM related WHERE state IN ('retained','conflicting') AND id NOT IN (SELECT id FROM inside)),
          every AS (
           SELECT id FROM inside UNION SELECT id FROM related
-          UNION SELECT l.id FROM names JOIN library.photo_locations l ON l.storage_location_key=$1 AND l.state='retained'
-           AND library.portable_key(l.relative_path) COLLATE \"C\"=names.name COLLATE \"C\"
-          UNION SELECT l.id FROM names JOIN library.photo_locations l ON l.storage_location_key=$1 AND l.state='conflicting'
-           AND library.portable_key(l.relative_path) COLLATE \"C\"=names.name COLLATE \"C\")
-         SELECT l.id,l.file_id,l.relative_path,l.state,l.observed_byte_size,l.observed_mtime_ns,l.absent_at,l.created_at,
-          l.xmin::text::bigint AS row_version,p.byte_size
-         FROM every JOIN library.photo_locations l USING(id) JOIN library.photos p ON p.id=l.file_id ORDER BY l.id",
+          UNION SELECT l.id FROM names CROSS JOIN LATERAL (SELECT l.id FROM library.photo_locations l
+           WHERE l.storage_location_key=$1 AND l.state='retained'
+            AND library.portable_key(l.relative_path) COLLATE \"C\"=names.name COLLATE \"C\" LIMIT 1) l
+          UNION SELECT l.id FROM names CROSS JOIN LATERAL (SELECT l.id FROM library.photo_locations l
+           WHERE l.storage_location_key=$1 AND l.state='conflicting'
+            AND library.portable_key(l.relative_path) COLLATE \"C\"=names.name COLLATE \"C\" OFFSET 0) l)
+         SELECT l.* FROM every CROSS JOIN LATERAL (
+          SELECT l.id,l.file_id,l.relative_path,l.state,l.observed_byte_size,l.observed_mtime_ns,l.absent_at,l.asked_at,l.created_at,
+           l.xmin::text::bigint AS row_version,p.byte_size
+          FROM library.photo_locations l JOIN library.photos p ON p.id=l.file_id WHERE l.id=every.id OFFSET 0) l ORDER BY l.id",
     )
     .bind(area.root)
     .bind(area.folder)
@@ -260,6 +266,23 @@ pub async fn places(db: &mut PgConnection, area: Area<'_>) -> Result<Vec<KnownPl
     .fetch_all(db)
     .await
     .map_err(database_error)?;
+    Ok(known_places(rows))
+}
+/// Every place of the whole archive, also those that ended.
+pub async fn all_places(db: &mut PgConnection, root: &str) -> Result<Vec<KnownPlace>> {
+    let rows = sqlx::query(
+        "SELECT l.id,l.file_id,l.relative_path,l.state,l.observed_byte_size,l.observed_mtime_ns,l.absent_at,l.asked_at,l.created_at,
+          l.xmin::text::bigint AS row_version,p.byte_size
+         FROM library.photo_locations l JOIN library.photos p ON p.id=l.file_id WHERE l.storage_location_key=$1
+          AND l.state IN ('retained','conflicting','trashed','missing','deleted') ORDER BY l.id",
+    )
+    .bind(root)
+    .fetch_all(db)
+    .await
+    .map_err(database_error)?;
+    Ok(known_places(rows))
+}
+fn known_places(rows: Vec<PgRow>) -> Vec<KnownPlace> {
     let mut places = Vec::with_capacity(rows.len());
     for row in rows {
         let state = match row.get::<&str, _>("state") {
@@ -286,12 +309,13 @@ pub async fn places(db: &mut PgConnection, area: Area<'_>) -> Result<Vec<KnownPl
                 modified_ns,
             }),
             absent_since: row.get("absent_at"),
+            asked_since: row.get("asked_at"),
             registered_at: DateTime::parse_from_rfc3339(row.get("created_at"))
                 .map_or(DateTime::UNIX_EPOCH, |time| time.to_utc()),
             row_version: row.get("row_version"),
         });
     }
-    Ok(places)
+    places
 }
 /// The known photo with each identity. An old record without SHA-512 counts.
 pub async fn known_photos(
@@ -359,6 +383,64 @@ pub async fn open_paths(db: &mut PgConnection, root: &str) -> Result<Vec<String>
         _ => format!("{folder}/{name}"),
     };
     Ok(rows.into_iter().map(join).collect())
+}
+/// The folders into which profiles are saved.
+pub async fn profile_folders(db: &mut PgConnection) -> Result<Vec<String>> {
+    sqlx::query_scalar(
+        "SELECT DISTINCT download_folder_name FROM library.profiles
+         WHERE deleted_at IS NULL AND download_folder_name IS NOT NULL",
+    )
+    .fetch_all(db)
+    .await
+    .map_err(database_error)
+}
+/// These missing places wait for the owner from now on. Returns until when a place of them was
+/// first asked about, which names the question.
+pub async fn ask_about(
+    db: &mut PgConnection,
+    places: &[i64],
+    now: DateTime<Utc>,
+) -> Result<Option<DateTime<Utc>>> {
+    sqlx::query(
+        "UPDATE library.photo_locations SET asked_at=$2 WHERE id=ANY($1) AND asked_at IS NULL
+         AND absent_at IS NOT NULL AND state IN ('retained','conflicting')",
+    )
+    .bind(places)
+    .bind(now)
+    .execute(&mut *db)
+    .await
+    .map_err(rule_error)?;
+    sqlx::query_scalar("SELECT max(asked_at) FROM library.photo_locations WHERE id=ANY($1)")
+        .bind(places)
+        .fetch_one(db)
+        .await
+        .map_err(database_error)
+}
+/// What a file should contain.
+#[derive(Clone, Debug)]
+pub struct Recorded {
+    pub path: String,
+    pub byte_size: i64,
+    pub sha256: String,
+    pub blake3: String,
+}
+pub async fn recorded(db: &mut PgConnection, places: &[i64]) -> Result<Vec<Recorded>> {
+    let rows = sqlx::query(
+        "SELECT l.relative_path,p.byte_size,p.sha256::text AS sha256,p.blake3::text AS blake3
+         FROM library.photo_locations l JOIN library.photos p ON p.id=l.file_id
+         WHERE l.id=ANY($1) AND l.state IN ('retained','conflicting')",
+    )
+    .bind(places)
+    .fetch_all(db)
+    .await
+    .map_err(database_error)?;
+    let recorded = rows.into_iter().map(|row| Recorded {
+        path: row.get("relative_path"),
+        byte_size: row.get("byte_size"),
+        sha256: row.get("sha256"),
+        blake3: row.get("blake3"),
+    });
+    Ok(recorded.collect())
 }
 pub async fn registered_paths(db: &mut PgConnection, root: &str) -> Result<HashSet<String>> {
     let paths: Vec<String> = sqlx::query_scalar(

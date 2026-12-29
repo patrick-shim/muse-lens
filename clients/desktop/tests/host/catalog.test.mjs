@@ -39,7 +39,7 @@ const state = ({ profiles, recovery, saved_runs, can_save_current }) => ({
   profiles, selectedProfile: recovery?.profile_username ?? '', mode: recovery?.profile_username === null ? 'all' : 'one',
   recovery: { current: recovery, saved: saved_runs, canSave: can_save_current },
   run: { phase: 'idle', message: '', startedAt: null, updatedAt: null, progress: null },
-  browser: { address: '' }, preferences: { theme: 'system' }, activity: [],
+  browser: { address: '' }, preferences: { extensiveTracing: false }, activity: [],
 });
 
 test('the app reads everything that the engine can tell about the work', async () => {

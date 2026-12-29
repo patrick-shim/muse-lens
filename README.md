@@ -13,6 +13,8 @@
 
 ## 문서
 
+- [ROADMAP](ROADMAP.md): 버전별 계획
+- [COMMANDS](COMMANDS.md): 명령줄의 규칙
 - [SPECS](server/SPECS.md): 요구사항과 규칙(기준 문서)
 - [API](server/API.md): 서버 경로와 형식
 - [운영](server/operations/README.md): 설치, 백업, 업데이트
@@ -20,15 +22,19 @@
 
 ## 버전, 시험, 게시
 
-버전과 앱 이름은 [release.json](release.json) 한 곳에서 정합니다.
-`node scripts/release.mjs`가 모든 파일이 같은지 확인하고, `--next <버전>`이 다음 버전을 만듭니다.
+클라이언트, 서버, DB의 버전과 앱 이름은 [release.json](release.json) 한 곳에서 정합니다. 언제 무엇을 올리는지는 [VERSIONS.md](VERSIONS.md)에 있습니다.
+`node scripts/release.mjs`가 모든 파일이 같은지 확인하고, 로컬에서 바꾼 쪽은 `--raise`로, 게시할 때는 `--next client 0.00.26`처럼 올릴 쪽만 올립니다.
 
+- 안 쓰는 코드, 너무 큰 파일, 거꾸로 부르는 층, 코드에 박힌 설정값 찾기: `node scripts/tidy.mjs`
+- 게시하기 전에 내 Mac에서 바로 써 보기: `bash scripts/try-mac.sh`, 게시된 앱과 그때의 데이터로 돌아가기: `bash scripts/try-mac.sh back`
+- 게시하기 전에 내 서버에서 바로 써 보기: `bash scripts/try-server.sh 계정@서버`(다음부터는 이름 없이), 게시된 서버로 돌아가기: `bash scripts/try-server.sh back`. 앱도 함께면 서버를 먼저: `bash scripts/try-server.sh && bash scripts/try-mac.sh`
 - Mac: `bash scripts/release-mac.sh test|package <새 폴더>`
 - Windows: `pwsh -File scripts\release-windows.ps1 -Mode test|package -Work <새 폴더>`
 - 게시: main에 새 버전이 들어오면 GitHub의 기계가 `.github/workflows/build.yml`로 모든 파일을
   만들고 시험해 둡니다. main에서 `.github/workflows/release.yml`을 한 번 실행하면 그 파일에
   서명해 올리기만 합니다. Windows도 게시하려면 main에서 `build.yml`을 `windows`를 켜고 먼저
   실행한 뒤, 게시할 때도 `windows`를 켭니다. 켜지 않으면 Windows 앱은 그대로 남습니다.
+  이미 게시한 버전에 Windows 설치 파일만 나중에 더하려면 `.github/workflows/windows.yml`을 실행합니다.
 
 ## 라이선스
 

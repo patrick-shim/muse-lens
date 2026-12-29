@@ -8,4 +8,5 @@ WHERE sessions.job_id = $1
   AND sessions.run_id = $2
   AND posts.shortcode = $3
   AND sessions.browser_sealed_at IS NULL
-  AND (sessions.reached_end OR sessions.discovery_closed)
+  -- Before the end of the list a later read may still verify the post.
+  AND (sessions.reached_end OR sessions.discovery_closed OR states.membership_state = 'verified')

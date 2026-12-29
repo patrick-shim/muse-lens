@@ -20,6 +20,8 @@ if ($Runtime -eq 'win-arm64' -and $ProviderRuntime -ne 'Cpu') {
 }
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
+# What both systems have in common.
+$sharedRoot = Join-Path (Split-Path -Parent $projectRoot) 'shared'
 $destination = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $destination) { throw 'Choose a new processor output directory.' }
 $parent = Split-Path -Parent $destination
@@ -82,7 +84,7 @@ function Test-Worker([string]$Executable, [string]$AssetDirectory, [hashtable]$M
     [IO.File]::WriteAllBytes($photo, $bytes)
     $bytes[$bytes.Length - 1] = $bytes[$bytes.Length - 1] -bxor 1
     [IO.File]::WriteAllBytes($corrupt, $bytes)
-    $fixtureRoot = Join-Path $projectRoot 'Tests/Fixtures'
+    $fixtureRoot = Join-Path $sharedRoot 'Tests/Fixtures'
     $person = Join-Path $fixtures 'person.jpg'
     $objects = Join-Path $fixtures 'objects.jpg'
     Copy-Item -LiteralPath (Join-Path $fixtureRoot 'person-nasa.jpg') -Destination $person
@@ -143,6 +145,10 @@ function Test-Worker([string]$Executable, [string]$AssetDirectory, [hashtable]$M
     $config.StandardOutputEncoding = [Text.UTF8Encoding]::new($false, $true)
     $config.Environment['PATH'] = [Environment]::SystemDirectory + [IO.Path]::PathSeparator +
         (Split-Path -Parent $Executable)
+    # The engine keeps a photo open with write and delete access while the worker looks at it.
+    $held = @(foreach ($file in @($photo, $corrupt, $person, $objects)) {
+        [IO.FileStream]::new($file, 'Open', 'ReadWrite', 'ReadWrite, Delete', 4096, 'DeleteOnClose')
+    })
     $process = [Diagnostics.Process]::Start($config)
     try {
         $output = $process.StandardOutput.ReadToEndAsync()
@@ -166,6 +172,9 @@ function Test-Worker([string]$Executable, [string]$AssetDirectory, [hashtable]$M
             if ($index -in @(2, 3)) {
                 if ($response.ok -or $response.code -cne 'processing_failed') {
                     throw 'The native worker accepted an invalid original.'
+                }
+                if ($response.reason -cne @{ 2 = 'digest'; 3 = 'decode' }[$index]) {
+                    throw 'The native worker gave another reason for an invalid original.'
                 }
             } else {
                 if (!$response.ok) { throw 'The native worker refused a qualified fixture request.' }
@@ -196,6 +205,7 @@ function Test-Worker([string]$Executable, [string]$AssetDirectory, [hashtable]$M
             if (!$process.WaitForExit(10000)) { throw 'The native worker did not exit after termination.' }
         }
         $process.Dispose()
+        foreach ($file in $held) { $file.Dispose() }
     }
 }
 
@@ -203,7 +213,7 @@ try {
     $architecture = if ($Runtime -eq 'win-arm64') { 'ARM64' } else { 'x64' }
     $generatorArgs = @()
     if ($Generator) { $generatorArgs = @('-G', $Generator) }
-    $resources = Join-Path $projectRoot 'Resources'
+    $resources = Join-Path $sharedRoot 'Resources'
     $manifestPath = Join-Path $resources 'native-processing.json'
     $expectedManifest = 'a37e57aaed8f2e3905be70c2566ae0f94aec2249bd0b3d5ef5c0b722abbace8d'
     if ((Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant() -cne $expectedManifest) {

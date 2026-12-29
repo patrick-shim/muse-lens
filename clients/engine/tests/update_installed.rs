@@ -6,7 +6,7 @@
 use muselens_client_engine::update::{
     Folder, Install, Installed, Last, Patience, Problem, install,
 };
-use muselens_core::{PRODUCT_BUILD, PRODUCT_VERSION, app_folder::AppFolder};
+use muselens_core::{CLIENT_BUILD, CLIENT_VERSION, app_folder::AppFolder};
 use muselens_release::{
     MANIFEST_FILE, Manifest, Package, SIGNATURE_FILE, Signer, Target, TrustedKeys,
 };
@@ -53,12 +53,14 @@ fn release(offer: &Path, package: &Path, signer: &Signer) {
     fs::copy(package, &file).unwrap();
     let manifest = serde_json::to_vec(&Manifest {
         format: 1,
-        version: PRODUCT_VERSION.into(),
-        build: PRODUCT_BUILD,
+        version: CLIENT_VERSION.into(),
+        build: CLIENT_BUILD,
         commit: "3".repeat(40),
         notes: vec![],
         asks_below: 0,
         database: "4".repeat(64),
+        contract: Default::default(),
+        server: None,
         packages: vec![Package::describe(Target::of_this_app().unwrap(), &file).unwrap()],
     })
     .unwrap();
@@ -94,7 +96,7 @@ fn the_installed_app_is_replaced_and_comes_back() {
     let update = |plan: &Install| -> Last {
         release(&folder.offer(), &package, &signer);
         let target = Target::of_this_app();
-        let last = install(plan, &machine, &keys, target, PRODUCT_BUILD - 1, false);
+        let last = install(plan, &machine, &keys, target, CLIENT_BUILD - 1, false);
         let last = last.unwrap().unwrap();
         println!("{last:?}");
         last
@@ -133,12 +135,12 @@ fn the_installed_app_is_replaced_and_comes_back() {
                 thread::sleep(MOMENT);
             }
             thread::sleep(Duration::from_secs(10));
-            fs::write(folder.works(), PRODUCT_BUILD.to_string()).unwrap();
+            fs::write(folder.works(), CLIENT_BUILD.to_string()).unwrap();
         })
     };
     let last = update(&plan);
     answered.join().unwrap();
-    assert_eq!((last.problem, last.build), (None, PRODUCT_BUILD));
+    assert_eq!((last.problem, last.build), (None, CLIENT_BUILD));
     assert_ne!(mark(&app), before, "the new version is not in place");
     assert!(copy.join("update-test").exists());
     end_the_app();

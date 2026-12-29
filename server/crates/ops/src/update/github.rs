@@ -14,9 +14,13 @@ use std::{
     time::Duration,
 };
 
-pub const ADDRESS: &str = "https://api.github.com";
+/// Where the releases of this product are, unless the settings of the server name another place.
+pub fn address() -> String {
+    format!("https://api.github.com/repos/{PRODUCT_REPOSITORY}")
+}
 
 pub struct GitHub {
+    /// The repository as the API of GitHub names it, without a `/` at the end.
     pub address: String,
     /// Without this file GitHub is asked without a key.
     pub token_file: PathBuf,
@@ -40,7 +44,7 @@ struct Asset {
 type Answer<T> = std::result::Result<T, UpdateProblem>;
 
 impl GitHub {
-    /// Ask for `path` and keep the answer in `output`. Returns the HTTP status.
+    /// Ask for `path` of the repository and keep the answer in `output`. Returns the HTTP status.
     async fn ask(&self, path: &str, accept: &str, output: &Path, most: u64) -> Answer<u16> {
         // Neither the key nor its header may show up among the running programs.
         let authorization = if self.token_file.exists() {
@@ -93,7 +97,7 @@ impl GitHub {
         header.push(headers.path());
         arguments.extend([OsString::from("--header"), header]);
         arguments.extend([OsString::from("--output"), output.as_os_str().to_owned()]);
-        arguments.push(format!("{}/{path}", self.address).into());
+        arguments.push(format!("{}{path}", self.address).into());
         let status = process::capture(OsStr::new("curl"), &arguments, Duration::from_secs(3600))
             .await
             .map_err(|_| UpdateProblem::Unreachable)?;
@@ -119,7 +123,7 @@ impl GitHub {
         if let Ok(bytes) = fs::read(&kept) {
             return Ok(bytes);
         }
-        let path = format!("repos/{PRODUCT_REPOSITORY}/releases/assets/{}", asset.id);
+        let path = format!("/releases/assets/{}", asset.id);
         let bytes = self.small(&path, BYTES, most).await?;
         let bytes = bytes.ok_or(UpdateProblem::Unreachable)?;
         // One step, so a part of it is never taken for the whole.
@@ -147,12 +151,10 @@ impl GitHub {
 
     async fn assets(&self) -> Answer<Option<Vec<Asset>>> {
         const JSON: &str = "application/vnd.github+json";
-        let latest = format!("repos/{PRODUCT_REPOSITORY}/releases/latest");
-        let Some(answer) = self.small(&latest, JSON, 1024 * 1024).await? else {
+        let Some(answer) = self.small("/releases/latest", JSON, 1024 * 1024).await? else {
             // GitHub gives the same answer when there is no release and when the key does
             // not reach the repository.
-            let repository = format!("repos/{PRODUCT_REPOSITORY}");
-            return match self.small(&repository, JSON, 1024 * 1024).await? {
+            return match self.small("", JSON, 1024 * 1024).await? {
                 Some(_) => Ok(None),
                 None => Err(UpdateProblem::AccessRefused),
             };
@@ -203,7 +205,7 @@ impl Releases for GitHub {
     async fn fetch(&self, package: &Package, path: &Path) -> Answer<()> {
         let assets = self.assets().await?.ok_or(UpdateProblem::Unreachable)?;
         let asset = Self::find(&assets, &package.file).ok_or(UpdateProblem::NotGenuine)?;
-        let address = format!("repos/{PRODUCT_REPOSITORY}/releases/assets/{}", asset.id);
+        let address = format!("/releases/assets/{}", asset.id);
         if fs::metadata(path).is_ok_and(|part| part.len() >= package.bytes) {
             // Complete already, or wrong: the check that follows decides.
             return Ok(());
@@ -220,5 +222,135 @@ impl Releases for GitHub {
                 })
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use muselens_release::Target;
+    use std::{
+        io::{BufRead, BufReader, Write},
+        net::TcpListener,
+        sync::{Arc, Mutex},
+    };
+
+    /// What GitHub has: the latest release, and its files with how much of each arrives.
+    #[derive(Default)]
+    struct Shop {
+        release: Option<serde_json::Value>,
+        files: Vec<(&'static [u8], usize)>,
+    }
+    fn github(shop: Arc<Mutex<Shop>>, work: &Path) -> GitHub {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}/repo", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let mut lines = BufReader::new(stream.try_clone().unwrap()).lines();
+                let request = lines.next().unwrap().unwrap();
+                let mut from = 0;
+                for line in lines.map_while(|line| line.ok().filter(|line| !line.is_empty())) {
+                    let line = line.to_ascii_lowercase();
+                    if let Some(range) = line.strip_prefix("range: bytes=") {
+                        from = range.trim_end_matches('-').parse().unwrap();
+                    }
+                }
+                let path = request.split(' ').nth(1).unwrap();
+                let shop = shop.lock().unwrap();
+                let file = path.strip_prefix("/repo/releases/assets/");
+                let (body, arrives) = match (path, file) {
+                    ("/repo", _) => (b"{}".to_vec(), 2),
+                    ("/repo/releases/latest", _) if shop.release.is_some() => {
+                        let body = serde_json::to_vec(&shop.release).unwrap();
+                        let length = body.len();
+                        (body, length)
+                    }
+                    (_, Some(id)) => {
+                        let (body, arrives) = shop.files[id.parse::<usize>().unwrap()];
+                        (body.to_vec(), arrives)
+                    }
+                    _ => {
+                        let _ = stream.write_all(
+                            b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                        );
+                        continue;
+                    }
+                };
+                let (status, range) = if from > 0 {
+                    let all = body.len();
+                    let range = format!("Content-Range: bytes {from}-{}/{all}\r\n", all - 1);
+                    ("206 Partial Content", range)
+                } else {
+                    ("200 OK", String::new())
+                };
+                let head = format!(
+                    "HTTP/1.1 {status}\r\n{range}Content-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len() - from
+                );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(&body[from..arrives.max(from)]);
+            }
+        });
+        GitHub {
+            address,
+            token_file: work.join("none"),
+            work: work.join("work"),
+        }
+    }
+    fn release(draft: bool, names: &[&str]) -> Option<serde_json::Value> {
+        let assets: Vec<_> = (names.iter().enumerate())
+            .map(|(id, name)| serde_json::json!({"id": id, "name": name}))
+            .collect();
+        Some(serde_json::json!({"draft": draft, "prerelease": false, "assets": assets}))
+    }
+
+    /// Publishing was cut off, or the transfer: what is there counts as nothing, or as a
+    /// problem that says so, and never as a release.
+    #[tokio::test]
+    async fn half_a_release_is_none() {
+        let folder = tempfile::tempdir().unwrap();
+        let shop = Arc::new(Mutex::new(Shop::default()));
+        let github = github(shop.clone(), folder.path());
+        let shows = |release, files: &[(&'static [u8], usize)]| {
+            *shop.lock().unwrap() = Shop {
+                release,
+                files: files.to_vec(),
+            };
+        };
+        let (list, sign, app): (&[u8], &[u8], &[u8]) = (b"the list", b"signature", b"the app");
+        let source = folder.path().join("app.dmg");
+        fs::write(&source, app).unwrap();
+        let package = Package::describe(Target::MacArm64, &source).unwrap();
+        let there = folder.path().join("there");
+
+        assert!(github.latest().await.unwrap().is_none());
+        let all = [MANIFEST_FILE, SIGNATURE_FILE, "app.dmg"];
+        shows(release(true, &all), &[(list, 8), (sign, 9), (app, 7)]);
+        assert!(github.latest().await.unwrap().is_none());
+        for names in [&all[..1], &["app.dmg"], &["other", SIGNATURE_FILE]] {
+            shows(release(false, names), &[(list, 8), (sign, 9)]);
+            assert!(github.latest().await.unwrap().is_none(), "{names:?}");
+        }
+        // The list arrives in part. It is not kept, or it would never be fetched whole.
+        shows(release(false, &all), &[(list, 3), (sign, 9), (app, 7)]);
+        assert!(github.latest().await.is_err());
+        // The file is not there, or breaks off and goes on in the next pass.
+        shows(release(false, &all[..2]), &[(list, 8), (sign, 9)]);
+        let whole = github.latest().await.unwrap().unwrap();
+        assert_eq!(
+            (&whole.manifest[..], &whole.signature[..]),
+            (list, "signature")
+        );
+        assert_eq!(
+            github.fetch(&package, &there).await,
+            Err(UpdateProblem::NotGenuine)
+        );
+        assert!(!there.exists());
+        shows(release(false, &all), &[(list, 8), (sign, 9), (app, 3)]);
+        assert!(github.fetch(&package, &there).await.is_err());
+        assert!(package.verify(&there).is_err());
+        shows(release(false, &all), &[(list, 8), (sign, 9), (app, 7)]);
+        github.fetch(&package, &there).await.unwrap();
+        package.verify(&there).unwrap();
     }
 }

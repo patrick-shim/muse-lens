@@ -9,6 +9,8 @@ WITH job_uploads AS MATERIALIZED (
 SELECT count(*) FILTER (WHERE (r.details->>'byte_size')::bigint IS NOT NULL)::bigint AS uploads,
        COALESCE(sum((r.details->>'byte_size')::bigint),0)::bigint AS uploaded_bytes,
        count(*) FILTER (WHERE (r.details->>'byte_size')::bigint IS NOT NULL AND
+           -- A photo that the owner chose is uploaded whatever the check says.
+           (r.analysis->'report'->'analysis'->'wanted') IS DISTINCT FROM 'true'::jsonb AND
            ((r.analysis->'report')->'analysis'->>'decision'<>ALL(CASE runs.resolved_config->>'config_version'
                 WHEN '5' THEN ARRAY['human','uncertain'] ELSE ARRAY['human'] END)
             OR ((r.analysis->'report')->'analysis'->>'decision'='human' AND (r.analysis->'report')->'analysis'->'had_error'<>'false'::jsonb)))::bigint AS ineligible_uploads

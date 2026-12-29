@@ -20,6 +20,8 @@ const IMAGE: &str = "muselens-backend";
 pub(super) const COMPOSE: &str = "compose.unified.yaml";
 /// Settings that stay when the release changes.
 pub(super) const SERVER_SETTINGS: &str = "settings/server.env";
+/// The settings of the operator's programs. The backup and the caption source read them too.
+pub(super) const OPERATOR_SETTINGS: &str = "settings/operator.env";
 /// The settings that a release brings.
 pub(super) const RELEASE_SETTINGS: &str = "release.env";
 
@@ -229,12 +231,16 @@ impl Host for DockerHost<'_> {
 
     async fn back_up(&self, kept: bool) -> Result<()> {
         let path = if kept {
-            backup::create(self.settings).await?
+            backup::create_before_change(self.settings).await?
         } else {
             backup::create_scheduled(self.settings).await?.path
         };
         println!("backup-ok {}", path.display());
         Ok(())
+    }
+
+    async fn stands_still(&self) -> Result<bool> {
+        probes::stands_still(self.settings).await
     }
 
     async fn idle(&self) -> Result<bool> {

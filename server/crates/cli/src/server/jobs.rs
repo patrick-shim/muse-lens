@@ -4,6 +4,7 @@ use crate::{
     outcome::{Done, Exit, Failure, Out, agreed},
     show::{self, text},
 };
+use muselens_terminal::{Consent, Pages};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -14,16 +15,18 @@ const TOGETHER: usize = muselens_core::control::MAX_QUEUE_CANCEL_JOBS;
 pub(super) enum Jobs {
     /// 끝나지 않은 작업, 또는 --history로 끝난 작업
     List {
+        /// 끝난 작업
         #[arg(long)]
         history: bool,
+        /// 이 프로필의 작업만
         #[arg(long)]
         profile: Option<String>,
-        /// 몇 쪽까지. 0이면 모두
-        #[arg(long, default_value_t = 1)]
-        pages: u32,
+        #[command(flatten)]
+        pages: Pages,
     },
     /// 작업 끝내기. 끝낸 작업은 이어 할 수 없고, 받은 사진은 남습니다
     Cancel {
+        /// 작업의 번호, 여럿도 됩니다
         #[arg(
             required_unless_present = "all_waiting",
             conflicts_with = "all_waiting"
@@ -35,9 +38,42 @@ pub(super) enum Jobs {
         /// --all-waiting을 이 프로필만
         #[arg(long, requires = "all_waiting")]
         profile: Option<String>,
-        #[arg(long)]
-        yes: bool,
+        #[command(flatten)]
+        yes: Consent,
     },
+}
+
+/// The state of a job, and why it is not further. The server says the reason in English, for
+/// `--json` too. One of another server is shown as it is.
+pub(super) fn state(job: &Value) -> String {
+    match job["state"].as_str() {
+        Some("queued") => "기다림",
+        Some("paused") => "일시정지",
+        Some("leased") => "곧 시작",
+        Some("running") => "받는 중",
+        Some("processing") => "서버가 저장 마무리 중",
+        Some("succeeded") => "끝남",
+        Some("failed") => "실패",
+        Some("cancelled") => "그만둠",
+        _ => return text(&job["state"]),
+    }
+    .into()
+}
+
+fn why(job: &Value) -> String {
+    match job["wait_reason"].as_str() {
+        Some("Cancel requested. Waiting for the attempt to settle.") => "그만두는 중",
+        Some("Browser lease expired. Waiting for recovery.") => "컴퓨터가 답하지 않음",
+        Some("The profile is unavailable for server jobs.") => "꺼졌거나 뺀 프로필",
+        Some("The pinned photo archive is disabled.") => "사진 저장소가 꺼져 있음",
+        Some("Waiting for the server to verify the photo archive again.") => "NAS 확인을 기다림",
+        Some("Waiting for the next eligible start.") => "다시 시작할 때를 기다림",
+        Some("Waiting for a browser client to claim this job.") => "맡을 컴퓨터를 기다림",
+        Some("Waiting for the browser client to start.") => "컴퓨터가 시작하는 중",
+        Some("Waiting for server processing to settle.") => "사진 저장이 끝나기를 기다림",
+        _ => return text(&job["wait_reason"]),
+    }
+    .into()
 }
 
 fn table(jobs: &[Value]) -> String {
@@ -45,9 +81,8 @@ fn table(jobs: &[Value]) -> String {
         &[
             ("작업", &|row| text(&row["id"])),
             ("프로필", &|row| text(&row["pinned_username"])),
-            ("상태", &|row| text(&row["state"])),
-            ("하는 일", &|row| text(&row["phase"])),
-            ("이유", &|row| text(&row["wait_reason"])),
+            ("상태", &state),
+            ("이유", &why),
             ("다시 시작", &|row| text(&row["retry_at"])),
             ("만든 때", &|row| text(&row["created_at"])),
         ],
@@ -60,7 +95,7 @@ async fn read(
     server: &Server,
     history: bool,
     profile: Option<&str>,
-    pages: u32,
+    pages: Pages,
 ) -> Result<Vec<Value>, Failure> {
     let mut query = vec![];
     if history {
@@ -71,25 +106,24 @@ async fn read(
     }
     let mut request = server.to(routes::JOBS).pairs(&query);
     let mut found = Vec::new();
-    let mut read = 0;
-    loop {
+    for _ in pages.each() {
         let mut page = request.done().await?;
         let Value::Array(jobs) = page["jobs"].take() else {
             return Err(Failure::unexpected("작업을 읽지 못했습니다."));
         };
         found.extend(jobs);
-        read += 1;
         // The next page is known by its whole address.
         let older = page["older_url"]
             .as_str()
             .and_then(|url| url.strip_prefix(routes::JOBS.path));
         match older {
-            Some(query) if pages == 0 || read < pages => {
+            Some(query) => {
                 request = server.to(routes::JOBS).query(query);
             }
-            _ => return Ok(found),
+            None => break,
         }
     }
+    Ok(found)
 }
 
 fn is(job: &Value, states: &[&str]) -> bool {
@@ -119,7 +153,7 @@ pub(super) async fn run(server: &Server, command: Jobs, out: &Out) -> Done {
             profile,
             yes,
         } => {
-            let active = read(server, false, profile.as_deref(), 0).await?;
+            let active = read(server, false, profile.as_deref(), Pages { pages: 0 }).await?;
             let chosen = if all_waiting {
                 active
                     .into_iter()
@@ -152,7 +186,7 @@ fn blocked(job: &Value) -> bool {
     job["can_cancel"] != true || !job["queue_cancel_blocker"].is_null()
 }
 
-async fn cancel(server: &Server, jobs: &[Value], yes: bool, out: &Out) -> Done {
+async fn cancel(server: &Server, jobs: &[Value], yes: Consent, out: &Out) -> Done {
     let stuck: Vec<_> = jobs.iter().filter(|job| blocked(job)).cloned().collect();
     if !stuck.is_empty() {
         return Err(Failure::new(

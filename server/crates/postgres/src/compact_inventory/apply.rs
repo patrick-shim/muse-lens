@@ -305,11 +305,14 @@ impl Fresh {
             .map(|look| look.path.as_str())
             .collect();
         let paths: Vec<String> = paths.into_iter().map(str::to_owned).collect();
-        // The present one first, then the older one, as `archive_plan::Look::place` says.
+        // The present one first, then the older one, as `archive_plan::Look::place` says. Each
+        // state by itself, because each has an index of its own.
         let names = sqlx::query(
-            "SELECT DISTINCT ON (l.relative_path) l.relative_path,l.id FROM unnest($2::text[]) wanted(path)
-             JOIN library.photo_locations l ON l.storage_location_key=$1 AND l.state IN ('retained','conflicting')
-              AND library.portable_key(l.relative_path) COLLATE \"C\"=library.portable_key(wanted.path) COLLATE \"C\"
+            "SELECT DISTINCT ON (l.relative_path) l.relative_path,l.id FROM unnest($2::text[]) wanted(path) CROSS JOIN LATERAL (
+              (SELECT l.id,l.state,l.relative_path FROM library.photo_locations l WHERE l.storage_location_key=$1 AND l.state='retained'
+               AND library.portable_key(l.relative_path) COLLATE \"C\"=library.portable_key(wanted.path) COLLATE \"C\" LIMIT 1)
+              UNION ALL SELECT l.id,l.state,l.relative_path FROM library.photo_locations l WHERE l.storage_location_key=$1 AND l.state='conflicting'
+               AND library.portable_key(l.relative_path) COLLATE \"C\"=library.portable_key(wanted.path) COLLATE \"C\") l
              WHERE l.relative_path=wanted.path ORDER BY l.relative_path,l.state='conflicting',l.id",
         )
         .bind(root)

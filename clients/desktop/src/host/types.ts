@@ -3,12 +3,17 @@
 import type { BrowserWindow, Session } from 'electron';
 import type { CLAIM_WAITS, News, Situation } from '../../../../ui/src/words';
 import type { ProgramName } from './programs';
+import type { Chosen } from './chosen';
+import type { TraceInput } from './protocol';
+import type { Refusal } from './refusal';
 import type { Outline, PhotoStep } from '../shared/view';
 
 export type HostState = {
   version: string;
-  connection: { phase: string; server: string; message: string; situation?: Situation; bootstrapSelected: boolean };
+  connection: { phase: string; server: string; message: string; situation?: Situation; bootstrapSelected: boolean; digits?: string; asksOn?: boolean; givingUp?: boolean; refusal?: Situation };
   profiles: { id: number; username: string; folder?: string }[];
+  /** The last time that Instagram refused a request of this computer. */
+  refused?: Refusal;
   selectedProfile: string;
   mode: 'one' | 'all';
   recovery: {
@@ -20,9 +25,12 @@ export type HostState = {
     phase: string;
     message: string;
     situation?: Situation;
+    misfit?: string;
     retryAt?: string;
     waitReason?: string;
     claimWait?: keyof typeof CLAIM_WAITS;
+    /** Profiles that a run of all went past without their posts. */
+    passed?: { name: string; situation: Situation }[];
     startedAt: string | null;
     updatedAt?: string | null;
     progress: {
@@ -50,11 +58,11 @@ export type HostState = {
     } | null;
   };
   /** How the present work judges photos. Nothing until it has told so. */
-  processing?: { uncertain_threshold: number | null } | null;
-  browser: { address: string; loading?: boolean };
-  preferences: { theme: 'system' | 'light' | 'dark' };
+  processing?: { confidence_threshold: number | null; uncertain_threshold: number | null } | null;
+  browser: { address: string; loading?: boolean; elsewhere?: string | undefined };
+  preferences: { extensiveTracing: boolean };
   storageWarning?: boolean;
-  activity: { id: number; at: string; level: 'info' | 'warning' | 'error'; message: string; news?: News; count?: number; situation?: Situation }[];
+  activity: { id: number; at: string; level: 'info' | 'warning' | 'error'; message: string; news?: News; count?: number; situation?: Situation; profile?: string }[];
 };
 
 export type HostController = {
@@ -77,8 +85,13 @@ export type HostController = {
 export type Host = {
   controller: HostController;
   setViewport(value: unknown): boolean;
-  /** Whether the owner may use the Instagram page. Otherwise it is only watched. */
-  setHandsOn(on: boolean): void;
+  /**
+   * Whether the owner may use the Instagram page. Otherwise it is only watched. `lent` when they
+   * asked for it: nothing takes it away until it is given back.
+   */
+  setHandsOn(on: boolean, lent?: boolean): void;
+  /** When the owner last used the page that was lent to them. */
+  touched?(): number;
   /** Call when the window was shown, hidden, resized or changed in another way. */
   presentation(): void;
   dispose(): void;
@@ -98,6 +111,8 @@ export type CaptionReport = {
   away: boolean;
   /** It cannot reach the server, so it has no photos and saves no caption. */
   no_server?: boolean;
+  /** It reaches it, and cannot read its answer. */
+  server_unread?: boolean;
   /** Photos that it can write no caption for, the latest first, and how many there are. */
   given_up?: GivenUp[];
   given_up_total?: number;
@@ -141,11 +156,27 @@ export type Live = {
   }): void;
   pause(news: { reason: 'step' | 'limit' | 'rest' | 'slow_down'; seconds: number }): void;
 };
+/** What the engine and the app tell for the log. The work never waits for it. */
+export type Traced = {
+  trace(frame: TraceInput, by: 'engine' | 'app'): void;
+  /** The engine broke down at this place in its code. */
+  panicked(place: string, thread: string): void;
+};
+/** The settings as they are now. */
+export type Chooses = { chosen(): Chosen };
 
 export type HostModule = {
   /** The file name of one of our programs here. */
   program(name: ProgramName): string;
   /** Before the app is ready: makes the folders in the data folder. `trial` is the one of a test. */
   prepare(helpers: string, data: string, trial: boolean): { userData: string; operations: string };
-  create(window: BrowserWindow, remote: Session, paths: HostPaths, publish: (state: HostState) => void, live: Live): Promise<Host>;
+  create(
+    window: BrowserWindow,
+    remote: Session,
+    paths: HostPaths,
+    publish: (state: HostState) => void,
+    live: Live & Traced & Chooses,
+    /** Shows the owner the page that the app works in. It is not in the window. Null when there is none. */
+    picture: (jpeg: Buffer | null) => void,
+  ): Promise<Host>;
 };

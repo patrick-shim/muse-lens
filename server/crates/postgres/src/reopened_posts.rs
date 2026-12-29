@@ -1,5 +1,5 @@
 //! The posts of a profile without all of their photos on the NAS: skipped ones and finished
-//! ones that lost a photo. `candidates.sql` decides when each is opened again. The check
+//! ones that lost a photo or have one that the owner chose or wants larger. `candidates.sql` decides when each is opened again. The check
 //! before a collection asks for them, and the first batch of the discovery adds them to the
 //! job. A post that fails every time is not opened by every run, and thousands of missing
 //! photos do not hold back new posts.
@@ -7,15 +7,15 @@ use crate::{archive_checks, database_error};
 use chrono::{DateTime, Utc};
 use muselens_core::{
     Error, Result,
-    contracts::web::{NextTry, SkippedPage, SkippedPost},
+    contracts::web::{LargerPhotos, NextTry, SkippedPage, SkippedPost},
     limits::{
         LIST_ROWS, REOPENED_IN_ONE_DAY, REOPENED_IN_ONE_RUN, REOPENED_IN_VAIN,
-        REOPENED_IN_VAIN_AT_ALL, REOPENED_IN_VAIN_DAYS,
+        REOPENED_IN_VAIN_AT_ALL, REOPENED_IN_VAIN_DAYS, REOPENED_UNLISTED_IN_ONE_RUN,
     },
     reopened::{Outlook, reasons},
     web_views::Change,
 };
-use sqlx::{PgConnection, Row, postgres::PgArguments, query::Query};
+use sqlx::{PgConnection, PgPool, Row, postgres::PgArguments, query::Query};
 use uuid::Uuid;
 
 macro_rules! candidates {
@@ -64,8 +64,10 @@ impl Reopened {
             .map_err(database_error)?;
         usize::try_from(posts).map_err(|_| Error::conflict("Stored post counts are invalid."))
     }
-    /// The posts for one run: the ones tried least, then the newest.
+    /// The posts for one run: what the owner asked for, the ones tried least, then the newest.
     pub async fn choose(self, db: &mut PgConnection) -> Result<Vec<ReopenedPost>> {
+        // Otherwise the missing photos of the first profiles take the day of the others' new posts.
+        let of_its_own = crate::pace::lowered(db, REOPENED_IN_ONE_DAY).await?;
         let rows = decide(
             candidates!("../sql/compact/reopened/choose.sql"),
             self.profile,
@@ -73,6 +75,8 @@ impl Reopened {
         .bind(self.full_pass)
         .bind(REOPENED_IN_ONE_RUN)
         .bind(REOPENED_IN_ONE_DAY)
+        .bind(of_its_own)
+        .bind(REOPENED_UNLISTED_IN_ONE_RUN)
         .fetch_all(db)
         .await
         .map_err(database_error)?;
@@ -84,6 +88,52 @@ impl Reopened {
                 sizes: row.get("sizes"),
             })
             .collect())
+    }
+}
+
+/// How wide a photo of a post from the last years nearly always is: 95 of 100 were in 2026.
+const USUAL_WIDTH: i64 = 1440;
+
+/// How the posts of the last day ended, for the watch over the server.
+#[derive(Clone)]
+pub struct RecentPosts {
+    pool: PgPool,
+}
+impl RecentPosts {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+    /// The skipped ones, and all that were opened. A post that somebody else published is
+    /// left out on purpose, so it is none of them.
+    pub async fn skipped(&self) -> Result<(u64, u64)> {
+        let row = sqlx::query(
+            "SELECT count(DISTINCT post_id) FILTER (WHERE job_state='acquisition_skipped') AS skipped,
+              count(DISTINCT post_id) AS opened FROM library.job_posts
+             WHERE coalesce(deferred_at,updated_at)>clock_timestamp()-interval '1 day'
+              AND (job_state='accepted' OR (job_state='acquisition_skipped' AND defer_reason<>ALL($1::text[])))",
+        )
+        .bind(reasons(Outlook::Foreign))
+        .fetch_one(&self.pool)
+        .await
+        .map_err(database_error)?;
+        Ok((number(&row, "skipped")?, number(&row, "opened")?))
+    }
+    /// The photos that are new since a day and narrower than Instagram usually gives them, and
+    /// all of them. Posts from before 2021 are often smaller, so they tell nothing.
+    pub async fn small(&self) -> Result<(u64, u64)> {
+        let row = sqlx::query(
+            "SELECT count(*) FILTER (WHERE p.pixel_width<$1) AS small, count(*) AS new
+             FROM library.photos p
+             WHERE p.added_at>clock_timestamp()-interval '1 day' AND p.added_via='collected'
+              AND p.pixel_width IS NOT NULL AND EXISTS(SELECT FROM library.post_photos s
+                JOIN library.posts o ON o.id=s.post_id
+                WHERE s.file_id=p.id AND o.published_at_utc>='2021-01-01')",
+        )
+        .bind(USUAL_WIDTH)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(database_error)?;
+        Ok((number(&row, "small")?, number(&row, "new")?))
     }
 }
 
@@ -100,7 +150,7 @@ pub(crate) async fn adopt(db: &mut PgConnection, job: Uuid, scan: i64) -> Result
         .execute(db)
         .await
         .map_err(database_error)?;
-    tracing::info!(job_id=%job,posts=added.rows_affected(),stage="reopened_posts","Skipped posts and posts with missing photos are opened again");
+    tracing::info!(event="posts_reopened",trace_id=%job,posts=added.rows_affected(),stage="reopened_posts","Skipped posts and posts with missing photos are opened again");
     Ok(())
 }
 
@@ -180,4 +230,43 @@ pub(crate) async fn ask(
         .await
         .map_err(database_error)
         .map(|row| row.get(0))
+}
+
+/// Notes that the owner chose this photo. False when it is no photo to get.
+pub(crate) async fn want(
+    db: &mut PgConnection,
+    profile: i64,
+    post: &str,
+    slide: u32,
+    change: &Change<'_>,
+) -> Result<bool> {
+    decide(candidates!("../sql/compact/reopened/want.sql"), profile)
+        .bind(post.to_owned())
+        .bind(i64::from(slide))
+        .bind(change.request_id)
+        .bind(change.actor.to_owned())
+        .execute(db)
+        .await
+        .map_err(database_error)
+        .map(|done| done.rows_affected() == 1)
+}
+
+/// Notes that the owner wants larger files of these photos. Returns how many photos it is about.
+pub(crate) async fn enlarge(
+    db: &mut PgConnection,
+    profile: i64,
+    posts: &[String],
+    photos: &LargerPhotos,
+    change: &Change<'_>,
+) -> Result<u64> {
+    decide(candidates!("../sql/compact/reopened/enlarge.sql"), profile)
+        .bind(posts.to_vec())
+        .bind(i64::from(photos.narrower_than))
+        .bind(photos.since.utc())
+        .bind(change.request_id)
+        .bind(change.actor.to_owned())
+        .execute(db)
+        .await
+        .map_err(database_error)
+        .map(|done| done.rows_affected())
 }

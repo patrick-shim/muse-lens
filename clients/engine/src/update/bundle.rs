@@ -116,7 +116,7 @@ fn identity(app: &Path, key: &str) -> io::Result<String> {
     run(
         "/usr/bin/plutil",
         &["-extract", key, "raw", "-o", "-"],
-        &[&app.join("Contents/Info.plist")],
+        &[&app.join("Contents").join("Info.plist")],
     )
 }
 fn pid(process: u32) -> Option<Pid> {

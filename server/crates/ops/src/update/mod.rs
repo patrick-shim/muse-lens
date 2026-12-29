@@ -6,16 +6,16 @@
 //! Only then do the apps get their packages, so the server is always the first to change.
 //!
 //! The rules are here. What they act on, GitHub and Docker, is behind two traits.
-mod adopt;
 mod docker;
 mod github;
+mod install;
 mod memory;
 #[cfg(test)]
 mod tests;
 
-pub use adopt::adopt;
 pub use docker::DockerHost;
-pub use github::{ADDRESS as GITHUB_ADDRESS, GitHub};
+pub use github::{GitHub, address as releases_address};
+pub use install::{Installation, settings_of};
 pub use memory::{Installed, Memory};
 
 use async_trait::async_trait;
@@ -26,7 +26,7 @@ use muselens_core::{
     contracts::updates::{NextRelease, UpdateProblem, UpdateState, UpdateStatus},
 };
 use muselens_release::{
-    MANIFEST_FILE, Manifest, Package, SIGNATURE_FILE, Shelf, Target, TrustedKeys,
+    MANIFEST_FILE, Manifest, Package, SIGNATURE_FILE, ServerPart, Shelf, Target, TrustedKeys,
 };
 use std::{
     fs,
@@ -61,6 +61,8 @@ pub trait Host: Send + Sync {
     /// `kept` backups are never removed by a later one.
     async fn back_up(&self, kept: bool) -> Result<()>;
     async fn idle(&self) -> Result<bool>;
+    /// The owner lets all work stand still, so nothing is installed.
+    async fn stands_still(&self) -> Result<bool>;
     async fn stop(&self, release: &Path) -> Result<()>;
     /// Replace whatever runs by this release and wait until it answers.
     async fn start(&self, release: &Path) -> Result<()>;
@@ -114,6 +116,10 @@ pub struct Updater<'a> {
 struct Candidate {
     manifest: Manifest,
     folder: PathBuf,
+    /// The server of the release, when it is newer than the present one.
+    server: Option<ServerPart>,
+    /// The apps do not have the packages of the release yet.
+    stock: bool,
 }
 
 impl Updater<'_> {
@@ -127,14 +133,28 @@ impl Updater<'_> {
         self.home.join("releases").join(build.to_string())
     }
 
+    /// The database that an installed release knows, when `scripts/try-server.sh` noted it.
+    fn known_database(&self, build: i64) -> Option<String> {
+        let noted = fs::read_to_string(self.release(build).join("database.identity")).ok()?;
+        Some(noted.trim().to_owned()).filter(|identity| !identity.is_empty())
+    }
+
     /// One pass. Its outcome is what it left in the status and in the memory.
     pub async fn pass(&self) -> Result<()> {
-        let mut memory = Memory::load(&self.updates())?;
+        // Says first whether updates are set up here at all.
+        Memory::load(&self.updates())?;
         let alone = fs::File::create(self.updates().join("pass.lock"))
             .map_err(|_| Error::unavailable("The update folder cannot be used."))?;
         if alone.try_lock().is_err() {
             return Err(Error::conflict("Another update pass is running."));
         }
+        let ended = self.pass_alone().await;
+        // A program that is just being started still holds the file, so closing it is not enough.
+        let _ = alone.unlock();
+        ended
+    }
+    async fn pass_alone(&self) -> Result<()> {
+        let mut memory = Memory::load(&self.updates())?;
         self.shelf().prepare().map_err(storage)?;
         if let Some(step) = memory.step.clone() {
             self.settle(&mut memory, step).await?;
@@ -142,11 +162,8 @@ impl Updater<'_> {
                 return Ok(());
             }
         }
-        if memory.unannounced && !self.announce(&mut memory).await? {
-            return Ok(());
-        }
-        let manifest = match self.look(&mut memory).await {
-            Ok(Some(manifest)) => manifest,
+        let candidate = match self.look(&mut memory).await {
+            Ok(Some(candidate)) => candidate,
             Ok(None) => return self.tell(&memory, UpdateState::UpToDate, None),
             Err(problem) => {
                 memory.report(problem, None);
@@ -154,65 +171,56 @@ impl Updater<'_> {
                 return self.tell(&memory, UpdateState::UpToDate, None);
             }
         };
-        let build = manifest.manifest.build;
-        if memory.refuses(build) {
+        let next = candidate.server.as_ref();
+        let build = next.map(|server| server.build);
+        if let Some(build) = build.filter(|build| memory.refuses(*build)) {
             // The owner may ask for another try of a release that did not work.
             if self.shelf().agreed() != Some(build) {
-                return self.tell(&memory, UpdateState::UpToDate, Some(&manifest.manifest));
+                return self.tell(&memory, UpdateState::UpToDate, next);
             }
             memory.allow_again(build);
             memory.save(&self.updates())?;
         }
+        let number = candidate.manifest.number();
         let recent = |at: DateTime<Utc>| (Utc::now() - at).num_hours() < FETCH_AGAIN_HOURS;
         let brought = match memory.mismatch {
-            Some((bad, at)) if bad == build && recent(at) => Err(UpdateProblem::NotGenuine),
+            Some((bad, at)) if bad == number && recent(at) => Err(UpdateProblem::NotGenuine),
             _ => {
-                let brought = self.bring(&memory, &manifest).await;
+                let brought = self.bring(&memory, &candidate).await;
                 memory.mismatch =
-                    matches!(brought, Err(UpdateProblem::NotGenuine)).then(|| (build, Utc::now()));
+                    matches!(brought, Err(UpdateProblem::NotGenuine)).then(|| (number, Utc::now()));
                 brought
             }
         };
         match brought {
             Ok(()) => {}
             Err(problem) => {
-                memory.report(problem, Some(build));
+                memory.report(problem, build);
                 memory.save(&self.updates())?;
-                return self.tell(&memory, UpdateState::UpToDate, Some(&manifest.manifest));
+                return self.tell(&memory, UpdateState::UpToDate, next);
             }
         }
-        if build > memory.installed.build {
-            return self.install_when_possible(&mut memory, &manifest).await;
+        if let Some(server) = next {
+            if self.host.stands_still().await? {
+                return self.tell(&memory, UpdateState::UpToDate, next);
+            }
+            return self
+                .install_when_possible(&mut memory, &candidate, server)
+                .await;
         }
-        let stocked = self.stock(build);
-        if stocked {
-            memory.apps = Some(build);
-        }
+        let stocked = self.stock(&memory, number);
+        memory.apps = stocked.or(memory.apps);
         memory.save(&self.updates())?;
         self.tell(&memory, UpdateState::UpToDate, None)?;
         // What was fetched is still needed for another try.
-        if stocked {
+        if stocked.is_some() {
             self.tidy(&memory).await;
         }
         Ok(())
     }
 
-    /// Start the server that was taken over once more, so that it reads the folder of this
-    /// updater. Before that it could neither hold work back nor ask the owner.
-    async fn announce(&self, memory: &mut Memory) -> Result<bool> {
-        if !self.host.idle().await? {
-            return Ok(false);
-        }
-        self.host
-            .start(&self.release(memory.installed.build))
-            .await?;
-        memory.unannounced = false;
-        memory.save(&self.updates())?;
-        Ok(true)
-    }
-
-    /// The published release, signed with a known key, when something is left to do with it: it
-    /// is newer, or the server has it from somebody's hand and the apps do not have theirs.
+    /// The published release, signed with a known key, when something is left to do with it: its
+    /// server is newer, or the apps do not have theirs.
     async fn look(
         &self,
         memory: &mut Memory,
@@ -225,25 +233,32 @@ impl Updater<'_> {
         };
         let manifest = Manifest::open(&published.manifest, &published.signature, &self.keys)
             .map_err(|error| {
-                eprintln!("The published release was refused: {error}");
+                tracing::error!(event="release_refused",detail=%error,"The published release was refused");
                 UpdateProblem::NotGenuine
             })?;
+        let server = manifest.server();
         let present = memory.installed.build;
-        let done = manifest.build == present && memory.apps == Some(present);
-        if manifest.build < present || done {
+        let stock = memory.apps.is_none_or(|apps| apps < manifest.build);
+        // An app goes only with a server that is at least the one it was published with.
+        if server.build < present || (server.build == present && !stock) {
             return Ok(None);
         }
         let folder = self
             .updates()
             .join("inbox")
-            .join(manifest.build.to_string());
+            .join(manifest.number().to_string());
         let keep = || -> std::io::Result<()> {
             fs::create_dir_all(&folder)?;
             fs::write(folder.join(MANIFEST_FILE), &published.manifest)?;
             fs::write(folder.join(SIGNATURE_FILE), &published.signature)
         };
         keep().map_err(|_| UpdateProblem::NotFitting)?;
-        Ok(Some(Candidate { manifest, folder }))
+        Ok(Some(Candidate {
+            manifest,
+            folder,
+            server: (server.build > present).then_some(server),
+            stock,
+        }))
     }
 
     /// Every file of the release that is needed, each checked, and the server's part unpacked.
@@ -253,17 +268,16 @@ impl Updater<'_> {
         candidate: &Candidate,
     ) -> std::result::Result<(), UpdateProblem> {
         let manifest = &candidate.manifest;
-        let Some(server) = manifest.package(Target::Server) else {
+        let Some(package) = manifest.package(Target::Server) else {
             return Err(UpdateProblem::NotFitting);
         };
-        let release = self.release(manifest.build);
-        let newer = manifest.build > memory.installed.build;
+        let next = candidate.server.as_ref();
         let missing: Vec<_> = manifest
             .packages
             .iter()
             .filter(|package| match Target::named(&package.target) {
-                Some(Target::Server) => newer,
-                known => known.is_some(),
+                Some(Target::Server) => next.is_some(),
+                known => candidate.stock && known.is_some(),
             })
             .filter(|package| {
                 package
@@ -272,21 +286,22 @@ impl Updater<'_> {
             })
             .collect();
         for package in missing {
-            self.tell(memory, UpdateState::Fetching, Some(manifest))
+            self.tell(memory, UpdateState::Fetching, next)
                 .map_err(|_| UpdateProblem::NotFitting)?;
             let path = candidate.folder.join(&package.file);
             let partial = candidate.folder.join(format!("{}.partial", package.file));
             self.releases.fetch(package, &partial).await?;
             if let Err(error) = package.verify(&partial) {
-                eprintln!("{} was refused: {error}", package.file);
+                tracing::error!(event="package_refused",detail=%error,"A package of the release was refused");
                 let _ = fs::remove_file(&partial);
                 return Err(UpdateProblem::NotGenuine);
             }
             fs::rename(partial, path).map_err(|_| UpdateProblem::NotFitting)?;
         }
-        if newer && !release.is_dir() {
-            unpack(&candidate.folder.join(&server.file), &release).map_err(|error| {
-                eprintln!("The server package could not be unpacked: {error}");
+        let release = next.map(|server| self.release(server.build));
+        if let Some(release) = release.filter(|release| !release.is_dir()) {
+            unpack(&candidate.folder.join(&package.file), &release).map_err(|error| {
+                tracing::error!(event="package_not_unpacked",detail=%error,"The server package could not be unpacked");
                 UpdateProblem::NotFitting
             })?;
         }
@@ -297,56 +312,68 @@ impl Updater<'_> {
         &self,
         memory: &mut Memory,
         candidate: &Candidate,
+        server: &ServerPart,
     ) -> Result<()> {
         let manifest = &candidate.manifest;
-        let build = manifest.build;
+        let build = server.build;
         let release = self.release(build);
         let present = self.host.database().await?;
-        let changes = match changes(&release, &present, &manifest.database) {
+        let changes = match changes_between(&release, &present, &manifest.database) {
             Some(changes) => changes,
             None => {
                 memory.refuse(build, UpdateProblem::NotFitting);
                 memory.save(&self.updates())?;
-                return self.tell(memory, UpdateState::UpToDate, Some(manifest));
+                return self.tell(memory, UpdateState::UpToDate, Some(server));
             }
         };
-        if !changes.is_empty() && self.shelf().agreed() != Some(build) {
-            return self.tell_next(memory, UpdateState::WaitingForOwner, manifest, true);
-        }
+        // Beside a trial of `scripts/try-server.sh` the database can be another one than that of
+        // the version to go back to.
         let changing = !changes.is_empty();
+        let before = self
+            .known_database(memory.installed.build)
+            .unwrap_or_else(|| present.clone());
+        if before != present && changes_between(&release, &manifest.database, &before).is_none() {
+            memory.refuse(build, UpdateProblem::NotFitting);
+            memory.save(&self.updates())?;
+            return self.tell(memory, UpdateState::UpToDate, Some(server));
+        }
+        if changing && self.shelf().agreed() != Some(build) {
+            return self.tell_next(memory, UpdateState::WaitingForOwner, server, true);
+        }
         if let Err(error) = self.host.load(&release, build).await {
-            eprintln!("The new version could not be prepared: {}", error.message);
+            tracing::error!(event="update_not_prepared",error_type=%error.code,detail=%error.message,"The new version could not be prepared");
             memory.report(UpdateProblem::NotFitting, Some(build));
             memory.save(&self.updates())?;
-            return self.tell(memory, UpdateState::UpToDate, Some(manifest));
+            return self.tell(memory, UpdateState::UpToDate, Some(server));
         }
 
         // Without a database change the backup may come before the wait, so that new work
         // is held back for less than a minute.
         if !changing && !self.backed_up(memory, build).await? {
-            return self.tell(memory, UpdateState::UpToDate, Some(manifest));
+            return self.tell(memory, UpdateState::UpToDate, Some(server));
         }
-        if !self.wait_for_work(memory, manifest, changing).await? {
+        if !self.wait_for_work(memory, server, changing).await? {
             return Ok(());
         }
 
         let step = Step {
             from: memory.installed.clone(),
             to: Installed {
-                version: manifest.version.clone(),
+                version: server.version.clone(),
                 build,
             },
-            database_before: present,
+            database_before: before,
             database_after: manifest.database.clone(),
+            release: Some(manifest.number()).filter(|number| *number != build),
         };
-        self.tell_next(memory, UpdateState::Installing, manifest, changing)?;
+        self.tell_next(memory, UpdateState::Installing, server, changing)?;
         memory.step = Some(step.clone());
         memory.save(&self.updates())?;
         match self.replace(&step, &changes).await {
             Ok(()) => self.finish(memory, &step).await,
             Err(problem) => {
                 self.go_back(memory, &step, Some(problem)).await?;
-                self.tell(memory, UpdateState::UpToDate, Some(manifest))
+                self.tell(memory, UpdateState::UpToDate, Some(server))
             }
         }
     }
@@ -366,7 +393,7 @@ impl Updater<'_> {
         }
         let made = self.host.back_up(false).await;
         if let Err(error) = &made {
-            eprintln!("The backup before the update failed: {}", error.message);
+            tracing::error!(event="backup_failed",error_type=%error.code,detail=%error.message,"The backup before the update failed");
             memory.report(UpdateProblem::BackupFailed, Some(build));
         }
         memory.prepared = Some(Prepared {
@@ -382,10 +409,10 @@ impl Updater<'_> {
     async fn wait_for_work(
         &self,
         memory: &mut Memory,
-        manifest: &Manifest,
+        server: &ServerPart,
         changing: bool,
     ) -> Result<bool> {
-        let build = manifest.build;
+        let build = server.build;
         let since = match memory.held {
             Some((held, since)) if held == build => since,
             _ => Utc::now(),
@@ -395,7 +422,7 @@ impl Updater<'_> {
             memory.held = Some((build, Utc::now()));
         } else if waited.num_minutes() >= HOLD_MINUTES {
             // One look without holding anything back.
-            self.tell(memory, UpdateState::UpToDate, Some(manifest))?;
+            self.tell(memory, UpdateState::UpToDate, Some(server))?;
             return self.host.idle().await;
         } else {
             memory.held = Some((build, since));
@@ -404,7 +431,7 @@ impl Updater<'_> {
         let deadline = tokio::time::Instant::now() + self.patience.work;
         loop {
             // Told again each time: the server holds work back only for a living updater.
-            self.tell_next(memory, UpdateState::WaitingForWork, manifest, changing)?;
+            self.tell_next(memory, UpdateState::WaitingForWork, server, changing)?;
             // A claim that was already on its way when the server read the note above.
             tokio::time::sleep(self.patience.ask_every).await;
             if self.host.idle().await? {
@@ -422,7 +449,7 @@ impl Updater<'_> {
         changes: &[PathBuf],
     ) -> std::result::Result<(), UpdateProblem> {
         let failed = |what: &str, error: Error| {
-            eprintln!("{what}: {}", error.message);
+            tracing::error!(event="update_step_failed",error_type=%error.code,detail=%error.message,"{what}");
         };
         let release = self.release(step.to.build);
         if !changes.is_empty() {
@@ -442,7 +469,11 @@ impl Updater<'_> {
                 }
             }
             if !matches!(self.host.database().await, Ok(now) if now == step.database_after) {
-                eprintln!("The changed database is not what the release needs.");
+                tracing::error!(
+                    event = "update_step_failed",
+                    error_type = "wrong_schema",
+                    "The changed database is not what the release needs"
+                );
                 return Err(UpdateProblem::WentBack);
             }
         }
@@ -451,7 +482,11 @@ impl Updater<'_> {
             return Err(UpdateProblem::WentBack);
         }
         if !self.host.works(&release, &step.to.version).await {
-            eprintln!("The new version started but does not answer as it should.");
+            tracing::error!(
+                event = "update_step_failed",
+                error_type = "no_answer",
+                "The new version started but does not answer as it should"
+            );
             return Err(UpdateProblem::WentBack);
         }
         Ok(())
@@ -467,33 +502,35 @@ impl Updater<'_> {
             .await;
         if let Err(error) = recorded {
             // The next release writes its own. The server does not read it.
-            eprintln!(
-                "The version in the database is the old one: {}",
-                error.message
-            );
+            tracing::warn!(event="version_not_recorded",error_type=%error.code,detail=%error.message,"The version in the database is the old one");
         }
-        memory.finished(step, self.stock(build));
+        memory.finished(step, self.stock(memory, step.release.unwrap_or(build)));
         memory.save(&self.updates())?;
         self.shelf().forget_answers();
         self.tell(memory, UpdateState::UpToDate, None)?;
         self.tidy(memory).await;
-        println!("updated {} build {}", step.to.version, step.to.build);
+        tracing::info!(
+            event = "server_updated",
+            build = step.to.build,
+            "The server runs the new version"
+        );
         Ok(())
     }
 
-    /// Offer the packages of an installed release to the apps. When it fails, a later pass
-    /// does it again.
-    fn stock(&self, build: i64) -> bool {
-        let folder = self.updates().join("inbox").join(build.to_string());
-        fs::read(folder.join(MANIFEST_FILE))
+    /// Offer the packages of a release to the apps, once its server runs. Gives their build, or
+    /// nothing when they have them already. When it fails, a later pass does it again.
+    fn stock(&self, memory: &Memory, number: i64) -> Option<i64> {
+        let folder = self.updates().join("inbox").join(number.to_string());
+        let bytes = fs::read(folder.join(MANIFEST_FILE)).ok()?;
+        let manifest: Manifest = serde_json::from_slice(&bytes).ok()?;
+        if memory.apps.is_some_and(|apps| apps >= manifest.build) {
+            return None;
+        }
+        self.shelf()
+            .stock(&manifest, &folder)
+            .inspect_err(|error| tracing::warn!(event="packages_not_offered",detail=%error,"The apps do not get their packages yet"))
             .ok()
-            .and_then(|bytes| serde_json::from_slice::<Manifest>(&bytes).ok())
-            .is_some_and(|manifest| {
-                self.shelf()
-                    .stock(&manifest, &folder)
-                    .inspect_err(|error| eprintln!("The apps' packages: {error}"))
-                    .is_ok()
-            })
+            .map(|()| manifest.build)
     }
 
     /// Start the previous version again. Without a `problem` nobody is to blame, for
@@ -507,16 +544,26 @@ impl Updater<'_> {
         let old = self.release(step.from.build);
         let new = self.release(step.to.build);
         let restored = async {
-            if step.database_before != step.database_after
-                && self.host.database().await? != step.database_before
-            {
-                self.host.stop(&new).await?;
-                // The way back is part of the release that made the change.
-                let back = changes(&new, &step.database_after, &step.database_before)
-                    .ok_or_else(|| Error::conflict("The release has no way back."))?;
-                for change in back {
-                    self.host.change_database(&change).await?;
+            match self.host.database().await {
+                Ok(present) if present != step.database_before => {
+                    self.host.stop(&new).await?;
+                    // The way back is part of the release that made the change.
+                    let back = changes_between(&new, &present, &step.database_before)
+                        .ok_or_else(|| Error::conflict("The release has no way back."))?;
+                    for change in back {
+                        self.host.change_database(&change).await?;
+                    }
                 }
+                Err(error) if step.database_before != step.database_after => return Err(error),
+                _ => {}
+            }
+            // A trial had put its own there, which knows the other database only.
+            let program = old.join("bin/muselens-ops");
+            let published = program.with_extension("published");
+            if published.is_file() {
+                fs::rename(&published, &program).map_err(|_| {
+                    Error::unavailable("The published program could not be put back.")
+                })?;
             }
             if !self.host.works(&old, &step.from.version).await {
                 self.host.start(&old).await?;
@@ -541,10 +588,7 @@ impl Updater<'_> {
                 }
             }
             Err(error) => {
-                eprintln!(
-                    "The previous version could not be started: {}",
-                    error.message
-                );
+                tracing::error!(event="previous_version_failed",error_type=%error.code,detail=%error.message,"The previous version could not be started");
                 memory.report(UpdateProblem::NeedsHelp, Some(step.to.build));
             }
         }
@@ -577,7 +621,8 @@ impl Updater<'_> {
     /// Keep the installed and the previous release, and nothing of older ones.
     async fn tidy(&self, memory: &Memory) {
         let kept = memory.kept();
-        self.shelf().keep_only(&kept);
+        self.shelf()
+            .keep_only(&memory.apps.into_iter().collect::<Vec<_>>());
         for (folder, images) in [("releases", true), ("updates/inbox", false)] {
             let Ok(entries) = fs::read_dir(self.home.join(folder)) else {
                 continue;
@@ -597,14 +642,14 @@ impl Updater<'_> {
         }
     }
 
-    fn tell(&self, memory: &Memory, state: UpdateState, next: Option<&Manifest>) -> Result<()> {
+    fn tell(&self, memory: &Memory, state: UpdateState, next: Option<&ServerPart>) -> Result<()> {
         self.note(memory, state, next, false)
     }
     fn tell_next(
         &self,
         memory: &Memory,
         state: UpdateState,
-        next: &Manifest,
+        next: &ServerPart,
         changes_database: bool,
     ) -> Result<()> {
         self.note(memory, state, Some(next), changes_database)
@@ -613,7 +658,7 @@ impl Updater<'_> {
         &self,
         memory: &Memory,
         state: UpdateState,
-        next: Option<&Manifest>,
+        next: Option<&ServerPart>,
         changes_database: bool,
     ) -> Result<()> {
         self.shelf()
@@ -636,14 +681,14 @@ impl Updater<'_> {
 }
 
 fn storage(error: muselens_release::Refused) -> Error {
-    eprintln!("{error}");
+    tracing::error!(event="update_folder_failed",detail=%error,"The update folder cannot be used");
     Error::unavailable("The update folder cannot be used.")
 }
 
 /// The scripts that lead from one schema to another, in order. Each is named by the first
 /// sixteen characters of the identity before and after it. Empty when nothing has to
 /// change, nothing when no way is known.
-fn changes(release: &Path, from: &str, to: &str) -> Option<Vec<PathBuf>> {
+fn changes_between(release: &Path, from: &str, to: &str) -> Option<Vec<PathBuf>> {
     let folder = release.join("database");
     let short = |identity: &str| identity.get(..16).map(str::to_owned);
     let (mut at, to) = (short(from)?, short(to)?);

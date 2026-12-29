@@ -309,7 +309,7 @@ fn fixture_exercises_real_serial_sessions_and_eof() {
         let frame = p.next();
         if frame["type"] == "result" {
             assert_eq!(frame["ok"], true);
-            assert_eq!(frame["summary"]["checks"], 6);
+            assert_eq!(frame["summary"]["sessions"], 2);
             break;
         }
         if frame["type"] == "processing" {
@@ -343,21 +343,15 @@ fn fixture_exercises_real_serial_sessions_and_eof() {
             }
             "close" => "closed".to_owned(),
             "evaluate" => {
-                let script = frame["args"]["script"].as_str().unwrap();
-                if script == "String(6*7)" {
-                    "42".to_owned()
-                } else if script.contains("typeof window.fixtureRender") {
-                    "unavailable".to_owned()
-                } else {
-                    "restored".to_owned()
-                }
+                assert_eq!(frame["args"]["script"], "String(6*7)");
+                "42".to_owned()
             }
             _ => panic!("unexpected fixture operation"),
         };
         p.send(&json!({"v":1,"type":"response","id":previous,"generation":generation,"ok":true,"result":result}));
     }
     assert_eq!(generations, vec![1, 2]);
-    assert_eq!(previous, 8);
+    assert_eq!(previous, 6);
     assert_eq!(progress_frames, 1);
     p.finish(0);
 }

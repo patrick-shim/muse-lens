@@ -20,6 +20,8 @@ use serde_json::{Value, json};
 use sqlx::{PgConnection, PgPool, Row};
 use uuid::Uuid;
 
+mod integrity;
+
 #[derive(Clone)]
 pub struct PublicationStore {
     pool: PgPool,
@@ -224,6 +226,17 @@ impl PublicationRepository for PublicationStore {
         }
         transaction.commit().await.map_err(database_error)
     }
+    async fn forget_archive_proof(&self, claim: &PublicationClaim) -> Result<()> {
+        let mut transaction = self.pool.begin().await.map_err(database_error)?;
+        PublicationQueue::locked_claim(transaction.as_mut(), claim).await?;
+        sqlx::query(queries::PUBLICATION_RECORD_ARCHIVE_PROOF)
+            .bind(None::<Value>)
+            .bind(claim.scope.task_id)
+            .execute(transaction.as_mut())
+            .await
+            .map_err(database_error)?;
+        transaction.commit().await.map_err(database_error)
+    }
     async fn destination(
         &self,
         claim: &PublicationClaim,
@@ -384,6 +397,7 @@ impl PublicationRepository for PublicationStore {
         // The owned descriptor proof is deliberately the final transaction action.
         tokio::task::block_in_place(|| evidence.verify())?;
         transaction.commit().await.map_err(database_error)?;
+        super::say_kept(scope, catalog.media_object_id);
         Ok("succeeded".into())
     }
     async fn finalize_bound_jobs(&self, claim: &PublicationClaim) -> Result<()> {
@@ -425,225 +439,6 @@ impl PublicationRepository for PublicationStore {
         failure_code: &str,
         evidence: Value,
     ) -> Result<()> {
-        let scope = &claim.scope;
-        let now = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, false);
-        let message = "Archive publication failed independent live verification.";
-        let mut transaction = self.pool.begin().await.map_err(database_error)?;
-        // Match the heartbeat's job, asset and receipt order before waiting on the task.
-        PublicationQueue::lock_claim_scope(transaction.as_mut(), claim).await?;
-        let task = sqlx::query(queries::PUBLICATION_FENCED_TASK)
-            .bind(scope.task_id)
-            .fetch_one(transaction.as_mut())
-            .await
-            .map_err(database_error)?;
-        let publication = sqlx::query(queries::PUBLICATION_PUBLICATION_BINDING)
-            .bind(scope.task_id)
-            .fetch_one(transaction.as_mut())
-            .await
-            .map_err(database_error)?;
-        if publication
-            .try_get::<Uuid, _>("upload_id")
-            .map_err(database_error)?
-            != claim.upload_id
-            || publication
-                .try_get::<String, _>("storage_location_key")
-                .map_err(database_error)?
-                != scope.storage_location_key
-            || publication
-                .try_get::<String, _>("relative_directory")
-                .map_err(database_error)?
-                != scope.folder
-            || rows::identity(&publication)? != scope.byte_identity
-        {
-            return Err(Error::conflict(
-                "Publication binding changed before integrity compensation.",
-            ));
-        }
-        let task_state: String = task.try_get("state").map_err(database_error)?;
-        let publication_state: String = publication.try_get("state").map_err(database_error)?;
-        let fence: i64 = task.try_get("fence_generation").map_err(database_error)?;
-        if task_state == "quarantined"
-            && publication_state == "conflicting"
-            && fence == scope.fence_generation
-        {
-            transaction.commit().await.map_err(database_error)?;
-            return Ok(());
-        }
-        let token: Option<Vec<u8>> = task.try_get("lease_token_sha256").map_err(database_error)?;
-        if task
-            .try_get::<Option<Uuid>, _>("worker_id")
-            .map_err(database_error)?
-            != Some(scope.worker_id)
-            || fence != scope.fence_generation
-            || token.is_none_or(|v| !verify_constant_time(&v, &hash_token(&scope.lease_token)))
-        {
-            return Err(Error::lease(
-                "worker_lease_lost",
-                "Worker fence changed before integrity compensation.",
-            ));
-        }
-        if !["publishing", "succeeded"].contains(&task_state.as_str())
-            || !["publishing", "committed"].contains(&publication_state.as_str())
-        {
-            return Err(Error::conflict(
-                "Publication cannot be compensated in its current state.",
-            ));
-        }
-        if task_state == "publishing"
-            && task
-                .try_get::<Option<DateTime<Utc>>, _>("lease_expires_at")
-                .map_err(database_error)?
-                .is_none_or(|expiry| expiry <= Utc::now())
-        {
-            return Err(Error::lease(
-                "worker_lease_lost",
-                "Publication lease expired before integrity compensation.",
-            ));
-        }
-        // A pending intent has no retained projection. Its failure cannot invalidate
-        // earlier receipts/canonical history that happen to share its attempted path.
-        let pending = rows::pending_archive_proof(&task)?.is_some();
-        let projections = sqlx::query(queries::PUBLICATION_COMMITTED_BINDINGS)
-            .bind(scope.asset_id)
-            .bind(scope.task_id.to_string())
-            .fetch_all(transaction.as_mut())
-            .await
-            .map_err(database_error)?;
-        if projections.len() > 1 {
-            return Err(Error::conflict(
-                "Publication history is not task-local and unique.",
-            ));
-        }
-        if pending && !projections.is_empty() {
-            return Err(Error::conflict(
-                "A pending archive proof already has retained history.",
-            ));
-        }
-        let projection = projections.first();
-        let catalog_id = projection
-            .map(|row| {
-                row.try_get::<Option<i64>, _>("catalog_file_instance_id")
-                    .map_err(database_error)
-            })
-            .transpose()?
-            .flatten();
-        if task_state == "succeeded"
-            && (projection.is_none()
-                || projection.is_some_and(|row| {
-                    row.try_get::<String, _>("publication_state")
-                        .ok()
-                        .as_deref()
-                        != Some("committed")
-                })
-                || catalog_id.is_none())
-        {
-            return Err(Error::conflict(
-                "Committed projections cannot be correlated safely.",
-            ));
-        }
-        let stored_filename: String = publication.try_get("filename").map_err(database_error)?;
-        let filename = evidence["filename"]
-            .as_str()
-            .filter(|value| !value.is_empty())
-            .unwrap_or(&stored_filename);
-        sqlx::query(queries::PUBLICATION_CONFLICT_PUBLICATION)
-            .bind(filename)
-            .bind(failure_code)
-            .bind(message)
-            .bind(scope.task_id)
-            .execute(transaction.as_mut())
-            .await
-            .map_err(database_error)?;
-        sqlx::query(queries::PUBLICATION_QUARANTINE_TASK)
-            .bind(failure_code)
-            .bind(message)
-            .bind(scope.task_id)
-            .execute(transaction.as_mut())
-            .await
-            .map_err(database_error)?;
-        sqlx::query(queries::PUBLICATION_ERROR_UPLOAD)
-            .bind(failure_code)
-            .bind(message)
-            .bind(claim.upload_id)
-            .execute(transaction.as_mut())
-            .await
-            .map_err(database_error)?;
-        if !pending {
-            sqlx::query(queries::PUBLICATION_ERROR_ASSET)
-                .bind(failure_code)
-                .bind(message)
-                .bind(&now)
-                .bind(&now)
-                .bind(scope.asset_id)
-                .execute(transaction.as_mut())
-                .await
-                .map_err(database_error)?;
-        }
-        if let Some(row) = projection {
-            sqlx::query(queries::PUBLICATION_ERROR_ATTEMPT)
-                .bind(
-                    row.try_get::<i64, _>("attempt_id")
-                        .map_err(database_error)?,
-                )
-                .bind(scope.asset_id)
-                .execute(transaction.as_mut())
-                .await
-                .map_err(database_error)?;
-            sqlx::query(queries::PUBLICATION_ERROR_SOURCE_PUBLICATION)
-                .bind(
-                    row.try_get::<i64, _>("publication_id")
-                        .map_err(database_error)?,
-                )
-                .bind(scope.asset_id)
-                .execute(transaction.as_mut())
-                .await
-                .map_err(database_error)?;
-            sqlx::query(queries::PUBLICATION_MISSING_VERSION)
-                .bind(&now)
-                .bind(
-                    row.try_get::<i64, _>("file_version_id")
-                        .map_err(database_error)?,
-                )
-                .bind(scope.asset_id)
-                .execute(transaction.as_mut())
-                .await
-                .map_err(database_error)?;
-            super::receipts::catalog_file_failed(
-                transaction.as_mut(),
-                queries::PUBLICATION_MISSING_CATALOG_FILE,
-                &now,
-                catalog_id,
-                &evidence,
-            )
-            .await?;
-        }
-        ReceiptVerificationStore::invalidate_upload_receipts(
-            transaction.as_mut(),
-            claim,
-            failure_code,
-            &evidence,
-            catalog_id,
-            !pending,
-        )
-        .await?;
-        sqlx::query(queries::PUBLICATION_INTEGRITY_EVENT)
-            .bind(scope.task_id)
-            .bind(scope.fence_generation)
-            .bind(json!({"error_type":failure_code,"error_message":message,"publication":evidence}))
-            .execute(transaction.as_mut())
-            .await
-            .map_err(database_error)?;
-        sqlx::query(queries::PUBLICATION_FAIL_JOB)
-            .bind(claim.upload_id)
-            .execute(transaction.as_mut())
-            .await
-            .map_err(database_error)?;
-        sqlx::query(queries::PUBLICATION_FAIL_SCAN)
-            .bind(&now)
-            .bind(claim.upload_id)
-            .execute(transaction.as_mut())
-            .await
-            .map_err(database_error)?;
-        transaction.commit().await.map_err(database_error)
+        integrity::compensate(&self.pool, claim, failure_code, evidence).await
     }
 }

@@ -15,8 +15,8 @@ use muselens_core::{
     },
 };
 use muselens_postgres::{
-    admin_sessions::AdminSessionRepository, pace::PaceRepository, profiles::ProfileRepository,
-    web_progress::ProgressRepository,
+    admin_sessions::AdminSessionRepository, pace::PaceRepository, part_facts::PartFactsRepository,
+    profiles::ProfileRepository, web_progress::ProgressRepository,
 };
 use serde_json::json;
 use sqlx::{
@@ -90,6 +90,7 @@ fn search(text: &str) -> ProfileFilter {
 
 #[tokio::test]
 #[ignore = "Requires explicit disconnected PostgreSQL 18 compact fixture socket"]
+#[expect(clippy::too_many_lines, reason = "one story, told in order")]
 async fn a_change_is_answered_once_and_never_overwrites_another() {
     let pool = pool().await;
     signed_in(&pool).await;
@@ -126,6 +127,7 @@ async fn a_change_is_answered_once_and_never_overwrites_another() {
     for (username, folder, code) in [
         ("web.one", "other", "profile_exists"),
         ("web.two", "웹폴더", "folder_taken"),
+        ("web.two", &"긴".repeat(48), "folder_name_long"),
     ] {
         let error = profiles
             .create(change(Uuid::new_v4()), username, folder)
@@ -397,7 +399,7 @@ INSERT INTO library.jobs(id,profile_id,job_type,config_revision_id,storage_locat
   clock_timestamp()+interval '8 hours','fixture',false,clock_timestamp());
 INSERT INTO library.posts(id,profile_id,shortcode,canonical_url,discovery_order,source,status,carousel_complete,
   force_rescan,attempts,discovered_at,last_seen_at,updated_at)
- VALUES(9101,9101,'FromApp','https://www.instagram.com/p/FromApp/',1,'fixture','discovered',false,false,0,'x','x','x');
+ VALUES(900009101,9101,'FromApp','https://www.instagram.com/p/FromApp/',1,'fixture','discovered',false,false,0,'x','x','x');
 "#;
 
 #[tokio::test]
@@ -539,8 +541,8 @@ async fn a_connected_app_adds_removes_returns_and_orders_profiles() {
 const PROGRESS: &str = r#"
 -- Earlier suites of the same fixture may hold the three browser places.
 UPDATE library.job_runs SET state='released' WHERE state IN ('leased','running');
-INSERT INTO library.clients(id,kind,name,os_name,protocol_version,enabled,created_at,last_seen_at)
- VALUES('90000000-0000-4000-8000-000000000001','desktop','Fixture Mac','macos',1,true,clock_timestamp(),clock_timestamp());
+INSERT INTO library.clients(id,kind,name,os_name,app_version,protocol_version,enabled,created_at,last_seen_at)
+ VALUES('90000000-0000-4000-8000-000000000001','desktop','Fixture Mac','macos','0.00.15',1,true,clock_timestamp(),clock_timestamp());
 INSERT INTO library.storage_roots(location_key,location_kind,display_name,created_at,archive_uuid,enabled,verification_status)
  VALUES('progress','local_archive','Fixture','x',gen_random_uuid(),true,'healthy');
 INSERT INTO library.profiles(id,username,download_folder_name,enabled,display_order,selection_weight,settings_updated_at,created_at,updated_at)
@@ -562,22 +564,26 @@ INSERT INTO library.jobs(id,profile_id,job_type,config_revision_id,storage_locat
 INSERT INTO library.job_runs(id,job_id,attempt_number,agent_id,browser_name,resolved_config,resolved_config_sha256,
   storage_snapshot,state,fence_generation,lease_token_sha256,lease_expires_at,progress,started_at,last_heartbeat_at,finished_at,
   error_type,browser_slot)
- VALUES('92000000-0000-4000-8000-000000000004','91000000-0000-4000-8000-000000000004',1,
+ -- This run got further before it was stopped. The one that goes on begins at the first post again.
+ VALUES('92000000-0000-4000-8000-000000000005','91000000-0000-4000-8000-000000000001',1,
+  '90000000-0000-4000-8000-000000000001','chromium','{}','x','{}','released',1,sha256('earlier'),
+  clock_timestamp(),'{"phase":"posts","post":7,"total":9}',clock_timestamp(),clock_timestamp(),clock_timestamp(),'Released',2),
+ ('92000000-0000-4000-8000-000000000004','91000000-0000-4000-8000-000000000004',1,
   '90000000-0000-4000-8000-000000000001','chromium','{}','x','{}','released',1,sha256('other'),
   clock_timestamp(),'{}',clock_timestamp(),clock_timestamp(),clock_timestamp(),'Released',2);
 INSERT INTO library.job_runs(id,job_id,attempt_number,agent_id,browser_name,resolved_config,resolved_config_sha256,
   storage_snapshot,state,fence_generation,lease_token_sha256,lease_expires_at,progress,started_at,last_heartbeat_at,browser_slot)
- VALUES('92000000-0000-4000-8000-000000000001','91000000-0000-4000-8000-000000000001',1,
-  '90000000-0000-4000-8000-000000000001','chromium','{}','x','{}','running',1,sha256('lease'),
+ VALUES('92000000-0000-4000-8000-000000000001','91000000-0000-4000-8000-000000000001',2,
+  '90000000-0000-4000-8000-000000000001','chromium','{}','x','{}','running',2,sha256('lease'),
   clock_timestamp()+interval '1 hour','{"phase":"posts","post":3,"total":9}',clock_timestamp(),clock_timestamp(),3);
 INSERT INTO library.posts(id,profile_id,shortcode,canonical_url,discovery_order,source,status,carousel_complete,
   force_rescan,attempts,discovered_at,last_seen_at,updated_at)
- VALUES(9001,9001,'Fixture','https://www.instagram.com/p/Fixture/',1,'fixture','discovered',false,false,0,'x','x','x');
+ VALUES(900009001,9001,'Fixture','https://www.instagram.com/p/Fixture/',1,'fixture','discovered',false,false,0,'x','x','x');
 INSERT INTO library.post_photos(id,post_id,slide_index,stable_key,kind,status,force_reprocess,attempts,discovered_at,updated_at)
- SELECT 9000+n,9001,n,'s'||n,'image','discovered',false,0,'x','x' FROM generate_series(1,3) n;
+ SELECT 900009000+n,900009001,n,'s'||n,'image','discovered',false,0,'x','x' FROM generate_series(1,3) n;
 INSERT INTO library.receipts(kind,agent_id,created_at,job_id,asset_id,created_run_id,last_run_id,descriptor,descriptor_sha256,
   byte_size,sha256,sha512,blake3,state,updated_at)
- SELECT 'asset','90000000-0000-4000-8000-000000000001',clock_timestamp(),'91000000-0000-4000-8000-000000000001',9000+n,
+ SELECT 'asset','90000000-0000-4000-8000-000000000001',clock_timestamp(),'91000000-0000-4000-8000-000000000001',900009000+n,
   '92000000-0000-4000-8000-000000000001','92000000-0000-4000-8000-000000000001','{}',repeat('a',64),
   1,repeat('a',64),repeat('a',128),repeat('a',64),state,clock_timestamp()
  FROM (VALUES(1,'awaiting_upload'),(2,'awaiting_analysis'),(3,'deferred_error')) v(n,state);
@@ -585,6 +591,7 @@ INSERT INTO library.receipts(kind,agent_id,created_at,job_id,asset_id,created_ru
 
 #[tokio::test]
 #[ignore = "Requires explicit disconnected PostgreSQL 18 compact fixture socket"]
+#[expect(clippy::too_many_lines, reason = "one story, told in order")]
 async fn progress_says_what_runs_what_waits_and_what_went_wrong() {
     let pool = pool().await;
     let owner = pool_as("postgres").await;
@@ -598,7 +605,7 @@ async fn progress_says_what_runs_what_waits_and_what_went_wrong() {
         .find(|job| job.username == "progress.run")
         .unwrap();
     assert_eq!(running.computer, "Fixture Mac");
-    assert_eq!((running.post, running.posts), (Some(3), Some(9)));
+    assert_eq!((running.post, running.posts), (Some(7), Some(9)));
     assert_eq!(
         (
             running.photos_saved,
@@ -634,12 +641,110 @@ async fn progress_says_what_runs_what_waits_and_what_went_wrong() {
         );
     }
     assert!(progress.today.photos_failed >= 1);
+    // The next collection brought it.
+    let photo = "UPDATE library.post_photos SET status=$1 WHERE id=900009003";
+    for (status, tells) in [("filtered", false), ("discovered", true)] {
+        sqlx::query(photo)
+            .bind(status)
+            .execute(&owner)
+            .await
+            .unwrap();
+        let progress = reader.progress().await.unwrap();
+        let told = progress.problems.iter().any(|problem| {
+            problem.kind == ProblemKind::FailedPhotos
+                && problem.username.as_deref() == Some("progress.run")
+        });
+        assert_eq!(told, tells, "{status}");
+    }
     assert!(
-        progress
-            .computers
-            .iter()
-            .any(|c| c.name == "Fixture Mac" && c.online)
+        progress.computers.iter().any(|c| c.name == "Fixture Mac"
+            && c.online
+            && c.version.as_deref() == Some("0.00.15"))
     );
+
+    // Photos that the server has in hand and does not save. Nothing else of the fixture is one.
+    let hand = async |state: &str, ago: &str| {
+        sqlx::query(
+            "UPDATE library.receipts SET state=$1,updated_at=clock_timestamp()-$2::interval
+             WHERE asset_id=900009001 AND job_id='91000000-0000-4000-8000-000000000001'",
+        )
+        .bind(state)
+        .bind(ago)
+        .execute(&owner)
+        .await
+        .unwrap();
+        reader.stuck_photos().await.unwrap().map(|(count, _)| count)
+    };
+    sqlx::query("UPDATE library.photos SET added_at=added_at-interval '2 hours'")
+        .execute(&owner)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE library.storage_roots SET verification_status='healthy',last_verified_at=NULL WHERE enabled")
+        .execute(&owner)
+        .await
+        .unwrap();
+    assert_eq!(hand("publishing", "50 minutes").await, None);
+    assert_eq!(hand("publishing", "70 minutes").await, Some(1));
+    assert_eq!(hand("awaiting_upload", "70 minutes").await, None);
+    let archive = async |status: &str| {
+        sqlx::query(
+            "UPDATE library.storage_roots SET verification_status=$1 WHERE location_key='progress'",
+        )
+        .bind(status)
+        .execute(&owner)
+        .await
+        .unwrap();
+    };
+    let parts = PartFactsRepository::new(pool.clone());
+    let never = parts.read().await.unwrap();
+    assert!(never.has_archive && never.archive.is_none(), "{never:?}");
+    sqlx::query(
+        "UPDATE library.storage_roots SET last_verified_at=clock_timestamp() WHERE enabled",
+    )
+    .execute(&owner)
+    .await
+    .unwrap();
+    let now = parts.read().await.unwrap();
+    assert!(now.archive.is_some() && !now.captioning, "{now:?}");
+    // A photo whose caption only failed so far waits for nobody.
+    let without = async |state: &str| {
+        sqlx::query(state).execute(&owner).await.unwrap();
+        parts.read().await.unwrap().captions_waiting
+    };
+    let new = without(
+        "WITH new AS (INSERT INTO library.photos(byte_size,sha256,sha512,blake3,hash_completeness,created_at,first_observed_at,added_at,added_via)
+           VALUES(1,repeat('e',64),repeat('e',128),repeat('e',64),'complete_triple_hash','x','x',clock_timestamp()-interval '3 hours','collected') RETURNING id)
+         INSERT INTO library.photo_locations(file_id,storage_location_key,relative_directory,filename,state,created_at,verified_at,last_seen_at)
+           SELECT id,'progress','','waits.jpg','retained','x','x','x' FROM new",
+    )
+    .await;
+    assert_eq!(new, now.captions_waiting + 1);
+    let tried = without(
+        "INSERT INTO library.processing_tasks(kind,state,file_id,error_type)
+         SELECT 'caption','waiting',id,'fixture' FROM library.photos WHERE sha256=repeat('e',64)",
+    )
+    .await;
+    assert_eq!(tried, now.captions_waiting);
+    sqlx::query(
+        "DELETE FROM library.processing_tasks WHERE kind='caption' AND error_type='fixture'",
+    )
+    .execute(&owner)
+    .await
+    .unwrap();
+    archive("unavailable").await;
+    assert_eq!(hand("publishing", "2 days").await, None);
+    archive("healthy").await;
+    // While others are saved, one may wait for a day.
+    sqlx::query(
+        "INSERT INTO library.photos(byte_size,sha256,sha512,blake3,hash_completeness,created_at,first_observed_at,added_at,added_via)
+         VALUES(1,repeat('c',64),repeat('c',128),repeat('c',64),'complete_triple_hash','x','x',clock_timestamp(),'collected')",
+    )
+    .execute(&owner)
+    .await
+    .unwrap();
+    assert_eq!(hand("publishing", "20 hours").await, None);
+    assert_eq!(hand("verifying_existing", "25 hours").await, Some(1));
+    hand("awaiting_upload", "0").await;
 
     // The profile list says the same about the work.
     let page = ProfileRepository::new(pool.clone())
@@ -654,7 +759,13 @@ async fn progress_says_what_runs_what_waits_and_what_went_wrong() {
             .work
             .clone()
     };
-    assert_eq!(work("progress.run").unwrap().waiting, None);
+    let runs = work("progress.run").unwrap();
+    assert_eq!(runs.waiting, None);
+    assert_eq!(
+        (runs.post, runs.posts, runs.photos_saved),
+        (running.post, running.posts, Some(running.photos_saved))
+    );
+    assert_eq!(work("progress.limit").unwrap().photos_saved, None);
     assert_eq!(
         work("progress.limit").unwrap().waiting,
         Some(WaitReason::RateLimited)
@@ -714,7 +825,7 @@ async fn progress_says_what_runs_what_waits_and_what_went_wrong() {
             .await
             .unwrap();
     let records: Vec<i64> =
-        sqlx::query_scalar("SELECT id::bigint FROM library.settings WHERE category='pace'")
+        sqlx::query_scalar("SELECT id::bigint FROM library.settings WHERE category LIKE 'pace%'")
             .fetch_all(&owner)
             .await
             .unwrap();
@@ -739,9 +850,11 @@ async fn progress_says_what_runs_what_waits_and_what_went_wrong() {
         .unwrap();
     assert_eq!(held.reason, PaceReason::SlowDown);
     assert!(held.until.is_some());
-    sqlx::query("DELETE FROM library.settings WHERE category='pace' AND NOT(id::bigint=ANY($1))")
-        .bind(records)
-        .execute(&owner)
-        .await
-        .unwrap();
+    sqlx::query(
+        "DELETE FROM library.settings WHERE category LIKE 'pace%' AND NOT(id::bigint=ANY($1))",
+    )
+    .bind(records)
+    .execute(&owner)
+    .await
+    .unwrap();
 }

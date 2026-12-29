@@ -39,7 +39,7 @@ jobs:
             exit
           fi
           bash scripts/publish.sh check-build
-          echo "build=$(jq -r .build release.json)" >> "$GITHUB_OUTPUT"
+          echo "build=$(jq -r .server.build release.json)" >> "$GITHUB_OUTPUT"
   apps:
     needs: ready
     if: needs.ready.outputs.build
@@ -59,12 +59,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Build the image and the host programs
-        env:
-          BUILD: ${{ needs.ready.outputs.build }}
         run: |
           set -euo pipefail
           df -h /
-          MUSELENS_BUILD_JOBS=$(nproc) bash server/scripts/package-server.sh "$BUILD" "$RUNNER_TEMP/release/server.tar"
+          MUSELENS_BUILD_JOBS=$(nproc) bash server/scripts/package-server.sh "$RUNNER_TEMP/release/server.tar"
           df -h /
           mkdir "$RUNNER_TEMP/look" && tar -xf "$RUNNER_TEMP/release/server.tar" -C "$RUNNER_TEMP/look"
           "$RUNNER_TEMP/look/bin/muselens-ops" --version
@@ -91,5 +89,6 @@ jobs:
         run: cd server && cargo build --locked --release -p muselens-release
       - name: Sign with a throwaway key and check
         env:
+          GH_TOKEN: ${{ github.token }}
           WITHOUT_WINDOWS: ${{ !inputs.windows && 'yes' || '' }}
         run: bash scripts/publish.sh rehearse "$RUNNER_TEMP/built"

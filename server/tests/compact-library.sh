@@ -1,18 +1,39 @@
 #!/usr/bin/env bash
 # No host database, mounts, credentials or owner data.
+#   compact-library.sh --typed [SUITE]    # only the suites with this word, after one failed
+#   compact-library.sh --cuts [TEST]      # one test of cuts.rs. Each has a database of its own
 set -euo pipefail
 cd "$(dirname "$0")/.."
+if [[ ${1:-} == --cuts && -z ${2:-} ]]; then
+    for part in $(sed -n 's/^async fn \(of_[a-z_]*\)().*/\1/p' crates/http/tests/compact_media/cuts.rs); do
+        bash tests/compact-library.sh --cuts "$part"
+    done
+    exit 0
+fi
+# On Linux the tests reach the socket of the database itself, which is many times faster than
+# through `docker exec`. Only this account can enter the folder.
+sockets=$(mktemp -d /tmp/muselens-sockets.XXXXXXXX)
+mkdir -m 777 "$sockets/of"
+chmod 777 "$sockets/of"
+near=()
+[[ $(uname -s) != Linux ]] || near=(--mount "type=bind,src=$sockets/of,dst=/sockets")
 listen=''
 [[ ${1:-} != --setup ]] || listen=127.0.0.1
-id=$(docker run --pull never --rm -d --network none --log-driver none \
+id=$(docker run --pull never --rm -d --network none --log-driver none ${near[@]+"${near[@]}"} \
     --label muselens.test=compact-library --tmpfs /var/lib/postgresql:rw,nosuid,nodev,size=768m \
     -e POSTGRES_DB=muselens_review -e POSTGRES_HOST_AUTH_METHOD=trust \
-    postgres:18.4-bookworm -c "listen_addresses=$listen")
+    postgres:18.4-bookworm -c "listen_addresses=$listen" \
+    -c "unix_socket_directories=/var/run/postgresql${near:+,/sockets}") || {
+    rm -rf -- "$sockets"
+    exit 1
+}
 cleanup() {
     [[ $(docker inspect -f '{{index .Config.Labels "muselens.test"}}' "$id") == compact-library ]]
     docker rm --force "$id" >/dev/null
     [[ -z $(docker ps -aq --filter "id=$id") ]]
+    rm -rf -- "$sockets"
 }
+export MUSELENS_FIXTURE_SOCKETS=$sockets/of
 trap cleanup EXIT
 db=muselens_review
 run_sql() {
@@ -70,14 +91,14 @@ if [[ ${1:-} == --identity ]]; then
     schema_digest
     exit 0
 fi
-if [[ ${1:-} == --media || ${1:-} == --arrivals || ${1:-} == --before || ${1:-} == --operators || ${1:-} == --sync || ${1:-} == --typed || ${1:-} == --runtime || ${1:-} == --observation || ${1:-} == --restore ]]; then
+if [[ ${1:-} == --media || ${1:-} == --arrivals || ${1:-} == --before || ${1:-} == --cuts || ${1:-} == --slides || ${1:-} == --byhand || ${1:-} == --crowd || ${1:-} == --operators || ${1:-} == --sync || ${1:-} == --typed || ${1:-} == --runtime || ${1:-} == --observation || ${1:-} == --restore ]]; then
     cat tests/fixtures/compact-roles.sql "$dir/grants.sql" | run_sql -1
 fi
-if [[ ${1:-} == --media || ${1:-} == --arrivals || ${1:-} == --before || ${1:-} == --operators || ${1:-} == --sync ]]; then
+if [[ ${1:-} == --media || ${1:-} == --arrivals || ${1:-} == --before || ${1:-} == --cuts || ${1:-} == --slides || ${1:-} == --byhand || ${1:-} == --crowd || ${1:-} == --operators || ${1:-} == --sync ]]; then
     docker exec "$id" psql -XqAtw -v ON_ERROR_STOP=1 -U postgres -d postgres \
         -c 'ALTER DATABASE muselens_review RENAME TO muselens_db'
     db=muselens_db
-    if [[ $1 != --media && $1 != --arrivals && $1 != --before ]]; then
+    if [[ $1 != --media && $1 != --arrivals && $1 != --before && $1 != --cuts && $1 != --slides && $1 != --byhand && $1 != --crowd ]]; then
         run_sql -1 --set=compact_sha256="$(cat "$dir/identity.sha256")" < tests/fixtures/compact-operators.sql
         [[ $1 != --sync ]] || run_sql -c "INSERT INTO library.storage_roots(location_key,location_kind,display_name,created_at,archive_uuid,enabled,verification_status)
             VALUES('sync','local_archive','Synthetic fixture','x',gen_random_uuid(),true,'healthy'),
@@ -86,13 +107,88 @@ if [[ ${1:-} == --media || ${1:-} == --arrivals || ${1:-} == --before || ${1:-} 
         exit 0
     fi
 fi
-if [[ ${1:-} == --typed || ${1:-} == --media || ${1:-} == --arrivals || ${1:-} == --before ]]; then
+if [[ ${1:-} == --typed || ${1:-} == --media || ${1:-} == --arrivals || ${1:-} == --before || ${1:-} == --cuts || ${1:-} == --slides || ${1:-} == --byhand || ${1:-} == --crowd ]]; then
     run_sql -v compact_sha256="$(cat "$dir/identity.sha256")" <<'SQL'
 INSERT INTO library.settings(id,category,name,revision_no,document,created_by,created_at,active)
 VALUES(-3,'deployment','schema',1,jsonb_build_object('sha256',:'compact_sha256'),'fixture',transaction_timestamp(),true);
 SQL
     run_sql -c "INSERT INTO library.storage_roots(location_key,location_kind,display_name,created_at) VALUES('compact_fixture','local_archive','Synthetic fixture',clock_timestamp()::text)"
-    node tests/compact-socket.mjs "$id" "$1"
+    node tests/compact-socket.mjs "$id" "$1" "${2:-}"
+    exit 0
+fi
+if [[ ${1:-} == --changes ]]; then
+    # The database of this source goes back to the oldest one and forth again, because an update may
+    # skip versions. Each script compares the whole structure itself. The rights have to follow, too.
+    . scripts/database-way.sh
+    now=$(cat "$dir/identity.sha256")
+    cat tests/fixtures/compact-roles.sql "$dir/grants.sql" | run_sql -1
+    run_sql <<SQL
+CREATE ROLE muselens_migration LOGIN;
+DO \$\$ DECLARE t text; BEGIN
+ EXECUTE 'ALTER SCHEMA library OWNER TO muselens_migration';
+ FOR t IN SELECT oid::regclass::text FROM pg_class WHERE relnamespace='library'::regnamespace AND relkind IN ('r','v') LOOP
+  EXECUTE 'ALTER TABLE '||t||' OWNER TO muselens_migration'; END LOOP;
+ FOR t IN SELECT oid::regprocedure::text FROM pg_proc WHERE pronamespace='library'::regnamespace LOOP
+  EXECUTE 'ALTER FUNCTION '||t||' OWNER TO muselens_migration'; END LOOP;
+END \$\$;
+INSERT INTO library.settings(id,category,name,revision_no,document,created_by,created_at,active)
+VALUES(-3,'deployment','schema',1,jsonb_build_object('sha256','$now'),'fixture',transaction_timestamp(),true);
+SQL
+    docker exec "$id" psql -XqAtw -U postgres -d postgres -c 'ALTER DATABASE muselens_review RENAME TO muselens_db'
+    db=muselens_db
+    rights() { run_sql -c "SELECT relname,relacl FROM pg_class WHERE relnamespace='library'::regnamespace ORDER BY 1" -c "SELECT proname,proacl FROM pg_proc WHERE pronamespace='library'::regnamespace ORDER BY oid::regprocedure::text"; }
+    before=$(rights)
+    change() { docker exec -i "$id" psql -XqAtw -v export_file=/tmp/export -U muselens_migration -d "$db" < "$1"; }
+    changes=operations/sql/changes back=()
+    for file in "$changes"/*-*.sql; do
+        far=$(basename "$file" .sql); far=${far#*-}
+        steps=($(database_way "$changes" "$now" "$far"))
+        [[ ${#steps[@]} -le ${#back[@]} ]] || back=("${steps[@]}") oldest=$far
+    done
+    [[ ${#back[@]} -gt 0 ]]
+    # A connection that ends when all is done but the end itself: nothing has changed.
+    cut() {
+        local was; was=$(schema_digest; rights)
+        ! change <(sed 's/^COMMIT;$/SELECT pg_terminate_backend(pg_backend_pid());/' "$1") 2>/dev/null
+        [[ $(schema_digest; rights) == "$was" ]]
+    }
+    walk() { # names of the scripts
+        local step after
+        for step in "$@"; do
+            after=$(basename "$step" .sql); after=${after#*-}
+            cut "$changes/$step"
+            change "$changes/$step"
+            [[ $(schema_digest) == "$after"* ]]
+        done
+    }
+    # Database 5 does not know how to delete for good, so there an open wish for it ends.
+    run_sql <<'SQL'
+INSERT INTO library.storage_roots(location_key,location_kind,display_name,created_at,archive_uuid,enabled,verification_status)
+VALUES('way','local_archive','Synthetic fixture','x',gen_random_uuid(),true,'healthy');
+WITH photo AS (INSERT INTO library.photos(byte_size,sha256,blake3,hash_completeness,created_at,first_observed_at,added_at,added_via)
+ VALUES(1,repeat('a',64),repeat('b',64),'legacy_dual_hash','x','x',clock_timestamp(),'owner') RETURNING id)
+INSERT INTO library.photo_locations(file_id,storage_location_key,relative_directory,filename,state,created_at,verified_at,last_seen_at)
+SELECT id,'way','.muselens-trash',name,'trashed','x','x','x' FROM photo,unnest(ARRAY['1','2']) name;
+SELECT library.request_move(id,'delete',NULL,NULL,'owner',true) FROM library.photo_locations ORDER BY id;
+INSERT INTO library.clients(kind,name,created_at) VALUES('worker','way',now());
+SELECT 1/count(*) FROM library.claim_move((SELECT id FROM library.clients WHERE name='way'),60);
+SQL
+    walk "${back[@]}"
+    [[ $(run_sql -c "SELECT count(*) FROM library.processing_tasks WHERE state='stopped' AND error_type='not_allowed'") == 2 ]]
+    [[ $(run_sql -c "SELECT count(*) FROM library.photo_locations WHERE state='trashed'") == 2 ]]
+    [[ $(rights) != "$before" ]]
+    forth=($(database_way "$changes" "$oldest" "$now"))
+    [[ ${#forth[@]} == "${#back[@]}" ]]
+    walk "${forth[@]}"
+    [[ $(schema_digest) == "$now" && $(rights) == "$before" ]]
+    echo "The changes there and back passed: ${#back[@]} versions"
+    exit 0
+fi
+if [[ ${1:-} == --plans ]]; then
+    run_sql < tests/fixtures/compact-volume.sql
+    # The parts that Rust puts together cannot be planned alone, so errors do not stop psql.
+    node tests/compact-plans.mjs ask | docker exec -i "$id" psql -XqAtw -U postgres -d "$db" 2>/dev/null |
+        node tests/compact-plans.mjs read
     exit 0
 fi
 run_sql -1 < tests/fixtures/compact-library.sql

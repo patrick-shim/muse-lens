@@ -1,0 +1,77 @@
+/* What is told above a screen, and the list of what was done. */
+/* As wide as what stands below it: the screens keep the same room at their sides. */
+.said {
+  max-width: 1600px;
+  margin: var(--space-12) auto 0;
+  padding: 0 var(--space-32);
+}
+.said:has(~ .collect) {
+  max-width: none;
+}
+@media (max-width: 1000px) {
+  .said {
+    padding: 0 var(--space-20);
+  }
+  .said:has(~ .collect) {
+    padding: 0 var(--space-16);
+  }
+}
+.unread {
+  display: block;
+}
+.history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-10);
+}
+.history li {
+  display: flex;
+  gap: var(--space-20);
+}
+.history li[data-tone='warn'],
+.history li[data-tone='bad'] {
+  font-weight: var(--weight-bold);
+}
+.history details {
+  flex: 1;
+}
+.history summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-20);
+  color: var(--text-2);
+  list-style: none;
+  cursor: pointer;
+}
+.history summary .sui-icon {
+  transition: rotate var(--fast);
+}
+.history [open] > summary .sui-icon {
+  rotate: 180deg;
+}
+.history summary:hover {
+  color: var(--text);
+}
+.history details > ol {
+  margin-top: var(--space-10);
+}
+.history time {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.skipped li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-12);
+  padding: var(--space-8) 0;
+  border-bottom: 1px solid var(--line);
+}
+.skipped li:last-child {
+  border: 0;
+}
+.skipped code {
+  color: var(--text-3);
+  font-size: var(--size-13);
+}

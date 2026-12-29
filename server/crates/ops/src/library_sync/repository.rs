@@ -5,7 +5,10 @@ use super::{
 };
 use muselens_core::archive_plan::Stamp;
 use muselens_media::perceptual;
-use muselens_postgres::compact_inventory::{self, FileRow, Run, split};
+use muselens_postgres::{
+    compact_inventory::{self, FileRow, Run, split},
+    connection::SESSION,
+};
 use serde_json::{Value, json};
 use sqlx::{
     PgConnection, PgPool, Postgres, Row, Transaction,
@@ -27,13 +30,17 @@ impl LibraryRepository {
     pub(crate) async fn connect() -> Result<Self> {
         let pool = PgPoolOptions::new()
             .max_connections(2)
-            .connect_with(PgConnectOptions::new().application_name("muselens-sync-library"))
+            .connect_with(
+                PgConnectOptions::new()
+                    .application_name("muselens-sync-library")
+                    .options(SESSION),
+            )
             .await?;
-        // The _dev copy is admitted only over a local socket, never on a network.
+        // A trial copy is admitted only over a local socket, never on a network.
         let admitted: bool = sqlx::query_scalar(
         "SELECT CASE WHEN inet_server_addr() IS NULL
-           THEN current_database() IN ('muselens_db','muselens_db_dev')
-           ELSE current_database()='muselens_db'
+           THEN true
+           ELSE right(current_database(),4)<>'_dev'
             AND EXISTS(SELECT FROM pg_stat_ssl WHERE pid=pg_backend_pid() AND ssl) END
           AND current_setting('server_version_num')::int/10000=18
           AND EXISTS(SELECT FROM library.settings WHERE id=-3 AND category='deployment' AND name='schema'
@@ -361,7 +368,7 @@ async fn fence(db: &mut PgConnection) -> Result<()> {
           OR EXISTS(SELECT FROM library.processing_tasks WHERE
            (kind IN ('publish','verify') AND state IN ('queued','leased','processing','publishing','retry_wait'))
            OR (kind='move' AND state IN ('waiting','processing'))
-           OR (kind='archive_scan' AND state='processing' AND lease_expires_at>transaction_timestamp())
+           OR (kind IN ('archive_scan','dedupe') AND state='processing' AND lease_expires_at>transaction_timestamp())
            OR (kind='caption' AND state='leased' AND lease_expires_at>transaction_timestamp())
            OR (kind='upload' AND state IN ('declared','uploading','staged','processing','publishing')))",
     )

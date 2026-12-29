@@ -1,8 +1,11 @@
 //! Makes the publishing key, and describes, signs and checks a release.
 use clap::{Parser, Subcommand};
-use muselens_core::{PRODUCT_BUILD, PRODUCT_VERSION};
+use muselens_core::{
+    CLIENT_BUILD, CLIENT_VERSION, SERVER_BUILD, SERVER_VERSION, contract::Contract,
+};
 use muselens_release::{
-    MANIFEST_FILE, Manifest, Package, Refused, SIGNATURE_FILE, Signer, Target, TrustedKeys,
+    MANIFEST_FILE, Manifest, Package, Refused, SIGNATURE_FILE, ServerPart, Signer, Target,
+    TrustedKeys,
 };
 use std::{fs, io::Write, os::unix::fs::OpenOptionsExt, path::PathBuf, process::ExitCode};
 
@@ -28,9 +31,16 @@ enum Command {
         folder: PathBuf,
         #[arg(long)]
         commit: String,
-        /// Text file with one line for each change.
+        /// Text file with one line for each change of the app.
         #[arg(long)]
         notes: Option<PathBuf>,
+        /// The same for the server.
+        #[arg(long)]
+        server_notes: Option<PathBuf>,
+        /// The manifest of the release before this one. A side with the same build is not
+        /// raised: what is told about it is taken from there.
+        #[arg(long)]
+        previous: Option<PathBuf>,
         /// Apps before this build install it only when the owner clicks.
         #[arg(long, default_value_t = 0)]
         asks_below: i64,
@@ -54,6 +64,18 @@ fn signer() -> Result<Signer, Refused> {
     Signer::from_hex(&std::env::var(KEY).map_err(|_| Refused::NoKey)?)
 }
 
+fn lines(file: Option<PathBuf>) -> Result<Vec<String>, Refused> {
+    let text = match file {
+        Some(file) => fs::read_to_string(file)?,
+        None => String::new(),
+    };
+    Ok(text
+        .lines()
+        .map(|line| line.trim().trim_start_matches("- ").to_owned())
+        .filter(|line| !line.is_empty())
+        .collect())
+}
+
 fn run(command: Command) -> Result<(), Refused> {
     match command {
         Command::NewKey { file } => {
@@ -72,6 +94,8 @@ fn run(command: Command) -> Result<(), Refused> {
             folder,
             commit,
             notes,
+            server_notes,
+            previous,
             asks_below,
             database,
             packages,
@@ -86,29 +110,42 @@ fn run(command: Command) -> Result<(), Refused> {
                     Package::describe(target, &folder.join(file))
                 })
                 .collect::<Result<_, _>>()?;
-            let notes = match notes {
-                Some(file) => fs::read_to_string(file)?,
-                None => String::new(),
+            let previous: Option<Manifest> = match previous {
+                Some(file) => Some(
+                    serde_json::from_slice(&fs::read(file)?)
+                        .map_err(|_| Refused::Manifest("fields"))?,
+                ),
+                None => None,
             };
-            let manifest = Manifest {
+            let mut manifest = Manifest {
                 format: 1,
-                version: PRODUCT_VERSION.to_owned(),
-                build: PRODUCT_BUILD,
+                version: CLIENT_VERSION.to_owned(),
+                build: CLIENT_BUILD,
                 commit,
-                notes: notes
-                    .lines()
-                    .map(|line| line.trim().trim_start_matches("- ").to_owned())
-                    .filter(|line| !line.is_empty())
-                    .collect(),
+                notes: lines(notes)?,
                 asks_below,
                 database: fs::read_to_string(database)?.trim().to_owned(),
+                contract: Contract::CLIENT,
+                server: Some(ServerPart {
+                    version: SERVER_VERSION.to_owned(),
+                    build: SERVER_BUILD,
+                    notes: lines(server_notes)?,
+                    contract: Contract::SERVER,
+                }),
                 packages,
             };
+            if let Some(previous) = previous {
+                manifest.keep_unraised(&previous)?;
+            }
             manifest.validate()?;
             let bytes = serde_json::to_vec_pretty(&manifest).map_err(std::io::Error::from)?;
             fs::write(folder.join(MANIFEST_FILE), &bytes)?;
             fs::write(folder.join(SIGNATURE_FILE), signer.sign(&bytes))?;
-            println!("signed {} build {}", manifest.version, manifest.build);
+            let server = manifest.server();
+            println!(
+                "signed client {} build {}, server {} build {}",
+                manifest.version, manifest.build, server.version, server.build
+            );
         }
         Command::Check { folder, key } => {
             let keys = match key {

@@ -4,6 +4,7 @@ mod compact;
 use muselens_core::{
     Error, Result, canonical,
     media::{ByteIdentity, CLIENT_EXECUTION, MediaWorkScope},
+    refusals::Refusal,
 };
 use serde_json::{Value, json};
 use sqlx::{PgConnection, Row};
@@ -71,11 +72,11 @@ struct Attribution {
 fn required<'a>(value: &'a Value, key: &str) -> Result<&'a str> {
     value[key]
         .as_str()
-        .ok_or_else(|| Error::conflict("Accepted history is missing required typed evidence."))
+        .ok_or_else(|| Error::broken("Accepted history is missing required typed evidence."))
 }
 fn attribution(detection: &Value) -> Result<Attribution> {
     if detection["analysis_origin"] != CLIENT_EXECUTION {
-        return Err(Error::conflict(
+        return Err(Error::broken(
             "Asset history requires genuine current client analysis.",
         ));
     }
@@ -95,7 +96,7 @@ fn metadata_document(metadata: &Value) -> Result<Value> {
     let identity = ByteIdentity {
         byte_size: metadata["byte_size"]
             .as_u64()
-            .ok_or_else(|| Error::conflict("History byte size is invalid."))?,
+            .ok_or_else(|| Error::broken("History byte size is invalid."))?,
         sha256: required(metadata, "sha256")?.into(),
         sha512: required(metadata, "sha512")?.into(),
         blake3: required(metadata, "blake3")?.into(),
@@ -104,7 +105,7 @@ fn metadata_document(metadata: &Value) -> Result<Value> {
     let mut document = metadata.clone();
     let object = document
         .as_object_mut()
-        .ok_or_else(|| Error::conflict("History metadata must be an object."))?;
+        .ok_or_else(|| Error::broken("History metadata must be an object."))?;
     for key in ["has_alpha", "is_animated", "exif_present"] {
         if let Some(value) = object.get(key).and_then(Value::as_bool) {
             object.insert(key.into(), json!(i32::from(value)));
@@ -118,7 +119,7 @@ fn checked_publication(publication: &HistoryPublication<'_>) -> Result<()> {
         || !publication.retained
             && (publication.filename.is_some() || publication.mtime_ns.is_some())
     {
-        return Err(Error::conflict(
+        return Err(Error::broken(
             "History publication must distinguish retained files from filtered observations.",
         ));
     }
@@ -160,14 +161,14 @@ pub(crate) async fn resolve_catalog(
             .fetch_optional(&mut *connection)
             .await
             .map_err(super::database_error)?
-            .ok_or_else(|| Error::conflict("Exact catalog media identity disappeared."))?;
+            .ok_or_else(|| Error::broken("Exact catalog media identity disappeared."))?;
         let id: i64 = existing.get("id");
         let sha512: Option<String> = existing.get("sha512");
         if sha512
             .as_deref()
             .is_some_and(|old| old != data["sha512"].as_str().unwrap_or_default())
         {
-            return Err(Error::conflict(
+            return Err(Error::broken(
                 "Catalog SHA-512 conflicts with exact media identity.",
             ));
         }
@@ -230,7 +231,7 @@ pub(crate) async fn resolve_catalog(
     };
     let file = if let Some(existing) = existing {
         if existing.get::<i64, _>("media_object_id") != object {
-            return Err(Error::conflict(
+            return Err(Error::broken(
                 "Archive path is cataloged for different bytes.",
             ));
         }
@@ -347,7 +348,8 @@ pub(crate) async fn commit_asset_history(
         .await
         .map_err(super::database_error)?;
     if asset.is_none() {
-        return Err(Error::not_found(
+        return Err(Error::refused(
+            Refusal::PhotoUnknown,
             "Accepted asset history no longer has its source asset.",
         ));
     }

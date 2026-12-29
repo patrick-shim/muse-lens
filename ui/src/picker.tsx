@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { Fragment, useId, useState } from 'react';
 import { Avatar } from './display';
 import { TextField } from './controls';
 import { Icon } from './icons';
@@ -14,6 +14,8 @@ export type PickerItem = {
   group?: boolean;
   /** Work on it was stopped and can go on. */
   mark?: string | undefined;
+  /** What it is told under. Items of one section follow each other. */
+  section?: string | undefined;
 };
 
 const MANY = 8;
@@ -73,36 +75,38 @@ export function Picker({
               )
         }
       >
-        {shown.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="radio"
-            aria-checked={item.id === value}
-            disabled={locked !== undefined && item.id !== value}
-            tabIndex={item.id === reachable ? 0 : -1}
-            onClick={() => !locked && item.id !== value && onPick(item.id)}
-          >
-            {item.group ? (
-              <span className="sui-picker-group" aria-hidden="true">
-                <Icon name="users" />
-              </span>
-            ) : (
-              <Avatar name={item.label} {...(item.avatar ? { src: item.avatar } : {})} size={40} />
-            )}
-            <span className="sui-picker-words">
-              <b title={item.label}>{item.label}</b>
-              {(item.mark || item.note) && (
-                <span>
-                  {item.mark && <em>{item.mark}</em>}
-                  {item.note}
+        {shown.map((item, index) => (
+          <Fragment key={item.id}>
+            {item.section && item.section !== shown[index - 1]?.section && <h3 className="sui-picker-section">{item.section}</h3>}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={item.id === value}
+              disabled={locked !== undefined && item.id !== value}
+              tabIndex={item.id === reachable ? 0 : -1}
+              onClick={() => !locked && item.id !== value && onPick(item.id)}
+            >
+              {item.group ? (
+                <span className="sui-picker-group" aria-hidden="true">
+                  <Icon name="users" />
                 </span>
+              ) : (
+                <Avatar name={item.label} {...(item.avatar ? { src: item.avatar } : {})} size={40} />
               )}
-            </span>
-            <span className="sui-picker-check" aria-hidden="true">
-              <Icon name="check" />
-            </span>
-          </button>
+              <span className="sui-picker-words">
+                <b title={item.label}>{item.label}</b>
+                {(item.mark || item.note) && (
+                  <span>
+                    {item.mark && <em>{item.mark}</em>}
+                    {item.note}
+                  </span>
+                )}
+              </span>
+              <span className="sui-picker-check" aria-hidden="true">
+                <Icon name="check" />
+              </span>
+            </button>
+          </Fragment>
         ))}
         {shown.length === 0 && <p className="sui-picker-none">찾는 이름이 없습니다.</p>}
       </div>

@@ -1,6 +1,6 @@
 // Names that computers and apps from before 0.00.14 still have. Whoever renames everything at
 // once must not rename these: nothing fails then, the login or a shortcut is only left behind.
-// They go with 0.00.16. The other ones: engine/src/former and server/crates/http/src/former.rs.
+// They go with 0.00.51. The other ones: engine/src/former and server/crates/http/src/former.rs.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';

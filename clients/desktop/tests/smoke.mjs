@@ -4,13 +4,13 @@
 // `node tests/smoke.mjs`, after a build for this system.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dataFolder } from './fixtures/data-folder.mjs';
+import { electron, quiet } from './fixtures/electron.mjs';
+import { FIRST_STEPS } from './fixtures/first-screen.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const electron = createRequire(import.meta.url)('electron');
 const { around, data, remove } = await dataFolder();
 const step = (name) => console.log(`smoke: ${name}`);
 const within = (ms, promise) =>
@@ -18,14 +18,14 @@ const within = (ms, promise) =>
 const port = 9333;
 const child = spawn(
   electron,
-  [root, `--remote-debugging-port=${port}`, ...(process.platform === 'linux' ? ['--no-sandbox'] : [])],
+  [...quiet, root, '--hidden', `--remote-debugging-port=${port}`, ...(process.platform === 'linux' ? ['--no-sandbox'] : [])],
   {
     stdio: ['ignore', 'inherit', 'inherit'],
     env: {
       ...process.env,
       MUSELENS_DATA: data,
       MUSELENS_HELPERS: process.env.MUSELENS_HELPERS ?? join(around, 'no-helpers'),
-      MUSELENS_RESOURCES: join(root, '..', process.platform === 'win32' ? 'windows' : 'mac', 'Resources'),
+      MUSELENS_RESOURCES: join(root, '..', 'shared', 'Resources'),
     },
   },
 );
@@ -51,7 +51,6 @@ async function evaluate(expression) {
   return (await reply).result?.result?.value;
 }
 try {
-  const wanted = '아직 서버에 연결하지 않았습니다';
   const target = await until('the window of the app', async () => {
     const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
     return list.find((item) => item.type === 'page' && item.url.startsWith('app://'));
@@ -65,7 +64,7 @@ try {
   });
   await until('the debugging connection', async () => socket.readyState === WebSocket.OPEN);
   const shows = (text) => evaluate(`document.body.innerText.includes(${JSON.stringify(text)})`);
-  await until(`the text "${wanted}"`, () => shows(wanted));
+  await until('the first screen', () => evaluate(`!!document.querySelector(${JSON.stringify(FIRST_STEPS)})`));
   step('first screen');
   await until('the settings button', () =>
     evaluate(`(() => {

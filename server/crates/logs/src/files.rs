@@ -4,10 +4,8 @@ use std::{
     fs::{self, File, OpenOptions},
     io::{self, BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
     time::{Duration, SystemTime},
 };
-use tracing_subscriber::fmt::MakeWriter;
 
 const FILE_BYTES: u64 = 10 * 1024 * 1024;
 const OLDER_FILES: usize = 9;
@@ -25,8 +23,7 @@ pub(crate) fn file_name(source: &str, older: usize) -> String {
 
 /// The log file of one writer. It is opened with the first line, so a process that says
 /// nothing leaves nothing.
-#[derive(Clone)]
-pub struct LogFile(Arc<Mutex<State>>);
+pub struct LogFile(State);
 
 struct Open {
     file: File,
@@ -40,6 +37,12 @@ struct State {
     source: String,
     limit: u64,
     open: Option<Open>,
+    lost: Option<Lost>,
+}
+/// Lines that could not be written since the last one that was.
+struct Lost {
+    lines: u64,
+    since: String,
 }
 
 impl LogFile {
@@ -47,17 +50,41 @@ impl LogFile {
         Self::with_limit(folder, source, FILE_BYTES)
     }
     fn with_limit(folder: &Path, source: &str, limit: u64) -> Self {
-        Self(Arc::new(Mutex::new(State {
+        Self(State {
             folder: folder.to_owned(),
             source: source.to_owned(),
             limit,
             open: None,
-        })))
+            lost: None,
+        })
     }
 }
 
 impl State {
+    /// Tries again with every line: a full disk or a missing folder passes. Then the log says
+    /// first how much of it is missing.
     fn write(&mut self, line: &[u8]) -> io::Result<()> {
+        let gap = self.lost.as_ref().map(|Lost { lines, since }| {
+            let fields = json!({"code": "log_lines_lost", "lines": lines, "since": since});
+            line_of("WARN", &fields)
+        });
+        let written = gap
+            .map_or(Ok(()), |gap| self.add(gap.as_bytes()))
+            .and_then(|()| {
+                self.lost = None;
+                self.add(line)
+            });
+        if written.is_err() {
+            self.open = None;
+            let lost = self.lost.get_or_insert_with(|| Lost {
+                lines: 0,
+                since: now(),
+            });
+            lost.lines += 1;
+        }
+        written
+    }
+    fn add(&mut self, line: &[u8]) -> io::Result<()> {
         let added = line.len() as u64;
         if self
             .open
@@ -71,7 +98,10 @@ impl State {
         }
         if let Some(open) = &mut self.open {
             // One write per line keeps lines whole when two processes share a file.
-            open.file.write_all(line)?;
+            open.file.write_all(line).inspect_err(|_| {
+                // A disk that is full in the middle of a line. Two processes never share it then.
+                let _ = open.file.set_len(open.size);
+            })?;
             open.size += added;
         }
         Ok(())
@@ -153,12 +183,7 @@ fn private_append(path: &Path) -> io::Result<File> {
 
 impl Write for LogFile {
     fn write(&mut self, line: &[u8]) -> io::Result<usize> {
-        if let Ok(mut state) = self.0.lock()
-            && state.write(line).is_err()
-        {
-            // Try again with the next line: a full disk or a missing folder passes.
-            state.open = None;
-        }
+        let _ = self.0.write(line);
         Ok(line.len())
     }
     fn flush(&mut self) -> io::Result<()> {
@@ -166,23 +191,18 @@ impl Write for LogFile {
     }
 }
 
-impl<'a> MakeWriter<'a> for LogFile {
-    type Writer = Self;
-    fn make_writer(&'a self) -> Self {
-        self.clone()
-    }
+fn now() -> String {
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, true)
+}
+fn line_of(level: &str, fields: &Value) -> String {
+    let line = json!({"timestamp": now(), "level": level, "fields": fields});
+    format!("{line}\n")
 }
 
 /// Add one line for a writer that has no `tracing`, in the same shape.
 pub fn append(folder: &Path, source: &str, level: &str, fields: Value) -> io::Result<()> {
-    let time = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, true);
-    let mut line = json!({"timestamp": time, "level": level, "fields": fields}).to_string();
-    line.push('\n');
-    LogFile::new(folder, source)
-        .0
-        .lock()
-        .map_err(|_| io::Error::other("log file is unavailable"))?
-        .write(line.as_bytes())
+    let line = line_of(level, &fields);
+    LogFile::new(folder, source).0.write(line.as_bytes())
 }
 
 #[cfg(test)]
@@ -259,7 +279,21 @@ mod tests {
         let blocked = folder.path().join("file");
         fs::write(&blocked, "").unwrap();
         let mut log = LogFile::new(&blocked.join("logs"), "apis");
-        writeln!(log, "line").unwrap();
+        for number in 0..3 {
+            log.write_all(format!("{number}\n").as_bytes()).unwrap();
+        }
+        // It can be written again, and tells what is missing. Only once.
+        fs::remove_file(&blocked).unwrap();
+        for number in 3..5 {
+            log.write_all(format!("{number}\n").as_bytes()).unwrap();
+        }
+        let said = fs::read_to_string(blocked.join("logs").join("apis.jsonl")).unwrap();
+        let (gap, rest) = said.split_once('\n').unwrap();
+        assert_eq!(rest, "3\n4\n");
+        let gap: Value = serde_json::from_str(gap).unwrap();
+        assert_eq!(gap["fields"]["code"], "log_lines_lost");
+        assert_eq!(gap["fields"]["lines"], 3);
+        assert!(gap["fields"]["since"].as_str() <= gap["timestamp"].as_str());
     }
 
     #[cfg(unix)]

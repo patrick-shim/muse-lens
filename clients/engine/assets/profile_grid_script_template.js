@@ -7,7 +7,7 @@ __PROFILE_POST_MEMBERSHIP_HELPER__
     parsedLocation = new URL(location.href);
     const route = parsedLocation.pathname.match(/^\/([A-Za-z0-9._]{1,30})\/?$/);
     if (parsedLocation.protocol !== 'https:' ||
-        !['www.instagram.com', 'instagram.com'].includes(parsedLocation.hostname) ||
+        !__INSTAGRAM_HOSTS__.includes(parsedLocation.hostname) ||
         (parsedLocation.port !== '' && parsedLocation.port !== '443') ||
         parsedLocation.username || parsedLocation.password ||
         !route || route[1].toLowerCase() !== expectedProfile) {
@@ -50,7 +50,7 @@ __PROFILE_POST_MEMBERSHIP_HELPER__
         const owner = url.pathname.match(/^\/([A-Za-z0-9._]{1,30})\/?$/)?.[1]
           ?.toLowerCase();
         return owner && url.protocol === 'https:' &&
-          ['www.instagram.com', 'instagram.com'].includes(url.hostname) &&
+          __INSTAGRAM_HOSTS__.includes(url.hostname) &&
           (url.port === '' || url.port === '443') &&
           !url.username && !url.password ? owner : '';
       } catch (_) {
@@ -206,7 +206,8 @@ __PROFILE_POST_MEMBERSHIP_HELPER__
     } : undefined;
     const membership = profilePostMembership(root, expectedProfile, observeMembership);
     let foreignCandidates = 0;
-    let coverageIncomplete = !membership.collectionRecognized;
+    const postCount = profilePostCount();
+    let coverageIncomplete = false;
     const members = new Map();
     const anchors = root.querySelectorAll('a[href]');
     if (anchors.length > 20000) coverageIncomplete = true;
@@ -221,7 +222,7 @@ __PROFILE_POST_MEMBERSHIP_HELPER__
           /^\/([A-Za-z0-9._]{1,30})\/(?:p|reel|tv)\/([A-Za-z0-9_-]{1,64})\/?$/
         );
         if (diagnosticMembership && profilePrefixed && profilePrefixed[1].toLowerCase() !== expectedProfile &&
-            url.protocol === 'https:' && ['www.instagram.com', 'instagram.com'].includes(url.hostname) &&
+            url.protocol === 'https:' && __INSTAGRAM_HOSTS__.includes(url.hostname) &&
             !url.username && !url.password && (!url.port || url.port === '443')) foreignCandidates++;
         const ownCode = canonical?.[1] || (profilePrefixed?.[1]?.toLowerCase() === expectedProfile ? profilePrefixed[2] : null);
         const collectionDecision = membership.evaluate(anchor);
@@ -229,7 +230,7 @@ __PROFILE_POST_MEMBERSHIP_HELPER__
         const decision = ownCode ? { state: 'verified', shortcode: ownCode } : collectionDecision;
         const shortcode = decision.shortcode;
         if (!visible(anchor) || !shortcode || url.protocol !== 'https:' ||
-            !['www.instagram.com', 'instagram.com'].includes(url.hostname) ||
+            !__INSTAGRAM_HOSTS__.includes(url.hostname) ||
             (url.port !== '' && url.port !== '443') ||
             url.username || url.password) continue;
         const observedPinState = pinState(anchor);
@@ -248,7 +249,7 @@ __PROFILE_POST_MEMBERSHIP_HELPER__
         }
         member.verified = true;
         member.observation = {
-          url: `https://www.instagram.com/p/${shortcode}/`,
+          url: `${__INSTAGRAM_ORIGIN__}/p/${shortcode}/`,
           position: member.position,
           pin_state: observedPinState,
           owner: observedOwner,
@@ -260,6 +261,8 @@ __PROFILE_POST_MEMBERSHIP_HELPER__
     const unresolvedMembers = Array.from(members.values()).filter(member => !member.verified).map(member => ({
       shortcode: member.shortcode, position: member.position, pin_state: member.pinState, reason: 'grid_membership_unresolved'
     }));
+    // Without posts there is no grid to recognize.
+    if (!membership.collectionRecognized && (postCount !== 0 || members.size)) coverageIncomplete = true;
     try { if (foreignCandidates) {
       // Closed structural counts only; no text, routes, authors or media escape.
       const composite = profileHeader?.parentElement;
@@ -282,7 +285,7 @@ __PROFILE_POST_MEMBERSHIP_HELPER__
       links: observations.map(observation => observation.url),
       observations,
       postObservationCount: observations.length,
-      profilePostCount: profilePostCount(),
+      profilePostCount: postCount,
       unresolvedMembers,
       coverageIncomplete,
       ...(diagnosticMembership ? { membershipDiagnostics: foreignCandidates ? membershipDiagnostics : {} } : {}),

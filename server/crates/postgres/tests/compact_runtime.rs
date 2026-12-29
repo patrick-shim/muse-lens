@@ -1,7 +1,8 @@
 //! Ignored, explicitly socket-gated synthetic integration; no production transport.
 use muselens_core::{
     configuration::{ValidatedConfiguration, default_configuration},
-    contracts::{Validate, agents::*, discovery::*, jobs::*},
+    connecting::{ComputerDesk, ConnectionDesk, ConnectionKey},
+    contracts::{Validate, agents::*, computers::ConnectionAsk, discovery::*, jobs::*},
     control::*,
     photo_catalog::PhotoCatalog,
 };
@@ -9,7 +10,9 @@ use muselens_postgres::{
     administration::AdministrationReadRepository,
     agents::{AgentAdministrationRepository, AgentRepository},
     archives::ArchiveRegistryRepository,
+    compact_connections::Connections,
     configurations::ConfigurationRepository,
+    connection::SESSION,
     discovery::DiscoveryRepository,
     jobs::{JobAdministrationRepository, JobRepository},
     profiles::ProfileRepository,
@@ -83,6 +86,7 @@ async fn connect() -> PgPool {
         .port(5432)
         .username("muselens_runtime")
         .database("muselens_review")
+        .options(SESSION)
         .ssl_mode(PgSslMode::Disable);
     PgPoolOptions::new()
         .max_connections(4)
@@ -93,11 +97,17 @@ async fn connect() -> PgPool {
 
 #[tokio::test]
 #[ignore = "Requires explicit disconnected PostgreSQL 18 compact fixture socket"]
+#[expect(clippy::too_many_lines, reason = "one story, told in order")]
 async fn compact_repository_runtime_contracts() {
     let pool = connect().await;
     let boundary:(String,String,i32)=sqlx::query_as("SELECT current_database(),current_setting('listen_addresses'),current_setting('server_version_num')::integer/10000")
         .fetch_one(&pool).await.unwrap();
     assert_eq!(boundary, ("muselens_review".into(), String::new(), 18));
+    let compiles: String = sqlx::query_scalar("SHOW jit")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(compiles, "off");
     let tables:i64=sqlx::query_scalar("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='library' AND c.relkind IN ('r','p')").fetch_one(&pool).await.unwrap();
     assert_eq!(tables, 18);
     let restricted: bool = sqlx::query_scalar(
@@ -176,6 +186,16 @@ async fn compact_repository_runtime_contracts() {
     ] {
         agents.push(enroll(&pool, &config, name).await);
         requests.push(ClaimRequest::decode(json!({"campaign_id":Uuid::new_v4(),"profile_username":name,"capabilities":capabilities(&config)})).unwrap());
+    }
+    // A name that is in use gets a number, also when the owner took that computer out.
+    let clients = AgentAdministrationRepository::new(pool.clone());
+    for name in ["Compact_One 2", "Compact_One 3"] {
+        let again = enroll(&pool, &config, "Compact_One").await;
+        assert_eq!(again.name, name);
+        clients
+            .revoke_agent(again.id, Default::default(), "fixture")
+            .await
+            .unwrap();
     }
     let catalog = profiles
         .list_agent_profiles(
@@ -395,6 +415,7 @@ async fn compact_repository_runtime_contracts() {
 /// Runs after the other suites of this fixture, whose archive it uses.
 #[tokio::test]
 #[ignore = "Requires explicit disconnected PostgreSQL 18 compact fixture socket"]
+#[expect(clippy::too_many_lines, reason = "one story, told in order")]
 async fn uncertain_photos_are_switched_on_and_back() {
     let pool = connect().await;
     let config = default_configuration().unwrap();
@@ -432,6 +453,7 @@ async fn uncertain_photos_are_switched_on_and_back() {
             .unwrap();
         agents.push(enroll(&pool, &config, name).await);
     }
+    agents.push(enroll(&pool, &config, "uncertain_old").await);
     let jobs = JobRepository::new(pool.clone(), 600, vec![42; 64])
         .unwrap()
         .with_capacity(BrowserCapacity::Dedicated);
@@ -549,7 +571,7 @@ async fn uncertain_photos_are_switched_on_and_back() {
             .unwrap()
     };
     let both = active().await;
-    assert_eq!(both.id, change.revision_id);
+    assert_eq!(both.id, change);
     assert_eq!(both.schema_version, 5);
     assert_eq!(
         both.document["person_filter"],
@@ -617,5 +639,53 @@ async fn uncertain_photos_are_switched_on_and_back() {
     edit(own(0.2)).await.unwrap();
     assert!(configs.activate_config(both.id, "fixture").await.is_err());
     assert_eq!(active().await.id, revision.id);
+    // The owner takes the first computer out while it collects. Another one, or the same one
+    // under a new name, begins with that profile at once.
+    AgentAdministrationRepository::new(pool.clone())
+        .revoke_agent(agents[0].id, Default::default(), "fixture")
+        .await
+        .unwrap();
+    let after = claim_value(
+        claim(2, "uncertain_old", Uuid::new_v4(), json!([2]))
+            .await
+            .unwrap(),
+    );
+    assert_ne!(after.job_id, kept.job_id);
+    let old: String = sqlx::query_scalar("SELECT state FROM library.jobs WHERE id=$1")
+        .bind(kept.job_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(old, "cancelled");
+    // The third one is wiped while it collects, and connected again as what it was. Nothing of
+    // before keeps it or anybody else waiting.
+    let (request, key) = (Uuid::new_v4(), ConnectionKey::new([77; 32]));
+    let desk = Connections::new(pool.clone());
+    let asked = ConnectionAsk {
+        request_id: request,
+        key_sha256: hex::encode(key.hash()),
+        name: "Wiped".into(),
+        os_name: "macos".into(),
+        app_version: "1".into(),
+        protocol_version: 1,
+        capabilities: capabilities(&config),
+    };
+    desk.ask(&asked).await.unwrap();
+    let same = desk.accept(request, Some(agents[2].id), "fixture").await;
+    assert_eq!(same.unwrap(), agents[2].id);
+    let again = claim_value(
+        claim(2, "uncertain_old", Uuid::new_v4(), json!([2]))
+            .await
+            .unwrap(),
+    );
+    let mut runs: Vec<(Uuid, String)> = sqlx::query_as(
+        "SELECT jobs.id,jobs.state FROM library.jobs JOIN library.profiles ON profiles.id=jobs.profile_id
+         WHERE profiles.username='uncertain_old' AND jobs.state IN ('queued','leased','running','processing','paused')",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(runs.pop().unwrap().0, again.job_id);
+    assert!(runs.is_empty(), "{runs:?}");
     pool.close().await;
 }

@@ -9,9 +9,11 @@ publish.workspace = true
 # The files that services keep and the `muselens` command reads.
 [dependencies]
 chrono.workspace = true
+muselens-core.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

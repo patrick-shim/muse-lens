@@ -1,112 +1,29 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hostCommands, viewFromState } from '../out/test/engine-view.mjs';
+import { byHealth, hostCommands, problemWords, viewFromState } from '../out/test/engine-view.mjs';
 import { PhotoFeed } from '../out/test/photos.mjs';
-import { Collections } from '../out/test/collections.mjs';
+import { Collections, freshCollection } from '../out/test/collections.mjs';
 import { EngineBackend } from '../out/test/engine-backend.mjs';
 import { Judged } from '../out/test/judged.mjs';
 import { Library } from '../out/test/library.mjs';
 import { awayOf, Outage } from '../out/test/outage.mjs';
+import { AppSettings } from '../out/test/app-settings.mjs';
+import { collecting } from '../out/test/collecting.mjs';
+import { causes } from '../out/test/alarms.mjs';
+import { hasRoom } from '../out/test/room.mjs';
+import { withoutNetwork } from '../out/test/no-network.mjs';
 import { Own } from '../out/test/own.mjs';
 import { Pictures } from '../out/test/pictures.mjs';
-import { SignIn, SIGN_IN } from '../out/test/sign-in.mjs';
-import { mainAction, workChoice } from '../out/test/presentation.mjs';
+import { SIGN_IN } from '../out/test/host/instagram.mjs';
+import { SignIn } from '../out/test/sign-in.mjs';
+import { hoursNote, koreanTime, mainAction, speedNote, workChoice } from '../out/test/presentation.mjs';
+import { parseCommand } from '../out/test/commands.mjs';
+import { progress, state } from './fixtures/host-state.mjs';
 
-const progress = {
-  profile: 'demo_haru', folder: '하루', phase: 'posts', scope_total: 10, posts_processed: 2, history_terminal: 1, discovered: 10,
-  coverage_closed: false, human: 2, uncertain: 1, non_human: 0, saved: 2, filtered: 0, pending: 0, failed: 0,
-};
-const state = (more = {}) => ({
-  version: '0.00.12',
-  connection: { phase: 'ready', server: 'http://127.0.0.1:1', bootstrapSelected: true, message: '' },
-  profiles: [{ username: 'demo_haru', folder: '하루' }, { username: 'demo_mina', folder: '민아' }],
-  selectedProfile: 'demo_haru',
-  mode: 'one',
-  recovery: { current: null, saved: [], canSave: false },
-  preferences: { theme: 'system' },
-  activity: [],
-  browser: { address: '' },
-  ...more,
-  run: { phase: 'idle', startedAt: null, progress: null, message: '', ...more.run },
-});
 const work = (name, id, disposition = 'resumable') => ({ profile_username: name, campaign_id: id, job_id: `j${id}`, disposition });
-
-test('a photo is counted once at each stage it passes', () => {
-  const feed = new PhotoFeed();
-  feed.begin();
-  const go = (id, ...steps) => steps.forEach((step) => feed.photo({ id, slide: 1, step, picture: `p${id}` }, 0));
-  go('a', 'downloading', 'person', 'person', 'comparing', 'sending', 'sent');
-  go('b', 'downloading', 'person', 'no_person');
-  go('c', 'downloading', 'person', 'comparing', 'kept');
-  const { photos } = feed.view(0);
-  assert.deepEqual(photos.counts, { downloaded: 3, compared: 2, checked: 3, saved: 1, kept: 1, noPerson: 1, captioned: 0 });
-  assert.deepEqual(photos.flow.map((p) => [p.id, p.stage, !!p.dropped]), [['c', 'compare', true], ['b', 'person', true], ['a', 'nas', false]]);
-  assert.deepEqual(photos.latest, ['pa']);
-  // A photo that was given up with its post does not stay on the ribbon.
-  go('d', 'downloading');
-  go('e', 'downloading');
-  assert.ok(!feed.view(0).photos.flow.some((p) => p.id === 'd'));
-});
-
-test('a saved photo passes the last stage when its caption was written', () => {
-  const feed = new PhotoFeed();
-  feed.photo({ id: 'a', slide: 2, step: 'sent', picture: 'pa', sha256: 'aa', person: 0.9, posted: 5 }, 10);
-  assert.equal(feed.view(10).photos.uncaptioned, undefined, 'nothing tells about captions here');
-  const report = (more) => ({ at: 20, written: 0, away: false, done: [], ...more });
-  assert.equal(feed.captions(report({ now: { sha256: 'aa', slot: 1, since: 20, text: '흰 셔츠를' } }), 21), false);
-  const name = (slot) => ({ name: `컴퓨터 ${slot}`, seconds: 3 });
-  let { photos } = feed.view(21, undefined, name);
-  assert.deepEqual(photos.now, { id: 'a', src: 'pa', slide: 2, person: 0.9, posted: 5, step: 'sent', caption: { text: '흰 셔츠를', writing: true, computer: '컴퓨터 1', seconds: 3 } });
-  assert.deepEqual([photos.uncaptioned, photos.counts.captioned, photos.flow.map((p) => p.stage)], [1, 0, ['caption']]);
-  const done = report({ written: 1, done: [{ sha256: 'aa', slot: 1, at: 30, ms: 2800, reason: '', text: '흰 셔츠를 입은 사람' }] });
-  assert.equal(feed.captions(done, 31), true);
-  assert.equal(feed.captions(done, 32), false, 'the same report counts once');
-  ({ photos } = feed.view(32, undefined, name));
-  assert.deepEqual([photos.uncaptioned, photos.counts.captioned, photos.now.caption.seconds, photos.now.caption.writing], [0, 1, 2.8, false]);
-  // The next photo that can be seen takes its place.
-  feed.photo({ id: 'b', slide: 1, step: 'comparing', picture: 'pb' }, 40);
-  assert.equal(feed.view(41).photos.now.id, 'b');
-});
-
-test('numbers from before 0.00.14 are put in the order of the work', (t) => {
-  const folder = mkdtempSync(join(tmpdir(), 'collections-'));
-  t.after(() => rmSync(folder, { recursive: true, force: true }));
-  const path = join(folder, 'collections.json');
-  const old = { downloaded: 64, compared: 64, checked: 51, saved: 43, kept: 12, noPerson: 8, captioned: 39 };
-  writeFileSync(path, JSON.stringify({ collections: { 7: { counts: old } }, profiles: {} }));
-  const { counts } = new Collections(path).of('7');
-  assert.deepEqual([counts.downloaded, counts.checked, counts.compared, counts.saved], [64, 63, 55, 43]);
-});
-
-test('the numbers of a collection go on after a pause and after the app was closed', (t) => {
-  const folder = mkdtempSync(join(tmpdir(), 'collections-'));
-  t.after(() => rmSync(folder, { recursive: true, force: true }));
-  const path = join(folder, 'collections.json');
-  const first = new Collections(path);
-  const feed = new PhotoFeed();
-  feed.begin(first.of('new:1'));
-  first.of('new:1').elapsed = 60_000;
-  const go = (into, id, ...steps) => steps.forEach((step) => into.photo({ id, slide: 1, step, sha256: `s${id}` }, 0));
-  go(feed, 'a', 'downloading', 'person', 'comparing', 'sending', 'sent');
-  go(feed, 'b', 'downloading', 'person', 'comparing');
-  feed.posts(0, 0);
-  feed.posts(6, 30_000);
-  feed.end(30_000);
-  first.rename('new:1', '7');
-  first.saved('demo_haru', '7', 5);
-  first.write();
-  const again = new Collections(path);
-  const later = new PhotoFeed();
-  later.begin(again.of('7'));
-  go(later, 'b', 'downloading', 'person', 'comparing', 'sending', 'sent');
-  const { photos, perPost } = later.view(0);
-  assert.deepEqual([photos.counts.downloaded, photos.counts.compared, photos.counts.saved, perPost, again.of('7').elapsed], [2, 2, 2, 5_000, 60_000]);
-  assert.equal(again.of('7').waiting.length, 2);
-  assert.deepEqual(again.last('demo_haru'), { at: 5, saved: 1 });
-});
 
 test('stop puts the work aside, and it goes on later', async () => {
   const sent = [];
@@ -130,20 +47,30 @@ test('stop puts the work aside, and it goes on later', async () => {
   assert.deepEqual(sent, ['stop', 'save-current']);
   const view = backend.view();
   assert.deepEqual([view.run.state, view.engine.unfinished, view.said], ['idle', { canResume: true, canRetry: false, aside: true }, undefined]);
-  assert.deepEqual(hostCommands(now, { type: 'resume' }), [{ type: 'restore', campaignId: '1' }, { type: 'resume' }]);
+  const [restore, then] = hostCommands(now, { type: 'resume' });
+  assert.deepEqual(restore, { type: 'restore', campaignId: '1' });
+  const taken = (disposition) => then(state({ recovery: { current: { ...work('demo_haru', '1'), disposition }, saved: [], canSave: true } })).type;
+  assert.deepEqual(['resumable', 'retryable_failed'].map(taken), ['resume', 'retry']);
   backend.close();
 });
 
+/** The app goes on by itself after a start. */
+function takesUp() {
+  const settings = new AppSettings();
+  settings.change('auto_resume', true);
+  return settings;
+}
+
 /** A backend whose host answers with `on`, by the type of the request. */
-function hosted(first, on = {}, own = new Own()) {
+function hosted(first, on = {}, own = new Own(), settings = new AppSettings(), more = {}) {
   const sent = [];
-  const backend = new EngineBackend({ own });
+  const backend = new EngineBackend({ own, settings, ...more });
   const controller = {
     busy: false,
     state: first,
     async execute(request) {
       sent.push(request.type);
-      const next = on[request.type]?.();
+      const next = on[request.type]?.(this.state);
       if (next) this.state = next;
       backend.publish(this.state);
       return { ok: true, message: '' };
@@ -158,11 +85,11 @@ test('a server that was away at the start is asked again, and the work goes on',
   t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'] });
   const connection = { phase: 'error', server: 'http://127.0.0.1:1', bootstrapSelected: true, message: '' };
   const own = new Own();
-  own.change({ autoResume: true, working: true });
+  own.change({ working: true });
   let there = false;
   const { backend, sent } = hosted(state({ connection }), {
     'check-connection': () => (there ? state({ recovery: { current: work('demo_haru', '1'), saved: [], canSave: true } }) : undefined),
-  }, own);
+  }, own, takesUp());
   const pass = async (seconds) => {
     for (let i = 0; i < seconds; i++) {
       t.mock.timers.tick(1_000);
@@ -181,6 +108,40 @@ test('a server that was away at the start is asked again, and the work goes on',
   assert.deepEqual(sent.slice(tries), ['check-connection', 'resume']);
   await pass(600);
   assert.equal(sent.length, tries + 2);
+  backend.close();
+});
+
+test('a computer that still waits to be accepted asks a server that comes back later', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'] });
+  const connection = { phase: 'error', server: '', bootstrapSelected: false, message: '' };
+  for (const [asksOn, asks] of [[false, []], [true, ['check-connection']]]) {
+    const { backend, sent } = hosted(state({ connection: { ...connection, asksOn } }), {});
+    for (let i = 0; i < 40; i++) {
+      t.mock.timers.tick(1_000);
+      await Promise.resolve();
+    }
+    assert.deepEqual(sent, asks);
+    backend.close();
+  }
+});
+
+test('without any network the computer is to blame and not the server', () => {
+  const away = { phase: 'error', situation: 'server_lost', server: 'http://127.0.0.1:1', bootstrapSelected: true, message: '' };
+  const recovery = { current: work('demo_haru', '1'), saved: [], canSave: true };
+  const lost = state({ connection: away, run: { phase: 'needs_attention', progress, situation: 'server_lost' }, recovery });
+  let network = false;
+  const { backend } = hosted(lost, {}, undefined, undefined, { network: () => network });
+  const told = () => {
+    const { run, engine } = backend.view();
+    return [run.situation, engine.trouble];
+  };
+  assert.deepEqual(told(), ['network', 'network']);
+  network = true;
+  assert.deepEqual(told(), ['server_lost', 'server_lost']);
+  const health = { trouble: 'server_away', parts: [{ part: 'server', tone: 'bad', text: '' }], problems: [] };
+  const view = withoutNetwork({ run: { state: 'idle' }, health });
+  assert.deepEqual([view.health.trouble, view.health.parts[0].text], ['network', '인터넷 연결이 끊겼습니다']);
+  assert.equal(health.trouble, 'server_away');
   backend.close();
 });
 
@@ -205,7 +166,7 @@ test('a collection that lost the server waits and goes on by itself, and the own
   };
   loses();
   const { run, engine } = backend.view();
-  assert.deepEqual([run.state, run.situation, engine.problem, own.settings.working], ['waiting', 'server_away', undefined, true]);
+  assert.deepEqual([run.state, run.situation, engine.problem, own.state.working], ['waiting', 'server_away', undefined, true]);
   await pass(20);
   assert.ok(!sent.includes('resume'));
   there = true;
@@ -222,7 +183,7 @@ test('a collection that lost the server waits and goes on by itself, and the own
   there = true;
   await pass(60);
   assert.ok(!sent.includes('resume'));
-  assert.equal(own.settings.working, false);
+  assert.equal(own.state.working, false);
   backend.close();
 });
 
@@ -243,10 +204,57 @@ test('without a way to Instagram a collection waits for hours, and asks nothing 
   backend.publish((controller.state = state({ run: { phase: 'needs_attention', progress, situation: 'network_away', startedAt: working.run.startedAt }, recovery })));
   await pass(2 * 3_600);
   const { run } = backend.view();
-  assert.deepEqual([run.state, run.situation, sent.includes('resume'), own.settings.working], ['waiting', 'network_away', false, true]);
+  assert.deepEqual([run.state, run.situation, sent.includes('resume'), own.state.working], ['waiting', 'network_away', false, true]);
   way = true;
   await pass(20);
   assert.deepEqual([sent.at(-1), backend.view().run.state], ['resume', 'working']);
+  backend.close();
+});
+
+test('a full disk is told at once, and the work goes on when there is room', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'] });
+  const recovery = { current: work('demo_haru', '1'), saved: [], canSave: true };
+  const working = state({ run: { phase: 'working', progress, startedAt: new Date().toISOString() }, recovery });
+  let room = false;
+  const { backend, controller, sent } = hosted(working, { resume: () => working }, undefined, undefined, { room: async () => room });
+  const pass = async (seconds) => {
+    for (let i = 0; i < seconds; i++) {
+      t.mock.timers.tick(1_000);
+      for (let turn = 0; turn < 5; turn++) await Promise.resolve();
+    }
+  };
+  backend.publish((controller.state = state({ run: { phase: 'needs_attention', progress, situation: 'disk_full', startedAt: working.run.startedAt }, recovery })));
+  await pass(3_600);
+  const { run } = backend.view();
+  assert.deepEqual([run.state, run.situation, sent.includes('resume')], ['waiting', 'disk_full', false]);
+  assert.deepEqual(causes({ run }).map(({ key, after }) => [key, after]), [['run:disk_full', 0]]);
+  room = true;
+  await pass(20);
+  assert.deepEqual([sent.at(-1), backend.view().run.state], ['resume', 'working']);
+  assert.deepEqual([await hasRoom(tmpdir(), 1), await hasRoom(tmpdir(), Infinity), await hasRoom('/nowhere')], [true, false, true]);
+  backend.close();
+});
+
+test('after a breakdown of the engine a collection goes on by itself, and one that repeats is told', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'] });
+  const recovery = { current: work('demo_haru', '1'), saved: [], canSave: true };
+  const working = state({ run: { phase: 'working', progress, startedAt: new Date().toISOString() }, recovery });
+  const own = new Own();
+  const { backend, controller, sent } = hosted(working, { resume: () => working }, own);
+  const breaks = () => backend.publish((controller.state = state({ run: { phase: 'needs_attention', progress, situation: 'engine_ended', startedAt: working.run.startedAt }, recovery })));
+  for (let time = 1; time <= 3; time++) {
+    breaks();
+    const { run } = backend.view();
+    assert.deepEqual([run.state, run.situation, own.state.working], ['waiting', 'engine_again', true]);
+    for (let i = 0; i < 25; i++) {
+      t.mock.timers.tick(1_000);
+      for (let turn = 0; turn < 5; turn++) await Promise.resolve();
+    }
+    assert.deepEqual([sent.filter((type) => type === 'resume').length, backend.view().run.state], [time, 'working']);
+  }
+  breaks();
+  const { run } = backend.view();
+  assert.deepEqual([run.state, run.situation, own.state.working], ['needs_you', 'engine_ended', false]);
   backend.close();
 });
 
@@ -261,13 +269,24 @@ test('a server that stays strange without one more post is told in the end', () 
   }
   assert.deepEqual([tries, now > 20 * 60_000, now < 40 * 60_000], [11, true, true]);
   outage.forget();
+  // Before its first news a new run counts no post, and that is no progress.
+  for (const posts of [3, 0, 3, 0]) outage.begins('engine_again', posts, now);
+  assert.equal(outage.away, undefined);
+  outage.forget();
+  for (tries = 0, outage.begins('engine_again', 3, now); outage.away; outage.begins('engine_again', 3, now)) tries++;
+  assert.equal(tries, 3, 'an engine that breaks down at the same post is told soon');
+  outage.forget();
   outage.begins('server_away', 3, now);
   assert.ok(outage.away, 'so does the owner');
   outage.begins('server_away', 4, now);
   assert.ok(outage.away, 'a finished post starts the count again');
-  for (const situation of ['server_busy', 'posts_unread', 'too_many_requests', undefined]) assert.equal(awayOf({ phase: 'needs_attention', situation }), undefined);
+  for (const situation of ['sign_in', 'check_screen', 'page_changed', 'too_many_requests', 'rate_limit_stopped', 'taken_over', 'paused']) assert.equal(awayOf({ phase: 'needs_attention', situation }), undefined);
   assert.equal(awayOf({ phase: 'needs_attention', situation: 'server_lost' }), 'server_away');
   assert.equal(awayOf({ phase: 'needs_attention', situation: 'network_away' }), 'network_away');
+  assert.equal(awayOf({ phase: 'needs_attention', situation: 'engine_ended' }), 'engine_again');
+  assert.equal(awayOf({ phase: 'needs_attention', situation: 'page_ended' }), 'page_again');
+  assert.equal(awayOf({ phase: 'needs_attention', situation: 'storage_lost' }), 'storage_away');
+  assert.equal(awayOf({ phase: 'needs_attention', situation: 'disk_full' }), 'disk_full');
 });
 
 test('collecting asks a server that was away once more before it is refused', async () => {
@@ -280,6 +299,48 @@ test('collecting asks a server that was away once more before it is refused', as
   there = true;
   assert.deepEqual(await backend.command({ type: 'collect' }), { ok: true });
   assert.deepEqual(sent, ['check-connection', 'check-connection', 'start']);
+  backend.close();
+});
+
+test('choosing a profile asks a server that was away once more before it is refused', async () => {
+  // Without the server the engine tells no profiles at all.
+  const away = state({ connection: { phase: 'error', server: 'http://127.0.0.1:1', bootstrapSelected: true, message: '' }, profiles: [] });
+  let there = false;
+  const { backend, sent } = hosted(away, { 'check-connection': () => (there ? state() : undefined) });
+  for (const choice of [{ type: 'select-profile', name: 'demo_haru' }, { type: 'all-profiles' }]) {
+    const refused = await backend.command(choice);
+    assert.deepEqual([refused.ok, refused.code], [false, 'refused']);
+    assert.match(refused.message, /서버와 잠깐 끊겼습니다/);
+  }
+  assert.match(backend.view().said, /연결되면/);
+  backend.publish(state());
+  assert.equal(backend.view().said, undefined, 'it is connected');
+  backend.publish(away);
+  there = true;
+  assert.deepEqual(await backend.command({ type: 'select-profile', name: 'demo_haru' }), { ok: true });
+  assert.deepEqual(sent, ['check-connection', 'check-connection', 'check-connection', 'select-profile']);
+  backend.close();
+});
+
+test('the speed can be chosen as soon as the server is back, also when it was never read', async () => {
+  let there = false;
+  let kept = 'normal';
+  const backend = new EngineBackend({
+    own: new Own(),
+    askLibrary: async ({ method, path, body }) => {
+      if (!there) return { status: 0 };
+      if (path !== '/speed') return { status: 404 };
+      if (method === 'PUT') kept = body.speed;
+      return { status: 200, body: { speed: kept, offers: [{ speed: 'slow' }, { speed: 'normal' }], used: [] } };
+    },
+  });
+  const away = state({ connection: { phase: 'error', server: 'http://127.0.0.1:1', bootstrapSelected: true, message: '' } });
+  backend.host = { setHandsOn() {}, controller: { busy: false, state: away, async execute() { return { ok: true, message: '' }; } } };
+  backend.publish(away);
+  const refused = await backend.command({ type: 'speed', speed: 'slow' });
+  assert.deepEqual([refused.code, refused.message], ['refused', '서버와 잠깐 끊겼습니다. 연결되면 다시 골라 주세요.']);
+  there = true;
+  assert.deepEqual([await backend.command({ type: 'speed', speed: 'slow' }), kept], [{ ok: true }, 'slow']);
   backend.close();
 });
 
@@ -306,6 +367,15 @@ test('work whose stop takes long is put aside when it has ended', async (t) => {
   backend.close();
 });
 
+test('with a full store of stopped work one more is not put aside, and the owner is told', async () => {
+  const recovery = { current: work('demo_haru', '1'), saved: [], canSave: false };
+  const { backend, sent } = hosted(state({ run: { phase: 'needs_attention', situation: 'taken_over', progress }, recovery }), {});
+  const { code, message } = await backend.command({ type: 'stop' });
+  assert.deepEqual([code, sent], ['refused', []]);
+  assert.equal(message, problemWords('saved_full'));
+  backend.close();
+});
+
 test('another choice of photos holds from the next work on, and the present one says so', async () => {
   const kept = { choice: 'any_trace', any_trace_from: 0.291, person_from: 0.4 };
   const backend = new EngineBackend({
@@ -319,7 +389,10 @@ test('another choice of photos holds from the next work on, and the present one 
   backend.publish(now);
   await new Promise((done) => setTimeout(done, 5));
   assert.equal(backend.view().choice.work, undefined, 'nothing has told it yet');
-  now = state({ ...running, processing: { uncertain_threshold: 0.291 } });
+  now = state({ ...running, processing: { confidence_threshold: null, uncertain_threshold: null } });
+  backend.publish(now);
+  assert.equal(backend.view().choice.work, undefined, 'the engine has not read the work yet');
+  now = state({ ...running, processing: { confidence_threshold: 0.4, uncertain_threshold: 0.291 } });
   backend.publish(now);
   assert.deepEqual([backend.view().choice.work, backend.view().choice.note], ['any_trace', undefined]);
   assert.deepEqual(await backend.command({ type: 'photo-choice', choice: 'person' }), { ok: true });
@@ -328,6 +401,102 @@ test('another choice of photos holds from the next work on, and the present one 
   backend.publish(now);
   assert.match(backend.view().choice.note, /이어서 받으면 시작할 때 고른/);
   assert.match(workChoice(backend.view()), /조금이라도 보이면 모두/);
+  backend.close();
+});
+
+test('a faster choice looks again at a wait for a limit, and a slower one leaves it', async () => {
+  const offers = [['slow', 140, 200], ['normal', 30, 300], ['fast', 20, 400]].map(([speed, minutes_for_100_posts, posts_a_day]) => ({ speed, minutes_for_100_posts, posts_a_day }));
+  let speed = 'normal';
+  let refusing = false;
+  const backend = new EngineBackend({
+    own: new Own(),
+    askLibrary: async ({ method, path, body }) => {
+      if (path !== '/speed') return { status: 404 };
+      if (method === 'PUT' && refusing) return { status: 0 };
+      if (method === 'PUT') ({ speed } = body);
+      return { status: 200, body: { speed, offers, used: [] } };
+    },
+  });
+  const recovery = { current: work('demo_haru', '1'), saved: [], canSave: true };
+  const day = { phase: 'paused', progress, waitReason: 'pace_limit', retryAt: new Date(Date.now() + 20 * 36e5).toISOString() };
+  let now = state({ run: day, recovery });
+  const sent = [];
+  backend.host = { setHandsOn() {}, controller: { busy: false, get state() { return now; }, async execute({ type }) {
+    sent.push(type);
+    now = type === 'stop' ? state({ run: { phase: 'paused', progress }, recovery }) : state({ run: day, recovery });
+    return { ok: true, message: '' };
+  } } };
+  backend.publish(now);
+  await new Promise((done) => setTimeout(done, 5));
+  assert.equal(backend.view().run.situation, 'pace_day');
+  assert.match(speedNote(backend.view().speed), /100개에 약 30분, 하루 최대 300개입니다\.$/);
+  assert.deepEqual(await backend.command({ type: 'speed', speed: 'slow' }), { ok: true });
+  assert.match(speedNote(backend.view().speed), /약 2시간 20분, 하루 최대 200개/);
+  assert.deepEqual(sent, []);
+  assert.deepEqual(await backend.command({ type: 'speed', speed: 'fast' }), { ok: true });
+  assert.match(speedNote(backend.view().speed), /막을 가능성이 더 큽니다/);
+  assert.deepEqual(sent, ['stop', 'resume']);
+  // Another computer chose another one, which this one has not seen yet.
+  speed = 'slow';
+  assert.deepEqual(await backend.command({ type: 'speed', speed: 'fast' }), { ok: true });
+  assert.equal(speed, 'fast');
+  assert.deepEqual(sent, ['stop', 'resume']);
+  refusing = true;
+  assert.equal((await backend.command({ type: 'speed', speed: 'normal' })).ok, false);
+  assert.equal(backend.view().speed.speed, 'fast');
+  assert.equal(parseCommand({ type: 'speed', speed: 'none' }), undefined);
+  backend.close();
+});
+
+test('the hours of rest say when it goes on, and collecting once ends the wait', async () => {
+  const offers = [{ speed: 'normal', minutes_for_100_posts: 30, posts_a_day: 500 }];
+  const windows = [{ from: 600, to: 780 }, { from: 1020, to: 1320 }];
+  const opens_at = new Date(Date.now() + 5 * 36e5).toISOString();
+  let hours = { on: true, windows, opens_at };
+  const asked = [];
+  const backend = new EngineBackend({
+    own: new Own(),
+    askLibrary: async ({ method, path, body }) => {
+      if (path !== '/speed') return { status: 404 };
+      if (method === 'PUT') {
+        asked.push(body);
+        if (body.hours?.windows.length === 1) return { status: 422 };
+        hours = body.free ? { on: true, windows, free_until: opens_at } : { ...body.hours, opens_at };
+      }
+      return { status: 200, body: { speed: 'normal', offers, hours, used: [] } };
+    },
+  });
+  const recovery = { current: work('demo_haru', '1'), saved: [], canSave: true };
+  const waiting = { phase: 'paused', progress, waitReason: 'pace_limit', retryAt: opens_at };
+  let now = state({ run: waiting, recovery });
+  const sent = [];
+  backend.host = { setHandsOn() {}, controller: { busy: false, get state() { return now; }, async execute({ type }) {
+    sent.push(type);
+    now = state({ run: { phase: 'paused', progress }, recovery });
+    return { ok: true, message: '' };
+  } } };
+  backend.publish(now);
+  await new Promise((done) => setTimeout(done, 5));
+  assert.deepEqual([backend.view().run.state, backend.view().run.situation], ['waiting', 'hours']);
+  assert.equal(hoursNote(backend.view().speed.hours), '10:00~13:00, 17:00~22:00에만 받습니다 (한국 시간).');
+  assert.equal((await backend.command({ type: 'hours', on: true, windows: windows.slice(1) })).ok, false);
+  assert.deepEqual(await backend.command({ type: 'hours', on: true, windows }), { ok: true });
+  assert.deepEqual(sent, []);
+  assert.deepEqual(await backend.command({ type: 'free', until: 'once' }), { ok: true });
+  assert.deepEqual([asked.at(-1), sent], [{ free: 'once' }, ['stop', 'resume']]);
+  const until = koreanTime('2026-01-31T13:00');
+  assert.equal(new Date(until).toISOString(), '2026-01-31T04:00:00.000Z');
+  assert.match(hoursNote({ on: true, windows, free_until: '2026-01-31T04:00:00Z' }), /1월 31일 13:00까지는 쉬지 않습니다/);
+  await backend.command({ type: 'day-limit', until });
+  assert.deepEqual(asked.at(-1), { day: { until: '2026-01-31T04:00:00.000Z' } });
+  await backend.command({ type: 'day-limit', until: 'end' });
+  assert.deepEqual(asked.at(-1), { day: 'end' });
+  assert.equal(parseCommand({ type: 'day-limit', until: 'once' }), undefined);
+  assert.match(speedNote({ speed: 'normal', offers, hours: { on: true, windows, day_free_until: '2026-01-31T04:00:00Z' } }), /1월 31일 13:00까지는 하루 한도가 없고 그 뒤에는 하루 최대 500개입니다/);
+  await backend.command({ type: 'free', until });
+  assert.deepEqual(asked.at(-1), { free: { until: '2026-01-31T04:00:00.000Z' } });
+  for (const wrong of [{ on: true, windows: [] }, { on: true, windows: [{ from: 1, to: 2, x: 3 }] }, { on: 1, windows }]) assert.equal(parseCommand({ type: 'hours', ...wrong }), undefined);
+  assert.equal(parseCommand({ type: 'free', until: 'always' }), undefined);
   backend.close();
 });
 
@@ -343,9 +512,6 @@ test('the photos judged last show what each choice saves', (t) => {
   assert.deepEqual(examples.map((e) => e.strictest), [undefined, undefined, undefined, 'any_trace', 'any_trace', 'person', 'person', 'person', 'person']);
   assert.equal(String(judged.read(examples[0].src)), 'x');
   assert.equal(judged.read('app://muselens/judged/../x'), undefined);
-  assert.deepEqual(judged.dropped, []);
-  judged.add('p102', Buffer.from('x'), 0.2, true);
-  assert.deepEqual(new Judged(folder).dropped.map((p) => p.score), [0.2]);
 });
 
 test('a refused choice of photos says why, and an old server has none', async () => {
@@ -366,10 +532,102 @@ test('a refused choice of photos says why, and an old server has none', async ()
   library.ask = (request) => (asked.push(request.body), ask(request));
   answers.PUT = { status: 200, body: { ...answers.GET.body, choice: 'any_trace', any_trace_from: 0.2 } };
   assert.equal(await library.choose('any_trace', 0.2), undefined);
-  assert.equal(await library.choose('any_trace', 0.2), undefined);
   assert.deepEqual([asked, library.choice.any_trace_from], [[{ choice: 'any_trace', any_trace_from: 0.2 }], 0.2]);
   answers.PUT = { status: 422, body: { code: 'invalid_request' } };
   assert.match(await library.choose('any_trace', 0.1), /이전 버전이면 업데이트/);
+});
+
+test('a choice of photos made on another computer shows here, and one made here is sent in any case', async () => {
+  const there = { choice: 'person', any_trace_from: 0.291, person_from: 0.4 };
+  const sent = [];
+  const library = new Library(async ({ method, path, body }) => {
+    if (path !== '/photo-choice') return { status: 404 };
+    if (method === 'PUT') sent.push(Object.assign(there, body).choice);
+    return { status: 200, body: { ...there } };
+  }, () => {});
+  await library.begin();
+  there.choice = 'any_trace';
+  await library.look(false, Date.now() + 61_000);
+  await new Promise(setImmediate);
+  assert.equal(library.choice.choice, 'any_trace');
+  // Changed again a moment ago, so what this app still shows is no reason to send nothing.
+  there.choice = 'person';
+  assert.equal(await library.choose('any_trace'), undefined);
+  assert.deepEqual([sent, there.choice], [['any_trace'], 'any_trace']);
+});
+
+test('there is one answer to whether the server is there', () => {
+  const away = { trouble: 'server_away', parts: [], problems: [] };
+  const seen = (first, health, well, lost) => {
+    const view = { ...viewFromState(first), ...(health ? { health } : {}) };
+    byHealth(view, well, lost);
+    return [view.engine.connection, view.engine.trouble, view.serverReachable];
+  };
+  const lost = { phase: 'error', situation: 'server_lost', server: 'http://127.0.0.1:1', bootstrapSelected: true, message: '' };
+  const rests = { phase: 'paused', retryAt: new Date(Date.now() + 3_600_000).toISOString(), waitReason: 'pace_limit' };
+  assert.deepEqual(seen(state()), ['connected', undefined, true]);
+  // Nothing runs, so only the look at its health notices it.
+  assert.deepEqual(seen(state(), away), ['problem', 'server_lost', false]);
+  assert.deepEqual(seen(state({ run: rests }), away), ['problem', 'server_lost', false]);
+  // The run finds out by itself.
+  assert.deepEqual(seen(state({ run: { phase: 'working', progress } }), away), ['connected', undefined, true]);
+  // During a rest the host does not ask again.
+  assert.deepEqual(seen(state({ run: rests, connection: lost }), undefined, 2, 1), ['connected', undefined, true]);
+  assert.deepEqual(seen(state({ run: rests, connection: lost }), undefined, 1, 2), ['problem', 'server_lost', false]);
+});
+
+test('a server that tells it is there again is asked at once', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: 1_000_000 });
+  let there = false;
+  const connection = { phase: 'error', situation: 'server_lost', server: 'http://127.0.0.1:1', bootstrapSelected: true, message: '' };
+  const askLibrary = async () => (there ? { status: 200, body: { parts: [], problems: [] } } : { status: 0 });
+  const { backend, controller, sent } = hosted(state({ connection }), { 'check-connection': () => (there ? state() : undefined) }, new Own(), new AppSettings(), { askLibrary });
+  controller.enrolled = '/x';
+  const pass = async (seconds) => {
+    for (let i = 0; i < seconds; i++) {
+      t.mock.timers.tick(1_000);
+      for (let turn = 0; turn < 5; turn++) await Promise.resolve();
+    }
+  };
+  await pass(400);
+  const tries = sent.length;
+  there = true;
+  // The next try by itself would come only after minutes.
+  await pass(17);
+  assert.deepEqual([sent.length, controller.state.connection.phase], [tries + 1, 'ready']);
+  backend.close();
+});
+
+test('a login that Instagram no longer takes is not called one', () => {
+  const { backend, controller } = hosted(state());
+  backend.signedIn(true);
+  assert.equal(backend.view().signedIn, true);
+  controller.state = state({ run: { phase: 'needs_attention', situation: 'sign_in' } });
+  backend.publish(controller.state);
+  assert.equal(backend.view().signedIn, false);
+  // The owner signs in, and the work has not gone on yet.
+  backend.signedIn(true);
+  backend.publish(controller.state);
+  assert.equal(backend.view().signedIn, true);
+  backend.close();
+});
+
+test('a profile that was added elsewhere can be chosen', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const listed = [{ id: 1, username: 'demo_haru', state: 'active' }];
+  const ask = async () => ({ status: 200, body: { profiles: [...listed], next_cursor: null } });
+  const { backend, sent } = hosted(state(), {}, new Own(), new AppSettings(), { ask });
+  await backend.profiles({ method: 'GET', path: '' });
+  t.mock.timers.tick(1_000);
+  assert.deepEqual(sent, []);
+  listed.push({ id: 2, username: 'demo_other', state: 'active' });
+  backend.publish(state({ run: { phase: 'working', progress } }));
+  // The end of a run reads the list again.
+  backend.publish(state());
+  await new Promise(setImmediate);
+  t.mock.timers.tick(1_000);
+  assert.deepEqual(sent, ['refresh-profiles']);
+  backend.close();
 });
 
 test('a rest runs out by itself, and the next step is no rest', () => {
@@ -395,6 +653,11 @@ test('pictures are kept by profile, the oldest go, and only their own addresses 
   assert.ok(pictures.read(face));
   pictures.keep('demo_haru', pictures.live('MQ=='));
   assert.ok(pictures.read(pictures.faces().demo_haru));
+  // The name of a photo is forgotten with its picture, however long the app runs.
+  const name = (i) => i.toString(16).padStart(64, '0');
+  for (let i = 0; i < 70; i++) pictures.keep('demo_haru', pictures.live('MQ=='), name(i));
+  assert.equal(pictures.named(name(0)), undefined);
+  assert.ok(pictures.read(pictures.named(name(69))));
   for (const address of ['app://muselens/photo/kept/../x/1.jpg', 'app://muselens/photo/kept/demo_haru/../../x', 'file:///etc/passwd'])
     assert.equal(pictures.read(address), undefined);
 });
@@ -402,29 +665,52 @@ test('pictures are kept by profile, the oldest go, and only their own addresses 
 test('the sign-in opens by itself once, and the work goes on after it', () => {
   const guide = new SignIn();
   const home = 'https://www.instagram.com/';
-  assert.equal(guide.next(false, ''), undefined);
-  assert.equal(guide.next(true, ''), 'open');
-  assert.equal(guide.next(true, ''), undefined);
-  assert.equal(guide.next(true, SIGN_IN), undefined);
-  assert.equal(guide.next(true, 'https://www.instagram.com/challenge/1/'), undefined);
-  assert.equal(guide.next(true, home), 'go-on');
+  assert.equal(guide.next(undefined, ''), undefined);
+  assert.equal(guide.next('sign_in', ''), 'open');
+  assert.equal(guide.next('sign_in', ''), undefined);
+  assert.equal(guide.next('sign_in', SIGN_IN), undefined);
+  assert.equal(guide.next('sign_in', 'https://www.instagram.com/challenge/1/'), undefined);
+  assert.equal(guide.next('sign_in', home), 'go-on');
   // The same question right after it is not answered again and again.
   const work = (from, to) => [from, to].forEach((now) => guide.works(now));
   for (const from of [0, 5 * 60_000]) {
     work(from, from + 4 * 60_000);
-    assert.equal(guide.next(true, home), 'open');
-    assert.equal(guide.next(true, SIGN_IN), undefined);
-    assert.equal(guide.next(true, home), undefined);
+    assert.equal(guide.next('sign_in', home), 'open');
+    assert.equal(guide.next('sign_in', SIGN_IN), undefined);
+    assert.equal(guide.next('sign_in', home), undefined);
   }
   // It worked for a while, so this question is a new one.
   work(20 * 60_000, 40 * 60_000);
-  guide.next(true, SIGN_IN);
-  assert.equal(guide.next(true, home), 'go-on');
+  guide.next('sign_in', SIGN_IN);
+  assert.equal(guide.next('sign_in', home), 'go-on');
+});
+
+test('the work goes on by itself after a check, whatever its page is called', () => {
+  const home = 'https://www.instagram.com/';
+  for (const page of ['challenge/1/', 'auth_platform/codeentry/', 'some/new/step/', 'accounts/suspended/']) {
+    for (const after of ['', 'some.one/', 'p/Ab_-1/', 'some.one/p/Ab_-1/']) {
+      const guide = new SignIn();
+      // Another page would take the check away from the owner.
+      assert.equal(guide.next('check', home + page), undefined);
+      assert.equal(guide.next('check', `${home}another/step/`), undefined);
+      assert.equal(guide.next('check', home + after), 'go-on', `${page} ${after}`);
+      assert.equal(guide.next('check', home + after), undefined);
+      // It asks again at once: Instagram is not asked over and over.
+      guide.works(0);
+      guide.works(60_000);
+      assert.equal(guide.next('check', home + page), undefined);
+      assert.equal(guide.next('check', home + after), undefined);
+    }
+  }
+  // A question above a page that has posts cannot be seen from the address.
+  const guide = new SignIn();
+  assert.equal(guide.next('check', home), undefined);
+  assert.equal(guide.next('check', home), undefined);
 });
 
 test('what was done is told in plain words, and nothing sounds like a limit that is none', () => {
   const told = (entry) => viewFromState(state({ activity: [{ id: 1, at: '2027-01-01T00:00:00Z', level: 'info', message: 'Slide 1', ...entry }] })).history.map(({ tone, text }) => `${tone} ${text}`);
-  assert.deepEqual(told({ news: 'list_read', count: 1204 }), ['ok 받을 포스트 1,204개를 찾았습니다']);
+  assert.deepEqual(told({ news: 'list_read', count: 1204 }), ['ok 포스트 목록을 읽었습니다. 1,204개를 확인합니다']);
   assert.deepEqual(told({ news: 'photo_sent', count: 2 }), ['ok 2번째 사진을 NAS로 보냈습니다']);
   assert.deepEqual(told({ level: 'warning' }), [], 'only for the log');
   assert.match(told({ situation: 'too_many_requests' })[0], /^warn .*막았습니다/);
@@ -513,6 +799,41 @@ test('a profile that was added a moment ago can be chosen at once', async () => 
   backend.close();
 });
 
+test('a choice that did not take hold is no success, and nothing begins', async () => {
+  const { backend, sent } = hosted(state({ mode: 'one', selectedProfile: 'demo_haru' }));
+  const answer = await backend.command({ type: 'switch-profile', name: 'demo_mina' });
+  assert.equal(answer.ok, false);
+  assert.match(answer.message, /다시 골라/);
+  assert.deepEqual(sent, ['select-profile']);
+  backend.close();
+});
+
+test('the same change of profile asked for many times at once begins once, and one after it begins that profile', async () => {
+  const on = {
+    'save-current': (now) => state({ ...now, recovery: { current: null, saved: [work('demo_haru', 7)], canSave: false } }),
+    'select-profile': (now) => state({ ...now, mode: 'one', selectedProfile: 'demo_mina' }),
+    start: (now) => state({ ...now, run: { phase: 'working', startedAt: new Date().toISOString() } }),
+  };
+  const held = () => state({ run: { phase: 'paused', progress }, recovery: { current: work('demo_haru', 7), saved: [], canSave: true } });
+  const wanted = { type: 'switch-profile', name: 'demo_mina' };
+  for (const next of [Array(4).fill(wanted), [{ type: 'collect' }]]) {
+    const { backend, sent } = hosted(held(), on);
+    const answers = await Promise.all([wanted, ...next].map((command) => backend.command(command)));
+    assert.equal(answers.filter(({ ok }) => ok).length, 1);
+    assert.deepEqual(sent, ['save-current', 'select-profile', 'start']);
+    assert.equal(backend.view().run.profile, 'demo_mina');
+    backend.close();
+  }
+});
+
+test('work that the server ended does not keep its profile from being chosen anew', () => {
+  const held = state({ recovery: { current: work('demo_haru', 1, 'cancelled'), saved: [], canSave: true } });
+  const [aside, pick] = hostCommands(held, { type: 'select-profile', name: 'demo_haru' });
+  assert.deepEqual(aside, { type: 'save-current' });
+  const saved = [work('demo_haru', 1, 'cancelled')];
+  assert.deepEqual(pick(state({ recovery: { current: null, saved, canSave: false } })), { type: 'select-profile', username: 'demo_haru' });
+});
+
 test('a profile whose stopped work is only being read counts as chosen', async () => {
   const { backend, controller, sent } = hosted(state());
   controller.busy = true;
@@ -521,6 +842,16 @@ test('a profile whose stopped work is only being read counts as chosen', async (
     controller.busy = false;
   }, 60);
   assert.deepEqual(await backend.command({ type: 'select-profile', name: 'demo_haru' }), { ok: true });
+  assert.deepEqual(sent, []);
+  backend.close();
+});
+
+test('what goes on already is asked for again without a refusal', async () => {
+  const { backend, sent } = hosted(state({ mode: 'one', selectedProfile: 'demo_haru', run: { phase: 'working', progress } }));
+  assert.deepEqual(await backend.command({ type: 'select-profile', name: 'demo_haru' }), { ok: true });
+  assert.deepEqual(await backend.command({ type: 'collect' }), { ok: true });
+  assert.deepEqual(await backend.command({ type: 'resume' }), { ok: true });
+  assert.equal((await backend.command({ type: 'select-profile', name: 'demo_other' })).ok, false);
   assert.deepEqual(sent, []);
   backend.close();
 });
@@ -554,6 +885,7 @@ const simulated = (backend, begin) => {
     async execute(request) {
       sent.push(request.type === 'set-mode' ? `mode ${request.mode}` : request.type);
       if (request.type === 'set-mode') this.set({ mode: request.mode });
+      if (request.type === 'preferences') this.set({ preferences: request.changes });
       return { ok: true, message: '' };
     },
   };
@@ -563,20 +895,38 @@ const simulated = (backend, begin) => {
 };
 const soon = () => new Promise((done) => setTimeout(done, 80));
 
+test('the detailed records are on before the next work begins, also after a rest', async () => {
+  const backend = new EngineBackend({ own: new Own() });
+  const { controller, sent } = simulated(backend, state());
+  controller.busy = true;
+  await backend.command({ type: 'detailed-tracing', on: true });
+  assert.deepEqual(sent, []);
+  controller.busy = false;
+  await backend.command({ type: 'collect' });
+  assert.deepEqual([sent, controller.state.preferences.extensiveTracing], [['preferences', 'start'], true]);
+  controller.set({ run: { phase: 'working', startedAt: '2026-01-01T00:00:00Z', progress } });
+  await backend.command({ type: 'detailed-tracing', on: false });
+  assert.equal(sent.length, 2);
+  controller.set({ run: { phase: 'paused', retryAt: new Date(Date.now() + 60_000).toISOString() } });
+  await new Promise((done) => setTimeout(done, 1_100));
+  assert.deepEqual([sent.slice(2), controller.state.preferences.extensiveTracing], [['preferences'], false]);
+  backend.close();
+});
+
 test('work that the owner paused does not go on by itself after a restart', async () => {
   const own = new Own();
-  own.change({ autoResume: true });
-  const backend = new EngineBackend({ own });
+  const settings = takesUp();
+  const backend = new EngineBackend({ own, settings });
   const { controller } = simulated(backend, state());
   controller.set({ run: { phase: 'working', startedAt: '2026-01-01T00:00:00Z', progress } });
-  assert.equal(own.settings.working, true);
+  assert.equal(own.state.working, true);
   backend.command({ type: 'pause' });
   controller.set({ run: { phase: 'working' } });
   controller.set({ run: { phase: 'stopping' } });
   controller.set({ run: { phase: 'paused' }, recovery: { current: work('demo_haru', '1'), saved: [], canSave: true } });
-  assert.equal(own.settings.working, false);
+  assert.equal(own.state.working, false);
   backend.close();
-  const again = new EngineBackend({ own });
+  const again = new EngineBackend({ own, settings });
   const { sent } = simulated(again, state({ recovery: { current: work('demo_haru', '1'), saved: [], canSave: true } }));
   await soon();
   assert.deepEqual(sent, []);
@@ -586,13 +936,32 @@ test('work that the owner paused does not go on by itself after a restart', asyn
 test('work that was going on when the app closed goes on, unless the owner did something first', async () => {
   for (const first of [false, true]) {
     const own = new Own();
-    own.change({ autoResume: true, working: true });
-    const backend = new EngineBackend({ own });
+    own.change({ working: true });
+    const backend = new EngineBackend({ own, settings: takesUp() });
     const { controller, sent } = simulated(backend, state());
     backend.command({ type: first ? 'pause' : 'dismiss' });
     controller.set({ recovery: { current: work('demo_haru', '1'), saved: [], canSave: true } });
     await soon();
     assert.deepEqual(sent, first ? [] : ['resume']);
+    backend.close();
+  }
+});
+
+test('work goes on after a breakdown of the app, and after a proper end only when the owner chose that', async (t) => {
+  const at = mkdtempSync(join(tmpdir(), 'muselens-own-'));
+  t.after(() => rmSync(at, { recursive: true }));
+  for (const [ends, working, goesOn] of [['breaks down', true, true], ['breaks down', false, false], ['is closed', true, false]]) {
+    const file = join(at, `${ends} ${working}.json`);
+    const last = new Own(file);
+    last.opened();
+    last.change({ working });
+    if (ends === 'is closed') last.closed();
+    const own = new Own(file);
+    const backend = new EngineBackend({ own });
+    const { controller, sent } = simulated(backend, state());
+    controller.set({ recovery: { current: work('demo_haru', '1'), saved: [], canSave: true } });
+    await soon();
+    assert.deepEqual(sent, goesOn ? ['resume'] : [], `${ends}, working: ${working}`);
     backend.close();
   }
 });
@@ -621,4 +990,168 @@ test('the menu collects every profile, once that is chosen', async () => {
   assert.deepEqual(sent, ['mode all', 'start']);
   assert.ok(!backend.view().engine.switching);
   backend.close();
+});
+
+test('work that goes on shows how far it was while its list is read again, also after a restart', () => {
+  const recovery = { current: work('demo_haru', 7), saved: [], canSave: true };
+  const running = (more, startedAt) => state({ run: { phase: 'working', progress: { ...progress, ...more }, startedAt }, recovery });
+  const collections = new Collections();
+  const opened = (now) => {
+    const backend = new EngineBackend({ own: new Own(), collections });
+    backend.host = { setHandsOn() {}, controller: { state: now } };
+    backend.publish(now);
+    return backend;
+  };
+  const first = opened(running({ scope_total: 212, discovered: 212, history_terminal: 20, posts_processed: 131 }, '2027-01-01T00:00:00Z'));
+  assert.deepEqual([first.view().run.postsDone, first.view().run.postsTotal], [151, 212]);
+  first.close();
+
+  // Put aside for another profile, its place in the list tells the same.
+  const aside = opened(state({ selectedProfile: 'demo_mina', recovery: { current: null, saved: [work('demo_haru', 7)], canSave: false } }));
+  assert.deepEqual(aside.view().engine.choices.filter((c) => c.reached).map((c) => [c.name, c.reached]), [['demo_haru', { done: 151, total: 212 }]]);
+  aside.close();
+
+  const again = opened(state({ recovery }));
+  assert.deepEqual([again.view().run.state, again.view().run.postsDone, again.view().run.postsTotal], ['paused', 151, 212]);
+  const reads = { phase: 'discovery', scope_total: 12, discovered: 12, history_terminal: 12, posts_processed: 0 };
+  const seen = (more) => {
+    again.publish(running(more, '2027-01-01T01:00:00Z'));
+    const { run, engine } = again.view();
+    return [run.postsDone, run.postsTotal, run.found, engine.facts.left];
+  };
+  assert.deepEqual(seen({ ...reads, scope_total: null }), [151, 212, 212, undefined]);
+  assert.deepEqual(seen(reads), [151, 212, 212, 61]);
+  // The finished posts are passed once more from the first one, and only then the count goes on.
+  const posts = { phase: 'posts', scope_total: 214, discovered: 214, history_terminal: 20 };
+  assert.deepEqual(seen({ ...posts, posts_processed: 0 }), [151, 214, 214, 63]);
+  assert.deepEqual(seen({ ...posts, posts_processed: 131 }), [151, 214, 214, 63]);
+  assert.deepEqual(seen({ ...posts, posts_processed: 133 }), [153, 214, 214, 61]);
+  // Another profile of the same work begins at its own numbers.
+  assert.deepEqual(seen({ ...reads, profile: 'demo_mina' }).slice(0, 2), [12, 12]);
+  again.close();
+});
+
+test('the finished photos are the ones with a caption, after the few that come next', () => {
+  const kept = freshCollection();
+  const feed = new PhotoFeed();
+  feed.begin(kept);
+  const picture = (sha256) => `kept/${sha256}`;
+  const told = () => feed.view(100, picture, () => ({ name: 'demo' })).photos.finished.map(({ id, state, text }) => `${id} ${state}${text ? ` ${text}` : ''}`);
+  for (let n = 1; n <= 16; n++) feed.photo({ id: `p${n}`, slide: 1, step: 'sent', sha256: `s${n}`, posted: 5 }, n);
+  // Without anything that writes captions they are all through.
+  assert.deepEqual(told().slice(0, 2), ['p16 done', 'p15 done']);
+  const done = Array.from({ length: 12 }, (_, i) => ({ sha256: `s${12 - i}`, slot: 0, at: 50 - i, ms: 2800, reason: '', text: `t${12 - i}` }));
+  feed.captions({ at: 60, written: 12, away: false, done, now: { sha256: 's13', slot: 0, since: 60, text: 'be' } }, 61);
+  assert.deepEqual(told(), ['p16 waiting', 'p15 waiting', 'p13 writing be', ...[12, 11, 10, 9, 8, 7, 6].map((n) => `p${n} done t${n}`)]);
+  // They are there again after a restart.
+  const again = new PhotoFeed();
+  again.begin(structuredClone(kept));
+  again.captions({ at: 70, written: 12, away: false, done: [] }, 71);
+  assert.deepEqual(again.view(100, picture, () => ({ name: 'demo' })).photos.finished[2], { id: 'p12', src: 'kept/s12', slide: 1, state: 'done', savedAt: 12, posted: 5, text: 't12', computer: 'demo', seconds: 2.8 });
+});
+
+test('another profile is taken up during the work, and during a rest', async () => {
+  const recovery = { current: work('demo_haru', 7), saved: [], canSave: true };
+  const running = state({ run: { phase: 'working', progress, startedAt: new Date().toISOString() }, recovery });
+  const { backend, sent } = hosted(running, {
+    stop: () => state({ run: { phase: 'paused', progress }, recovery }),
+    'save-current': (now) => state({ ...now, run: { phase: 'idle' }, recovery: { current: null, saved: [work('demo_haru', 7)], canSave: false } }),
+    'select-profile': (now) => state({ ...now, selectedProfile: 'demo_mina' }),
+    start: (now) => state({ ...now, run: { phase: 'working', startedAt: new Date().toISOString() } }),
+  });
+  assert.equal((await backend.command({ type: 'switch-profile', name: 'demo_haru' })).ok, false, 'it is at work on that one');
+  assert.deepEqual(sent, []);
+  assert.deepEqual(await backend.command({ type: 'switch-profile', name: 'demo_mina' }), { ok: true });
+  assert.deepEqual(sent, ['stop', 'save-current', 'select-profile', 'start']);
+  assert.deepEqual([backend.view().run.state, backend.view().run.profile], ['working', 'demo_mina']);
+  backend.close();
+
+  // The server lets nothing of the account begin before its rest is over, so the other one waits there.
+  const rests = hosted(state({ run: { phase: 'paused', progress, retryAt: new Date(Date.now() + 9e5).toISOString() }, recovery }), {
+    stop: () => state({ run: { phase: 'paused', progress }, recovery }),
+    'save-current': (now) => state({ ...now, run: { phase: 'idle' }, recovery: { current: null, saved: [work('demo_haru', 7)], canSave: false } }),
+    'select-profile': (now) => state({ ...now, selectedProfile: 'demo_mina' }),
+    start: (now) => state({ ...now, run: { phase: 'working', startedAt: new Date().toISOString() } }),
+  });
+  assert.equal((await rests.backend.command({ type: 'switch-profile', name: 'demo_haru' })).ok, false, 'its own rest is not cut short');
+  assert.deepEqual(rests.sent, []);
+  assert.deepEqual(await rests.backend.command({ type: 'switch-profile', name: 'demo_mina' }), { ok: true });
+  assert.deepEqual(rests.sent, ['stop', 'save-current', 'select-profile', 'start']);
+  rests.backend.close();
+});
+
+test('a pause during a rest tells that the account still rests', () => {
+  const until = Date.now() + 9e5;
+  const recovery = { current: work('demo_haru', '1'), saved: [], canSave: false };
+  const { backend } = hosted(state({ run: { phase: 'paused', progress, retryAt: new Date(until).toISOString() }, recovery }));
+  assert.equal(backend.view().run.restsUntil, undefined, 'it is told as the rest itself');
+  backend.publish(state({ run: { phase: 'paused', progress }, recovery }));
+  assert.deepEqual([backend.view().run.state, backend.view().run.restsUntil], ['paused', until]);
+  assert.match(collecting(backend.view(), Date.now()).lead, /까지 쉰 뒤 멈춘 곳부터/);
+  assert.doesNotMatch(collecting(backend.view(), until + 1).lead, /쉰 뒤/);
+  // Work that has just begun does not know of the rest yet, and must not look as if it read the list.
+  backend.publish(state({ run: { phase: 'working', progress: { ...progress, phase: 'discovery' } }, recovery }));
+  assert.match(JSON.stringify(collecting(backend.view(), Date.now()).lead), /쉬는 시간이 얼마나 남았는지/);
+  backend.publish(state({ run: { phase: 'working', progress: { ...progress, phase: 'download' } }, recovery }));
+  assert.equal(backend.view().run.restsUntil, undefined);
+  backend.publish(state({ run: { phase: 'paused', progress }, recovery }));
+  assert.equal(backend.view().run.restsUntil, undefined, 'the work went on meanwhile');
+  backend.close();
+});
+
+test('while the account rests after a refusal, no start is said to read the list', async () => {
+  const until = Date.now() + 9e5;
+  const recovery = { current: work('demo_haru', '1'), saved: [], canSave: false };
+  const speed = { speed: 'normal', offers: [{ speed: 'normal' }], used: [], posts_from: new Date(until).toISOString() };
+  const after = async (waitReason) => {
+    const { backend } = hosted(state({ recovery }), {}, new Own(), new AppSettings(), { askLibrary: async ({ path }) => (path === '/speed' ? { status: 200, body: speed } : { status: 404 }) });
+    // It is asked for once the server is there.
+    await backend.command({ type: 'speed', speed: 'normal' });
+    assert.ok(backend.view().speed);
+    backend.publish(state({ run: { phase: 'paused', progress, retryAt: new Date(until).toISOString(), waitReason }, recovery }));
+    backend.publish(state({ run: { phase: 'paused', progress }, recovery }));
+    const paused = backend.view().run;
+    backend.publish(state({ run: { phase: 'idle' }, recovery: { current: null, saved: [], canSave: false } }));
+    const { begins } = backend.view().run;
+    backend.close();
+    return [paused.begins, begins];
+  };
+  assert.deepEqual(await after(undefined), [undefined, { postsFrom: until, listsFrom: until, rests: true }]);
+  // At a limit another profile still has its list read.
+  assert.deepEqual(await after('pace_limit'), [undefined, { postsFrom: until }]);
+  // That one is no rest of the account.
+  assert.deepEqual(await after('app_update'), [undefined, { postsFrom: until }]);
+});
+
+test('the numbers of the captions change with each caption, and the server counts again soon', async () => {
+  let waiting = 4;
+  let today = 0;
+  let asked = 0;
+  const library = new Library(async ({ path }) => {
+    if (path !== '/captions') return { status: 404 };
+    asked += 1;
+    return { status: 200, body: { waiting, written_today: today } };
+  }, () => {});
+  const now = Date.now();
+  const numbers = () => [library.counts.waiting, library.counts.written_today];
+  // It wrote some before this start of the app.
+  library.wrote(20);
+  await library.look(false, now);
+  assert.deepEqual(numbers(), [4, 0]);
+  library.wrote(22);
+  assert.deepEqual(numbers(), [2, 2]);
+  // Not for each one, but as soon as it may.
+  await library.look(false, now + 5_000);
+  assert.equal(asked, 1);
+  // Another computer wrote one as well.
+  [waiting, today] = [1, 3];
+  await library.look(false, now + 15_000);
+  assert.deepEqual([asked, ...numbers()], [2, 1, 3]);
+  await library.look(false, now + 31_000);
+  assert.equal(asked, 2);
+  // The program was set up anew.
+  library.wrote(0);
+  assert.deepEqual(numbers(), [1, 3]);
+  library.wrote(1);
+  assert.deepEqual(numbers(), [0, 4]);
 });

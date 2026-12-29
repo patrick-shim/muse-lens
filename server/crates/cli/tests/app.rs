@@ -19,16 +19,23 @@ use tokio::{
 /// Words of each command. `CODE` stands for a file with a connection code.
 const COMMANDS: &[&str] = &[
     "start",
+    "report",
+    "report --show",
     "open",
     "open collect",
     "open captions",
     "open profiles",
+    "open health",
     "open history",
     "open settings",
     "status",
     "wait --timeout 5",
     "choose @Fixture",
     "choose --all",
+    "collect fixture --switch",
+    "collect fixture other",
+    "collect fixture other --switch",
+    "collect other fixture --rest",
     "collect",
     "collect fixture --wait --timeout 5",
     "collect --all",
@@ -38,7 +45,12 @@ const COMMANDS: &[&str] = &[
     "resume --wait",
     "retry",
     "cancel-wait",
+    "instagram",
+    "instagram --done",
+    "connect nas.home:8081",
+    "connect nas.home:8081 --name computer",
     "connect --code-file CODE --name computer",
+    "connect --stop",
     "check",
     "switch-account --yes",
     "profiles list --search fix",
@@ -51,9 +63,14 @@ const COMMANDS: &[&str] = &[
     "profiles priority fixture high",
     "profiles skipped fixture",
     "profiles retry fixture",
+    "profiles retry fixture --post Abc_1 --slide 3",
     "captions show",
+    "captions setup",
+    "captions setup --model model",
     "captions save 1 --address http://computer:11434 --model model",
     "captions remove 1",
+    "captions accept http://10.0.0.2:11434",
+    "captions decline http://10.0.0.2:11434",
     "captions limit 20",
     "captions limit --none",
     "captions choice auto",
@@ -67,18 +84,56 @@ const COMMANDS: &[&str] = &[
     "photo-choice",
     "photo-choice person",
     "photo-choice any_trace --from 0.2",
+    "speed",
+    "speed fast",
+    "speed --day-limit",
+    "speed --count-anew --yes",
+    "speed --no-day-limit-until 2026-01-31T13:00",
+    "hours",
+    "hours --windows 10-13,17:30-22 --free-until 2026-01-31T13:00",
+    "hours --off",
+    "hours --once",
+    "hours --keep",
+    "schedule",
+    "schedule fixture --every month --take",
+    "schedule fixture --set 2 --every week",
+    "schedule --set 3 --none",
+    "schedule --none",
+    "schedule --from Old --set 2",
+    "schedule --from Old --set 1 --drop",
+    "schedule fixture --set 2 --of Old",
+    "schedule --none --set 2 --of Old",
     "photo-trial start",
     "photo-trial start --count 20 --wait --timeout 5",
     "photo-trial show",
     "photo-trial show --from 0.2",
     "photo-trial stop",
+    "dropped",
+    "dropped --profile fixture",
+    "auto-resume",
     "auto-resume on",
     "notify off",
+    "ticker off",
+    "start-minimized off",
+    "detailed-tracing on",
+    "log-sending",
+    "log-sending on --level debug --keep-mb 50",
+    "auto-minimize",
+    "theme",
+    "auto-minimize off",
+    "auto-minimize 3",
+    "health",
+    "window",
+    "window open",
+    "window minimize",
+    "machine",
     "update show",
+    "update look",
     "update install",
     "theme dark",
     "gallery",
     "dismiss",
+    "files-seen",
     "folder",
     "logs",
     "quit",
@@ -92,11 +147,23 @@ struct App {
 }
 
 fn view(state: &str) -> Value {
-    json!({"version":"0.0.0","run":{"state":state,"postsDone":3,"postsTotal":9,"profile":"fixture"},
+    json!({"version":"0.0.0","run":{"state":state,"postsDone":3,"postsTotal":9,"profile":"fixture","until":1_700_000_000_000_i64,"lists":{"postsFrom":1_700_000_000_000_i64},
+            "refusal":{"at":1_700_000_000_000_i64,"source":"page","said":"Please wait"}},
+            "schedule":{"most":5,"now":"2026-01-31T04:00:00Z","busy":false,"others":[{"set":2,"computer":"old","name":"Old","removed":false,"silent":true,"away":true,"every":"week","profiles":[],"due_at":"2026-01-30T15:00:00Z","due":false,"late":false}],"sets":3,"own":{"set":1,"computer":"x","name":"Mac","removed":false,
+                "every":"two_weeks","profiles":[{"id":7,"username":"fixture","left":true}],"due_at":"2026-01-30T15:00:00Z","due":true,"late":false}},
+            "speed":{"speed":"normal","busy":false,"lowered":{"posts_a_day":75,"refused":true},"posts_from":"2026-01-31T04:00:00Z","hours":{"on":true,"windows":[{"from":600,"to":780}],"opens_at":"2026-01-31T04:00:00Z"},"used":[{"last_hour":{"posts":1,"lists":2},
+                "last_24_hours":{"posts":3,"lists":4},"busiest_hour":{"posts":5,"lists":6}}],
+                "offers":[{"speed":"normal","minutes_for_100_posts":30,"posts_a_day":300}]},
+        "logs":{"on":true,"state":"sent","level":"info","keep_mb":20,"waiting_bytes":0,"lost":0},
+        "settings":{"autoResume":true,"autoMinimize":3,"theme":"dark"},
         "trial":{"state":"ended"},"choice":{"choice":"any_trace","judged":{"all":3,"any_trace":2,"person":1}},
         "engine":{"connection":"connected","selected":"fixture",
-            "captions":{"computers":[{"slot":1,"address":"http://c:1","model":"m","status":"s"}],"limit":null,
-                "given_up":[{"id":386113,"reason":"글이 너무 깁니다","text":"Too long","at":5}],"given_up_total":1}},
+            "joining":{"needed":false,"busy":state=="working","computer":"desk","server":"http://nas.home:8081","digits":"012345"},
+            "captions":{"use":{"state":"writing","tone":"ok","text":"fixture writes","computer":"Fixture PC","model":"fixture:8b","why":"Mac: off"},"computers":[{"slot":1,"address":"http://c:1","model":"m","status":"s"}],"limit":null,
+                "given_up":[{"id":386113,"reason":"글이 너무 깁니다","text":"Too long","at":5}],"given_up_total":1},
+            "captionOffers":[{"name":"","address":"http://10.0.0.2:11434","model":"m","changed":false}]},
+        "health":{"at":1_700_000_000_000_i64,"parts":[{"part":"database","tone":"ok","text":"fine"}],
+            "problems":[{"kind":"backup_overdue","username":null,"count":1,"at":null}]},
         "history":[{"at":1_700_000_000_000_i64,"tone":"ok","text":"event"}]})
 }
 
@@ -105,10 +172,52 @@ async fn answer(request: Value, state: &str, stream: &mut (impl AsyncWriteExt + 
         let _ = stream.write_all(format!("{answer}\n").as_bytes()).await;
     };
     match request["ask"].as_str().unwrap() {
+        // It is ended before it answers, or in the middle of its answer.
+        "command" if state == "killed" => {}
+        "view" if state == "killed" => {
+            let _ = stream.write_all(br#"{"ok":true,"view":{"ru"#).await;
+        }
+        "view" if state == "secrets" => {
+            let mut view = view("waiting");
+            view["unread"] =
+                json!([{"name": "settings_before", "at": 1, "aside": "settings.json.broken"}]);
+            view["mismatch"] = json!("server_behind");
+            view["run"]["step"] = json!("https://cdn.invalid/a.jpg?oh=hiddensignature");
+            view["engine"]["recent"] =
+                json!([{"at": 1, "tone": "bad", "text": "password: hidden-word"}]);
+            view["engine"]["captions"]["now"] =
+                json!({"src": "data:image/jpeg;base64,aGlkZGVucGljdHVyZQ"});
+            say(json!({"ok":true,"view":view})).await;
+        }
+        "view" if state.starts_with("captions_") => {
+            let mut view = view("idle");
+            view["engine"]["captions"] = Value::Null;
+            if state == "captions_found" {
+                view["engine"]["captionSetup"] = json!({"state":"ready","models":["fixture:8b"]});
+            }
+            say(json!({"ok":true,"view":view})).await;
+        }
         "view" => say(json!({"ok":true,"view":view(state)})).await,
         "watch" => {
             say(json!({"ok":true,"view":view("working")})).await;
             say(json!({"ok":true,"view":view(state)})).await;
+        }
+        "window" => {
+            say(json!({"ok":true,"window":{"open":true,"seconds_left":42}})).await;
+        }
+        "machine" => {
+            say(
+                json!({"ok":true,"reading":{"cpu":0.25,"memory":{"used":3,"total":9},
+                "network":{"received":1500,"sent":0}}}),
+            )
+            .await;
+        }
+        "dropped" => {
+            let photo = |profile: &str, score: f64| {
+                json!({"profile":profile,"post":"Abc_1","slide":2,
+                "score":score,"asked":score>0.2,"at":"2026-12-27T14:00:00.000Z","file":format!("/pictures/{profile}.jpg")})
+            };
+            say(json!({"ok":true,"photos":[photo("fixture", 0.223), photo("other", 0.1)]})).await;
         }
         "trial" => {
             let mut trial = json!({"state":"ended","all":3,"judged":2,"skipped":1});
@@ -131,7 +240,11 @@ async fn answer(request: Value, state: &str, stream: &mut (impl AsyncWriteExt + 
             } else if request["method"] == "GET" {
                 json!({"profiles":[profile],"next_cursor":null})
             } else {
-                assert!(request["body"]["request_id"].is_string());
+                let body = &request["body"];
+                assert!(body["request_id"].is_string());
+                if body["posts"] == json!(["Abc_1"]) {
+                    assert_eq!(body["slide"], 3);
+                }
                 profile
             };
             say(json!({"ok":true,"answer":{"status":200,"body":body}})).await;
@@ -173,6 +286,16 @@ impl App {
         let mut request: Value = serde_json::from_str(&line.unwrap().unwrap()).unwrap();
         assert_eq!(request["token"].take(), "fixture-token");
         seen.lock().unwrap().push(request.clone());
+        let looked = seen
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|one| one["command"]["type"] == "caption-refresh");
+        let state = if looked && state == "captions_unknown" {
+            "captions_found"
+        } else {
+            state
+        };
         answer(request, state, &mut writer).await;
     }
     async fn run(&self, json: bool, words: &str) -> (Exit, String) {
@@ -207,6 +330,18 @@ async fn run(folder: &Path, json: bool, words: &str) -> (Exit, String) {
     (exit, String::from_utf8(text).unwrap())
 }
 
+/// Nobody opened the page for captions yet, which is where the app begins to look.
+#[tokio::test]
+async fn the_captions_of_a_new_app_are_looked_for_when_somebody_asks() {
+    let app = App::new("captions_unknown");
+    let (exit, text) = app.run(false, "captions show").await;
+    assert_eq!(exit, Exit::Ok, "{text}");
+    assert!(text.contains("captions setup") && text.contains("fixture:8b"));
+    let (exit, _) = app.run(false, "captions show").await;
+    assert_eq!(exit, Exit::Ok);
+    assert_eq!(app.commands(), [json!({"type": "caption-refresh"})]);
+}
+
 #[tokio::test]
 async fn every_command_works_and_the_list_for_the_app_is_right() {
     let app = App::new("done");
@@ -224,7 +359,7 @@ async fn every_command_works_and_the_list_for_the_app_is_right() {
             assert!(!text.is_empty(), "{command}");
             for line in text.lines().filter(|_| json) {
                 assert!(
-                    serde_json::from_str::<Value>(line).is_ok(),
+                    serde_json::from_str::<Value>(line).is_ok_and(|told| told.is_object()),
                     "{command}: {line}"
                 );
             }
@@ -253,8 +388,16 @@ async fn every_command_works_and_the_list_for_the_app_is_right() {
 async fn requests_carry_what_was_written() {
     let app = App::new("done");
     app.run(true, "collect @Fixture").await;
+    app.run(true, "collect @Fixture --switch").await;
     app.run(true, "connect --code-file CODE --name computer")
         .await;
+    // The number is told as soon as it is there, and the address where it ended.
+    let (_, shown) = app.run(true, "connect nas.home:8081").await;
+    assert!(
+        shown.contains("012345") && shown.contains("http://nas.home:8081"),
+        "{shown}"
+    );
+    app.run(true, "connect --stop").await;
     app.run(true, "captions limit --none").await;
     app.run(true, "captions retry").await;
     let (_, shown) = app.run(false, "captions retry 386113").await;
@@ -264,7 +407,10 @@ async fn requests_carry_what_was_written() {
         [
             json!({"type":"select-profile","name":"fixture"}),
             json!({"type":"collect"}),
+            json!({"type":"switch-profile","name":"fixture"}),
             json!({"type":"enroll","code":"fixture-code","computer":"computer"}),
+            json!({"type":"enroll","code":"nas.home:8081","computer":"desk"}),
+            json!({"type":"enroll-stop"}),
             json!({"type":"caption-limit","seconds":null}),
             json!({"type":"caption-retry","photos":null}),
             json!({"type":"caption-retry","photos":[386113]}),
@@ -273,6 +419,96 @@ async fn requests_carry_what_was_written() {
     let logs = std::fs::read_to_string(app.folder.path().join("Operations/logs/cli.jsonl"));
     let logs = logs.unwrap();
     assert!(logs.contains("app connect") && !logs.contains("fixture-code"));
+}
+
+/// Everything that may not leave the app, where it would come from.
+const SECRETS: [&str; 6] = [
+    "hidden-word",
+    "hiddencookie",
+    "hiddensignature",
+    "aGlkZGVucGljdHVyZQ",
+    "fixture-token",
+    "012345",
+];
+
+fn report(folder: &Path) -> String {
+    let mut files = std::fs::read_dir(folder.join("Operations/reports")).unwrap();
+    std::fs::read_to_string(files.next().unwrap().unwrap().path()).unwrap()
+}
+
+#[tokio::test]
+async fn a_report_tells_everything_but_secrets_and_photos() {
+    let app = App::new("secrets");
+    let logs = app.folder.path().join("Operations/logs");
+    for fields in [
+        json!({"code": "engine_failed", "request_id": "11111111-1111-4111-8111-111111111111",
+            "message": "GET https://cdn.invalid/a.jpg?oh=hiddensignature failed", "cookie": "hiddencookie"}),
+        json!({"code": "engine_failed", "message": "Cookie: a=1; b=hiddencookie",
+            "body": {"password": "hidden-word", "photo": "data:image/jpeg;base64,aGlkZGVucGljdHVyZQ"}}),
+    ] {
+        muselens_logs::append(&logs, "app", "ERROR", fields).unwrap();
+    }
+    let (exit, told) = app.run(false, "report").await;
+    assert_eq!(exit, Exit::Ok, "{told}");
+    let written = report(app.folder.path());
+    for known in [
+        "[정상] 앱",
+        "[정상] 서버 연결: 연결됨",
+        "Fixture PC",
+        "끝나는 때",
+        "클라이언트 0.0.0",
+        "24시간 동안 2번",
+        "[확인 필요] 앱의 파일",
+        "[확인 필요] 버전",
+        "서버가 이 앱보다 이전 버전입니다",
+        "settings.json.broken",
+        "engine_failed",
+    ] {
+        assert!(told.contains(known), "{known}: {told}");
+        assert!(written.contains(known), "{known}: {written}");
+    }
+    assert!(written.contains("11111111-1111-4111-8111-111111111111"));
+    for secret in SECRETS {
+        assert!(!told.contains(secret), "{secret}: {told}");
+        assert!(!written.contains(secret), "{secret}: {written}");
+    }
+}
+
+#[tokio::test]
+async fn a_report_is_made_without_the_app_and_says_when_it_cannot_be_kept() {
+    let folder = tempfile::tempdir().unwrap();
+    assert_eq!(run(folder.path(), true, "report").await.0, Exit::Away);
+    let logs = folder.path().join("Operations/logs");
+    muselens_logs::append(&logs, "app", "ERROR", json!({"code": "app_failed"})).unwrap();
+    let (exit, told) = run(folder.path(), false, "report").await;
+    assert_eq!(exit, Exit::Ok, "{told}");
+    assert!(told.contains("[확인 필요] 앱") && told.contains("app_failed"));
+    assert!(report(folder.path()).contains("app_failed"));
+
+    // The oldest ones go, and what is not a report stays.
+    let reports = folder.path().join("Operations/reports");
+    for old in 10..50 {
+        std::fs::write(
+            reports.join(format!("muselens-report-20200101-0000{old}.txt")),
+            "",
+        )
+        .unwrap();
+    }
+    std::fs::write(reports.join("muselens-report-mine.txt"), "").unwrap();
+    assert_eq!(run(folder.path(), true, "report").await.0, Exit::Ok);
+    let left = std::fs::read_dir(&reports).unwrap().count();
+    assert_eq!(left, 31);
+    assert!(reports.join("muselens-report-mine.txt").exists());
+    assert!(!reports.join("muselens-report-20200101-000010.txt").exists());
+
+    std::fs::remove_dir_all(&reports).unwrap();
+    std::fs::write(&reports, "").unwrap();
+    let (exit, told) = run(folder.path(), true, "report").await;
+    assert_eq!(exit, Exit::Refused);
+    assert!(
+        told.contains("not_written") && told.contains("app_failed"),
+        "{told}"
+    );
 }
 
 #[tokio::test]
@@ -293,6 +529,16 @@ async fn waiting_ends_as_the_collection_does() {
 }
 
 #[tokio::test]
+async fn an_app_that_ends_before_its_answer_leaves_a_question_not_a_riddle() {
+    let app = App::new("killed");
+    for command in ["status", "theme dark"] {
+        let (exit, text) = app.run(true, command).await;
+        assert_eq!(exit, Exit::Away, "{command}: {text}");
+        assert!(text.contains("cut_off"), "{command}: {text}");
+    }
+}
+
+#[tokio::test]
 async fn a_trial_that_was_cut_off_still_shows_its_numbers() {
     let app = App::new("cut");
     let (exit, shown) = app.run(false, "photo-trial show --from 0.2").await;
@@ -307,6 +553,41 @@ async fn a_trial_that_was_cut_off_still_shows_its_numbers() {
         text.contains("storage_away") && text.contains("0.9"),
         "{text}"
     );
+}
+
+#[tokio::test]
+async fn a_setting_without_a_value_tells_how_it_is() {
+    let app = App::new("done");
+    for (words, expected) in [
+        ("auto-resume", "켜져 있습니다"),
+        ("auto-minimize", "3분 동안"),
+        ("theme", "어둡게"),
+        ("ticker", "알려 주지 않았습니다"),
+    ] {
+        let (exit, told) = app.run(false, words).await;
+        assert_eq!(exit, Exit::Ok);
+        assert!(told.contains(expected), "{words}: {told}");
+    }
+    let (_, told) = app.run(true, "auto-minimize").await;
+    assert_eq!(told.trim(), r#"{"minutes":3}"#);
+    assert!(app.commands().is_empty(), "to look changes nothing");
+}
+
+#[tokio::test]
+async fn photos_that_were_not_saved_are_listed_by_profile() {
+    let app = App::new("done");
+    let (_, all) = app.run(false, "dropped").await;
+    assert!(
+        all.contains("0.223")
+            && all.contains("다음 수집 때")
+            && all.contains("/pictures/other.jpg"),
+        "{all}"
+    );
+    let (exit, one) = app.run(true, "dropped --profile fixture").await;
+    assert_eq!(exit, Exit::Ok);
+    assert!(one.contains("Abc_1") && !one.contains("other"), "{one}");
+    let (_, none) = app.run(false, "dropped --profile nobody").await;
+    assert!(none.contains("없음"), "{none}");
 }
 
 #[tokio::test]
@@ -329,6 +610,12 @@ async fn refusals_and_absence_have_their_own_ends() {
     let (exit, text) = run(busy.path(), true, "start --program /bin/true").await;
     assert_eq!(exit, Exit::Away);
     assert!(text.contains("not_answering"));
+
+    let name = "가".repeat(65);
+    let long = app
+        .run(true, &format!("connect nas.home --name {name}"))
+        .await;
+    assert_eq!(long.0, Exit::Usage);
 
     let empty = tempfile::tempdir().unwrap();
     assert_eq!(run(empty.path(), true, "status").await.0, Exit::Away);

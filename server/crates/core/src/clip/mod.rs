@@ -39,6 +39,9 @@ fn length(piece: &str) -> usize {
     }
     symbols.len()
 }
+/// What a caption may take, so that all of it counts in training.
+pub const MOST: u32 = 65;
+
 pub fn tokens(text: &str) -> usize {
     // Printable ASCII maps to itself under CLIP's byte alphabet. Reject HTML
     // entities instead of silently counting a different string after unescaping.

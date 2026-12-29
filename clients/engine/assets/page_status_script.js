@@ -29,12 +29,12 @@
   try {
     const parsedLocation = new URL(location.href);
     if (parsedLocation.protocol === 'https:' &&
-        ['www.instagram.com', 'instagram.com'].includes(parsedLocation.hostname) &&
+        __INSTAGRAM_HOSTS__.includes(parsedLocation.hostname) &&
         (parsedLocation.port === '' || parsedLocation.port === '443') &&
         !parsedLocation.username && !parsedLocation.password) {
       // Only normalized origin/path identity crosses the adapter boundary.
       // Query and fragment display state remain inside this evaluation.
-      origin = 'https://www.instagram.com';
+      origin = __INSTAGRAM_ORIGIN__;
       path = parsedLocation.pathname;
     }
   } catch (_) {}
@@ -44,15 +44,29 @@
   const hasArticle = visible(article);
   const login = path.startsWith('/accounts/login') ||
     Array.from(document.querySelectorAll('input[name="username"]')).some(visible);
-  const challengePath = /\/(challenge|checkpoint)\//.test(path) ||
-    /\/accounts\/(confirm_email|verify|suspicious_login)\//.test(path);
+  const challengePath = /^\/(challenge|checkpoint)(\/|$)|^\/(auth_platform|consent)\/./.test(path) ||
+    /^\/accounts\/(two_factor_authentication|confirm_email|confirm_phone|verify|suspicious_login|suspended|disabled)(\/|$)/.test(path) ||
+    /^\/terms\/unblock(\/|$)/.test(path);
+  // A post keeps its caption in a heading, and a profile what its owner says. Neither is
+  // Instagram speaking, so on a page that shows one of them its own headings do not count.
+  const content = hasArticle || Array.from(document.querySelectorAll('main time[datetime], main header img')).some(visible);
   const notices = Array.from(document.querySelectorAll('[role="alert"], [role="dialog"], h1, h2'))
-    .filter(visible).map(el => el.innerText || '').join('\n');
+    .filter(el => visible(el) && !(content && (el.closest('article') ||
+      el.querySelector('article, time[datetime]') ||
+      (el.closest('main') && !el.matches('[role="alert"], [role="dialog"]')))))
+    .map(el => el.innerText || '').join('\n');
   const fallback = (!hasMain && !hasArticle) ? (document.body?.innerText || '') : '';
   const surfaced = `${notices}\n${fallback}`;
-  const rateLimited = /try again later|please wait a few minutes|too many requests|we restrict certain activity|나중에 다시 시도|잠시 후 다시|특정 활동.*제한/i.test(surfaced);
+  // A check of Instagram asks for something and stands alone. A page that is still being drawn
+  // asks for nothing yet, and one of a profile that is gone keeps the way to the rest of Instagram.
+  const asksAlone = !content && !document.querySelector('a[href^="/direct/"], a[href^="/explore/"]') &&
+    Array.from(document.querySelectorAll('button, input, select, textarea, a[href], [role="button"]')).some(visible) &&
+    (document.body?.innerText || '').trim() !== '';
+  const rateLimited = /please wait a few minutes|too many requests|we restrict certain activity|temporarily blocked|몇 분 (?:후|뒤|동안)|요청이 너무 많|활동.*제한|일시적으로.*차단/i.test(surfaced);
+  // Instagram also says this when something of its own failed. It names no reason then.
+  const unclear = /try again later|나중에 다시 시도|잠시 후 다시/i.test(surfaced);
   const loginWall = /log in to continue|로그인.*계속/i.test(surfaced);
-  const verification = /confirm (it'?s|that) you|verify your identity|suspicious login|security code|본인.*확인|신원.*확인/i.test(surfaced);
+  const verification = /confirm (it'?s|that) you|verify your identity|suspicious login|security code|confirm (that )?you(['’]?re| are) (a )?human|automated behavior|본인.*확인|신원.*확인|사람인지.*확인|로봇이 아닙니다|자동화된 (활동|행동)/i.test(surfaced);
   const visibility = ['visible', 'hidden', 'prerender', 'unloaded'].includes(document.visibilityState)
     ? document.visibilityState : 'unknown';
   const bodyPresent = Boolean(document.body);
@@ -82,7 +96,7 @@
           typeof entry.name === 'string') {
         const response = new URL(entry.name);
         rateLimitedResponse = response.protocol === 'https:' &&
-          ['www.instagram.com', 'instagram.com'].includes(response.hostname) &&
+          __INSTAGRAM_HOSTS__.includes(response.hostname) &&
           (response.port === '' || response.port === '443') &&
           !response.username && !response.password && response.pathname === path;
       }
@@ -91,9 +105,9 @@
   let state = 'ok', reason = '';
   if (login || loginWall) { state = 'login'; reason = login ? 'login' : 'login_notice'; }
   else if (challengePath || verification) { state = 'challenge'; reason = challengePath ? 'challenge_path' : 'verification_notice'; }
-  else if (rateLimitedResponse || rateLimited) {
+  else if (rateLimitedResponse || rateLimited || unclear) {
     state = 'rate_limited';
-    reason = rateLimitedResponse ? 'rate_limit_response' : 'rate_limit_notice';
+    reason = rateLimitedResponse ? 'rate_limit_response' : rateLimited ? 'rate_limit_notice' : 'rate_limit_unclear';
   }
   return JSON.stringify({
     ready: document.readyState,
@@ -103,6 +117,7 @@
     reason,
     hasMain,
     hasArticle,
+    asksAlone,
     visibility,
     bodyPresent,
     bodyChildCount,

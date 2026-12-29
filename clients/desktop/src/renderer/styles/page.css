@@ -1,0 +1,132 @@
+/* The page of Instagram is drawn above this element and cannot be cut by it. */
+.below > .page {
+  padding: 0 var(--space-4) var(--space-4);
+}
+.page .sui-panel-head {
+  margin: 0;
+  padding: var(--space-12) var(--space-16);
+  font-size: var(--size-14);
+  line-height: 20px;
+}
+.page h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  font-size: var(--size-14);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--track-text);
+}
+.page h2 > svg {
+  color: var(--text-3);
+}
+.page h2 > span {
+  font-weight: var(--weight-text);
+  color: var(--text-3);
+}
+.page :is(h2, .page-doing) {
+  white-space: nowrap;
+}
+.page h2 {
+  flex: none;
+}
+/* As low as the words beside it, so the page keeps its room. */
+.page-use {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+.page-use button {
+  flex: none;
+  min-height: 0;
+  margin: calc(-1 * var(--space-6)) 0;
+  padding: var(--space-6) var(--space-12);
+}
+.page-doing {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--size-14);
+  color: var(--text-3);
+}
+.page-doing[data-live] {
+  color: var(--on-select);
+}
+/* It blinks once when something else begins. */
+.page-doing[data-live] b::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin: 0 var(--space-8) 1px 0;
+  border-radius: 50%;
+  background: var(--mark);
+  animation: page-live var(--blink) ease-in-out 2;
+}
+@keyframes page-live {
+  50% {
+    opacity: 0.35;
+    scale: 0.7;
+  }
+}
+.page-doing b {
+  font-weight: var(--weight-strong);
+  animation: words-in var(--swap) var(--ease);
+}
+@keyframes words-in {
+  from {
+    opacity: 0;
+    translate: 0 7px;
+  }
+}
+.browser-slot {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border-radius: var(--radius-16);
+  background: var(--surface-2);
+}
+.browser-slot canvas {
+  position: absolute;
+}
+.opening {
+  flex: 1;
+  display: grid;
+  align-content: center;
+  gap: var(--space-16);
+  padding: 0 var(--space-40);
+  border-radius: var(--radius-4) var(--radius-4) var(--radius-16) var(--radius-16);
+  background: var(--surface-2);
+}
+.opening li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  color: var(--text-3);
+}
+.opening li > span {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface);
+  font-weight: var(--weight-bold);
+  font-size: var(--size-14);
+}
+.opening [data-state='done'] {
+  color: var(--text-2);
+}
+.opening [data-state='done'] > span {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.opening [data-state='now'] {
+  color: var(--text);
+  font-weight: var(--weight-bold);
+}
+.opening [data-state='now'] > span {
+  background: var(--ink);
+  color: var(--on-ink);
+}

@@ -3,9 +3,11 @@
 use crate::{
     Result,
     contracts::captions::{CaptionClaimWish, CaptionEnd, CaptionOffer},
+    contracts::maintenance::{Maintenance, Standstill},
     contracts::web::{
-        CaptionCounts, PhotoChoiceChange, PhotoChoiceState, PhotoSample, Profile, ProfilePage,
-        ProfilePriority, ProfileState, ProfileWork, Progress, SkippedPage, WaitReason,
+        CaptionCounts, LargerPhotos, PhotoChoiceChange, PhotoChoiceState, PhotoSample, Profile,
+        ProfilePage, ProfilePriority, ProfileState, ProfileWork, Progress, ServerHealth,
+        SkippedPage, SpeedChange, SpeedState, WaitReason,
     },
     media::ByteIdentity,
     training::Outcome,
@@ -115,10 +117,24 @@ pub trait LibraryOverview: Send + Sync {
         change: &PhotoChoiceChange,
         actor: &str,
     ) -> Result<PhotoChoiceState>;
+    async fn speed(&self) -> Result<SpeedState>;
+    /// From the next step of every computer on.
+    async fn change_speed(&self, change: &SpeedChange, actor: &str) -> Result<SpeedState>;
     /// Photos of `archive` in no order, that `kept_photo` finds. Both are refused as
     /// unavailable while the archive is away.
     async fn photo_sample(&self, archive: Uuid, count: u16) -> Result<PhotoSample>;
     async fn kept_photo(&self, archive: Uuid, photo: i64) -> Result<Option<KeptPhoto>>;
+}
+
+/// The owner's word that all work stands still. Every part of the server keeps to it.
+#[async_trait]
+pub trait MaintenanceDesk: Send + Sync {
+    /// `None`: the work goes on.
+    async fn standstill(&self) -> Result<Option<Standstill>>;
+    async fn maintenance(&self) -> Result<Maintenance>;
+    async fn stop(&self, actor: &str) -> Result<()>;
+    /// The work begins when the archive proved that it can be written.
+    async fn start(&self, actor: &str) -> Result<()>;
 }
 
 /// The photos that wait for a caption, for the computers that write one.
@@ -194,6 +210,22 @@ pub trait ProfileDirectory: Send + Sync {
         id: i64,
         posts: &[String],
     ) -> Result<ChangeOutcome>;
+    /// The next collections open these posts, or all, and take what is wider there than here.
+    async fn want_larger(
+        &self,
+        change: Change<'_>,
+        id: i64,
+        posts: &[String],
+        photos: &LargerPhotos,
+    ) -> Result<ChangeOutcome>;
+    /// The next collection saves this photo, whatever the person check says.
+    async fn want_photo(
+        &self,
+        change: Change<'_>,
+        id: i64,
+        post: &str,
+        slide: u32,
+    ) -> Result<ChangeOutcome>;
 }
 
 /// The work of a profile, from the facts of its unfinished job.
@@ -203,6 +235,9 @@ pub fn profile_work(facts: &JobFacts, computer: Option<String>, now: DateTime<Ut
         waiting: waiting.map(|(reason, _)| reason),
         until: waiting.and_then(|(_, until)| until).map(Into::into),
         computer,
+        post: None,
+        posts: None,
+        photos_saved: None,
     }
 }
 
@@ -213,6 +248,12 @@ pub type Watermarks = std::collections::BTreeMap<(WatchKind, String), String>;
 pub enum WatchKind {
     Profile,
     Progress,
+}
+
+/// The state of the server itself.
+#[async_trait]
+pub trait HealthReader: Send + Sync {
+    async fn health(&self) -> Result<ServerHealth>;
 }
 
 #[async_trait]

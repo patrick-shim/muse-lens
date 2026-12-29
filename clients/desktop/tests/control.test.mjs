@@ -53,9 +53,12 @@ async function running(t) {
     requests: new Requests(backend, log),
     view: () => backend.view(),
     trial: (from) => ({ from: from ?? null }),
+    dropped: () => ({ photos: [{ post: 'p' }] }),
     subscribe: (listener) => backend.subscribe(listener),
     open: (screen) => opened.push(screen ?? 'window'),
     quit: () => opened.push('quit'),
+    window: () => ({ open: opened.at(-1) !== 'away' }),
+    putAway: () => opened.push('away'),
   });
   await control.start();
   t.after(() => control.close());
@@ -79,6 +82,7 @@ test('the channel takes what the screen takes, and nothing else', async (t) => {
   assert.deepEqual(await ask({ ask: 'command', command: { type: 'pause' } }), { ok: true });
   assert.equal(backend.view().run.state, 'paused');
   assert.equal((await ask({ ask: 'command', command: { type: 'pause' } })).code, 'nothing_to_do');
+  assert.deepEqual(await ask({ ask: 'dropped' }), { ok: true, photos: [{ post: 'p' }] });
   assert.deepEqual(await ask({ ask: 'trial' }), { ok: true, from: null });
   assert.deepEqual(await ask({ ask: 'trial', from: 0.2 }), { ok: true, from: 0.2 });
   for (const from of [0, 1.1, '0.2', null]) assert.equal((await ask({ ask: 'trial', from })).code, 'unknown_request');
@@ -99,9 +103,10 @@ test('the channel takes what the screen takes, and nothing else', async (t) => {
     assert.equal((await ask(wrong)).code, 'unknown_request', JSON.stringify(wrong));
   for (const text of ['nonsense\n', '{"ask":"view"}\n', '{"ask":"view","token":"00"}\n', 'null\n', 'x'.repeat(70_000)])
     assert.equal(JSON.parse(await say(text)).code, 'unknown_request');
-  const written = lines(join(at, 'logs'));
+  const written = lines(join(at, 'logs')).map(({ level, fields }) => [level, fields.source, fields.request, fields.result]);
+  assert.ok(written.some((line) => line.join() === 'WARN,cli,no-limits,unknown_request'));
   assert.deepEqual(
-    written.map(({ level, fields }) => [level, fields.source, fields.request, fields.result]),
+    written.filter((line) => line[3] !== 'unknown_request'),
     [
       ['INFO', 'cli', 'pause', 'done'],
       ['WARN', 'cli', 'pause', 'nothing_to_do'],
@@ -178,6 +183,18 @@ test('a code or the address of a caption computer is never written down', async 
   assert.deepEqual(lines(at).map((line) => line.fields.result), ['refused', 'refused', 'refused']);
 });
 
+test('a request that nothing knows or that breaks is not passed over in silence', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const at = folder(t);
+  const command = async ({ type }) => { if (type === 'collect') throw new Error('broken'); return { ok: type === 'pause', code: 'refused', message: 'words' }; };
+  const requests = new Requests({ command, profiles: async () => ({ status: 0 }) }, new Log(at));
+  const well = [];
+  for (const value of [{ type: 'pause' }, { type: 'stop' }, { type: 'collect' }, { type: 'forgotten', secret: 'x' }, { type: 'http://secret' }, null]) well.push(await requests.screen(value));
+  assert.deepEqual(well, [true, true, false, false, false, false]);
+  assert.deepEqual(lines(at).slice(3).map(({ fields }) => [fields.request, fields.result]), [['forgotten', 'unknown_request'], ['?', 'unknown_request'], ['?', 'unknown_request']]);
+  assert.ok(!readFileSync(join(at, 'app.jsonl'), 'utf8').includes('secret'));
+});
+
 test('the log stays within its bounds and forgets what is old', (t) => {
   const at = folder(t);
   writeFileSync(join(at, 'app.9.jsonl'), 'old\n');
@@ -188,6 +205,41 @@ test('the log stays within its bounds and forgets what is old', (t) => {
   assert.equal(files.length, 10);
   for (const file of files) assert.ok(statSync(join(at, file)).size <= 300, file);
   assert.equal(lines(at).at(-1).fields.n, 99);
+});
+
+test('a log that could not be written for a while says how much of it is missing', (t) => {
+  const at = join(folder(t), 'logs');
+  const log = new Log(at);
+  // A file stands where its folder belongs.
+  writeFileSync(at, '');
+  for (let n = 0; n < 3; n++) log.write('INFO', { code: 'test', n });
+  rmSync(at);
+  for (let n = 3; n < 5; n++) log.write('INFO', { code: 'test', n });
+  assert.deepEqual(lines(at).map(({ fields }) => fields.n ?? [fields.code, fields.lines]), [['log_lines_lost', 3], 3, 4]);
+});
+
+test('details that the central log has are here only before an error, and all while it is cut off', (t) => {
+  const at = folder(t);
+  const log = new Log(at);
+  let has = true;
+  log.elsewhere = () => has;
+  const codes = () => lines(at).map(({ fields }) => fields.n ?? fields.code);
+  log.write('INFO', { code: 'app_started' });
+  for (let n = 0; n < 250; n++) log.write('INFO', { code: 'request', n });
+  log.write('WARN', { code: 'request', result: 'refused' });
+  assert.deepEqual(codes(), ['app_started', 'request']);
+  log.write('ERROR', { code: 'error' });
+  assert.deepEqual(codes(), ['app_started', 'request', ...Array.from({ length: 200 }, (_, n) => n + 50), 'error']);
+  const times = lines(at).map(({ timestamp }) => timestamp);
+  assert.ok(times[2] <= times.at(-1));
+  log.write('INFO', { code: 'request', n: 'last' });
+  assert.equal(codes().at(-1), 'error');
+  has = false;
+  log.write('INFO', { code: 'request', n: 'cut' });
+  assert.deepEqual(codes().slice(-3), ['error', 'last', 'cut']);
+  has = true;
+  log.write('INFO', { code: 'request', n: 'there again' });
+  assert.equal(codes().at(-1), 'cut');
 });
 
 test('each activity is written once, and the collection only when it changed', (t) => {
@@ -214,6 +266,23 @@ test('each activity is written once, and the collection only when it changed', (
       ['INFO', 'run_changed', 'working'],
       ['INFO', 'run_changed', 'paused'],
     ],
+  );
+});
+
+test('what a run says has the number of its job, and another run begins without one', (t) => {
+  const at = folder(t);
+  const log = new Log(at);
+  const activity = hostInto(log);
+  const told = (id, phase) => activity({ activity: [{ id, at: '', level: 'info', message: `m${id}` }], run: { phase, message: '' } });
+  told(1, 'starting');
+  log.job = 'one';
+  told(2, 'working');
+  told(3, 'completed');
+  told(4, 'completed');
+  told(5, 'starting');
+  assert.deepEqual(
+    lines(at).map(({ fields }) => [fields.message || fields.code, fields.trace_id]),
+    [['m1', undefined], ['m2', 'one'], ['m3', 'one'], ['run_ended', 'one'], ['m4', undefined], ['m5', undefined]],
   );
 });
 

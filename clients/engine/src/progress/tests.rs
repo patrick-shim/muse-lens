@@ -1,0 +1,347 @@
+use super::*;
+
+#[test]
+fn observed_profile_total_survives_absence_and_conflicts_stay_unknown() {
+    let mut progress = Progress::new("fixture_profile", None).unwrap();
+    assert!(!progress.update(Update::ProfileTotal(None)).unwrap());
+    progress.update(Update::ProfileTotal(Some(1234))).unwrap();
+    assert_eq!(progress.snapshot().profile_total, Some(1234));
+    assert!(!progress.update(Update::ProfileTotal(Some(1234))).unwrap());
+    assert!(!progress.update(Update::ProfileTotal(None)).unwrap());
+    assert_eq!(progress.snapshot().profile_total, Some(1234));
+    progress.update(Update::ProfileTotal(Some(1235))).unwrap();
+    assert_eq!(progress.snapshot().profile_total, None);
+    progress.update(Update::ProfileTotal(Some(1234))).unwrap();
+    assert_eq!(progress.snapshot().profile_total, None);
+    let fresh = Progress::new("other_profile", None).unwrap();
+    assert_eq!(fresh.snapshot().profile_total, None);
+    assert!(
+        progress
+            .update(Update::ProfileTotal(Some(u64::MAX)))
+            .is_err()
+    );
+}
+
+#[test]
+fn confirmed_membership_skips_update_immediately_and_replay_without_double_counting() {
+    let mut progress = Progress::new("fixture_profile", None).unwrap();
+    progress
+        .update(Update::Scope {
+            total: 433,
+            history: 403,
+            coverage_closed: false,
+            unresolved_count: 28,
+            ownership_skipped: &[],
+            acquisition_skipped: &[
+                AcquisitionSkip {
+                    shortcode: "EarlierOne".into(),
+                    stage: PostDeferRequestStage::Publication,
+                    reason: PostDeferRequestReason::PublicationUnavailable,
+                },
+                AcquisitionSkip {
+                    shortcode: "EarlierTwo".into(),
+                    stage: PostDeferRequestStage::Publication,
+                    reason: PostDeferRequestReason::PublicationUnavailable,
+                },
+            ],
+        })
+        .unwrap();
+    for index in 0..28 {
+        let skip = AcquisitionSkip {
+            shortcode: format!("Registered{index}"),
+            stage: PostDeferRequestStage::Membership,
+            reason: if index % 2 == 0 {
+                PostDeferRequestReason::MembershipUnverified
+            } else {
+                PostDeferRequestReason::MembershipUnavailable
+            },
+        };
+        assert!(
+            progress
+                .update(Update::AcquisitionSkipped {
+                    skip: &skip,
+                    unresolved: true
+                })
+                .unwrap()
+        );
+        assert!(
+            !progress
+                .update(Update::AcquisitionSkipped {
+                    skip: &skip,
+                    unresolved: true
+                })
+                .unwrap()
+        );
+        assert_eq!(progress.snapshot().acquisition_skipped_count, index + 3);
+        assert_eq!(progress.snapshot().unresolved_count, 27 - index);
+    }
+    assert_eq!(progress.snapshot().scope_total, Some(433));
+    progress
+        .update(Update::Finished { successful: true })
+        .unwrap();
+    assert_eq!(
+        progress.snapshot().phase,
+        Phase::NeedsAttention,
+        "Skip ACKs alone cannot invent coverage closure"
+    );
+    assert!(!progress.snapshot().coverage_closed);
+}
+
+#[test]
+fn acquisition_skip_totals_complete_large_profiles_and_preserve_pending_guards() {
+    let mut progress = Progress::new("fixture_profile", None).unwrap();
+    let skips = (0..503)
+        .map(|i| AcquisitionSkip {
+            shortcode: format!("Post{i}"),
+            stage: PostDeferRequestStage::Carousel,
+            reason: PostDeferRequestReason::CarouselIncomplete,
+        })
+        .collect::<Vec<_>>();
+    progress
+        .update(Update::Scope {
+            total: 505,
+            history: 2,
+            coverage_closed: true,
+            unresolved_count: 0,
+            ownership_skipped: &[],
+            acquisition_skipped: &skips,
+        })
+        .unwrap();
+    progress
+        .update(Update::Finished { successful: true })
+        .unwrap();
+    let snapshot = progress.snapshot();
+    assert_eq!(snapshot.phase, Phase::Completed);
+    assert_eq!(snapshot.acquisition_skipped_count, 503);
+    assert_eq!(snapshot.acquisition_skipped.len(), 500);
+    let mut pending = snapshot.clone();
+    pending.pending = 1;
+    assert!(!pending.is_complete());
+    let mut malformed = snapshot.clone();
+    malformed.acquisition_skipped[0].reason = PostDeferRequestReason::OwnershipUnverified;
+    assert!(malformed.validate().is_err());
+    let mut duplicate = snapshot.clone();
+    duplicate.acquisition_skipped[1] = duplicate.acquisition_skipped[0].clone();
+    assert!(duplicate.validate().is_err());
+}
+
+#[test]
+fn finite_scope_open_coverage_never_reports_completion() {
+    let mut progress = Progress::new("fixture_profile", None).unwrap();
+    progress
+        .update(Update::Scope {
+            total: 1,
+            history: 0,
+            coverage_closed: false,
+            unresolved_count: 0,
+            ownership_skipped: &[],
+            acquisition_skipped: &[],
+        })
+        .unwrap();
+    progress
+        .update(Update::Post {
+            shortcode: "Verified",
+            deferred: false,
+        })
+        .unwrap();
+    progress
+        .update(Update::Finished { successful: true })
+        .unwrap();
+    assert_eq!(progress.snapshot().phase, Phase::NeedsAttention);
+    assert_eq!(progress.snapshot().posts_processed, 1);
+    progress
+        .update(Update::Scope {
+            total: 1,
+            history: 0,
+            coverage_closed: true,
+            unresolved_count: 0,
+            ownership_skipped: &[],
+            acquisition_skipped: &[],
+        })
+        .unwrap();
+    progress
+        .update(Update::Finished { successful: true })
+        .unwrap();
+    assert_eq!(progress.snapshot().phase, Phase::Completed);
+}
+#[test]
+fn discovery_deduplicates_independent_passes_without_inventing_profile_total() {
+    let mut progress = Progress::new("fixture_profile", None).unwrap();
+    assert_eq!(progress.snapshot().scope_total, None);
+    let codes = vec!["one".into(), "two".into()];
+    progress.update(Update::Discovered(&codes)).unwrap();
+    assert!(!progress.update(Update::Discovered(&codes)).unwrap());
+    assert_eq!(progress.snapshot().discovered, 2);
+    assert_eq!(progress.snapshot().profile_total, None);
+}
+
+#[test]
+fn history_scope_and_deferred_outcomes_cannot_fabricate_completion() {
+    let mut progress = Progress::new("fixture_profile", None).unwrap();
+    progress
+        .update(Update::Scope {
+            total: 3,
+            history: 1,
+            coverage_closed: true,
+            unresolved_count: 0,
+            ownership_skipped: &[],
+            acquisition_skipped: &[],
+        })
+        .unwrap();
+    progress
+        .update(Update::Post {
+            shortcode: "one",
+            deferred: false,
+        })
+        .unwrap();
+    progress
+        .update(Update::Post {
+            shortcode: "two",
+            deferred: true,
+        })
+        .unwrap();
+    progress
+        .update(Update::Finished { successful: true })
+        .unwrap();
+    assert_eq!(progress.snapshot().phase, Phase::NeedsAttention);
+    assert_eq!(progress.snapshot().posts_processed, 1);
+    assert_eq!(progress.snapshot().posts_deferred, 1);
+    progress
+        .update(Update::Post {
+            shortcode: "two",
+            deferred: false,
+        })
+        .unwrap();
+    progress
+        .update(Update::Finished { successful: true })
+        .unwrap();
+    assert_eq!(progress.snapshot().phase, Phase::Completed);
+    assert_eq!(progress.snapshot().posts_processed, 2);
+}
+
+#[test]
+fn analysis_is_per_asset_and_disabled_and_errors_remain_distinct() {
+    let mut progress = Progress::new("fixture_profile", None).unwrap();
+    for _ in 0..3 {
+        progress
+            .update(Update::Analysis {
+                asset_id: 1,
+                decision: AnalysisDecision::Human,
+                disabled: false,
+                had_error: false,
+            })
+            .unwrap();
+    }
+    progress
+        .update(Update::Analysis {
+            asset_id: 2,
+            decision: AnalysisDecision::Uncertain,
+            disabled: false,
+            had_error: true,
+        })
+        .unwrap();
+    progress
+        .update(Update::Analysis {
+            asset_id: 3,
+            decision: AnalysisDecision::NoHuman,
+            disabled: true,
+            had_error: false,
+        })
+        .unwrap();
+    assert_eq!(
+        (
+            progress.snapshot().human,
+            progress.snapshot().uncertain,
+            progress.snapshot().non_human,
+            progress.snapshot().analysis_disabled,
+            progress.snapshot().analysis_errors
+        ),
+        (1, 1, 0, 1, 1)
+    );
+    let resumed = Progress::new("fixture_profile", None).unwrap();
+    assert_eq!(resumed.snapshot().human, 0);
+    assert_eq!(resumed.snapshot().saved, 0);
+}
+
+#[test]
+fn server_counts_are_authoritative_and_pending_is_never_saved() {
+    let mut progress = Progress::new("fixture_profile", None).unwrap();
+    progress
+        .update(Update::Scope {
+            total: 0,
+            history: 0,
+            coverage_closed: true,
+            unresolved_count: 0,
+            ownership_skipped: &[],
+            acquisition_skipped: &[],
+        })
+        .unwrap();
+    progress
+        .update(Update::Processing(&ProcessingCounts {
+            succeeded: 2,
+            filtered: 1,
+            pending: 1,
+            failed: 0,
+            total: 4,
+        }))
+        .unwrap();
+    progress
+        .update(Update::Finished { successful: true })
+        .unwrap();
+    assert_eq!(progress.snapshot().phase, Phase::NeedsAttention);
+    assert_eq!(progress.snapshot().saved, 2);
+    assert_eq!(progress.snapshot().pending, 1);
+    progress
+        .update(Update::Processing(&ProcessingCounts {
+            succeeded: 3,
+            filtered: 1,
+            pending: 0,
+            failed: 0,
+            total: 4,
+        }))
+        .unwrap();
+    progress
+        .update(Update::Finished { successful: true })
+        .unwrap();
+    assert_eq!(progress.snapshot().phase, Phase::Completed);
+}
+
+#[test]
+fn strict_snapshot_refuses_coercion_unknown_fields_and_impossible_counts() {
+    let progress = Progress::new("fixture_profile", None).unwrap();
+    let value = serde_json::to_value(progress.snapshot()).unwrap();
+    assert_eq!(value.as_object().unwrap().len(), 19);
+    for (key, bad) in [
+        ("human", serde_json::json!(1.0)),
+        ("phase", serde_json::json!("unknown")),
+        ("extra", serde_json::json!(0)),
+    ] {
+        let mut malformed = value.clone();
+        malformed[key] = bad;
+        assert!(serde_json::from_value::<Snapshot>(malformed).is_err());
+    }
+    let mut snapshot = progress.snapshot().clone();
+    snapshot.posts_processed = 1;
+    assert!(snapshot.validate().is_err());
+    snapshot.posts_processed = 0;
+    snapshot.analysis_errors = 1;
+    assert!(snapshot.validate().is_err());
+    snapshot.analysis_errors = 0;
+    snapshot.phase = Phase::Completed;
+    assert!(snapshot.validate().is_err());
+    for key in [
+        "history_terminal",
+        "posts_processed",
+        "posts_deferred",
+        "human",
+        "uncertain",
+        "non_human",
+        "analysis_disabled",
+        "analysis_errors",
+    ] {
+        let mut malformed = value.clone();
+        malformed[key] = serde_json::json!(u64::MAX);
+        let snapshot: Snapshot = serde_json::from_value(malformed).unwrap();
+        assert!(snapshot.validate().is_err());
+    }
+}

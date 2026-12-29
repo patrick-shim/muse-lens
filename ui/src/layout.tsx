@@ -7,6 +7,8 @@ export type NavItem<T extends string> = {
   id: T;
   label: string;
   icon: IconName;
+  /** The keys that open it, shown on hover. */
+  keys?: string | undefined;
   /** Things that wait for the owner. */
   waiting?: number | undefined;
 };
@@ -54,6 +56,7 @@ export function AppBar<T extends string>({
             key={item.id}
             type="button"
             aria-current={item.id === current ? 'page' : undefined}
+            title={item.keys}
             onClick={() => onSelect(item.id)}
           >
             <Icon name={item.icon} />
@@ -73,11 +76,14 @@ export function Page({ children }: { children: ReactNode }) {
 
 export function PageHead({
   title,
+  name,
   lead,
   before,
   children,
 }: {
   title: string;
+  /** The name that `title` begins with, in the colors of names. */
+  name?: string | undefined;
   lead?: ReactNode;
   before?: ReactNode;
   children?: ReactNode;
@@ -86,7 +92,16 @@ export function PageHead({
     <div className="sui-head">
       {before}
       <div className="sui-head-text">
-        <h1>{title}</h1>
+        <h1 title={title}>
+          {name && title.startsWith(name) ? (
+            <>
+              <span className="sui-name">{name}</span>
+              {title.slice(name.length)}
+            </>
+          ) : (
+            title
+          )}
+        </h1>
         {lead && <p>{lead}</p>}
       </div>
       {children && <div className="sui-head-actions">{children}</div>}
@@ -143,7 +158,12 @@ export function Dialog({
   useEffect(() => {
     const element = dialog.current;
     if (!element) return;
-    if (open && !element.open) element.showModal();
+    if (open && !element.open) {
+      element.showModal();
+      // The browser takes the first thing in it, which closes it. A field that asked for the
+      // focus was drawn while nothing in here could have it.
+      element.querySelector<HTMLElement>('[data-first]')?.focus();
+    }
     else if (!open && element.open) element.close();
   }, [open]);
   return (

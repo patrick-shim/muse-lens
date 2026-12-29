@@ -31,5 +31,5 @@ SELECT current_user='muselens_runtime'
    OR has_function_privilege(oid,'EXECUTE')<>(proname IN ('portable_key','fact_detail','append_fact','next_history_id',
         'activate_policy','caption_eligible','claim_caption','complete_caption','save_caption','choose_caption',
         'regenerate_caption','cancel_caption','lock_captions','carry_caption','link_edited_photo',
-        'portable_path','name_taken','lock_folder','request_move','other_copy','claim_move','move_step','close_move',
+        'portable_path','moving_place','moving_name','moving_at','publication_of','publishing_at','name_taken','lock_folder','request_move','other_copy','claim_move','move_step','close_move',
         'record_paths','request_connection','connection_state','accept_connection','decline_connection'))))

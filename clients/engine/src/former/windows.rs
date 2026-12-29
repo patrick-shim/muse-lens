@@ -85,6 +85,14 @@ impl System for Pc {
         if key.exists() {
             protect_anew(&key);
         }
+        // The computers for captions that no program ever asked.
+        let plan = folder
+            .own
+            .join("Operations")
+            .join("caption-destinations.json");
+        if fs::remove_file(&plan).is_ok() {
+            gone.push(plan.display().to_string());
+        }
         let program = self.local.join("Programs").join("InstagramScrapper");
         // Only what setup put there, and never the folder that this program runs from.
         let ours = program.join("Scrapper.exe").is_file() || program.join("unins000.exe").is_file();

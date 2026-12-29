@@ -110,24 +110,26 @@ pub fn load(path: &Path) -> Result<Bootstrap> {
     Ok(b)
 }
 pub fn token(b: &Bootstrap) -> Result<String> {
-    let protected = read_regular(&b.control_plane.token_file, Keys::MAXIMUM, true)?;
-    let bytes = Keys::reveal(protected)?;
-    let token = std::str::from_utf8(&bytes)
-        .map_err(|_| Error::new(Kind::Bootstrap))?
-        .trim()
-        .to_owned();
-    if muselens_core::security::parse_agent_token(&token)
-        .map_err(|_| Error::new(Kind::Bootstrap))?
-        != b.control_plane.agent_id
-    {
+    let token = secret(&b.control_plane.token_file)?;
+    // The key of a computer that was accepted names its request and not the computer.
+    let fits = muselens_core::connecting::parse_credential(&token).is_ok()
+        || muselens_core::security::parse_agent_token(&token)
+            .is_ok_and(|agent| agent == b.control_plane.agent_id);
+    if !fits {
         return Err(Error::new(Kind::Bootstrap));
     }
     Ok(token)
 }
+/// What `write_token` wrote.
+pub fn secret(path: &Path) -> Result<String> {
+    let bytes = Keys::reveal(read_regular(path, Keys::MAXIMUM, true)?)?;
+    let text = std::str::from_utf8(&bytes).map_err(|_| Error::new(Kind::Bootstrap))?;
+    Ok(text.trim().to_owned())
+}
 /// Stores the server key in the form that this system protects.
 pub fn write_token(path: &Path, token: &str) -> Result<()> {
     let protected = Keys::protect(token.as_bytes())?;
-    atomic_private(path, &protected, false)
+    atomic_private(path, &protected, true)
 }
 
 pub fn remove_private(path: &Path) -> Result<()> {

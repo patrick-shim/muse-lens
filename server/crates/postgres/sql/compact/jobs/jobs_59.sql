@@ -16,6 +16,8 @@ WHERE
         OR profiles.username = $1)
 ORDER BY
     settings.display_order,
-    profiles.id FOR SHARE OF profiles,
+    profiles.id
+-- No other change of these profiles, and yet the worker may note that their last job is done. It
+-- holds that job then, and this claim wants the job next: with FOR SHARE both waited forever.
+FOR KEY SHARE OF profiles,
     settings
-

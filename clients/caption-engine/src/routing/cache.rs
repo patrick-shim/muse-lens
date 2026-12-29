@@ -99,6 +99,7 @@ pub(super) fn load<S: RouteStore>(store: &S) -> Cache {
                                 "offline"
                                     | "timed_out"
                                     | "changed_model"
+                                    | "missing_model"
                                     | "cloud_model"
                                     | "no_vision"
                                     | "no_gpu"

@@ -27,5 +27,6 @@ WHERE j.selection_weight IS NOT NULL AND p.username = $2
     AND NOT EXISTS (SELECT 1 FROM (SELECT * FROM library.receipts WHERE kind='asset') r WHERE r.job_id = j.id)
     AND NOT EXISTS (SELECT 1 FROM (SELECT id,job_id,run_id,post_id,asset_id,state,(details->>'content_request_id')::uuid AS content_request_id,started_at AS upload_started_at FROM library.processing_tasks WHERE kind='upload') u WHERE u.job_id = j.id)
 FOR UPDATE OF c, j
-FOR SHARE OF p, settings, archive
+FOR KEY SHARE OF p, settings
+FOR SHARE OF archive
 

@@ -1,21 +1,31 @@
 //! Versioned wire objects validated against embedded local schemas and domain rules.
 use crate::{Error, Result};
 use chrono::{DateTime, FixedOffset, SecondsFormat, Timelike, Utc};
+use misfit::Misfit;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::DeserializeOwned};
 use serde_json::Value;
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    sync::LazyLock,
-};
+use std::{collections::BTreeMap, sync::LazyLock};
 
 pub mod agents;
+pub mod app_settings;
+pub mod archive_check;
 pub mod captions;
+pub mod chosen;
+pub mod cleanup;
 pub mod common;
+pub mod computers;
 pub mod discovery;
+pub mod gallery;
 pub mod jobs;
 mod json;
+pub mod logs;
+pub mod maintenance;
 pub mod media;
+pub mod misfit;
 pub mod pace;
+pub mod phones;
+pub mod records_check;
+mod rules;
 pub mod updates;
 pub mod web;
 
@@ -40,9 +50,6 @@ impl Timestamp {
     }
     pub fn utc(&self) -> DateTime<Utc> {
         self.0.with_timezone(&Utc)
-    }
-    pub fn as_datetime(&self) -> &DateTime<FixedOffset> {
-        &self.0
     }
 }
 impl std::fmt::Display for Timestamp {
@@ -166,6 +173,63 @@ fn normalize_typed_strings(name: &str, value: &mut Value) -> Result<()> {
     visit(name, rule, rule, value);
     Ok(())
 }
+/// What the server says to an app. The rest are bodies that an app sends.
+pub fn is_answer(name: &str) -> bool {
+    name.ends_with("Response") || matches!(name, "PaceAnswer" | "ConnectionReply")
+}
+/// A newer server says more than this app knows. The app leaves out what it has no name for, so
+/// a server may add a field to an answer without a word to the apps before it. A request is not
+/// treated so: what the server does not know, it must not accept in silence.
+fn leave_out_unknown(rule: &Value, value: &mut Value) {
+    fn visit(rule: &Value, root: &Value, value: &mut Value) {
+        if let Some(name) = rule["$ref"]
+            .as_str()
+            .and_then(|name| name.strip_prefix("#/$defs/"))
+        {
+            return visit(&root["$defs"][name], root, value);
+        }
+        // An object or nothing. No answer has two kinds of objects in one place.
+        for variant in rule["anyOf"].as_array().into_iter().flatten() {
+            visit(variant, root, value);
+        }
+        match value {
+            Value::Object(object) => {
+                if let Some(known) = rule["properties"].as_object() {
+                    if rule["additionalProperties"] == false {
+                        object.retain(|key, _| known.contains_key(key));
+                    }
+                    for (key, child) in object {
+                        if let Some(rule) = known.get(key) {
+                            visit(rule, root, child);
+                        }
+                    }
+                }
+            }
+            Value::Array(values) => {
+                if let Some(items) = rule.get("items") {
+                    for child in values {
+                        visit(items, root, child);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    visit(rule, rule, value);
+}
+pub use schemars::JsonSchema;
+/// An answer that has no [`Validate`]. An app reads each of them here, for the same reason.
+pub fn read_answer<T: DeserializeOwned + JsonSchema>(mut value: Value) -> Result<T> {
+    let rule = schemars::schema_for!(T).to_value();
+    leave_out_unknown(&rule, &mut value);
+    T::deserialize(&value).map_err(|_| {
+        let place = match jsonschema::options().build(&rule) {
+            Ok(validator) => Misfit::of_shape(&T::schema_name(), &rule, &validator, &value),
+            Err(_) => T::schema_name().into_owned(),
+        };
+        Error::invalid("The answer cannot be read.").at_misfit(place, true)
+    })
+}
 fn normalize_domain(name: &str, value: &mut Value) -> Result<()> {
     match name {
         "JobFailRequest" => {
@@ -205,11 +269,16 @@ pub trait Validate: Serialize + DeserializeOwned + Sized {
         Self::decode(json::decode(bytes)?)
     }
     fn decode(mut value: Value) -> Result<Self> {
+        if is_answer(Self::NAME) {
+            leave_out_unknown(schema(Self::NAME)?, &mut value);
+        }
         normalize_typed_strings(Self::NAME, &mut value)?;
         validate_shape(Self::NAME, &value)?;
         normalize_domain(Self::NAME, &mut value)?;
-        let parsed: Self = serde_json::from_value(value)
-            .map_err(|_| Error::invalid("Request validation failed."))?;
+        let parsed: Self = serde_json::from_value(value).map_err(|_| {
+            Error::invalid("Request validation failed.")
+                .at_misfit(format!("{}:unread", Self::NAME), is_answer(Self::NAME))
+        })?;
         parsed.validate()?;
         Ok(parsed)
     }
@@ -217,284 +286,27 @@ pub trait Validate: Serialize + DeserializeOwned + Sized {
         let value =
             serde_json::to_value(self).map_err(|_| Error::invalid("Request validation failed."))?;
         validate_shape(Self::NAME, &value)?;
-        semantic(Self::NAME, &value)
+        rules::check(Self::NAME, &value).map_err(|error| match error.misfit() {
+            Some(_) => error,
+            None => error.at_misfit(Misfit::together(Self::NAME), is_answer(Self::NAME)),
+        })
     }
 }
 
 fn validate_shape(name: &str, value: &Value) -> Result<()> {
     if crate::canonical::to_string(value)?.len() > MAX_JSON_BYTES {
-        return Err(Error::invalid(
-            "JSON document exceeds the protocol size limit.",
-        ));
+        return Err(
+            Error::invalid("JSON document exceeds the protocol size limit.")
+                .at_misfit(format!("{name}:size"), is_answer(name)),
+        );
     }
     let validators = VALIDATORS.as_ref().map_err(Clone::clone)?;
     let validator = validators
         .get(name)
         .ok_or_else(|| Error::internal("Wire contract identity is unavailable."))?;
     if !validator.is_valid(value) {
-        return Err(Error::invalid("Request validation failed."));
-    }
-    Ok(())
-}
-
-fn distinct(values: &[Value], field: &str) -> bool {
-    let mut seen = BTreeSet::new();
-    values
-        .iter()
-        .all(|value| seen.insert(value[field].to_string()))
-}
-fn semantic(name: &str, value: &Value) -> Result<()> {
-    let bad = || Error::invalid("Request fields contradict their contract.");
-    for field in ["capabilities", "progress", "summary", "payload"] {
-        if let Some(object) = value.get(field) {
-            crate::security::reject_sensitive_json(object)?;
-        }
-    }
-    match name {
-        "EnrollmentRequest" => {
-            let name = value["name"].as_str().ok_or_else(bad)?;
-            if !name
-                .as_bytes()
-                .first()
-                .is_some_and(u8::is_ascii_alphanumeric)
-                || !name
-                    .bytes()
-                    .all(|c| c.is_ascii_alphanumeric() || b"._ -".contains(&c))
-            {
-                return Err(bad());
-            }
-            if value["os_name"] != "macos"
-                && (value["capabilities"]["browser"] == "webkit"
-                    || value["capabilities"]["browsers"]
-                        .as_array()
-                        .is_some_and(|v| v.contains(&Value::String("webkit".into()))))
-            {
-                return Err(bad());
-            }
-            if crate::canonical::to_string(&value["capabilities"])?.len() > 32768 {
-                return Err(bad());
-            }
-        }
-        "AgentHeartbeatRequest" | "ClaimRequest" => {
-            if crate::canonical::to_string(&value["capabilities"])?.len() > 32768 {
-                return Err(bad());
-            }
-        }
-        "ClaimResponse" => {
-            if let Some(checkpoint) = value.get("resume_discovery") {
-                let full = checkpoint["mode"] == "full_rescan";
-                let passes = checkpoint["passes"].as_array().ok_or_else(bad)?;
-                if full != (value["job_type"] == "scan")
-                    || (checkpoint["mode"] != "head" && checkpoint["reached_end"] != true)
-                    || passes
-                        .iter()
-                        .any(|pass| pass["reload_id"].is_null() == full)
-                    || (!full && passes.iter().any(|pass| pass["pass_number"] != 1))
-                    || (full && passes.len() == 1 && passes[0]["pass_number"] != 2)
-                    || (passes.len() == 2
-                        && (passes[0]["pass_number"] != 1
-                            || passes[1]["pass_number"] != 2
-                            || passes[0]["reload_id"] == passes[1]["reload_id"]))
-                {
-                    return Err(bad());
-                }
-            }
-        }
-        "AgentProfilesQuery" => {
-            let search = value["search"].as_str().ok_or_else(bad)?;
-            if search.len() > 30
-                || !search
-                    .bytes()
-                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"._".contains(&c))
-            {
-                return Err(bad());
-            }
-        }
-        "JobHeartbeatRequest" => {
-            if crate::canonical::to_string(&value["progress"])?.len() > 32768 {
-                return Err(bad());
-            }
-        }
-        "JobCompleteRequest" => {
-            if crate::canonical::to_string(&value["summary"])?.len() > 65536 {
-                return Err(bad());
-            }
-        }
-        "EventDocument" => {
-            if crate::canonical::to_string(&value["payload"])?.len() > 65536 {
-                return Err(bad());
-            }
-        }
-        "AgentProfileChoice" => {
-            if [".", ".."].contains(&value["username"].as_str().unwrap_or_default()) {
-                return Err(bad());
-            }
-            if let Some(folder) = value.get("folder") {
-                crate::profiles::validate_profile_folder(folder.as_str().ok_or_else(bad)?)
-                    .map_err(|_| bad())?;
-            }
-        }
-        "AgentProfilesResponse" => {
-            let rows = value["profiles"].as_array().ok_or_else(bad)?;
-            for row in rows {
-                semantic("AgentProfileChoice", row)?;
-            }
-            if !distinct(rows, "id")
-                || !distinct(rows, "username")
-                || rows
-                    .windows(2)
-                    .any(|v| v[0]["id"].as_i64() >= v[1]["id"].as_i64())
-            {
-                return Err(bad());
-            }
-            if !value["next_after_profile_id"].is_null()
-                && rows.last().map(|r| &r["id"]) != Some(&value["next_after_profile_id"])
-            {
-                return Err(bad());
-            }
-        }
-        "EventBatchRequest" => {
-            let events = value["events"].as_array().ok_or_else(bad)?;
-            if !distinct(events, "event_id")
-                || events.windows(2).any(|v| {
-                    v[0]["sequence"].as_i64().and_then(|x| x.checked_add(1))
-                        != v[1]["sequence"].as_i64()
-                })
-            {
-                return Err(bad());
-            }
-            for event in events {
-                semantic("EventDocument", event)?;
-            }
-        }
-        "IdempotencyReconcileResponse" => {
-            if value["found"].as_bool() != Some(!value["response_status"].is_null())
-                || (value["found"] == false && !value["response_body"].is_null())
-            {
-                return Err(bad());
-            }
-        }
-        "DiscoveryRequest" => {
-            semantic("DiscoveryScan", &value["scan"])?;
-            let posts = value["posts"].as_array().ok_or_else(bad)?;
-            if !distinct(posts, "shortcode")
-                || !distinct(posts, "position")
-                || (posts.is_empty()
-                    && value["scan"]["final_batch"] != true
-                    && value["scan"]["reached_end"] != true)
-            {
-                return Err(bad());
-            }
-        }
-        "DiscoveryScan" => {
-            let final_batch = value["final_batch"] == true;
-            let reached = value["reached_end"] == true;
-            if value["restart_checkpoint"] == true
-                && (value["batch_sequence"] != 1 || value["pass_number"] != 1)
-            {
-                return Err(bad());
-            }
-            if value["mode"] == "full_rescan" {
-                if value["reload_id"].is_null() || (final_batch && !reached) {
-                    return Err(bad());
-                }
-            } else if value["pass_number"] != 1 || !value["reload_id"].is_null() {
-                return Err(bad());
-            }
-        }
-        "ProcessingUpgradeResponse" => {
-            let policy: crate::media::AnalysisPolicy =
-                serde_json::from_value(value["policy"].clone()).map_err(|_| bad())?;
-            policy.validate_supported()?;
-            if value["model_manifest_sha256"] != policy.model_manifest_sha256
-                || value["previous_model_manifest_sha256"] == value["model_manifest_sha256"]
-            {
-                return Err(bad());
-            }
-        }
-        "PostDeferRequest" | "PostSkipRequest" => {
-            if value["stage"] == "membership" {
-                if name != "PostSkipRequest"
-                    || !matches!(
-                        value["reason"].as_str(),
-                        Some("membership_unverified" | "membership_unavailable")
-                    )
-                {
-                    return Err(bad());
-                }
-                return Ok(());
-            }
-            let expected = match value["stage"].as_str() {
-                Some("analysis") => "analysis_failed",
-                Some("navigation") => "navigation_failed",
-                Some("publication") => "publication_unavailable",
-                Some("media") => "media_unavailable",
-                Some("carousel") => "carousel_incomplete",
-                Some("download") => "download_failed",
-                Some("ownership") => "ownership_unverified",
-                _ => return Err(bad()),
-            };
-            if value["reason"] != expected
-                || (name == "PostSkipRequest" && expected == "ownership_unverified")
-            {
-                return Err(bad());
-            }
-        }
-        "PostResumeResponse" => {
-            if value["carousel_complete"].as_bool() != Some(!value["expected_assets"].is_null()) {
-                return Err(bad());
-            }
-        }
-        "PostSealRequest" => {
-            let slides = value["slides"].as_array().ok_or_else(bad)?;
-            if !distinct(slides, "stable_key")
-                || slides
-                    .iter()
-                    .enumerate()
-                    .any(|(index, slide)| slide["slide_index"].as_u64() != Some(index as u64 + 1))
-            {
-                return Err(bad());
-            }
-        }
-        "UploadInitRequest" => {
-            let photo = value["kind"] == "photo";
-            let receipt = !value["receipt_id"].is_null();
-            let report = !value["report_id"].is_null();
-            if (photo
-                && (!receipt
-                    || !report
-                    || value["declared_byte_size"].is_null()
-                    || value["declared_content_type"].is_null()))
-                || (!photo
-                    && (receipt
-                        || report
-                        || !value["declared_byte_size"].is_null()
-                        || !value["declared_content_type"].is_null()))
-            {
-                return Err(bad());
-            }
-            if value["carousel_complete"].as_bool() != Some(!value["expected_assets"].is_null())
-                || value["expected_assets"]
-                    .as_i64()
-                    .is_some_and(|n| n < value["slide_index"].as_i64().unwrap_or(0))
-            {
-                return Err(bad());
-            }
-        }
-        "AssetPreflightRequest" => {
-            let descriptor: crate::media::AssetDescriptor =
-                serde_json::from_value(value["descriptor"].clone()).map_err(|_| bad())?;
-            descriptor.validate()?;
-            let identity: crate::media::ByteIdentity =
-                serde_json::from_value(value["byte_identity"].clone()).map_err(|_| bad())?;
-            identity.validate()?;
-        }
-        "AssetAnalysisRequest" => {
-            let report: crate::media::ProcessingReport =
-                serde_json::from_value(value["report"].clone()).map_err(|_| bad())?;
-            report.validate()?;
-        }
-        _ => {}
+        let place = Misfit::of_shape(name, schema(name)?, validator, value);
+        return Err(Error::invalid("Request validation failed.").at_misfit(place, is_answer(name)));
     }
     Ok(())
 }

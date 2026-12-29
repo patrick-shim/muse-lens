@@ -1,5 +1,4 @@
-pub(super) const DIAGNOSTICS: &str = "SELECT current_database()='muselens_db' AS standalone,
- EXISTS(SELECT FROM pg_catalog.pg_stat_ssl WHERE pid=pg_backend_pid() AND ssl) AS encrypted,
+pub(super) const DIAGNOSTICS: &str = "SELECT EXISTS(SELECT FROM pg_catalog.pg_stat_ssl WHERE pid=pg_backend_pid() AND ssl) AS encrypted,
  (SELECT revision_no::integer FROM library.settings WHERE id=-3 AND category='deployment' AND name='schema' AND active) AS revision,
  (SELECT max(last_seen_at) FROM library.clients WHERE kind='worker' AND enabled) AS last_seen";
 pub(super) const LIST: &str = "SELECT to_jsonb(r) FROM (SELECT location_key AS storage_location_key,archive_uuid,enabled,scanner_source_id,

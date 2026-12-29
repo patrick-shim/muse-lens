@@ -22,6 +22,9 @@ pub(super) struct Step {
     pub(super) to: Installed,
     pub(super) database_before: String,
     pub(super) database_after: String,
+    /// The release it came with, when that is not the build of the server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) release: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,9 +60,6 @@ pub struct Memory {
     pub(super) apps: Option<i64>,
     #[serde(default)]
     pub(super) checked_at: Option<DateTime<Utc>>,
-    /// The server was taken over and does not know this updater yet.
-    #[serde(default)]
-    pub(super) unannounced: bool,
     /// A build whose files were not the published ones, and when they were fetched.
     #[serde(default)]
     pub(super) mismatch: Option<(i64, DateTime<Utc>)>,
@@ -80,21 +80,13 @@ impl Memory {
             problem: None,
             apps: None,
             checked_at: None,
-            unannounced: false,
             mismatch: None,
             held: None,
         }
     }
-    /// For a server that was started without this updater.
-    pub(super) fn adopting(installed: Installed) -> Self {
-        Self {
-            unannounced: true,
-            ..Self::new(installed)
-        }
-    }
     pub fn load(folder: &Path) -> Result<Self> {
         let text = fs::read(folder.join(FILE)).map_err(|_| {
-            Error::invalid("Updates are not set up here. Run `muselens-ops update-adopt` first.")
+            Error::invalid("Updates are not set up here. Run `muselens-ops install` first.")
         })?;
         serde_json::from_slice(&text)
             .map_err(|_| Error::invalid("The memory of the updater cannot be read."))
@@ -153,7 +145,7 @@ impl Memory {
             None => self.problem = None,
         }
     }
-    pub(super) fn finished(&mut self, step: &Step, stocked: bool) {
+    pub(super) fn finished(&mut self, step: &Step, stocked: Option<i64>) {
         self.previous = Some(step.from.clone());
         self.installed = step.to.clone();
         self.step = None;
@@ -163,16 +155,14 @@ impl Memory {
         self.mismatch = None;
         self.held = None;
         self.problem = None;
-        if stocked {
-            self.apps = Some(step.to.build);
-        }
+        self.apps = stocked.or(self.apps);
     }
+    /// The servers that are still needed.
     pub(super) fn kept(&self) -> Vec<i64> {
         [Some(&self.installed), self.previous.as_ref()]
             .into_iter()
             .flatten()
             .map(|installed| installed.build)
-            .chain(self.apps)
             .collect()
     }
 }

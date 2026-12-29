@@ -1,6 +1,7 @@
 // The one way in for requests: of the screen, the menu and the command line. Each is written
 // down with where it came from and how it ended.
 import type { Command, CommandAnswer, ProfileAnswer, ProfileRequest } from '../shared/view';
+import { parseCommand } from './commands';
 import type { Fields, Log } from './log';
 
 /** What carries the requests out: `EngineBackend`. */
@@ -15,7 +16,15 @@ export type Source = 'screen' | 'menu' | 'cli';
 function told(command: Command): Partial<Fields> {
   switch (command.type) {
     case 'select-profile':
+    case 'switch-profile':
       return { profile: command.name };
+    case 'collect-chosen':
+    case 'change-chosen':
+      return { profile: command.names.join(' ') };
+    case 'schedule':
+      return { profile: command.names.join(' '), mode: command.every, ...(command.set === undefined ? {} : { slot: command.set }), ...(command.computer === undefined ? {} : { computer: command.computer }) };
+    case 'schedule-left':
+      return { slot: command.set, mode: command.take ? 'take' : 'end' };
     case 'caption-save':
       return { slot: command.slot, model: command.model };
     case 'caption-remove':
@@ -30,11 +39,25 @@ function told(command: Command): Partial<Fields> {
       return { name: command.name };
     case 'photo-choice':
       return { choice: command.choice, ...(command.from === undefined ? {} : { from: command.from }) };
+    case 'speed':
+      return { speed: command.speed };
+    case 'hours':
+      return { on: command.on, ...(command.windows ? { windows: command.windows.map(({ from, to }) => `${from}-${to}`).join() } : {}) };
+    case 'day-limit':
+    case 'free':
+      return { until: typeof command.until === 'number' ? new Date(command.until).toISOString() : command.until };
     case 'photo-trial':
       return { photos: command.count };
     case 'auto-resume':
     case 'notify':
+    case 'ticker':
+    case 'start-minimized':
+    case 'detailed-tracing':
       return { on: command.on };
+    case 'log-sending':
+      return { on: command.on, level: command.level, keep_mb: command.keep_mb };
+    case 'auto-minimize':
+      return { minutes: command.minutes };
     case 'theme':
       return { theme: command.theme };
     default:
@@ -71,6 +94,19 @@ export class Requests {
         result: answer.ok ? 'done' : (answer.code ?? 'refused'),
       });
     return answer;
+  }
+
+  /** Whether the screen will show by itself what became of its request. */
+  async screen(value: unknown) {
+    const command = parseCommand(value);
+    return command ? (await this.command(command, 'screen')).code !== 'failed' : this.unknown(value, 'screen');
+  }
+
+  /** Nothing in this app knows such a request. */
+  unknown(value: unknown, source: Source) {
+    const type = (value as { type?: unknown } | null | undefined)?.type;
+    this.#write(false, Date.now(), { code: 'request', source, request: typeof type === 'string' && /^[a-z-]{1,40}$/.test(type) ? type : '?', result: 'unknown_request' });
+    return false;
   }
 
   async profiles(request: ProfileRequest, source: Source): Promise<ProfileAnswer> {

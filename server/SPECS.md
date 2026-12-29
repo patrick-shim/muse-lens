@@ -86,16 +86,15 @@ reverse proxy belongs to the owner.
 
 | Address | Reachable from | Opens |
 |---|---|---|
-| Home | Home network and VPN | Everything: gallery, trash, duplicates, scanner, captions, settings, connections and, from 1.00.00, database setup |
+| Home | Home network and VPN | Everything: gallery, trash, duplicates, scanner, captions, settings and connections |
 | Outside | Anywhere, without a VPN | Sign-in, profile management, progress |
 
 The address decides, never a guess about where the visitor is. The two addresses are
-served by two separate routers built from named handlers (**target**), so a new screen
+served by two separate routers built from named handlers, so a new screen
 is closed outside until someone adds it there. The home router refuses requests that
 arrive through the outside proxy, whatever host name they carry.
 
-The gallery, its thumbnails and its originals are home only from their first release
-(**target**). The 1.00.00 section completes the list.
+The gallery, its thumbnails and its originals are home only.
 
 Outside, the owner can add, edit, pause and archive a profile and see what is running,
 what is waiting and why, and today's counts. A profile added from the phone says when
@@ -281,6 +280,9 @@ restore, one at a time. The same lock covers all of them.
 - If the target name was taken meanwhile, return the file to its old name. If that name
   is taken too, keep the photo beside it with `-2`. Nothing is overwritten and nothing
   stays in the working folder.
+- Deleting for good takes only what is in the trash. It goes through steps 1 to 3, reads the
+  held file once more and drops the working name instead of step 4. Any other file that was
+  found under the name goes back. The record, the caption and the history stay.
 - A plain rename that can replace a file is not allowed on any path.
 - A name is occupied when a file is there now, an open intent holds it or a place that has
   not ended is registered there, also when its file is missing. The place that is being
@@ -554,7 +556,8 @@ wants something else. Each has a default, Try it and Back to default:
 | Which photos should be saved? | Drag a line through example photos | Current behavior |
 | Where are captions written? | Choose for me, only this computer, I choose | Choose for me |
 | How slow is too slow? | Drag a line over the measured speeds | Automatic |
-| How gently should it collect? | Normal, gentler | Normal |
+| How fast should it collect? | Slow, normal, fast, each with the time for 100 posts | Normal |
+| In which hours should it collect? | Any time, or up to six windows of the day; set aside until a time or once | Any time |
 | When should the NAS be checked? | Hourly, daily, weekly and a time | Hourly, full check 03:00 |
 | Which look do you like? | Light, dark, like the device | Like the device |
 
@@ -562,7 +565,7 @@ Before adding any question, button or message, ask whether the owner has to know
 do it. If not, decide it in the program. Everything else is chosen by the program.
 Numbers, addresses, keys of hosted services and diagnostics are in a closed Advanced
 section. There is no JSON editor, caption slot number or second place to enter the same
-address. Nothing makes collection faster than the normal pace.
+address. The fast speed is the only thing that collects faster than the normal pace.
 
 Both apps and the server share one set of parts, words and colors. The approved UI
 mockups v1 set the look. The interface is pretty, modern, fast, lively, intuitive, easy
@@ -582,12 +585,18 @@ record. This holds for every later feature. A feature without its command is not
   a private local channel. Rules, limits and texts stay in the server or the app.
 - No command skips a request limit, a rest, the protection of the account or a confirmation,
   and none may be added that does.
+- [COMMANDS](../COMMANDS.md) says how commands are named and how they answer.
 - Answers are for people or, with `--json`, one object a line. Exits are 0 done, 1 refused,
   2 wrong use, 3 not reachable, 4 the owner has to act, 5 the wait ran out. What takes long
   can be waited for or watched.
 - Records are JSON Lines with time, what happened, why and how it ended. A source keeps at
   most ten files of 10 MB and 30 days, without passwords, tokens, cookies, connection codes
   or request bodies.
+- From 0.00.26 every line has `timestamp`, `level`, `service`, `environment`, `version`,
+  `event` and `message`. The server writes to standard output, and the apps send their lines
+  to the server, which writes them there too. The central log is only known to the computer
+  of the server. Profiles, posts and photos are told by their numbers. When the log cannot
+  be written or sent, the work goes on.
 - Tests fail when a server route, an app request, a screen or a menu entry has no command.
 
 ## Collection behavior shared by all apps
@@ -653,17 +662,63 @@ The owner signs in with a real, personal account. The app therefore puts little 
 Instagram and slows down early. It cannot promise that Instagram never limits an
 account that is used by a program. The app says so once, before the first collection.
 
-An *action* is one page opened or one scroll that loads more. Every action needs one
-permit from the server, which counts for each Instagram login over all computers. A page
+An *action* is one post opened, one profile opened or one scroll that loads more of its
+list. Every action needs one permit from the server, which counts for each Instagram login
+over all computers, posts on their own and lists (profiles and scrolls) on their own. A page
 loads its list in groups of posts. Scrolling through posts that are loaded already asks
 Instagram for no further group and is no action. Whenever the list became longer or ended, and
 after two uncounted scrolls in any case, the next scroll is an action again.
 
-| Limit for one login | Normal | Why |
+The owner chooses one of three speeds. The server holds it for all computers, and it counts
+from the next action on, also while one collects.
+
+| Limit for one login | Slow | Normal | Fast | Why |
+|---|---|---|---|---|
+| Posts in 10 minutes | 15 | 35 | 50 | Estimate, from the time that 100 posts may take |
+| Posts in an hour | 60 | 150 | 150 | Known from use: more than 200 posts in an hour are followed by a 429 |
+| Posts in 24 hours | 300 | 500 | 500 | The owner chose 500. A 429 came mostly after 320 to 1,138 posts in 24 hours. The best days without one had 508, 506, 426 and 397 |
+| Lists in a row, then a rest without one | 42, 10 minutes | 84, 5 minutes | 125, 5 minutes | The owner chose 5 minutes after 1,000 posts. One list shows about 12, an estimate. Slow and fast follow from it |
+| Lists in 24 hours | 250 | 500 | 500 | Estimate |
+| About how long 100 posts take | 140 minutes | 30 minutes | 20 minutes | Simulation with 12 seconds for a post. Correct it with real runs |
+
+- A list that comes before the rest is over still belongs to the row before it. Posts do
+  not count in it, and may be opened during this rest.
+- Slow is a slow factor of at least 2, so its waits are longer too. The table shows its
+  limits after the division.
+- Fast has its higher limits only while the slow factor is 1. The screen says that Instagram
+  is more likely to ask for a break.
+- No speed changes a wait after a 429, the slow factor, the rest or that one profile is
+  collected at a time.
+- The server keeps the posts and lists of each day and of the busiest hour for 30 days, to
+  see whether the limits fit. `muselens app speed` shows them.
+- **Counts of an earlier server.** Up to 0.00.14 lists were counted among the posts. When
+  the server first meets a login without a record of its lists, it keeps as posts what the
+  library opened in the last day, by any login, and what the owner opened by hand. The rest
+  becomes lists. The sum stays, and so do the waits and the slow factor.
+
+**The owner's hours.** The owner may choose in which hours of the day is collected, for example
+10 to 13 and 17 to 22. The server holds them for all computers and reads them with its own
+clock in the time of Korea. They are off until the owner turns them on. They are a timetable,
+not a protection: they never allow more than the limits, and nothing in them is random.
+
+- Outside of the hours no post, profile or scroll begins. The open post is finished, and
+  checks, uploads and captions go on. The app waits like for a limit and goes on by itself,
+  also after sleep or a restart. A wait of any reason that ends outside of them ends when
+  they begin the next time.
+- Each window may use as much of the posts of 24 hours as its length is of all windows, so
+  the first one leaves enough for the others: 188 and 313 of 500 in the example. The limit of
+  24 hours holds beside it.
+- They can be set aside until a time within two weeks, or once until they begin the next
+  time. Then the division does not count either. Every limit stays.
+- The owner may also leave the posts of 24 hours unlimited until a time within one day
+  (`muselens app speed --no-day-limit-until`). The limits of ten minutes and an hour, the
+  rests, the limits of lists and every wait after 429 stay, and a login that is slowed down
+  keeps the limit of the day. It ends by itself. What was opened meanwhile counts then: no
+  post is opened before fewer than the limit remain in the last 24 hours.
+- `muselens app hours` shows and changes them, like the settings of the app.
+
+| For every speed | | Why |
 |---|---|---|
-| Last 10 minutes | 30 | Estimate. The present app reaches 35 to 60 on one computer and 95 to 190 on three |
-| Last hour | 150 | Estimate. One computer opening posts with photos does up to about 180 today, and more while only scrolling |
-| Last 24 hours | 1,000 | Estimate. A first pass over 1,000 posts takes a little more than a day |
 | Work without a pause | 50 minutes, then 10 minutes in which the program opens no page, scrolls, changes no slide and fetches no photo. What the open page or the owner does is only counted | Estimate |
 
 For comparison, the public tool instaloader allows itself 200 requests of one kind in 11
@@ -671,17 +726,19 @@ minutes. One of our actions can cause several requests, so the values above are 
 Count the requests that the page itself makes, only their number, and correct the limits
 with that later.
 
-- **Waits.** The random 1 to 10 seconds before every page, scroll, carousel step and photo
-  stay, except on the way down a profile's list. There the app scrolls five times in a row
+- **Waits.** The limits hold how much is asked of Instagram. At a slow factor of 1 the app
+  waits only 1 to 3 seconds before a page, and slides and photos of the open page follow at
+  once. Above 1 it waits a random 1 to 10 seconds, times the factor, before every page,
+  scroll, carousel step and photo. On the way down a profile's list the app scrolls five times in a row
   and then rests 1 to 3 seconds. It never scrolls on at the end of the loaded posts: it
   waits there until the next ones came, or for the random time. Every scroll asks the server first, so none follows a 429. While the slow factor is above
-  1, which includes Gentler, every scroll counts and waits like the other actions.
+  1, which includes the slow speed, every scroll counts and waits like the other actions.
 - **Slow factor.** The server keeps one factor for each login, from 1 to 8. It
-  multiplies the random and the base waits and divides the three action limits, rounded
-  down. It does not change the 50 and 10 minutes or the wait after a 429. It starts at 1,
+  multiplies the random and the base waits and the rest between two rows of lists, and
+  divides the limits and the rows, rounded down. It does not change the 50 and 10 minutes or the wait after a 429. It starts at 1,
   also for a login the server sees for the first time. It has a floor below which it does
-  not fall: 1 normally, 4 after a 429. Gentler doubles the result, still at most 8, and
-  with the shared pace it acts only through this factor.
+  not fall: 1 normally, 4 after a 429. The slow speed and the older setting Gentler of an app
+  double the result once, still at most 8.
   - Doubled when the median of the last 10 page loads of one computer is more than twice
     its own median of the last 7 days and more than 4 seconds, or when Instagram itself
     answered 3 of the 10 with an error. Until a computer has 50 loads, only the 4 seconds
@@ -696,17 +753,19 @@ with that later.
   one profile. In a new run over all profiles, those that need only new posts come first,
   the longest unchecked one first, and first complete passes come last. The screen shows
   how long a whole round will take.
-- **Waiting.** A wait up to 10 minutes keeps the job. Halfway down a profile's list a wait for
-  the limit of an hour keeps it too, because the list would begin at its top again; an update
+- **Waiting.** A wait up to 10 minutes keeps the job. Halfway down a profile's list a wait up
+  to an hour keeps it too, because the list would begin at its top again; an update
   or a 429 ends that wait. For a longer one, save, give the job back, let the computer sleep
   and continue by itself. Uploads, checks and captions go on.
-  The screen says why it waits and until when. This wait is not an error or a 429 attempt.
+  The screen says why it waits and until when, and tells the limit of a day from the others.
+  A faster speed that the owner chooses meanwhile ends a wait for a limit that it does not
+  reach. This wait is not an error or a 429 attempt.
 - **What the owner does by hand** in the app's browser is counted and never held back. The
   program cannot see the Instagram app on the phone.
 - **Not part of this program:** copying a person's behavior to hide the automation, changing
   the browser's identity, switching Instagram logins to get around a limit, or getting past
   a check screen. A check screen, a restriction or a sign-out stops the work and tells the
-  owner. No setting makes collection faster than Normal.
+  owner. No setting skips a wait after a 429 or a rest.
 
 ### Menu bar and notification area (target)
 
@@ -907,6 +966,26 @@ The same logical scan may span lease segments. Only ordinary finalization or
 browser seal may clear an interrupted scan status when reusing its proof.
 Legacy clients retain the existing fresh-discovery behavior.
 
+A list whose reading was cut off before its end is also a checkpoint for clients with
+open_list_contracts version 1. Its verified posts are collected first, then a fresh
+discovery reads the list once from the top. Nothing about the list is taken as proven: it
+counts as neither read to the end nor closed, covers no post for later runs and decides
+nothing about unresolved posts. A full rescan begins again without such a checkpoint. All
+limits of requests hold for the second reading as for the first.
+
+The first complete pass of a profile that names more than 144 posts stops after its newest
+36. The app collects those among them that are not saved yet, and then goes on with the same
+pass from the top of the list to its end. This costs about four list loads more. It needs
+the same negotiation, and it changes no condition for the end, the coverage or the
+completion. When none of the 36 is new, the page is not left.
+Posts of the first 36 that the page no longer shows afterwards do not count when the end of
+the list is compared with the number that the profile names.
+
+When no more posts may be opened for now, but the list of the profile is not read to its end
+yet, the app reads the list instead of giving the job back. Opening a profile and scrolling
+have limits of their own, and no limit changes. The posts wait for their limit afterwards.
+After a 429 or during a rest nothing goes on in this way.
+
 Supporting clients use remembered ownership skips by default. For an exact
 registered profile/post identity, accept a fenced idempotent skip only after
 the client verifies a healthy signed-in exact post and a short guarded check
@@ -934,7 +1013,11 @@ and distinct profiles, on any mix of systems. Allow at
 most one leased or running browser per agent and per job. Retain exclusive
 unfinished profile ownership and immutable campaign ownership. Serialize
 admission, expiry and replay decisions only. A free slot permits a different
-eligible client to work while the others continue. Return browser_busy for
+eligible client to work while the others continue. A new run of all profiles
+leaves out nobody because of old work of the same client: it takes over jobs
+that never started, and those of campaigns that the client does not name among
+the ones it kept (kept_campaigns). Work of every earlier shape can be continued,
+ended or taken over. Return browser_busy for
 a fourth owner or a second simultaneous run by an agent, preserving the
 checkpoint without consuming another slot. Release, expiry and completion
 free only that owner's slot. Preserve fencing on reuse, exact claim replay,
@@ -996,8 +1079,9 @@ Supported targeted Retry creates a distinct campaign while preserving accepted
 history and privately archiving its old failed checkpoint. Save/Restore changes
 which idle client checkpoint is current; it does not silently start or cancel work.
 
-New campaigns default to steady 1× pacing. Gentler doubles the waits. Their base navigation, carousel,
-scroll and post waits are 2, 2, 0.8 and 3 seconds. The shared pace described above adds to them. Activation and profile
+New campaigns default to steady 1× pacing. Their base navigation, carousel,
+scroll and post waits are 2, 2, 0.8 and 3 seconds, and the one after a post counts only above a slow
+factor of 1. The shared pace described above adds to them. Activation and profile
 settings edits affect jobs that have not started yet, through ordinary policy snapshotting.
 
 Pacing adoptions already recorded stay in effect. Changing the pace
@@ -1110,7 +1194,8 @@ provider and bind receipt/asset/byte/policy/model/run identities. Preserve bound
 integrity decoding, orientation and original bytes across platform adapters.
 
 Policy 2 retains only successful Human observations. Policy 3 (**target**) also
-retains Uncertain. NoHuman is filtered without uploading its bytes. A report names its
+retains Uncertain. NoHuman is filtered without uploading its bytes, except a
+photo that the owner chose by hand: the server marks its report and keeps it. A report names its
 policy, and the server accepts Uncertain only under policy 3. Processing errors remain
 distinct. A
 validated original-bound per-photo report failure may use the negotiated
@@ -1176,7 +1261,9 @@ Preview is read-only. Both requests require the current session and
 origin-bound CSRF. Confirm the reviewed job IDs, queued/paused states,
 latest run identities and pinned revisions under the scheduler guard. Refuse
 the entire selection if a job changed, has reserved browser ownership or
-has unsettled uploads, receipts or processing. Record per-job audit events
+has unsettled uploads, receipts or processing. A photo whose bytes never
+arrived whole is not unsettled: nothing works on it, and the next run brings it
+again. Record per-job audit events
 in the same transaction. Accepted photos, reports, history and client
 recovery remain. The cancelled job cannot resume. Keep active cancellation
 separate. No automatic cancellation, schema or API v1 change.
@@ -1208,7 +1295,7 @@ profile never touches photos.
 
 ## PostgreSQL schema and ownership
 
-The database is `muselens_db` on PostgreSQL 18 with UTF-8. The deployed
+The database is on PostgreSQL 18 with UTF-8. Its name is a setting of the installation. The deployed
 library schema has exactly seventeen base tables. The **target** adds only
 `photo_links`, which makes eighteen. Count all application schemas, including
 partitions, when accepting a release. No hidden copy, dump or compatibility table.
@@ -1230,7 +1317,7 @@ partitions, when accepting a release. No hidden copy, dump or compatibility tabl
 | processing_tasks | Typed durable work with attempts, expiry, result and retry time. Target kinds: `move`, `archive_scan`, `dedupe`, and queued captions with their starting caption. `scan` already means Instagram discovery. |
 | clients | Computers, workers, their keys, waiting connection requests and administrator sessions. Kept apart from library readers. |
 | storage_roots | Root ID, key, archive identity, verified mount state and platform mappings. |
-| settings | Versioned policy, active references, deployment identity, migration ledger, schedules, the pace, slow factor and waiting time of each login, and the exact product label. |
+| settings | Versioned policy, active references, deployment identity, migration ledger, schedules, the speed, the pace, slow factor and waiting time of each login, and the exact product label. |
 | receipts | Request and asset identities, owner, digest, acknowledged result, analysis, publication and verification evidence. |
 | events | Immutable typed history with original identifiers, actor, time, sequence and links. Never a live queue or authentication state. |
 
@@ -1291,12 +1378,16 @@ the current schema before removing the old-schema SQL. Self-tests that ship insi
 apps move to a separate test program, except the check before installation. Preserve
 regression tests, protected credentials and current data.
 
-The suite release manifest holds the display version, package version and a build number
-that only grows. Health and the app heartbeat report the same product label. Product
-numbers change neither the protocol nor stored state identities.
+The client, the server and the database schema have versions of their own, so one can be
+raised without the others. All are set in `release.json`; `VERSIONS.md` has the rules. Builds
+only grow and are shared by the client and the server. The running server reports its version
+and that of the database, and the apps show all three. Whether a client and a server fit is
+decided by their contract numbers alone. Versions change neither the protocol nor stored
+state identities.
 
 - One run of the workflow "Publish a release" on `main` builds macOS (Apple Silicon),
-  Windows x64 and the server from one commit, signs one manifest and publishes one GitHub
+  Windows x64 and the server from one commit, keeps the published files of a side that is not
+  raised, signs one manifest and publishes one GitHub
   Release (**target**). Windows ARM64 and Linux join later. Publishing is the owner's step.
   Everything after it goes by itself. The signing key is a secret of the repository.
 - The server host looks for a release every three minutes and checks it with the same rules
@@ -1336,16 +1427,6 @@ proves only itself. Preserve accepted data, recovery and credentials. No automat
 cancellation, direct metadata repair or broad cleanup. Remove temporary files, test
 databases and builds after use.
 
-## Protection work for 1.00.00
-
-By the owner's decision this work starts when the product reaches 1.00.00. Features come
-first. Do not add parts of it earlier, and keep only these places ready: the two
-routers, sign-in behind one interface with replaceable methods, and sessions stored on
-the server so that each can be ended.
-
-Measures that prevent losing or mixing photos are not part of this section and are
-never postponed.
-
 ## Fixed values
 
 Every value has one definition in `core`. Change one only with a test that shows why.
@@ -1362,14 +1443,14 @@ Every value has one definition in `core`. Change one only with a test that shows
 | Caption text | Owner 1 to 65,536 bytes with line breaks. Model 1 to 4,096 bytes without control characters |
 | Caption lease | 6 minutes |
 | Thumbnails | 400 and 1600 px on the long side, JPEG quality 80, 20 GB for the large ones |
-| Wait after 429 | 8, 16, 24 hours, three resumes |
+| Wait after 429 | 8, 16, 24 hours, three resumes. The setting `limit_rest_hours` can only make them longer |
 | Lists | 200 rows at most |
 | Writer retry | 2 seconds, doubling to 60 seconds |
-| Shared pace | 30 actions in 10 minutes, 150 in an hour, 1,000 in 24 hours, divided by the slow factor and rounded down. 10 minutes of rest after 50 minutes. Factor 1 to 8, at least 4 after a 429 |
+| Shared pace | Normal: 35 posts in 10 minutes, 150 in an hour, 500 in 24 hours unless the owner set the day aside. 84 lists in a row, then 5 minutes without one, and 500 lists in 24 hours. Slow and fast as in the table of the shared pace. Divided by the slow factor and rounded down. 10 minutes of rest after 50 minutes. Factor 1 to 8, at least 4 after a 429 |
 | After sleep | Noticed when the wall clock ran 30 seconds further than the other clock. Server asked after 2 seconds, doubling to 60 seconds, without an end |
 
 An operation of the archive writer is one `processing_tasks` row of kind `move`. Its
-`details` hold the reason (`standard_name`, `trash` or `restore`), the source and target
+`details` hold the reason (`standard_name`, `trash`, `restore` or `delete`), the source and target
 paths and the step. `file_id` names the photo. States are waiting, processing, done and
 stopped with a reason.
 
@@ -1422,9 +1503,11 @@ if it is wrong.
 | Windows continues with a locked screen, also on a Modern Standby laptop with power supply | Recorded pages on such a computer for 30 minutes, locked, screen off | Stage 3 in production |
 | A lid closed for 10 minutes and for 10 hours ends in automatic continuation on both systems | The same recorded pages, with the owner closing the lid | Stage 3 in production |
 | The limits of the shared pace fit the owner's account | Two weeks of normal use after the owner agreed, starting with few profiles. Compare signs and 429 answers, then adjust | Any higher value |
-| The owner's reverse proxy forwards nothing except the outside address | Read its configuration | 1.00.00 |
 
-## Delivery order
+## Stages of the product
+
+[ROADMAP](../ROADMAP.md) alone says which version does what. These stages say when a part counts
+as finished, in whichever version it is built.
 
 Code may be written and tested on branches at any time. A stage goes into production only
 after the production database and the NAS agree, the stage before it is in use, and the
@@ -1440,7 +1523,7 @@ owner agreed. Each stage can be undone and leaves nothing half visible.
 | 6. Duplicates | Groups, trash, restore | No sequence of actions in two windows removes the last copy unnoticed |
 | 7. Releases | One step to publish, server and apps update themselves, return to the previous version | An app updates from the previous version during unfinished work and continues it |
 | 8. Linux | Installer, protected store, detector | The stage 3 checks pass on Linux |
-| 1.00.00 | Protection work above | The outside address was tested from a phone without Wi-Fi |
+
 
 Policy 3 can start in any stage after the owner has chosen the line. Connect and accept can
 move earlier if a computer has to be added.

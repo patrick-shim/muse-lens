@@ -1,204 +1,55 @@
-import { WebContentsView } from 'electron';
 import type { BrowserWindow, Session, WebContents, WebFrameMain } from 'electron';
 import type { BrowserViewport, DesktopState } from './contracts';
 import { AwakeLimit } from './awake-limit';
+import { addressURL, instagramURL, publicAddress } from './addresses';
+import { forOwner, HOME, HOST, LOADED, ORIGIN, SIGN_IN, siteOf } from './instagram';
+import { isBlank, LonePage, WindowPage, type Page } from './pages';
 import {
   ClientFault,
-  integer,
-  ownershipDocument,
-  username,
   type Request,
   type TraceInput,
 } from './protocol';
 import {
   NavigationRateLimitObserver,
-  type NavigationNetworkObservation,
   type RateLimitResponse,
 } from './rate-limit-response';
 import { PaceFacts, type SlowDown } from './pace';
+import { evaluate } from './browser/evaluate';
+import { nativeBoolean, type BrowserCommandFailure, type BrowserCommandRejection } from './browser/facts';
+import { Held, type Command } from './browser/held';
+import { open } from './browser/open';
+import { reload } from './browser/reload';
 
-export function instagramURL(value: string): boolean {
-  try {
-    const u = new URL(value);
-    return (
-      u.protocol === 'https:' &&
-      ['www.instagram.com', 'instagram.com'].includes(u.hostname) &&
-      !u.username &&
-      !u.password &&
-      !u.port
-    );
-  } catch {
-    return false;
-  }
-}
-export function addressURL(value: string): string {
-  const v = value.trim().replace(/^@/, '');
-  const url = v.includes('://') ? v : `https://www.instagram.com/${v.toLowerCase()}/`;
-  if (!instagramURL(url) || (!v.includes('://') && !username(v.toLowerCase())))
-    throw new ClientFault('configuration');
-  return url;
-}
-export function publicAddress(value: string): string {
-  try {
-    const u = new URL(value);
-    return instagramURL(value) ? u.origin + u.pathname : 'https://www.instagram.com/';
-  } catch {
-    return 'https://www.instagram.com/';
-  }
-}
-function normalized(value: unknown): string {
-  if (value === null || value === undefined) return '';
-  const result = typeof value === 'string' ? value : JSON.stringify(value);
-  if (result === undefined || Buffer.byteLength(result) >= 1_048_000)
-    throw new ClientFault('protocol');
-  return result;
-}
-/** Match the engine's canonical_url without accepting URL-normalized raw paths. */
-function canonicalRoute(raw: string, observed: boolean): string | null {
-  try {
-    if (Buffer.byteLength(raw) > 4096 || /[\p{Cc}\p{White_Space}]/u.test(raw) || raw.includes('\\'))
-      return null;
-    const url = new URL(raw);
-    if (!instagramURL(raw) || (!observed && (raw.includes('?') || raw.includes('#')))) return null;
-    const schemeEnd = raw.indexOf('://');
-    if (schemeEnd < 0) return null;
-    const authority = schemeEnd + 3;
-    const boundary = raw.slice(authority).search(/[/?#]/);
-    const authorityEnd = boundary < 0 ? raw.length : authority + boundary;
-    const suffix = raw.slice(authorityEnd).search(/[?#]/);
-    const path = raw.slice(authorityEnd, suffix < 0 ? raw.length : authorityEnd + suffix);
-    if (path !== url.pathname || !path.startsWith('/') || path.includes('//')) return null;
-    const parts = path.slice(1).replace(/\/$/, '').split('/');
-    const first = parts[0];
-    if (
-      parts.length === 1 &&
-      first !== undefined &&
-      username(first.replace(/^@/, '').toLowerCase())
-    )
-      return `https://www.instagram.com/${first.toLowerCase()}/`;
-    const code = parts[1];
-    if (
-      parts.length === 2 &&
-      first !== undefined &&
-      ['p', 'reel', 'tv'].includes(first) &&
-      code !== undefined &&
-      /^[A-Za-z0-9_-]{1,64}$/.test(code)
-    )
-      return `https://www.instagram.com/p/${code}/`;
-    return null;
-  } catch {
-    return null;
-  }
-}
-function sameRoute(observed: string, requested: string): boolean {
-  const expected = canonicalRoute(requested, false);
-  return expected !== null && canonicalRoute(observed, true) === expected;
-}
-
-interface BrowserCommandFacts {
-  op: 'evaluate' | 'navigate' | 'reload';
-  requestId: Request['id'];
-  generation: Request['generation'];
-  invocation: number;
-  document: number;
-  documentChanged: boolean;
-  contentsDestroyed: boolean;
-  frameDestroyed: boolean | null;
-  frameDetached: boolean | null;
-  loading: boolean | null;
-  nativeError: number | null;
-}
-type BrowserCommandRejection = BrowserCommandFacts & {
-  reason: 'execution_rejected' | 'load_rejected';
-};
-export type BrowserCommandFailure =
-  | BrowserCommandRejection
-  | (BrowserCommandFacts & {
-      reason: 'load_pending_at_stop';
-      op: 'navigate';
-      pending: true;
-      urlEmpty: boolean | null;
-      requestedRouteMatch: boolean | null;
-    })
-  | (BrowserCommandFacts & {
-      reason: 'navigation_incomplete';
-      op: 'navigate';
-      navigationStarted: boolean;
-      conflictingStart: boolean;
-      commitObserved: boolean;
-      commitAdmitted: boolean;
-      loadSettled: boolean;
-      urlEmpty: boolean | null;
-      requestedRouteMatch: boolean | null;
-      frameLive: boolean | null;
-      frameUrlEmpty: boolean | null;
-      frameRequestedRouteMatch: boolean | null;
-      httpStatus: number | null;
-      requestedRouteKind: 'profile' | 'post' | 'other';
-      network: NavigationNetworkObservation | null;
-    });
-
-function nativeBoolean(read: () => boolean): boolean | null {
-  try {
-    const value = read();
-    return typeof value === 'boolean' ? value : null;
-  } catch {
-    return null;
-  }
-}
-function liveFrame(frame: WebFrameMain): boolean {
-  return (
-    nativeBoolean(() => frame.isDestroyed()) === false &&
-    nativeBoolean(() => frame.detached) === false
-  );
-}
-
-function nativeLoadError(error: unknown): number | null {
-  try {
-    if (error === null || typeof error !== 'object') return null;
-    // A native load failure owns an integer errno. Never inspect
-    // its message, code or URL, or invoke an accessor supplied by another value.
-    const value: unknown = Object.getOwnPropertyDescriptor(error, 'errno')?.value;
-    return typeof value === 'number' &&
-      Number.isInteger(value) &&
-      value >= -2_147_483_648 &&
-      value <= 2_147_483_647
-      ? value
-      : null;
-  } catch {
-    return null;
-  }
-}
+export type { BrowserCommandFailure } from './browser/facts';
 
 /** The width that a page of Instagram fills with its menu and its photos side by side. */
 const FULL_WIDTH = 1010;
+/** Its menu at the left, and the width from which a page has it there and not at the bottom. */
+const MENU = 72;
+const MENU_FROM = 768;
+/** Longer than a page may take to open. */
+const LEAD_MS = 40_000;
 
 /** One mounted remote view. Only the owned Rust pipe can evaluate browser scripts. */
-export class BrowserHost {
-  private view: WebContentsView;
+export class BrowserHost extends Held {
+  private place: Page;
   private page!: WebContents;
-  private generation = 0;
-  private open = false;
-  private selectedProfile: string | null = null;
-  private document = 0;
-  private invocation = 0;
-  private response: {
-    contents: WebContents;
-    document: number;
-    invocation: number;
-    generation: number;
-    url: string;
-    status: number;
-  } | null = null;
-  private rateLimitObserver: NavigationRateLimitObserver | null = null;
-  private managedRateLimitDocument: number | null = null;
-  private loadObservation: symbol | null = null;
-  private pendingLoadObservation: (() => void) | null = null;
-  private unsafe = false;
+  private lost = false;
+  /** The app quits, so nothing more is opened. */
+  private leaving = false;
   private active: Promise<unknown> | null = null;
-  private viewHasBounds = false;
+  private bounds = { x: 0, y: 0, width: 0, height: 0 };
   /** Who the page listens to. A page that is only watched is drawn smaller, so that it fills its place. */
   private handsOn = true;
+  /** The owner asked for the page and has it until it is given back. */
+  lent = false;
+  /** When it was last used then. */
+  touched = 0;
+  /** When a page was last opened for the owner by itself. */
+  private ledAt = -Infinity;
+  /** Work has the page until it has ended and stopped what still loads. A page opened for the owner before would be stopped too, and be given up. */
+  private working = false;
+  private drawable = false;
   private viewport: BrowserViewport = { x: 240, y: 190, width: 1000, height: 720, visible: true };
   private requestsSent = 0;
   private readonly pace: PaceFacts;
@@ -210,22 +61,21 @@ export class BrowserHost {
   constructor(
     private readonly window: BrowserWindow,
     private readonly session: Session,
-    private readonly changed: (patch: Partial<DesktopState['browser']>) => void,
+    readonly changed: (patch: Partial<DesktopState['browser']>) => void,
     private readonly onTrace?: (input: TraceInput) => void,
-    slowedDown: () => void = () => {},
+    private readonly slowedDown: (said?: string) => void = () => {},
+    /** Gets the pictures of a page that is not in the window, and nothing when there is none. */
+    private readonly picture: (jpeg: Buffer | null) => void = () => {},
+    private readonly note: (message: string) => void = () => {},
   ) {
+    super();
     this.session.setPermissionRequestHandler((_c, _p, cb) => cb(false));
     this.session.setPermissionCheckHandler(() => false);
     this.session.setDevicePermissionHandler(() => false);
     this.session.setDisplayMediaRequestHandler((_r, cb) => cb(null));
     this.session.on('will-download', (event) => event.preventDefault());
     const pages = {
-      urls: [
-        '*://*.instagram.com/*',
-        'wss://*.instagram.com/*',
-        '*://*.cdninstagram.com/*',
-        '*://*.fbcdn.net/*',
-      ],
+      urls: LOADED,
     };
     // Counted when each one ends, because only then is it known whether the cache answered it.
     this.session.webRequest?.onBeforeRedirect(pages, ({ fromCache }) => {
@@ -242,9 +92,8 @@ export class BrowserHost {
       this.pace.unanswered(details);
       this.requestsSent++;
     });
-    this.pace = new PaceFacts(this.session, slowedDown);
-    this.view = this.create();
-    this.window.contentView.addChildView(this.view);
+    this.pace = new PaceFacts(this.session, () => slowedDown());
+    this.place = this.create(false);
     this.layout();
   }
   /** The last 429 of a page. The controller keeps it for the next time the app opens. */
@@ -256,23 +105,30 @@ export class BrowserHost {
   }
   /** Whether this computer finds the way to Instagram. Nothing is asked of Instagram for it. */
   online(): Promise<boolean> {
-    return this.session.resolveHost('www.instagram.com').then(
+    return this.session.resolveHost(HOST).then(
       ({ endpoints }) => endpoints.length > 0,
       () => false,
     );
   }
   paceFacts(): Promise<string> {
-    return this.pace.read(this.pageRequests);
+    return this.pace.read(this.pageRequests, this.pageLost);
   }
   /**
-   * A view forgets a page that is gone, also when the window took it along, while the window
-   * still tells its changes. The page is remembered here, so it can be asked whether it is.
+   * A page that is gone may be forgotten where it was, also when the window took it along, while
+   * the window still tells its changes. It is remembered here, so it can be asked whether it is.
    */
   get contents(): WebContents {
-    return (this.page = (this.view.webContents as WebContents | undefined) ?? this.page);
+    return (this.page = this.place.contents ?? this.page);
   }
   get quarantined(): boolean {
     return this.unsafe;
+  }
+  /**
+   * Whether a page broke down, or was given up as it answered nothing, since this work began. It
+   * stays so after a new one came: the post that was open is left for later because of it.
+   */
+  get pageLost(): boolean {
+    return this.lost || this.unsafe;
   }
   rateLimitResponse(): RateLimitResponse | null {
     try {
@@ -299,13 +155,13 @@ export class BrowserHost {
   }
   private observeRateLimits(): void {
     try {
-      this.rateLimitObserver = new NavigationRateLimitObserver(this.contents);
+      this.rateLimitObserver = new NavigationRateLimitObserver(this.contents, this.place.alone, this.slowedDown);
     } catch {
       // An unavailable diagnostic neither stops nor relaunches the browser.
       this.rateLimitObserver = null;
     }
   }
-  private traceCommand(
+  traceCommand(
     request: Request,
     event: TraceInput['event'],
     level: TraceInput['level'],
@@ -348,36 +204,40 @@ export class BrowserHost {
       /* Diagnostics never change browser ownership or outcome. */
     }
   }
-  private create(): WebContentsView {
-    const view = new WebContentsView({
-      webPreferences: {
-        session: this.session,
-        sandbox: true,
-        contextIsolation: true,
-        nodeIntegration: false,
-        nodeIntegrationInWorker: false,
-        webviewTag: false,
-        webSecurity: true,
-        allowRunningInsecureContent: false,
-        backgroundThrottling: false,
-      },
+  /** `alone` for a page to work in, which is drawn whatever becomes of the window. */
+  private create(alone: boolean): Page {
+    const page = alone
+      ? new LonePage(this.window, this.session, this.bounds, this.picture, this.note)
+      : new WindowPage(this.window, this.session);
+    const c = page.contents!;
+    const uses = (event: { preventDefault(): void }): void => {
+      if (this.handsOn) this.touched = Date.now();
+      else event.preventDefault();
+    };
+    c.on('before-mouse-event', uses);
+    c.on('before-input-event', uses);
+    // Never another window. What the owner follows there opens in this one.
+    c.setWindowOpenHandler(({ url }) => {
+      if (this.lent && this.mayOpen(url)) setImmediate(() => void c.loadURL(url).catch(() => undefined));
+      return { action: 'deny' };
     });
-    const c = view.webContents;
-    c.on('before-mouse-event', (event) => {
-      if (!this.handsOn) event.preventDefault();
-    });
-    c.on('before-input-event', (event) => {
-      if (!this.handsOn) event.preventDefault();
-    });
-    c.setWindowOpenHandler(() => ({ action: 'deny' }));
-    c.on('will-frame-navigate', (event) => {
-      if (event.isMainFrame && !instagramURL(event.url)) event.preventDefault();
-    });
-    c.on('will-redirect', (event) => {
-      if (event.isMainFrame && !instagramURL(event.url)) event.preventDefault();
-    });
+    const leads = (event: { isMainFrame: boolean; url: string; preventDefault(): void }): void => {
+      if (!event.isMainFrame || this.mayOpen(event.url)) return;
+      event.preventDefault();
+      // The page stays as it was, so nobody could see where the question is.
+      const elsewhere = siteOf(event.url);
+      if (c === this.contents && elsewhere) this.changed({ elsewhere });
+    };
+    c.on('will-frame-navigate', leads);
+    c.on('will-redirect', leads);
     c.on('will-attach-webview', (event) => event.preventDefault());
     c.setBackgroundThrottling(false);
+    // Until it is ready a page tells nothing that anybody asked for.
+    if (page.preparing) void page.preparing.then(() => this.listen(c));
+    else this.listen(c);
+    return page;
+  }
+  private listen(c: WebContents): void {
     c.on('did-start-navigation', (details) => {
       if (c === this.contents && details.isMainFrame && !details.isSameDocument)
         this.forgetResponse();
@@ -416,7 +276,7 @@ export class BrowserHost {
     c.on('did-navigate', (_event, url, httpResponseCode) => {
       if (c !== this.contents) return;
       this.fit();
-      this.pace.page(url, !this.open);
+      this.pace.page(url, !this.open, true);
       this.document++;
       this.response =
         Number.isInteger(httpResponseCode) && httpResponseCode >= 100 && httpResponseCode <= 599
@@ -429,7 +289,7 @@ export class BrowserHost {
               status: httpResponseCode,
             }
           : null;
-      this.changed({ address: publicAddress(url) });
+      this.changed({ address: publicAddress(url), elsewhere: undefined });
     });
     c.on('did-navigate-in-page', (_event, url, main) => {
       if (main && c === this.contents) {
@@ -445,56 +305,41 @@ export class BrowserHost {
     c.on('render-process-gone', () => {
       if (c !== this.contents) return;
       this.document++;
+      this.lost = true;
       this.forgetResponse();
       this.changed({ loading: false, message: 'Browser interrupted; recovery is preserved' });
     });
-    return view;
   }
   private forgetResponse(): void {
     this.response = null;
     this.managedRateLimitDocument = null;
   }
-  private drawing: ReturnType<typeof setInterval> | null = null;
-  /**
-   * A minimized or closed window is drawn about once a second, and a page that waits for a
-   * frame before it shows more waits with it. Asking for a picture of one dot keeps the frames
-   * coming. It has to begin before the window goes away, so it lasts as long as the work.
-   */
-  private keepDrawing(on: boolean): void {
-    if (this.drawing) clearInterval(this.drawing);
-    this.drawing = null;
-    if (!on) return;
-    this.drawing = setInterval(() => {
-      if (this.contents.isDestroyed()) return;
-      void this.contents
-        .capturePage?.({ x: 0, y: 0, width: 1, height: 1 }, { stayHidden: true })
-        .catch(() => undefined);
-    }, 100);
-    this.drawing.unref?.();
-  }
   beginInvocation(): void {
     if (this.active || this.unsafe) throw new ClientFault('busy');
     this.pendingLoadObservation = null;
+    this.working = true;
     this.contents.stop();
     this.open = false;
     this.selectedProfile = null;
     this.generation = 0;
     this.invocation++;
+    // What ended before is no loss of this work.
+    this.lost = false;
+    if (!this.place.alone) this.renew(true);
     this.managedRateLimitDocument = null;
     this.rateLimitObserver?.close();
     this.observeRateLimits();
-    this.keepDrawing(true);
   }
   async endInvocation(): Promise<void> {
     if (this.active) await this.active.catch(() => undefined);
     this.capturePendingLoadStop();
-    this.keepDrawing(false);
     this.open = false;
     this.selectedProfile = null;
     this.rateLimitObserver?.close();
     this.rateLimitObserver = null;
     this.managedRateLimitDocument = null;
     if (!this.contents.isDestroyed()) this.contents.stop();
+    this.working = false;
   }
   private capturePendingLoadStop(): void {
     const observe = this.pendingLoadObservation;
@@ -553,41 +398,78 @@ export class BrowserHost {
       Math.max(0, Math.floor(b.height) - this.viewport.y),
     );
     const drawable = width > 0 && height > 0;
-    // A replacement starts without native bounds. Initialize it once even
-    // while minimized. Native presentation events retain existing bounds; only a
-    // newly validated, visible React slot may change an initialized hidden view.
+    // The window comes and goes while its page keeps its size; only a new report of the screen
+    // changes that of a page which the owner cannot see at this moment.
     if (
       drawable &&
       (!this.window.isMinimized() ||
-        !this.viewHasBounds ||
+        this.bounds.width < 1 ||
         (freshViewport && this.viewport.visible))
-    ) {
-      this.view.setBounds({
-        x: this.viewport.x,
-        y: this.viewport.y,
-        width,
-        height,
-      });
-      this.viewHasBounds = true;
-    }
+    )
+      this.bounds = { x: this.viewport.x, y: this.viewport.y, width, height };
+    this.drawable = this.viewport.visible && drawable;
     this.fit();
-    this.view.setVisible(this.viewport.visible && drawable);
     this.contents.setBackgroundThrottling(false);
   }
   /** Watching must not disturb the work: the page then takes no click, scroll or key. */
-  setHandsOn(on: boolean): void {
-    if (this.handsOn === on) return;
-    this.handsOn = on;
-    this.fit();
+  setHandsOn(on: boolean, lent = false): void {
+    const lentNow = on && lent && !this.lent;
+    this.lent = on && lent;
+    // The page before it was lent may have failed at a site that opens only from now on.
+    if (lentNow) this.ledAt = -Infinity;
+    if (this.handsOn !== on) {
+      this.handsOn = on;
+      this.fit();
+    }
+    // Asked for again and again, so work that has not ended yet only puts it off.
+    if (on) this.handOver();
+    if (this.lent) this.leadHome();
   }
+  /** Where nothing was opened yet or it failed, there would be only an empty page to use. */
+  private leadHome(): void {
+    if (this.working || this.open || this.active || this.unsafe || performance.now() - this.ledAt < LEAD_MS) return;
+    if (!forOwner(this.contents.getURL())) this.lead(HOME);
+  }
+  private mayOpen(address: string): boolean {
+    return instagramURL(address) || (this.lent && forOwner(address));
+  }
+  private lead(address: string): void {
+    this.ledAt = performance.now();
+    void this.navigate(address).catch(() => undefined);
+  }
+  /** The owner can use a page only in the window, so the one that asks for something opens there again. */
+  private handOver(): void {
+    if (this.working || !this.place.alone || this.open || this.active || this.unsafe) return;
+    const address = this.contents.isDestroyed() ? '' : this.contents.getURL();
+    this.renew(false);
+    if (instagramURL(address)) this.lead(address);
+  }
+  /**
+   * The size of the page. While it is only watched, it is as wide as the photos beside its menu
+   * need, and the owner sees a smaller picture of it, without the menu and the bar for scrolling.
+   * The page itself is never zoomed: it would tell Instagram of a less sharp screen, and get
+   * smaller photos.
+   */
   private fit(): void {
     const c = this.contents;
     if (c.isDestroyed()) return;
-    const { width } = this.view.getBounds();
-    const scale = this.handsOn || width < 1 ? 1 : Math.min(1, Math.max(0.4, width / FULL_WIDTH));
-    // The page keeps its scale until the next change, also over a new address.
-    if (Math.abs(c.getZoomFactor() - scale) > 0.01) c.setZoomFactor(scale);
+    const { width } = this.bounds;
+    const whole = this.handsOn || width < 1;
+    const watched = this.place.alone && !whole;
+    const scale = watched ? Math.min(1, Math.max(0.4, width / (FULL_WIDTH - MENU))) : 1;
+    this.place.place(this.bounds, this.drawable, {
+      left: watched && width / scale + MENU >= MENU_FROM ? MENU : 0,
+      bar: watched,
+      scale,
+    });
+    // Earlier versions zoomed it, and Chromium remembers that for the address.
+    if (Math.abs(c.getZoomFactor() - 1) > 0.01) c.setZoomFactor(1);
   }
+  /**
+   * Nobody knows whether the last action still happens, so its page has to end first. A page whose
+   * program has not begun, or never tells its end, is given up with its view for a new one. So
+   * the browser stays locked only while this waits, or when not even that can be done.
+   */
   private async uncertain(): Promise<void> {
     this.unsafe = true;
     const c = this.contents;
@@ -596,26 +478,39 @@ export class BrowserHost {
       this.unsafe = false;
       return;
     }
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const gone = new Promise<boolean>((resolve) => {
-      const done = (): void => {
-        if (timer) clearTimeout(timer);
-        resolve(true);
-      };
-      c.once('render-process-gone', done);
-      timer = setTimeout(() => {
-        c.removeListener('render-process-gone', done);
-        resolve(false);
-      }, 2500);
-    });
+    /** Whether `event` came within so many milliseconds. */
+    const tells = (event: 'render-process-gone' | 'destroyed', within: number): Promise<boolean> =>
+      new Promise((resolve) => {
+        const came = (): void => {
+          clearTimeout(timer);
+          resolve(true);
+        };
+        const timer = setTimeout(() => {
+          c.removeListener(event as 'destroyed', came);
+          resolve(false);
+        }, within);
+        c.once(event as 'destroyed', came);
+      });
     try {
+      // Before its first page a view has no program, and ending none tells nothing.
+      const gone = c.getOSProcessId() === 0 ? false : tells('render-process-gone', 2500);
       c.forcefullyCrashRenderer();
       if (await gone) this.unsafe = false;
+    } catch {
+      /* It is given up below. */
+    }
+    if (!this.unsafe || this.window.isDestroyed()) return;
+    try {
+      // Electron ends a closed page a moment later.
+      const gone = tells('destroyed', 2500);
+      this.renew();
+      this.lost = true;
+      if ((await gone) || c.isDestroyed()) this.unsafe = false;
     } catch {
       /* Keep manual work quarantined until process exit. */
     }
   }
-  private async bounded<T>(
+  async bounded<T>(
     promise: Promise<T>,
     seconds: number,
     signal: AbortSignal,
@@ -666,16 +561,17 @@ export class BrowserHost {
   }
   private replace(): void {
     if (this.unsafe) throw new ClientFault('unavailable');
+    this.renew();
+  }
+  /** A new page in the place of the old one, which is gone afterwards. */
+  private renew(alone = this.place.alone): void {
     this.forgetResponse();
     this.pendingLoadObservation = null;
     this.rateLimitObserver?.close();
     this.rateLimitObserver = null;
-    const [old, page] = [this.view, this.contents];
-    this.window.contentView.removeChildView(old);
-    if (!page.isDestroyed()) page.close();
-    this.view = this.create();
-    this.viewHasBounds = false;
-    this.window.contentView.addChildView(this.view);
+    this.place.end();
+    this.picture(null);
+    this.place = this.create(alone);
     this.document++;
     if (this.open) this.observeRateLimits();
     this.layout();
@@ -730,6 +626,12 @@ export class BrowserHost {
       if (this.active === operation) this.active = null;
     }
   }
+  /** Nothing was opened in this page yet, so no script can read anything there. */
+  private blank(): boolean {
+    const c = this.contents;
+    if (c.isDestroyed() || !isBlank(c.getURL()) || c.isCrashed()) return false;
+    return this.place.preparing !== undefined || !c.isLoadingMainFrame();
+  }
   private async execute(
     r: Request,
     signal: AbortSignal,
@@ -740,7 +642,7 @@ export class BrowserHost {
       this.generation = r.generation;
       this.selectedProfile = String(r.args['profile']);
       this.open = true;
-      return 'ready';
+      return this.blank() ? 'blank' : 'ready';
     }
     if (r.op === 'replace') {
       if (
@@ -763,6 +665,10 @@ export class BrowserHost {
     }
     if (signal.aborted) throw new ClientFault('cancelled');
     if (this.unsafe) throw new ClientFault('unavailable');
+    if (this.place.preparing) {
+      await this.bounded(this.place.preparing, r.timeout, signal, false);
+      if (r.generation !== this.generation || !this.open) throw new ClientFault('stale_session');
+    }
     const c = this.contents,
       epoch = this.document,
       invocation = this.invocation,
@@ -814,489 +720,26 @@ export class BrowserHost {
         /* Observation cannot change the command outcome. */
       }
     };
-    if (r.op === 'evaluate') {
-      const script = String(r.args['script']);
-      const expires = Date.now() + Math.floor(r.timeout * 1000);
-      const binding = Object.hasOwn(r.args, 'ownership_document')
-        ? ownershipDocument(r.args['ownership_document'])
-        : null;
-      const unavailable = 'ownership_document_unavailable';
-      const response = this.response;
-      if (binding?.entry === 'membership_check')
-        await this.bounded(
-          this.rateLimitObserver?.captureCommittedFrame(binding.url) ?? Promise.resolve(),
-          r.timeout,
-          signal,
-          false,
-        );
-      let frameIdentity: { processId: number; routingId: number } | null = null;
-      let navigated = false;
-      const starting = (details: { isMainFrame: boolean }): void => {
-        if (details.isMainFrame) navigated = true;
-      };
-      const moved = (_event: unknown, _url: string, main: boolean): void => {
-        if (main) navigated = true;
-      };
-      const current = (): boolean => {
-        if (!binding) return true;
-        try {
-          const documentMatches =
-            !navigated &&
-            !signal.aborted &&
-            this.open &&
-            !this.unsafe &&
-            this.contents === c &&
-            !c.isDestroyed() &&
-            this.generation === generation &&
-            this.invocation === invocation &&
-            this.document === epoch &&
-            this.selectedProfile === binding.profile &&
-            this.response === response &&
-            response?.contents === c &&
-            response.document === epoch &&
-            response.invocation === invocation &&
-            response.generation === generation &&
-            (response.status === 200 ||
-              (binding.entry === 'membership_check' && [404, 410].includes(response.status))) &&
-            (binding.entry !== 'membership_check' ||
-              this.rateLimitObserver?.response(binding.url, response.status).source ===
-                'network') &&
-            (response.url === binding.url ||
-              (binding.entry === 'profile_link' &&
-                response.url === `https://www.instagram.com/${binding.profile}/`)) &&
-            c.getURL() === binding.url;
-          if (!documentMatches) return false;
-          const observed = c.mainFrame;
-          return (
-            liveFrame(observed) &&
-            observed.url === binding.url &&
-            (frameIdentity === null ||
-              (frameIdentity.processId === observed.processId &&
-                frameIdentity.routingId === observed.routingId))
-          );
-        } catch {
-          return false;
-        }
-      };
-      // The whole-page wrapper waits for did-stop-loading. Readiness must run
-      // against the actual current frame while a navigation is still loading.
-      let frame: WebFrameMain | null = null;
-      let evaluation: Promise<unknown>;
-      try {
-        if (!current()) return unavailable;
-        frame = c.mainFrame;
-        // An earlier timed-out operation can have terminated this renderer.
-        // Refuse before dispatch; there is no new uncertain script to crash.
-        if (!liveFrame(frame)) throw new ClientFault('navigation_failed');
-        // A virgin idle frame has no committed document that can execute this read.
-        if (c.getURL() === '' && frame.url === '' && !c.isLoadingMainFrame())
-          throw new ClientFault('navigation_failed');
-        if (binding) {
-          const { processId, routingId } = frame;
-          if (!integer(processId) || !integer(routingId)) return unavailable;
-          frameIdentity = { processId, routingId };
-          if (!current()) return unavailable;
-          c.on('did-start-navigation', starting);
-          c.on('did-navigate-in-page', moved);
-        }
-        // A block keeps the deadline local and preserves the script's completion value.
-        const body = binding
-          ? `if(location.href!==${JSON.stringify(binding.url)}||document.readyState==='loading'){${JSON.stringify(unavailable)}}else{\n${binding.entry === 'membership_check' ? `const muselensMembershipResponseStatus = ${response!.status};\n` : ''}${script}\n}`
-          : script;
-        evaluation = frame.executeJavaScript(
-          `{\nconst muselensBrowserOperationDeadlineUnixMs = ${expires};
-if(Date.now()>muselensBrowserOperationDeadlineUnixMs)throw new Error('expired');\n${body}\n}`,
-          false,
-        );
-      } catch (error: unknown) {
-        if (binding) {
-          c.removeListener('did-start-navigation', starting);
-          c.removeListener('did-navigate-in-page', moved);
-        }
-        failure('execution_rejected', frame);
-        throw error;
-      }
-      try {
-        const result = await this.bounded(evaluation, r.timeout, signal, true, () =>
-          failure('execution_rejected', frame),
-        );
-        if (c !== this.contents) throw new ClientFault('stale_session');
-        if (!current()) return unavailable;
-        return normalized(result);
-      } finally {
-        if (binding) {
-          c.removeListener('did-start-navigation', starting);
-          c.removeListener('did-navigate-in-page', moved);
-        }
-      }
-    }
-    if (r.op === 'navigate') {
-      const observation = Symbol();
-      this.loadObservation = observation;
-      const url = String(r.args['url']);
-      this.rateLimitObserver?.watch(url);
-      const directPost =
-        canonicalRoute(url, false) === url && url.startsWith('https://www.instagram.com/p/');
-      const requestedRoute = canonicalRoute(url, false);
-      const requestedRouteKind =
-        requestedRoute === null
-          ? 'other'
-          : requestedRoute.startsWith('https://www.instagram.com/p/')
-            ? 'post'
-            : 'profile';
-      // A retained page remains executable until the new main document commits.
-      // Readiness may run before subresources finish, but never on that old page.
-      let started = false;
-      let conflictingStart = false;
-      let commitObserved = false;
-      let loadSettled = false;
-      let interruptionCaptured = false;
-      let committed: number | null = null;
-      let committedRoute: string | null = null;
-      let complete: () => void = () => undefined;
-      let rejectCommit: (error: unknown) => void = () => undefined;
-      const freshDocument = new Promise<void>((resolve, reject) => {
-        complete = resolve;
-        rejectCommit = reject;
-      });
-      const current = (): boolean =>
-        c === this.contents &&
-        this.open &&
-        generation === this.generation &&
-        invocation === this.invocation &&
-        this.loadObservation === observation;
-      const start = (details: {
-        isMainFrame: boolean;
-        isSameDocument: boolean;
-        url: string;
-      }): void => {
-        if (!details.isMainFrame || details.isSameDocument || !current()) return;
-        if (started || details.url !== url) conflictingStart = true;
-        else started = true;
-      };
-      const commit = (_event: unknown, observed: string): void => {
-        if (current()) commitObserved = true;
-        if (
-          !current() ||
-          !started ||
-          conflictingStart ||
-          this.document <= epoch ||
-          c.isDestroyed() ||
-          !instagramURL(observed) ||
-          c.getURL() !== observed
-        )
-          return;
-        // Fresh redirects remain readable for the native login/restriction probe.
-        // Only native readiness/ownership can admit the requested profile/media.
-        committed = this.document;
-        committedRoute = observed;
-        complete();
-      };
-      // Take native predicates before the timeout fuse changes the document or frame.
-      // No DOM execution, extra request, raw URL, response body or exception is observed.
-      const incomplete = (): void => {
-        if (interruptionCaptured || !onFailure || !current()) return;
-        interruptionCaptured = true;
-        try {
-          const contentsDestroyed = c.isDestroyed();
-          let urlEmpty: boolean | null = null,
-            requestedRouteMatch: boolean | null = null,
-            frameDestroyed: boolean | null = null,
-            frameDetached: boolean | null = null,
-            frameLive: boolean | null = null,
-            frameUrlEmpty: boolean | null = null,
-            frameRequestedRouteMatch: boolean | null = null;
-          if (!contentsDestroyed) {
-            try {
-              const observed = c.getURL();
-              urlEmpty = observed === '';
-              requestedRouteMatch = sameRoute(observed, url);
-            } catch {
-              /* Unavailable public native facts stay unknown. */
-            }
-            try {
-              const frame = c.mainFrame;
-              frameDestroyed = nativeBoolean(() => frame.isDestroyed());
-              frameDetached = nativeBoolean(() => frame.detached);
-              frameLive =
-                frameDestroyed === null || frameDetached === null
-                  ? null
-                  : !frameDestroyed && !frameDetached;
-              const observed = frame.url;
-              frameUrlEmpty = observed === '';
-              frameRequestedRouteMatch = sameRoute(observed, url);
-            } catch {
-              /* The frame may have detached independently. */
-            }
-          }
-          const response = this.response;
-          const httpStatus =
-            response?.contents === c &&
-            response.document === this.document &&
-            response.invocation === invocation &&
-            response.generation === generation
-              ? response.status
-              : null;
-          let network: NavigationNetworkObservation | null = null;
-          try {
-            network = this.rateLimitObserver?.pending(url) ?? null;
-          } catch {
-            /* An optional observer cannot hide the existing native failure facts. */
-          }
-          onFailure({
-            reason: 'navigation_incomplete',
-            op: 'navigate',
-            requestId,
-            generation,
-            invocation,
-            document: epoch,
-            documentChanged: epoch !== this.document,
-            contentsDestroyed,
-            frameDestroyed,
-            frameDetached,
-            loading: contentsDestroyed ? null : nativeBoolean(() => c.isLoadingMainFrame()),
-            nativeError: null,
-            navigationStarted: started,
-            conflictingStart,
-            commitObserved,
-            commitAdmitted: committed !== null,
-            loadSettled,
-            urlEmpty,
-            requestedRouteMatch,
-            frameLive,
-            frameUrlEmpty,
-            frameRequestedRouteMatch,
-            httpStatus,
-            requestedRouteKind,
-            network,
-          });
-        } catch {
-          /* Observation cannot replace the interruption or its fuse. */
-        }
-      };
-      c.on('did-start-navigation', start);
-      c.on('did-navigate', commit);
-      try {
-        const load = c.loadURL(url);
-        const pending = (): void => {
-          if (
-            !onFailure ||
-            signal.aborted ||
-            c !== this.contents ||
-            !this.open ||
-            generation !== this.generation ||
-            invocation !== this.invocation ||
-            this.loadObservation !== observation
-          )
-            return;
-          try {
-            const contentsDestroyed = c.isDestroyed();
-            let urlEmpty: boolean | null = null,
-              requestedRouteMatch: boolean | null = null;
-            if (!contentsDestroyed) {
-              try {
-                const observed = c.getURL();
-                urlEmpty = observed === '';
-                requestedRouteMatch = sameRoute(observed, url);
-              } catch {
-                /* Unavailable native facts remain unknown. */
-              }
-            }
-            onFailure({
-              reason: 'load_pending_at_stop',
-              op: 'navigate',
-              requestId,
-              generation,
-              invocation,
-              document: epoch,
-              documentChanged: epoch !== this.document,
-              contentsDestroyed,
-              frameDestroyed: null,
-              frameDetached: null,
-              loading: contentsDestroyed ? null : nativeBoolean(() => c.isLoadingMainFrame()),
-              nativeError: null,
-              pending: true,
-              urlEmpty,
-              requestedRouteMatch,
-            });
-          } catch {
-            /* Observation cannot change settlement or native stop. */
-          }
-        };
-        this.pendingLoadObservation = pending;
-        const settled = (): void => {
-          loadSettled = true;
-          if (this.pendingLoadObservation === pending) this.pendingLoadObservation = null;
-        };
-        void load.then(settled, (error: unknown) => {
-          settled();
-          rejectCommit(error);
-          if (
-            c === this.contents &&
-            this.open &&
-            r.generation === this.generation &&
-            invocation === this.invocation
-          ) {
-            if (this.loadObservation === observation)
-              failure('load_rejected', null, nativeLoadError(error));
-            this.changed({
-              loading: false,
-              message: 'Page navigation did not finish; check Instagram',
-            });
-          }
-        });
-        await this.bounded(freshDocument, r.timeout, signal, true, undefined, incomplete);
-        if (
-          !current() ||
-          !started ||
-          conflictingStart ||
-          committed === null ||
-          this.document !== committed ||
-          c.isDestroyed() ||
-          c.getURL() !== committedRoute
-        )
-          throw new ClientFault('stale_session');
-        if (this.response?.status === 429) {
-          this.managedRateLimitDocument = committed;
-          void this.rateLimitObserver?.captureCommittedFrame(this.response.url);
-        }
-        if (directPost && committedRoute !== url) {
-          // Leave the committed redirect available for native login or
-          // restriction classification without acknowledging it as this post.
-          this.traceCommand(r, 'refuse', 'warning', {
-            reason: 'wrong_route',
-            acknowledged: false,
-            document_changed: true,
-          });
-          throw new ClientFault('post_route_refused');
-        }
-        this.traceCommand(r, 'decision', 'info', {
-          reason: 'fresh_document',
-          acknowledged: true,
-          document_changed: true,
-          route_matches: committedRoute !== null && sameRoute(committedRoute, url),
-          complete: !c.isLoadingMainFrame(),
-        });
-        return 'started';
-      } finally {
-        c.removeListener('did-start-navigation', start);
-        c.removeListener('did-navigate', commit);
-      }
-    }
-    if (r.op === 'reload') {
-      const url = String(r.args['url']);
-      const observed = c.getURL();
-      if (!sameRoute(observed, url)) throw new ClientFault('navigation_failed');
-      const frame = c.mainFrame;
-      if (!liveFrame(frame)) {
-        failure('execution_rejected', frame);
-        throw new ClientFault('navigation_failed');
-      }
-      const observation = Symbol();
-      this.loadObservation = observation;
-      this.pendingLoadObservation = null;
-      this.rateLimitObserver?.watch(url);
-      let started = false;
-      let complete: () => void = () => undefined;
-      let reject: (error: unknown) => void = () => undefined;
-      const loaded = new Promise<void>((resolve, refuse) => {
-        complete = resolve;
-        reject = refuse;
-      });
-      const start = (details: {
-        isMainFrame: boolean;
-        isSameDocument: boolean;
-        url: string;
-      }): void => {
-        if (!details.isMainFrame || details.isSameDocument) return;
-        if (started || !sameRoute(details.url, url)) {
-          reject(new ClientFault('navigation_failed'));
-          return;
-        }
-        started = true;
-      };
-      const finished = (): void => {
-        if (started && this.document > epoch) complete();
-      };
-      const failed = (
-        _event: unknown,
-        code: number,
-        _description: string,
-        _url: string,
-        main: boolean,
-      ): void => {
-        if (started && main) reject({ errno: code });
-      };
-      const gone = (): void => reject(new ClientFault('navigation_failed'));
-      c.on('did-start-navigation', start);
-      c.on('did-finish-load', finished);
-      c.on('did-fail-load', failed);
-      c.on('destroyed', gone);
-      c.on('render-process-gone', gone);
-      const dispatch = async (): Promise<void> => {
-        const expires = Date.now() + Math.floor(r.timeout * 1000);
-        // Equal-final-URL replacement can retain a SPA profile's document history.
-        // Change only this owned post entry's display URL, preserving opaque
-        // state, before the same mandatory fresh canonical navigation. The tag
-        // establishes no media ordinal and never changes a profile reload.
-        const entryAlias =
-          observed === url &&
-          canonicalRoute(url, false) === url &&
-          url.startsWith('https://www.instagram.com/p/')
-            ? `${url}?img_index=1`
-            : null;
-        const pretag =
-          entryAlias === null
-            ? ''
-            : `history.replaceState(history.state,'',${JSON.stringify(entryAlias)});\nif(Date.now()>${expires}||location.href!==${JSON.stringify(entryAlias)})throw new Error('stale');\n`;
-        const acknowledgement = await frame.executeJavaScript(
-          `if(Date.now()>${expires}||location.href!==${JSON.stringify(observed)})throw new Error('stale');\n${pretag}location.replace(${JSON.stringify(url)});'reload_started'`,
-          false,
-        );
-        if (acknowledgement !== 'reload_started') throw new ClientFault('navigation_failed');
-      };
-      try {
-        await this.bounded(Promise.all([dispatch(), loaded]), r.timeout, signal, true, (error) => {
-          if (this.loadObservation === observation)
-            failure('load_rejected', null, nativeLoadError(error));
-        });
-        if (
-          c !== this.contents ||
-          !this.open ||
-          generation !== this.generation ||
-          invocation !== this.invocation ||
-          this.document <= epoch ||
-          !sameRoute(c.getURL(), url)
-        )
-          throw new ClientFault('navigation_failed');
-        if (this.response?.status === 429) {
-          this.managedRateLimitDocument = this.document;
-          void this.rateLimitObserver?.captureCommittedFrame(this.response.url);
-        }
-        return 'reload_scheduled';
-      } finally {
-        c.removeListener('did-start-navigation', start);
-        c.removeListener('did-finish-load', finished);
-        c.removeListener('did-fail-load', failed);
-        c.removeListener('destroyed', gone);
-        c.removeListener('render-process-gone', gone);
-      }
-    }
+    const command: Command = { r, signal, onFailure, c, epoch, invocation, requestId, generation, failure };
+    if (op === 'evaluate') return evaluate(this, command);
+    if (op === 'navigate') return open(this, command);
+    if (op === 'reload') return reload(this, command);
     throw new ClientFault('protocol');
   }
   async navigate(address: string): Promise<void> {
     if (this.open || this.active || this.unsafe) throw new ClientFault('busy');
     const url = addressURL(address);
+    // What the owner opens is for the owner to use.
+    if (this.place.alone) this.renew(false);
     this.changed({ loading: true, address: publicAddress(url), message: 'Opening Instagram' });
     await this.bounded(this.contents.loadURL(url), 35, new AbortController().signal, true);
   }
   async switchInstagramAccount(): Promise<void> {
     if (this.open || this.active || this.unsafe) throw new ClientFault('busy');
-    const signIn = 'https://www.instagram.com/accounts/login/';
     // Close the old page before removing cookies it could otherwise recreate.
-    this.replace();
+    this.renew(false);
     this.changed({
-      address: signIn,
+      address: SIGN_IN,
       canGoBack: false,
       loading: true,
       visibility: 'unknown',
@@ -1305,7 +748,7 @@ if(Date.now()>muselensBrowserOperationDeadlineUnixMs)throw new Error('expired');
     const task = (async () => {
       try {
         await this.session.clearData({
-          origins: ['https://www.instagram.com'],
+          origins: [ORIGIN],
           dataTypes: ['cookies'],
           originMatchingMode: 'origin-in-all-contexts',
         });
@@ -1316,7 +759,8 @@ if(Date.now()>muselensBrowserOperationDeadlineUnixMs)throw new Error('expired');
         });
         throw new ClientFault('account_switch_failed');
       }
-      await this.bounded(this.contents.loadURL(signIn), 35, new AbortController().signal, true);
+      if (this.leaving) return;
+      await this.bounded(this.contents.loadURL(SIGN_IN), 35, new AbortController().signal, true);
       this.changed({ message: 'Sign in to Instagram with the account you want to use' });
     })();
     this.active = task;
@@ -1327,11 +771,15 @@ if(Date.now()>muselensBrowserOperationDeadlineUnixMs)throw new Error('expired');
       this.changed({ loading: false });
     }
   }
+  /** The app quits. A page that still opens is given up, and a sign-out is finished. */
+  leave(): void {
+    this.leaving = true;
+    if (!this.contents.isDestroyed()) this.contents.stop();
+  }
   dispose(): void {
-    this.keepDrawing(false);
     this.rateLimitObserver?.close();
     this.rateLimitObserver = null;
     this.managedRateLimitDocument = null;
-    if (!this.contents.isDestroyed()) this.contents.close();
+    this.place.end();
   }
 }

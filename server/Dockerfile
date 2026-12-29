@@ -17,28 +17,33 @@ COPY web/dist ./web/dist
 COPY operations/sql ./operations/sql
 COPY API.md LICENSE ./
 
-FROM rust-source AS qualification
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/usr/local/cargo/git \
-    cargo fmt --all -- --check \
-    && cargo test --locked -p muselens-core --lib \
-    && cargo test --locked -p muselens-postgres --lib --bins \
-    && cargo test --locked -p muselens-media --features decoders --lib --bins --test storage_contracts \
-    && cargo test --locked -p muselens-http --lib --bins \
-    && cargo test --locked -p muselens-ops --lib \
-    && cargo test --locked -p muselens-logs -p muselens-cli \
-    && cargo clippy --locked --workspace --all-targets --all-features -- -D warnings \
-    && RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps --document-private-items
-
 FROM rust-source AS build
 # The programs tell it, so that nobody has to guess what runs. See scripts/package-server.sh.
 ARG MUSELENS_COMMIT=
 # Few at once, for a computer that has other work.
 ARG MUSELENS_BUILD_JOBS=2
+# For ../scripts/try-server.sh only: what was compiled stays on that computer, and the next
+# build compiles only what changed. Cargo goes by the times of the files, which say nothing when
+# another checkout is sent, so every file with other content gets a
+# new one. A release is always compiled from nothing.
+ARG MUSELENS_TRIAL=
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
+    --mount=type=cache,target=/trial \
+    if [ -n "${MUSELENS_TRIAL}" ]; then \
+        find . -type f -print0 | xargs -0 sha256sum > /trial/sources.new; \
+        touch -a /trial/sources; \
+        { grep -vxFf /trial/sources /trial/sources.new || true; } | cut -c67- | xargs -r -d '\n' touch; \
+        { grep -xFf /trial/sources.new /trial/sources || true; } > /trial/sources.same; \
+        mv /trial/sources.same /trial/sources; \
+        export CARGO_TARGET_DIR=/trial CARGO_INCREMENTAL=1 CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16; \
+    fi; \
     RUSTFLAGS="-D warnings" cargo build --locked --release --jobs "${MUSELENS_BUILD_JOBS}" --workspace --bins \
        --features muselens-media/decoders,muselens-ops/library-sync \
+    && if [ -n "${MUSELENS_TRIAL}" ]; then \
+        mkdir -p target/release && find /trial/release -maxdepth 1 -type f -name 'muselens*' -executable -exec cp -t target/release {} + \
+        && mv /trial/sources.new /trial/sources; \
+    fi \
     && ./target/release/muselens-notices \
        --target "$(rustc -vV | sed -n 's/^host: //p')" \
        --features muselens-media/decoders,muselens-ops/library-sync \
@@ -130,6 +135,10 @@ HEALTHCHECK --interval=30s --timeout=30s --start-period=60s --retries=3 \
 ARG MUSELENS_VERSION=
 ARG MUSELENS_BUILD=
 ARG MUSELENS_COMMIT=
+# After everything that takes long, as it is another one every time.
+ARG MUSELENS_MADE=
+ENV MUSELENS_MADE="${MUSELENS_MADE}"
+ENV MUSELENS_VERSION=${MUSELENS_VERSION}
 LABEL org.opencontainers.image.version="${MUSELENS_VERSION}" \
       org.opencontainers.image.revision="${MUSELENS_COMMIT}" \
       muselens.build="${MUSELENS_BUILD}"

@@ -8,7 +8,9 @@ publish.workspace = true
 
 [features]
 default = []
-decoders = ["dep:image", "dep:libheif-rs", "dep:zune-core", "dep:zune-jpeg", "dep:muselens-logs"]
+# Reads JPEG, PNG and WebP to be looked at. HEIF needs the libraries of `decoders`.
+pictures = ["dep:image"]
+decoders = ["pictures", "dep:libheif-rs", "dep:zune-core", "dep:zune-jpeg", "dep:muselens-logs"]
 
 [[bin]]
 name = "muselens-core-worker"
@@ -18,6 +20,11 @@ required-features = ["decoders"]
 [[test]]
 name = "mover_database"
 path = "tests/mover_database.rs"
+
+[[test]]
+name = "library_check"
+path = "tests/library_check.rs"
+required-features = ["decoders"]
 
 [dependencies]
 sqlx.workspace = true

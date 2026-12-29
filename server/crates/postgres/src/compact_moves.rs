@@ -1,6 +1,6 @@
-//! Intents of the archive writer: rename, trash and restore. The rules are in
+//! Intents of the archive writer: rename, trash, restore and delete for good. The rules are in
 //! `sql/compact/moves.sql`. The caller of a claim does the file operations.
-use muselens_core::{Error, Result};
+use muselens_core::{Error, ErrorKind, Result};
 use serde::Deserialize;
 use sqlx::{FromRow, PgConnection, PgPool, Row};
 use std::time::Duration;
@@ -8,9 +8,19 @@ use uuid::Uuid;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MoveRequest<'a> {
-    Rename { folder: &'a str, name: &'a str },
-    Trash { also_the_last_copy: bool },
-    Restore { folder: &'a str, name: &'a str },
+    Rename {
+        folder: &'a str,
+        name: &'a str,
+    },
+    Trash {
+        also_the_last_copy: bool,
+    },
+    Restore {
+        folder: &'a str,
+        name: &'a str,
+    },
+    /// Out of the trash, for good.
+    Delete,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -18,6 +28,7 @@ pub enum MoveReason {
     StandardName,
     Trash,
     Restore,
+    Delete,
 }
 /// A path below the root of the archive.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -80,6 +91,21 @@ struct Details {
     step: String,
 }
 
+/// Places whose last wish for a standard name could not be carried out and that still have
+/// the name they had, or one beside it.
+const KEPT: &str = "SELECT l.id AS place,coalesce(l.relative_directory,'') AS folder,
+  last.details->'to'->>'name' AS name,last.finished_at,last.tries
+ FROM (SELECT DISTINCT ON (details->>'location_id') details,state,finished_at,
+   count(*) FILTER(WHERE state='stopped' AND details->>'reason'='standard_name') OVER (PARTITION BY details->>'location_id') AS tries
+   FROM library.processing_tasks WHERE kind='move'
+   ORDER BY details->>'location_id',created_at DESC,id) last
+  JOIN library.photo_locations l ON l.id=(last.details->>'location_id')::bigint AND l.state='retained'
+ WHERE last.state='stopped' AND last.details->>'reason'='standard_name'
+  AND l.filename::text<>last.details->'to'->>'name'
+  AND l.absent_at IS NULL AND NOT EXISTS(SELECT FROM library.events e WHERE e.file_id=l.file_id
+   AND e.event_type='place_moved' AND e.location_id=l.id AND e.occurred_at>last.finished_at)";
+const KEPT_TRIES: u32 = 12;
+
 /// [`ArchiveMoves::request`] inside a transaction of the caller.
 pub(crate) async fn request_in(
     db: &mut PgConnection,
@@ -91,6 +117,7 @@ pub(crate) async fn request_in(
         MoveRequest::Rename { folder, name } => ("standard_name", Some(folder), Some(name), false),
         MoveRequest::Trash { also_the_last_copy } => ("trash", None, None, also_the_last_copy),
         MoveRequest::Restore { folder, name } => ("restore", Some(folder), Some(name), false),
+        MoveRequest::Delete => ("delete", None, None, true),
     };
     sqlx::query_scalar("SELECT library.request_move($1,$2,$3,$4,$5,$6)")
         .bind(place)
@@ -123,11 +150,60 @@ impl ArchiveMoves {
         let mut db = self.pool.acquire().await.map_err(super::rule_error)?;
         request_in(&mut db, place, wanted, requested_by).await
     }
+    /// Names that could not be given are asked for again: ten minutes after the first time,
+    /// each time twice as long, at most a day, and [`KEPT_TRIES`] times in all. What the
+    /// owner did meanwhile stays. Returns how many were asked for.
+    pub async fn ask_again(&self) -> Result<usize> {
+        let due: Vec<(i64, String, String)> = sqlx::query_as(&format!(
+            "SELECT place,folder,name FROM ({KEPT}) kept WHERE tries<{KEPT_TRIES}
+              AND finished_at<clock_timestamp()-least(interval '1 day',interval '10 minutes'*2^(tries-1))
+             ORDER BY finished_at"
+        ))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(super::rule_error)?;
+        let mut asked = 0;
+        for (place, folder, name) in due {
+            let wanted = MoveRequest::Rename {
+                folder: &folder,
+                name: &name,
+            };
+            match self.request(place, &wanted, "worker").await {
+                Ok(_) => asked += 1,
+                // Something else has the name or the place now. That costs no try, and the
+                // others are asked for all the same.
+                Err(error) if error.kind == ErrorKind::Conflict => (),
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(asked)
+    }
+    /// How many photos wait for the name that they should have.
+    pub async fn kept_names(&self) -> Result<u64> {
+        let count: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM ({KEPT}) kept"))
+            .fetch_one(&self.pool)
+            .await
+            .map_err(super::rule_error)?;
+        Ok(u64::try_from(count).unwrap_or(0))
+    }
     /// The next intent, also one that another program left unfinished. `None` while
     /// something else writes in the archive.
     pub async fn claim(&self, worker: Uuid, lease: Duration) -> Result<Option<ClaimedMove>> {
         // One transaction, so that a failure of a later read does not keep the lease.
         let mut transaction = self.pool.begin().await.map_err(super::rule_error)?;
+        // The owner may switch the archive off soon. Only what was started is finished.
+        if super::maintenance::standstill(&mut *transaction)
+            .await?
+            .is_some()
+            && !sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS(SELECT FROM library.processing_tasks WHERE kind='move' AND state='processing')",
+            )
+            .fetch_one(&mut *transaction)
+            .await
+            .map_err(super::rule_error)?
+        {
+            return Ok(None);
+        }
         let row = sqlx::query(
             "SELECT id,fence_generation,file_id,details FROM library.claim_move($1,$2)",
         )
@@ -226,9 +302,8 @@ impl ArchiveMoves {
              WHERE l.id=$1 AND o.state IN ('retained','conflicting') AND o.absent_at IS NULL
               AND o.verified_at IS NOT NULL
               AND library.portable_key(o.relative_path)<>library.portable_key(l.relative_path)
-              AND NOT EXISTS(SELECT FROM library.processing_tasks t WHERE t.kind='move'
-               AND t.state IN ('waiting','processing') AND t.details->>'reason'='trash'
-               AND (t.details->>'location_id')::bigint=o.id)
+              AND NOT EXISTS(SELECT FROM library.processing_tasks t
+               WHERE library.moving_place(t.kind,t.state,t.details)=o.id AND t.details->>'reason'='trash')
              ORDER BY o.id",
         )
         .bind(claim.place)

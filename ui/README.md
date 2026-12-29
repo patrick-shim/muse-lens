@@ -33,6 +33,16 @@ import { AppBar, Page, ProfileRow, applyTheme, situation } from 'muselens-ui';
 
 ## Rules
 
+- Every color, size, space, corner, shadow and time stands in `styles/tokens.css`, for the app and the
+  server pages alike. The other styles name it, and `node scripts/tidy.mjs` refuses a value of their own.
+  A step such as `--space-12` has the number it was drawn with as its name; its value may change.
+- A photo, field, choice, list of facts, notice or dialog is drawn by a part of this folder, for both programs.
+  `tidy.mjs` refuses the bare tag in a screen. What only one place needs stands in `own` of `scripts/tidy.json`.
+- A screen (`.tsx`) of a program only draws: what it reads, sends and repeats is in hooks of a `.ts` file, and
+  what the collect screen says is in `clients/desktop/src/shared/collecting.ts`. `tidy.mjs` refuses the mix.
+- To see what a change did to the looks: `STILL=1` stops the clock and all motion in the three scripts
+  that take pictures (here, in `server/web` and `clients/desktop/tests/pictures.mjs`). Compare the folders
+  of before and after.
 - The gradient (`--live`) is only for what is going on now.
 - Pages that open outside the home network show no photos: give `ProfileRow` no `photos`
   there, and no `Pipeline`.

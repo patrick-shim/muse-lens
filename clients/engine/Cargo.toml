@@ -1,6 +1,6 @@
 [package]
 name = "muselens-client-engine"
-version = "0.0.14"
+version = "0.0.45"
 edition = "2024"
 rust-version = "1.90"
 publish = false
@@ -15,6 +15,12 @@ soak = []
 [[bin]]
 name = "muselens-engine"
 path = "src/main.rs"
+
+# The person check of tests/soak.
+[[bin]]
+name = "soak-processor"
+path = "../../tests/soak/helpers/processor.rs"
+required-features = ["soak"]
 
 [dependencies]
 rusqlite = { version = "=0.32.1", features = ["bundled"] }
@@ -38,6 +44,7 @@ tokio = { version = "=1.47.1", features = ["full"] }
 futures-util = "=0.3.31"
 image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 toml = "=0.9.8"
+sysinfo = { version = "=0.38.4", default-features = false, features = ["disk", "network", "system"] }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "=1.1.2", features = ["fs", "process"] }
@@ -48,10 +55,12 @@ security-framework = "=3.7.0"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "=0.61.2", features = [
-    "Wdk_Foundation", "Wdk_Storage_FileSystem", "Win32_Foundation", "Win32_Security",
+    "Wdk_Foundation", "Wdk_Storage_FileSystem", "Win32_Foundation", "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis", "Win32_Security",
     "Win32_Security_Authorization", "Win32_Security_Cryptography",
-    "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Power",
-    "Win32_System_Threading", "Win32_System_WindowsProgramming",
+    "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Performance",
+    "Win32_System_Power", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_System_WindowsProgramming",
+    "Win32_UI_WindowsAndMessaging",
 ] }
 
 [dev-dependencies]
@@ -64,7 +73,11 @@ unused_must_use = "deny"
 
 [lints.clippy]
 all = "warn"
+too_many_lines = "warn"
 
+# The tests read and write much JSON: with this they take half as long. It costs only the first build.
+[profile.dev.package."*"]
+opt-level = 2
 [profile.release]
 lto = "thin"
 codegen-units = 1

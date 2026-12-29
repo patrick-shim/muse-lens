@@ -2,18 +2,21 @@
 # Daily verified PostgreSQL backup. Template: install only at the production deployment,
 # with the installed release and operator settings paths. The operator binary must be the
 # compact build that matches the running server.
-# --scheduled names the set as the schedule's own. After it is verified the newest seven such
-# sets are kept. Backups made by hand or before a change are never removed. A failed run
+# --scheduled names the set as the schedule's own. After it is verified the newest such
+# sets are kept, seven unless the settings say otherwise, and it is copied to the second folder,
+# if there is one. Backups made by hand or before a change are never removed. A failed run
 # removes nothing.
 [Unit]
 Description=MuseLens daily verified database backup
 Wants=network-online.target docker.service
-After=network-online.target docker.service
+# After a start of the host the share is given time to connect. Without it the backup runs too.
+After=network-online.target remote-fs.target docker.service
 
 [Service]
 Type=oneshot
 # The account that owns the private settings, secrets and backup directory.
 User=@OPERATOR@
+SyslogIdentifier=muselens-updater
 # `current` is a link to the installed release. Updates move it.
 ExecStart=@HOME@/current/bin/muselens-ops --project-root @HOME@/current --environment-file @HOME@/settings/operator.env backup --scheduled
 TimeoutStartSec=2h

@@ -3,20 +3,68 @@
 mod compact;
 use super::{
     audit::{AuditEvent, record},
-    idempotency::{self, MutationIdentity, ReplayDecoration},
+    chosen,
+    idempotency::{self, Mutation, MutationIdentity, ReplayDecoration},
+    jobs,
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
+use muselens_core::chosen::Leaves;
+use muselens_core::connecting::{HEARD_WITHIN, parse_credential, shown_name, told_machine};
 use muselens_core::control::{AgentRecord, AuthenticatedAgent, AuthenticationMode, MutationReply};
 use muselens_core::{
     Error, Result, canonical,
     contracts::{Validate, agents::*},
+    refusals::Refusal,
     security::{
         derive_agent_token, derive_lease_token, hash_token, random_token, verify_constant_time,
     },
 };
 use serde_json::{Value, json};
-use sqlx::{PgPool, Row};
+use sqlx::{PgConnection, PgPool, Postgres, Row, Transaction};
 use uuid::Uuid;
+
+/// Before the rows of the work, like everything that takes or ends a lease.
+pub(crate) async fn lock_work(db: &mut PgConnection) -> Result<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(jobs::BROWSER_LOCK)
+        .execute(db)
+        .await
+        .map(drop)
+        .map_err(super::database_error)
+}
+/// Its keys open nothing any more, and nobody waits for the work that it had. Call `lock_work`
+/// before.
+pub(crate) async fn ends_before(
+    transaction: &mut Transaction<'_, Postgres>,
+    computer: Uuid,
+) -> Result<()> {
+    for sql in [compact::REVOKE, compact::LET_GO] {
+        sqlx::query(sql)
+            .bind(computer)
+            .execute(&mut **transaction)
+            .await
+            .map_err(super::database_error)?;
+    }
+    jobs::expire_leases(transaction).await?;
+    chosen::forget_picks(transaction, computer).await
+}
+/// The computer that this machine was before, if none of its number runs now. Two copies of one
+/// virtual machine have the same, and stay two computers.
+pub(crate) async fn known_machine(
+    db: &mut PgConnection,
+    capabilities: &Value,
+    asked_at: DateTime<Utc>,
+) -> Result<Option<Uuid>> {
+    let Some(machine) = told_machine(capabilities) else {
+        return Ok(None);
+    };
+    sqlx::query_scalar(compact::SAME_MACHINE)
+        .bind(machine)
+        .bind(asked_at - TimeDelta::seconds(HEARD_WITHIN))
+        .fetch_optional(db)
+        .await
+        .map_err(super::database_error)
+}
 
 #[derive(Clone)]
 pub struct AgentAdministrationRepository {
@@ -77,19 +125,17 @@ impl muselens_core::control::AgentAdministration for AgentAdministrationReposito
         transaction.commit().await.map_err(super::database_error)?;
         Ok(code)
     }
-    async fn revoke_agent(&self, agent_id: Uuid, actor: &str) -> Result<()> {
+    async fn revoke_agent(&self, agent_id: Uuid, sets: Leaves, actor: &str) -> Result<()> {
         let mut transaction = self.pool.begin().await.map_err(super::database_error)?;
+        lock_work(&mut transaction).await?;
         let name: Option<String> = sqlx::query_scalar(compact::DISABLE)
             .bind(agent_id)
             .fetch_optional(&mut *transaction)
             .await
             .map_err(super::database_error)?;
         let name = name.ok_or_else(|| Error::not_found("Client does not exist."))?;
-        sqlx::query(compact::REVOKE)
-            .bind(agent_id)
-            .execute(&mut *transaction)
-            .await
-            .map_err(super::database_error)?;
+        ends_before(&mut transaction, agent_id).await?;
+        let left = chosen::leave(&mut transaction, agent_id, None, sets, actor).await?;
         record(
             &mut transaction,
             AuditEvent {
@@ -98,11 +144,19 @@ impl muselens_core::control::AgentAdministration for AgentAdministrationReposito
                 action: "agent.revoke",
                 target_type: "agent",
                 target_id: Some(&agent_id.to_string()),
-                detail: json!({"name":name}),
+                detail: json!({"name":name,"sets_left":left}),
             },
         )
         .await?;
         transaction.commit().await.map_err(super::database_error)
+    }
+}
+/// What the database keeps of a key. That of a computer which was accepted without a code is
+/// the hash of the key alone, as its request carried it.
+fn stored_hash(token: &str) -> Vec<u8> {
+    match parse_credential(token) {
+        Ok((_, key)) => key.hash().to_vec(),
+        Err(_) => hash_token(token).to_vec(),
     }
 }
 #[derive(Clone)]
@@ -134,10 +188,14 @@ impl muselens_core::control::Agents for AgentRepository {
     ) -> Result<EnrollmentResponse> {
         request.validate()?;
         if request.protocol_version != self.protocol_version {
-            return Err(Error::conflict("Client protocol version is unsupported."));
+            return Err(Error::refused(
+                Refusal::AppUnsupported,
+                "Client protocol version is unsupported.",
+            ));
         }
         let digest = canonical::request_digest("agent.enroll", request)?;
         let mut transaction = self.pool.begin().await.map_err(super::database_error)?;
+        lock_work(&mut transaction).await?;
         let enrollment = sqlx::query(compact::CODE)
             .bind(hash_token(&request.enrollment_code))
             .fetch_optional(&mut *transaction)
@@ -171,11 +229,21 @@ impl muselens_core::control::Agents for AgentRepository {
                 "Enrollment code is invalid or expired.",
             ));
         }
-        let agent_id = Uuid::new_v4();
+        let name = shown_name(&request.name);
+        let known = known_machine(&mut transaction, &request.capabilities, Utc::now()).await?;
+        if let Some(known) = known {
+            ends_before(&mut transaction, known).await?;
+        }
+        let agent_id = known.unwrap_or_else(Uuid::new_v4);
         let token = derive_agent_token(&self.token_key, agent_id, request_id);
-        sqlx::query(compact::DESKTOP)
+        let desktop = if known.is_some() {
+            compact::DESKTOP_AGAIN
+        } else {
+            compact::DESKTOP
+        };
+        sqlx::query(desktop)
             .bind(agent_id)
-            .bind(&request.name)
+            .bind(&name)
             .bind(request.os_name.as_str())
             .bind(&request.app_version)
             .bind(request.protocol_version as i32)
@@ -206,7 +274,7 @@ impl muselens_core::control::Agents for AgentRepository {
                 action: "agent.enroll",
                 target_type: "agent",
                 target_id: Some(&agent_id.to_string()),
-                detail: json!({"name":request.name,"os_name":request.os_name}),
+                detail: json!({"name":name,"os_name":request.os_name,"same":known.is_some()}),
             },
         )
         .await?;
@@ -238,7 +306,7 @@ impl muselens_core::control::Agents for AgentRepository {
         };
         let row = sqlx::query(query)
             .bind(agent_id)
-            .bind(hash_token(token))
+            .bind(stored_hash(token))
             .fetch_optional(&mut *transaction)
             .await
             .map_err(super::database_error)?
@@ -261,7 +329,10 @@ impl muselens_core::control::Agents for AgentRepository {
     ) -> Result<MutationReply<AgentHeartbeatResponse>> {
         request.validate()?;
         if request.protocol_version != self.protocol_version {
-            return Err(Error::conflict("Client protocol version is unsupported."));
+            return Err(Error::refused(
+                Refusal::AppUnsupported,
+                "Client protocol version is unsupported.",
+            ));
         }
         let digest = canonical::request_digest("agent.heartbeat", request)?;
         let identity = MutationIdentity {
@@ -270,14 +341,12 @@ impl muselens_core::control::Agents for AgentRepository {
             operation: "agent.heartbeat",
             request_sha256: &digest,
         };
-        let mut transaction = self.pool.begin().await.map_err(super::database_error)?;
-        if let Some(response) =
-            idempotency::load(&mut transaction, &identity, ReplayDecoration::Exact).await?
-        {
-            transaction.commit().await.map_err(super::database_error)?;
-            return Ok(MutationReply::Replayed(response));
-        }
-        let time: Option<DateTime<Utc>> = sqlx::query_scalar(compact::HEARTBEAT)
+        let mut transaction =
+            match idempotency::begin(&self.pool, &identity, ReplayDecoration::Exact).await? {
+                Mutation::Fresh(transaction) => transaction,
+                Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
+            };
+        let beat = sqlx::query(compact::HEARTBEAT)
             .bind(&request.app_version)
             .bind(request.protocol_version as i32)
             .bind(&request.capabilities)
@@ -285,6 +354,20 @@ impl muselens_core::control::Agents for AgentRepository {
             .fetch_optional(&mut *transaction)
             .await
             .map_err(super::database_error)?;
+        // Its files were copied to another machine, or the machine got another board. When both run
+        // they are one computer to the server, and one of them works at a time.
+        let before: Option<Value> = beat.as_ref().and_then(|row| row.get("before"));
+        let before = before.as_ref().and_then(told_machine);
+        if before.is_some_and(|before| {
+            told_machine(&request.capabilities).is_some_and(|now| now != before)
+        }) {
+            tracing::warn!(
+                event = "computer_moved",
+                stage = "agents",
+                "A computer runs on another machine than before with the same key"
+            );
+        }
+        let time: Option<DateTime<Utc>> = beat.map(|row| row.get("now"));
         let response = AgentHeartbeatResponse {
             server_time: time
                 .ok_or_else(|| Error::unauthorized("Client is disabled or missing."))?
@@ -292,9 +375,7 @@ impl muselens_core::control::Agents for AgentRepository {
             protocol_version: self.protocol_version,
             agent_status: AgentHeartbeatResponseAgentStatus::Online,
         };
-        idempotency::store(&mut transaction, &identity, 200, &response).await?;
-        transaction.commit().await.map_err(super::database_error)?;
-        Ok(MutationReply::Fresh(response))
+        idempotency::accept(transaction, &identity, response).await
     }
     async fn reconcile_idempotency(
         &self,
@@ -325,21 +406,23 @@ impl muselens_core::control::Agents for AgentRepository {
             let expected = hex::decode(&request.request_sha256)
                 .map_err(|_| Error::invalid("The request digest is invalid."))?;
             if !verify_constant_time(&row.get::<Vec<u8>, _>("request_sha256"), &expected) {
-                return Err(Error::conflict(
+                return Err(Error::refused(
+                    Refusal::AnswerDiffers,
                     "Idempotency receipt digest does not match.",
                 ));
             }
             let mut body: Value = row.get("response_body");
             let object = body
                 .as_object_mut()
-                .ok_or_else(|| Error::conflict("Stored receipt is invalid."))?;
+                .ok_or_else(|| Error::broken("Stored receipt is invalid."))?;
             if object
                 .remove("operation")
                 .and_then(|v| v.as_str().map(str::to_owned))
                 .as_deref()
                 != Some(request.operation.as_str())
             {
-                return Err(Error::conflict(
+                return Err(Error::refused(
+                    Refusal::AnswerDiffers,
                     "Idempotency receipt belongs to another operation.",
                 ));
             }
@@ -350,7 +433,7 @@ impl muselens_core::control::Agents for AgentRepository {
                 && let Some(id) = object.get("run_id").and_then(Value::as_str)
             {
                 let run = Uuid::parse_str(id)
-                    .map_err(|_| Error::conflict("Stored lease identity is invalid."))?;
+                    .map_err(|_| Error::broken("Stored lease identity is invalid."))?;
                 object.insert(
                     "lease_token".into(),
                     json!(derive_lease_token(&self.token_key, run, request.request_id)),

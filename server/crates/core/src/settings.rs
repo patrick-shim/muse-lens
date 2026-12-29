@@ -73,6 +73,13 @@ pub fn logs_folder(values: &BTreeMap<String, String>) -> Result<Option<PathBuf>>
         .transpose()
 }
 
+/// Somebody saw lines of this server in the central log, and they still take that road. Nothing
+/// here can see it: the journal takes them, and what the host does with them is its own matter.
+pub fn logs_arrive(values: &BTreeMap<String, String>) -> bool {
+    let is = |key: &str, wanted: &str| values.get(key).is_some_and(|value| value == wanted);
+    is("MUSELENS_LOG_DRIVER", "journald") && is("MUSELENS_LOGS_ARRIVE", "yes")
+}
+
 fn path(values: &BTreeMap<String, String>, key: &str, default: Option<&str>) -> Result<PathBuf> {
     let raw = match default {
         Some(default) => value(values, key, default),
@@ -142,7 +149,7 @@ pub struct DatabaseProcessSettings {
 impl DatabaseProcessSettings {
     pub fn from_map(values: &BTreeMap<String, String>) -> Result<Self> {
         let host = required(values, "MUSELENS_POSTGRES_HOST")?;
-        let database = value(values, "MUSELENS_POSTGRES_DATABASE", "media");
+        let database = required(values, "MUSELENS_POSTGRES_DATABASE")?;
         if host.is_empty()
             || host.len() > 253
             || !host.bytes().all(|byte| {
@@ -199,6 +206,8 @@ pub struct ApiProcessSettings {
     pub lease_seconds: u32,
     pub protocol_version: u32,
     pub log_level: String,
+    /// `logs_arrive`, which the apps hear.
+    pub logs_arrive: bool,
     pub request_timeout_seconds: u32,
     pub upload_timeout_seconds: u32,
     pub updates: Option<PathBuf>,
@@ -229,6 +238,14 @@ impl ArchiveSettings {
     }
 }
 
+fn staging_root(values: &BTreeMap<String, String>) -> Result<PathBuf> {
+    path(
+        values,
+        "MUSELENS_STAGING_ROOT",
+        Some("/var/lib/muselens/staging"),
+    )
+}
+
 impl ApiProcessSettings {
     pub fn from_map(values: &BTreeMap<String, String>) -> Result<Self> {
         let database = DatabaseProcessSettings::from_map(values)?;
@@ -243,11 +260,7 @@ impl ApiProcessSettings {
                 None,
             )?,
             base_url: origin(values, "MUSELENS_BASE_URL", "http")?,
-            staging_root: path(
-                values,
-                "MUSELENS_STAGING_ROOT",
-                Some("/var/lib/muselens/staging"),
-            )?,
+            staging_root: staging_root(values)?,
             max_upload_bytes: integer(
                 values,
                 "MUSELENS_MAX_UPLOAD_BYTES",
@@ -265,6 +278,7 @@ impl ApiProcessSettings {
             lease_seconds: integer(values, "MUSELENS_LEASE_SECONDS", 120, 30, 900)? as u32,
             protocol_version: 1,
             log_level: log_level(values)?,
+            logs_arrive: logs_arrive(values),
             request_timeout_seconds: integer(
                 values,
                 "MUSELENS_HTTP_REQUEST_TIMEOUT_SECONDS",
@@ -307,6 +321,16 @@ pub struct ProfileProcessSettings {
     pub login_window_seconds: u32,
     pub login_block_seconds: u32,
     pub updates: Option<PathBuf>,
+    /// Where photos wait for the archive. It may be missing: only its disk is looked at.
+    pub staging_root: PathBuf,
+    /// The archive itself, for the same reason.
+    pub archive_root: Option<PathBuf>,
+    /// `None`: the gallery shows no pictures.
+    pub archive: Option<ArchiveSettings>,
+    /// Where small copies of the photos are kept to be looked at, and how much the large ones
+    /// of them may take.
+    pub thumbnails: PathBuf,
+    pub thumbnails_limit: u64,
 }
 
 impl ProfileProcessSettings {
@@ -328,6 +352,24 @@ impl ProfileProcessSettings {
             admin_password_file: path(values, "MUSELENS_ADMIN_PASSWORD_FILE", None)?,
             session_secret_file: path(values, "MUSELENS_SESSION_SECRET_FILE", None)?,
             admin_username: admin_username.to_owned(),
+            archive: values
+                .contains_key("MUSELENS_ARCHIVE_UUID")
+                .then(|| ArchiveSettings::from_map(values))
+                .transpose()?,
+            // Beside the staged photos: a folder that every installed server already keeps.
+            thumbnails: match values.get("MUSELENS_THUMBNAILS_DIR") {
+                Some(_) => path(values, "MUSELENS_THUMBNAILS_DIR", None)?,
+                None => staging_root(values)?.join("thumbnails"),
+            },
+            thumbnails_limit: integer(values, "MUSELENS_THUMBNAILS_MAX_GB", 20, 1, 10_000)?
+                * 1024
+                * 1024
+                * 1024,
+            staging_root: staging_root(values)?,
+            archive_root: values
+                .contains_key("MUSELENS_ARCHIVE_ROOT")
+                .then(|| path(values, "MUSELENS_ARCHIVE_ROOT", None))
+                .transpose()?,
             updates: updates(values)?,
             base_url: origin(values, "MUSELENS_BASE_URL", "http")?,
             admin_public_url: origin(values, "MUSELENS_ADMIN_PUBLIC_URL", "https")?,
@@ -438,6 +480,7 @@ mod tests {
     fn values() -> BTreeMap<String, String> {
         [
             ("MUSELENS_POSTGRES_HOST", "postgres"),
+            ("MUSELENS_POSTGRES_DATABASE", "muselens_test"),
             ("MUSELENS_BASE_URL", "http://192.168.0.10:8081"),
             ("MUSELENS_ADMIN_PUBLIC_URL", "https://photos.example.com"),
             ("MUSELENS_ADMIN_USERNAME", "admin"),
@@ -453,6 +496,23 @@ mod tests {
         .into_iter()
         .map(|(key, value)| (key.to_owned(), value.to_owned()))
         .collect()
+    }
+
+    #[test]
+    fn logs_arrive_only_when_somebody_said_so_and_they_take_that_road() {
+        for (driver, arrive, known) in [
+            ("journald", "yes", true),
+            ("journald", "no", false),
+            ("journald", "", false),
+            ("local", "yes", false),
+        ] {
+            let mut map = values();
+            assert!(!logs_arrive(&map));
+            map.insert("MUSELENS_LOG_DRIVER".into(), driver.into());
+            map.insert("MUSELENS_LOGS_ARRIVE".into(), arrive.into());
+            let api = ApiProcessSettings::from_map(&map).unwrap();
+            assert_eq!(api.logs_arrive, known, "{driver} {arrive}");
+        }
     }
 
     #[test]
@@ -478,6 +538,7 @@ mod tests {
     fn a_setting_without_a_safe_default_is_named_when_it_is_missing() {
         for key in [
             "MUSELENS_POSTGRES_HOST",
+            "MUSELENS_POSTGRES_DATABASE",
             "MUSELENS_BASE_URL",
             "MUSELENS_ADMIN_PUBLIC_URL",
             "MUSELENS_ADMIN_USERNAME",

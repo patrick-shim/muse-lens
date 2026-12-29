@@ -216,6 +216,14 @@ impl Lease {
         let s = self.state.lock().await;
         wake::now() < s.expiry && !s.fatal.as_ref().is_some_and(|e| e.kind == Kind::LeaseLost)
     }
+    /// Work that saw the end of the lease first knows only that it ended. This tells why, when
+    /// the server gave another reason than that the job is somebody else's.
+    pub async fn reason(&self, error: Error) -> Error {
+        if error.kind != Kind::LeaseLost {
+            return error;
+        }
+        self.state.lock().await.fatal.clone().unwrap_or(error)
+    }
     /// Whether the lease ended without an answer of the server, so nobody took the job over.
     pub async fn unanswered(&self) -> bool {
         self.state.lock().await.unanswered

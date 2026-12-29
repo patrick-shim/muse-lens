@@ -4,6 +4,7 @@
 use crate::{
     error::{Error, Kind, Result},
     media::analysis_request,
+    platform::{Current, Platform},
     strict_json,
 };
 use muselens_core::media::{
@@ -40,7 +41,9 @@ pub struct Detector {
 }
 impl Detector {
     pub fn start(program: &Path, resources: &Path) -> Result<Self> {
-        let mut child = Command::new(program)
+        let mut command = Command::new(program);
+        Current::unseen(&mut command);
+        let mut child = command
             .arg("--resources")
             .arg(resources)
             .kill_on_drop(true)

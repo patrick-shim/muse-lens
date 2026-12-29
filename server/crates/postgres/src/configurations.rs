@@ -3,10 +3,7 @@
 mod compact;
 use super::audit::{AuditEvent, record};
 use muselens_core::control::ConfigurationRevision;
-use muselens_core::{
-    Error, Result, canonical,
-    configuration::{ValidatedConfiguration, upgrade_profile_overrides},
-};
+use muselens_core::{Error, Result, canonical, configuration::ValidatedConfiguration};
 use serde_json::{Value, json};
 use sqlx::{PgPool, Postgres, Row, Transaction};
 
@@ -43,48 +40,27 @@ pub(crate) async fn intern_configuration_revision(
     Ok((revision, false))
 }
 
-#[derive(serde::Serialize)]
-pub struct ProcessingConfigurationUpgrade {
-    pub previous_revision_id: i64,
-    pub revision_id: i64,
-    pub upgraded_profile_count: i64,
-}
-
-/// What an operator may change about the active configuration in one audited step.
+/// What the owner may change about the active configuration in one audited step.
 #[derive(Clone, Copy)]
 enum Change {
-    PersonProcessing,
     SaveUncertain(f64),
     SaveSure,
 }
 impl Change {
     fn configuration(self, active: &ValidatedConfiguration) -> Result<ValidatedConfiguration> {
         match self {
-            Self::PersonProcessing => active.upgrade_person_processing(),
             Self::SaveUncertain(lower) => active.saving_uncertain_photos(lower),
             Self::SaveSure => active.saving_sure_photos(),
         }
     }
-    fn overrides(self, prior: &Value) -> Result<Value> {
-        match self {
-            Self::PersonProcessing => upgrade_profile_overrides(prior),
-            Self::SaveUncertain(_) | Self::SaveSure => Ok(prior.clone()),
-        }
-    }
     fn note(self) -> &'static str {
         match self {
-            Self::PersonProcessing => "Current person-only processing configuration",
             Self::SaveUncertain(_) => "Also save uncertain photos",
             Self::SaveSure => "Save only photos with a person for sure",
         }
     }
-    /// Work keeps the revision it began with, so another choice of photos disturbs none.
-    fn waits_for_work(self) -> bool {
-        matches!(self, Self::PersonProcessing)
-    }
     fn action(self) -> &'static str {
         match self {
-            Self::PersonProcessing => "configuration.processing_upgrade",
             Self::SaveUncertain(_) => "configuration.save_uncertain",
             Self::SaveSure => "configuration.save_sure",
         }
@@ -138,15 +114,6 @@ async fn lock_table(tx: &mut Transaction<'_, Postgres>) -> Result<()> {
         .map_err(super::database_error)?;
     Ok(())
 }
-async fn lock_profile_settings(
-    tx: &mut Transaction<'_, Postgres>,
-) -> Result<Vec<sqlx::postgres::PgRow>> {
-    lock_table(tx).await?;
-    sqlx::query(compact::PROFILES)
-        .fetch_all(&mut **tx)
-        .await
-        .map_err(super::database_error)
-}
 async fn lock_active(tx: &mut Transaction<'_, Postgres>) -> Result<Option<sqlx::postgres::PgRow>> {
     sqlx::query(compact::CURRENT)
         .fetch_optional(&mut **tx)
@@ -162,31 +129,19 @@ impl ConfigurationRepository {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }
-    pub async fn upgrade_person_configuration(
-        &self,
-        expected_revision_id: i64,
-        actor: &str,
-    ) -> Result<ProcessingConfigurationUpgrade> {
-        self.change_active(expected_revision_id, actor, Change::PersonProcessing)
-            .await
-    }
     /// From now on also save photos whose score is at least `lower`, as uncertain. Earlier
-    /// revisions stay. Activating the previous one goes back.
+    /// revisions stay, and work keeps the one that it began with. Gives the new revision.
     pub async fn save_uncertain_photos(
         &self,
         expected_revision_id: i64,
         actor: &str,
         lower: f64,
-    ) -> Result<ProcessingConfigurationUpgrade> {
+    ) -> Result<i64> {
         self.change_active(expected_revision_id, actor, Change::SaveUncertain(lower))
             .await
     }
     /// The way back from `save_uncertain_photos`.
-    pub async fn save_sure_photos(
-        &self,
-        expected_revision_id: i64,
-        actor: &str,
-    ) -> Result<ProcessingConfigurationUpgrade> {
+    pub async fn save_sure_photos(&self, expected_revision_id: i64, actor: &str) -> Result<i64> {
         self.change_active(expected_revision_id, actor, Change::SaveSure)
             .await
     }
@@ -195,7 +150,7 @@ impl ConfigurationRepository {
         expected_revision_id: i64,
         actor: &str,
         change: Change,
-    ) -> Result<ProcessingConfigurationUpgrade> {
+    ) -> Result<i64> {
         let mut tx = self.pool.begin().await.map_err(super::database_error)?;
         sqlx::query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
             .execute(&mut *tx)
@@ -206,24 +161,13 @@ impl ConfigurationRepository {
             .execute(&mut *tx)
             .await
             .map_err(super::database_error)?;
-        if change.waits_for_work() {
-            let busy: bool = sqlx::query_scalar(compact::BUSY)
-                .fetch_one(&mut *tx)
-                .await
-                .map_err(super::database_error)?;
-            if busy {
-                return Err(Error::conflict(
-                    "Active work blocks processing configuration activation.",
-                ));
-            }
-        }
         let active = lock_active(&mut tx)
             .await?
             .ok_or_else(|| Error::conflict("An active configuration is required."))?;
         let old_id: i64 = active.get("revision_id");
         if old_id != expected_revision_id {
             return Err(Error::conflict(
-                "Active configuration changed before processing upgrade.",
+                "The active configuration changed meanwhile.",
             ));
         }
         let old = ValidatedConfiguration::new(active.get("document"))?;
@@ -231,35 +175,7 @@ impl ConfigurationRepository {
         let (revision, _) =
             intern_configuration_revision(&mut tx, &current, actor, Some(change.note())).await?;
         let id = revision.id;
-        let mut changed = 0;
-        for profile in lock_profile_settings(&mut tx).await? {
-            let prior: Value = profile.get("overrides");
-            let next = change.overrides(&prior)?;
-            if prior == next {
-                continue;
-            }
-            let profile_id: i64 = profile.get("profile_id");
-            sqlx::query(compact::UPGRADE)
-                .bind(&next)
-                .bind(actor)
-                .bind(profile_id)
-                .execute(&mut *tx)
-                .await
-                .map_err(super::database_error)?;
-            record(
-                &mut tx,
-                AuditEvent {
-                    actor_type: "admin",
-                    actor_id: actor,
-                    action: "profile.processing_upgrade",
-                    target_type: "profile",
-                    target_id: Some(&profile_id.to_string()),
-                    detail: json!({"previous_overrides":prior,"overrides":next}),
-                },
-            )
-            .await?;
-            changed += 1;
-        }
+        lock_table(&mut tx).await?;
         fits_profiles(&mut tx, &current).await?;
         sqlx::query(compact::ACTIVATE)
             .bind(id)
@@ -267,13 +183,20 @@ impl ConfigurationRepository {
             .execute(&mut *tx)
             .await
             .map_err(super::database_error)?;
-        record(&mut tx,AuditEvent{actor_type:"admin",actor_id:actor,action:change.action(),target_type:"config_revision",target_id:Some(&id.to_string()),detail:json!({"previous_revision_id":old_id,"revision_id":id,"upgraded_profile_count":changed})}).await?;
+        record(
+            &mut tx,
+            AuditEvent {
+                actor_type: "admin",
+                actor_id: actor,
+                action: change.action(),
+                target_type: "config_revision",
+                target_id: Some(&id.to_string()),
+                detail: json!({"previous_revision_id":old_id,"revision_id":id}),
+            },
+        )
+        .await?;
         tx.commit().await.map_err(super::database_error)?;
-        Ok(ProcessingConfigurationUpgrade {
-            previous_revision_id: old_id,
-            revision_id: id,
-            upgraded_profile_count: changed,
-        })
+        Ok(id)
     }
 }
 #[async_trait::async_trait]

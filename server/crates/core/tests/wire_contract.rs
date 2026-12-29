@@ -1,7 +1,11 @@
 //! External protocol fixtures and rejection cases, independent of SQL implementation.
 use muselens_core::{
     canonical,
-    contracts::{Timestamp, Validate, agents::*, discovery::*, jobs::*, pace::*},
+    contracts::{
+        Timestamp, Validate, agents::*, captions::CaptionOffers, discovery::*, jobs::*, pace::*,
+        read_answer,
+    },
+    media::{AssetReceiptSnapshot, ByteIdentity},
 };
 use serde_json::{Value, json};
 const ID: &str = "11111111-1111-4111-8111-111111111111";
@@ -180,13 +184,17 @@ fn post_seal_acknowledgment_cannot_claim_publication_or_accept_invalid_binding()
         ("expected_assets", json!(10001)),
         ("expected_assets", json!("2")),
         ("duplicate", json!(1)),
-        ("terminal_for_job", json!(true)),
-        ("saved", json!(true)),
     ] {
         let mut invalid = value.clone();
         invalid[field] = replacement;
         assert!(PostSealResponse::decode(invalid).is_err());
     }
+    // More than the app knows counts for nothing.
+    let mut more = value;
+    more["terminal_for_job"] = json!(true);
+    more["saved"] = json!(true);
+    let read = serde_json::to_value(PostSealResponse::decode(more).unwrap()).unwrap();
+    assert!(read.get("saved").is_none() && read.get("terminal_for_job").is_none());
 }
 #[test]
 fn raw_post_seal_json_rejects_duplicates_before_identity_can_collapse() {
@@ -319,6 +327,14 @@ fn discovery_final_pass_and_reason_cross_fields_are_enforced() {
     let mut bad = v;
     bad["reached_end"] = json!(false);
     assert!(DiscoveryScan::decode(bad).is_err());
+    let nothing = |incomplete: bool| {
+        let mut v = lease();
+        v["posts"] = json!([]);
+        v["scan"] = json!({"mode":"head","batch_sequence":2,"final_batch":false,"reached_end":false,"pass_number":1,"coverage_incomplete":incomplete});
+        DiscoveryRequest::decode(v)
+    };
+    assert!(nothing(true).is_ok());
+    assert!(nothing(false).is_err());
     let mut v = lease();
     v["stage"] = json!("download");
     v["reason"] = json!("download_failed");
@@ -349,6 +365,12 @@ fn resume_checkpoint_wire_preserves_legacy_shape_and_requires_exact_passes() {
     assert_eq!(serde_json::to_value(decoded).unwrap(), listed);
     listed["covered_posts"] = json!(["not a shortcode"]);
     assert!(ClaimResponse::decode(listed).is_err());
+    let mut known = claim.clone();
+    known["known_posts"] = json!(vec!["Own_1"; 200]);
+    let decoded = ClaimResponse::decode(known.clone()).unwrap();
+    assert_eq!(serde_json::to_value(decoded).unwrap(), known);
+    known["known_posts"] = json!(vec!["Own_1"; 201]);
+    assert!(ClaimResponse::decode(known).is_err());
     claim["resume_discovery"] = json!({
         "mode": "full_rescan", "reached_end": true, "state": "finalize",
         "passes": [
@@ -369,6 +391,16 @@ fn resume_checkpoint_wire_preserves_legacy_shape_and_requires_exact_passes() {
         json!([claim["resume_discovery"]["passes"][1].clone()]);
     assert!(ClaimResponse::decode(second_only).is_ok());
     claim["resume_discovery"]["state"] = json!("refresh");
+    assert!(ClaimResponse::decode(claim.clone()).is_err());
+
+    // A list that has no end yet is only for an app that asked for one.
+    claim["job_type"] = json!("sync");
+    claim["resume_discovery"] =
+        json!({"mode":"bootstrap","reached_end":false,"state":"refresh","passes":[]});
+    assert!(ClaimResponse::decode(claim.clone()).is_err());
+    claim["open_list_contract"] = json!(1);
+    assert!(ClaimResponse::decode(claim.clone()).is_ok());
+    claim["resume_discovery"]["state"] = json!("finalize");
     assert!(ClaimResponse::decode(claim).is_err());
 
     let scan = json!({"mode":"bootstrap","batch_sequence":1});
@@ -461,11 +493,21 @@ fn typed_text_is_normalized_without_changing_evidence_or_literal_enums() {
     let mut invalid = value;
     invalid["os_name"] = json!(" macos ");
     assert!(EnrollmentRequest::decode(invalid).is_err());
-    for name in ["-unsafe", "한글", "name/other"] {
-        let mut value = json!({"name":name,"os_name":"macos","app_version":"1","protocol_version":1,"enrollment_code":"fixture-code-0123456789012345678901","capabilities":{}});
-        assert!(EnrollmentRequest::decode(value.clone()).is_err());
-        value["name"] = json!("accepted.name-1");
-        assert!(EnrollmentRequest::decode(value).is_ok());
+    let named = |name: &str| {
+        EnrollmentRequest::decode(
+            json!({"name":name,"os_name":"macos","app_version":"1","protocol_version":1,"enrollment_code":"fixture-code-0123456789012345678901","capabilities":{}}),
+        )
+    };
+    for name in [
+        "accepted.name-1",
+        "거실 맥",
+        "Owner's Mac",
+        &"가".repeat(128),
+    ] {
+        assert_eq!(named(name).unwrap().name, name);
+    }
+    for name in ["", "  ", "two\nlines", "\u{202e}", &"가".repeat(129)] {
+        assert!(named(name).is_err(), "{name:?}");
     }
 }
 #[test]
@@ -530,6 +572,17 @@ fn per_field_json_limits_are_enforced_even_below_the_global_body_limit() {
     events["request_id"] = json!(ID);
     events["events"] = json!([{"event_id":ID,"sequence":1,"occurred_at":"2026-10-25T00:00:00Z","event_type":"download","payload":{"message":"x".repeat(65530)}}]);
     assert!(EventBatchRequest::decode(events).is_err());
+}
+#[test]
+fn a_secret_inside_one_event_is_refused() {
+    let batch = |payload: Value| {
+        let mut events = lease();
+        events["request_id"] = json!(ID);
+        events["events"] = json!([{"event_id":ID,"sequence":1,"occurred_at":"2026-10-25T00:00:00Z","event_type":"download","payload":payload}]);
+        EventBatchRequest::decode(events)
+    };
+    assert!(batch(json!({"message":"one photo"})).is_ok());
+    assert!(batch(json!({"access_token":"synthetic-secret"})).is_err());
 }
 #[test]
 fn failure_field_normalization_precedes_canonical_request_hashing() {
@@ -614,7 +667,7 @@ fn acquisition_skip_wire_requires_bounded_paired_post_failure_and_opt_in() {
 }
 
 #[test]
-fn membership_ignores_have_explicit_reasons_without_extending_deferral() {
+fn membership_ignores_have_explicit_reasons_and_an_unverified_post_may_wait() {
     let mut body = json!({"run_id":uuid::Uuid::new_v4(),"lease_token":"a".repeat(32),"fence_generation":1,
         "stage":"membership","reason":"membership_unverified","attempts":1});
     PostSkipRequest::decode(body.clone()).unwrap();
@@ -622,6 +675,10 @@ fn membership_ignores_have_explicit_reasons_without_extending_deferral() {
     PostSkipRequest::decode(body.clone()).unwrap();
     let mut defer = body.clone();
     defer.as_object_mut().unwrap().remove("attempts");
+    assert!(PostDeferRequest::decode(defer.clone()).is_err());
+    defer["reason"] = json!("membership_unverified");
+    PostDeferRequest::decode(defer.clone()).unwrap();
+    defer["stage"] = json!("navigation");
     assert!(PostDeferRequest::decode(defer).is_err());
     body["reason"] = json!("publication_unavailable");
     assert!(PostSkipRequest::decode(body.clone()).is_err());
@@ -678,4 +735,79 @@ fn pace_questions_name_an_account_by_number_and_answers_are_complete() {
     let answer = serde_json::to_value(answer).unwrap();
     assert!(PaceAnswer::decode(answer.clone()).is_ok(), "{answer}");
     assert_eq!(answer["wait"]["seconds"], 8 * 3_600);
+}
+#[test]
+fn an_answer_may_say_more_than_the_app_knows_and_a_request_may_not() {
+    let answer = json!({"granted":false,"factor":1,"change":0,"round":0,"later":{"a":[1]},
+        "wait":{"reason":"rest","seconds":5,"later":true}});
+    let read = serde_json::to_value(PaceAnswer::decode(answer).unwrap()).unwrap();
+    assert_eq!(read["wait"], json!({"reason":"rest","seconds":5}));
+    assert!(read.get("later").is_none());
+    // What it knows stays as strict as before.
+    let wrong = json!({"granted":false,"factor":0,"change":0,"round":0,"later":1});
+    assert!(PaceAnswer::decode(wrong).is_err());
+    let mut request = lease();
+    assert!(JobHeartbeatRequest::decode(request.clone()).is_ok());
+    request["later"] = json!(1);
+    assert!(JobHeartbeatRequest::decode(request).is_err());
+}
+#[test]
+fn answers_without_rules_of_their_own_may_say_more_too() {
+    let identity = json!({"byte_size":1,"sha256":"a","sha512":"b","blake3":"c","later":1});
+    let receipt = json!({"contract_version":1,"receipt_id":ID,"job_id":ID,"asset_id":1,"later":{},
+        "state":"awaiting_analysis","action":"analyze","byte_identity":identity.clone(),
+        "report_id":null,"upload_id":null,"verified_file_version_id":null,
+        "verification_origin":null,"replayed":false});
+    let read: AssetReceiptSnapshot = read_answer(receipt).unwrap();
+    assert_eq!(read.byte_identity.sha256, "a");
+    let offers = json!({"archive":ID,"photos":[
+        {"photo":1,"identity":identity.clone(),"person_checked":true,"later":1}]});
+    let read: CaptionOffers = read_answer(offers).unwrap();
+    assert_eq!(read.photos[0].identity.blake3, "c");
+    // The same in a request is refused.
+    assert!(serde_json::from_value::<ByteIdentity>(identity).is_err());
+}
+
+#[test]
+fn a_refusal_names_the_field_and_never_a_value() {
+    let place = |error: muselens_core::Error| {
+        let misfit = error.misfit().expect("a place").clone();
+        (misfit.place, misfit.of_answer)
+    };
+    let post = json!({"post_id":1,"shortcode":"secret1","canonical_url":"https://www.instagram.com/p/secret1/",
+        "discovery_position":1_000_001,"membership_state":"verified"});
+    let list = json!({"job_id":ID,"run_id":ID,"fence_generation":1,"scope_total":1,
+        "history_terminal_count":0,"posts":[post],"coverage_closed":true,"unresolved_count":0});
+    let told = place(JobWorklistResponse::decode(list).err().unwrap());
+    let position = "JobWorklistResponse.posts.0.discovery_position:maximum";
+    assert_eq!(told, (position.to_owned(), true));
+    let left_out = |stage: &str, reason: &str| {
+        let post = json!({"post_id":1,"shortcode":"secret1","canonical_url":"https://www.instagram.com/p/secret1/",
+            "discovery_position":1,"membership_state":"unresolved","acquisition_skipped":true,
+            "skip_stage":stage,"skip_reason":reason});
+        JobWorklistResponse::decode(
+            json!({"job_id":ID,"run_id":ID,"fence_generation":1,"scope_total":1,
+            "history_terminal_count":0,"posts":[post],"coverage_closed":true,"unresolved_count":0}),
+        )
+    };
+    assert!(left_out("membership", "membership_unverified").is_ok());
+    assert_eq!(
+        place(left_out("download", "download_failed").err().unwrap()),
+        ("JobWorklistResponse:together".to_owned(), true)
+    );
+    let status = place(
+        JobStatusResponse::decode(json!({"job_id":ID}))
+            .err()
+            .unwrap(),
+    );
+    assert!(status.0.ends_with(":required") && status.1, "{status:?}");
+    let ask = json!({"display_name":"x","secret2":1});
+    let ask = place(AgentHeartbeatRequest::decode(ask).err().unwrap());
+    assert!(!ask.1 && !ask.0.contains("secret2"), "{ask:?}");
+    let offers = json!({"archive":ID,"photos":[{"photo":"secret3"}]});
+    let offers = place(read_answer::<CaptionOffers>(offers).unwrap_err());
+    assert!(
+        offers.0.starts_with("CaptionOffers.photos.0.") && offers.1,
+        "{offers:?}"
+    );
 }

@@ -1,3 +1,5 @@
+-- What came of an earlier upload of the same photo does not count. Which came first is told by the
+-- order of the records: the clock of the database may have been wrong when one was written.
 SELECT (
         uploads.state='declared' AND uploads.run_id<>$3
         AND prior.fence_generation<$4
@@ -21,8 +23,8 @@ SELECT (
               AND audit.detail->>'disposition'='resume'))
         AND NOT EXISTS (SELECT 1 FROM (SELECT * FROM library.processing_tasks WHERE kind='publish') task WHERE task.upload_id=uploads.id)
         AND NOT EXISTS (SELECT 1 FROM (SELECT (detail->>'upload_id')::uuid AS upload_id FROM library.events WHERE event_type='archive_publication') publication WHERE publication.upload_id=uploads.id)
-        AND NOT EXISTS (SELECT 1 FROM (SELECT receipt_id,detail->>'origin' AS origin FROM library.events WHERE event_type='verification') event
-            WHERE event.receipt_id=receipts.id AND event.origin IN ('upload_stream','archive_file'))
+        AND NOT EXISTS (SELECT 1 FROM (SELECT id,receipt_id,detail->>'origin' AS origin FROM library.events WHERE event_type='verification') event
+            WHERE event.receipt_id=receipts.id AND event.id>binding.event_id AND event.origin IN ('upload_stream','archive_file'))
         AND NOT EXISTS (SELECT 1 FROM (SELECT * FROM library.processing_tasks WHERE kind='verify') task
             WHERE task.receipt_id=receipts.id
               AND (task.state<>'succeeded' OR task.finished_at IS NULL OR task.pending_archive_proof IS NOT NULL))
@@ -34,7 +36,7 @@ SELECT (
         JOIN (SELECT * FROM library.receipts WHERE kind='asset') receipts
           ON receipts.upload_id=uploads.id AND receipts.job_id=uploads.job_id
          AND receipts.asset_id=uploads.asset_id AND receipts.agent_id=uploads.agent_id
-        JOIN (SELECT job_id,asset_id,(detail->>'upload_id')::uuid AS upload_id FROM library.events WHERE event_type='attached_upload') binding
+        JOIN (SELECT id AS event_id,job_id,asset_id,(detail->>'upload_id')::uuid AS upload_id FROM library.events WHERE event_type='attached_upload') binding
           ON binding.upload_id=uploads.id AND binding.job_id=uploads.job_id AND binding.asset_id=uploads.asset_id
         JOIN (SELECT report_id AS id,id AS receipt_id,agent_id,analysis FROM library.receipts WHERE kind='asset' AND analysis IS NOT NULL) report
           ON report.id=receipts.report_id AND report.receipt_id=receipts.id AND report.agent_id=receipts.agent_id

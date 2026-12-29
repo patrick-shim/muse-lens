@@ -40,6 +40,10 @@ impl BindingCheckSchedule {
     pub(crate) fn record_success(&mut self, now: Instant) {
         self.due_at = Some(now + self.interval);
     }
+    /// Something failed there, so the next step looks again first.
+    pub(crate) fn ask(&mut self) {
+        self.due_at = None;
+    }
 }
 
 #[derive(Debug)]

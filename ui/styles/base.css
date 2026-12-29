@@ -7,9 +7,9 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 500 15px/1.5 var(--font);
+  font: var(--weight-text) var(--size-15) / 1.5 var(--font);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
+  letter-spacing: var(--track-text);
   word-break: keep-all;
   overflow-wrap: anywhere;
   -webkit-font-smoothing: antialiased;
@@ -28,15 +28,15 @@ ol {
   list-style: none;
 }
 h1 {
-  font-size: 30px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
+  font-size: var(--size-30);
+  font-weight: var(--weight-black);
+  letter-spacing: var(--track-title);
   line-height: 1.25;
 }
 h2 {
-  font-size: 18px;
-  font-weight: 750;
-  letter-spacing: -0.02em;
+  font-size: var(--size-18);
+  font-weight: var(--weight-heavy);
+  letter-spacing: var(--track-heading);
 }
 button,
 input {
@@ -64,7 +64,7 @@ button:disabled,
 }
 @media (max-width: 700px) {
   h1 {
-    font-size: 23px;
+    font-size: var(--size-22);
   }
 }
 .sui-muted {
@@ -74,7 +74,7 @@ button:disabled,
   color: var(--text-3);
 }
 .sui-small {
-  font-size: 13.5px;
+  font-size: var(--size-14);
 }
 .sui-sr {
   position: absolute;
@@ -85,11 +85,14 @@ button:disabled,
   white-space: nowrap;
 }
 
-/* Nobody sees the window: nothing moves, and whatever happens is there when it comes back. */
+/* Nobody sees the window: nothing moves, and whatever comes is there at once, not held at the
+   first, unseen moment of its motion. */
 :root[data-unseen] *,
 :root[data-unseen] *::before,
 :root[data-unseen] *::after {
   animation-play-state: paused !important;
+  animation-duration: var(--at-once) !important;
+  animation-delay: var(--at-once) !important;
   transition: none !important;
 }
 

@@ -2,7 +2,11 @@
 @import './base.css';
 @import './controls.css';
 @import './parts.css';
+@import './photos.css';
 @import './layout.css';
 @import './pipeline.css';
 @import './lists.css';
+@import './health.css';
 @import './manage.css';
+@import './ticker.css';
+@import './motion.css';

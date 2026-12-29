@@ -51,7 +51,7 @@ export const state = (more = {}) => ({
   recovery: { current: null, saved: [], canSave: false },
   run: { phase: 'idle', message: '', startedAt: null, updatedAt: null, progress: null },
   browser: { address: 'https://www.instagram.com/' },
-  preferences: { theme: 'light' },
+  preferences: { extensiveTracing: false },
   activity: [],
   automaticCaptions: {
     slots: [

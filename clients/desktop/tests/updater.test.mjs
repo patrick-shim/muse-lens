@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ofScripts, SCRIPT } from './host/system.mjs';
+import { endPrograms, ofScripts, SCRIPT } from './host/system.mjs';
 
 const { Updater } = await ofScripts('src/main/updater.ts');
 
@@ -38,7 +38,7 @@ else {
 }
 `,
   );
-  const at = { work: 'none', inUse: false, visible: false, now: Date.parse('2027-01-01'), quits: 0, asked: 0, told: [], ...more };
+  const at = { work: 'none', inUse: false, visible: false, now: Date.parse('2027-01-01'), quits: 0, asked: 0, told: [], gaveUp: [], logged: [], ...more };
   const data = join(home, 'data');
   const folder = `${data}-updates`;
   mkdirSync(folder);
@@ -50,12 +50,15 @@ else {
     inUse: () => at.inUse,
     visible: () => at.visible,
     asks: (version) => at.told.push(version),
+    gaveUp: (version, why) => at.gaveUp.push([version, why]),
+    log: (level, fields) => at.logged.push([level, fields.code, fields.problem]),
     quit: () => at.quits++,
     changed: () => {},
     now: () => at.now,
   });
-  t.after(() => {
+  t.after(async () => {
     updater.close();
+    await endPrograms();
     rmSync(home, { recursive: true, force: true });
   });
   const calls = () => (existsSync(join(home, 'calls')) ? readFileSync(join(home, 'calls'), 'utf8').trim().split('\n') : []);
@@ -152,6 +155,52 @@ test('the app stays when it cannot be replaced', async (t) => {
   assert.match(a.updater.view().text, /응용 프로그램 폴더/);
 });
 
+test('how an update ended is logged once, and only what stays is told to the owner', (t) => {
+  const a = app(t);
+  const last = { build: 161, version: '0.00.12', problem: 'did_not_start', at: '2027-01-01T00:00:00Z', failures: 1 };
+  const ends = (change) => {
+    a.note('last.json', Object.assign(last, change));
+    a.updater.tick();
+    a.updater.tick();
+  };
+  ends({});
+  ends({ problem: 'closed', at: '2027-01-02T00:00:00Z' });
+  assert.deepEqual(a.at.gaveUp, []);
+  ends({ problem: 'did_not_start', failures: 3, at: '2027-01-03T00:00:00Z' });
+  ends({ problem: 'no_space', failures: 1, at: '2027-01-04T00:00:00Z' });
+  ends({ problem: null, at: '2027-01-05T00:00:00Z' });
+  assert.deepEqual(a.at.gaveUp.map(([version, why]) => [version, why.slice(0, 7)]), [['0.00.12', '새 버전이 열'], ['0.00.12', '디스크에 빈 ']]);
+  assert.deepEqual(a.at.logged.filter(([, code]) => code === 'update_ended'), [
+    ['WARN', 'update_ended', 'did_not_start'], ['WARN', 'update_ended', 'closed'], ['WARN', 'update_ended', 'did_not_start'],
+    ['WARN', 'update_ended', 'no_space'], ['INFO', 'update_ended', undefined],
+  ]);
+});
+
+test('an attempt that cannot begin says why, and another one follows after a while', async (t) => {
+  const a = app(t);
+  // The copy of the engine that replaces the app cannot be written over a folder.
+  const helper = join(a.folder, process.platform === 'win32' ? 'muselens-update.exe' : 'muselens-update');
+  mkdirSync(join(helper, 'x'), { recursive: true });
+  a.updater.answered(ready);
+  assert.deepEqual([a.at.quits, a.updater.view().state, a.updater.view().now], [0, 'failed', true]);
+  assert.match(a.updater.view().text, /설치하지 못했습니다.*한 시간 뒤/);
+  assert.doesNotMatch(a.updater.view().text, /응용 프로그램 폴더/);
+  rmSync(helper, { recursive: true });
+  a.updater.consider();
+  assert.equal(a.at.quits, 0);
+  a.at.now += 3_600_000;
+  a.updater.consider();
+  await until(() => a.at.quits);
+});
+
+test('the same trouble with looking fills no log, and a full disk is named', (t) => {
+  const a = app(t);
+  for (let i = 0; i < 3; i++) a.updater.answered('{"state":"failed","problem":"no_space"}\n');
+  assert.match(a.updater.view().text, /공간/);
+  a.updater.answered(undefined);
+  assert.deepEqual(a.at.logged, [['WARN', 'update_looked', 'no_space'], ['WARN', 'update_looked', 'no_answer']]);
+});
+
 test('a new version says that it runs, and that it works once the server answered', async (t) => {
   const a = app(t, { ready: false });
   a.updater.begin();
@@ -195,6 +244,57 @@ test('a release is told of while its bytes come', async (t) => {
   await until(() => a.updater.view().state === 'fetching');
   assert.equal(a.updater.view().title, '0.00.12 버전을 받는 중입니다');
   await until(() => a.updater.view().state === 'ready');
+});
+
+test('how the updates ended is kept, also after a restart', (t) => {
+  const a = app(t);
+  assert.deepEqual([a.updater.ended, a.updater.returned()], [[], undefined]);
+  const end = (day, problem, build = 161) => a.note('last.json', { build, version: '0.00.12', problem, at: `2027-01-${String(day).padStart(2, '0')}T00:00:00Z`, failures: 1 });
+  end(1, 'no_server');
+  // Before the first look the card says it already.
+  assert.deepEqual([a.updater.view().state, a.updater.view().now], ['failed', false]);
+  assert.match(a.updater.returned(), /0\.00\.12 버전에서 앞 버전으로 돌아왔습니다\. .*서버에 닿지/);
+  a.updater.tick();
+  a.updater.tick();
+  end(2, 'no_space');
+  a.updater.tick();
+  end(3, 'no_server', 160);
+  a.updater.tick();
+  end(4, null, 160);
+  a.updater.tick();
+  assert.equal(a.updater.returned(), undefined);
+  const again = new Updater({ engine: '/none', data: a.data, build: 160, enrolled: () => null, changed() {} });
+  for (const updater of [a.updater, again])
+    assert.deepEqual(updater.ended.map(({ title }) => title), [
+      '0.00.12 버전으로 바뀌었습니다', '0.00.12 버전에서 되돌리지 못해 그대로 씁니다', '0.00.12 버전으로 바꾸지 못했습니다', '0.00.12 버전에서 앞 버전으로 돌아왔습니다',
+    ]);
+  for (let day = 5; day < 25; day++) {
+    end(day, 'closed');
+    a.updater.tick();
+  }
+  assert.equal(a.updater.ended.length, 10);
+  for (const damaged of ['{', '7', '[null, 5, {"version": 1}]']) {
+    writeFileSync(join(a.folder, 'ends.json'), damaged);
+    assert.deepEqual(new Updater({ engine: '/none', data: a.data, build: 160 }).ended, []);
+  }
+});
+
+test('the owner can have the server asked at once', async (t) => {
+  const a = app(t, { ready: false });
+  assert.equal(a.updater.view().look, true);
+  assert.equal(a.updater.check(), true);
+  assert.deepEqual([a.updater.view().title, a.updater.view().look], ['새 버전이 있는지 확인하는 중입니다', false]);
+  assert.equal(a.updater.check(), true);
+  await until(() => a.updater.view().state === 'latest');
+  assert.equal(a.updater.view().look, true);
+  assert.equal(a.calls().length, 1);
+  // A new version that has yet to show that it works looks for no other one.
+  a.note('trial.json', { build: 160 });
+  a.updater.begin();
+  assert.equal(a.updater.check(), false);
+  assert.match(a.updater.view().title, /잘 되는지 보는 중/);
+  a.updater.connected();
+  assert.equal(a.updater.view().state, 'latest');
 });
 
 test('nothing is asked before this computer is connected', (t) => {

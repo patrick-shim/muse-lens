@@ -1,5 +1,6 @@
 // Private files by the access lists of Windows, which only the engine can read and write.
 import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { ClientFault, parseStrict } from '../protocol';
 import type { PrivateFiles } from '../system';
@@ -23,7 +24,8 @@ function invoke(op: Operation, path: string, limit?: number, input?: Buffer): Bu
   const result = spawnSync(engine, ['host-storage', op, path, ...(limit ? [String(limit)] : [])], {
     cwd: dirname(engine),
     windowsHide: true,
-    timeout: 5000,
+    // The first start on a new computer waits until its virus scanner looked at the engine.
+    timeout: 30_000,
     maxBuffer: (limit ?? 4096) + 1,
     ...(input ? { input } : {}),
     stdio: ['pipe', 'pipe', 'ignore'],
@@ -54,3 +56,17 @@ function write(path: string, value: unknown, maximum = 262144): void {
   invoke('write', path, maximum, Buffer.from(JSON.stringify(value) + '\n'));
 }
 export const files: PrivateFiles = { directory, check, read, write };
+
+/**
+ * The folder of the caption program. Asking the engine for each file would stop the window for a
+ * moment, and these are read every few seconds. The folder itself lets nobody else in, and the
+ * program checks what it uses.
+ */
+export const captionFiles: PrivateFiles = {
+  ...files,
+  read(path, maximum = 262144) {
+    if (!existsSync(path)) return null;
+    if (statSync(path).size > maximum) throw new ClientFault('configuration');
+    return parseStrict(readFileSync(path, 'utf8'), maximum + 1);
+  },
+};

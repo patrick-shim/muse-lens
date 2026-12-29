@@ -1,12 +1,15 @@
 //! Trusted code-native browser scripts; every interpolated value is a JSON literal.
 use crate::{
+    browser::address,
     error::{Error, Kind, Result},
     strict_json,
 };
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeSet;
-pub const STATUS: &str = include_str!("../../assets/page_status_script.js");
+use std::{collections::BTreeSet, sync::LazyLock};
+/// What the page is: a script without anything of a profile in it.
+pub static STATUS: LazyLock<String> =
+    LazyLock::new(|| addressed(include_str!("../../assets/page_status_script.js")));
 const GRID: &str = include_str!("../../assets/profile_grid_script_template.js");
 const ANCHOR: &str = include_str!("../../assets/profile_post_anchor_script_template.js");
 const SEARCH: &str = include_str!("../../assets/profile_search_scroll_script_template.js");
@@ -14,6 +17,7 @@ const SEEK: &str = include_str!("../../assets/profile_search_seek_script_templat
 const RESET: &str = include_str!("../../assets/profile_grid_reset_script_template.js");
 const HISTORY: &str = include_str!("../../assets/profile_history_back_script_template.js");
 const SCROLL: &str = include_str!("../../assets/profile_scroll_script_template.js");
+const STANDING: &str = include_str!("../../assets/profile_standing_script_template.js");
 const ROUTE: &str = include_str!("../../assets/profile_route_guard_helper.js");
 const MEMBERSHIP: &str = include_str!("../../assets/profile_post_membership_helper.js");
 const PROBE: &str = crate::host_files::BROWSER_PROBE;
@@ -45,6 +49,12 @@ pub(crate) fn counts(request: &Value) -> bool {
         _ => false,
     }
 }
+/// The scripts leave the addresses of Instagram open, so that one place names them.
+fn addressed(script: &str) -> String {
+    script
+        .replace("__INSTAGRAM_HOSTS__", &json!(address::HOSTS).to_string())
+        .replace("__INSTAGRAM_ORIGIN__", &literal(address::ORIGIN))
+}
 pub fn build(template: &str, profile: &str, shortcode: Option<&str>) -> Result<String> {
     if muselens_core::profiles::normalize_username(profile)? != profile {
         return Err(Error::new(Kind::Protocol));
@@ -63,6 +73,7 @@ pub fn build(template: &str, profile: &str, shortcode: Option<&str>) -> Result<S
         .replace("__OWNER__", &literal(profile))
         .replace("__PROFILE_ROUTE_GUARD_HELPER__", ROUTE)
         .replace("__PROFILE_POST_MEMBERSHIP_HELPER__", MEMBERSHIP);
+    script = addressed(&script);
     if let Some(s) = shortcode {
         script = script.replace("__SHORTCODE__", &literal(s));
     }
@@ -74,6 +85,9 @@ pub fn grid(p: &str) -> Result<String> {
         "const diagnosticMembership = true;",
         1,
     ))
+}
+pub(super) fn standing(p: &str) -> Result<String> {
+    build(STANDING, p, None)
 }
 pub fn anchor(p: &str, s: &str, click: bool) -> Result<String> {
     Ok(
@@ -218,9 +232,6 @@ pub(crate) fn worklist_media(p: &str, s: &str) -> Result<String> {
         literal(p)
     ))
 }
-pub fn media_with_coauthors(p: &str, s: &str, allow_coauthors: bool) -> Result<String> {
-    media_with_association(p, s, allow_coauthors, None)
-}
 pub(super) fn media_with_association(
     p: &str,
     s: &str,
@@ -245,9 +256,6 @@ pub fn prepare_media(p: &str, s: &str) -> Result<String> {
         literal(s),
         literal(p)
     ))
-}
-pub fn prepare_media_with_coauthors(p: &str, s: &str, allow_coauthors: bool) -> Result<String> {
-    prepare_media_with_association(p, s, allow_coauthors, None)
 }
 pub(super) fn prepare_media_with_association(
     p: &str,
@@ -282,14 +290,6 @@ pub fn next(p: &str, s: &str, signature: &str) -> Result<String> {
         literal(p),
         literal(signature)
     ))
-}
-pub fn next_with_coauthors(
-    p: &str,
-    s: &str,
-    signature: &str,
-    allow_coauthors: bool,
-) -> Result<String> {
-    next_with_association(p, s, signature, allow_coauthors, None)
 }
 pub(super) fn next_with_association(
     p: &str,
@@ -436,7 +436,7 @@ mod tests {
     fn coauthor_script_opt_in_preserves_strict_defaults_and_resolves_shared_membership() {
         let signature = "fixture-signature";
         assert_eq!(
-            media_with_coauthors("test", "Ab", false).unwrap(),
+            media_with_association("test", "Ab", false, None).unwrap(),
             media("test", "Ab").unwrap()
         );
         assert!(
@@ -447,11 +447,11 @@ mod tests {
         assert!(worklist_media("foreign/profile", "Ab").is_err());
         assert!(worklist_media("test", "Ab/Foreign").is_err());
         assert_eq!(
-            prepare_media_with_coauthors("test", "Ab", false).unwrap(),
+            prepare_media_with_association("test", "Ab", false, None).unwrap(),
             prepare_media("test", "Ab").unwrap()
         );
         assert_eq!(
-            next_with_coauthors("test", "Ab", signature, false).unwrap(),
+            next_with_association("test", "Ab", signature, false, None).unwrap(),
             next("test", "Ab", signature).unwrap()
         );
         assert_eq!(
@@ -459,17 +459,17 @@ mod tests {
             publication("test", "Ab").unwrap()
         );
         assert!(
-            media_with_coauthors("test", "Ab", true)
+            media_with_association("test", "Ab", true, None)
                 .unwrap()
                 .ends_with("transportMedia(\"Ab\",\"test\",true,null,true);")
         );
         assert!(
-            prepare_media_with_coauthors("test", "Ab", true)
+            prepare_media_with_association("test", "Ab", true, None)
                 .unwrap()
                 .ends_with("transportPrepareMedia(\"Ab\",\"test\",true);")
         );
         assert!(
-            next_with_coauthors("test", "Ab", signature, true)
+            next_with_association("test", "Ab", signature, true, None)
                 .unwrap()
                 .ends_with("transportNext(\"Ab\",\"test\",\"fixture-signature\",true);")
         );
@@ -481,15 +481,17 @@ mod tests {
                 .unwrap()
                 .ends_with("transportPublication(\"Ab\",\"test\",false,null);")
         );
+        assert!(!STATUS.contains("__"));
         for script in [grid("test").unwrap(), anchor("test", "Ab", true).unwrap()] {
-            assert!(script.contains(MEMBERSHIP));
+            assert!(script.contains(&addressed(MEMBERSHIP)));
+            assert!(!script.contains("__INSTAGRAM_"));
             assert!(!script.contains("__PROFILE_POST_MEMBERSHIP_HELPER__"));
         }
         for allow in [false, true] {
-            assert!(media_with_coauthors("foreign/profile", "Ab", allow).is_err());
+            assert!(media_with_association("foreign/profile", "Ab", allow, None).is_err());
             assert!(publication_with_coauthors("test", "Ab/Foreign", allow).is_err());
-            assert!(prepare_media_with_coauthors("test", "", allow).is_err());
-            assert!(next_with_coauthors("test", "Ab", "", allow).is_err());
+            assert!(prepare_media_with_association("test", "", allow, None).is_err());
+            assert!(next_with_association("test", "Ab", "", allow, None).is_err());
         }
     }
     #[test]
@@ -543,10 +545,6 @@ mod tests {
             publication("test", "Ab")
                 .unwrap()
                 .ends_with("transportPublication(\"Ab\",\"test\",false,null);")
-        );
-        assert_eq!(
-            media_with_association("test", "Ab", true, None).unwrap(),
-            media_with_coauthors("test", "Ab", true).unwrap()
         );
         for (p, s, allow, expected) in [
             ("foreign", "Ab", true, Kind::Validation),
@@ -720,9 +718,9 @@ mod tests {
             scroll("test").unwrap(),
             prepare_media("test", "Ab").unwrap(),
             publication_with_coauthors("test", "Ab", true).unwrap(),
-            media_with_coauthors("test", "Ab", true).unwrap(),
-            prepare_media_with_coauthors("test", "Ab", true).unwrap(),
-            next_with_coauthors("test", "Ab", "fixture-signature", true).unwrap(),
+            media_with_association("test", "Ab", true, None).unwrap(),
+            prepare_media_with_association("test", "Ab", true, None).unwrap(),
+            next_with_association("test", "Ab", "fixture-signature", true, None).unwrap(),
             association("test", "Ab").unwrap(),
         ] {
             assert!(!unresolved.is_match(&script));

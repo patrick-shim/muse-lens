@@ -1,0 +1,68 @@
+/* The top bar of the window. It leaves the place of the window buttons free: macOS has them on the
+   left, and Windows says how wide its own are. What is said gives way to the room that is left,
+   so the same steps hold for both. */
+.sui-appbar {
+  container: bar / inline-size;
+}
+.sui-appbar[data-window='mac'] {
+  padding-left: 97px;
+}
+.sui-appbar[data-window='windows'] {
+  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 138px)) + var(--space-10));
+}
+.link-state .sui-status {
+  white-space: nowrap;
+}
+/* The card behind the version tells the builds too. */
+@container bar (max-width: 1100px) {
+  .version-line .made {
+    display: none;
+  }
+}
+/* Its version is under the name already. */
+@container bar (max-width: 960px) {
+  .version-line .own {
+    display: none;
+  }
+}
+/* Six screens in one line. The dot alone tells whether the server is there. */
+@container bar (max-width: 880px) {
+  .sui-nav {
+    margin-left: var(--space-6);
+  }
+  .sui-nav button {
+    padding: 0 var(--space-8);
+  }
+  .sui-nav .sui-icon {
+    display: none;
+  }
+  .sui-appbar-end {
+    gap: var(--space-4);
+  }
+  .link-state .sui-status {
+    max-width: 9px;
+    overflow: hidden;
+  }
+}
+/* The smallest window. All three are told behind the name. */
+@container bar (max-width: 640px) {
+  .version-line .database {
+    display: none;
+  }
+  .sui-nav button {
+    padding: 0 var(--space-6);
+  }
+  .link-state {
+    padding: var(--space-4) var(--space-6);
+  }
+}
+@media (max-width: 860px) {
+  .sui-appbar[data-window='mac'] {
+    padding-left: 84px;
+  }
+}
+@media (pointer: fine) {
+  .sui-appbar .sui-nav button {
+    min-height: 37px;
+  }
+}

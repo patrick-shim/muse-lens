@@ -31,10 +31,10 @@ modules() { cd "$1" && npm ci --ignore-scripts --no-fund --no-audit && node node
 engine() { cd "$clients/engine" && cargo +1.90.0 "$@"; }
 commands() { cd "$repo/server" && cargo +1.90.0 "$@"; }
 captions() { cd "$clients/caption-engine" && cargo +1.90.0 "$@"; }
-app() { cd "$clients/desktop" && MUSELENS_CAPTION_WORKER="$CARGO_TARGET_DIR/debug/muselens-captions" npm test && node tests/real.mjs && node tests/starting.mjs && node tests/moving.mjs && MUSELENS_HELPERS="$CARGO_TARGET_DIR/debug" node tests/moving.mjs; }
+app() { cd "$clients/desktop" && MUSELENS_CAPTION_WORKER="$CARGO_TARGET_DIR/debug/muselens-captions" npm test && MUSELENS_HELPERS="$CARGO_TARGET_DIR/debug" node tests/real.mjs && node tests/starting.mjs && node tests/moving.mjs && MUSELENS_HELPERS="$CARGO_TARGET_DIR/debug" node tests/moving.mjs; }
 # Everything the app can do, asked of the running app without its window.
-without_window() { cd "$clients/desktop" && node tests/command-line.mjs "$CARGO_TARGET_DIR/debug/muselens"; }
-hidden() { cd "$clients/desktop" && node tests/hidden.mjs; }
+without_window() { cd "$clients/desktop" && MUSELENS_HELPERS="$CARGO_TARGET_DIR/debug" node tests/command-line.mjs "$CARGO_TARGET_DIR/debug/muselens"; }
+hidden() { cd "$clients/desktop" && node tests/hidden.mjs && node tests/presence.mjs; }
 native() { mkdir -m 700 "$work/native" && cd "$clients/mac" && bash Scripts/build-apple-silicon.sh "$work/native"; }
 processor() { mkdir -m 700 "$work/$1" && cd "$clients/mac" && node Tests/native-processing.mjs "$contents/Helpers/muselens-processor" "$work/$1" "$1" "$contents/Resources/processing"; }
 bundle() {
@@ -43,7 +43,7 @@ bundle() {
 }
 image() {
     local version
-    version=$(node -p "require('$repo/release.json').version") && mkdir "$work/disk" "$work/setup" &&
+    version=$(node -p "require('$repo/release.json').client.version") && mkdir "$work/disk" "$work/setup" &&
         ditto "${contents%/Contents}" "$work/disk/$product.app" && ln -s /Applications "$work/disk/Applications" &&
         hdiutil create -volname "$product" -srcfolder "$work/disk" -fs HFS+ -format UDZO "$work/setup/$product-$version-mac-arm64.dmg"
 }

@@ -1,6 +1,7 @@
 //! Test-only owned loopback HTTP peer; it has no production endpoint configuration.
 use crate::api::ApiClient;
 use serde_json::Value;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{
     sync::{Arc, Mutex},
     time::Duration,
@@ -31,9 +32,27 @@ pub fn claim(campaign: Uuid) -> muselens_core::contracts::jobs::ClaimResponse {
     }))
     .unwrap()
 }
+/// Whether the server would take what is said of a list or of a post. A fixture that takes
+/// anything hides an app that asks for what no server gives.
+fn fits(asked: &Observation) -> bool {
+    use muselens_core::contracts::{
+        Validate,
+        discovery::{DiscoveryRequest, PostDeferRequest, PostSkipRequest},
+    };
+    let body = asked.body.clone();
+    let route = asked.path.strip_prefix("/api/v1/jobs/").unwrap_or_default();
+    match route.rsplit('/').next() {
+        Some("discoveries") => DiscoveryRequest::decode(body).is_ok(),
+        Some("skip") => PostSkipRequest::decode(body).is_ok(),
+        Some("defer") => PostDeferRequest::decode(body).is_ok(),
+        _ => true,
+    }
+}
 pub enum Reply {
     Json(u16, Value),
     Raw(u16, &'static str, &'static [u8]),
+    /// As the server refuses: with a general code, and beside it why and what to do.
+    Refused(u16, muselens_core::refusals::Refusal),
     /// A part of a file, with its place in the whole.
     Part(&'static str, &'static [u8]),
     /// A photo of the archive, with the hash of what should arrive.
@@ -41,6 +60,7 @@ pub enum Reply {
     Disconnect,
 }
 pub struct Observation {
+    pub method: String,
     pub path: String,
     pub idempotency: Option<String>,
     pub body: Value,
@@ -50,11 +70,17 @@ pub struct Observation {
 }
 pub struct Peer {
     pub client: ApiClient,
+    pub origin: String,
     pub observed: Arc<Mutex<Vec<Observation>>>,
+    /// How many heartbeats of a job came after the first one of an ordered server.
+    pub later_beats: Arc<AtomicUsize>,
     task: JoinHandle<()>,
     endless: bool,
 }
 impl Peer {
+    /// A server with one reply for each request, in this order. A lease beats every 15 seconds,
+    /// so how often it does depends on how busy the computer is: the first beat takes its place
+    /// in the order, and the later ones get the same reply beside it and are not recorded.
     pub async fn start(replies: Vec<Reply>, agent: Uuid) -> Self {
         let requests = replies.len();
         let mut replies = replies.into_iter();
@@ -75,11 +101,16 @@ impl Peer {
         mut reply: impl FnMut(&Observation) -> Reply + Send + 'static,
     ) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let client = ApiClient::loopback(listener.local_addr().unwrap(), agent);
+        let address = listener.local_addr().unwrap();
+        let client = ApiClient::loopback(address, agent);
         let observed = Arc::new(Mutex::new(Vec::new()));
         let records = observed.clone();
+        let later_beats = Arc::new(AtomicUsize::new(0));
+        let counted = later_beats.clone();
         let task = tokio::spawn(async move {
-            for _ in 0..requests {
+            let mut beat = None;
+            let mut answered = 0;
+            while answered < requests {
                 // Longer than any test lets its clock jump.
                 let (stream, _) = tokio::time::timeout(Duration::from_secs(120), listener.accept())
                     .await
@@ -88,7 +119,13 @@ impl Peer {
                 let mut reader = BufReader::new(stream);
                 let mut first = String::new();
                 reader.read_line(&mut first).await.unwrap();
-                let path = first.split_whitespace().nth(1).unwrap().to_owned();
+                if first.is_empty() {
+                    // Given up before it asked anything.
+                    continue;
+                }
+                let mut words = first.split_whitespace().map(str::to_owned);
+                let method = words.next().unwrap();
+                let path = words.next().unwrap();
                 let mut idempotency = None;
                 let mut headers = std::collections::BTreeMap::new();
                 let mut content_length = 0;
@@ -106,7 +143,7 @@ impl Peer {
                     match name.to_ascii_lowercase().as_str() {
                         "idempotency-key" => idempotency = Some(value.trim().to_owned()),
                         "content-length" => content_length = value.trim().parse::<usize>().unwrap(),
-                        "authorization" => authenticated = value.starts_with(" Bearer iga1."),
+                        "authorization" => authenticated = value.starts_with(" Bearer iga"),
                         "x-muselens-profile-folders" => {
                             assert_eq!(value.trim(), "1");
                             assert!(!profile_folders_requested);
@@ -124,6 +161,7 @@ impl Peer {
                     serde_json::from_slice(&bytes).unwrap_or(Value::Null)
                 };
                 let observation = Observation {
+                    method,
                     path,
                     idempotency,
                     body,
@@ -131,11 +169,39 @@ impl Peer {
                     authenticated,
                     profile_folders_requested,
                 };
-                let reply = reply(&observation);
-                records.lock().unwrap().push(observation);
+                let beats = requests != usize::MAX
+                    && observation.path.starts_with("/api/v1/jobs/")
+                    && observation.path.ends_with("/heartbeat");
+                let reply = match &beat {
+                    Some(body) if beats => {
+                        counted.fetch_add(1, Ordering::SeqCst);
+                        Reply::Json(200, Value::clone(body))
+                    }
+                    _ => {
+                        answered += 1;
+                        let mut reply = reply(&observation);
+                        if !fits(&observation) {
+                            let refused = muselens_core::refusals::Refusal::RequestInvalid;
+                            reply = Reply::Refused(422, refused);
+                        }
+                        if let (true, Reply::Json(200, body)) = (beats, &reply) {
+                            beat = Some(body.clone());
+                        }
+                        records.lock().unwrap().push(observation);
+                        reply
+                    }
+                };
+                let date = crate::wake::testing::told()
+                    .map(|now| format!("Date: {}\r\n", now.format("%a, %d %b %Y %H:%M:%S GMT")))
+                    .unwrap_or_default();
                 let place = match &reply {
                     Reply::Part(place, _) => format!("Content-Range: {place}\r\n"),
                     Reply::Photo(sha256, _) => format!("X-Content-SHA256: {sha256}\r\n"),
+                    Reply::Refused(_, why) => format!(
+                        "X-MuseLens-Reason: {}\r\nX-MuseLens-Answer: {}\r\n",
+                        why.as_str(),
+                        why.answer().as_str()
+                    ),
                     _ => String::new(),
                 };
                 let response = match reply {
@@ -146,12 +212,20 @@ impl Peer {
                         serde_json::to_vec(&body).unwrap(),
                     )),
                     Reply::Raw(status, mime, body) => Some((status, mime, body.to_vec())),
+                    Reply::Refused(status, why) => Some((
+                        status,
+                        "application/json",
+                        serde_json::to_vec(
+                            &serde_json::json!({"code":why.code(),"message":"Fixture refusal."}),
+                        )
+                        .unwrap(),
+                    )),
                     Reply::Photo(_, body) => Some((200, "application/octet-stream", body)),
                     Reply::Part(_, body) => Some((206, "application/octet-stream", body.to_vec())),
                 };
                 if let Some((status, mime, bytes)) = response {
                     let headers = format!(
-                        "HTTP/1.1 {status} Fixture\r\nContent-Type: {mime}\r\n{place}Content-Length: {}\r\nConnection: close\r\n\r\n",
+                        "HTTP/1.1 {status} Fixture\r\nContent-Type: {mime}\r\n{place}{date}Content-Length: {}\r\nConnection: close\r\n\r\n",
                         bytes.len()
                     );
                     reader
@@ -165,7 +239,9 @@ impl Peer {
         });
         Self {
             client,
+            origin: format!("http://{address}"),
             observed,
+            later_beats,
             task,
             endless: false,
         }
@@ -184,4 +260,34 @@ impl Peer {
         let mut records = self.observed.lock().unwrap();
         std::mem::take(&mut *records)
     }
+}
+
+#[tokio::test]
+async fn a_later_beat_of_a_lease_takes_no_reply_of_another_request() {
+    let json = |name: &str| Reply::Json(200, serde_json::json!({ "is": name }));
+    let peer = Peer::start(vec![json("beat"), json("other"), json("last")], Uuid::nil()).await;
+    let beat = format!("/api/v1/jobs/{}/heartbeat", Uuid::nil());
+    for (path, is) in [
+        (beat.as_str(), "beat"),
+        (&beat, "beat"),
+        ("/api/v1/other", "other"),
+        (&beat, "beat"),
+        ("/api/v1/last", "last"),
+    ] {
+        let body = serde_json::json!({});
+        let answer = peer
+            .client
+            .request(
+                reqwest::Method::POST,
+                path,
+                Some(&body),
+                Some(Uuid::new_v4()),
+                false,
+            )
+            .await
+            .unwrap();
+        assert_eq!(answer.unwrap()["is"], is);
+    }
+    assert_eq!(peer.later_beats.load(Ordering::SeqCst), 2);
+    assert_eq!(peer.finish().await.len(), 3);
 }

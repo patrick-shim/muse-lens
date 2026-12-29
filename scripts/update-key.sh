@@ -11,9 +11,20 @@ set -euo pipefail
 set +x
 umask 077
 service=muselens-update-key
+# The name of the same key from before MuseLens. Before 0.00.51 the key has to be moved.
+former=scrapper-update-key
 repo=$(cd "$(dirname "$0")/.." && pwd -P)
 stop() { echo "$1" >&2; exit 1; }
-stored() { security find-generic-password -s "$service" -w 2>/dev/null; }
+held() { security find-generic-password -s "$1" >/dev/null 2>&1; }
+read_key() { security find-generic-password -s "$1" -w 2>/dev/null; }
+stored() {
+    held "$service" || held "$former" || stop 'The keychain holds no key.'
+    local key='' other=''
+    if held "$service"; then key=$(read_key "$service") || stop "The keychain does not give $service. Is it locked?"; fi
+    if held "$former"; then other=$(read_key "$former") || stop "The keychain does not give $former. Is it locked?"; fi
+    [[ -z $key || -z $other || $key == "$other" ]] || stop "$service and $former hold different keys. Find out which one the programs know."
+    printf %s "${key:-$other}"
+}
 tool() {
     (cd "$repo/server" && cargo build --quiet --locked --release -p muselens-release)
     echo "${CARGO_TARGET_DIR:-$repo/server/target}/release/muselens-release"
@@ -21,22 +32,22 @@ tool() {
 [[ $(uname) == Darwin ]] || stop 'The key lives in the keychain of a Mac.'
 case ${1:-} in
     new)
-        ! security find-generic-password -s "$service" >/dev/null 2>&1 || stop 'The keychain already holds a key. Programs that are installed know that one.'
+        ! held "$service" && ! held "$former" || stop 'The keychain already holds a key. Programs that are installed know that one.'
         program=$(tool)
         work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
         public=$("$program" new-key "$work/key")
         key=$(cat "$work/key"); rm -f "$work/key"
         # Through the input: an argument would be visible among the running programs.
         printf 'add-generic-password -a "%s" -s %s -l "MuseLens update key" -w %s\n' "$USER" "$service" "$key" | security -i >/dev/null 2>&1 || true
-        [[ $(stored) == "$key" ]] || stop 'The keychain did not keep the key. Is it locked? Nothing was made.'
+        [[ $(read_key "$service") == "$key" ]] || stop 'The keychain did not keep the key. Is it locked? Nothing was made.'
         echo "$public" ;;
     public)
-        key=$(stored) || stop 'The keychain holds no key.'
+        key=$(stored)
         program=$(tool)
         MUSELENS_UPDATE_KEY=$key "$program" public-key ;;
     to-github)
         home=$(node -p "require('$repo/release.json').repository")
-        key=$(stored) || stop 'The keychain holds no key.'
+        key=$(stored)
         rule=$(gh api "repos/$home/environments/release" --jq '.deployment_branch_policy != null') || stop "$home has no environment named release."
         [[ $rule == true ]] || stop 'The environment release is open to every branch. Limit it to main first.'
         # This replaces a key that nobody can read again. Installed programs have to know the new one.

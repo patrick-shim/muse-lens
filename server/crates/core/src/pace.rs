@@ -1,9 +1,16 @@
-//! The shared pace of one Instagram login: how much its computers may ask of Instagram,
-//! when they rest and how long they wait after a 429. No IO and no clock of its own. The
-//! server keeps one [`LoginPace`] for each login and decides with its own clock.
+//! The shared pace on Instagram: how much all computers together may ask of it, when they
+//! rest and how long they wait after a 429, with whatever account of the owner each of them is
+//! signed in. No IO and no clock of its own. The server keeps one [`LoginPace`] and decides
+//! with its own clock.
 //!
 //! This only ever reduces the load. Nothing here imitates a person or hides the program.
-use crate::{Error, Result, contracts::web::ProfilePriority, limits::rate_limit_wait};
+mod looking;
+mod page_loads;
+mod run_order;
+mod together;
+use crate::{
+    Error, Result, contracts::web::ProfilePriority, hours::Hours, limits::rate_limit_wait,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
 use uuid::Uuid;
@@ -11,8 +18,51 @@ use uuid::Uuid;
 // Every value to correct after the first weeks of normal use is here. The waits after a
 // 429 are in `limits.rs`.
 
-/// Seconds, and the actions that one login may do in them at factor 1.
-pub const ACTION_LIMITS: [(i64, i64); 3] = [(600, 30), (3_600, 150), (86_400, 1_000)];
+use looking::*;
+pub use page_loads::*;
+pub use run_order::*;
+
+/// Seconds, and how much may be done in them.
+pub type Limits = [(i64, i64); 3];
+/// What one of the speeds allows, as the owner chose the days: 100, 300 and 500 posts. In the
+/// records of real runs a 429 came mostly after 320 to 1,138 posts in 24 hours, and after every
+/// hour above 200. The best day without one had 508.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stage {
+    pub posts: Limits,
+    /// Starts of profiles and scrolls that load more of a list, counted beside the posts. An
+    /// estimate.
+    pub lists_a_day: i64,
+    /// So many of them in a row, and then [`LIST_REST`] seconds without one. The owner chose
+    /// five minutes after 1,000 posts, and one of them shows about 12.
+    pub lists_in_a_row: i64,
+    /// About how long 100 posts take, from a simulation with 12 seconds for a post. To correct
+    /// with real runs.
+    pub minutes_for_100_posts: u32,
+}
+const SLOW: Stage = Stage {
+    posts: [(600, 15), (3_600, 60), (86_400, 100)],
+    lists_a_day: 250,
+    lists_in_a_row: 42,
+    minutes_for_100_posts: 140,
+};
+const NORMAL: Stage = Stage {
+    posts: [(600, 25), (3_600, 100), (86_400, 300)],
+    lists_a_day: 400,
+    lists_in_a_row: 70,
+    minutes_for_100_posts: 60,
+};
+const FAST: Stage = Stage {
+    posts: [(600, 35), (3_600, 150), (86_400, 500)],
+    lists_a_day: LISTS_A_DAY,
+    lists_in_a_row: 84,
+    minutes_for_100_posts: 30,
+};
+/// The most of any speed. The apps judge with it whether a list can be read in one day.
+pub const LISTS_A_DAY: i64 = 500;
+pub const LIST_REST: i64 = 5 * 60;
+/// Multiplies the waits of the apps at [`Speed::Slow`].
+pub const SLOW_FACTOR: i64 = 2;
 /// Seconds of work, and the seconds in which the program then does nothing.
 pub const WORK: i64 = 50 * 60;
 pub const REST: i64 = 10 * 60;
@@ -22,15 +72,6 @@ pub const FACTOR_AFTER_429: i64 = 4;
 pub const FACTOR_FALLS_AFTER: i64 = 60 * 60;
 /// The floor is halved after this many days with work and without a sign.
 pub const FLOOR_FALLS_AFTER_DAYS: i64 = 7;
-/// Signs: this many page loads, a median above this and above this many times the usual
-/// one, or this many errors among them.
-pub const SIGN_LOADS: usize = 10;
-pub const SIGN_MILLISECONDS: u32 = 4_000;
-pub const SIGN_TIMES_USUAL: u64 = 2;
-pub const SIGN_ERRORS: usize = 3;
-/// The usual load time counts from this many loads, over these seconds.
-pub const USUAL_LOADS: usize = 50;
-pub const USUAL_SECONDS: i64 = 7 * DAY;
 /// An app keeps its job during a wait up to this long and gives it back for a longer one.
 pub const KEEP_JOB_WAIT: i64 = 10 * 60;
 
@@ -39,6 +80,8 @@ pub const KEEP_JOB_WAIT: i64 = 10 * 60;
 pub const PERMIT_SECONDS: i64 = 30;
 /// Actions are counted in groups of this many seconds.
 const GROUP: i64 = 10;
+/// Of what a day or a window allows, for the profiles that computers collect from by themselves.
+const CHOSEN_PERCENT: i64 = 80;
 /// A longer gap between two actions is not work, for example a computer that was off.
 const WORK_GAP: i64 = 30 * 60;
 const DAY: i64 = 86_400;
@@ -46,12 +89,133 @@ const COUNTED_DAYS: i64 = 30;
 const LONGEST_RETRY_AFTER: i64 = 7 * DAY;
 const VERSION: i64 = 1;
 
+/// How fast the owner wants to collect, for all computers. None of them passes a wait after
+/// a 429, the rests or the slow factor.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum Speed {
+    Slow,
+    Normal,
+    /// Up to build 203 this was called the normal one, and there was nothing faster for a day.
+    #[default]
+    Fast,
+}
+impl Speed {
+    pub const ALL: [Self; 3] = [Self::Slow, Self::Normal, Self::Fast];
+    pub const fn stage(self) -> Stage {
+        match self {
+            Self::Slow => SLOW,
+            Self::Normal => NORMAL,
+            Self::Fast => FAST,
+        }
+    }
+    /// Posts in 24 hours.
+    pub const fn posts_a_day(self) -> i64 {
+        self.stage().posts[2].1
+    }
+    /// What was chosen under this name with a server up to build 203. Its normal and its fast
+    /// one both had 500 posts in a day, and the owner keeps them.
+    pub const fn from_before(self) -> Self {
+        match self {
+            Self::Slow => Self::Slow,
+            Self::Normal | Self::Fast => Self::Fast,
+        }
+    }
+    /// The name under which such a server allows the nearest to this one.
+    pub const fn for_before(self) -> Self {
+        match self {
+            Self::Slow | Self::Normal => Self::Slow,
+            Self::Fast => Self::Normal,
+        }
+    }
+}
+/// What was opened in some time.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
+pub struct Opened {
+    /// Posts, and everything that the owner opened by hand.
+    pub posts: i64,
+    /// Starts of profiles, and times their list was loaded further.
+    pub lists: i64,
+}
+/// To see whether the limits fit. Holds nothing that names the login.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Used {
+    pub last_hour: Opened,
+    pub last_24_hours: Opened,
+    /// The hour with the most of both in the last 30 days.
+    pub busiest_hour: Opened,
+}
+
+/// What is left of the posts of a day while Instagram is asked more gently.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Lowered {
+    pub posts_a_day: i64,
+    /// Instagram answered with 429. Otherwise its pages only became slow or failed.
+    pub refused: bool,
+}
+impl Lowered {
+    /// The same share of another number for a whole day.
+    pub fn share(self, whole: i64, speed: Speed) -> i64 {
+        whole * self.posts_a_day / speed.posts_a_day()
+    }
+}
+
+/// The logins that were used in the last day, as the owner sees them.
+#[derive(Debug, Clone, Default)]
+pub struct Logins {
+    pub used: Vec<Used>,
+    /// The lowest limit among them.
+    pub lowered: Option<Lowered>,
+    /// When the next post may be opened. Only for a single login, as it differs between them.
+    pub posts_from: Option<i64>,
+    pub counted: Counting,
+}
+/// What fills the limits of a day.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Counting {
+    pub opened: Opened,
+    /// The posts that may be opened by now, with the hours of the day so far.
+    pub posts: i64,
+    /// The owner let it begin anew here, within the last 24 hours.
+    pub from: Option<i64>,
+}
+impl Logins {
+    pub fn new(logins: impl IntoIterator<Item = LoginPace>, now: i64) -> Self {
+        let logins: Vec<_> = logins.into_iter().collect();
+        let counted = logins.first().map(|pace| pace.counting(now));
+        let logins = logins.into_iter().filter_map(|pace| {
+            let used = pace.used(now);
+            (used.last_24_hours != Opened::default()).then_some((used, pace))
+        });
+        let (used, paces): (Vec<_>, Vec<_>) = logins.unzip();
+        Self {
+            used,
+            counted: counted.unwrap_or_default(),
+            lowered: paces
+                .iter()
+                .filter_map(LoginPace::lowered)
+                .min_by_key(|lowered| lowered.posts_a_day),
+            posts_from: match &paces[..] {
+                [pace] => pace.posts_from(now),
+                _ => None,
+            },
+        }
+    }
+}
+
 /// What an app wants to do next.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Wanted {
-    /// Open one page or scroll once for more. Needs one permit each time.
+    /// Open one post. Needs one permit each time. Apps up to 0.00.14 also ask this for a
+    /// profile or a scroll.
     Action,
+    /// Open a profile, or scroll once for more of its list. Needs one permit each time, from its own limits.
+    List,
     /// Change slides and fetch photos of the open page. Not counted.
     Photos,
     /// Nothing. Only report, and hear whether an action would have to wait.
@@ -68,6 +232,17 @@ pub enum WaitReason {
     SlowDown,
     /// Instagram asked again after the last automatic resume. The owner decides.
     Stopped,
+}
+/// Which limit makes the posts wait.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Limited {
+    /// The posts of a day are all opened.
+    Day,
+    /// So are the fewer that a refusal by Instagram leaves.
+    DayLowered,
+    /// The owner's hours are closed.
+    Hours,
 }
 /// Seconds of the server's clock. Without a time only the owner ends the wait.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -110,6 +285,11 @@ struct Day {
     requests: i64,
     signs: i64,
     slow_downs: i64,
+    #[serde(default)]
+    lists: i64,
+    /// The hour with the most until any moment of this day.
+    #[serde(default)]
+    busiest_hour: Opened,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Computer {
@@ -118,7 +298,10 @@ struct Computer {
     wait: Option<Wait>,
 }
 
-/// Everything the server knows about one login. It holds no name and no credential.
+/// Start of a group and its number, oldest first.
+pub type Counted = VecDeque<(i64, i64)>;
+
+/// Everything the server knows about the use of Instagram. It holds no name and no credential.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LoginPace {
@@ -126,7 +309,25 @@ pub struct LoginPace {
     /// The server's clock at the last question.
     seen_at: i64,
     /// Start of a group and its number of actions, oldest first.
-    actions: VecDeque<(i64, i64)>,
+    actions: Counted,
+    /// The same for lists. Stored in a record of its own, because an earlier server refuses
+    /// a login with a field that it does not know.
+    #[serde(skip)]
+    lists: Counted,
+    /// The owner's choice, which belongs to no login.
+    #[serde(skip)]
+    speed: Speed,
+    #[serde(skip, default = "Hours::off")]
+    hours: Hours,
+    /// The owner let the day be counted anew from here. No limit of an hour begins anew.
+    #[serde(skip)]
+    counted_from: Option<i64>,
+    /// The posts among `actions` that were opened for profiles which a computer collects from
+    /// by itself. Whoever asks now is at one of them, or not.
+    #[serde(skip)]
+    of_chosen: Counted,
+    #[serde(skip)]
+    for_chosen: bool,
     work_started_at: Option<i64>,
     last_action_at: Option<i64>,
     factor: i64,
@@ -156,7 +357,13 @@ impl LoginPace {
         Self {
             version: VERSION,
             seen_at: now,
-            actions: VecDeque::new(),
+            actions: Counted::new(),
+            lists: Counted::new(),
+            speed: Speed::default(),
+            hours: Hours::off(),
+            counted_from: None,
+            of_chosen: Counted::new(),
+            for_chosen: false,
             work_started_at: None,
             last_action_at: None,
             factor: 1,
@@ -172,6 +379,86 @@ impl LoginPace {
             stopped: false,
             days: Vec::new(),
             computers: BTreeMap::new(),
+        }
+    }
+    /// Add what is stored apart from the login.
+    pub fn with(mut self, speed: Speed, hours: Hours, lists: Counted) -> Self {
+        self.speed = speed;
+        self.hours = hours;
+        self.lists = lists;
+        self
+    }
+    /// The posts and lists before this second no longer fill a day.
+    pub fn counted_from(mut self, from: Option<i64>) -> Self {
+        self.counted_from = from;
+        self
+    }
+    /// Chosen profiles come first, but the others get their part of every day too. A clock that
+    /// was set back makes nothing later than now.
+    pub fn with_chosen(mut self, mut opened: Counted, asks: bool, now: i64) -> Self {
+        for (at, _) in &mut opened {
+            *at = (*at).min(now);
+        }
+        opened.retain(|(at, _)| free_at(*at, DAY) > now);
+        self.of_chosen = opened;
+        self.for_chosen = asks;
+        self
+    }
+    pub fn of_chosen(&self) -> &Counted {
+        &self.of_chosen
+    }
+    /// Up to 0.00.14 lists were counted among the posts. What cannot be a post becomes a list:
+    /// everything beyond the times when a post was `opened` and what the owner opened by hand.
+    /// Nothing is lost, so the login did as much as before.
+    pub fn with_lists_apart(mut self, mut opened: Vec<i64>) -> Self {
+        let mut posts = vec![0; self.actions.len()];
+        let mut keep = |up_to: i64| {
+            let groups = self.actions.iter().zip(&mut posts).rev();
+            let mut groups = groups.filter(|((at, _), _)| *at <= up_to);
+            if let Some((_, kept)) = groups.find(|((_, count), kept)| **kept < *count) {
+                *kept += 1;
+            }
+        };
+        opened.sort_unstable();
+        opened.into_iter().for_each(&mut keep);
+        let first = (self.seen_at - DAY).div_euclid(DAY);
+        let days = self.days.iter().filter(|day| day.day >= first);
+        for _ in 0..days.map(|day| day.by_hand).sum::<i64>() {
+            keep(i64::MAX);
+        }
+        for ((at, count), kept) in std::mem::take(&mut self.actions).into_iter().zip(posts) {
+            for (groups, count) in [(&mut self.actions, kept), (&mut self.lists, count - kept)] {
+                if count > 0 {
+                    groups.push_back((at, count));
+                }
+            }
+        }
+        self
+    }
+    pub fn lists(&self) -> &Counted {
+        &self.lists
+    }
+    pub fn used(&self, now: i64) -> Used {
+        let now = now.max(self.seen_at);
+        Used {
+            last_hour: self.opened(now, 3_600),
+            last_24_hours: self.opened(now, DAY),
+            busiest_hour: self
+                .days
+                .iter()
+                .map(|day| day.busiest_hour)
+                .max_by_key(|hour| hour.posts + hour.lists)
+                .unwrap_or_default(),
+        }
+    }
+    fn opened(&self, now: i64, span: i64) -> Opened {
+        let sum = |groups: &Counted| {
+            let recent = groups.iter().rev().take_while(|(at, _)| now - at < span);
+            recent.map(|(_, count)| count).sum()
+        };
+        Opened {
+            posts: sum(&self.actions),
+            lists: sum(&self.lists),
         }
     }
     /// Refuse a stored record that another version wrote. Up to 0.00.11 a new login started
@@ -192,7 +479,7 @@ impl LoginPace {
             }
             Ok(self)
         } else {
-            Err(Error::conflict("The stored pace of this login is invalid."))
+            Err(Error::broken("The stored pace of this login is invalid."))
         }
     }
 
@@ -215,9 +502,22 @@ impl LoginPace {
             if self.work_started_at.is_none() {
                 self.work_started_at = Some(now);
             }
-            if wanted == Wanted::Action {
-                self.count(now, 1);
-                self.day(now).actions += 1;
+            match wanted {
+                Wanted::Action => {
+                    count(&mut self.actions, now, 1);
+                    if self.for_chosen {
+                        count(&mut self.of_chosen, now, 1);
+                    }
+                    self.day(now).actions += 1;
+                }
+                Wanted::List => {
+                    count(&mut self.lists, now, 1);
+                    self.day(now).lists += 1;
+                }
+                Wanted::Photos | Wanted::Nothing => {}
+            }
+            if matches!(wanted, Wanted::Action | Wanted::List) {
+                self.busiest(now);
                 self.work(now);
             }
             self.resumed = true;
@@ -326,7 +626,7 @@ impl LoginPace {
         let back = (self.seen_at - now).max(0);
         self.seen_at = now;
         if back > 0 {
-            for (at, _) in &mut self.actions {
+            for (at, _) in self.actions.iter_mut().chain(&mut self.lists) {
                 *at -= back;
             }
             for at in [
@@ -347,13 +647,13 @@ impl LoginPace {
                 }
             }
         }
-        let (longest, _) = ACTION_LIMITS[ACTION_LIMITS.len() - 1];
-        while self
-            .actions
-            .front()
-            .is_some_and(|(at, _)| free_at(*at, longest) <= now)
-        {
-            self.actions.pop_front();
+        for groups in [&mut self.actions, &mut self.lists] {
+            while groups
+                .front()
+                .is_some_and(|(at, _)| free_at(*at, DAY) <= now)
+            {
+                groups.pop_front();
+            }
         }
         self.wait_until = self.wait_until.filter(|until| *until > now);
         self.work_started_at = self
@@ -364,7 +664,8 @@ impl LoginPace {
     }
     fn take(&mut self, now: i64, report: Report) {
         if report.by_hand > 0 {
-            self.count(now, report.by_hand);
+            count(&mut self.actions, now, report.by_hand);
+            self.busiest(now);
         }
         let day = self.day(now);
         day.by_hand += report.by_hand;
@@ -382,72 +683,11 @@ impl LoginPace {
             self.calm_day_started_at = None;
         }
     }
-    fn look(&self, now: i64, wanted: Wanted, gentler: bool) -> Allowance {
-        let factor = self.factor_for(gentler);
-        let rest = self
-            .work_started_at
-            .filter(|start| start + WORK <= now)
-            .map(|start| Wait {
-                reason: WaitReason::Rest,
-                until: Some(start + WORK + REST),
-            });
-        let limit = (wanted != Wanted::Photos)
-            .then(|| self.limited_until(now, factor))
-            .flatten()
-            .map(|until| Wait {
-                reason: WaitReason::Limit,
-                until: Some(until),
-            });
-        let slow_down = self.wait_until.map(|until| Wait {
-            reason: WaitReason::SlowDown,
-            until: Some(until),
-        });
-        let wait = if self.stopped {
-            Some(Wait {
-                reason: WaitReason::Stopped,
-                until: None,
-            })
-        } else {
-            [limit, rest, slow_down]
-                .into_iter()
-                .flatten()
-                .max_by_key(|wait| wait.until)
-        };
-        Allowance {
-            granted: wait.is_none() && wanted != Wanted::Nothing,
-            wait,
-            rest_at: None,
-            factor,
-            change: self.change,
-            round: self.round,
-        }
-    }
-    fn factor_for(&self, gentler: bool) -> i64 {
-        let times = if gentler { 2 } else { 1 };
-        (self.factor * times).min(FACTOR_MOST)
-    }
-    /// When every limit allows one more action, if not now.
-    fn limited_until(&self, now: i64, factor: i64) -> Option<i64> {
-        ACTION_LIMITS
-            .iter()
-            .filter_map(|(span, limit)| {
-                let most = limit / factor;
-                let mut room = most - 1;
-                // From the newest back to the one that has to be over first.
-                self.actions.iter().rev().find_map(|(at, count)| {
-                    room -= count;
-                    (room < 0).then(|| free_at(*at, *span))
-                })
-            })
-            .max()
-            .filter(|until| *until > now)
-    }
-    fn count(&mut self, now: i64, actions: i64) {
-        let group = now - now.rem_euclid(GROUP);
-        match self.actions.back_mut() {
-            // After the clock was set back the groups no longer start at round times.
-            Some((at, count)) if *at + GROUP > now => *count += actions,
-            _ => self.actions.push_back((group, actions)),
+    fn busiest(&mut self, now: i64) {
+        let hour = self.opened(now, 3_600);
+        let day = self.day(now);
+        if hour.posts + hour.lists > day.busiest_hour.posts + day.busiest_hour.lists {
+            day.busiest_hour = hour;
         }
     }
     fn work(&mut self, now: i64) {
@@ -507,83 +747,6 @@ impl LoginPace {
         );
     }
 }
-/// When a group of actions no longer counts in a span, even if its last action started as
-/// late as its permit allows.
-fn free_at(group: i64, span: i64) -> i64 {
-    group + GROUP + PERMIT_SECONDS + span
-}
-
-/// How quickly pages load on one computer. The app keeps it, also after a restart, and
-/// reports a sign to the server with [`Report::sign`].
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct PageLoads {
-    /// The [`Allowance::change`] since which `recent` counts.
-    change: i64,
-    /// Milliseconds, or none for an error.
-    recent: VecDeque<Option<u32>>,
-    usual: VecDeque<(i64, u32)>,
-}
-impl PageLoads {
-    /// Record a page that Instagram itself answered, `milliseconds` or with an error. A page
-    /// without any answer is a lost network and a 429 has its own message, so neither
-    /// belongs here. True is a sign to go slower.
-    pub fn answered(&mut self, now: i64, change: i64, milliseconds: Option<u32>) -> bool {
-        if change != self.change {
-            self.change = change;
-            self.recent.clear();
-        }
-        self.recent.push_back(milliseconds);
-        if self.recent.len() > SIGN_LOADS {
-            self.recent.pop_front();
-        }
-        // A clock that was set back must not keep loads of the future for ever.
-        self.usual
-            .retain(|(at, _)| (now - USUAL_SECONDS..=now).contains(at));
-        self.usual.extend(milliseconds.map(|time| (now, time)));
-        let errors = self.recent.iter().filter(|load| load.is_none()).count();
-        errors >= SIGN_ERRORS || (self.recent.len() == SIGN_LOADS && self.slow())
-    }
-    fn slow(&self) -> bool {
-        let now = median(self.recent.iter().copied().flatten());
-        let usual = if self.usual.len() < USUAL_LOADS {
-            0
-        } else {
-            median(self.usual.iter().map(|(_, time)| *time))
-        };
-        now > u64::from(SIGN_MILLISECONDS) && now > usual * SIGN_TIMES_USUAL
-    }
-}
-fn median(times: impl Iterator<Item = u32>) -> u64 {
-    let mut times: Vec<_> = times.map(u64::from).collect();
-    times.sort_unstable();
-    match times.len() {
-        0 => 0,
-        n => (times[(n - 1) / 2] + times[n / 2]) / 2,
-    }
-}
-
-/// One profile of a new run over all profiles.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RunProfile<Time> {
-    pub id: i64,
-    /// Its first complete pass, or another one that is owed.
-    /// The owner's choice.
-    pub priority: ProfilePriority,
-    pub needs_complete_pass: bool,
-    pub last_checked_at: Option<Time>,
-}
-/// The higher priority first. Within one priority those that need only new posts first, the longest unchecked one first, and complete
-/// passes last. Equal ones keep their order.
-pub fn run_order<Time: Ord>(mut profiles: Vec<RunProfile<Time>>) -> Vec<i64> {
-    profiles.sort_by(|a, b| {
-        b.priority.cmp(&a.priority).then_with(|| {
-            (a.needs_complete_pass, &a.last_checked_at)
-                .cmp(&(b.needs_complete_pass, &b.last_checked_at))
-        })
-    });
-    profiles.into_iter().map(|profile| profile.id).collect()
-}
 
 #[cfg(test)]
-#[path = "pace_tests.rs"]
 mod tests;

@@ -12,6 +12,7 @@ test('the first start of a version keeps the login and work that were there, onc
   const data = join(base, 'InstagramScrapper');
   const login = join('Chromium', 'Partitions', 'instagram-proof-v1');
   mkdirSync(join(data, login, 'Cache'), { recursive: true });
+  mkdirSync(join(data, 'dropped-photos'));
   mkdirSync(join(data, 'Operations'));
   writeFileSync(join(data, login, 'Cookies'), 'login');
   writeFileSync(join(data, login, 'Cache', 'big'), 'x');
@@ -26,6 +27,7 @@ test('the first start of a version keeps the login and work that were there, onc
   assert.equal(readFileSync(join(copy, login, 'Cookies'), 'utf8'), 'login');
   assert.deepEqual(readdirSync(join(copy, login)), ['Cookies']);
   assert.deepEqual(readdirSync(join(copy, 'Chromium')), ['Partitions']);
+  assert.ok(!existsSync(join(copy, 'dropped-photos')), 'they would outlive their two weeks there');
   assert.ok(!existsSync(join(copy, 'half')) && !existsSync(`${copy}.partial`));
 
   writeFileSync(join(data, 'Operations', 'work.json'), 'after');

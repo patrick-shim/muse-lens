@@ -12,6 +12,8 @@ import { check as checkPaths } from '../../../../scripts/build-paths.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const client = dirname(root);
 const app = resolve(client, '..', 'desktop');
+// What both systems have in common.
+const shared = resolve(client, '..', 'shared');
 const [work, arch, engine, commands, processing] = process.argv.slice(2);
 if (
   process.argv.length !== 7 ||
@@ -38,11 +40,17 @@ async function verifyExecutable(path) {
     throw Error('Native package entry has an unexpected PE architecture.');
 }
 
+// Writes the captions, also while the app is closed. The app puts it into its own folder.
+const captions = join(dirname(engine), 'muselens-captions.exe');
 const processor = join(processing, 'muselens-processor.exe');
 const dlls = (await readdir(processing)).filter((name) => /^onnxruntime(?:_providers_\w+)?\.dll$/i.test(name));
 if (!dlls.includes('onnxruntime.dll')) throw Error('ONNX Runtime library is missing.');
-for (const path of [engine, commands, processor, ...dlls.map((name) => join(processing, name))])
+for (const path of [engine, commands, captions, processor, ...dlls.map((name) => join(processing, name))])
   await verifyExecutable(path);
+
+// It runs from another folder, where the libraries of C++ of this one do not lie.
+if (/vcruntime|msvcp/i.test((await readFile(captions)).toString('latin1')))
+  throw Error('The caption program needs the C++ runtime. Build it with crt-static.');
 
 const stage = join(work, 'package-source');
 await mkdir(stage);
@@ -56,11 +64,8 @@ await cp(join(app, 'out'), join(stage, 'out'), {
   errorOnExist: true,
   filter: (source) => relative(join(app, 'out'), source).split(sep)[0] !== 'test',
 });
-await verifyBrowserProbeBinding({
-  engine,
-  source: join(client, 'Browser', 'BrowserProbe.js'),
-});
-const traceContract = join(client, 'Resources', 'trace-contract.json');
+await verifyBrowserProbeBinding({ engine });
+const traceContract = join(shared, 'Resources', 'trace-contract.json');
 const traceDigest = createHash('sha256').update(await readFile(traceContract)).digest('hex');
 if (
   execFileSync(engine, ['--trace-contract-sha256'], {
@@ -82,7 +87,7 @@ await writeFile(join(stage, 'package.json'), JSON.stringify({
 // What people read, and the name of the program.
 const { name: product } = JSON.parse(await readFile(resolve(client, '..', '..', 'release.json'), 'utf8'));
 const icon = join(work, 'MuseLens.ico');
-const png = await readFile(join(client, 'Assets', 'AppIcon.iconset', 'icon_256x256.png'));
+const png = await readFile(join(shared, 'Assets', 'AppIcon.iconset', 'icon_256x256.png'));
 if (png.readUInt32BE(16) !== 256 || png.readUInt32BE(20) !== 256)
   throw Error('Expected a 256 by 256 application icon.');
 const iconHeader = Buffer.alloc(22);
@@ -128,7 +133,7 @@ const [bundle] = await packager({
       const processingResources = join(resources, 'processing');
       await mkdir(helpers);
       await cp(notices, join(resources, 'THIRD-PARTY-NOTICES.txt'));
-      for (const path of [engine, commands, processor, ...dlls.map((name) => join(processing, name))])
+      for (const path of [engine, commands, captions, processor, ...dlls.map((name) => join(processing, name))])
         await cp(path, join(helpers, basename(path)), { force: false, errorOnExist: true });
       await cp(join(processing, 'resources'), processingResources, {
         recursive: true,

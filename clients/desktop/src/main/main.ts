@@ -1,37 +1,53 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, Notification, powerMonitor, powerSaveBlocker, protocol, safeStorage, screen, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, nativeTheme, net, Notification, powerMonitor, powerSaveBlocker, protocol, safeStorage, session, shell } from 'electron';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { format } from 'node:util';
-import { keepsAwake, notification, progressShare, type MenuAction } from '../shared/presentation';
-import { PRODUCT_BUILD, PRODUCT_NAME, PRODUCT_VERSION } from '../shared/release';
+import { keepsAwake, longRunEnded, progressShare, type MenuAction } from '../shared/presentation';
+import { CLIENT_BUILD, PRODUCT_NAME, CLIENT_VERSION } from '../shared/release';
 import type { AppView, Screen } from '../shared/view';
 import { host as nativeHost } from '#host';
-import { bringBack, putAway } from './away';
-import { parseCommand, parseProfileRequest } from './commands';
+import { browserName } from '../host/browser-name';
+import { isActive } from '../host/run-presentation';
+import { Alarms } from './alarms';
+import { answerScreen } from './bridge';
 import { Control } from './control';
 import { copyBefore, finishPutBack } from './data-copy';
 import { askThrough } from './directory';
+import { SERVER, VERSION } from './server-routes';
 import { Collections } from './collections';
 import { EngineBackend } from './engine-backend';
 import { appFolder, folderNews, forgetFormer, moveLater, type AppFolder } from './former';
 import { FORMER_KEY_OWNER, formerApp } from './former-app';
 import { hostInto, Log, runInto } from './log';
+import { CentralLog } from './logs/central';
 import { hasLockedLogin, takeLoginAlong } from './login-copy';
+import { watchLogin } from './login-watch';
+import { Dropped } from './dropped';
 import { Judged } from './judged';
 import { PhotoTrial } from './photo-trial';
+import { Presence } from './presence';
+import { AppSettings, settingsBefore } from './app-settings';
 import { Own } from './own';
 import { Pictures } from './pictures';
+import { hasRoom } from './room';
+import { createWindow, PAGE, screenSession, setApplicationMenu } from './main-window';
+import { Machine } from './machine';
 import { Requests } from './requests';
 import { ScreenAgain } from './screen-again';
+import { writeWaiting, type Unreadable } from './small-file';
 import { runsSilently } from './second-start';
+import { checkFolder, StartRefused } from './start-refused';
+import { StartTimes } from './start-times';
 import { TrayIcon } from './tray';
+import { reporter } from './report';
 import { Updater } from './updater';
+import type { UnreadFile } from '../shared/view';
 
 /** Where Chromium keeps the login, in its own folder. */
 const LOGIN = join('Partitions', 'instagram-proof-v1');
-const PAGE = 'app://muselens/index.html';
+const times = new StartTimes(process.getCreationTime());
+times.done('program');
 const root = app.getAppPath();
 const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
   version: string;
@@ -51,12 +67,14 @@ const trying = app.isPackaged ? 0 : Number(process.env['MUSELENS_UPDATES'] ?? 0)
 
 /** Its folder is known only after the data was found. */
 let log: Log | undefined;
+let central: CentralLog | undefined;
 let engine: EngineBackend | undefined;
+let own: Own | undefined;
 /** Keeps what went wrong in the log. */
 function keepError(error: unknown, code = 'error') {
   const text = format(error);
   process.stderr.write(`${text}\n`);
-  log?.write('ERROR', { code, version: PRODUCT_VERSION, build: PRODUCT_BUILD, message: text.slice(0, 4_000) });
+  log?.write('ERROR', { code, version: CLIENT_VERSION, build: CLIENT_BUILD, message: text.slice(0, 4_000) });
 }
 // Nobody sees the output of an installed app, so every part of it that reports an error is kept.
 console.error = (...what: unknown[]) => keepError(format(...what));
@@ -68,18 +86,39 @@ process.on('uncaughtException', (error) => {
 });
 process.on('unhandledRejection', (error) => keepError(error));
 
+const RESTARTED = ['--updated', '--not-updated', '--moved'];
+let failed = false;
+/**
+ * A copy that tests or a developer run beside the installed app has no icon in the Dock, the menu
+ * bar or beside the clock, where it would be taken for that one. Tests on Linux have a screen of their own.
+ */
+const hasIcons = app.isPackaged || process.platform === 'linux' || process.env.MUSELENS_TESTS_MAY_SHOW === '1';
+/** The system, an update or the command line started the app, and not the owner. */
+const startedAlone = () =>
+  ['--hidden', ...RESTARTED].some((flag) => process.argv.includes(flag)) || (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin);
 /** Nothing was changed, and the owner is told so. */
 function cannotStart(error: unknown, why = '') {
   keepError(error, 'cannot_start');
   // The message waits for the owner, so another start of the app must not wait for this one.
   app.releaseSingleInstanceLock();
-  if (app.isPackaged)
-    dialog.showErrorBox(`${PRODUCT_NAME} 앱을 시작하지 못했습니다`, `${why}사진, 로그인, 이어서 할 작업은 그대로 있습니다.`);
-  app.exit(1);
+  failed = true;
+  const [title, body] = [`${PRODUCT_NAME} 앱을 시작하지 못했습니다`, `${why}사진, 로그인, 이어서 할 작업은 그대로 있습니다.`];
+  if (!app.isPackaged) return app.exit(1);
+  if (!startedAlone()) {
+    dialog.showErrorBox(title, body);
+    return app.exit(1);
+  }
+  // Nobody is at the app, so nothing comes before what the owner does now.
+  void app.whenReady().then(async () => {
+    const last = new Notification({ title, body });
+    last.show();
+    await new Promise((done) => setTimeout(done, 5_000));
+    app.exit(1);
+  });
 }
 
 app.setName(PRODUCT_NAME);
-app.setAboutPanelOptions({ applicationName: PRODUCT_NAME, applicationVersion: PRODUCT_VERSION, version: String(PRODUCT_BUILD) });
+app.setAboutPanelOptions({ applicationName: PRODUCT_NAME, applicationVersion: CLIENT_VERSION, version: String(CLIENT_BUILD) });
 let data = '';
 /** The private folder for what the app itself keeps. */
 let operations = '';
@@ -92,6 +131,7 @@ try {
   const wanted = app.isPackaged ? undefined : process.env['MUSELENS_DATA'];
   // It would be the folder of the app that is installed here. Only `tests/moving.mjs` and `moving-windows.mjs` do this, in a home of their own.
   if (!app.isPackaged && !wanted && !process.env['MUSELENS_TRIES_MOVING']) throw new Error('A copy that is not installed needs MUSELENS_DATA');
+  checkFolder(ENGINE, wanted);
   folder = wanted === undefined ? appFolder(ENGINE, (former) => copyBefore(manifest.version, former, true)) : undefined;
   data = wanted ?? folder!.data;
   finishPutBack(data);
@@ -99,6 +139,9 @@ try {
   const folders = nativeHost.prepare(helpers, data, !app.isPackaged);
   operations = folders.operations;
   log = new Log(join(operations, 'logs'));
+  central = new CentralLog(join(operations, 'logs'), CLIENT_VERSION);
+  log.also = central.own;
+  log.elsewhere = central.has;
   for (const [from, to] of folder?.moved ?? []) log.write('INFO', { code: 'folder_moved', from, to });
   if (folder?.state)
     log.write(['moved', 'update', 'running'].includes(folder.state) ? 'INFO' : 'WARN', { code: 'folder', state: folder.state, folder: data, why: folder.why });
@@ -110,7 +153,7 @@ try {
   app.setPath('crashDumps', join(folders.operations, 'crashes'));
   app.setAppLogsPath(join(folders.operations, 'logs'));
 } catch (error: unknown) {
-  cannotStart(error);
+  cannotStart(error, error instanceof StartRefused ? error.why : '');
 }
 if (process.platform === 'win32')
   app.setAppUserModelId('kr.co.neostation.MuseLens');
@@ -118,6 +161,7 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true } },
 ]);
 let window: BrowserWindow | undefined;
+let presence: Presence | undefined;
 let screenAgain: ScreenAgain | undefined;
 let requests: Requests | undefined;
 let control: Control | undefined;
@@ -125,19 +169,24 @@ let quitTask: Promise<void> | undefined;
 let tray: TrayIcon | undefined;
 let awake: number | undefined;
 let quitting = false;
-let toldAboutClose = false;
+let machine: Machine | undefined;
+/** What the owner has to do is told by it alone. */
+let alarms: Alarms | undefined;
+/** How often it looks when nothing changes, as some things are told only once they last. */
+const ALARMS_LOOK = 30_000;
 /** A notification is kept until it is gone, or the system may drop its click. */
 let shown: Notification | undefined;
 
 function open(screen?: Screen) {
   if (!window || window.isDestroyed()) return;
-  bringBack(window);
+  presence?.open();
   screenAgain?.opened();
   if (screen) window.webContents.send('muselens:screen', screen);
 }
 
-function notify(title: string, body: string, screen: Screen = 'collect') {
-  log?.write('INFO', { code: 'notified', title });
+/** It never brings the window up. Only a click on it does. */
+function notify(title: string, body: string, screen: Screen = 'collect', cause?: string) {
+  log?.write('INFO', { code: 'notified', title, cause });
   // For a notification Electron puts a shortcut into the Start menu of Windows and itself into
   // the registry, in the name of the app. A copy that is not installed leaves the computer as it was.
   if (!app.isPackaged || !Notification.isSupported()) return;
@@ -146,11 +195,14 @@ function notify(title: string, body: string, screen: Screen = 'collect') {
   shown.show();
 }
 
-const work = () => (['starting', 'working', 'stopping'].includes(engine?.host?.controller.state.run.phase ?? '') ? 'run' : 'none');
+const work = () => {
+  const run = engine?.host?.controller.state.run;
+  return run && isActive(run) ? 'run' : 'none';
+};
 /** Also in another program: the window closes and comes back. A trial of the line waits for
  * the owner, and would be lost. */
-const inUse = () => powerMonitor.getSystemIdleTime() < AWAY_SECONDS || engine?.view().trial?.state === 'looking';
-const visible = () => !!window && !window.isDestroyed() && window.isVisible() && !window.isMinimized();
+const inUse = () => powerMonitor.getSystemIdleTime() < AWAY_SECONDS || engine?.view().trial?.state === 'looking' || engine?.view().engine.byHand !== undefined;
+const visible = () => !!presence?.visible;
 
 function createUpdater() {
   const windows = process.platform === 'win32';
@@ -159,32 +211,41 @@ function createUpdater() {
     engine: ENGINE,
     app: windows ? dirname(process.execPath) : dirname(dirname(process.resourcesPath)),
     data,
-    build: PRODUCT_BUILD,
+    build: CLIENT_BUILD,
     enrolled: () => controller()?.enrolled ?? null,
     work,
     makeWay: () => controller()?.makeWay(),
     inUse,
     visible,
     asks: (version) => notify(`새 버전 ${version}이 있습니다`, '이번 버전은 직접 누르셔야 바뀝니다. 설정의 업데이트를 열어 주세요.', 'settings'),
+    gaveUp: (version, why) => notify(`새 버전 ${version}으로 바꾸지 못했습니다`, `${why} 지금 버전은 그대로 잘 동작합니다.`, 'settings'),
+    log: (level, fields) => log?.write(level, fields),
     quit: () => app.quit(),
     changed: () => engine?.changed(),
   });
 }
 
+times.done('folder');
 // From here on things happen while the lines below are still to come, and in the built program a
 // line that has not come yet is only `undefined`. So nothing here is used above its own line,
 // which `npm run check` sees to.
 let updater: Updater | undefined;
-if (await runsSilently(operations)) {
-  log?.write('WARN', { code: 'second_start_refused', version: PRODUCT_VERSION, build: PRODUCT_BUILD });
+if (failed) log?.write('WARN', { code: 'not_started', version: CLIENT_VERSION });
+else if (await runsSilently(operations)) {
+  log?.write('WARN', { code: 'second_start_refused', version: CLIENT_VERSION, build: CLIENT_BUILD });
   if (app.isPackaged && !process.argv.includes('--hidden'))
     dialog.showErrorBox(
       `${PRODUCT_NAME} 앱이 이미 켜져 있습니다`,
       '켜져 있는 앱이 바빠서 아직 대답하지 않습니다. 하던 일을 끊지 않으려고 새로 열지 않았습니다. 잠시 뒤 다시 열어 주세요.',
     );
   app.exit(1);
-} else if (!app.requestSingleInstanceLock()) app.exit(0);
-else {
+} else if (!app.requestSingleInstanceLock()) {
+  // The app that runs already was told and shows itself.
+  log?.write('INFO', { code: 'already_running', version: CLIENT_VERSION });
+  app.exit(0);
+} else {
+  // Beside somebody who uses this Mac a test neither comes to the front nor into the Dock.
+  if (!hasIcons) app.setActivationPolicy?.('accessory');
   if (app.isPackaged || trying) {
     updater = createUpdater();
     updater.begin();
@@ -201,6 +262,8 @@ else {
   }
 }
 
+times.done('alone');
+
 function act(action: MenuAction) {
   if (action === 'open') open();
   else if (action === 'settings') open('settings');
@@ -210,6 +273,23 @@ function act(action: MenuAction) {
     if (action === 'collect') void engine?.collectAll((command) => requests!.command(command, 'menu'));
     else void requests?.command({ type: action }, 'menu');
   }
+}
+
+/** Other windows hide ours all over. macOS tells it, and on Windows the engine looks. */
+let covered = false;
+function seen() {
+  if (!window || window.isDestroyed()) return;
+  if (!window.webContents.isCrashed()) window.webContents.send('muselens:seen', visible() && !covered);
+  // Windows is asked whether it is still covered by the engine that measures.
+  const watched = visible() && (process.platform === 'win32' || !covered);
+  machine?.watch(watched && !!engine?.host && engine.view().settings.ticker);
+}
+
+/** The server may have changed it just before the app was closed, so it is compared with what the system was told. */
+function startsWithComputer(atLogin: boolean) {
+  if (!app.isPackaged || !own || own.state.atLogin === atLogin) return;
+  app.setLoginItemSettings({ openAtLogin: atLogin, args: ['--hidden'] });
+  own.change({ atLogin });
 }
 
 function follow(before: AppView, view: AppView) {
@@ -227,20 +307,20 @@ function follow(before: AppView, view: AppView) {
     powerSaveBlocker.stop(awake);
     awake = undefined;
   }
-  if (app.isPackaged && before.settings.autoResume !== view.settings.autoResume)
-    app.setLoginItemSettings({ openAtLogin: view.settings.autoResume, args: ['--hidden'] });
-  const message = notification(before, view);
-  if (message) notify(message.title, message.body);
+  if (before.settings.ticker !== view.settings.ticker) seen();
+  if (before.settings.autoMinimize !== view.settings.autoMinimize || before.engine.instagram !== view.engine.instagram) presence?.look();
+  startsWithComputer(view.settings.autoResume);
+  alarms?.look(view);
+  const ended = longRunEnded(before, view);
+  if (ended) notify(ended.title, ended.body);
 }
-
-const overlay = () => ({
-  color: nativeTheme.shouldUseDarkColors ? '#1e2040' : '#ffffff',
-  symbolColor: nativeTheme.shouldUseDarkColors ? '#f3f3fc' : '#191a33',
-  height: 59,
-});
 
 /** macOS gave no key for the login of the earlier version. True goes on without it. */
 const withoutLogin = async () => {
+  if (!visible()) {
+    notify('인스타그램 로그인을 옮기지 못했습니다', '앱을 열면 어떻게 할지 고를 수 있습니다.');
+    await presence!.opened();
+  }
   const { response } = await dialog.showMessageBox(window!, {
     type: 'question',
     message: '인스타그램 로그인을 옮기지 못했습니다',
@@ -276,7 +356,7 @@ function leaveFormer(folder: AppFolder) {
     () => !quitting && !quitTask && !inUse() && work() === 'none',
     () => {
       log?.write('INFO', { code: 'folder_moves_now' });
-      const before = process.argv.slice(1).filter((word) => !['--updated', '--not-updated', '--moved', '--hidden'].includes(word));
+      const before = process.argv.slice(1).filter((word) => ![...RESTARTED, '--hidden'].includes(word));
       app.relaunch({ args: [...before, visible() ? '--moved' : '--hidden'] });
       app.quit();
     },
@@ -306,7 +386,7 @@ async function removeFormerApp() {
     if (!former) return;
     const name = basename(former, '.app');
     await shell.trashItem(former).then(
-      () => notify(`이제 ${PRODUCT_NAME} 앱만 쓰면 됩니다`, `이전 이름의 ${name} 앱은 휴지통으로 옮겼습니다.`),
+      () => engine?.tell(`이제 ${PRODUCT_NAME} 앱만 쓰면 됩니다. 이전 이름의 ${name} 앱은 휴지통으로 옮겼습니다.`),
       () => notify(`이전 이름의 ${name} 앱을 지워 주세요`, '응용 프로그램 폴더에서 휴지통으로 옮기면 됩니다. 로그인과 사진은 그대로 있습니다.'),
     );
   } catch (error: unknown) {
@@ -314,20 +394,11 @@ async function removeFormerApp() {
   }
 }
 
-async function start() {
-  const assets = new Set(['index.html', 'ui.js', 'ui.css']);
-  const ui = join(root, 'out', 'ui');
-  const screens = session.fromPartition('muselens-control');
-  screens.setPermissionRequestHandler((_contents, _permission, done) => done(false));
-  screens.setPermissionCheckHandler(() => false);
-  // Otherwise Electron downloads spelling dictionaries from Google by itself.
-  screens.setSpellCheckerLanguages([]);
-  session.defaultSession.setSpellCheckerLanguages([]);
-  const kept = (name: string) => join(app.getPath('userData'), name);
+/** The photos that the screens show, each kind in its folder. */
+function keptPhotos(kept: (name: string) => string, enrolled: () => string | null, resources: string) {
   const pictures = new Pictures(kept('recent-photos'));
   const judged = new Judged(kept('judged-photos'));
-  const resources = app.isPackaged ? join(process.resourcesPath, 'processing') : process.env['MUSELENS_RESOURCES']!;
-  const enrolled = () => engine?.host?.controller.enrolled ?? null;
+  const dropped = new Dropped(kept('dropped-photos'));
   const trial = new PhotoTrial({
     engine: ENGINE,
     processor: join(helpers, nativeHost.program('processor')),
@@ -336,52 +407,47 @@ async function start() {
     enrolled,
     ended: (facts) => log?.write(['done', 'stopped', 'closed'].includes(facts.result) ? 'INFO' : 'WARN', { code: 'photo_trial_ended', ...facts }),
   });
-  screens.protocol.handle('app', (request) => {
-    const picture = pictures.read(request.url) ?? judged.read(request.url) ?? trial.read(request.url);
-    if (picture) return new Response(new Uint8Array(picture), { headers: { 'content-type': 'image/jpeg' } });
-    const url = new URL(request.url);
-    const file = url.pathname.slice(1);
-    const font = /^[\w.-]+\.woff2$/.test(file) && existsSync(join(ui, file));
-    if (url.host !== 'muselens' || (!assets.has(file) && !font))
-      return new Response(null, { status: 404 });
-    return net.fetch(pathToFileURL(join(ui, file)).toString());
-  });
-  // The screens of the app reach nothing outside. The Instagram page has its own session.
-  screens.webRequest.onBeforeRequest((details, done) =>
-    done({ cancel: !/^(app:\/\/muselens\/|data:|devtools:)/.test(details.url) }),
-  );
+  const pictureAt = (address: string) => pictures.read(address) ?? judged.read(address) ?? dropped.read(address) ?? trial.read(address);
+  return { pictures, judged, dropped, trial, pictureAt };
+}
 
+async function start() {
+  times.done('electron');
+  const kept = (name: string) => join(app.getPath('userData'), name);
+  const enrolled = () => engine?.host?.controller.enrolled ?? null;
+  const earlier = kept('app-settings.json');
+  const unread: UnreadFile[] = [];
+  const unreadable = (what: 'settings' | 'work' | 'counts'): Unreadable => (instead, aside) =>
+    unread.push({ name: `${what}_${instead}`, at: Date.now(), ...(aside ? { aside } : {}) });
+  own = new Own(earlier, unreadable('work'));
+  own.opened();
+  const settings = new AppSettings(kept('settings.json'), askThrough(ENGINE, enrolled, SERVER), () => settingsBefore(earlier, join(data, 'preferences.json')), unreadable('settings'));
+  central!.settings = () => settings.values;
+  const collections = new Collections(kept('collections.json'), unreadable('counts'));
+  own.unreadable(unread);
+  nativeTheme.themeSource = settings.values.theme;
+  const resources = app.isPackaged ? join(process.resourcesPath, 'processing') : process.env['MUSELENS_RESOURCES']!;
+  const { pictures, judged, dropped, trial, pictureAt } = keptPhotos(kept, enrolled, resources);
   const mac = process.platform === 'darwin';
-  // As large as the screens are drawn for, when the display has that much room.
-  const room = screen.getPrimaryDisplay().workAreaSize;
-  window = new BrowserWindow({
-    title: PRODUCT_NAME,
-    width: Math.min(1600, Math.max(720, room.width - 40)),
-    height: Math.min(1000, Math.max(600, room.height - 20)),
-    minWidth: 720,
-    minHeight: 600,
-    show: false,
-    paintWhenInitiallyHidden: true,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#14152b' : '#eef0f8',
-    ...(mac
-      ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 18, y: 22 } }
-      : { titleBarStyle: 'hidden' as const, titleBarOverlay: overlay() }),
-    webPreferences: {
-      session: screens,
-      preload: join(root, 'out', 'preload.cjs'),
-      sandbox: true,
-      contextIsolation: true,
-      nodeIntegration: false,
-      backgroundThrottling: false,
-      spellcheck: false,
-    },
+  window = createWindow(screenSession(join(root, 'out', 'ui'), pictureAt), join(root, 'out', 'preload.cjs'));
+  // Windows ends the app without `before-quit` when somebody signs out or shuts down.
+  window.on('session-end', () => {
+    own?.closed();
+    writeWaiting();
   });
+  times.done('window');
   const host = window;
+  presence = new Presence(host, {
+    platform: process.platform,
+    minutes: () => settings.values.auto_minimize,
+    signingIn: () => engine?.view().engine.instagram === 'needed',
+    putAway: (why) => log?.write('INFO', { code: 'window_put_away', why }),
+  });
   screenAgain = new ScreenAgain({
     load: () => host.loadURL(PAGE),
     cover: () => void engine?.host?.setViewport({ x: 0, y: 0, width: 1, height: 1, visible: false }),
     ended: ({ reason, exitCode }, again) =>
-      log?.write('ERROR', { code: 'screen_ended', reason, exit_code: exitCode, opens_again: again, version: PRODUCT_VERSION, build: PRODUCT_BUILD }),
+      log?.write('ERROR', { code: 'screen_ended', reason, exit_code: exitCode, opens_again: again, version: CLIENT_VERSION, build: CLIENT_BUILD }),
     back: () => {
       log?.write('INFO', { code: 'screen_back' });
       engine?.tell('화면에 문제가 생겨 다시 열었습니다. 하던 일은 멈추지 않았습니다.');
@@ -392,91 +458,74 @@ async function start() {
   host.webContents.on('render-process-gone', (_event, gone) => {
     if (!quitting) screenAgain?.gone(gone);
   });
-  host.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  host.webContents.on('will-navigate', (event) => event.preventDefault());
-  if (!mac) nativeTheme.on('updated', () => host.isDestroyed() || host.setTitleBarOverlay(overlay()));
-
-  const authorize = (event: Electron.IpcMainInvokeEvent) => {
-    if (event.sender !== host.webContents || event.senderFrame?.url !== PAGE)
-      throw new Error('Request from an unknown page');
-  };
   // Until then the screen says that the app is getting ready.
   let nowReady = () => {};
   const ready = new Promise<void>((done) => (nowReady = done));
-  ipcMain.handle('muselens:view', async (event) => {
-    authorize(event);
-    await ready;
-    return engine!.view();
-  });
-  ipcMain.handle('muselens:viewport', (event, value: unknown) => {
-    authorize(event);
-    try {
-      return engine?.host?.setViewport(value) ?? false;
-    } catch {
-      return false;
-    }
-  });
-  ipcMain.handle('muselens:command', (event, value: unknown) => {
-    authorize(event);
-    const command = parseCommand(value);
-    if (!command) throw new Error('Unknown request');
-    // The screen sees the end of it in the next view.
-    if (engine?.host) void requests?.command(command, 'screen');
-  });
-  ipcMain.handle('muselens:profiles', (event, value: unknown) => {
-    authorize(event);
-    const request = parseProfileRequest(value);
-    if (!request) throw new Error('Unknown request');
-    return requests!.profiles(request, 'screen');
-  });
-
-  ipcMain.handle('muselens:trial', (event) => {
-    authorize(event);
-    return engine?.trial() ?? [];
-  });
+  answerScreen(host, { engine: () => engine, requests: () => requests, ready });
 
   const presented = () => engine?.host?.presentation();
   for (const name of ['minimize', 'restore', 'maximize', 'unmaximize', 'hide', 'show', 'focus', 'blur', 'resize'] as const)
     host.on(name as 'show', presented);
-  for (const name of ['minimize', 'restore', 'hide', 'show'] as const)
-    host.on(name as 'show', () => host.isDestroyed() || host.webContents.send('muselens:seen', visible()));
-
-  // Alt+Tab also brings it back, and then it belongs on the taskbar again.
-  if (process.platform === 'win32') host.on('restore', () => host.setSkipTaskbar(false));
+  for (const name of ['minimize', 'restore', 'hide', 'show', 'focus'] as const)
+    host.on(name as 'show', () => {
+      // On macOS `hide` comes for a covered window, too, which still calls itself visible.
+      covered = process.platform === 'darwin' && (name === 'hide' || name === 'minimize');
+      seen();
+    });
 
   host.on('close', (event) => {
     if (quitting) return;
     event.preventDefault();
-    // Hiding a full screen window of macOS leaves a black screen behind.
-    if (host.isFullScreen()) {
-      host.once('leave-full-screen', () => putAway(host));
-      host.setFullScreen(false);
-    } else putAway(host);
-    if (!toldAboutClose) {
-      toldAboutClose = true;
+    // Of a minimized window the taskbar keeps a place, of a closed one only the icon beside the clock is left.
+    if (mac) presence!.putAway('owner');
+    else host.hide();
+    if (!own!.state.toldAboutClose) {
+      own!.change({ toldAboutClose: true });
       notify(`${PRODUCT_NAME} 앱은 계속 일합니다`, `창을 닫아도 ${mac ? '메뉴 막대' : '알림 영역'} 아이콘에서 볼 수 있습니다.`);
     }
   });
 
   // The window comes first, so nothing that is slow or asks for something leaves the owner
   // without one.
-  const hidden = process.argv.includes('--hidden') || (mac && app.getLoginItemSettings().wasOpenedAtLogin);
+  const away = settings.values.start_minimized || (startedAlone() && !RESTARTED.some((flag) => process.argv.includes(flag))) || process.argv.includes('--hidden');
   const loaded = host.loadURL(PAGE);
   await Promise.race([loaded, new Promise((done) => setTimeout(done, 5_000))]);
-  // After an update the window is where it was before.
-  if (hidden) putAway(host);
-  else if (['--updated', '--not-updated', '--moved'].some((flag) => process.argv.includes(flag))) host.showInactive();
+  times.done('page');
+  // After an update the window is where it was before. The app works without one just as well.
+  // One that was never shown is minimized without a flash. The owner may have opened it already.
+  if (away) visible() || presence.putAway('command');
+  else if (RESTARTED.some((flag) => process.argv.includes(flag))) host.showInactive();
   else host.show();
 
+  machine = new Machine({
+    engine: ENGINE,
+    folder: app.getPath('userData'),
+    window: () => (process.platform === 'win32' ? host.getNativeWindowHandle().readBigUInt64LE().toString() : undefined),
+    tell: (reading) => {
+      if (covered !== !reading) {
+        covered = !reading;
+        seen();
+      }
+      if (reading && !host.isDestroyed()) host.webContents.send('muselens:machine', reading);
+    },
+    failed: (error) => keepError(error, 'machine_unavailable'),
+  });
   engine = new EngineBackend({
     updater,
     ask: askThrough(ENGINE, enrolled),
-    askLibrary: askThrough(ENGINE, enrolled, '/api/v1'),
+    askLibrary: askThrough(ENGINE, enrolled, SERVER),
+    askVersion: () => askThrough(ENGINE, enrolled, '')(VERSION),
     pictures,
     judged,
+    dropped,
     trial,
-    own: new Own(kept('app-settings.json')),
-    collections: new Collections(kept('collections.json')),
+    settings,
+    logs: central!,
+    own,
+    collections,
+    network: () => net.isOnline(),
+    room: () => hasRoom(app.getPath('userData')),
+    report: reporter(join(helpers, nativeHost.program('command')), data, (file) => shell.showItemInFolder(file), keepError),
   });
   const packaged = app.isPackaged;
   if (mac && packaged) {
@@ -484,6 +533,7 @@ async function start() {
     // The question of macOS stops this process, so the window has to be drawn before.
     if (locked) await new Promise((done) => setTimeout(done, 500));
     if (!(await takeLoginAlong(partition, (value) => safeStorage.decryptString(value), withoutLogin))) {
+      own.closed();
       app.relaunch();
       app.exit(0);
       return;
@@ -491,15 +541,11 @@ async function start() {
   }
   const remote = session.fromPartition('persist:instagram-proof-v1');
   remote.setSpellCheckerLanguages([]);
+  // Before its first page, and the photos are fetched under what the page says.
+  remote.setUserAgent(browserName(remote.getUserAgent()));
   const told = hostInto(log!);
   await answers(remote);
-  const lookSignedIn = () =>
-    void remote.cookies
-      .get({ url: 'https://www.instagram.com/', name: 'sessionid' })
-      .then((found) => engine?.signedIn(found.some((cookie) => cookie.value !== '')), console.error);
-  remote.cookies.on('changed', (_event, cookie) => {
-    if (cookie.name === 'sessionid') lookSignedIn();
-  });
+  const lookSignedIn = watchLogin(remote, (signedIn) => engine?.signedIn(signedIn));
   engine.host = await nativeHost.create(
     host,
     remote,
@@ -511,13 +557,24 @@ async function start() {
       told(state);
       engine!.publish(state);
     },
-    engine.live,
+    {
+      ...engine.live,
+      trace: (frame, by) => {
+        const job = frame.context.job_id;
+        if (job !== undefined) log!.job = String(job);
+        central!.trace(frame, by);
+      },
+      panicked: central!.panicked,
+      chosen: () => settings.values,
+    },
+    (jpeg) => void (host.isDestroyed() || host.webContents.send('muselens:page', jpeg)),
   );
   requests = new Requests(engine, log!);
+  central!.start(askThrough(ENGINE, enrolled, SERVER));
   if (trying) updater?.start(trying, trying);
   else updater?.start();
   lookSignedIn();
-  tray = new TrayIcon(engine.view(), act);
+  if (hasIcons) tray = new TrayIcon(engine.view(), act);
   const leavesFormer = folder && leaveFormer(folder);
   let last = engine.view();
   const note = runInto(log!);
@@ -529,50 +586,45 @@ async function start() {
     last = view;
   });
 
-  Menu.setApplicationMenu(
-    mac
-      ? Menu.buildFromTemplate([
-          {
-            label: PRODUCT_NAME,
-            submenu: [
-              { role: 'about' },
-              { type: 'separator' },
-              { label: '설정…', accelerator: 'Command+,', click: () => open('settings') },
-              { type: 'separator' },
-              { role: 'hide' },
-              { role: 'hideOthers' },
-              { role: 'unhide' },
-              { type: 'separator' },
-              { role: 'quit' },
-            ],
-          },
-          { role: 'editMenu' },
-          { role: 'windowMenu' },
-        ])
-      : null,
-  );
+  setApplicationMenu(() => open('settings'));
   await loaded;
+  times.done('engine');
   nowReady();
-  if (process.argv.includes('--updated')) notify('새 버전으로 바뀌었습니다', `이제 ${PRODUCT_VERSION} 버전입니다.`);
+  if (process.argv.includes('--updated')) engine.tell(`${CLIENT_VERSION} 버전으로 바뀌었습니다.`);
+  const returned = process.argv.includes('--not-updated') && updater?.returned();
+  if (returned) engine.tell(returned);
+  else if (own.cutOff) {
+    log!.write('WARN', { code: 'app_was_cut_off', working: own.state.working });
+    if (own.state.working) engine.tell('앱이 갑자기 꺼졌습니다. 받은 사진은 그대로 있고, 하던 수집은 저절로 이어서 합니다.');
+  }
+  if (!hadData && !visible()) notify(`${PRODUCT_NAME} 앱을 켰습니다`, `창은 ${mac ? 'Dock이나 메뉴 막대' : '작업 표시줄이나 알림 영역'}의 아이콘을 누르면 열립니다.`);
+  alarms = new Alarms(({ key, title, body, screen }) => notify(title, body, screen, key), kept('alarms.json'));
+  setInterval(() => engine && alarms?.look(engine.view()), ALARMS_LOOK).unref();
   follow(last, last);
+  seen();
   control = new Control({
     folder: operations,
-    version: PRODUCT_VERSION,
+    version: CLIENT_VERSION,
     requests,
     view: () => engine!.view(),
     trial: (from) => engine!.trialInNumbers(from),
+    dropped: () => engine!.droppedInFiles(),
+    machine: () => machine!.once(),
     subscribe: (listener) => engine!.subscribe(listener),
     open,
+    window: () => ({ open: !!presence?.isOpen, ...(presence?.left === undefined ? {} : { seconds_left: Math.ceil(presence.left / 1000) }) }),
+    putAway: () => presence?.putAway('command'),
     quit: () => app.quit(),
   });
   // Without it the app works as ever, only the command line does not reach it.
   await control.start().catch((error: unknown) => keepError(error, 'control_unavailable'));
-  log!.write('INFO', { code: 'app_started', version: PRODUCT_VERSION, build: PRODUCT_BUILD });
+  log!.write('INFO', { code: 'app_started', version: CLIENT_VERSION, build: CLIENT_BUILD, ...times.fields });
   if (mac && app.isPackaged) await removeFormerApp();
 }
 
 app.on('before-quit', (event) => {
   updater?.close();
+  own?.closed();
   // Running work is stopped safely first, without a question.
   if (engine?.host && !quitting) {
     event.preventDefault();
@@ -588,13 +640,18 @@ app.on('before-quit', (event) => {
   }
   quitting = true;
   screenAgain?.close();
+  presence?.close();
   control?.close();
   if (requests) log?.write('INFO', { code: 'app_ended' });
+  central?.close();
   engine?.close();
   tray?.destroy();
+  writeWaiting();
 });
 // Why a page of Instagram or a helping process of Chromium ended. The engine opens the page again.
 app.on('web-contents-created', (_event, contents) => {
+  // Not of a page that the app works in, where it scrolls by itself.
+  contents.on('input-event', (_input, input) => contents.isOffscreen() || presence?.input(input));
   contents.on('render-process-gone', (_gone, { reason, exitCode }) => {
     if (contents !== window?.webContents) log?.write('WARN', { code: 'page_ended', reason, exit_code: exitCode });
   });
@@ -603,8 +660,8 @@ app.on('child-process-gone', (_event, { type, name, reason, exitCode }) => {
   if (reason !== 'clean-exit') log?.write('WARN', { code: 'process_ended', type, name, reason, exit_code: exitCode });
 });
 app.on('activate', () => open());
-app.on('second-instance', () => open());
+app.on('second-instance', (_event, words) => words.includes('--hidden') || open());
 void app
   .whenReady()
-  .then(start)
+  .then(() => (failed ? undefined : start()))
   .catch(cannotStart);

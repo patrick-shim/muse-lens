@@ -5,10 +5,10 @@ use std::time::Duration;
 
 /// A computer that asks to connect.
 pub const CONNECTION_REQUEST_LIFETIME: Duration = Duration::from_secs(10 * 60);
-pub const CONNECTION_REQUESTS_WAITING: usize = 5;
-pub const CONNECTION_BODY_BYTES: usize = 8 * 1024;
-pub const CONNECTION_POLL: Duration = Duration::from_secs(2);
 pub const COMPUTER_NAME_CHARS: usize = 64;
+/// A computer that did not show up for this long. A run of all profiles on another one goes on
+/// with what it left.
+pub const COMPUTER_GONE: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// Collecting only new posts.
 pub const STOP_POSTS_LOADED: usize = 24;
@@ -19,6 +19,12 @@ pub const SETTLED_FOR: Duration = Duration::from_secs(60);
 pub const DISAPPEARED_PHOTOS: usize = 100;
 pub const DISAPPEARED_PERCENT: usize = 1;
 pub const SCANNER_GROUP: usize = 500;
+/// So many new or changed files are read in one check of the whole archive, at most for so
+/// long. The next one goes on.
+pub const LIBRARY_READS: usize = 20_000;
+pub const LIBRARY_READING: Duration = Duration::from_secs(30 * 60);
+/// So long a full check reads files that did not change. It goes on the next night.
+pub const LIBRARY_REREADING: Duration = Duration::from_secs(4 * 60 * 60);
 
 /// The check of the NAS before a collection. An app waits up to five minutes for it. What
 /// is not read in time waits for the next one.
@@ -35,23 +41,22 @@ pub const CHECK_AGAIN: Duration = Duration::from_secs(30);
 pub const ARCHIVE_FOLDER_UNREADABLE: &str = "archive_folder_unreadable";
 
 /// Posts that are opened again because a photo is missing or because they were skipped.
+/// What the owner asked for by hand is not held back by the first number, and while Instagram
+/// is asked more gently only the others get as much less in one day as new posts do.
 pub const REOPENED_IN_ONE_RUN: i64 = 20;
 pub const REOPENED_IN_ONE_DAY: i64 = 200;
+/// Of those that the list did not show. The whole list may be read twice for each.
+pub const REOPENED_UNLISTED_IN_ONE_RUN: i64 = 2;
 /// So often in vain within this many days, and so often in all until the owner asks again.
 pub const REOPENED_IN_VAIN: i64 = 5;
 pub const REOPENED_IN_VAIN_DAYS: i32 = 30;
 pub const REOPENED_IN_VAIN_AT_ALL: i64 = 10;
+/// So many skipped posts in one day, and one of so many that were opened, are no accident.
+pub const SKIPPED_IN_ONE_DAY: u64 = 10;
+pub const SKIPPED_ONE_OF: u64 = 5;
 
 /// Captions.
 pub const OWNER_CAPTION_BYTES: usize = 65_536;
-pub const MODEL_CAPTION_BYTES: usize = 4_096;
-pub const CAPTION_LEASE: Duration = Duration::from_secs(6 * 60);
-
-/// Thumbnails, in pixels on the long side.
-pub const THUMBNAIL_LIST_PIXELS: u32 = 400;
-pub const THUMBNAIL_LARGE_PIXELS: u32 = 1_600;
-pub const THUMBNAIL_JPEG_QUALITY: u8 = 80;
-pub const THUMBNAIL_LARGE_TOTAL_BYTES: u64 = 20_000_000_000;
 
 /// Waits after Instagram asks to slow down, one for each automatic resume.
 pub const RATE_LIMIT_WAITS: [Duration; 3] = [
@@ -59,12 +64,6 @@ pub const RATE_LIMIT_WAITS: [Duration; 3] = [
     Duration::from_secs(16 * 60 * 60),
     Duration::from_secs(24 * 60 * 60),
 ];
-
-/// Sleep is noticed when the wall clock ran this much further than the other clock. After
-/// that the server is asked without an end, with a doubling wait.
-pub const SLEEP_NOTICED_AFTER: Duration = Duration::from_secs(30);
-pub const WAKE_RETRY_FIRST: Duration = Duration::from_secs(2);
-pub const WAKE_RETRY_LONGEST: Duration = Duration::from_secs(60);
 
 pub const LIST_ROWS: usize = 200;
 
@@ -75,10 +74,6 @@ pub const WRITER_RETRY_LONGEST: Duration = Duration::from_secs(60);
 /// real progress. None means stop and tell the owner.
 pub fn rate_limit_wait(resumes: usize) -> Option<Duration> {
     RATE_LIMIT_WAITS.get(resumes).copied()
-}
-/// The waits before asking the server again after sleep.
-pub fn wake_retry() -> Backoff {
-    Backoff::new(WAKE_RETRY_FIRST, WAKE_RETRY_LONGEST)
 }
 /// The waits before another attempt of the archive writer.
 pub fn writer_retry() -> Backoff {
@@ -98,18 +93,14 @@ mod tests {
         );
     }
     #[test]
-    fn writer_and_wake_waits_double_up_to_one_minute() {
-        for mut retry in [writer_retry(), wake_retry()] {
-            let seconds = [0; 7].map(|_: u8| retry.next_delay().as_secs());
-            assert_eq!(seconds, [2, 4, 8, 16, 32, 60, 60]);
-        }
+    fn writer_waits_double_up_to_one_minute() {
+        let mut retry = writer_retry();
+        let seconds = [0; 7].map(|_: u8| retry.next_delay().as_secs());
+        assert_eq!(seconds, [2, 4, 8, 16, 32, 60, 60]);
     }
     #[test]
     fn values_equal_the_specification() {
         assert_eq!(CONNECTION_REQUEST_LIFETIME.as_secs(), 600);
-        assert_eq!(CONNECTION_REQUESTS_WAITING, 5);
-        assert_eq!(CONNECTION_BODY_BYTES, 8_192);
-        assert_eq!(CONNECTION_POLL.as_secs(), 2);
         assert_eq!(COMPUTER_NAME_CHARS, 64);
         assert_eq!((STOP_POSTS_LOADED, STOP_POSTS_COVERED), (24, 12));
         assert_eq!(SETTLED_FOR.as_secs(), 60);
@@ -128,17 +119,10 @@ mod tests {
             [60, 180, 240, 60, 600, 30]
         );
         assert_eq!((REOPENED_IN_ONE_RUN, REOPENED_IN_ONE_DAY), (20, 200));
+        assert_eq!(REOPENED_UNLISTED_IN_ONE_RUN, 2);
         assert_eq!((REOPENED_IN_VAIN, REOPENED_IN_VAIN_DAYS), (5, 30));
         assert_eq!(REOPENED_IN_VAIN_AT_ALL, 10);
-        assert_eq!((OWNER_CAPTION_BYTES, MODEL_CAPTION_BYTES), (65_536, 4_096));
-        assert_eq!(CAPTION_LEASE.as_secs(), 360);
-        assert_eq!(
-            (THUMBNAIL_LIST_PIXELS, THUMBNAIL_LARGE_PIXELS),
-            (400, 1_600)
-        );
-        assert_eq!(THUMBNAIL_JPEG_QUALITY, 80);
-        assert_eq!(THUMBNAIL_LARGE_TOTAL_BYTES, 20_000_000_000);
+        assert_eq!(OWNER_CAPTION_BYTES, 65_536);
         assert_eq!(LIST_ROWS, 200);
-        assert_eq!(SLEEP_NOTICED_AFTER.as_secs(), 30);
     }
 }

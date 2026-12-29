@@ -12,6 +12,9 @@ program for both systems. What macOS and Windows do in their own way is named in
 and answered in `src/host/mac/` and `src/host/windows/`. A new difference goes there, never as a
 question about the system in the shared code. `src/host/programs.ts` names our programs.
 The tests in `tests/host/` run on every system with the answers in `tests/host/system.mjs`.
+Tests start Electron only by way of `tests/fixtures/electron.mjs`: its windows are real, but nobody
+at the computer sees them. What needs a window that is seen, one that covers another, runs on
+Linux, and elsewhere only with `MUSELENS_TESTS_MAY_SHOW=1`.
 
 Unpackaged, it needs `MUSELENS_HELPERS` (folder of the engine programs),
 `MUSELENS_RESOURCES` (processing resources) and, for tests, `MUSELENS_DATA`.
@@ -37,20 +40,40 @@ closed. It is in the installed app: `MuseLens.app/Contents/Helpers/muselens` on 
 `resources\helpers\muselens.exe` beside `MuseLens.exe` on Windows.
 
 ```sh
-muselens app start                     # without its window
+muselens app start                     # minimized; --window opens it too
+muselens app window                    # is it open, and how long until it is minimized; open, minimize
+muselens app auto-minimize 3           # after so many minutes without use: off, 1, 3 or 5
+muselens app start-minimized on        # or off
+muselens app detailed-tracing on       # to look for the cause of a problem, from the next job on
+muselens app log-sending               # does the log reach the server, and what waits; on, off, --level debug, --keep-mb 50
 muselens app status --watch
 muselens app collect ACCOUNT --wait --timeout 600
-muselens app logs --follow
+muselens app logs --follow             # once they arrive in the central log: warnings, errors, and what came before an error
+muselens app logs --job JOB            # one job, with the number that the server has for it
+source <(muselens completions zsh)     # Tab writes the rest of a command; also bash, fish, powershell
+muselens app machine                   # what the ticker below the menu tells of this computer
 muselens app photo-trial start --count 500 --wait   # judges saved photos on this computer
 muselens app photo-trial show --from 0.2            # what that line would save
+muselens app dropped --profile ACCOUNT # photos that were not saved lately, and where their small pictures lie
+muselens app profiles retry ACCOUNT --post CODE --slide 3   # saves one of them in the next collection
 muselens app photo-choice any_trace --from 0.2      # draws it for all computers
+muselens app speed fast                # slow, normal or fast, for all computers
+muselens app speed --no-day-limit-until "2026-01-31 13:00" # at most 24 hours ahead; --day-limit ends it
+muselens app hours --windows 10-13,17-22 # only in these hours (Korean time); --off, --once, --keep
+muselens app hours --free-until "2026-01-31 13:00" # no rest until then
+muselens app captions show             # the computers that write captions, and those that are only offered
+muselens app captions accept http://PC:11434 # uses an offered one: photos go there from now on
 node tests/command-line.mjs ../../server/target/debug/muselens   # the whole way
 ```
+
+The settings are kept by the server (`src/main/app-settings.ts`), the caption computers too. An app
+follows their limit, order and names by itself. A computer or a model that was put into the setting
+elsewhere is only offered until its owner accepts it here (`src/main/caption-changes.ts`).
 
 The running app listens in `Operations/Control` of its data folder, for the same person of the
 same computer only (`src/main/control.ts`). Requests go through `src/main/requests.ts`, as those
 of the window do. Records are in `Operations/logs`, without anything private: `app`, with every
-error and why a run ended, and on the Mac `captions`. An update
+error and why a run ended, and `captions`. An update
 does not wait for an open `muselens`; on Windows it moves its file aside. The rule for new features is in the `AGENTS.md` of the
 repository, "Command line and logs".
 
@@ -69,15 +92,16 @@ from 0.00.10 and the way back.
   minutes. What it keeps is in `<data folder>-updates`, with `update.log` and `last.json`. A
   release that did not work is tried again after a day, three times. `engine/tests/update_installed.rs`
   checks this with the real packages in `desktop.yml`.
+- To use a change on your own Mac before it is published: `scripts/try-mac.sh`, and `scripts/try-mac.sh back`.
 - Without GitHub: `scripts/release-mac.sh` and `scripts/release-windows.ps1` test and package on a
   person's own computer. They leave the installed app, its data and Instagram alone.
-- The version, the build and what is new (`notes`) come from `release.json`, for the app, the
-  command line and the release. `node scripts/release.mjs --next 0.00.12` raises the version and
-  empties the notes: write them and run `--sync`. The bar always shows the version, and behind it
+- The version, the build and what is new (`notes`) come from `client` in `release.json`, for the
+  app, the command line and the release. When and how to raise them: `VERSIONS.md`. The bar always shows the version, and behind it
   is a card with the rest (`Version.tsx`, `muselens app update show`).
 - Windows: the same setup identity as 0.00.10, in a folder of its own name. The app removes the
   former folder once it works. A lower build is refused, so going back means removing the app
-  first. That leaves the data.
+  first. That leaves the data, but the settings of the app start with their defaults there: they are in
+  `settings.json` and on the server, which an earlier version does not know.
 - macOS: `MuseLens.app` with the bundle ID of the old `MuseLens.app`, beside it.
 - The name that people read and the home of the releases are `name` and `repository` in
   `release.json`; `scripts/release.mjs` says what to do after a change. The bundle ID and AppId
@@ -103,6 +127,9 @@ from 0.00.10 and the way back.
 | `src/shared/presentation.ts`, `icons.ts` | Rules of the menu, the four icon forms, progress, notifications |
 | `src/main/engine-view.ts`, `photos.ts` | From the state of the host and the live news of the engine to that view |
 | `src/main/photo-trial.ts` | Trying the line of the person check: photos come from the server, the engine judges them here (`--try-photos`), nothing saved changes |
+| `src/main/dropped.ts` | Small pictures of the photos that were not saved because nobody was seen in them: the last 300, for two weeks, only on this computer, and which of them the owner asked for |
+| `src/main/machine.ts` | How busy the computer is, for the ticker below the menu: the engine measures (`machine`), only while the window shows |
 | `src/main/directory.ts` | The profiles of the server: held list, changes through the engine (`--profile-request`) |
-| `src/main/main.ts`, `tray.ts` | Window, menu bar or tray, sleep blocker |
+| `src/main/presence.ts` | Whether the window is open: only the owner opens it, and it is minimized after a time without use. What the app and its pages do is no use |
+| `src/main/main.ts`, `main-window.ts`, `bridge.ts`, `tray.ts` | Start and end of the app; its window and menu; what the screens may ask for; menu bar or tray, sleep blocker |
 | `src/renderer/` | The screens |

@@ -45,7 +45,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           set -euo pipefail
-          shared='^(\.github/workflows/verify\.yml|server/(crates/core/|contracts/|Cargo\.toml$|rust-toolchain\.toml$)|clients/(caption-engine/|engine/|desktop/|shared-processing/))'
+          shared='^(\.github/workflows/verify\.yml|server/(crates/core/|contracts/|Cargo\.toml$|rust-toolchain\.toml$)|clients/(caption-engine/|engine/|desktop/|shared/|shared-processing/))'
           # A manual run has no base: check everything.
           if [[ -n $BASE ]] && changed=$(git diff --no-renames --name-only "$BASE...HEAD" 2>/dev/null); then
             changed=$(grep -v '\.md$' <<<"$changed" || true)
@@ -69,6 +69,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/release.mjs
+          node --test scripts/release.test.mjs scripts/tidy.test.mjs scripts/put-out.test.mjs
           git ls-files -z | node --input-type=module -e '
             import { readFileSync } from "node:fs";
             import { createHash } from "node:crypto";
@@ -83,16 +84,34 @@ jobs:
             }
             const base="server/contracts/";
             for (const [name, hash] of Object.entries(JSON.parse(readFileSync(base+"manifest.json")).files)) verify(base+name,hash);
-            for (const host of ["mac","windows"]) {
-              const root="clients/"+host+"/Resources/";
-              const config=JSON.parse(readFileSync(root+"native-processing.json"));
-              for(const entry of Object.values(config.model_artifacts.models)) verify(root+"Models/"+entry.filename,entry.sha256);
-            }
+            const root="clients/shared/Resources/";
+            const config=JSON.parse(readFileSync(root+"native-processing.json"));
+            for (const entry of Object.values(config.model_artifacts.models)) verify(root+"Models/"+entry.filename,entry.sha256);
             assert(files.has("clients/engine/src/captions.rs"));
           '
-      - name: Type-check the app without installing binaries
+
+  # What only one system compiles is seen here, before the merge and without waiting for its
+  # machine. The app's own tests on a Mac follow in build.yml.
+  clients:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: The app for the Mac
+        run: bash scripts/check-mac.sh
+      - name: The app for Windows
         if: ${{ !cancelled() }}
-        run: cd clients/desktop && npm ci --ignore-scripts --no-fund --no-audit && npm run check
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -qq --yes --no-install-recommends mingw-w64 >/dev/null
+          bash scripts/check-windows.sh
 
   server:
     runs-on: ubuntu-24.04
@@ -209,6 +228,12 @@ jobs:
           cd server
           actual=$(bash tests/compact-library.sh --identity)
           [[ $actual == "$(cat crates/postgres/sql/compact/identity.sha256)" ]]
+      - name: Changes from the database before, and back
+        if: ${{ !cancelled() }}
+        run: bash server/tests/compact-library.sh --changes
+      - name: No statement reads a whole large table
+        if: ${{ !cancelled() }}
+        run: bash server/tests/compact-library.sh --plans
       - name: Backup and restore
         if: ${{ !cancelled() }}
         run: bash server/tests/compact-library.sh --restore
@@ -346,7 +371,7 @@ jobs:
           npm ci --ignore-scripts --no-fund --no-audit
           node node_modules/electron/install.js
           npm test
-          node tests/real.mjs
+          MUSELENS_HELPERS="$GITHUB_WORKSPACE/clients/engine/target/debug" node tests/real.mjs
           node tests/starting.mjs
           node tests/moving.mjs
       - name: Desktop app, collecting with the window out of sight

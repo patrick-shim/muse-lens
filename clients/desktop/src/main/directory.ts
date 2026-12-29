@@ -2,6 +2,8 @@
 // search answers at once however many there are. A change goes to the server, and the next
 // answer comes from a list read after it.
 import { execFile } from 'node:child_process';
+import { plainName } from '../../../../ui/src/computer-names';
+import { ticks } from '../host/ticks';
 import type { Profile, ProfilePage } from '../../../../server/generated/web-v1';
 import type { ProfileAnswer, ProfileRequest } from '../shared/view';
 
@@ -13,6 +15,11 @@ const PAGE = 100;
 const MOST_PAGES = 100;
 
 export type Ask = (request: ProfileRequest) => Promise<ProfileAnswer>;
+
+/** No answer because of this app itself. It says nothing about the server. */
+const FAILED = 'engine_silent';
+export const failedHere = ({ status, body }: ProfileAnswer) =>
+  status === 0 && (body as { code?: unknown } | null | undefined)?.code === FAILED;
 
 /** Asks through the engine, which alone holds the key of this computer. */
 export const askThrough =
@@ -31,8 +38,9 @@ export const askThrough =
             const { status, body } = JSON.parse(output) as { status: number; body: unknown };
             resolve({ status, body });
           } catch (problem: unknown) {
-            console.error('No answer about profiles', problem);
-            resolve({ status: 0 });
+            // Without what was searched for.
+            console.error(`The engine did not ask ${request.method} ${root}${request.path.split('?')[0]}`, problem);
+            resolve({ status: 0, body: { code: FAILED } });
           }
         },
       );
@@ -56,6 +64,8 @@ function explained(answer: ProfileAnswer, request: ProfileRequest): ProfileAnswe
   const code = (answer.body as { code?: unknown } | null | undefined)?.code;
   if (answer.status === 404 && (request.method === 'GET' || code !== 'not_found'))
     return { status: 404, body: { code: 'server_too_old' } };
+  // It does not know the choice of one photo.
+  if (answer.status === 422 && request.body?.['slide'] !== undefined) return { status: 422, body: { code: 'server_too_old' } };
   if (answer.status === 401 && code !== 'app_not_connected') return { status: 401, body: { code: 'app_refused' } };
   return answer;
 }
@@ -74,17 +84,22 @@ export function search(profiles: readonly Profile[], query: URLSearchParams): Pr
   return { profiles: found.slice(from, to), total: found.length, next_cursor: to < found.length ? String(to) : null };
 }
 
+/** Who is collected, in which order and into which folder. The counts of photos say nothing about that. */
+const collected = (profiles: readonly Profile[]) =>
+  JSON.stringify(profiles.map(({ username, state, folder, priority }) => [username, state, folder, priority]));
+
 export class Directory {
   readonly #ask: Ask;
-  readonly #changed: (byOwner: boolean) => void;
+  readonly #changed: (another: boolean) => void;
   #profiles: Profile[] | undefined;
   #readAt = 0;
   /** Counts the changes, so a list read before one is not taken for the list after it. */
   #age = 0;
   #reading: { age: number; answer: Promise<ProfileAnswer> } | undefined;
 
-  /** `changed` hears whenever the list may be another, and whether the owner did it here. */
-  constructor(ask: Ask, changed: (byOwner: boolean) => void) {
+  /** `changed` hears whenever the list was read, and whether it is another one than before: the owner
+   * changed it here, or somebody did elsewhere. */
+  constructor(ask: Ask, changed: (another: boolean) => void) {
     this.#ask = ask;
     this.#changed = changed;
   }
@@ -101,7 +116,7 @@ export class Directory {
     if (method === 'GET') {
       const query = new URLSearchParams(path.slice(1));
       if (query.get('state') === 'archived') return explained(await this.#ask(request), request);
-      if (!this.#profiles || Date.now() - this.#readAt > FRESH) {
+      if (!this.#profiles || ticks.now() - this.#readAt > FRESH) {
         const answer = await this.read();
         if (!good(answer)) return answer;
       }
@@ -137,15 +152,16 @@ export class Directory {
       const answer = explained(await this.#ask(request), request);
       const body = answer.body as Partial<ProfilePage> | null | undefined;
       if (!good(answer) || !Array.isArray(body?.profiles)) return good(answer) ? { status: 502 } : answer;
-      for (const profile of body.profiles) all.set(profile.id, profile);
+      for (const profile of body.profiles) all.set(profile.id, profile.work?.computer ? { ...profile, work: { ...profile.work, computer: plainName(profile.work.computer) } } : profile);
       cursor = body.next_cursor;
       if (!cursor) break;
     }
     // A change was made meanwhile: only the reading after it counts.
     if (age !== this.#age) return this.read();
+    const before = this.#profiles;
     this.#profiles = [...all.values()];
-    this.#readAt = Date.now();
-    this.#changed(false);
+    this.#readAt = ticks.now();
+    this.#changed(!!before && collected(before) !== collected(this.#profiles));
     return { status: 200, body: {} };
   }
 }

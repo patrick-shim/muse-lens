@@ -17,8 +17,11 @@ contextBridge.exposeInMainWorld(
     command: (command: unknown) => ipcRenderer.invoke('muselens:command', command),
     profiles: (request: unknown) => ipcRenderer.invoke('muselens:profiles', request),
     trial: () => ipcRenderer.invoke('muselens:trial'),
+    dropped: () => ipcRenderer.invoke('muselens:dropped'),
     subscribe: (listener: (view: never) => void) => listen('muselens:changed', listener),
     onScreen: (listener: (screen: never) => void) => listen('muselens:screen', listener),
     onSeen: (listener: (seen: never) => void) => listen('muselens:seen', listener),
+    onPage: (listener: (picture: never) => void) => listen('muselens:page', listener),
+    onMachine: (listener: (reading: never) => void) => listen('muselens:machine', listener),
   }),
 );

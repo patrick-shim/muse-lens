@@ -1,0 +1,71 @@
+.sui-photo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sui-photo[data-whole] {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  object-fit: contain;
+}
+.sui-photo-none {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: var(--space-10);
+  width: 100%;
+  height: 100%;
+  min-height: 60px;
+  color: var(--text-3);
+}
+.sui-photo-button {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border-radius: var(--radius-14);
+  overflow: hidden;
+  background: var(--surface-2);
+}
+
+.sui-picks button {
+  opacity: 0.6;
+}
+.sui-picks button[aria-current] {
+  opacity: 1;
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sui-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: var(--space-14);
+  margin-top: var(--space-16);
+}
+.sui-card {
+  margin: 0;
+}
+.sui-card > .sui-photo-button {
+  height: 196px;
+}
+/* One that is not taken is pale on the page itself. */
+.sui-card[data-out] > .sui-photo-button {
+  background: none;
+}
+.sui-card .sui-photo {
+  object-position: 50% 15%;
+}
+.sui-card[data-out] .sui-photo {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+.sui-card figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-4) 2px 0;
+}

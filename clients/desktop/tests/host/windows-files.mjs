@@ -21,7 +21,7 @@ test('the settings and what the host remembers go through the engine and nothing
     assert.equal(defaults.selectedProfile, '');
     assert.equal(defaults.settings.extensiveTracing, false);
     assert.equal(files.read(first.preferencesPath), null);
-    const settings = { ...defaults.settings, theme: 'dark', layout: 'compact', motion: 'reduced' };
+    const settings = { extensiveTracing: true };
     first.save({ ...defaults, selectedProfile: 'fixture_profile', settings });
     const reopened = new Storage(root, files).load();
     assert.equal(reopened.selectedProfile, 'fixture_profile');
@@ -31,7 +31,7 @@ test('the settings and what the host remembers go through the engine and nothing
     assert.deepEqual(await readFile(first.preferencesPath), prior);
     assert.throws(() => files.read(join(root, 'unlisted-state.json')));
     assert.throws(() => files.write(join(root, 'unlisted-state.json'), {}));
-    for (const name of ['desktop-state.json', 'caption-destinations.json', 'last-browser-failure.json']) {
+    for (const name of ['desktop-state.json', 'config.json', 'last-browser-failure.json']) {
       const path = join(first.operations, name);
       assert.equal(files.read(path), null);
       files.write(path, { format: 1 });

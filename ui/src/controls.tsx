@@ -1,10 +1,13 @@
 import { useId, useRef } from 'react';
 import type {
+  AnchorHTMLAttributes,
   ButtonHTMLAttributes,
   CSSProperties,
   InputHTMLAttributes,
   KeyboardEvent,
   PointerEvent,
+  Ref,
+  TextareaHTMLAttributes,
 } from 'react';
 import { classes } from './classes';
 import { Icon, type IconName } from './icons';
@@ -26,6 +29,16 @@ export function Button({ tone = 'plain', icon, children, className, ...props }: 
       {icon && <Icon name={icon} />}
       {children}
     </button>
+  );
+}
+
+/** Looks like a button and leads to another page or a file. */
+export function ButtonLink({ tone = 'plain', icon, children, className, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & Pick<ButtonProps, 'tone' | 'icon'>) {
+  return (
+    <a data-tone={tone} {...props} className={classes('sui-button', className)}>
+      {icon && <Icon name={icon} />}
+      {children}
+    </a>
   );
 }
 
@@ -152,6 +165,7 @@ export function TextField({
           id={id}
           aria-invalid={problem ? true : undefined}
           aria-describedby={text ? noteId : undefined}
+          data-first={input.autoFocus ? '' : undefined}
           {...input}
         />
       </div>
@@ -162,6 +176,56 @@ export function TextField({
       )}
     </div>
   );
+}
+
+/** Several lines to write in. */
+export function TextArea({ label, ...input }: Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'className' | 'aria-label'> & { label: string; ref?: Ref<HTMLTextAreaElement> }) {
+  return <textarea className="sui-textarea" aria-label={label} {...input} />;
+}
+
+/** One of many answers, in the list of the system. */
+export function Select<T extends string | number>({
+  label,
+  hideLabel = false,
+  options,
+  value,
+  onChange,
+  disabled = false,
+}: {
+  label: string;
+  hideLabel?: boolean;
+  options: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+  disabled?: boolean;
+}) {
+  const select = (
+    <select
+      className="sui-select"
+      aria-label={hideLabel ? label : undefined}
+      value={value}
+      disabled={disabled}
+      onChange={(event) => onChange(options[event.target.selectedIndex]!.value)}
+    >
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  );
+  if (hideLabel) return select;
+  return (
+    <label className="sui-select-line">
+      <span>{label}</span>
+      {select}
+    </label>
+  );
+}
+
+/** A day and a time, in the calendar of the system. `value` is as in `2026-12-28T10:00`. */
+export function TimeField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return <input className="sui-select" type="datetime-local" aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} />;
 }
 
 /** A value on a line, moved by dragging or with the arrow keys. */

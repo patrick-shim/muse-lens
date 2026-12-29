@@ -1,9 +1,10 @@
 // What the engine tells about each photo while it works, kept for the screen: the photos on
 // their way, the one looked at now, and how many of this run went where. Pure.
+import { ticks } from '../host/ticks';
 import type { CaptionReport } from '../host/types';
-import { freshCollection, type Collection, type Saved } from './collections';
+import { freshCollection, type Collection, type Finished, type Saved } from './collections';
 import { KEPT } from './pictures';
-import type { Outline, Pause, PhotosView, PhotoStage, PhotoStep, Step } from '../shared/view';
+import type { FinishedPhoto, Outline, Pause, PhotosView, PhotoStage, PhotoStep, Step } from '../shared/view';
 
 /** `picture` is the address of a small picture (`Pictures`). */
 export type PhotoNews = {
@@ -17,7 +18,7 @@ export type PhotoNews = {
   sha256?: string;
 };
 type Written = Saved & { text: string; slot: number; at: number; ms?: number };
-export type PauseNews = { reason: 'step' | 'limit' | 'rest' | 'slow_down'; seconds: number };
+export type PauseNews = { reason: 'step' | 'limit' | 'rest' | 'slow_down'; seconds: number; list?: true };
 
 const STAGE: Record<PhotoStep, PhotoStage> = {
   downloading: 'download',
@@ -53,6 +54,9 @@ const LATEST = KEPT;
 const REMEMBERED = 40;
 /** The captions of a collection that are still shown with it. */
 const SHOWN_WRITTEN = 4;
+/** Finished photos that are shown, and of those that wait for a caption at least the newest ones. */
+const FINISHED = 10;
+const SHOWN_WAITING = 2;
 /** Saved photos whose caption is waited for. */
 const WAITING = 3_000;
 /** One caption never takes longer. After that the program was broken off in the middle. */
@@ -145,6 +149,7 @@ export class PhotoFeed {
         sha256: news.sha256,
         id,
         slide,
+        saved: now,
         ...(posted === undefined ? {} : { posted }),
         ...(person === undefined ? {} : { person }),
         ...(outline ? { outline } : {}),
@@ -158,6 +163,7 @@ export class PhotoFeed {
   settled(): boolean {
     const { waiting, counts } = this.#collection;
     counts.captioned += waiting.length;
+    this.#finish(waiting.slice(-FINISHED).reverse());
     this.#collection.waiting = [];
     return waiting.length > 0;
   }
@@ -176,6 +182,7 @@ export class PhotoFeed {
       if (!saved) continue;
       at.delete(entry.sha256);
       counts.captioned++;
+      this.#finish([{ ...saved, text: entry.text, slot: entry.slot, ms: entry.ms }]);
       changed = true;
       this.#written = [{ ...saved, text: entry.text, slot: entry.slot, at: entry.at, ms: entry.ms }, ...this.#written].slice(0, SHOWN_WRITTEN);
     }
@@ -186,16 +193,49 @@ export class PhotoFeed {
     return changed;
   }
 
+  #finish(photos: Finished[]) {
+    this.#collection.finished = [...photos, ...(this.#collection.finished ?? [])].slice(0, FINISHED);
+  }
+
+  /** Photos on the NAS: a few that wait, the one whose caption is written, and before all others those that are through. */
+  #finished(picture: (sha256: string) => string | undefined, computer: (slot: number) => { name: string }): FinishedPhoto[] {
+    const { waiting, finished = [] } = this.#collection;
+    const writing = this.#writing;
+    // The newest is the last. Without anything that writes captions they are all through.
+    const wait = waiting.filter(({ sha256 }) => sha256 !== writing?.sha256 && !this.#lost.has(sha256)).slice(-FINISHED).reverse();
+    const few = Math.max(SHOWN_WAITING, FINISHED - finished.length - (writing ? 1 : 0));
+    const shown = (photo: Finished, state: FinishedPhoto['state']): FinishedPhoto[] => {
+      const src = picture(photo.sha256);
+      if (!src) return [];
+      const { id, slide, saved, posted, person, text, slot, ms } = photo;
+      const name = slot === undefined ? '' : computer(slot).name;
+      return [{
+        id, src, slide, state,
+        ...(saved === undefined ? {} : { savedAt: saved }),
+        ...(posted === undefined ? {} : { posted }),
+        ...(person === undefined ? {} : { person }),
+        ...(text ? { text } : {}),
+        ...(name ? { computer: name } : {}),
+        ...(ms === undefined ? {} : { seconds: ms / 1000 }),
+      }];
+    };
+    return [
+      ...wait.slice(0, few).flatMap((photo) => shown(photo, this.#captions ? 'waiting' : 'done')),
+      ...(writing ? shown(writing, 'writing') : []),
+      ...finished.flatMap((photo) => shown(photo, 'done')),
+    ].slice(0, FINISHED);
+  }
+
   /** Saved photos of this collection that still get a caption. */
   get waiting() {
     return this.#collection.waiting.filter((saved) => !this.#lost.has(saved.sha256)).length;
   }
 
-  pause(news: PauseNews, now = Date.now()) {
-    this.#heard = now;
+  pause(news: PauseNews, now = ticks.now()) {
+    this.#heard = ticks.shown(now);
     const until = now + news.seconds * 1000;
     if (news.reason === 'step') this.#next = until;
-    else this.#pause = { situation: SITUATION[news.reason], from: now, until };
+    else this.#pause = { situation: SITUATION[news.reason], from: now, until, ...(news.list ? { list: true } : {}) };
   }
 
   view(
@@ -222,7 +262,9 @@ export class PhotoFeed {
       ...(posted === undefined ? {} : { posted }),
     });
     const step = first && STEP[first.step];
-    const pause = this.#pause && this.#pause.until > now ? this.#pause : undefined;
+    const rest = this.#pause && { ...this.#pause, from: ticks.shown(this.#pause.from), until: ticks.shown(this.#pause.until) };
+    const pause = rest && rest.until > now ? rest : undefined;
+    const next = this.#next === undefined ? undefined : ticks.shown(this.#next);
     return {
       photos: {
         flow: [
@@ -260,10 +302,11 @@ export class PhotoFeed {
         counts: { ...collection.counts },
         ...(this.#captions ? { uncaptioned: this.waiting } : {}),
         latest: this.#latest,
+        finished: this.#finished(picture, computer),
       },
       ...(step ? { step } : {}),
       ...(pause ? { pause } : {}),
-      ...(this.#next !== undefined && this.#next > now ? { next: this.#next } : {}),
+      ...(next !== undefined && next > now ? { next } : {}),
       ...(this.#heard === undefined ? {} : { heard: this.#heard }),
       // The first few say nothing about the many.
       ...(posts >= ENOUGH ? { perPost: took / posts } : {}),

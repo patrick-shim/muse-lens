@@ -1,4 +1,6 @@
 #!/bin/bash
+# Builds the libraries that the native photo processing of the Mac app needs.
+#   prepare-native-dependencies.sh /ABSOLUTE/FOLDER
 set -euo pipefail
 umask 077
 

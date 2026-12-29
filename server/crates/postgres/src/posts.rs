@@ -3,7 +3,7 @@ use super::{
     audit::{AuditEvent, record},
     carousel_kind_correction::effective_first_video,
     carousel_reopen_bound::approved_count,
-    idempotency::{self, MutationIdentity, ReplayDecoration},
+    idempotency::{self, Mutation, MutationIdentity, ReplayDecoration},
     jobs::{ownership_skip_enabled, post_skip_contract, post_skip_enabled},
     leases::{self, LeaseIdentity},
     uploads::{UnsubmittedDisposition, recover_unsubmitted_post},
@@ -15,11 +15,14 @@ use muselens_core::{
     contracts::{Validate, discovery::*},
     control::{MutationReply, Posts},
     media::MAX_CAROUSEL_ASSETS,
+    refusals::Refusal,
 };
 use serde::Serialize;
 use serde_json::json;
 use sqlx::{PgConnection, PgPool, Postgres, Row, Transaction};
 use uuid::Uuid;
+
+mod resume;
 
 #[derive(Clone)]
 pub struct PostRepository {
@@ -48,13 +51,11 @@ impl Posts for PostRepository {
             operation: "post.skip",
             request_sha256: &digest,
         };
-        let mut tx = self.pool.begin().await.map_err(super::database_error)?;
-        if let Some(replay) =
-            idempotency::load(&mut tx, &mutation, ReplayDecoration::Duplicate).await?
-        {
-            tx.commit().await.map_err(super::database_error)?;
-            return Ok(MutationReply::Replayed(replay));
-        }
+        let mut tx =
+            match idempotency::begin(&self.pool, &mutation, ReplayDecoration::Duplicate).await? {
+                Mutation::Fresh(transaction) => transaction,
+                Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
+            };
         leases::lock_writable(
             &mut tx,
             LeaseIdentity {
@@ -69,13 +70,15 @@ impl Posts for PostRepository {
         .await?;
         let contract = post_skip_contract(&mut tx, job_id, request.run_id).await?;
         if contract.is_none() {
-            return Err(Error::conflict(
+            return Err(Error::refused(
+                Refusal::SkipsNotAgreed,
                 "This run did not negotiate acquisition skips.",
             ));
         }
         let membership_ignore = request.stage == PostDeferRequestStage::Membership;
         if membership_ignore && contract != Some(2) {
-            return Err(Error::conflict(
+            return Err(Error::refused(
+                Refusal::SkipsNotAgreed,
                 "This run did not negotiate membership ignores.",
             ));
         }
@@ -87,7 +90,12 @@ impl Posts for PostRepository {
             .fetch_optional(&mut *tx)
             .await
             .map_err(super::database_error)?
-            .ok_or_else(|| Error::conflict("Post is not eligible for an acquisition skip."))?;
+            .ok_or_else(|| {
+                Error::refused(
+                    Refusal::PostClosed,
+                    "Post is not eligible for an acquisition skip.",
+                )
+            })?;
         recover_unsubmitted_post(
             &mut tx,
             job_id,
@@ -107,8 +115,8 @@ impl Posts for PostRepository {
         .await
         .map_err(super::database_error)?;
         if active {
-            return Err(Error::lease(
-                "acquisition_skip_pending",
+            return Err(Error::refused(
+                Refusal::PostSettling,
                 "Accepted photo work must settle before this post can be skipped.",
             ));
         }
@@ -132,9 +140,7 @@ impl Posts for PostRepository {
             state: PostSkipResponseState::AcquisitionSkipped,
             duplicate: false,
         };
-        idempotency::store(&mut tx, &mutation, 200, &response).await?;
-        tx.commit().await.map_err(super::database_error)?;
-        Ok(MutationReply::Fresh(response))
+        idempotency::accept(tx, &mutation, response).await
     }
 
     async fn seal_post(
@@ -163,13 +169,11 @@ impl Posts for PostRepository {
             operation: "post.inspect",
             request_sha256: &digest,
         };
-        let mut transaction = self.pool.begin().await.map_err(super::database_error)?;
-        if let Some(replay) =
-            idempotency::load(&mut transaction, &mutation, ReplayDecoration::Duplicate).await?
-        {
-            transaction.commit().await.map_err(super::database_error)?;
-            return Ok(MutationReply::Replayed(replay));
-        }
+        let mut transaction =
+            match idempotency::begin(&self.pool, &mutation, ReplayDecoration::Duplicate).await? {
+                Mutation::Fresh(transaction) => transaction,
+                Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
+            };
         leases::lock_writable(
             &mut transaction,
             LeaseIdentity {
@@ -191,30 +195,40 @@ impl Posts for PostRepository {
         .fetch_optional(&mut *transaction)
         .await
         .map_err(super::database_error)?
-        .ok_or_else(|| Error::not_found("Post was not accepted by this scan generation."))?;
+        .ok_or_else(|| {
+            Error::refused(
+                Refusal::PostUnlisted,
+                "Post was not accepted by this scan generation.",
+            )
+        })?;
         let current: String = row.get("job_state");
         if !["discovered", "actionable"].contains(&current.as_str()) {
-            return Err(Error::conflict("Post is already terminal for this job."));
+            return Err(Error::refused(
+                Refusal::PostClosed,
+                "Post is already terminal for this job.",
+            ));
         }
         let config = ValidatedConfiguration::new(row.get("resolved_config"))?;
         let instant = request.published_at_utc.utc();
         let date = config.publication_date(&instant)?;
         if let Some(prior) = row.get::<Option<String>, _>("prior_utc") {
             let prior = DateTime::parse_from_rfc3339(&prior)
-                .map_err(|_| Error::conflict("Stored publication timestamp is invalid."))?
+                .map_err(|_| Error::broken("Stored publication timestamp is invalid."))?
                 .with_timezone(&Utc);
             if prior != instant {
-                return Err(Error::conflict(
+                return Err(Error::refused(
+                    Refusal::PostDateDiffers,
                     "Canonical post publication timestamp conflicts with history.",
                 ));
             }
         }
         if let Some(prior) = row.get::<Option<String>, _>("prior_date")
             && NaiveDate::parse_from_str(&prior, "%Y-%m-%d")
-                .map_err(|_| Error::conflict("Stored publication calendar date is invalid."))?
+                .map_err(|_| Error::broken("Stored publication calendar date is invalid."))?
                 != date
         {
-            return Err(Error::conflict(
+            return Err(Error::refused(
+                Refusal::PostDateDiffers,
                 "Post publication calendar date conflicts with history.",
             ));
         }
@@ -233,7 +247,8 @@ impl Posts for PostRepository {
             if row.get::<Option<DateTime<Utc>>, _>("published_at_utc") != Some(instant)
                 || row.get::<Option<NaiveDate>, _>("publication_calendar_date") != Some(date)
             {
-                return Err(Error::conflict(
+                return Err(Error::refused(
+                    Refusal::PostDateDiffers,
                     "Post inspection conflicts with accepted history.",
                 ));
             }
@@ -289,9 +304,7 @@ impl Posts for PostRepository {
                 .contains(&state.as_str()),
             duplicate: false,
         };
-        idempotency::store(&mut transaction, &mutation, 200, &response).await?;
-        transaction.commit().await.map_err(super::database_error)?;
-        Ok(MutationReply::Fresh(response))
+        idempotency::accept(transaction, &mutation, response).await
     }
     async fn resume_post(
         &self,
@@ -301,268 +314,7 @@ impl Posts for PostRepository {
         shortcode: &str,
         request: &PostResumeRequest,
     ) -> Result<MutationReply<PostResumeResponse>> {
-        request.validate()?;
-        let digest = post_digest("post.resume", job_id, shortcode, request)?;
-        let mutation = MutationIdentity {
-            agent_id,
-            request_id,
-            operation: "post.resume",
-            request_sha256: &digest,
-        };
-        let mut transaction = self.pool.begin().await.map_err(super::database_error)?;
-        if let Some(replay) =
-            idempotency::load(&mut transaction, &mutation, ReplayDecoration::Duplicate).await?
-        {
-            transaction.commit().await.map_err(super::database_error)?;
-            return Ok(MutationReply::Replayed(replay));
-        }
-        leases::lock_writable(
-            &mut transaction,
-            LeaseIdentity {
-                job_id,
-                agent_id,
-                run_id: request.run_id,
-                lease_token: &request.lease_token,
-                fence_generation: request.fence_generation,
-            },
-            &[],
-        )
-        .await?;
-        let state = sqlx::query(include_str!("../sql/compact/posts/posts_7.sql"))
-            .bind(job_id)
-            .bind(shortcode)
-            .bind(request.run_id)
-            .fetch_optional(&mut *transaction)
-            .await
-            .map_err(super::database_error)?
-            .ok_or_else(|| Error::not_found("Post was not accepted by this scan generation."))?;
-        let post_id: i64 = state.get("post_id");
-        let mut job_state: String = state.get("job_state");
-        let date_action: Option<String> = state.get("date_action");
-        let post_skips = request.post_skips == Some(true);
-        if post_skips && !post_skip_enabled(&mut transaction, job_id, request.run_id).await? {
-            return Err(Error::conflict(
-                "This run did not negotiate acquisition skips.",
-            ));
-        }
-        if job_state == "acquisition_skipped" {
-            if !post_skips {
-                return Err(Error::conflict(
-                    "This post requires acquisition skip support.",
-                ));
-            }
-            if (state.get::<String, _>("membership_state") == "unresolved"
-                || state.get::<String, _>("defer_stage") == "membership")
-                && post_skip_contract(&mut transaction, job_id, request.run_id).await? != Some(2)
-            {
-                return Err(Error::conflict(
-                    "This post requires membership ignore support.",
-                ));
-            }
-            let response = PostResumeResponse {
-                post_id,
-                shortcode: shortcode.to_owned(),
-                date_action: date_action.as_deref().unwrap_or("process").parse()?,
-                terminal_for_job: true,
-                carousel_complete: state.get("carousel_complete"),
-                expected_assets: state
-                    .get::<Option<i32>, _>("expected_assets")
-                    .map(i64::from),
-                slides: Vec::new(),
-                ownership_skip_eligible: None,
-                acquisition_skipped: Some(true),
-                skip_stage: Some(state.get::<String, _>("defer_stage").parse()?),
-                skip_reason: Some(state.get::<String, _>("defer_reason").parse()?),
-                duplicate: false,
-            };
-            idempotency::store(&mut transaction, &mutation, 200, &response).await?;
-            transaction.commit().await.map_err(super::database_error)?;
-            return Ok(MutationReply::Fresh(response));
-        }
-        let source_complete: i32 = state.get("source_carousel_complete");
-        let source_expected: Option<i32> = state.get("source_expected_assets");
-        let job_complete: bool = state.get("carousel_complete");
-        let job_expected: Option<i32> = state.get("expected_assets");
-        if !matches!(source_complete, 0 | 1)
-            || (source_complete == 1) != source_expected.is_some()
-            || job_complete != job_expected.is_some()
-            || [source_expected, job_expected]
-                .into_iter()
-                .flatten()
-                .any(|count| !(1..=MAX_CAROUSEL_ASSETS as i32).contains(&count))
-        {
-            return Err(Error::conflict("Stored carousel closure is invalid."));
-        }
-        if source_expected.is_some() && job_expected.is_some() && source_expected != job_expected {
-            return Err(Error::conflict("Stored carousel closure counts disagree."));
-        }
-        let reopened_expected =
-            approved_count(&mut transaction, post_id, source_expected, job_expected).await?;
-        let mut corrected = effective_first_video(&mut transaction, post_id).await?;
-        let repaired = if date_action.as_deref() == Some("process")
-            && ["actionable", "accepted"].contains(&job_state.as_str())
-        {
-            recover_unsubmitted_post(
-                &mut transaction,
-                job_id,
-                agent_id,
-                request.run_id,
-                request.fence_generation,
-                post_id,
-                UnsubmittedDisposition::Resume,
-            )
-            .await?
-        } else {
-            false
-        };
-        if repaired && job_state == "accepted" {
-            sqlx::query(include_str!("../sql/compact/posts/posts_8.sql"))
-                .bind(job_id)
-                .bind(post_id)
-                .execute(&mut *transaction)
-                .await
-                .map_err(super::database_error)?;
-            job_state = "actionable".into();
-        }
-        let resume_sql = concat!(
-            "SELECT assets.id::bigint AS asset_id,assets.slide_index::bigint AS slide_index,assets.stable_key,assets.kind,assets.status AS asset_status,assets.catalog_file_instance_id,receipts.state AS receipt_state,",
-            include_str!("../sql/compact/posts/committed_upload.sql"),
-            include_str!("../sql/compact/posts/posts_9.sql")
-        );
-        let rows = sqlx::query(resume_sql)
-            .bind(job_id)
-            .bind(post_id)
-            .fetch_all(&mut *transaction)
-            .await
-            .map_err(super::database_error)?;
-        let mut slides = Vec::with_capacity(rows.len());
-        for row in rows {
-            let receipt: Option<String> = row.get("receipt_state");
-            if let Some(proof) = corrected
-                .as_ref()
-                .filter(|proof| proof.asset_id == row.get::<i64, _>("asset_id"))
-            {
-                if receipt.is_some()
-                    || row.get::<i64, _>("slide_index") != 1
-                    || row.get::<&str, _>("kind") != "photo"
-                    || row.get::<&str, _>("asset_status") != "saved"
-                    || proof.stable_key != row.get::<&str, _>("stable_key")
-                    || row.get::<Option<i64>, _>("catalog_file_instance_id")
-                        != Some(proof.retained_file_instance_id)
-                {
-                    return Err(Error::conflict(
-                        "Corrected video conflicts with current-job history.",
-                    ));
-                }
-                slides.push(ResumeSlide {
-                    slide_index: row.get("slide_index"),
-                    stable_key: row.get("stable_key"),
-                    kind: "video".parse()?,
-                    state: ResumeSlideState::SkippedVideo,
-                });
-                corrected = None;
-                continue;
-            }
-            let kind: String = row.get("kind");
-            let asset: String = row.get("asset_status");
-            if !["photo", "video"].contains(&kind.as_str()) {
-                return Err(Error::conflict(
-                    "Accepted carousel contains an unresolved media kind.",
-                ));
-            }
-            let resumed = if kind == "video" && asset == "skipped_video" {
-                "skipped_video"
-            } else if let Some(receipt) = receipt.as_deref() {
-                match receipt {
-                    "retained" => "retained",
-                    "filtered" => "filtered",
-                    "publishing" if row.get::<bool, _>("upload_committed") => "publishing",
-                    "publishing" => {
-                        return Err(Error::lease(
-                            "upload_recovery_pending",
-                            "Uncommitted content must settle before this post can be reused.",
-                        ));
-                    }
-                    "verifying_existing" => "processing",
-                    _ => "redeclare",
-                }
-            } else {
-                match asset.as_str() {
-                    // The archive is right, whatever was recorded.
-                    "saved" if row.get("photo_missing") => "redeclare",
-                    "saved" => "retained",
-                    "filtered" => "filtered",
-                    _ => "redeclare",
-                }
-            };
-            slides.push(ResumeSlide {
-                slide_index: row.get("slide_index"),
-                stable_key: row.get("stable_key"),
-                kind: kind.parse()?,
-                state: resumed.parse()?,
-            });
-        }
-        if corrected.is_some() {
-            return Err(Error::conflict(
-                "Corrected video is absent from the canonical slide set.",
-            ));
-        }
-        let accepted = job_complete
-            && job_expected.map(i64::from) == Some(slides.len() as i64)
-            && slides.iter().enumerate().all(|(index, slide)| {
-                slide.slide_index == index as i64 + 1 && slide.state != ResumeSlideState::Redeclare
-            });
-        if date_action.as_deref() == Some("process")
-            && ["actionable", "accepted"].contains(&job_state.as_str())
-            && accepted
-        {
-            sqlx::query(include_str!("../sql/compact/posts/posts_10.sql"))
-                .bind(job_id)
-                .bind(post_id)
-                .execute(&mut *transaction)
-                .await
-                .map_err(super::database_error)?;
-        }
-        let action = if job_state == "deferred_error" {
-            "deferred_error"
-        } else {
-            date_action.as_deref().unwrap_or("process")
-        };
-        let expected = job_expected
-            .or(source_expected)
-            .or(reopened_expected)
-            .map(i64::from);
-        let ownership_skip_eligible = job_state == "discovered"
-            && date_action.is_none()
-            && slides.is_empty()
-            && ownership_skip_enabled(&mut transaction, job_id, request.run_id).await?
-            && lock_ownership_skip_candidate(&mut transaction, job_id, request.run_id, shortcode)
-                .await?
-                .is_some();
-        let response = PostResumeResponse {
-            post_id,
-            shortcode: shortcode.into(),
-            date_action: action.parse()?,
-            terminal_for_job: accepted
-                || [
-                    "history_terminal",
-                    "outside_window",
-                    "deferred_limit",
-                    "deferred_error",
-                ]
-                .contains(&job_state.as_str()),
-            carousel_complete: expected.is_some(),
-            expected_assets: expected,
-            slides,
-            ownership_skip_eligible: ownership_skip_eligible.then_some(true),
-            acquisition_skipped: None,
-            skip_stage: None,
-            skip_reason: None,
-            duplicate: false,
-        };
-        idempotency::store(&mut transaction, &mutation, 200, &response).await?;
-        transaction.commit().await.map_err(super::database_error)?;
-        Ok(MutationReply::Fresh(response))
+        resume::resume(&self.pool, job_id, agent_id, request_id, shortcode, request).await
     }
     async fn defer_post(
         &self,
@@ -587,13 +339,11 @@ impl Posts for PostRepository {
             operation: "post.defer",
             request_sha256: &digest,
         };
-        let mut transaction = self.pool.begin().await.map_err(super::database_error)?;
-        if let Some(replay) =
-            idempotency::load(&mut transaction, &mutation, ReplayDecoration::Duplicate).await?
-        {
-            transaction.commit().await.map_err(super::database_error)?;
-            return Ok(MutationReply::Replayed(replay));
-        }
+        let mut transaction =
+            match idempotency::begin(&self.pool, &mutation, ReplayDecoration::Duplicate).await? {
+                Mutation::Fresh(transaction) => transaction,
+                Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
+            };
         leases::lock_writable(
             &mut transaction,
             LeaseIdentity {
@@ -610,9 +360,7 @@ impl Posts for PostRepository {
             let response =
                 skip_unverified_post(&mut transaction, job_id, agent_id, shortcode, request)
                     .await?;
-            idempotency::store(&mut transaction, &mutation, 200, &response).await?;
-            transaction.commit().await.map_err(super::database_error)?;
-            return Ok(MutationReply::Fresh(response));
+            return idempotency::accept(transaction, &mutation, response).await;
         }
         let state = sqlx::query(include_str!("../sql/compact/posts/posts_11.sql"))
             .bind(job_id)
@@ -620,16 +368,30 @@ impl Posts for PostRepository {
             .fetch_optional(&mut *transaction)
             .await
             .map_err(super::database_error)?
-            .ok_or_else(|| Error::not_found("Post was not accepted by this scan generation."))?;
+            .ok_or_else(|| {
+                Error::refused(
+                    Refusal::PostUnlisted,
+                    "Post was not accepted by this scan generation.",
+                )
+            })?;
         if !["discovered", "actionable"].contains(&state.get::<String, _>("job_state").as_str()) {
-            return Err(Error::conflict(
+            return Err(Error::refused(
+                Refusal::PostClosed,
                 "Post cannot be deferred from its current job state.",
             ));
         }
         let post_id: i64 = state.get("post_id");
+        // The page showed a post of somebody else. It only waits, and what waits has no such reason.
+        let (stage, reason) = match request.stage {
+            PostDeferRequestStage::Membership => (
+                PostDeferRequestStage::Navigation,
+                PostDeferRequestReason::NavigationFailed,
+            ),
+            stage => (stage, request.reason),
+        };
         sqlx::query(include_str!("../sql/compact/posts/posts_12.sql"))
-            .bind(request.stage.as_str())
-            .bind(request.reason.as_str())
+            .bind(stage.as_str())
+            .bind(reason.as_str())
             .bind(job_id)
             .bind(post_id)
             .execute(&mut *transaction)
@@ -641,9 +403,7 @@ impl Posts for PostRepository {
             state: PostDeferResponseState::DeferredError,
             duplicate: false,
         };
-        idempotency::store(&mut transaction, &mutation, 200, &response).await?;
-        transaction.commit().await.map_err(super::database_error)?;
-        Ok(MutationReply::Fresh(response))
+        idempotency::accept(transaction, &mutation, response).await
     }
 }
 async fn lock_ownership_skip_candidate(
@@ -673,13 +433,19 @@ async fn skip_unverified_post(
     request: &PostDeferRequest,
 ) -> Result<PostDeferResponse> {
     if !ownership_skip_enabled(transaction, job_id, request.run_id).await? {
-        return Err(Error::conflict(
+        return Err(Error::refused(
+            Refusal::SkipsNotAgreed,
             "This run did not negotiate ownership skips.",
         ));
     }
     let post_id = lock_ownership_skip_candidate(transaction, job_id, request.run_id, shortcode)
         .await?
-        .ok_or_else(|| Error::conflict("The post is not eligible for an ownership skip."))?;
+        .ok_or_else(|| {
+            Error::refused(
+                Refusal::PostClosed,
+                "The post is not eligible for an ownership skip.",
+            )
+        })?;
     sqlx::query(include_str!("../sql/compact/posts/posts_13.sql"))
         .bind(job_id)
         .bind(post_id)

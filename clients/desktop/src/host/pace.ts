@@ -5,32 +5,17 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { OnCompletedListenerDetails, OnErrorOccurredListenerDetails, Session } from 'electron';
+import { HOME, loadsPosts, onInstagram } from './instagram';
 import { retryAfterTime } from './rate-limit-response';
 
 const handScrollMs = 3_000;
 const longestTime = 8_640_000_000_000_000;
 
-function onInstagram(address: string): URL | null {
-  try {
-    const url = new URL(address);
-    return url.protocol === 'https:' &&
-      (url.hostname === 'instagram.com' || url.hostname.endsWith('.instagram.com'))
-      ? url
-      : null;
-  } catch {
-    return null;
-  }
-}
+const calledOff = ['net::ERR_ABORTED', 'net::ERR_BLOCKED_BY_CLIENT'];
+/** A filter of the network or of the computer may keep a page from a host for good, in these ways. */
+const filtered = /^net::ERR_(?:NAME_|ADDRESS_|CONNECTION_REFUSED)/;
 
-/** A page or its data. Photos, statistics and other sites are not. */
-function loadsPosts({ url, resourceType }: { url: string; resourceType: string }): boolean {
-  const address = onInstagram(url);
-  return (
-    address !== null &&
-    (resourceType === 'mainFrame' ||
-      (resourceType === 'xhr' && /^\/(?:api|graphql)\//.test(address.pathname)))
-  );
-}
+const loads = ({ url, resourceType }: { url: string; resourceType: string }) => loadsPosts(url, resourceType === 'mainFrame', resourceType === 'xhr');
 
 /** When a page last got a 429, and the time that Instagram named with it. */
 export interface SlowDown {
@@ -44,6 +29,10 @@ export class PaceFacts {
   private failed = 0;
   /** The last page got no answer at all, and nothing did since. */
   private unreachable = false;
+  /** The page that is shown asked for something and never got it, so it may show less than there is. */
+  private cut = false;
+  /** The hosts that answered since the app was opened, so nothing keeps pages from them for good. */
+  private readonly hosts = new Set<string>();
   private lastPage = '';
   private lastScroll = Number.NEGATIVE_INFINITY;
   slowDown: SlowDown | null = null;
@@ -59,7 +48,8 @@ export class PaceFacts {
       'statusCode' | 'url' | 'resourceType' | 'responseHeaders'
     >,
   ): void {
-    if (!loadsPosts(details)) return;
+    this.hosts.add(new URL(details.url).host);
+    if (!loads(details)) return;
     this.unreachable = false;
     if (details.statusCode < 400) return;
     this.failed++;
@@ -85,20 +75,21 @@ export class PaceFacts {
   unanswered(
     details: Pick<OnErrorOccurredListenerDetails, 'error' | 'url' | 'resourceType'>,
   ): void {
-    if (
-      details.error !== 'net::ERR_ABORTED' &&
-      details.error !== 'net::ERR_BLOCKED_BY_CLIENT' &&
-      loadsPosts(details)
-    ) {
-      this.failed++;
-      // A single lost request of a page that is there says nothing about the way.
-      if (details.resourceType === 'mainFrame') this.unreachable = true;
-    }
+    if (calledOff.includes(details.error)) return;
+    const shown = loads(details) || ['script', 'image', 'media'].includes(details.resourceType);
+    // What came and was held back is no lost answer, as with a photo that is not there any more.
+    const lost = !details.error.startsWith('net::ERR_BLOCKED_BY_') && (!filtered.test(details.error) || this.hosts.has(new URL(details.url).host));
+    if (shown && lost) this.cut = true;
+    if (!loads(details)) return;
+    this.failed++;
+    // A single lost request of a page that is there says nothing about the way.
+    if (details.resourceType === 'mainFrame') this.unreachable = true;
   }
   /** Every page that the browser shows. The pages of a run have permits of their own. */
-  page(address: string, byHand: boolean): void {
+  page(address: string, byHand: boolean, opened = false): void {
     const url = onInstagram(address);
     const page = url === null ? '' : url.pathname;
+    if (opened || page !== this.lastPage) this.cut = false;
     if (byHand && url !== null && page !== this.lastPage) this.byHand++;
     this.lastPage = page;
   }
@@ -110,7 +101,7 @@ export class PaceFacts {
     this.byHand++;
   }
   /** After a failed one, the end of the page is not the end of the profile. */
-  async read(requests: number): Promise<string> {
+  async read(requests: number, page_lost = false): Promise<string> {
     return JSON.stringify({
       v: 1,
       session: this.opened,
@@ -120,10 +111,11 @@ export class PaceFacts {
       by_hand: this.byHand,
       slow_down: this.slowDown,
       unreachable: this.unreachable,
+      page_lost: page_lost || this.cut,
     });
   }
   private async login(): Promise<string | null> {
-    const cookies = await this.session.cookies.get({ url: 'https://www.instagram.com/' });
+    const cookies = await this.session.cookies.get({ url: HOME });
     const value = (name: string): string =>
       cookies.find((cookie) => cookie.name === name)?.value ?? '';
     const number = value('ds_user_id');
@@ -168,6 +160,8 @@ export function paceWait(
 /** A wait that goes on after the app was closed. */
 export interface SavedWait {
   dueAt: number;
+  /** Missing from an app before 0.00.26. */
+  savedAt?: number;
   attempts: number;
   reason: PaceReason | null;
   profile: string | null;
@@ -187,7 +181,10 @@ function time(value: unknown): value is number {
 }
 export function savedWait(value: unknown): SavedWait | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { dueAt, attempts, reason, profile, target, message } = value as Record<string, unknown>;
+  const { dueAt, savedAt, attempts, reason, profile, target, message } = value as Record<
+    string,
+    unknown
+  >;
   const known = target as Record<string, unknown> | null | undefined;
   const id = (text: unknown): text is string =>
     typeof text === 'string' && /^[0-9a-f-]{36}$/.test(text);
@@ -202,14 +199,15 @@ export function savedWait(value: unknown): SavedWait | null {
     message.length > 1_000
   )
     return null;
-  if (known === null) return { dueAt, attempts, reason: named, profile, target: null, message };
-  if (typeof known !== 'object' || !id(known['campaignId']) || !id(known['jobId'])) return null;
-  return {
+  const kept = {
     dueAt,
+    ...(time(savedAt) ? { savedAt } : {}),
     attempts,
     reason: named,
     profile,
-    target: { campaignId: known['campaignId'], jobId: known['jobId'] },
     message,
   };
+  if (known === null) return { ...kept, target: null };
+  if (typeof known !== 'object' || !id(known['campaignId']) || !id(known['jobId'])) return null;
+  return { ...kept, target: { campaignId: known['campaignId'], jobId: known['jobId'] } };
 }

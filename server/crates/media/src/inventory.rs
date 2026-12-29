@@ -18,11 +18,12 @@ use muselens_core::{
     archive_plan::Stamp,
     limits::ARCHIVE_FOLDER_UNREADABLE,
     media::{ByteIdentity, ImageInspector, VerifiedImageMetadata},
+    names::TRASH_FOLDER,
 };
 use rustix::fs::{self as posix, FileType};
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     fs::File,
     io::Read,
     path::Path,
@@ -102,6 +103,12 @@ impl Inventory {
     pub fn verify(&mut self) -> Result<()> {
         self.root.verify()
     }
+    /// How the NAS spells this folder of a profile. None: it is not there.
+    pub fn spelled(&mut self, folder: &str) -> Result<Option<String>> {
+        let spelled = self.root.spelled_folder(folder)?;
+        self.verify()?;
+        Ok(spelled)
+    }
     /// The photos below a folder, or in the whole archive for an empty path. A folder that
     /// does not exist is empty.
     pub fn list(&mut self, folder: &str, skip: Skip) -> Result<Listing> {
@@ -150,8 +157,35 @@ impl Inventory {
         let seen = look(&self.root, &parent, name).map_err(|_| unread())?;
         Ok(seen.map(|seen| (join(&folder, name), seen)))
     }
+    /// The places whose file is in the trash.
+    pub fn trash(&mut self) -> Result<HashSet<i64>> {
+        let folder = match open_folder(&self.root, TRASH_FOLDER, false)? {
+            Opened::Folder(folder, _) => folder,
+            // Nothing was thrown away yet, or the owner removed all of it.
+            Opened::Missing => {
+                self.verify()?;
+                return Ok(HashSet::new());
+            }
+            Opened::Blocked => return Err(unread()),
+        };
+        let entries = entries(&folder).ok_or_else(unread)?;
+        self.verify()?;
+        let names = entries.into_iter().filter_map(|(name, _)| name.ok());
+        Ok(names.filter_map(|name| name.parse().ok()).collect())
+    }
     /// None when the file is not the expected one any more.
     pub fn read(&self, path: &str, expected: Seen) -> Result<Option<Photo>> {
+        self.bytes(path, expected)?
+            .map(|bytes| describe(&bytes, expected.stamp.modified_ns))
+            .transpose()
+    }
+    /// Only which bytes it has, without a look at the picture.
+    pub fn identity(&self, path: &str, expected: Seen) -> Result<Option<ByteIdentity>> {
+        self.bytes(path, expected)?
+            .map(|bytes| hash_bytes(&bytes))
+            .transpose()
+    }
+    fn bytes(&self, path: &str, expected: Seen) -> Result<Option<Vec<u8>>> {
         let (folder, name) = split(path);
         let Opened::Folder(parent, _) = open_folder(&self.root, folder, false)? else {
             return Ok(None);
@@ -173,7 +207,7 @@ impl Inventory {
         {
             return Ok(None);
         }
-        describe(&bytes, expected.stamp.modified_ns).map(Some)
+        Ok(Some(bytes))
     }
 
     /// Calls `visit` for every entry that is not left out. False when time was up.
@@ -404,26 +438,67 @@ pub fn read_all(
     threads: usize,
     deadline: Instant,
 ) -> Result<HashMap<String, Reading>> {
+    each(
+        archive,
+        files,
+        threads,
+        deadline,
+        |inventory, path, seen| match inventory.read(path, seen) {
+            Ok(Some(photo)) => Reading::Photo(Box::new(photo)),
+            Ok(None) => Reading::Changed,
+            Err(_) => Reading::Unusable,
+        },
+    )
+}
+/// The bytes of a file that should not have changed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Reread {
+    Bytes(ByteIdentity),
+    /// It changed after it was listed, so the next check reads it.
+    Changed,
+    Unreadable,
+}
+/// Like [`read_all`], for the check of files that did not change.
+pub fn reread_all(
+    archive: &FilesystemArchive,
+    files: &[(String, Seen)],
+    threads: usize,
+    deadline: Instant,
+) -> Result<HashMap<String, Reread>> {
+    each(
+        archive,
+        files,
+        threads,
+        deadline,
+        |inventory, path, seen| match inventory.identity(path, seen) {
+            Ok(Some(identity)) => Reread::Bytes(identity),
+            Ok(None) => Reread::Changed,
+            Err(_) => Reread::Unreadable,
+        },
+    )
+}
+fn each<T: Send>(
+    archive: &FilesystemArchive,
+    files: &[(String, Seen)],
+    threads: usize,
+    deadline: Instant,
+    read: impl Fn(&Inventory, &str, Seen) -> T + Sync,
+) -> Result<HashMap<String, T>> {
     let next = AtomicUsize::new(0);
-    let read = || {
+    let work = || {
         let mut inventory = Inventory::open(archive)?;
         let mut found = Vec::new();
         while Instant::now() < deadline
             && let Some((path, seen)) = files.get(next.fetch_add(1, Ordering::Relaxed))
         {
-            let reading = match inventory.read(path, *seen) {
-                Ok(Some(photo)) => Reading::Photo(Box::new(photo)),
-                Ok(None) => Reading::Changed,
-                Err(_) => Reading::Unusable,
-            };
-            found.push((path.clone(), reading));
+            found.push((path.clone(), read(&inventory, path, *seen)));
         }
         inventory.verify()?;
         Ok(found)
     };
     std::thread::scope(|scope| {
         let threads = threads.min(files.len());
-        let threads: Vec<_> = (0..threads).map(|_| scope.spawn(read)).collect();
+        let threads: Vec<_> = (0..threads).map(|_| scope.spawn(work)).collect();
         let mut all = HashMap::with_capacity(files.len());
         for thread in threads {
             let found: Result<Vec<_>> = thread

@@ -1,20 +1,44 @@
 //! The profile and progress screens under `/app`, and their JSON under `/web/v1`. Every
 //! `/web/v1` route needs an administrator session, and a change also its CSRF token and a
 //! request ID.
+mod archive_check;
+mod chosen;
+mod cleanup;
+mod computers;
+mod gallery;
 mod library;
 mod pages;
+mod phones;
 mod profiles;
 mod progress;
+mod records_check;
+mod settings;
+mod speed;
 mod update;
 
+pub use archive_check::ArchiveCheckState;
+pub(crate) use archive_check::routes as archive_check_routes;
+pub use chosen::{AppChosen, chosen_router};
+pub use cleanup::CleanupState;
+pub(crate) use cleanup::routes as cleanup_routes;
+pub use computers::ComputersState;
+pub(crate) use computers::routes as computer_routes;
+pub use gallery::{GalleryState, Pictures};
+pub(crate) use gallery::{Ready, routes as gallery_routes};
 pub use library::{AppLibrary, Originals, library_router};
 pub use profiles::{AppProfiles, app_router};
+pub use records_check::RecordsCheckState;
+pub(crate) use records_check::routes as records_check_routes;
+pub use settings::{AppsOwnSettings, settings_router};
+pub use speed::SpeedDesk;
+pub(crate) use speed::routes as speed_routes;
 
 use crate::{
     HttpError,
+    phones::Phones,
     routers::Routes,
+    sign_in::{Addresses, Holder, SignIn},
     updates::Updates,
-    web::{cookie, current_admin_session, repository_session_token, same_origin},
 };
 use axum::{
     Json,
@@ -24,10 +48,9 @@ use axum::{
 };
 use muselens_core::{
     Error, ErrorKind,
+    app_settings::AppSettingsStore,
     contracts::web::{ErrorBody, Session},
-    control::AdminSessions,
-    security::{self, SESSION_COOKIE},
-    web_views::{ProfileDirectory, ProgressReader},
+    web_views::{MaintenanceDesk, ProfileDirectory, ProgressReader},
 };
 use std::sync::Arc;
 use tokio::sync::{Semaphore, watch};
@@ -37,15 +60,14 @@ const STREAMS: usize = 16;
 
 #[derive(Clone)]
 pub struct WebV1State {
-    pub sessions: Arc<dyn AdminSessions>,
-    pub username: String,
-    pub password: Arc<String>,
-    pub session_secret: Arc<Vec<u8>>,
-    pub private_origin: String,
-    pub public_origin: Option<String>,
+    pub sign_in: Arc<SignIn>,
+    pub addresses: Addresses,
     pub profiles: Arc<dyn ProfileDirectory>,
     pub progress: Arc<dyn ProgressReader>,
+    pub settings: Arc<dyn AppSettingsStore>,
     pub updates: Updates,
+    pub maintenance: Arc<dyn MaintenanceDesk>,
+    pub phones: Arc<Phones>,
     /// Becomes true when the service stops, which ends the event streams.
     pub stop: watch::Receiver<bool>,
     streams: Arc<Semaphore>,
@@ -53,24 +75,31 @@ pub struct WebV1State {
     reading: progress::Reading,
 }
 
+/// Where the screens get what they show.
+pub(crate) struct Sources {
+    pub profiles: Arc<dyn ProfileDirectory>,
+    pub progress: Arc<dyn ProgressReader>,
+    pub settings: Arc<dyn AppSettingsStore>,
+    pub updates: Updates,
+    pub maintenance: Arc<dyn MaintenanceDesk>,
+    pub phones: Arc<Phones>,
+}
+
 impl WebV1State {
     pub(crate) fn new(
         web: &crate::web::WebState,
-        profiles: Arc<dyn ProfileDirectory>,
-        progress: Arc<dyn ProgressReader>,
-        updates: Updates,
+        from: Sources,
         stop: watch::Receiver<bool>,
     ) -> Self {
         Self {
-            sessions: Arc::clone(&web.sessions),
-            username: web.username.clone(),
-            password: Arc::clone(&web.password),
-            session_secret: Arc::clone(&web.session_secret),
-            private_origin: web.private_origin.clone(),
-            public_origin: web.public_origin.clone(),
-            profiles,
-            progress,
-            updates,
+            sign_in: Arc::clone(&web.sign_in),
+            addresses: web.addresses.clone(),
+            profiles: from.profiles,
+            progress: from.progress,
+            settings: from.settings,
+            updates: from.updates,
+            maintenance: from.maintenance,
+            phones: from.phones,
             stop,
             streams: Arc::new(Semaphore::new(STREAMS)),
             reading: Default::default(),
@@ -82,6 +111,15 @@ impl WebV1State {
 pub(crate) struct ApiError(HttpError);
 pub(crate) type ApiResult<T> = std::result::Result<T, ApiError>;
 
+impl ApiError {
+    /// Says of an outage that it is the one of the database.
+    fn of_the_database(mut self) -> Self {
+        if self.0.status == StatusCode::SERVICE_UNAVAILABLE {
+            self.0.error.code = Error::DATABASE_AWAY.into();
+        }
+        self
+    }
+}
 impl From<Error> for ApiError {
     fn from(error: Error) -> Self {
         Self(error.into())
@@ -100,64 +138,39 @@ impl IntoResponse for ApiError {
             StatusCode::SEE_OTHER | StatusCode::UNAUTHORIZED => {
                 (StatusCode::UNAUTHORIZED, "unauthorized".to_owned())
             }
-            status => (status, error.code),
+            status => (status, error.code.clone()),
         };
-        (
+        let response = (
             status,
             Json(ErrorBody {
                 code,
-                message: error.message,
+                message: error.message.clone(),
                 retryable: error.kind == ErrorKind::Unavailable
                     || crate::boundary::worth_another_try(status),
             }),
         )
-            .into_response()
+            .into_response();
+        crate::Refused::noted(response, &error)
     }
 }
 
-pub(crate) struct SignedIn {
-    pub(crate) username: String,
-    /// The identity of the session as the database knows it.
-    pub(crate) session_token: String,
-    csrf: String,
-}
-
-pub(crate) async fn signed_in(s: &WebV1State, h: &HeaderMap) -> ApiResult<SignedIn> {
-    let token = cookie(h, SESSION_COOKIE).ok_or_else(HttpError::redirect_login)?;
-    let session_token =
-        repository_session_token(&s.session_secret, &s.username, &s.password, &token)?;
-    let session = current_admin_session(s.sessions.as_ref(), &s.username, &session_token)
-        .await?
-        .ok_or_else(HttpError::redirect_login)?;
-    Ok(SignedIn {
-        username: session.username,
-        session_token,
-        csrf: security::csrf_for_session(&s.session_secret, &token),
-    })
+pub(crate) async fn signed_in(s: &WebV1State, h: &HeaderMap) -> ApiResult<Holder> {
+    Ok(s.sign_in.holder(h).await?)
 }
 
 /// A session, the page's own origin and the session's CSRF token.
-pub(crate) async fn changing(s: &WebV1State, h: &HeaderMap) -> ApiResult<SignedIn> {
+pub(crate) async fn changing(s: &WebV1State, h: &HeaderMap) -> ApiResult<Holder> {
     let admin = signed_in(s, h).await?;
-    same_origin(&s.private_origin, s.public_origin.as_deref(), h)?;
-    let sent = h
-        .get("x-csrf-token")
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or_default();
-    if !security::constant_time_text(sent, &admin.csrf) {
-        return Err(HttpError::protocol(
-            StatusCode::FORBIDDEN,
-            "invalid_csrf",
-            "The form expired or its origin is invalid. Reload the page.",
-        )
-        .into());
-    }
+    s.addresses.same_origin(h)?;
+    let sent = h.get("x-csrf-token").and_then(|value| value.to_str().ok());
+    admin.proves(sent.unwrap_or_default())?;
     Ok(admin)
 }
 
 async fn session(State(s): State<WebV1State>, headers: HeaderMap) -> ApiResult<Json<Session>> {
     let admin = signed_in(&s, &headers).await?;
     Ok(Json(Session {
+        gallery: s.addresses.at_home(&headers),
         username: admin.username,
         csrf_token: admin.csrf,
     }))
@@ -192,6 +205,22 @@ pub(crate) fn routes() -> Routes<WebV1State> {
         .get("/web/v1/events", progress::events)
         .get("/web/v1/update", update::show)
         .post("/web/v1/update/agree", update::agree)
+        .get("/web/v1/maintenance", update::maintenance)
+        .post("/web/v1/maintenance", update::change_maintenance)
+        .get("/app/phone.js", pages::phone_program)
+        .get("/app/phone.webmanifest", pages::phone_manifest)
+        .get("/web/v1/phones", phones::list)
+        .post("/web/v1/phones", phones::add)
+        .post("/web/v1/phones/{id}/remove", phones::remove)
+        .post("/web/v1/phones/{id}/try", phones::attempt)
+}
+
+/// The routes that open at home only.
+pub(crate) fn home_routes() -> Routes<WebV1State> {
+    Routes::new()
+        .get("/web/v1/app-settings", settings::show)
+        .post("/web/v1/app-settings", settings::change)
+        .get("/web/v1/app-settings/history", settings::history)
 }
 
 #[cfg(test)]

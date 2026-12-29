@@ -76,9 +76,9 @@ impl ProtectedDatabaseConfig {
         role: DatabaseRole,
     ) -> Result<Self> {
         endpoint(host, port)?;
-        if current.database != "muselens_db" || role == DatabaseRole::Backup {
+        if role == DatabaseRole::Backup {
             return Err(Error::invalid(
-                "Setup requires the dedicated database and an allowed role.",
+                "The setup does not work as the backup role.",
             ));
         }
         let mut policy = DatabasePolicy::from(current);
@@ -99,7 +99,7 @@ impl ProtectedDatabaseConfig {
         let fields = BTreeMap::from([
             ("host".into(), host.to_owned()),
             ("port".into(), port.to_string()),
-            ("dbname".into(), "muselens_db".into()),
+            ("dbname".into(), current.database.clone()),
             ("user".into(), role.name().into()),
             ("password".into(), password.to_owned()),
             ("sslmode".into(), "verify-full".into()),
@@ -116,10 +116,8 @@ impl ProtectedDatabaseConfig {
 
     /// Durably replace pending settings only; the active connection is untouched.
     pub fn stage(&self, dir: &Path) -> Result<()> {
-        if self.role != DatabaseRole::Runtime || self.policy.database != "muselens_db" {
-            return Err(Error::invalid(
-                "Only a dedicated runtime connection can be staged.",
-            ));
+        if self.role != DatabaseRole::Runtime {
+            return Err(Error::invalid("Only a runtime connection can be staged."));
         }
         endpoint(&self.policy.host, self.policy.port)?;
         Self::validate_fields(&self.fields, &self.policy, self.role)?;
@@ -176,9 +174,6 @@ impl ProtectedDatabaseConfig {
         dir: &Path,
         current: &DatabaseProcessSettings,
     ) -> Result<Option<(String, u16)>> {
-        if current.database != "muselens_db" {
-            return Err(Error::invalid("Setup requires the dedicated database."));
-        }
         let (directory, _) = private_directory(dir)?;
         let Some(payload) = pending(&directory)? else {
             return Ok(None);
@@ -219,6 +214,32 @@ mod tests {
             lock_timeout_ms: 10_000,
         };
         (directory, current)
+    }
+
+    #[test]
+    fn every_session_begins_without_compiling_its_queries() {
+        let (_directory, current) = fixture();
+        let role = DatabaseRole::Runtime;
+        let mut config = ProtectedDatabaseConfig::for_setup(
+            &current,
+            &current.host,
+            current.port,
+            "synthetic",
+            role,
+        )
+        .unwrap();
+        let told = |config: &_| {
+            super::super::options(config)
+                .unwrap()
+                .get_options()
+                .map(str::to_owned)
+        };
+        assert_eq!(told(&config).as_deref(), Some("-c jit=off"));
+        // What the owner writes into the credential comes later and counts.
+        let own = "-c work_mem=64MB".to_owned();
+        config.fields.insert("options".into(), own);
+        let both = told(&config);
+        assert_eq!(both.as_deref(), Some("-c jit=off -c work_mem=64MB"));
     }
 
     #[test]

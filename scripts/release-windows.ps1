@@ -20,6 +20,8 @@ foreach ($tool in 'node', 'npm', 'cargo', 'rustup', 'cmake', 'git') {
 if ((node --version) -notmatch '^v24\.') { throw 'Needs Node.js 24.' }
 if ($Mode -eq 'package') { $null = & "$clients/windows/Scripts/Find-InnoSetup.ps1" }
 if (git -C $repo status --porcelain) { throw 'This checkout has changes.' }
+# Other code has another number, or nobody sees that it is another app.
+if ($Mode -eq 'package') { $null = node "$repo/scripts/release.mjs" --used client }
 if (![IO.Path]::IsPathFullyQualified($Work) -or (Test-Path $Work)) { throw 'Name a new folder with its full path.' }
 $null = New-Item -ItemType Directory "$Work/logs"
 $revision = git -C $repo rev-parse HEAD
@@ -62,6 +64,7 @@ if ($Mode -eq 'test') {
     Step 'moved folder' $app { node tests/moving-windows.mjs $built }
     Step 'app with its engine' $app { $env:MUSELENS_HELPERS = $built; node tests/smoke.mjs; node tests/command-line.mjs "$built\muselens.exe" }
     Step 'window out of sight' $app { node tests/hidden.mjs }
+    Step 'window without use' $app { node tests/presence.mjs }
 } else {
     $scripts = Join-Path $clients 'windows/Scripts'
     $null = New-Item -ItemType Directory "$Work/payloads"
@@ -69,7 +72,7 @@ if ($Mode -eq 'test') {
     Step 'licenses' '.' { & "$Work/payloads/x64/MuseLens-win32-x64/resources/helpers/muselens.exe" licenses | Out-Null }
     Step 'setup' '.' { pwsh -NoProfile -File "$scripts/Build-Installer.ps1" -InputDirectory "$Work/payloads" -OutputDirectory "$Work/setup" -Revision $revision -Architectures x64 }
     Step 'going back' $app { node tests/going-back.mjs "$Work/payloads/x64/MuseLens-win32-x64/resources/helpers/muselens-engine.exe" }
-    if (Test-Path "$Work/setup/*.exe") { Get-ChildItem "$Work/setup/*.exe" | ForEach-Object { Write-Host "$($_.FullName) $($_.Length)"; Write-Host "SHA-256 $((Get-FileHash $_).Hash.ToLower())" } }
+    if (Test-Path "$Work/setup/*.exe") { Get-ChildItem "$Work/setup/*.exe" | ForEach-Object { Write-Host "$($_.FullName) $($_.Length)"; Write-Host "SHA-256 $((Get-FileHash $_).Hash.ToLower())" }; Write-Host 'Once it is installed and open: node scripts/in-use.mjs' }
 }
 if ($failed) { $failed | ForEach-Object { Write-Host "FAILED: $_" }; exit 1 }
 Write-Host 'ALL OK'

@@ -1,0 +1,274 @@
+// The settings between the app and the server, with a server that is invented but keeps the
+// rules of the real one, which `muselens-postgres/tests/app_settings.rs` checks.
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { APP_SETTINGS } from '../../../server/generated/app-settings.ts';
+import { AppSettings, settingsBefore, shown } from '../out/test/app-settings.mjs';
+
+function folder(t) {
+  const at = mkdtempSync(join(tmpdir(), 'settings-'));
+  t.after(() => rmSync(at, { recursive: true, force: true }));
+  return at;
+}
+
+/** `lose`: takes the change, and the answer never arrives. */
+class Server {
+  own = {};
+  all = {};
+  taken = new Set();
+  asked = [];
+  computer = 'one';
+  away = false;
+  lose = false;
+  known = Object.keys(APP_SETTINGS);
+  ask = async (request) => {
+    if (this.away) return { status: 0 };
+    this.asked.push(request);
+    await this.slow?.();
+    const refused = [];
+    for (const [name, { request_id, value }] of Object.entries(request.body?.settings ?? {})) {
+      if (!this.known.includes(name)) {
+        refused.push(name);
+        continue;
+      }
+      if (!this.taken.has(request_id) && !(request.body.first && (name in this.own || this.held(name).value === value))) this.own[name] = value;
+      this.taken.add(request_id);
+    }
+    if (this.lose) return { status: 0 };
+    return { status: 200, body: { computer: this.computer, settings: Object.fromEntries(this.known.map((name) => [name, this.held(name)])), refused } };
+  };
+  held(name) {
+    if (name in this.own) return { value: this.own[name], from: 'computer' };
+    if (name in this.all) return { value: this.all[name], from: 'all' };
+    return { value: APP_SETTINGS[name].default, from: 'default' };
+  }
+}
+
+test('it starts with the defaults and takes what the server says', async (t) => {
+  const file = join(folder(t), 'settings.json');
+  const server = new Server();
+  const settings = new AppSettings(file, server.ask);
+  assert.deepEqual(shown(settings.values), { theme: 'system', autoResume: false, notify: true, ticker: true, startMinimized: true, autoMinimize: 1, detailedTracing: false });
+  const seen = [];
+  settings.changed = (names) => seen.push(names);
+  await settings.connected();
+  assert.deepEqual([seen, server.own], [[], {}]);
+  server.all.theme = 'dark';
+  server.own.auto_minimize = 5;
+  await settings.sync();
+  assert.deepEqual(seen, [['auto_minimize', 'theme']]);
+  // With the server away it works from what it last had.
+  server.away = true;
+  const again = new AppSettings(file, server.ask);
+  await again.connected();
+  assert.deepEqual([again.values.theme, again.values.auto_minimize], ['dark', 5]);
+});
+
+test('a change counts at once, and is sent when the server is there again', async (t) => {
+  const file = join(folder(t), 'settings.json');
+  const server = new Server();
+  const settings = new AppSettings(file, server.ask);
+  await settings.connected();
+  server.away = true;
+  settings.change('theme', 'light');
+  settings.change('theme', 'dark');
+  await settings.sync();
+  assert.equal(settings.values.theme, 'dark');
+  // The app was closed meanwhile.
+  server.away = false;
+  const again = new AppSettings(file, server.ask);
+  assert.equal(again.values.theme, 'dark');
+  await again.connected();
+  assert.deepEqual(server.own, { theme: 'dark' });
+  server.asked = [];
+  await again.sync();
+  assert.deepEqual(server.asked, [{ method: 'GET', path: '/settings' }]);
+});
+
+test('a lost answer does not bring back what was changed since', async () => {
+  const server = new Server();
+  const settings = new AppSettings(undefined, server.ask);
+  await settings.connected();
+  server.lose = true;
+  settings.change('theme', 'dark');
+  await settings.sync();
+  assert.equal(server.own.theme, 'dark');
+  server.lose = false;
+  server.own.theme = 'light';
+  await settings.sync();
+  assert.deepEqual([server.own.theme, settings.values.theme], ['light', 'light']);
+});
+
+test('a change while an answer is on its way is not overwritten by it', async () => {
+  const server = new Server();
+  const settings = new AppSettings(undefined, server.ask);
+  await settings.connected();
+  settings.change('theme', 'dark');
+  server.slow = async () => {
+    server.slow = undefined;
+    settings.change('theme', 'light');
+    void settings.sync();
+  };
+  await settings.sync();
+  assert.deepEqual([settings.values.theme, server.own.theme], ['light', 'light']);
+});
+
+test('what the two files before had comes along once, and only what is no default', async (t) => {
+  const at = folder(t);
+  const [own, host, file] = ['app-settings.json', 'preferences.json', 'settings.json'].map((name) => join(at, name));
+  writeFileSync(own, JSON.stringify({ autoResume: true, notify: true, autoMinimize: 3, working: true, names: {} }));
+  writeFileSync(host, JSON.stringify({ theme: 'dark', extensiveTracing: true, bootstrapPath: '/x' }));
+  const earlier = () => settingsBefore(own, host);
+  const server = new Server();
+  server.all.notify = false;
+  server.own.auto_minimize = 5;
+  const settings = new AppSettings(file, server.ask, earlier);
+  assert.deepEqual([settings.values.auto_resume, settings.values.theme, settings.values.detailed_tracing], [true, 'dark', true]);
+  await settings.connected();
+  // The value for all computers reaches it, and what was set for this one stays.
+  assert.deepEqual([settings.values.notify, settings.values.auto_minimize], [false, 5]);
+  assert.deepEqual(server.own, { auto_resume: true, theme: 'dark', detailed_tracing: true, auto_minimize: 5 });
+  writeFileSync(own, JSON.stringify({ autoResume: false }));
+  assert.equal(new AppSettings(file, server.ask, earlier).values.auto_resume, true);
+  for (const broken of ['', '7', '{"theme":3}']) {
+    writeFileSync(host, broken);
+    assert.equal(new AppSettings(undefined, server.ask, earlier).values.theme, 'system');
+  }
+  rmSync(host);
+  assert.equal(new AppSettings(undefined, server.ask, earlier).values.theme, 'system');
+});
+
+test('a computer that is connected anew brings its settings along', async () => {
+  const server = new Server();
+  const settings = new AppSettings(undefined, server.ask);
+  await settings.connected();
+  settings.change('theme', 'dark');
+  await settings.sync();
+  Object.assign(server, { computer: 'two', own: {}, asked: [] });
+  // Until it could tell them it gives up nothing.
+  const { ask } = server;
+  let asked = 0;
+  server.ask = async (request) => ((asked += 1) === 2 ? { status: 0 } : ask(request));
+  const other = settings;
+  Object.defineProperty(other, 'ask', { value: (request) => server.ask(request) });
+  await other.connected();
+  assert.equal(other.values.theme, 'dark');
+  await other.sync();
+  assert.deepEqual([server.own, other.values.theme], [{ theme: 'dark' }, 'dark']);
+  assert.equal(server.asked.at(-1).body.first, true);
+});
+
+test('a change while the app is being connected anew is the newest', async () => {
+  const server = new Server();
+  const settings = new AppSettings(undefined, server.ask);
+  await settings.connected();
+  settings.change('notify', false);
+  await settings.sync();
+  Object.assign(server, { computer: 'two', own: { theme: 'dark' } });
+  settings.change('theme', 'dark');
+  server.slow = async () => {
+    server.slow = undefined;
+    settings.change('theme', 'light');
+    void settings.sync();
+  };
+  await settings.connected();
+  assert.deepEqual([settings.values.theme, server.own], ['light', { theme: 'light', notify: false }]);
+});
+
+test('an older server and an older app keep what they do not know', async (t) => {
+  const said = [];
+  t.mock.method(console, 'error', (...what) => said.push(what.join(' ')));
+  const file = join(folder(t), 'settings.json');
+  const server = new Server();
+  server.known = server.known.filter((name) => name !== 'ticker');
+  const settings = new AppSettings(file, server.ask);
+  await settings.connected();
+  settings.change('ticker', false);
+  settings.change('theme', 'dark');
+  await settings.sync();
+  assert.deepEqual([settings.values.ticker, server.own, settings.behind], [false, { theme: 'dark' }, true]);
+  // It is not sent again and again, only to the next server.
+  server.asked = [];
+  await settings.sync();
+  assert.equal(server.asked[0].method, 'GET');
+  // It was renewed, and this app never saw it away.
+  server.known.push('ticker');
+  await settings.sync();
+  assert.deepEqual([server.own, settings.behind], [{ theme: 'dark', ticker: false }, false]);
+  // A later server.
+  server.known.push('later');
+  server.held = (name) => (name === 'later' ? { value: [1], from: 'all' } : { value: name === 'theme' ? 'sepia' : Server.prototype.held.call(server, name).value, from: 'computer' });
+  await settings.sync();
+  await settings.sync();
+  assert.equal(settings.values.theme, 'dark');
+  assert.equal(said.length, 1);
+  // One from before there were settings, and an answer that is none.
+  for (const reply of [{ status: 404, body: { code: 'not_found' } }, { status: 200, body: null }, { status: 200, body: { settings: {} } }, { status: 401 }]) {
+    const alone = new AppSettings(undefined, async () => reply);
+    alone.change('notify', false);
+    await alone.connected();
+    assert.deepEqual([alone.values.notify, alone.behind], [false, reply.status === 404]);
+  }
+});
+
+test('a value that only a server gives is checked by its kind', async () => {
+  const server = new Server();
+  const settings = new AppSettings(undefined, server.ask);
+  const from = (name, value) => {
+    server.held = (one) => (one === name ? { value, from: 'all' } : Server.prototype.held.call(server, one));
+    return settings.sync();
+  };
+  const said = console.error;
+  console.error = () => undefined;
+  try {
+    for (const [name, good, bad] of [
+      ['ollama_address', 'http://127.0.0.1:12000', ['http://192.168.0.10:11434', 'http://127.0.0.1:12000/', 'x', 1]],
+      ['caption_model', 'other:8b', ['a b', '', null]],
+      ['limit_rest_hours', 24, [1, '24']],
+    ]) {
+      await from(name, good);
+      assert.equal(settings.values[name], good);
+      for (const value of bad) {
+        await from(name, value);
+        assert.equal(settings.values[name], good);
+      }
+    }
+  } finally {
+    console.error = said;
+  }
+});
+
+test('a file of another shape costs only what is wrong in it', (t) => {
+  const file = join(folder(t), 'settings.json');
+  const right = { value: 'dark', own: true };
+  for (const settings of [{ theme: right, ticker: 3, notify: { value: 'no' }, later: right }, { theme: right }]) {
+    writeFileSync(file, JSON.stringify({ settings, unsent: [1], computer: 3 }));
+    const { values } = new AppSettings(file);
+    assert.deepEqual([values.theme, values.ticker, values.notify], ['dark', true, true]);
+  }
+  const settings = new AppSettings(file);
+  settings.change('notify', false);
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).unsent.notify.value, false);
+});
+
+test('two and four apps end with what the server has, whatever got lost', async () => {
+  for (const many of [2, 4]) {
+    const server = new Server();
+    const apps = Array.from({ length: many }, () => new AppSettings(undefined, (request) => server.ask(request)));
+    await Promise.all(apps.map((one) => one.connected()));
+    for (let step = 0; step < 60; step += 1) {
+      server.away = step % 7 === 3;
+      server.lose = step % 5 === 2;
+      const one = apps[step % many];
+      one.change('auto_minimize', [0, 1, 3, 5][step % 4]);
+      one.change('ticker', step % 3 === 0);
+      await Promise.all([one.sync(), apps[(step + 1) % many].sync()]);
+    }
+    Object.assign(server, { away: false, lose: false });
+    for (const one of [...apps, ...apps]) await one.connected();
+    for (const one of apps) assert.deepEqual([one.values.auto_minimize, one.values.ticker], [server.own.auto_minimize, server.own.ticker]);
+  }
+});

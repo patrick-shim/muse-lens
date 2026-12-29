@@ -17,6 +17,7 @@ export function ProfileRow({
   onOpen,
   end,
   selected = false,
+  choosing,
 }: {
   name: string;
   detail: string;
@@ -30,6 +31,8 @@ export function ProfileRow({
   /** One more thing to do in the row, before its switch. */
   end?: ReactNode;
   selected?: boolean;
+  /** Several are being chosen: the row is one of them or not, and opens nothing. */
+  choosing?: { chosen: boolean; disabled: boolean } | undefined;
 }) {
   return (
     <li
@@ -38,7 +41,12 @@ export function ProfileRow({
       data-off={enabled ? undefined : ''}
     >
       <Avatar name={name} {...(avatar ? { src: avatar } : {})} size={52} />
-      <button type="button" className="sui-row-open" onClick={onOpen}>
+      <button
+        type="button"
+        className="sui-row-open"
+        onClick={onOpen}
+        {...(choosing && { role: 'checkbox', 'aria-checked': choosing.chosen, disabled: choosing.disabled })}
+      >
         <b>{name}</b>
         <span className="sui-small sui-muted">{detail}</span>
       </button>

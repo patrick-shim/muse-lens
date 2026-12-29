@@ -1,6 +1,7 @@
 // The parts in a real browser: width, finger targets, themes, keyboard, motion. Needs
 // `node scripts/build.mjs` first.
 import assert from 'node:assert/strict';
+import { readFile, readdir } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';
 
@@ -75,6 +76,7 @@ const contrasts = () => {
     ['--warn', '--warn-bg'],
     ['--bad', '--bad-bg'],
     ['--on-select', '--select'],
+    ['--on-other', '--other'],
     ['--on-ink', '--ink'],
   ].map(([a, b]) => {
     const [low, high] = [light(a), light(b)].sort((x, y) => x - y);
@@ -313,15 +315,26 @@ test('motion shows work, stops with the work and with reduced motion', async (t)
   await page.locator('#step').click();
   await page.waitForTimeout(700);
   assert.notEqual((await photo.boundingBox()).x, before);
-  await page.getByRole('button', { name: '일시정지' }).click();
-  const dash = page.locator('.sui-ribbon-dash').first();
-  assert.equal(await dash.evaluate((e) => e.getAnimations().length), 0);
+  // What moves without end is drawn without end, and took a whole core. Only news may move things here.
+  assert.deepEqual(await page.evaluate(() => document.getAnimations().filter((a) => a.effect.getTiming().iterations === Infinity).map((a) => a.animationName)), []);
 
   const calm = await open(t, 'collect', { reducedMotion: 'reduce' });
   await calm.locator('#step').click();
   assert.equal(await animations(calm), 0);
   const loading = await open(t, 'progress', { reducedMotion: 'reduce' });
   assert.equal(await animations(loading), 0);
+});
+
+test('what moves without end is only moved, turned or faded', async () => {
+  const folders = ['../styles/', '../../clients/desktop/src/renderer/styles/'].map((folder) => new URL(folder, import.meta.url));
+  const styles = (await Promise.all(folders.map(async (folder) => (await readdir(folder)).map((file) => new URL(file, folder))))).flat();
+  const css = (await Promise.all(styles.map((file) => readFile(file, 'utf8')))).join('\n');
+  const endless = [...css.matchAll(/animation:\s*([\w-]+)[^;]*\binfinite\b/g)].map(([, name]) => name);
+  assert.deepEqual(endless.sort(), ['sui-shimmer', 'sui-sweep', 'sui-ticker', 'version-turn'], 'only the band and a short wait may move without end');
+  for (const name of endless) {
+    const frames = css.split(`@keyframes ${name} {`)[1].split('\n}')[0];
+    for (const [, property] of frames.matchAll(/([\w-]+):/g)) assert.ok(['translate', 'rotate', 'scale', 'transform', 'opacity'].includes(property), `${name} changes ${property}`);
+  }
 });
 
 test('a narrow pipeline says the same counts as a list', async (t) => {

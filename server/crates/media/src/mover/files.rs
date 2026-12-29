@@ -1,6 +1,8 @@
 //! File operations of the archive writer on the mounted archive. Every one proves the
 //! mount and the sentinel first, and none of them can replace a file.
-use super::{ArchiveFiles, Checked, Entry, Expected, FilePath, Folder, Linked, Slot, WORK_FOLDER};
+use super::{
+    ArchiveFiles, Checked, Entry, Expected, FilePath, Folder, IN_USE, Linked, Slot, WORK_FOLDER,
+};
 use crate::{
     bytes::hash_reader,
     storage::{FilesystemArchive, VerifiedArchiveRoot, io_failure},
@@ -247,6 +249,13 @@ impl ArchiveFiles for FilesystemArchive {
         match posix::renameat(&parent, component(&from.name)?, &work, slot.name()) {
             Ok(()) => (),
             Err(Errno::NOENT) => return Ok(false),
+            Err(Errno::BUSY | Errno::TXTBSY) => {
+                return Err(Error::new(
+                    ErrorKind::Unavailable,
+                    IN_USE,
+                    "Another program uses the file.",
+                ));
+            }
             Err(error) => return Err(failure(error)),
         }
         sync(&work)?;

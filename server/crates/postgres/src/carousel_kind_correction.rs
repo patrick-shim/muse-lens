@@ -118,5 +118,5 @@ fn sha256_digest(value: &str) -> bool {
 }
 
 fn invalid_evidence() -> Error {
-    Error::conflict("Stored carousel kind correction evidence is invalid.")
+    Error::broken("Stored carousel kind correction evidence is invalid.")
 }

@@ -5,6 +5,7 @@ use crate::{
         AnalysisPolicy, AssetDescriptor, AssetKind, ByteIdentity, ProcessingReport, ReceiptState,
         retention_decision, verify_report,
     },
+    refusals::Refusal,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -44,7 +45,10 @@ pub fn plan_preflight(
     if descriptor.kind != AssetKind::Photo
         || descriptor.declared_byte_size != Some(identity.byte_size)
     {
-        return Err(Error::conflict("Preflight requires matching photo bytes."));
+        return Err(Error::refused(
+            Refusal::PhotoBytesDiffer,
+            "Preflight requires matching photo bytes.",
+        ));
     }
     Ok(ReceiptState::AwaitingAnalysis)
 }
@@ -58,7 +62,8 @@ pub fn plan_analysis(
         && !(["image/heic", "image/heif"].contains(&report.metadata.mime_type.as_str())
             && ["image/heic", "image/heif"].contains(&receipt.declared_mime.as_str()))
     {
-        return Err(Error::conflict(
+        return Err(Error::refused(
+            Refusal::ReportDiffers,
             "Analysis image type conflicts with the declared media.",
         ));
     }
@@ -67,7 +72,8 @@ pub fn plan_analysis(
         .as_ref()
         .is_some_and(|id| *id != report.report_id)
     {
-        return Err(Error::conflict(
+        return Err(Error::refused(
+            Refusal::ReportDiffers,
             "Receipt already has a different accepted report.",
         ));
     }
@@ -75,7 +81,8 @@ pub fn plan_analysis(
         receipt.state,
         ReceiptState::Quarantined | ReceiptState::DeferredError
     ) {
-        return Err(Error::conflict(
+        return Err(Error::refused(
+            Refusal::PhotoSetAside,
             "A failed receipt requires explicit recovery before accepting analysis.",
         ));
     }
@@ -100,7 +107,12 @@ pub fn plan_analysis(
 pub fn validate_capabilities(value: &serde_json::Value, policy: &AnalysisPolicy) -> Result<()> {
     let versions = value["client_processing_contracts"]
         .as_array()
-        .ok_or_else(|| Error::invalid("Client processing capabilities are required."))?;
+        .ok_or_else(|| {
+            Error::refused(
+                Refusal::DetectorDiffers,
+                "Client processing capabilities are required.",
+            )
+        })?;
     if versions.is_empty()
         || versions.len() > 16
         || !versions.iter().any(|v| v.as_u64() == Some(1))
@@ -112,25 +124,33 @@ pub fn validate_capabilities(value: &serde_json::Value, policy: &AnalysisPolicy)
             .enumerate()
             .any(|(i, v)| versions[..i].contains(v))
     {
-        return Err(Error::invalid(
+        return Err(Error::refused(
+            Refusal::DetectorDiffers,
             "Client processing contract versions are invalid.",
         ));
     }
-    let hashes = value["content_hashes"]
-        .as_array()
-        .ok_or_else(|| Error::invalid("Client content hashes are required."))?;
+    let hashes = value["content_hashes"].as_array().ok_or_else(|| {
+        Error::refused(
+            Refusal::DetectorDiffers,
+            "Client content hashes are required.",
+        )
+    })?;
     if hashes.len() != 3
         || ["sha256", "sha512", "blake3"]
             .iter()
             .any(|name| !hashes.iter().any(|v| v.as_str() == Some(name)))
     {
-        return Err(Error::invalid(
+        return Err(Error::refused(
+            Refusal::DetectorDiffers,
             "The exact triple-hash capability profile is required.",
         ));
     }
-    let manifests = value["model_manifests"]
-        .as_array()
-        .ok_or_else(|| Error::invalid("Client model manifests are required."))?;
+    let manifests = value["model_manifests"].as_array().ok_or_else(|| {
+        Error::refused(
+            Refusal::DetectorDiffers,
+            "Client model manifests are required.",
+        )
+    })?;
     if manifests.is_empty()
         || manifests.len() > 16
         || !manifests
@@ -149,7 +169,8 @@ pub fn validate_capabilities(value: &serde_json::Value, policy: &AnalysisPolicy)
             .enumerate()
             .any(|(i, v)| manifests[..i].contains(v))
     {
-        return Err(Error::invalid(
+        return Err(Error::refused(
+            Refusal::DetectorDiffers,
             "Client model manifest capabilities are invalid.",
         ));
     }
@@ -232,6 +253,7 @@ mod tests {
                 runtime_provider: "opencv_cpu".into(),
                 runtime_versions: json!({}),
                 evidence: json!({}),
+                wanted: false,
             },
         };
         let mut receipt = ReceiptFacts {

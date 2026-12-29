@@ -1,0 +1,19 @@
+{
+  "names": [
+    [" @Sample.Account ", "sample.account"],
+    ["https://www.instagram.com/Sample.Account/?igsh=abc", "sample.account"],
+    ["https://www.instagram.com/sample.account/p/AbC123/", "sample.account"],
+    ["https://www.instagram.com/stories/sample.account/123/", "sample.account"],
+    ["https://instagram.com/_u/sample.account", "sample.account"],
+    ["instagram.com/sample.account", "sample.account"]
+  ],
+  "addresses": [
+    "https://www.instagram.com/p/AbC123/",
+    "https://www.instagram.com/reel/AbC123/",
+    "https://www.instagram.com/stories/highlights/1/",
+    "https://www.instagram.com/",
+    "www.instagram.com",
+    "instagram.com"
+  ],
+  "neither": ["", ".", "..", "이름", "instagram.com/sample hello", "a.name.that.is.longer.than.thirty.signs"]
+}

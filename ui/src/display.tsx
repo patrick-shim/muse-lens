@@ -1,6 +1,7 @@
 import type { HTMLAttributes, ReactNode } from 'react';
 import { classes } from './classes';
 import { Icon, type IconName } from './icons';
+import type { Words } from './words';
 
 export type Tone = 'ok' | 'warn' | 'bad';
 
@@ -24,7 +25,7 @@ export function Panel({
   );
 }
 
-export function Tag({ tone, children }: { tone?: Tone | 'select'; children: ReactNode }) {
+export function Tag({ tone, children }: { tone?: Tone | 'select' | /** Of another computer. */ 'other'; children: ReactNode }) {
   return (
     <span className="sui-tag" data-tone={tone}>
       {children}
@@ -87,7 +88,7 @@ export function Stat({ value, label }: { value: ReactNode; label: string }) {
 const tint = (name: string) => Array.from(name).reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 997, 7) % 6;
 
 /** Without a picture it shows the first letter of the name on a color of its own. */
-export function Avatar({ name, src, size = 44 }: { name: string; src?: string; size?: number }) {
+export function Avatar({ name, src, size = 44, letter = name }: { name: string; src?: string; size?: number; /** Whose first letter stands for it. */ letter?: string | undefined }) {
   return (
     <span
       className="sui-avatar"
@@ -95,7 +96,7 @@ export function Avatar({ name, src, size = 44 }: { name: string; src?: string; s
       data-tint={src ? undefined : tint(name)}
       style={{ width: size, height: size, fontSize: size * 0.4 }}
     >
-      {src ? <img src={src} alt="" /> : (Array.from(name)[0] ?? '?').toUpperCase()}
+      {src ? <img src={src} alt="" /> : (/[\p{L}\p{N}]/u.exec(letter)?.[0] ?? '?').toUpperCase()}
     </span>
   );
 }
@@ -139,6 +140,43 @@ export function Notice({
   );
 }
 
+/** Why something waits or was refused, in the words of the server. `children` go on in the same line. */
+export function ProblemNotice({ words, tone = words.tone, actions, children }: { words: Words; tone?: Tone; actions?: ReactNode; children?: ReactNode }) {
+  return (
+    <Notice tone={tone} title={words.title} actions={actions}>
+      {[words.doing, words.youCan].filter(Boolean).join(' ')}
+      {children && <> {children}</>}
+    </Notice>
+  );
+}
+
+export type Fact = {
+  label: string;
+  value: ReactNode;
+  /** Only where two of them have the same label. */
+  id?: string | number;
+  tone?: 'warn' | 'bad' | undefined;
+  /** Larger than the others. */
+  first?: boolean | undefined;
+};
+
+/**
+ * What is known of one thing. `line`: small and side by side. `numbers`: large under their labels.
+ * `rows`: one below the other. `ends`: rows with the value at the right edge.
+ */
+export function Facts({ way, facts, className }: { way: 'line' | 'numbers' | 'rows' | 'ends'; facts: readonly Fact[]; className?: string }) {
+  return (
+    <dl className={classes('sui-facts', className)} data-way={way}>
+      {facts.map(({ label, value, id = label, tone, first }) => (
+        <div key={id} data-tone={tone} data-first={first ? '' : undefined}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export function Empty({
   icon,
   title,
@@ -160,4 +198,15 @@ export function Empty({
 /** A place holder while something loads. */
 export function Skeleton({ label = '불러오는 중', height = 80 }) {
   return <div className="sui-skeleton" role="status" aria-label={label} style={{ height }} />;
+}
+
+/** Photos side by side that fill their place. The first is the newest. */
+export function PhotoTiles({ label, photos }: { label: string; photos: readonly string[] }) {
+  return (
+    <div className="sui-tiles" role="img" aria-label={label}>
+      {photos.map((src) => (
+        <img key={src} src={src} alt="" />
+      ))}
+    </div>
+  );
 }

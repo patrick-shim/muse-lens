@@ -7,11 +7,12 @@ cd "$(dirname "$0")/.."
 B=$(cd "$1" && pwd -P)
 [[ "$B" == "$1" && $(stat -f '%u:%Lp' "$B") == "$(id -u):700" ]] || exit 1
 [[ $(uname -s) == Darwin && $(uname -m) == arm64 ]] || exit 1
-export MACOSX_DEPLOYMENT_TARGET=14.0 CARGO_INCREMENTAL=0
+export MACOSX_DEPLOYMENT_TARGET=14.0 CARGO_INCREMENTAL=${CARGO_INCREMENTAL:-0}
 CARGO_ENCODED_RUSTFLAGS=$(node ../../scripts/build-paths.mjs flags "$B")
 export CARGO_ENCODED_RUSTFLAGS
 export CARGO_TARGET_DIR="$B/cargo-client"
-MUSELENS_COMMIT=$(git describe --always --abbrev=40 --exclude '*' --dirty) # What --version tells.
+# What --version tells.
+MUSELENS_COMMIT=${MUSELENS_COMMIT:-$(bash ../../scripts/commit.sh)}
 export MUSELENS_COMMIT
 cargo +1.90.0 build --release --locked --manifest-path ../engine/Cargo.toml \
   --target aarch64-apple-darwin --bin muselens-engine --bin muselens-captions

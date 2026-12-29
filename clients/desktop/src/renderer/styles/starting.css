@@ -1,0 +1,13 @@
+/* The window is open before the app is ready. */
+.starting {
+  min-height: 100vh;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: var(--space-12);
+  padding: var(--space-40);
+  text-align: center;
+}
+.starting p {
+  max-width: 34em;
+}

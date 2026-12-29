@@ -7,15 +7,20 @@
 | `server/` | Rust API, worker, admin screen, operations and deployment |
 | `clients/desktop/` | The macOS and Windows app (Electron and React) |
 | `clients/engine/` | Rust engine of the app |
-| `clients/caption-engine/` | Caption writer on the Mac |
+| `clients/caption-engine/` | Caption writer of the apps |
 | `clients/shared-processing/` | Person detection (YOLO11n, ONNX Runtime) |
-| `clients/{mac,windows}/` | Code and assets of the old apps that builds, tests, scripts and installation still use |
+| `clients/shared/` | What the apps of both systems and the engine read: the script for the browser, the model, licenses, icons, test photos |
+| `clients/{mac,windows}/` | Photo processing and packaging of one system |
 | `ui/` | Screen parts shared by the app and the server |
 | `scripts/`, `release.json` | Version, tests, installers, publishing |
 
 `server/SPECS.md` is the authority on requirements and rules. `API.md` holds routes
 and formats, `operations/README.md` installation, backups and updates, and each `README.md`
 how to use its component. Change SPECS only for a change of behavior that the owner asked for.
+
+**`ROADMAP.md` is the owner's plan by version, and the only one.** Read it before you start
+something new: do what belongs to the present stage, leave the rest for its own, and ask the
+owner before you move work to another stage or drop it. Tick what is finished there.
 
 Before deleting anything under `{mac,windows}`, check that the builds, tests,
 `scripts/` and installation steps do not read it. A search by name is not enough.
@@ -26,7 +31,9 @@ Before deleting anything under `{mac,windows}`, check that the builds, tests,
   Releases are published from `main`.
 - Before publishing, run `scripts/release-mac.sh` and `scripts/release-windows.ps1` on real
   machines too. Never run code from an outside pull request on the owner's machines.
-- `node scripts/release.mjs` checks that every file carries the version of `release.json`.
+- The client, the server and the database have versions of their own, and a contract number says
+  which clients and servers fit. Raise what `VERSIONS.md` says. `node scripts/release.mjs` checks
+  that every file carries the numbers of `release.json`.
 - Test what changed and what depends on it. Say what was built, tested, installed and seen
   working in real use; these are different things.
 
@@ -58,6 +65,18 @@ Before deleting anything under `{mac,windows}`, check that the builds, tests,
 
 Use Korean or English only. Keep Unicode filenames and captions exactly as stored.
 
+## Tidy code (정리된 코드)
+
+`node scripts/tidy.mjs` takes two seconds. Run it before every pull request: it is also the first
+step of `scripts/check-mac.sh` and `scripts/check-windows.sh`. It finds what nobody calls (Rust,
+TypeScript, SQL, styles, libraries), files that grow beyond their ceiling, a layer that reaches
+upwards, and addresses, folders or names of one installation in the code. By decision of the
+owner no such value stays in the code from 1.00.00 on: it comes from the settings.
+
+- `scripts/tidy.json` says what may stay and why. Take an entry out when it is not needed any more.
+- Do not raise a ceiling to pass. Move a part with a meaning of its own out of the file. Do not
+  cut one apart only for its length.
+
 ## Command line and logs (명령줄과 기록)
 
 Binding from 0.00.13 on, by decision of the owner: **whatever a person can do or see on a
@@ -69,16 +88,20 @@ a record.** A feature without its command is not finished.
    does. Rules, limits and texts stay in the server or the app, never in the command line.
 2. There is no switch around request limits, rests or the protection of the account, and none
    may be added.
-3. Every command answers people by default and programs with `--json`, one object a line. It
-   ends with 0 done, 1 refused, 2 wrong use, 3 not reachable, 4 the owner has to act (sign in,
-   or repeat with `--yes`), 5 the wait ran out. What takes long has `--wait` or `--watch`.
-4. Records are JSON lines with time, what happened, why and how it ended. They never hold a
-   password, token, cookie, connection code or request body. Files end at 10 MB or three
+3. Names, options, answers and exits follow [COMMANDS.md](COMMANDS.md), for `muselens`,
+   `muselens-ops` and the scripts alike. What they share is in `crates/terminal`: take it from
+   there and do not write a second one.
+4. Records are JSON lines with time, what happened, why and how it ended. An event of the server
+   begins with `event = "a_name"`, and its fields stand in `server/crates/logs/src/fields.rs`.
+   They never hold a password, token, cookie, connection code or request body, nor the name of
+   an account, a post, a file or a folder: those have numbers. Files end at 10 MB or three
    days, ten a source, and are gone after 30 days.
 5. Tests hold this up. `everything_the_screens_can_do_has_a_command` (`crates/http`) fails for
    a server route without a command. `desktop/tests/command-line.test.mjs` fails for a command
    or screen of the app that is missing in `server/crates/cli/app-commands.txt`, and
-   a test of `muselens-cli` for a line there that the program does not send. Do not add an
+   a test of `muselens-cli` for a line there that the program does not send.
+   `the_commands_keep_the_rules_of_commands_md` fails for a command that goes its own way, and
+   `tidy.mjs` for a script. Do not add an
    exception to pass; add the command.
 6. Try a change without its screen first: `server/tests/command-line.sh` against real
    services and a disposable database, `desktop/tests/command-line.mjs` against the real app.
@@ -87,5 +110,10 @@ a record.** A feature without its command is not finished.
 
 The two systems are one app with the same rules. What truly differs lies behind one place each:
 `engine/src/platform/` in Rust and `desktop/src/host/` in the app. Other code does not ask for
-the system to decide a rule. Run `bash scripts/check-windows.sh` on Linux before a pull request
-that touches the clients or the command line. It compiles for Windows and runs nothing there.
+the system to decide a rule. Run `bash scripts/check-windows.sh` and `bash scripts/check-mac.sh`
+on Linux before a pull request that touches the clients or the command line. They compile for
+each system and run nothing there.
+
+Before a server goes home, `bash scripts/check-server.sh` runs every check of the server, about 12
+minutes. While you work, `node scripts/check.mjs` runs only the checks of the server and the clients
+that your change needs and that have not passed with these files yet; `--preview` says which.

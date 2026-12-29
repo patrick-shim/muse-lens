@@ -1,0 +1,622 @@
+//! Posts that the server verified as those of the profile, and that open as those of somebody else.
+use super::{
+    remedies::{nothing_left, online},
+    *,
+};
+use crate::{
+    browser::scripts,
+    campaign::sleep_tests::{PHOTO, hurried, person},
+    test_http::Observation,
+};
+use muselens_core::media::{AssetReceiptSnapshot, ByteIdentity, ReceiptState};
+use std::sync::{Mutex, MutexGuard};
+
+const PROFILE: &str = "fixture_profile";
+const UPLOAD: Uuid = Uuid::from_u128(5);
+
+/// What a server knows of one profile: posts of which each has one photo.
+struct Server {
+    job: ClaimResponse,
+    /// The page of the profile shows its posts. Else the list was closed by a run of before.
+    reads_list: bool,
+    /// This is answered in a way that no app can read, and without any effect.
+    garbled: Option<&'static str>,
+    /// In the order in which the app opens them, from the oldest on.
+    codes: Vec<&'static str>,
+    sealed: Vec<String>,
+    /// The post of which a photo is on its way.
+    current: String,
+    identity: Option<ByteIdentity>,
+    state: &'static str,
+    asks: Vec<(String, String)>,
+    reasons: Vec<Value>,
+}
+impl Server {
+    fn answer(&mut self, asked: &Observation) -> Reply {
+        let what = asked.path.rsplit('/').next().unwrap();
+        let of = asked.path.split_once("/posts/");
+        if let Some((_, rest)) = of {
+            rest.split('/')
+                .next()
+                .unwrap()
+                .clone_into(&mut self.current);
+        }
+        let body = &asked.body;
+        let post = 1 + self
+            .codes
+            .iter()
+            .position(|code| *code == self.current)
+            .unwrap_or(0);
+        if of.is_some() || matches!(what, "preflight" | "analysis" | "init" | "content") {
+            let current = self.current.clone();
+            self.asks.push((what.to_owned(), current));
+        }
+        if self.garbled == Some(what) {
+            return Reply::Raw(200, "application/json", b"no answer");
+        }
+        let answer = match what {
+            "heartbeat" => {
+                json!({"cancel_requested":false,"lease_expires_at":self.job.lease_expires_at})
+            }
+            "claim" => {
+                self.state = "running";
+                json!(self.job)
+            }
+            "status" => {
+                let mut status = queued_status(&self.job);
+                status["state"] = json!(self.state);
+                status["terminal"] = json!(matches!(self.state, "failed" | "succeeded"));
+                status["browser_sealed"] = json!(self.state == "succeeded");
+                status
+            }
+            "discoveries" => {
+                self.asks.push((what.to_owned(), String::new()));
+                let posts = body["posts"].as_array().unwrap();
+                let last = body["scan"]["final_batch"] == true;
+                json!({"scan_state":if last { "closed" } else { "accepting" },
+                    "accepted":posts.iter().map(|post| json!({"shortcode":post["shortcode"],
+                        "post_id":1 + self.codes.iter().position(|code| post["shortcode"] == *code)
+                            .unwrap(),
+                        "disposition":"new","frontier_member":false})).collect::<Vec<_>>()})
+            }
+            "worklist" => json!({"job_id":self.job.job_id,"run_id":self.job.run_id,
+                "fence_generation":self.job.fence_generation,"scope_total":self.codes.len(),
+                "history_terminal_count":0,"coverage_closed":!self.reads_list,"unresolved_count":0,
+                "next_after_post_id":null,
+                "posts":self.codes.iter().enumerate().map(|(at, code)| json!({"post_id":at + 1,
+                    "shortcode":code,"canonical_url":format!("https://www.instagram.com/p/{code}/"),
+                    "discovery_position":self.codes.len() - at,"membership_state":"verified"}))
+                    .collect::<Vec<_>>()}),
+            "resume" => {
+                let sealed = self.sealed.contains(&self.current);
+                let slides = json!([{"slide_index":1,"kind":"photo","state":"retained",
+                    "stable_key":format!("instagram:{}:0001", self.current)}]);
+                json!({"shortcode":self.current,"post_id":post,"carousel_complete":sealed,
+                    "date_action":"process","expected_assets":sealed.then_some(1),
+                    "terminal_for_job":sealed,"slides":if sealed { slides } else { json!([]) }})
+            }
+            "inspect" => json!({"date_action":"process","post_id":post,"shortcode":self.current,
+                "terminal_for_job":false}),
+            "preflight" => {
+                self.identity = serde_json::from_value(body["byte_identity"].clone()).unwrap();
+                self.receipt(ReceiptState::AwaitingAnalysis)
+            }
+            "analysis" => {
+                let mut receipt = self.receipt(ReceiptState::AwaitingUpload);
+                receipt["report_id"] = body["report"]["report_id"].clone();
+                receipt
+            }
+            "init" => {
+                let mut descriptor = body.clone();
+                let fields = descriptor.as_object_mut().unwrap();
+                fields.retain(|name, _| {
+                    !matches!(
+                        name.as_str(),
+                        "fence_generation" | "lease_token" | "run_id" | "receipt_id" | "report_id"
+                    )
+                });
+                let descriptor: muselens_core::media::AssetDescriptor =
+                    serde_json::from_value(descriptor).unwrap();
+                json!({"asset_id":7,"disposition":"upload_required","max_bytes":52_428_800,
+                    "descriptor_sha256":muselens_core::canonical::sha256(&descriptor).unwrap(),
+                    "upload_id":UPLOAD,"upload_url":format!("/api/v1/uploads/{UPLOAD}/content")})
+            }
+            "content" => {
+                let identity = self.identity.as_ref().unwrap();
+                json!({"upload_id":UPLOAD,"byte_size":identity.byte_size,"duplicate":false,
+                    "sha256":identity.sha256,"sha512":identity.sha512,"blake3":identity.blake3,
+                    "state":"staged"})
+            }
+            "seal" => {
+                self.sealed.push(self.current.clone());
+                json!({"post_id":post,"shortcode":self.current,"expected_assets":1})
+            }
+            "defer" => json!({"post_id":post,"shortcode":self.current,"state":"deferred_error"}),
+            "fail" => {
+                self.state = "failed";
+                json!({"status":"failed"})
+            }
+            "complete" => {
+                self.state = "succeeded";
+                json!({"status":"processing"})
+            }
+            "release" => {
+                self.state = "queued";
+                self.reasons.push(body["reason"].clone());
+                json!({"status":"queued"})
+            }
+            other => panic!("unexpected request: {other}"),
+        };
+        Reply::Json(200, answer)
+    }
+    fn receipt(&self, state: ReceiptState) -> Value {
+        json!(AssetReceiptSnapshot {
+            contract_version: 1,
+            receipt_id: Uuid::from_u128(3).to_string(),
+            job_id: self.job.job_id.to_string(),
+            asset_id: 7,
+            state,
+            action: state.action(),
+            byte_identity: self.identity.clone().unwrap(),
+            report_id: None,
+            upload_id: None,
+            verified_file_version_id: None,
+            verification_origin: None,
+            replayed: false,
+        })
+    }
+    /// What was asked about one post, or about its photo.
+    fn asked_of(&self, code: &str) -> Vec<&str> {
+        let of = self.asks.iter().filter(|(_, post)| post == code);
+        of.map(|(what, _)| what.as_str()).collect()
+    }
+}
+
+/// The jobs are given out in their order, and only a run of all has more than one.
+fn answer(servers: &[Mutex<Server>], asked: &Observation) -> Reply {
+    if asked.path.contains("/agents/") {
+        return online();
+    }
+    let claims = asked.path.ends_with("/claim");
+    let mut servers = servers.iter().map(|server| server.lock().unwrap());
+    let server = servers.find(|server| {
+        if claims {
+            server.state == "queued"
+        } else if asked.path.contains("/jobs/") {
+            asked.path.contains(&server.job.job_id.to_string())
+        } else {
+            server.state == "running"
+        }
+    });
+    match server {
+        Some(mut server) => server.answer(asked),
+        None if claims => nothing_left(),
+        None => panic!("nobody works on {}", asked.path),
+    }
+}
+
+/// Instagram. The posts of somebody else have a name that begins with `Other`. A profile that
+/// shows its list shows its posts as its own, whoever has the name now.
+fn page(request: &Value, path: &mut String, lists: &[(String, Vec<&str>)]) -> String {
+    let args = &request["args"];
+    let code = path.trim_start_matches("/p/").trim_end_matches('/');
+    let script = args["script"].as_str().unwrap_or_default();
+    let is = |of: Result<String>| of.is_ok_and(|of| of == script);
+    let of_post = |name: &str| {
+        is(scripts::worklist_media(name, code))
+            || is(scripts::media(name, code))
+            || is(scripts::publication(name, code))
+    };
+    let (profile, posts) = lists
+        .iter()
+        .find(|(name, _)| of_post(name) || path.trim_matches('/') == name.as_str())
+        .unwrap_or(&lists[0]);
+    let owner = if code.starts_with("Other") {
+        "sample.other"
+    } else {
+        profile
+    };
+    match request["op"].as_str().unwrap() {
+        "begin" => "ready".into(),
+        "close" => "closed".into(),
+        "navigate" | "reload" => {
+            crate::pace::tests::spend();
+            let url = args["url"].as_str().unwrap();
+            *path = url.trim_start_matches("https://www.instagram.com").into();
+            if request["op"] == "reload" {
+                "reload_scheduled".into()
+            } else {
+                "started".into()
+            }
+        }
+        "analyze_image" => person(args, false),
+        "pace_facts" => json!({"v":1,"session":Uuid::from_u128(1),"login":null,"requests":1,
+            "by_hand":0,"slow_down":null})
+        .to_string(),
+        "evaluate" if script == *scripts::STATUS => {
+            json!({"ready":"complete","origin":"https://www.instagram.com","path":path,
+                "state":"ok","reason":"","asksAlone":false,"hasMain":true,"hasArticle":true,
+                "visibility":"hidden","bodyPresent":true,"bodyChildCount":3,"bodyNodeCount":3,
+                "scriptCount":2,"styleSheetCount":1,"resourceCount":4,"htmlLength":1_000_000})
+            .to_string()
+        }
+        "evaluate"
+            if is(scripts::worklist_media(profile, code)) || is(scripts::media(profile, code)) =>
+        {
+            json!({"kind":"photo","owners":[owner],"next":false,"nextCount":0,
+                "signature":json!({"v":2,"kind":"photo","strong":["/fixture-1"],"fallback":[]})
+                    .to_string(),
+                "url":"https://fixture.cdninstagram.com/photo"})
+            .to_string()
+        }
+        "evaluate" if is(scripts::grid(profile)) => {
+            let urls = posts.iter().rev();
+            let urls: Vec<_> = urls
+                .map(|code| format!("https://www.instagram.com/p/{code}/"))
+                .collect();
+            json!({"kind":"grid","links":urls,"observations":urls.iter().enumerate()
+                    .map(|(at, url)| json!({"url":url,"owner":profile,"position":at + 1,
+                        "ownership":"exact_profile_grid","pin_state":"unpinned"}))
+                    .collect::<Vec<_>>(),
+                "unresolvedMembers":[],"coverageIncomplete":false,
+                "postObservationCount":urls.len(),"profilePostCount":urls.len(),"height":800,
+                "scrollY":0,"viewport":800,"maxScroll":0,"bottom":true})
+            .to_string()
+        }
+        "evaluate" if is(scripts::scroll(profile)) => {
+            crate::pace::tests::spend();
+            "bottom".into()
+        }
+        "evaluate" if is(scripts::publication(profile, code)) => {
+            json!({"kind":"publication","owners":[owner],"candidates":[
+                {"source":"permalink_time","timestamp":"2026-10-01T01:00:00Z"}]})
+            .to_string()
+        }
+        "evaluate" if script == "navigator.userAgent" => "fixture-agent".into(),
+        "evaluate" if script.contains("responseStatus") => "200".into(),
+        other => panic!("unexpected {other}: {}", &script[..script.len().min(300)]),
+    }
+}
+
+struct World {
+    root: tempfile::TempDir,
+    journal: Arc<Journal>,
+    servers: Arc<Vec<Mutex<Server>>>,
+}
+impl World {
+    /// The list was read and verified by a run of before.
+    fn new(codes: &[&'static str]) -> Self {
+        Self::with(Some(PROFILE), &[(PROFILE, false, codes)])
+    }
+    fn of_all(profiles: &[(&str, bool, &[&'static str])]) -> Self {
+        Self::with(None, profiles)
+    }
+    fn with(only: Option<&str>, profiles: &[(&str, bool, &[&'static str])]) -> Self {
+        let root = private_fixture();
+        let path = root.path().canonicalize().unwrap();
+        bootstrap::private_directory(&path.join("staging"), true).unwrap();
+        let journal = Arc::new(Journal::open(path.join("journal.json")).unwrap());
+        let campaign = Uuid::new_v4();
+        let manifest = &runtime().readiness.model_manifest;
+        journal
+            .begin(campaign, only.map(str::to_owned), manifest)
+            .unwrap();
+        let server = |&(name, reads_list, codes): &(&str, bool, &[&'static str])| {
+            let mut job = job(campaign);
+            hurried(&mut job);
+            job.profile.username = name.into();
+            if reads_list {
+                // Enough to see that none of them is there any more.
+                job.covered_posts = Some(["BeforeA", "BeforeB", "BeforeC"].map(Into::into).into());
+            } else {
+                job.resume_discovery = serde_json::from_value(
+                    json!({"mode":"bootstrap","state":"closed","reached_end":true,"passes":[]}),
+                )
+                .unwrap();
+            }
+            Mutex::new(Server {
+                job,
+                reads_list,
+                garbled: None,
+                codes: codes.to_vec(),
+                sealed: Vec::new(),
+                current: String::new(),
+                identity: None,
+                state: "queued",
+                asks: Vec::new(),
+                reasons: Vec::new(),
+            })
+        };
+        let servers = profiles.iter().map(server).collect();
+        Self {
+            root,
+            journal,
+            servers: Arc::new(servers),
+        }
+    }
+    fn server(&self, at: usize) -> MutexGuard<'_, Server> {
+        self.servers[at].lock().unwrap()
+    }
+    /// The owner pressed the button to go on when they were asked about this profile.
+    fn same_person(&self, profile: &str) {
+        let campaign = self.journal.state().unwrap().campaign.unwrap();
+        self.journal
+            .answer_whose(campaign.campaign_id, profile)
+            .unwrap();
+    }
+    /// One run, and how many photos it downloaded.
+    async fn runs(&self) -> (Result<()>, usize) {
+        let shared = self.servers.clone();
+        let peer = Peer::answering(Uuid::new_v4(), move |asked| answer(&shared, asked)).await;
+        let list = |server: &Mutex<Server>| {
+            let server = server.lock().unwrap();
+            let shown = server.codes.iter().filter(|_| server.reads_list);
+            let name = server.job.profile.username.clone();
+            (name, shown.copied().collect::<Vec<_>>())
+        };
+        let lists: Vec<_> = self.servers.iter().map(list).collect();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        media::Downloader::answered_by(listener.local_addr().unwrap());
+        let downloads = Arc::new(Mutex::new(0));
+        let served = downloads.clone();
+        let photos = tokio::spawn(async move {
+            loop {
+                let (stream, _) = listener.accept().await.unwrap();
+                *served.lock().unwrap() += 1;
+                let mut reader = BufReader::new(stream);
+                let mut line = String::new();
+                while line != "\r\n" {
+                    line.clear();
+                    reader.read_line(&mut line).await.unwrap();
+                }
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    PHOTO.len()
+                );
+                let answer = [head.as_bytes(), PHOTO].concat();
+                reader.get_mut().write_all(&answer).await.unwrap();
+            }
+        });
+        let (engine, host) = std::os::unix::net::UnixStream::pair().unwrap();
+        host.set_nonblocking(true).unwrap();
+        let output = rustix::io::dup(&engine).unwrap();
+        let app = tokio::spawn(async move {
+            let mut reader = BufReader::new(tokio::net::UnixStream::from_std(host).unwrap());
+            let (mut line, mut path) = (String::new(), "/".to_owned());
+            while reader.read_line(&mut line).await.unwrap() > 0 {
+                let frame: Value = serde_json::from_str(&line).unwrap();
+                line.clear();
+                if frame["type"] == "request" {
+                    let reply = json!({"v":1,"type":"response","id":frame["id"],"ok":true,
+                        "generation":frame["generation"],"result":page(&frame, &mut path, &lists)});
+                    let reply = format!("{reply}\n");
+                    reader.get_mut().write_all(reply.as_bytes()).await.unwrap();
+                }
+            }
+        });
+        let pace = crate::pace::tests::Fixture::new();
+        let staging = self.root.path().canonicalize().unwrap().join("staging");
+        let mut runner = Runner {
+            pipe: NativePipe::from_descriptors(engine.into(), output).unwrap(),
+            pace: pace.hurried(),
+            ..checkpointed_runner(peer.client.clone(), self.journal.clone())
+        };
+        let done = runner.campaign(None, None, &staging, None, false).await;
+        drop(runner);
+        app.await.unwrap();
+        photos.abort();
+        peer.finish().await;
+        // Nothing of any photo stays on this computer.
+        assert_eq!(std::fs::read_dir(&staging).unwrap().count(), 0);
+        assert!(self.journal.state().unwrap().records.is_empty());
+        let downloads = *downloads.lock().unwrap();
+        (done, downloads)
+    }
+}
+const TAKEN: [&str; 8] = [
+    "resume",
+    "inspect",
+    "resume",
+    "preflight",
+    "analysis",
+    "init",
+    "content",
+    "seal",
+];
+
+#[tokio::test]
+async fn a_verified_post_that_opens_as_another_accounts_is_passed_over_alone() {
+    let world = World::new(&["OtherPost", "FirstPost", "SecondPost"]);
+    let (done, downloads) = world.runs().await;
+    let error = done.unwrap_err();
+    // One is left for later. The owner is asked nothing.
+    assert_eq!(error.kind, Kind::IncompleteWork, "{error}");
+    assert_eq!(downloads, 2);
+    let server = world.server(0);
+    assert_eq!(server.sealed, ["FirstPost", "SecondPost"]);
+    for own in ["FirstPost", "SecondPost"] {
+        assert_eq!(server.asked_of(own), TAKEN);
+    }
+    // Not even its date was told.
+    assert_eq!(server.asked_of("OtherPost"), ["resume", "defer"]);
+    assert_eq!(server.reasons, ["deferred_acquisition_errors"]);
+}
+
+#[tokio::test]
+async fn three_verified_posts_that_open_as_another_accounts_stop_the_run_for_the_owner() {
+    let others = ["OtherOne", "OtherTwo", "OtherThree"];
+    let world = World::new(&[others[0], others[1], others[2], "OwnPost"]);
+    let (done, downloads) = world.runs().await;
+    let error = done.unwrap_err();
+    assert_eq!(error.kind, Kind::ProfileReplaced, "{error}");
+    assert_eq!(downloads, 0);
+    {
+        let mut server = world.server(0);
+        assert!(server.sealed.is_empty());
+        let told = others.map(|other| server.asked_of(other));
+        assert_eq!(
+            told,
+            [
+                vec!["resume", "defer"],
+                vec!["resume", "defer"],
+                vec!["resume"]
+            ]
+        );
+        // It is stopped there, and the next post is not opened.
+        assert!(server.asked_of("OwnPost").is_empty());
+        assert_eq!(server.reasons, ["operator_requested"]);
+        server.asks.clear();
+    }
+    // A run that goes on by itself is no answer.
+    let (done, downloads) = world.runs().await;
+    assert_eq!(done.unwrap_err().kind, Kind::ProfileReplaced);
+    assert_eq!(downloads, 0);
+    assert!(world.server(0).asked_of("OwnPost").is_empty());
+    world.server(0).asks.clear();
+    // The owner answers. It is not asked again, and still nothing is taken of them.
+    world.same_person(PROFILE);
+    let (done, downloads) = world.runs().await;
+    let error = done.unwrap_err();
+    assert_eq!(error.kind, Kind::IncompleteWork, "{error}");
+    assert_eq!(downloads, 1);
+    let server = world.server(0);
+    assert_eq!(server.sealed, ["OwnPost"]);
+    for other in others {
+        assert_eq!(server.asked_of(other), ["resume", "defer"]);
+    }
+}
+
+/// What the app has to do with one profile of a run says nothing about the next.
+#[tokio::test]
+async fn posts_of_others_are_counted_for_each_profile_of_a_run_of_all() {
+    let world = World::of_all(&[
+        ("sample.one", false, &["OtherOne", "OwnPost"]),
+        ("sample.two", false, &["OtherA", "OtherB", "OtherC", "OwnB"]),
+    ]);
+    let (done, downloads) = world.runs().await;
+    assert_eq!(done.unwrap_err().kind, Kind::ProfileReplaced);
+    assert_eq!(downloads, 1);
+    assert_eq!(world.server(0).sealed, ["OwnPost"]);
+    assert!(world.server(1).sealed.is_empty() && world.server(1).asked_of("OwnB").is_empty());
+    // One in each of three is nothing to ask about.
+    let world = World::of_all(&[
+        ("sample.one", false, &["OtherA"]),
+        ("sample.two", false, &["OtherB"]),
+        ("sample.three", false, &["OtherC"]),
+    ]);
+    let (done, downloads) = world.runs().await;
+    done.unwrap();
+    assert_eq!(downloads, 0);
+}
+
+/// Both names went to somebody else, and the owner says of each that it is right.
+#[tokio::test]
+async fn the_owner_is_asked_once_about_each_profile_of_a_run_of_all() {
+    let world = World::of_all(&[
+        ("sample.one", true, &["StrangeA"]),
+        ("sample.two", true, &["StrangeB", "StrangeC"]),
+    ]);
+    let (done, downloads) = world.runs().await;
+    assert_eq!(done.unwrap_err().kind, Kind::ProfileReplaced);
+    assert_eq!(downloads, 0);
+    assert!(world.server(0).asks.is_empty());
+    world.same_person("sample.one");
+    let (done, downloads) = world.runs().await;
+    assert_eq!(done.unwrap_err().kind, Kind::ProfileReplaced);
+    assert_eq!(downloads, 1);
+    assert_eq!(world.server(0).sealed, ["StrangeA"]);
+    // Not one name of a post was told, and nothing of it is kept.
+    assert_eq!(world.server(1).reasons, ["operator_requested"]);
+    assert!(world.server(1).asks.is_empty());
+    world.same_person("sample.two");
+    let (done, downloads) = world.runs().await;
+    done.unwrap();
+    assert_eq!(downloads, 2);
+    assert_eq!(world.server(1).sealed, ["StrangeB", "StrangeC"]);
+    assert!(world.journal.state().unwrap().campaign.is_none());
+}
+
+/// The computer went off right after the question was written. The owner never saw it, and the app
+/// takes the work up by itself.
+#[tokio::test]
+async fn a_question_that_nobody_saw_is_asked_again_and_not_answered_by_going_on() {
+    let world = World::with(Some(PROFILE), &[(PROFILE, true, &["StrangeA", "StrangeB"])]);
+    let job = world.server(0).job.clone();
+    assert!(world.journal.asks_whose(&job).unwrap());
+    for _ in 0..2 {
+        let (done, downloads) = world.runs().await;
+        assert_eq!(done.unwrap_err().kind, Kind::ProfileReplaced);
+        assert_eq!(downloads, 0);
+        let server = world.server(0);
+        assert!(server.asks.is_empty() && server.sealed.is_empty());
+    }
+    // An answer about another profile is none about this one.
+    world.same_person("sample.another");
+    assert_eq!(
+        world.runs().await.0.unwrap_err().kind,
+        Kind::ProfileReplaced
+    );
+    world.same_person(PROFILE);
+    let (done, downloads) = world.runs().await;
+    done.unwrap();
+    assert_eq!(downloads, 2);
+    assert_eq!(world.server(0).sealed, ["StrangeA", "StrangeB"]);
+}
+
+/// The job of before was passed over, so its list never closed. The next job is a new one.
+#[tokio::test]
+async fn a_new_job_after_one_that_was_passed_over_still_knows_the_profile() {
+    let world = World::with(Some(PROFILE), &[(PROFILE, true, &["StrangeA"])]);
+    {
+        let mut server = world.server(0);
+        server.job.covered_posts = Some(Vec::new());
+        let known = ["BeforeA", "BeforeB", "BeforeC"].map(Into::into);
+        server.job.known_posts = Some(known.into());
+    }
+    let (done, downloads) = world.runs().await;
+    assert_eq!(done.unwrap_err().kind, Kind::ProfileReplaced);
+    assert_eq!(downloads, 0);
+    let server = world.server(0);
+    assert!(server.asks.is_empty() && server.sealed.is_empty());
+}
+
+/// It is tried once more, and then the run goes on without this profile and comes to its end.
+#[tokio::test]
+async fn a_run_of_all_ends_well_beside_a_profile_whose_end_cannot_be_read() {
+    for garbled in ["complete", "seal"] {
+        let world = World::of_all(&[
+            ("sample.one", false, &["PostA"]),
+            ("sample.two", false, &["PostB"]),
+        ]);
+        world.server(0).garbled = Some(garbled);
+        let (done, _) = world.runs().await;
+        done.unwrap_or_else(|error| panic!("{garbled}: {error}"));
+        assert_eq!(world.server(0).state, "failed", "{garbled}");
+        assert_eq!(world.server(0).reasons, ["posts_unfinished"], "{garbled}");
+        assert_eq!(world.server(1).state, "succeeded", "{garbled}");
+        assert!(world.journal.state().unwrap().campaign.is_none());
+    }
+}
+
+/// The owner was asked and has not answered yet. The other profiles do not wait for that.
+#[tokio::test]
+async fn a_run_of_all_goes_past_a_profile_that_the_owner_was_already_asked_about() {
+    let world = World::of_all(&[
+        ("sample.one", true, &["StrangeA"]),
+        ("sample.two", false, &["PostB"]),
+    ]);
+    let (done, downloads) = world.runs().await;
+    assert_eq!(done.unwrap_err().kind, Kind::ProfileReplaced);
+    assert_eq!((world.server(0).state, downloads), ("queued", 0));
+    let (done, downloads) = world.runs().await;
+    done.unwrap();
+    assert_eq!(downloads, 1);
+    {
+        let server = world.server(0);
+        assert_eq!(server.state, "failed");
+        // Not one name of a post was told.
+        assert!(server.asks.is_empty() && server.sealed.is_empty());
+    }
+    assert_eq!(world.server(1).sealed, ["PostB"]);
+    assert!(world.journal.state().unwrap().campaign.is_none());
+}

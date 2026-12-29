@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { build } from 'esbuild';
+import { bar, pagesOf, ready } from './pages.mjs';
 
 const sourceRoot = fileURLToPath(new URL('../../', import.meta.url));
 const stubKey = `muselens-browser-layout-test-${randomUUID()}`;
@@ -29,6 +30,21 @@ class WebContents extends EventEmitter {
   getURL() {
     return 'https://www.instagram.com/fixture_owner/';
   }
+  /** What the page was told over its line. */
+  told = [];
+  debugger = Object.assign(new EventEmitter(), {
+    attached: false,
+    isAttached() {
+      return this.attached;
+    },
+    attach() {
+      this.attached = true;
+    },
+    detach() {
+      this.attached = false;
+    },
+    sendCommand: async (method, words) => void (method === 'Emulation.setDeviceMetricsOverride' && this.told.push(words)),
+  });
   zoom = 1;
   getZoomFactor() {
     return this.zoom;
@@ -59,6 +75,7 @@ class WebContentsView {
   getBounds() {
     return this.bounds;
   }
+  setBorderRadius() {}
   setVisible(visible) {
     this.visible = visible;
   }
@@ -70,7 +87,10 @@ before(async () => {
     await mkdir(parent, { mode: 0o700, recursive: true });
   harness = await realpath(await mkdtemp(join(parent, 'muselens-browser-layout-test-')));
   await chmod(harness, 0o700);
-  globalThis[Symbol.for(stubKey)] = { WebContentsView };
+  globalThis[Symbol.for(stubKey)] = {
+    WebContentsView,
+    ...pagesOf(WebContents),
+  };
   const outfile = join(harness, 'browser-layout.bundle.mjs');
   const compiled = await build({
     stdin: {
@@ -95,7 +115,7 @@ before(async () => {
           }));
           plugin.onLoad({ filter: /.*/, namespace: 'browser-layout-test' }, () => ({
             loader: 'js',
-            contents: `export const WebContentsView = globalThis[Symbol.for(${JSON.stringify(stubKey)})].WebContentsView;`,
+            contents: `export const { BrowserWindow, WebContentsView, screen } = globalThis[Symbol.for(${JSON.stringify(stubKey)})];`,
           }));
         },
       },
@@ -113,7 +133,7 @@ after(async () => {
   }
 });
 
-function fixture(first = {}) {
+function fixture(first = {}, picture) {
   const window = {
     minimized: false,
     bounds: { x: 0, y: 0, width: 1320, height: 960 },
@@ -134,6 +154,8 @@ function fixture(first = {}) {
     getContentBounds() {
       return { ...this.bounds };
     },
+    getBounds: () => ({ x: 0, y: 0, width: 1336, height: 999 }),
+    isVisible: () => true,
     getNormalBounds: () => ({ x: 0, y: 0, width: 1336, height: 999 }),
   };
   const session = new EventEmitter();
@@ -141,7 +163,7 @@ function fixture(first = {}) {
   session.setPermissionCheckHandler = () => {};
   session.setDevicePermissionHandler = () => {};
   session.setDisplayMediaRequestHandler = () => {};
-  const browser = new BrowserHost(window, session, () => {});
+  const browser = new BrowserHost(window, session, () => {}, undefined, undefined, picture);
   const view = window.contentView.children[0];
   const contents = browser.contents;
   const preserved = () => {
@@ -162,82 +184,132 @@ test('fresh visible viewport applies while minimized without a restore or anothe
     width: firstViewport.width,
     height: firstViewport.height,
   });
-  assert.equal(view.boundsCalls.length, 1);
 
   window.minimized = true;
   browser.layout();
   browser.setViewport(firstViewport);
   assert.deepEqual(view.bounds, { x: 274, y: 198, width: 980, height: 650 });
-  assert.equal(view.boundsCalls.length, 2, 'fresh validated geometry applies while minimized');
   preserved();
 
   // Main's restore handler only calls layout: no resize or second viewport report.
   window.minimized = false;
   browser.layout();
   assert.deepEqual(view.bounds, { x: 274, y: 198, width: 980, height: 650 });
-  assert.equal(view.boundsCalls.length, 3);
   assert.equal(view.visible, true);
   preserved();
 });
 
-test('a replacement view receives clipped positive bounds once while minimized', async () => {
-  const { window, browser, view } = fixture();
-  const oldContents = browser.contents;
-  window.minimized = true;
-  browser.setViewport({ x: 20, y: 30, width: 620, height: 700, visible: true });
-  window.bounds = { x: 0, y: 0, width: 660, height: 652 };
-  browser.beginInvocation();
-  const invoke = (op, args, generation) =>
-    browser.handle(
-      { v: 1, type: 'request', id: generation, generation, op, args, timeout: 1 },
-      new AbortController().signal,
-    );
-  assert.equal(await invoke('begin', { profile: 'fixture_owner' }, 1), 'ready');
-  assert.equal(await invoke('replace', { previous_generation: 1 }, 2), 'replaced');
-  const replacement = window.contentView.children[0];
-  assert.equal(window.contentView.children.length, 1);
-  assert.notEqual(replacement, view);
-  assert.equal(oldContents.isDestroyed(), true);
-  assert.deepEqual(replacement.bounds, { x: 20, y: 30, width: 620, height: 622 });
-  assert.equal(replacement.boundsCalls.length, 1);
-  browser.setViewport({ x: 10, y: 10, width: 400, height: 300, visible: true });
-  assert.equal(
-    replacement.boundsCalls.length,
-    2,
-    'an initialized minimized view accepts fresh validated geometry',
-  );
-  assert.deepEqual(replacement.bounds, { x: 10, y: 10, width: 400, height: 300 });
-  window.minimized = false;
-  browser.layout();
-  assert.deepEqual(replacement.bounds, { x: 10, y: 10, width: 400, height: 300 });
-  browser.dispose();
-});
-
-test('a minimized window that has no size keeps the page and its replacement at their size', async () => {
-  // As Windows tells it.
-  const none = { x: -21333, y: -21333, width: 0, height: 0 };
+test('the page of the work is drawn outside the window, at the size and sharpness it had there', async () => {
   const slot = { x: 20, y: 30, width: 620, height: 700 };
   const { window, browser, view } = fixture();
   browser.setViewport({ ...slot, visible: true });
-  window.minimized = true;
-  window.bounds = none;
-  browser.layout();
-  assert.deepEqual([view.bounds, view.visible], [slot, true]);
-  assert.equal(browser.setViewport({ ...slot, width: 600, visible: true }), true);
   browser.beginInvocation();
   const invoke = (op, args, generation) =>
     browser.handle({ v: 1, type: 'request', id: generation, generation, op, args, timeout: 1 }, new AbortController().signal);
   await invoke('begin', { profile: 'fixture_owner' }, 1);
-  await invoke('replace', { previous_generation: 1 }, 2);
-  const replacement = window.contentView.children[0];
-  assert.notEqual(replacement, view);
-  assert.deepEqual([replacement.bounds, replacement.visible], [{ ...slot, width: 600 }, true]);
-  browser.dispose();
+  assert.equal(view.webContents.isDestroyed(), true);
+  assert.deepEqual(window.contentView.children, []);
+  const first = browser.contents.window;
+  const { show, width, height, webPreferences } = first.options;
+  assert.deepEqual([show, width, height, webPreferences.offscreen, webPreferences.sandbox], [false, 620, 700, { deviceScaleFactor: 1.5 }, true]);
+  await ready();
+  // The real screen of the computer, and the place that the page has on it. Its size too: a window can be a dot larger.
+  const place = (x, y) => ({ width: 620, height: 700, deviceScaleFactor: 0, mobile: false, screenWidth: 1920, screenHeight: 1080, positionX: x, positionY: y });
+  assert.deepEqual(browser.contents.told, [place(20, 30)]);
+  // The window may stand half beside the screen, and Chromium takes no such place.
+  const { bounds } = window;
+  window.bounds = { ...bounds, x: -300 };
+  browser.setViewport({ ...slot, y: 31, visible: true });
+  assert.deepEqual(browser.contents.told.at(-1), place(0, 31));
+  window.bounds = bounds;
+  browser.setViewport({ ...slot, visible: true });
 
-  // An app that began minimized.
-  const early = fixture({ minimized: true, bounds: none });
-  assert.ok(early.view.bounds.width > 0 && early.view.bounds.height > 0);
-  early.browser.dispose();
+  // Windows gives a minimized window no size. The page keeps its own, and takes a new one.
+  window.minimized = true;
+  window.bounds = { x: -21333, y: -21333, width: 0, height: 0 };
+  browser.layout();
+  assert.deepEqual(first.sizes, []);
+  assert.equal(browser.setViewport({ ...slot, width: 600, visible: true }), true);
+  assert.deepEqual(first.sizes, [[600, 700]]);
+  assert.equal(browser.contents.told.at(-1).width, 600);
+  browser.setViewport({ ...slot, visible: false });
+  assert.deepEqual(first.sizes, [[600, 700]]);
+  assert.equal(browser.contents.window, first);
+
+  // So does the page that takes its place.
+  await invoke('replace', { previous_generation: 1 }, 2);
+  assert.equal(first.isDestroyed(), true);
+  const second = browser.contents.window;
+  assert.deepEqual([second.options.width, second.options.height], [600, 700]);
+  browser.dispose();
+  assert.equal(second.isDestroyed(), true);
+});
+
+test('a run is told of a page that has opened nothing yet, so that it does not read it', async () => {
+  const begun = async (url, loading = false) => {
+    const { browser } = fixture();
+    browser.beginInvocation();
+    await ready();
+    Object.assign(browser.contents, { getURL: () => url, isCrashed: () => false, isLoadingMainFrame: () => loading });
+    const reply = await browser.handle({ v: 1, type: 'request', id: 1, generation: 1, op: 'begin', args: { profile: 'fixture_owner' }, timeout: 1 }, new AbortController().signal);
+    browser.dispose();
+    return reply;
+  };
+  assert.equal(await begun('about:blank'), 'blank');
+  assert.equal(await begun(''), 'blank');
+  assert.equal(await begun('https://www.instagram.com/fixture_owner/'), 'ready');
+  assert.equal(await begun('', true), 'ready', 'an address is on its way');
+});
+
+test('a page that the owner has to use opens in the window, once the work has ended', async () => {
+  const { window, browser } = fixture();
+  browser.setHandsOn(false);
+  browser.beginInvocation();
+  await browser.handle({ v: 1, type: 'request', id: 1, generation: 1, op: 'begin', args: { profile: 'fixture_owner' }, timeout: 1 }, new AbortController().signal);
+  await ready();
+  const work = browser.contents;
+  browser.setHandsOn(true);
+  assert.equal(browser.contents, work, 'not while the engine uses it');
+  await browser.handle({ v: 1, type: 'request', id: 2, generation: 1, op: 'close', args: {}, timeout: 1 }, new AbortController().signal);
+  // The end of the work stops what loads, so a page that opened before it would be given up at once.
+  browser.setHandsOn(true, true);
+  browser.setHandsOn(true);
+  assert.equal(browser.contents, work, 'not before the work has ended');
+  await browser.endInvocation();
+  const opened = [];
+  WebContents.prototype.loadURL = async (url) => void opened.push(url);
+  try {
+    browser.setHandsOn(true);
+    assert.deepEqual(opened, ['https://www.instagram.com/fixture_owner/']);
+    browser.setHandsOn(true);
+    assert.equal(opened.length, 1);
+  } finally {
+    delete WebContents.prototype.loadURL;
+  }
+  assert.equal(work.isDestroyed(), true);
+  assert.equal(window.contentView.children[0].webContents, browser.contents);
+  browser.dispose();
+});
+
+test('the owner sees pictures of the work while its place and the window are in sight', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const pictures = [];
+  const { window, browser } = fixture({}, (jpeg) => pictures.push(jpeg));
+  browser.setViewport({ x: 20, y: 30, width: 620, height: 700, visible: true });
+  browser.beginInvocation();
+  assert.deepEqual(pictures.splice(0), [null]);
+  const paint = () => {
+    for (let each = 0; each < 10; each++) browser.contents.emit('paint', {}, {}, { toJPEG: () => `picture ${each}` });
+    t.mock.timers.tick(125);
+    return pictures.splice(0);
+  };
+  assert.deepEqual(paint(), ['picture 9']);
+  window.minimized = true;
+  assert.deepEqual(paint(), []);
+  window.minimized = false;
+  browser.setViewport({ x: 20, y: 30, width: 620, height: 700, visible: false });
+  assert.deepEqual(paint(), []);
+  browser.dispose();
 });
 
 test('minimized invalid and hidden reports preserve the last validated visible geometry', () => {
@@ -245,7 +317,6 @@ test('minimized invalid and hidden reports preserve the last validated visible g
   const valid = { x: 260, y: 180, width: 1000, height: 700, visible: true };
   browser.setViewport(valid);
   const bounds = { ...view.bounds };
-  const calls = view.boundsCalls.length;
   window.minimized = true;
   for (const change of [
     { x: -1 },
@@ -267,7 +338,6 @@ test('minimized invalid and hidden reports preserve the last validated visible g
     assert.equal(browser.setViewport({ ...valid, ...stale }), false);
   browser.setViewport({ x: 20, y: 30, width: 200, height: 100, visible: false });
   assert.deepEqual(view.bounds, bounds);
-  assert.equal(view.boundsCalls.length, calls);
   assert.equal(view.visible, false);
   preserved();
 
@@ -278,95 +348,53 @@ test('minimized invalid and hidden reports preserve the last validated visible g
   preserved();
 });
 
-test('resize intersects pending owned work and recovers from stale viewport reports', async () => {
+test('resize cuts the view at the window and recovers from stale viewport reports', () => {
   const { window, browser, view, preserved } = fixture();
-  const contents = browser.contents;
-  const frame = contents.mainFrame;
   const wide = { x: 274, y: 198, width: 980, height: 650, visible: true };
   browser.setViewport(wide);
-  browser.beginInvocation();
-  const controller = new AbortController();
-  let id = 0;
-  const invoke = (op, args = {}) =>
-    browser.handle(
-      {
-        v: 1,
-        type: 'request',
-        id: ++id,
-        generation: 1,
-        op,
-        args,
-        timeout: 1,
-      },
-      controller.signal,
-    );
-  assert.equal(await invoke('begin', { profile: 'fixture_owner' }), 'ready');
-  const ownership = [browser.generation, browser.document, browser.invocation];
-  let finish;
-  contents.evaluate = (script, gesture) => {
-    assert.equal(gesture, false);
-    assert.ok(script.includes('scrollBy(0, 100)'));
-    return new Promise((resolve) => {
-      finish = resolve;
-    });
-  };
-  const work = invoke('evaluate', { script: 'scrollBy(0, 100); "scrolled"' });
-  try {
-    window.bounds = { x: 0, y: 0, width: 660, height: 652 };
-    browser.layout();
-    const clipped = { x: 274, y: 198, width: 386, height: 454 };
-    assert.deepEqual(view.bounds, clipped);
-    assert.equal(view.visible, true);
-    assert.equal(browser.setViewport(wide), false);
-    assert.deepEqual(view.bounds, clipped);
-    assert.equal(browser.setViewport({ ...wide, visible: false }), true);
-    assert.equal(view.visible, false, 'stale hide must not leave the native view over an overlay');
-    assert.throws(
-      () => browser.setViewport({ ...wide, width: Number.NaN, visible: false }),
-      (error) => error.code === 'protocol',
-    );
+  window.bounds = { x: 0, y: 0, width: 660, height: 652 };
+  browser.layout();
+  const clipped = { x: 274, y: 198, width: 386, height: 454 };
+  assert.deepEqual(view.bounds, clipped);
+  assert.equal(view.visible, true);
+  assert.equal(browser.setViewport(wide), false);
+  assert.deepEqual(view.bounds, clipped);
+  assert.equal(browser.setViewport({ ...wide, visible: false }), true);
+  assert.equal(view.visible, false, 'stale hide must not leave the native view over an overlay');
+  assert.throws(
+    () => browser.setViewport({ ...wide, width: Number.NaN, visible: false }),
+    (error) => error.code === 'protocol',
+  );
 
-    const fresh = { x: 20, y: 300, width: 620, height: 300, visible: true };
-    window.minimized = true;
-    assert.equal(browser.setViewport(fresh), true);
-    assert.deepEqual(view.bounds, { x: 20, y: 300, width: 620, height: 300 });
-    assert.equal(view.visible, true);
-    window.minimized = false;
-    window.bounds = { x: 0, y: 0, width: 10, height: 10 };
-    browser.layout();
-    assert.equal(view.visible, false, 'a disjoint desired viewport has no drawable intersection');
-    window.bounds = { x: 0, y: 0, width: 660, height: 652 };
-    browser.layout();
-    assert.deepEqual(view.bounds, { x: 20, y: 300, width: 620, height: 300 });
-    assert.equal(view.visible, true, 'interim clipping must not replace the desired cache');
-    preserved();
-    assert.equal(contents.mainFrame, frame);
-    assert.deepEqual([browser.generation, browser.document, browser.invocation], ownership);
-    assert.equal(contents.stops, 1);
-    assert.equal(controller.signal.aborted, false);
-  } finally {
-    finish('scrolled');
-    assert.equal(await work, 'scrolled');
-    assert.equal(await invoke('close'), 'closed');
-  }
+  const fresh = { x: 20, y: 300, width: 620, height: 300, visible: true };
+  window.minimized = true;
+  assert.equal(browser.setViewport(fresh), true);
+  assert.deepEqual(view.bounds, { x: 20, y: 300, width: 620, height: 300 });
+  assert.equal(view.visible, true);
+  window.minimized = false;
+  window.bounds = { x: 0, y: 0, width: 10, height: 10 };
+  browser.layout();
+  assert.equal(view.visible, false, 'a disjoint desired viewport has no drawable intersection');
+  window.bounds = { x: 0, y: 0, width: 660, height: 652 };
+  browser.layout();
+  assert.deepEqual(view.bounds, { x: 20, y: 300, width: 620, height: 300 });
+  assert.equal(view.visible, true, 'interim clipping must not replace the desired cache');
+  preserved();
 });
 
 test('resize retains the first minimized desired viewport through shrink restore and growth', () => {
   const { window, browser, view, preserved } = fixture();
-  const calls = view.boundsCalls.length;
   const desired = { x: 274, y: 198, width: 980, height: 650, visible: true };
   window.minimized = true;
   assert.equal(browser.setViewport(desired), true);
   window.bounds = { x: 0, y: 0, width: 660, height: 652 };
   browser.layout();
   assert.deepEqual(view.bounds, { x: 274, y: 198, width: 980, height: 650 });
-  assert.equal(view.boundsCalls.length, calls + 1);
   assert.equal(browser.setViewport(desired), false);
   assert.throws(
     () => browser.setViewport({ ...desired, width: Number.NaN }),
     (error) => error.code === 'protocol',
   );
-  assert.equal(view.boundsCalls.length, calls + 1);
 
   window.minimized = false;
   browser.layout();
@@ -378,14 +406,56 @@ test('resize retains the first minimized desired viewport through shrink restore
   preserved();
 });
 
-test('a low place shows more of the page while it is only watched, and none is made small to sign in', () => {
+test('no page is ever zoomed, because it would get smaller photos', () => {
   const { browser, view } = fixture();
+  // As an earlier version left it, which got smaller photos.
+  view.webContents.zoom = 0.5;
   browser.setViewport({ x: 10, y: 10, width: 900, height: 420, visible: true });
+  for (const hands of [false, true, false]) {
+    browser.setHandsOn(hands);
+    assert.equal(view.webContents.zoom, 1);
+  }
+});
+
+test('the owner sees the page of the work without its menu and its scroll bar', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const seen = [];
+  const { browser } = fixture({}, (jpeg) => jpeg && seen.push(jpeg));
+  browser.setViewport({ x: 10, y: 10, width: 469, height: 420, visible: true });
+  browser.beginInvocation();
+  await browser.handle({ v: 1, type: 'request', id: 1, generation: 1, op: 'begin', args: { profile: 'fixture_owner' }, timeout: 1 }, new AbortController().signal);
+  await ready();
+  const image = (width) => ({ getSize: () => ({ width, height: 840 }), crop: (part) => ({ toJPEG: () => part, resize: ({ width }) => ({ toJPEG: () => ({ ...part, drawn: width }) }) }), toJPEG: () => 'whole' });
+  const paint = (width) => {
+    browser.contents.emit('paint', {}, {}, image(width));
+    t.mock.timers.tick(1000);
+    return seen.pop();
+  };
   browser.setHandsOn(false);
-  const watched = view.webContents.zoom;
-  assert.ok(watched >= 0.5 && watched < 1, String(watched));
+  // As wide as the photos need, with room for the menu and the bar, on a screen twice as sharp.
+  const { window: own } = browser.contents;
+  assert.deepEqual([own.sizes.at(-1), browser.contents.zoom], [[1025, 840], 1]);
+  assert.deepEqual([browser.contents.told.at(-1).width, browser.contents.told.at(-1).height], [1025, 840]);
+  assert.deepEqual(paint(2050), { x: 144, y: 0, width: 1876, height: 840, drawn: 938 });
+  // A page this narrow has its menu at the bottom, and nothing at the left to hide.
+  browser.setViewport({ x: 10, y: 10, width: 260, height: 420, visible: true });
+  assert.deepEqual(own.sizes.at(-1), [665, 1050]);
+  assert.deepEqual(paint(1330), { x: 0, y: 0, width: 1300, height: 840, drawn: 520 });
   browser.setHandsOn(true);
-  assert.equal(view.webContents.zoom, 1);
+  assert.deepEqual([own.sizes.at(-1), browser.contents.zoom, paint(520)], [[260, 420], 1, 'whole']);
+  assert.equal(browser.contents.told.at(-1).width, 260);
+  browser.dispose();
+});
+
+test('nothing is cut at the right where the scroll bar lies over the page', async () => {
+  bar.takes = 0;
+  const { browser } = fixture();
+  browser.setViewport({ x: 10, y: 10, width: 469, height: 420, visible: true });
+  browser.beginInvocation();
+  await browser.handle({ v: 1, type: 'request', id: 1, generation: 1, op: 'begin', args: { profile: 'fixture_owner' }, timeout: 1 }, new AbortController().signal);
   browser.setHandsOn(false);
-  assert.equal(view.webContents.zoom, watched);
+  await ready();
+  assert.deepEqual(browser.contents.window.sizes.at(-1), [1010, 840]);
+  browser.dispose();
+  bar.takes = 15;
 });

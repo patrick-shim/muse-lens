@@ -1,7 +1,6 @@
 #!/bin/bash
 # The existing native roles share one deployment unit. Only Caddy binds externally.
 set -euo pipefail
-[[ "$MUSELENS_POSTGRES_DATABASE" == muselens_db ]] || exit 64
 # Without it, Caddy would take every caller for the outside proxy, or none.
 : "${MUSELENS_TRUSTED_EDGE_ADDRESS:?The setting MUSELENS_TRUSTED_EDGE_ADDRESS is missing.}"
 export MUSELENS_LISTEN_ADDRESS=127.0.0.1
@@ -12,7 +11,7 @@ if [[ $# == 1 && "$1" == --healthcheck ]]; then
     exec curl --fail --silent --output /dev/null --noproxy '*' --max-time 3 \
         --header "Host: $MUSELENS_SITE_HOST:$MUSELENS_SITE_PORT" http://127.0.0.1:8080/readyz
 fi
-[[ $# == 0 ]] || exit 64
+[[ $# == 0 ]] || exit 2
 children=()
 shutdown() {
     trap '' INT TERM
@@ -41,7 +40,8 @@ wait_for_worker_or_delay() {
 while true; do
     muselens-core-worker &
     wait_for_worker_or_delay
-    echo 'Archive worker stopped. Check Storage and worker diagnostics. Retrying in 30 seconds.' >&2
+    printf '{"timestamp":"%s","level":"warn","service":"muselens-backend","environment":"%s","version":"%s","event":"worker_restarts","message":"The archive worker stopped and starts again","retry_delay_seconds":30}\n' \
+        "$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" "${MUSELENS_ENVIRONMENT:-development}" "${MUSELENS_VERSION:-unknown}"
     sleep 30 &
     wait_for_worker_or_delay
 done

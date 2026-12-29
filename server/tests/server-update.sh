@@ -5,7 +5,9 @@
 #   cargo build --locked -p muselens-ops --bin muselens-ops --example update-fixture
 #   bash tests/server-update.sh target/debug
 set -euo pipefail
-programs=$(realpath "${1:?usage: server-update.sh FOLDER_OF_THE_PROGRAMS}")
+usage() { sed -n '2,/^set /{/^set /!p;}' "$0" >&2; exit 2; }
+[[ $# == 1 ]] || usage
+programs=$(realpath "$1")
 cd "$(dirname "$0")/.."
 [[ $(id -u) == 0 ]] || { echo 'Run as root (user switch).' >&2; exit 1; }
 [[ -z $(docker ps -aq --filter label=com.docker.compose.project=muselens) ]] ||
@@ -41,24 +43,26 @@ bind=$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')
 port=18081
 
 home=$work/unified
-# As on the real server: the release is in the update home, and holds the database's secrets.
-present=$home/u10-fixture
-mkdir -p "$work"/{backups,evidence,staging,archive,shop} "$present"/{bin,settings,database-settings} "$home"/{bin,settings}
+# As `muselens-ops install` leaves it. The last part here tries that itself.
+settings=$home/settings release=$home/releases/160
+mkdir -p "$work"/{backups,evidence,staging,archive,shop} "$settings/database-settings" "$release/bin" "$home/updates"/{shared,answers}
 cat >> "$work/private/operator.env" <<EOF
+MUSELENS_LOG_DRIVER=local
 MUSELENS_BIND_ADDRESS=$bind
 MUSELENS_HTTP_PORT=$port
 MUSELENS_DEPLOY_WAIT_SECONDS=30
 EOF
-for role in runtime schema backup; do mv "$work/private/${role}_dsn" "$present/settings/${role^^}"; done
-sed -E "s#$work/private/(runtime|schema|backup)_dsn#$present/settings/\U\1#" "$work/private/operator.env" > "$home/settings/operator.env"
+for role in runtime schema backup; do mv "$work/private/${role}_dsn" "$settings/${role^^}"; done
+sed -E "s#$work/private/(runtime|schema|backup)_dsn#$settings/\U\1#" "$work/private/operator.env" > "$settings/operator.env"
 rm "$work/private/operator.env"
-echo source > "$home/bin/muselens-caption-source"
-echo chosen > "$present/database-settings/chosen"
 printf fixture-token > "$work/private/github-token"
-cat > "$present/.env" <<EOF
-MUSELENS_IMAGE_TAG=first
+echo MUSELENS_IMAGE_TAG=first > "$release/release.env"
+cat > "$settings/server.env" <<EOF
+MUSELENS_UPDATES_DIR=$home/updates
+MUSELENS_DATABASE_SETTINGS_DIR=$settings/database-settings
 MUSELENS_BIND_ADDRESS=$bind
 MUSELENS_HTTP_PORT=$port
+MUSELENS_POSTGRES_DATABASE=muselens_db
 MUSELENS_POSTGRES_HOST=$address
 MUSELENS_POSTGRES_ADDRESS=$address
 MUSELENS_ADMIN_USERNAME=fixture
@@ -70,26 +74,28 @@ MUSELENS_CONTAINER_GID=$uid
 MUSELENS_POSTGRES_CA_FILE=$work/private/ca.crt
 MUSELENS_STAGING_HOST_PATH=$work/staging
 MUSELENS_ARCHIVE_HOST_PATH=$work/archive
-MUSELENS_STANDALONE_RUNTIME_DSN_FILE=$present/settings/RUNTIME
+MUSELENS_STANDALONE_RUNTIME_DSN_FILE=$settings/RUNTIME
 MUSELENS_ADMIN_PASSWORD_FILE=$work/private/admin
 MUSELENS_SESSION_SECRET_FILE=$work/private/session
 MUSELENS_TOKEN_DERIVATION_SECRET_FILE=$work/private/token
 EOF
 # The real file, for a machine with fewer processors and without a mounted archive.
 sed -E 's/^( +cpus:).*/\1 0.5/; s/, propagation: rslave//' compose.unified.yaml > "$work/compose.unified.yaml"
-cp "$work/compose.unified.yaml" "$present/"
-mkdir -p "$present/updates"/{shared,answers}
-echo old > "$present/bin/muselens-ops"
+cp "$work/compose.unified.yaml" "$release/"
+echo 160 > "$release/bin/muselens-ops"
+ln -s releases/160 "$home/current"
+ln -s current/bin "$home/bin"
+echo '{"installed":{"version":"0.00.11","build":160}}' > "$home/updates/memory.json"
 cp "$programs/muselens-ops" "$programs/examples/update-fixture" "$work/"
 chmod 755 "$work" "$work/muselens-ops" "$work/update-fixture"
 chmod 700 "$work"/{private,backups,evidence}
-chmod 600 "$work/private"/* "$home/settings/operator.env" "$present"/{.env,settings/*}
+chmod 600 "$work/private"/* "$release/release.env" "$settings"/{*.env,RUNTIME,SCHEMA,BACKUP}
 chown -R $uid:$uid "$work"/{private,backups,evidence,staging,archive,shop,unified}
 
 # A stand-in server: it answers with its version, or not at all.
-server_image() { # tag version healthy
+server_image() { # tag version healthy build
     mkdir -p "$work/image"
-    printf '{"status":"ok","version":"%s","build":1,"commit":null}' "$2" > "$work/image/healthz"
+    printf '{"status":"ok","version":"%s","build":%s,"commit":null,"database":4}' "$2" "${4:-1}" > "$work/image/healthz"
     printf ready > "$work/image/readyz"
     cat > "$work/image/Dockerfile" <<EOF
 FROM $web_image
@@ -141,25 +147,27 @@ change() { # from to statement
 }
 change "$old" "$new" "$there"
 change "$new" "$old" 'ALTER TABLE library.photos DROP update_fixture;'
+# One more version further, with no script that goes there at once.
+further='ALTER TABLE library.photos ADD update_fixture_2 text;'
+far=$({ echo "BEGIN; $there $further"; cat "$dir/identity.sql"; echo '; ROLLBACK;'; } | run_sql)
+[[ ${#far} == 64 && $far != "$new" ]] || fail 'the schema after the changed one'
+change "$new" "$far" "$further"
+change "$far" "$new" 'ALTER TABLE library.photos DROP update_fixture_2;'
 cp operations/sql/product-release.sql "$work/scripts/"
 
 finish_work() { run_sql -c "UPDATE library.job_runs SET lease_expires_at=now()"; }
 finish_work
 
-echo '== a server that was installed by hand is taken over while it runs'
+echo '== the present server is left alone while nothing is published'
 server_image first 0.00.11 true
-as_operator docker compose --project-name muselens --env-file "$present/.env" \
-    --project-directory "$present" --file "$present/compose.unified.yaml" up -d --wait --no-build --pull never >"$work/first.log" 2>&1 || { cat "$work/first.log"; fail "the first server did not start"; }
-[[ $(answers) == 0.00.11 ]] || fail 'the first server'
-as_operator "$work/muselens-ops" update-adopt --home "$home" --present "$present" --version 0.00.11 --build 160
+as_operator docker compose --project-name muselens --env-file "$settings/server.env" --env-file "$release/release.env" \
+    --project-directory "$release" --file "$release/compose.unified.yaml" up -d --wait --no-build --pull never >"$work/first.log" 2>&1 || { cat "$work/first.log"; fail "the first server did not start"; }
 finds 0.00.11 160 "$old"
 setpriv --reuid=$uid --regid=$uid --clear-groups "$work/update-fixture" serve "$work/shop" $hub > "$work/serve.log" &
 serving=$!
 for ((i = 0; i < 50; i++)); do grep -q listening "$work/serve.log" && break; sleep 0.1; done
 pass
 [[ $(status state) == up_to_date && -z $(status problem) ]] || fail 'nothing is published yet'
-docker inspect "$(docker ps --quiet --filter label=com.docker.compose.project=muselens)" |
-  grep -q "$home/updates/shared" || fail 'the server that was taken over does not know the updater'
 
 echo '== a published version is installed, after a backup, and offered to apps'
 publish 0.00.12 161 "$old"
@@ -175,15 +183,10 @@ cmp "$home/updates/shared/apps/161/MuseLens.dmg" "$work/shop/MuseLens.dmg"
 [[ $(cat "$home/bin/muselens-ops") == 161 && -x $home/bin/muselens-ops ]] || fail 'the programs'
 [[ $(product) == 161 ]] || fail 'the version in the database'
 
-echo '== the folder of the release that was installed by hand is not needed any more'
-! grep -rq u10-fixture "$home"/{current,settings,releases,updates} || fail 'something names the old folder'
-! docker inspect "$(docker ps --quiet --filter label=com.docker.compose.project=muselens)" |
-  grep -q u10-fixture || fail 'the server uses the old folder'
-rm -rf -- "$present" "$home/bin-before-updates"
-[[ $(cat "$home/settings/database-settings/chosen") == chosen ]] || fail 'the settings of the database'
-# What the daily backup does.
+echo '== the daily backup runs with the programs of the present release'
 as_operator "$work/muselens-ops" --project-root "$home/current" --environment-file "$home/settings/operator.env" \
     backup --scheduled | grep -q '^backup-ok ' || fail 'the daily backup'
+[[ $(cut -c1-10 "$home/updates/shared/backed-up") == $(date -u +%F) ]] || fail 'the server cannot see the backup'
 
 echo '== a version that does not answer is taken back'
 publish 0.00.13 162 "$old" false
@@ -203,32 +206,313 @@ pass
 finds 0.00.14 163 "$old"
 [[ $(product) == 163 ]] || fail 'the version in the database'
 
+echo '== a server of a checkout runs before it is published, and the published one comes back'
+checkout=$work/checkout
+stand=$checkout/server
+mkdir -p "$checkout/scripts" "$stand/crates/core/src" "$stand/crates/postgres/sql/compact" "$work/tools"
+cp ../scripts/try-server.sh "$checkout/scripts/"
+cp "$work/compose.unified.yaml" "$stand/"
+checked_out() { # version healthy, build that it says
+    printf 'pub const SERVER_VERSION: &str = "%s";\npub const SERVER_BUILD: i64 = 1;\npub const DATABASE_VERSION: i64 = 4;\n' "$1" > "$stand/crates/core/src/product.rs"
+    server_image unused "$1" "$2" "${3:-1}"
+    cp "$work/image/healthz" "$work/image/readyz" "$stand/"
+    # In place of the program: one that says yes, and knows the database of its checkout.
+    printf '#!/bin/sh\n# trial %s\n' "$(cat "$stand/crates/postgres/sql/compact/identity.sha256")" > "$stand/muselens-ops"
+    { sed "s/^FROM .*/& AS unified/" "$work/image/Dockerfile"; printf 'FROM scratch AS compact-operations\nCOPY muselens-ops /\n'; } > "$stand/Dockerfile"
+}
+echo "$old" > "$stand/crates/postgres/sql/compact/identity.sha256"
+cp "$dir/identity.sql" "$stand/crates/postgres/sql/compact/"
+mkdir -p "$stand/scripts" && cp scripts/database-way.sh "$stand/scripts/"
+mkdir -p "$stand/operations/sql/changes" && touch "$stand/operations/sql/changes/none.sql"
+printf '#!/bin/sh\n[ "$1" = show ] && echo "{ path=%s/current/bin/muselens-ops ; argv[]=muselens-ops update --home %s --token-file none ; ignore_errors=no }"\n' "$home" "$home" > "$work/tools/systemctl"
+# Its pauses are for claims that are on their way. The stand-in server gets none.
+printf '#!/bin/sh\nexec /bin/sleep 0.5\n' > "$work/tools/sleep"
+chmod -R a+rX "$checkout" "$work/tools" && chmod 755 "$work/tools"/{systemctl,sleep}
+as_operator cp "$work/muselens-ops" "$home/current/bin/"
+as_operator mkdir -p "$work/staging/home"
+try() { as_operator env HOME="$work/staging/home" PATH="$work/tools:$PATH" bash "$checkout/scripts/try-server.sh" "$@"; }
+tried() { docker ps --filter label=com.docker.compose.project=muselens --format '{{.Image}}' | grep -q ":trial-"; }
+checked_out 0.00.31 true
+before=$(sha256sum "$home/updates/memory.json")
+try
+finds 0.00.31 163 "$old"
+[[ $(sha256sum "$home/updates/memory.json") == "$before" ]] || fail 'the memory of the updater'
+[[ $(status state) == up_to_date && $(status apps) == 163 ]] || fail 'the status after a trial'
+pass
+finds 0.00.31 163 "$old"
+[[ $(status state) == up_to_date && -z $(status problem) ]] || fail 'the updater does not leave a trial alone'
+
+echo '== a trial that replaces a trial has a backup, too, or does not happen'
+scheduled() { ls "$work/backups"/*scheduled*.dump | wc -l; }
+before=$(scheduled)
+checked_out 0.00.311 true
+said=$(try)
+[[ $said == *'No new backup. The last one: 20'* && $(scheduled) == "$before" ]] || fail 'a backup from just now is enough'
+touch -d '27 hours ago' "$work/backups"/*.manifest.json
+as_operator chmod 500 "$work/backups"
+! try || fail 'a trial without a backup'
+as_operator chmod 700 "$work/backups"
+finds 0.00.311 163 "$old"
+[[ $(status state) == up_to_date ]] || fail 'the status after a failed backup'
+checked_out 0.00.31 true
+said=$(try)
+[[ $said == *'A new one is made.'* && $(scheduled) == $((before + 1)) ]] || fail 'no backup before a trial replaced a trial'
+finds 0.00.31 163 "$old"
+
+echo '== one that does not answer is replaced by the trial before, and a database change is refused'
+checked_out 0.00.32 true 2
+said=$(try 2>&1) && fail 'a trial that says another number'
+[[ $said == *'not as "build":1'* ]] || { echo "$said"; fail 'why it was not taken'; }
+finds 0.00.31 163 "$old"
+checked_out 0.00.32 false
+! try || fail 'a broken trial'
+finds 0.00.31 163 "$old"
+tried || fail 'the trial before'
+echo "$new" > "$stand/crates/postgres/sql/compact/identity.sha256"
+! try || fail 'a trial with another database'
+finds 0.00.31 163 "$old"
+echo "$old" > "$stand/crates/postgres/sql/compact/identity.sha256"
+
+echo '== a changed database goes in with the word for it, with a program that knows it, and comes back'
+tools() { cat "$home/current/bin/muselens-ops"; }
+mkdir -p "$stand/operations/sql/changes"
+cp "$work/scripts/${old:0:16}-${new:0:16}.sql" "$stand/operations/sql/changes/"
+echo "$new" > "$stand/crates/postgres/sql/compact/identity.sha256"
+checked_out 0.00.41 true
+! try database || fail 'a change without a way back'
+cp "$work/scripts/${new:0:16}-${old:0:16}.sql" "$stand/operations/sql/changes/"
+! try || fail 'a change without the word for it'
+finds 0.00.31 163 "$old"
+kept() { ls "$work/backups"/*.dump | grep -vc scheduled || true; }
+before=$(kept) published=$(sha256sum < "$home/current/bin/muselens-ops")
+checked_out 0.00.41 false
+! try database || fail 'a broken trial with a changed database'
+finds 0.00.31 163 "$old"
+[[ $(sha256sum < "$home/current/bin/muselens-ops") == "$published" ]] || fail 'the program after a broken trial'
+[[ $(kept) == $((before + 1)) ]] || fail 'no kept backup'
+[[ -n $(find "$work/backups" -name '*-before-change-*.dump') ]] || fail 'the backup is not one from before a change'
+echo 'SELECT 1/0;' > "$stand/operations/sql/changes/${old:0:16}-${new:0:16}.sql"
+checked_out 0.00.41 true
+! try database || fail 'a change that fails'
+finds 0.00.31 163 "$old"
+cp "$work/scripts/${old:0:16}-${new:0:16}.sql" "$stand/operations/sql/changes/"
+# A full disk, or a power cut, between the change of the database and that of the program.
+cat > "$work/tools/install" <<EOF
+#!/bin/sh
+for last; do :; done
+if [ "\${last%/bin/muselens-ops.next}" != "\$last" ]; then
+    [ ! -e "$work/cut" ] || kill -9 \$PPID
+    if [ -e "$work/full" ]; then head -c 1000 "\$3" > "\$last"; exit 1; fi
+fi
+exec /usr/bin/install "\$@"
+EOF
+chmod 755 "$work/tools/install"
+restarts() { docker ps --all --quiet --filter label=com.docker.compose.project=muselens | xargs docker inspect --format '{{.HostConfig.RestartPolicy.Name}} {{.State.Running}}'; }
+touch "$work/full"
+! try database || fail 'a change on a full disk'
+rm "$work/full"
+finds 0.00.31 163 "$old"
+[[ $(sha256sum < "$home/current/bin/muselens-ops") == "$published" ]] || fail 'the program after a full disk'
+[[ $(sha256sum < "$home/current/bin/muselens-ops.published") == "$published" ]] || fail 'the published program is not kept whole'
+[[ $(restarts) == 'unless-stopped true' ]] || fail 'what Docker does after a restart'
+echo '== one that was cut off between the database and the program comes back'
+touch "$work/cut"
+! try database || fail 'a change that is cut off'
+rm "$work/cut"
+[[ $(restarts) == 'always false' ]] || fail 'the server stays down after a power cut'
+docker ps --all --quiet --filter label=com.docker.compose.project=muselens | xargs docker start >/dev/null
+try back
+finds 0.00.14 163 "$old"
+[[ $(sha256sum < "$home/current/bin/muselens-ops") == "$published" ]] || fail 'the program after going back from a cut'
+as_operator sh -c "date -u +%Y-%m-%dT%H:%M:%SZ > '$home/updates/shared/backed-up'"
+try database
+finds 0.00.41 163 "$new"
+[[ ! -e $home/updates/shared/backed-up ]] || fail 'the note of a program that is gone'
+[[ $(tools) == *"trial $new"* ]] || fail 'the daily backup does not know the database'
+[[ -z $(ls -d "$work/staging/home/muselens-try"/sql.* 2>/dev/null) ]] || fail 'a file with a password stayed'
+checked_out 0.00.42 true
+try
+finds 0.00.42 163 "$new"
+echo "$old" > "$stand/crates/postgres/sql/compact/identity.sha256"
+checked_out 0.00.31 true
+! try || fail 'an older checkout took the change back by itself'
+finds 0.00.42 163 "$new"
+rm -r "$stand/operations"
+# Also after the updater gave the apps a newer release, which removes the packages of this one.
+mv "$home/updates/shared/apps/163" "$work/apps-163"
+noted=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+as_operator sh -c "echo $noted > '$home/updates/shared/backed-up'"
+try back
+[[ $(<"$home/updates/shared/backed-up") == "$noted" ]] || fail 'the last backup is forgotten though the program notes them'
+mv "$work/apps-163" "$home/updates/shared/apps/163"
+finds 0.00.14 163 "$old"
+[[ $(sha256sum < "$home/current/bin/muselens-ops") == "$published" ]] || fail 'the program after going back'
+
+echo '== a trial two databases further goes there and back over both, also when the second one fails'
+mkdir -p "$stand/operations/sql/changes"
+cp "$work/scripts"/*-*.sql "$stand/operations/sql/changes/"
+rm -f "$stand/operations/sql/changes/product-release.sql"
+echo "$far" > "$stand/crates/postgres/sql/compact/identity.sha256"
+checked_out 0.00.43 true
+second="$stand/operations/sql/changes/${new:0:16}-${far:0:16}.sql"
+echo 'SELECT 1/0;' > "$second"
+! try database || fail 'a trial whose second change fails'
+finds 0.00.14 163 "$old"
+cp "$work/scripts/${second##*/}" "$second"
+# A power cut after the first of both.
+as_operator cp "$home/current/bin/muselens-ops" "$home/current/bin/muselens-ops.published"
+run_sql -v export_file=/dev/null < "$work/scripts/${old:0:16}-${new:0:16}.sql"
+rm -f "$home/trial-database/programs/$new"
+try back
+finds 0.00.14 163 "$old"
+try database
+finds 0.00.43 163 "$far"
+try back
+finds 0.00.14 163 "$old"
+[[ $(sha256sum < "$home/current/bin/muselens-ops") == "$published" ]] || fail 'the program after going back two databases'
+rm -r "$stand/operations"
+echo "$old" > "$stand/crates/postgres/sql/compact/identity.sha256"
+checked_out 0.00.31 true
+try
+finds 0.00.31 163 "$old"
+
+echo '== a trial waits for running work, and new work is held back'
+checked_out 0.00.33 true
+run_sql -c "UPDATE library.job_runs SET lease_expires_at=now()+interval '1 hour' WHERE id=(SELECT min(id::text)::uuid FROM library.job_runs)"
+try > "$work/try.log" 2>&1 &
+trying=$!
+for ((i = 0; i < 900; i++)); do [[ $(status state) != waiting_for_work ]] || break; sleep 0.1; done
+[[ $(status state) == waiting_for_work ]] || { cat "$work/try.log"; fail 'new work is not held back'; }
+sleep 3 # Several looks at the work.
+finds 0.00.31 163 "$old"
+finish_work
+wait $trying || { cat "$work/try.log"; fail 'the trial after the work'; }
+finds 0.00.33 163 "$old"
+[[ $(docker images muselens-backend --format '{{.Tag}}' | grep -c '^trial-') == 1 ]] || fail 'an old trial stayed'
+
+echo '== a second one at the same time is refused, and one that only builds changes nothing'
+exec 7>> "$work/staging/home/muselens-try/run.lock"
+flock 7
+! try back || fail 'two at once'
+exec 7>&-
+try build
+finds 0.00.33 163 "$old"
+[[ $(docker images muselens-backend --format '{{.Tag}}' | grep -c '^trial-') == 1 ]] || fail 'an image of a build alone'
+
+echo '== one that was cut off right after its start is known to the next one, which waits and goes back to it'
+as_operator cp -a "$home/trial" "$home/trial-new"
+as_operator sed -i 's/=.*/=trial-gone/' "$home/trial/release.env"
+checked_out 0.00.34 false
+said=$(try 2>&1) && fail 'a broken trial'
+[[ $said == *'Waiting until nothing runs'* ]] || { echo "$said"; fail 'it did not wait for the one that runs'; }
+finds 0.00.33 163 "$old"
+! grep -q '=trial-gone' "$home/trial/release.env" || fail 'the one that was cut off has no place'
+checked_out 0.00.33 true
+
+echo '== a trial that broke is left at once, also with work that it never ends'
+run_sql -c "UPDATE library.job_runs SET lease_expires_at=now()+interval '1 hour' WHERE id=(SELECT min(id::text)::uuid FROM library.job_runs)"
+docker ps -q --filter label=com.docker.compose.project=muselens | xargs docker stop --time 1 >/dev/null
+try back
+finds 0.00.14 163 "$old"
+finish_work
+try
+finds 0.00.33 163 "$old"
+
+echo '== the published server comes back, and a published version replaces a trial'
+try back
+finds 0.00.14 163 "$old"
+[[ ! -e $home/trial ]] && ! docker images muselens-backend --format '{{.Tag}}' | grep -q '^trial-' || fail 'the trial stayed'
+try back
+try
+finds 0.00.33 163 "$old"
+publish 0.00.15 164 "$old"
+pass
+finds 0.00.15 164 "$old"
+[[ $(status apps) == 164 ]] || fail 'apps after a trial'
+try back
+finds 0.00.15 164 "$old"
+[[ ! -e $home/trial ]] || fail 'the replaced trial stayed'
 echo '== a change of the database waits for the owner'
 agree() { printf '%s' "$1" | as_operator tee "$home/updates/answers/agreed" >/dev/null; }
-publish 0.00.15 164 "$new" false
+publish 0.00.16 165 "$new" false
+before=$(kept)
 pass
-finds 0.00.14 163 "$old"
+finds 0.00.15 164 "$old"
 [[ $(status state) == waiting_for_owner ]] || fail 'it did not wait for the owner'
 
 echo '== a failed version takes its database change back'
-agree 164
+agree 165
 pass
-finds 0.00.14 163 "$old"
+finds 0.00.15 164 "$old"
 [[ $(status problem) == went_back ]] || fail 'the problem is not told'
-[[ $(ls "$work/backups"/*.dump | grep -vc scheduled) == 1 ]] || fail 'no kept backup'
+[[ $(kept) == $((before + 1)) ]] || fail 'no kept backup'
+
+echo '== only the server is raised, and then only the app'
+# The backups know the schema of their own source only, so this comes before the change of it.
+cp "$work/shop/MuseLens.dmg" "$work/app"
+publish 0.00.16 166 "$old"
+cp "$work/app" "$work/shop/MuseLens.dmg"
+"$work/update-fixture" publish-app "$work/shop" 164 0.00.16 166 "$old"
+chmod 644 "$work/shop"/*
+pass
+finds 0.00.16 166 "$old"
+[[ $(status apps) == 164 ]] || fail 'the apps got something new'
+started=$(docker inspect -f '{{.State.StartedAt}}' "$(docker ps --quiet --filter label=com.docker.compose.project=muselens)")
+head -c 100000 /dev/urandom > "$work/shop/MuseLens.dmg"
+"$work/update-fixture" publish-app "$work/shop" 167 0.00.16 166 "$old"
+chmod 644 "$work/shop"/*
+pass
+finds 0.00.16 166 "$old"
+[[ $(status apps) == 167 ]] || fail 'the apps did not get theirs'
+cmp "$home/updates/shared/apps/167/MuseLens.dmg" "$work/shop/MuseLens.dmg"
+[[ $started == "$(docker inspect -f '{{.State.StartedAt}}' "$(docker ps --quiet --filter label=com.docker.compose.project=muselens)")" ]] ||
+    fail 'the server was started again for an app'
 
 echo '== a version with a changed database is installed'
 # From here on the repository is public, and no key is there.
 touch "$work/shop/public" && rm "$work/private/github-token"
-publish 0.00.16 165 "$new"
+publish 0.00.17 168 "$new"
 pass
-agree 165
+agree 168
 pass
-finds 0.00.16 165 "$new"
-[[ $(product) == 165 ]] || fail 'the version in the database'
+finds 0.00.17 168 "$new"
+[[ $(product) == 168 ]] || fail 'the version in the database'
 
 echo '== only the last two versions stay'
-[[ $(ls "$home/releases" | tr '\n' ' ') == '163 165 ' ]] || fail "releases: $(ls "$home/releases")"
+[[ $(ls "$home/releases" | tr '\n' ' ') == '166 168 ' ]] || fail "releases: $(ls "$home/releases")"
 [[ -z $(docker images -q "$image:build-161") ]] || fail 'an old image stayed'
 ! grep -rq fixture-token "$home" || fail 'the key was written down'
+
+echo '== a new computer gets the server from its package and the settings of the lost one'
+docker ps -aq --filter label=com.docker.compose.project=muselens | xargs docker stop >/dev/null
+fresh=$work/fresh
+mkdir -p "$fresh/settings"
+chown $uid:$uid "$fresh" "$fresh/settings"
+for file in "$home/settings"/*; do
+    [[ -f $file ]] || continue
+    sed "s#$home/#$fresh/#g; s#$work/staging#$fresh/staging#g" "$file" | as_operator tee "$fresh/settings/${file##*/}" >/dev/null
+done
+chmod 600 "$fresh/settings"/*
+lost=$home home=$fresh
+ours=$("$work/muselens-ops" --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+number=$(sed -n 's/^pub const SERVER_BUILD: i64 = \([0-9]*\);$/\1/p' crates/core/src/product.rs)
+publish "$ours" "$number" "$old"
+install_server() { as_operator "$work/muselens-ops" install --home "$fresh" --package "$work/shop/server.tar" "$@" 2>&1; }
+! said=$(install_server --yes) || fail 'installed without the NAS'
+[[ $said == *'Connect the NAS first'* ]] || fail "an empty folder instead of the NAS: $said"
+echo fixture > "$work/archive/photo"
+! said=$(install_server --yes) || fail 'installed beside a database of another release'
+[[ $said == *'another schema'* ]] || fail "a database of another release: $said"
+run_sql --set=export_file=/dev/null < "$work/scripts/${new:0:16}-${old:0:16}.sql"
+code=0; said=$(install_server) || code=$?
+[[ $code == 4 && $said == *'새로 만들 폴더는 2개'* && ! -e $fresh/releases ]] || fail "what it would do: $code $said"
+said=$(install_server --yes) || fail "the first server of a new computer: $said"
+finds "$ours" "$number" "$old"
+[[ $(product) == "$number" && $(stat -c %a "$fresh/staging") == 700 ]] || fail 'what the first server left'
+! docker inspect "$(docker ps --quiet --filter label=com.docker.compose.project=muselens)" | grep -qF "$lost/" ||
+    fail 'the server uses the folder of the lost one'
+! install_server --yes >/dev/null || fail 'installed over a server'
+pass
+finds "$ours" "$number" "$old"
+[[ $(status state) == up_to_date && $(status apps) == "$number" ]] || fail 'the updater after the first server'
 echo 'Server update checks passed'

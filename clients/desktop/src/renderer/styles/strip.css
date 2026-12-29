@@ -1,0 +1,292 @@
+/* The one that is received now, and beside it the profiles that are done above those that are left. */
+.below > .strip {
+  flex-direction: row;
+  align-items: stretch;
+  gap: var(--space-14);
+  padding: var(--space-8) var(--space-10);
+}
+.strip b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 19px;
+}
+.strip small {
+  display: block;
+  font-size: var(--size-13);
+  line-height: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+}
+.strip-now {
+  flex: none;
+  width: 240px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: 0 var(--space-16);
+  border-radius: var(--radius-14);
+  background: var(--select);
+}
+.strip-now > div {
+  flex: 1;
+  min-width: 0;
+}
+.strip-now b {
+  font-size: var(--size-16);
+  line-height: 22px;
+}
+.strip-now small {
+  color: var(--on-select);
+}
+.strip-now b + small {
+  font-weight: var(--weight-strong);
+}
+.strip-now .sui-progress {
+  height: 5px;
+  margin: var(--space-6) 0 var(--space-4);
+}
+.strip-now .everyone {
+  width: 52px;
+  height: 52px;
+}
+.strip-rows {
+  flex: 1;
+  min-width: 0;
+  container-type: inline-size;
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+}
+.strip-rows section {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+.strip-rows section + section {
+  border-top: 1px solid var(--line);
+}
+.strip-rows h3 {
+  flex: none;
+  width: 84px;
+  margin: 0;
+  display: grid;
+  grid-template-columns: 7px 1fr;
+  align-items: center;
+  column-gap: var(--space-8);
+  font-size: var(--size-13);
+  font-weight: var(--weight-bold);
+  white-space: nowrap;
+  color: var(--text-2);
+}
+.strip-rows h3::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+.strip-rows h3 small {
+  grid-column: 2;
+}
+.strip-rows [data-tone='done'] h3::before {
+  background: var(--ok);
+}
+.strip-rows [data-icon-only] {
+  flex: none;
+  width: 20px;
+  min-width: 0;
+  min-height: 40px;
+}
+.strip-rows [data-icon-only]:disabled {
+  opacity: 0;
+}
+.strip-rows ul {
+  --row: 10;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+}
+/* The letters are larger then. */
+@media (min-width: 1500px) and (min-height: 860px) {
+  .strip-rows ul {
+    --row: 8;
+  }
+}
+.strip li {
+  flex: 0 0 calc(100% / var(--row));
+  min-width: 0;
+  scroll-snap-align: start;
+}
+.strip li.strip-none {
+  flex: 1;
+  padding-left: var(--space-8);
+  color: var(--text-3);
+  font-size: var(--size-13);
+}
+.strip li > button {
+  width: 100%;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: 0 1px;
+  border-radius: var(--radius-12);
+  text-align: left;
+}
+.strip li > button > span:last-child {
+  min-width: 0;
+}
+.strip li small {
+  font-size: var(--size-12);
+  letter-spacing: var(--track-heading);
+}
+.strip li > button:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+.strip li > button[data-on] {
+  background: var(--select);
+}
+.strip-face {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+/* Ten in a row as long as each is told in full, and else five. */
+@container (max-width: 1240px) {
+  .strip-face {
+    zoom: 0.86;
+  }
+  .strip li small {
+    font-size: var(--size-12);
+  }
+}
+@container (max-width: 1150px) {
+  .strip-rows ul {
+    --row: 5;
+  }
+  .strip-face {
+    zoom: 1;
+  }
+  .strip li small {
+    font-size: var(--size-12);
+  }
+}
+@container (max-width: 680px) {
+  .strip-face {
+    zoom: 0.78;
+  }
+  .strip li > button {
+    gap: var(--space-4);
+  }
+  .strip li small {
+    font-size: var(--size-12);
+  }
+  .strip-rows h3 {
+    width: 78px;
+  }
+}
+/* How far the stopped work got. */
+.strip-face[data-stopped] {
+  background:
+    radial-gradient(closest-side, var(--surface) calc(100% - 2.5px), transparent calc(100% - 2px)),
+    conic-gradient(var(--ring, var(--paused)) var(--share, 0%), var(--line) 0);
+}
+.strip-face[data-stopped] + span small {
+  color: var(--warn);
+}
+.strip-do {
+  flex: none;
+  width: 118px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.strip-do > * {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  border-radius: var(--radius-10);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: var(--size-13);
+  font-weight: var(--weight-strong);
+}
+.strip-do > button:hover {
+  color: var(--text);
+}
+.strip-do svg {
+  width: 16px;
+  height: 16px;
+}
+.strip-do > input {
+  padding: 0 var(--space-10);
+  border: 1px solid var(--line);
+  font-weight: var(--weight-text);
+}
+.strip-ask {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-14);
+  padding: 0 var(--space-10);
+}
+.strip-ask > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.strip-ask > p span {
+  color: var(--text-2);
+}
+@media (max-width: 1700px) {
+  .strip-now {
+    width: 200px;
+    gap: var(--space-10);
+    padding: 0 var(--space-12);
+  }
+  .strip-now .sui-avatar {
+    zoom: 0.8;
+  }
+  .strip-do {
+    width: 42px;
+  }
+  .strip-do span {
+    display: none;
+  }
+  .strip-do:has(input) {
+    width: 140px;
+  }
+  .strip:has(input) .strip-now {
+    display: none;
+  }
+}
+/* The head of the screen says all of the present one, so the rows get its room. */
+@media (max-width: 1010px) {
+  .below > .strip {
+    gap: var(--space-8);
+  }
+  .strip-now {
+    display: none;
+  }
+  .strip:has(input) .strip-rows ul {
+    --row: 4;
+  }
+}
+/* Whether some, all or one of them are collected from. */
+.strip-now .strip-kind {
+  font-weight: var(--weight-strong);
+}

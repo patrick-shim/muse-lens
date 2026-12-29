@@ -1,0 +1,9 @@
+{
+  "categories": {
+    "correctness": "off"
+  },
+  "rules": {
+    // As `clippy.toml` says it for Rust: a function that does not fit on a few screens is several.
+    "max-lines-per-function": ["error", { "max": 200, "skipComments": true, "skipBlankLines": true }]
+  }
+}

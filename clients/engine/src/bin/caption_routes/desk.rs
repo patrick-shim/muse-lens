@@ -135,6 +135,7 @@ impl Desk for ServerDesk {
 pub(crate) fn away(error: &(dyn std::error::Error + 'static)) -> Option<&'static str> {
     match error.downcast_ref()? {
         Refusal::Away(reason) => Some(reason),
+        Refusal::Unread(_) => Some("server_unread"),
         Refusal::Rests | Refusal::Failed => None,
     }
 }

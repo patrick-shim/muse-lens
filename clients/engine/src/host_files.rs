@@ -1,34 +1,43 @@
-//! Files that the engine and the desktop apps must read identically. Each app
-//! packages its own copy, so the test keeps the copies equal.
-pub const BROWSER_PROBE: &str = include_str!("../../mac/Browser/BrowserProbe.js");
-pub const TRACE_CONTRACT: &str = include_str!("../../mac/Resources/trace-contract.json");
-pub const PROCESSING_MANIFEST: &str = include_str!("../../mac/Resources/native-processing.json");
+//! Files that the engine and the desktop apps must read identically. The apps of both systems
+//! package the same ones.
+/// The script that reads a page of Instagram. Its parts are one script, in the order of their names.
+pub const BROWSER_PROBE: &str = concat!(
+    include_str!("../../shared/Browser/probe/00-begin.js"),
+    include_str!("../../shared/Browser/probe/10-page.js"),
+    include_str!("../../shared/Browser/probe/20-author.js"),
+    include_str!("../../shared/Browser/probe/30-layout.js"),
+    include_str!("../../shared/Browser/probe/31-split-card.js"),
+    include_str!("../../shared/Browser/probe/32-post.js"),
+    include_str!("../../shared/Browser/probe/40-media.js"),
+    include_str!("../../shared/Browser/probe/41-next.js"),
+    include_str!("../../shared/Browser/probe/50-snapshot.js"),
+    include_str!("../../shared/Browser/probe/60-observation.js"),
+    include_str!("../../shared/Browser/probe/61-ownership.js"),
+    include_str!("../../shared/Browser/probe/62-membership.js"),
+    include_str!("../../shared/Browser/probe/70-reveal.js"),
+    include_str!("../../shared/Browser/probe/80-collaborators.js"),
+    include_str!("../../shared/Browser/probe/81-publication.js"),
+    include_str!("../../shared/Browser/probe/99-end.js"),
+);
+pub const TRACE_CONTRACT: &str = include_str!("../../shared/Resources/trace-contract.json");
+pub const PROCESSING_MANIFEST: &str = include_str!("../../shared/Resources/native-processing.json");
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    /// The Windows app still ships its own copies. They must say the same.
+    use std::fs;
+
     #[test]
-    fn windows_app_carries_the_same_files() {
-        let lines = |text: &str| text.replace("\r\n", "\n");
-        for (name, embedded, copy) in [
-            (
-                "BrowserProbe.js",
-                BROWSER_PROBE,
-                include_str!("../../windows/Browser/BrowserProbe.js"),
-            ),
-            (
-                "trace-contract.json",
-                TRACE_CONTRACT,
-                include_str!("../../windows/Resources/trace-contract.json"),
-            ),
-            (
-                "native-processing.json",
-                PROCESSING_MANIFEST,
-                include_str!("../../windows/Resources/native-processing.json"),
-            ),
-        ] {
-            assert!(lines(embedded) == lines(copy), "{name} differs");
-        }
+    fn every_part_of_the_probe_is_embedded_in_order() {
+        let mut parts: Vec<_> = fs::read_dir("../shared/Browser/probe")
+            .unwrap()
+            .map(|part| part.unwrap().path())
+            .filter(|part| part.extension().is_some_and(|kind| kind == "js"))
+            .collect();
+        parts.sort();
+        let joined: String = parts
+            .iter()
+            .map(|part| fs::read_to_string(part).unwrap())
+            .collect();
+        assert!(joined == super::BROWSER_PROBE);
     }
 }

@@ -3,7 +3,7 @@
 use muselens_core::PRODUCT_REPOSITORY;
 use muselens_ops::{config::DeploymentSettings, update};
 use muselens_release::{
-    MANIFEST_FILE, Manifest, Package, SIGNATURE_FILE, Signer, Target, TrustedKeys,
+    MANIFEST_FILE, Manifest, Package, SIGNATURE_FILE, ServerPart, Signer, Target, TrustedKeys,
 };
 use std::{
     fs,
@@ -19,15 +19,23 @@ fn signer() -> Signer {
     Signer::from_hex(&"07".repeat(32)).unwrap()
 }
 
-fn publish(shop: &Path, version: &str, build: &str, database: &str) {
+/// The app has `app`, and the server the version and the build that are told.
+fn publish(shop: &Path, app: &str, version: &str, build: &str, database: &str) {
     let manifest = serde_json::to_vec(&Manifest {
         format: 1,
-        version: version.to_owned(),
-        build: build.parse().unwrap(),
+        version: format!("0.01.{}", &app[1..]),
+        build: app.parse().unwrap(),
         commit: "3".repeat(40),
         notes: vec!["시험".to_owned()],
         asks_below: 0,
         database: database.to_owned(),
+        contract: Default::default(),
+        server: Some(ServerPart {
+            version: version.to_owned(),
+            build: build.parse().unwrap(),
+            notes: Vec::new(),
+            contract: Default::default(),
+        }),
         packages: vec![
             Package::describe(Target::Server, &shop.join("server.tar")).unwrap(),
             Package::describe(Target::MacArm64, &shop.join("MuseLens.dmg")).unwrap(),
@@ -123,7 +131,7 @@ fn answer(shop: &Path, mut stream: TcpStream) -> std::io::Result<()> {
 async fn pass(home: PathBuf, settings: &Path, address: String, token_file: PathBuf) {
     let settings = DeploymentSettings::load(&home, settings).unwrap();
     let releases = update::GitHub {
-        address,
+        address: format!("{address}/repos/{PRODUCT_REPOSITORY}"),
         token_file,
         work: home.join("updates/work"),
     };
@@ -154,7 +162,10 @@ async fn main() {
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
     match arguments[..] {
         ["publish", shop, version, build, database] => {
-            publish(Path::new(shop), version, build, database);
+            publish(Path::new(shop), build, version, build, database);
+        }
+        ["publish-app", shop, app, version, build, database] => {
+            publish(Path::new(shop), app, version, build, database);
         }
         ["serve", shop, address] => serve(Path::new(shop), address),
         ["pass", home, settings, address, token] => {

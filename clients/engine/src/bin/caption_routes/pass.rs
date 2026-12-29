@@ -158,33 +158,8 @@ impl<D: Desk, J: Judge, W: Writers> Pass<'_, '_, D, J, W> {
             };
             done.processed += 1;
             let sha256 = &photo.identity.sha256;
-            if !photo.checked {
-                match self.judge.judge(&photo.bytes, &photo.identity).await {
-                    Ok(verdict) if verdict.person => (),
-                    Ok(verdict) => {
-                        let outcome = Outcome::NoPerson {
-                            policy_sha256: self.judge.policy().to_owned(),
-                            confidence: verdict.confidence,
-                        };
-                        let noted = self.finish(c, &outcome).await? == CaptionEnd::Noted;
-                        self.history.not_given_up(id)?;
-                        self.told.end(sha256, slot, "", 0, "no_human");
-                        self.told.log("INFO", json!({"code":"no_person","photo":id,"known_to_server":noted,
-                            "message":"Nobody is in the photo. It gets no caption and stays where it is."}));
-                        continue;
-                    }
-                    Err(error) => {
-                        self.refuse(c, "analysis_error").await?;
-                        self.told.log(
-                            "WARN",
-                            json!({"code":"person_check_failed","photo":id,
-                            "message":"The person check failed.","error":error.to_string()}),
-                        );
-                        self.photo_failed(id, Some(sha256), "analysis_error", pass)?;
-                        self.state(c, "deferred", "analysis_error")?;
-                        continue;
-                    }
-                }
+            if !photo.checked && !self.shows_a_person(c, id, &photo, pass).await? {
+                continue;
             }
             // The claim has to outlast the answer of the model.
             if photo.claimed.elapsed() > HANDOVER {
@@ -233,6 +208,11 @@ impl<D: Desk, J: Judge, W: Writers> Pass<'_, '_, D, J, W> {
                         self.writers.completed(slot, model_ms.unwrap_or(ms));
                         done.saved += 1;
                         failures = 0;
+                        self.told.log(
+                            "INFO",
+                            json!({"code":"caption_written","photo":id,"computer":slot + 1,
+                            "model":c.model,"elapsed_ms":ms}),
+                        );
                         println!(
                             "confirmed={} words={words} clip_tokens={clip_tokens}",
                             done.saved
@@ -280,6 +260,45 @@ impl<D: Desk, J: Judge, W: Writers> Pass<'_, '_, D, J, W> {
             }
         }
         Ok(done)
+    }
+
+    /// Whether the photo gets a caption. If not, the server and the history know why.
+    async fn shows_a_person(
+        &mut self,
+        c: &Computer,
+        id: i64,
+        photo: &desk::Photo,
+        pass: i64,
+    ) -> Result<bool> {
+        let sha256 = &photo.identity.sha256;
+        match self.judge.judge(&photo.bytes, &photo.identity).await {
+            Ok(verdict) if verdict.person => return Ok(true),
+            Ok(verdict) => {
+                let outcome = Outcome::NoPerson {
+                    policy_sha256: self.judge.policy().to_owned(),
+                    confidence: verdict.confidence,
+                };
+                let noted = self.finish(c, &outcome).await? == CaptionEnd::Noted;
+                self.history.not_given_up(id)?;
+                self.told.end(sha256, c.slot, "", 0, "no_human");
+                self.told.log(
+                    "INFO",
+                    json!({"code":"no_person","photo":id,"known_to_server":noted,
+                    "message":"Nobody is in the photo. It gets no caption and stays where it is."}),
+                );
+            }
+            Err(error) => {
+                self.refuse(c, "analysis_error").await?;
+                self.told.log(
+                    "WARN",
+                    json!({"code":"person_check_failed","photo":id,
+                    "message":"The person check failed.","error":error.to_string()}),
+                );
+                self.photo_failed(id, Some(sha256), "analysis_error", pass)?;
+                self.state(c, "deferred", "analysis_error")?;
+            }
+        }
+        Ok(false)
     }
 
     fn steps(&self, computers: &[Computer], id: i64) -> Result<Vec<Next>> {

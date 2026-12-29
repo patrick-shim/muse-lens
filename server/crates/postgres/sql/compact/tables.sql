@@ -81,6 +81,9 @@ CREATE TABLE library.photo_hashes (
 CREATE INDEX photo_candidates ON library.photos(blake3,byte_size);
 CREATE INDEX recent_photos ON library.photos(added_at DESC,id DESC) WHERE added_at IS NOT NULL;
 CREATE INDEX removed_photos ON library.photos(removed_at DESC,id DESC) WHERE removed_at IS NOT NULL;
+-- Few photos of a grown library wait for a caption, and what they are is asked every minute.
+CREATE INDEX waiting_captions ON library.photos(id)
+ WHERE current_caption_id IS NULL AND (person_result IS NULL OR person_result IN ('human','uncertain'));
 -- edited: file_id was edited from related_file_id. not_duplicate: the owner said so.
 CREATE TABLE library.photo_links (
     file_id bigint NOT NULL REFERENCES library.photos,
@@ -167,6 +170,7 @@ CREATE TABLE library.captions (
     UNIQUE(snapshot_sha256,source_path)
 );
 CREATE INDEX latest_caption ON library.captions(file_id,created_at DESC,id DESC);
+CREATE INDEX written_captions ON library.captions(created_at) WHERE origin='model';
 ALTER TABLE library.photos ADD FOREIGN KEY(id,current_caption_id) REFERENCES library.captions(file_id,id)
  DEFERRABLE INITIALLY DEFERRED;
 CREATE TABLE library.clients (
@@ -245,6 +249,7 @@ CREATE TABLE library.job_posts (
     defer_stage text, defer_reason text, deferred_at timestamptz, membership_state text NOT NULL,
     PRIMARY KEY(job_id,post_id)
 );
+CREATE INDEX post_jobs ON library.job_posts(post_id);
 CREATE TABLE library.receipts (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(), kind text NOT NULL CHECK(kind IN ('asset','replay')),
     agent_id uuid NOT NULL REFERENCES library.clients, created_at timestamptz NOT NULL,
@@ -273,6 +278,9 @@ CREATE TABLE library.receipts (
 );
 CREATE INDEX active_identity ON library.receipts(byte_size,sha256,sha512,blake3)
  WHERE state IN ('verifying_existing','awaiting_upload','publishing');
+-- Photos that ended without being saved, by the time they did.
+CREATE INDEX unsaved_photos ON library.receipts((coalesce(terminal_at,updated_at)))
+ WHERE kind='asset' AND state IN ('filtered','deferred_error','quarantined');
 
 CREATE TABLE library.processing_tasks (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -316,10 +324,14 @@ CREATE UNIQUE INDEX caption_owner ON library.processing_tasks(file_id)
 CREATE INDEX caption_jobs ON library.processing_tasks(file_id,created_at) WHERE kind='caption';
 CREATE INDEX open_moves ON library.processing_tasks(created_at)
  WHERE kind='move' AND state IN ('waiting','processing');
+CREATE INDEX photo_moves ON library.processing_tasks(file_id) WHERE kind='move';
 CREATE UNIQUE INDEX scan_identity ON library.processing_tasks(scan_id) WHERE kind='scan';
 CREATE UNIQUE INDEX pass_identity ON library.processing_tasks(job_id,scan_id,pass_number) WHERE kind='scan_pass';
 CREATE UNIQUE INDEX verification_owner ON library.processing_tasks(receipt_id) WHERE kind='verify';
 CREATE UNIQUE INDEX publication_owner ON library.processing_tasks(upload_id) WHERE kind='publish';
+CREATE INDEX job_tasks ON library.processing_tasks(job_id,kind) WHERE job_id IS NOT NULL;
+CREATE INDEX asset_tasks ON library.processing_tasks(asset_id,kind) WHERE asset_id IS NOT NULL;
+CREATE INDEX unread_folders ON library.processing_tasks(job_id,finished_at) WHERE kind='archive_scan' AND state='failed';
 
 CREATE TABLE library.events (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -334,6 +346,9 @@ CREATE TABLE library.events (
 );
 CREATE INDEX file_evidence ON library.events(file_id,event_type,id);
 CREATE INDEX run_evidence ON library.events(job_id,run_id,sequence);
+CREATE INDEX asset_evidence ON library.events(asset_id,event_type,id) WHERE asset_id IS NOT NULL;
+-- Each step of storing a photo looks for its publication.
+CREATE INDEX task_publication ON library.events(task_id) WHERE event_type='archive_publication';
 CREATE FUNCTION library.immutable_history() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     RAISE EXCEPTION 'History is append only' USING ERRCODE='55000';

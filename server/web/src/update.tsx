@@ -1,8 +1,8 @@
 // The version of the server, and the few moments of an update that need the owner.
-import { useRef, useState } from 'react';
-import { Button, Notice, Panel, Status, ago, requestProblem } from 'muselens-ui';
+import { useRef } from 'react';
+import { Button, Notice, Panel, Status, ago, shortDate } from 'muselens-ui';
 import type { ServerUpdate, UpdateProblem } from '../../generated/web-v1';
-import { change, isProblem } from './api';
+import { useAnswer } from './live';
 
 type Words = { title: string; text: string };
 
@@ -53,31 +53,6 @@ function doing(update: ServerUpdate): string {
       if (update.problem === 'unreachable') return 'GitHub에 닿지 않습니다. 저절로 다시 확인합니다.';
       return update.problem ? '이 버전을 계속 씁니다.' : '최신 버전입니다.';
   }
-}
-
-/** Sends the answer and says when that did not work. */
-function useAnswer(update: ServerUpdate, done: () => void) {
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<string>();
-  // The answer is taken by the next pass of the updater, a moment later.
-  const [agreed, setAgreed] = useState<number>();
-  const build = update.next?.build;
-  const send = async () => {
-    if (build === undefined) return;
-    setBusy(true);
-    setFailed(undefined);
-    try {
-      await change<ServerUpdate>('POST', '/web/v1/update/agree', { build });
-      setAgreed(build);
-    } catch (error) {
-      if (!isProblem(error)) throw error;
-      setFailed(requestProblem(error.code).title);
-    } finally {
-      setBusy(false);
-      done();
-    }
-  };
-  return { send, busy, failed, agreed: agreed !== undefined && agreed === build };
 }
 
 export function UpdateNotice({ update, read }: { update: ServerUpdate | undefined; read: () => void }) {
@@ -162,7 +137,8 @@ export function VersionPanel({ update, now }: { update: ServerUpdate; now: Date 
         </ul>
       )}
       <p className="sui-small sui-muted">
-        빌드 {update.build}
+        DB {update.database} · 빌드 {update.build}
+        {update.made && ` · ${shortDate(new Date(update.made), now)} 만듦`}
         {update.checked_at && ` · ${ago(new Date(update.checked_at), now)} 확인`}
       </p>
     </Panel>

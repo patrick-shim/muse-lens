@@ -120,14 +120,17 @@ async fn gpu(client: &reqwest::Client, origin: &Url, target: &Target) -> ProbeRe
     residency(&ps, target).ok_or("invalid_response")
 }
 
-fn exact(value: &Value, target: &Target) -> bool {
+fn named(value: &Value, target: &Target) -> bool {
     let name = value
         .get("name")
         .or_else(|| value.get("model"))
         .and_then(Value::as_str);
-    (name == Some(target.model.as_str())
+    name == Some(target.model.as_str())
         || (!target.model.contains(':')
-            && name == Some(format!("{}:latest", target.model).as_str())))
+            && name == Some(format!("{}:latest", target.model).as_str()))
+}
+fn exact(value: &Value, target: &Target) -> bool {
+    named(value, target)
         && value.get("digest").and_then(Value::as_str).and_then(digest) == digest(&target.digest)
 }
 fn cloud(value: &Value) -> bool {
@@ -244,7 +247,11 @@ pub(super) async fn list(target: &Target) -> ProbeResult<Listing> {
     let installed = models
         .iter()
         .find(|m| exact(m, target))
-        .ok_or("changed_model")?
+        // Another one by this name was pulled since, or it was removed.
+        .ok_or_else(|| match models.iter().any(|m| named(m, target)) {
+            true => "changed_model",
+            false => "missing_model",
+        })?
         .clone();
     Ok(Listing {
         fingerprint: fingerprint(models),

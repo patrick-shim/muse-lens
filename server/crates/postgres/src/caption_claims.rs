@@ -1,6 +1,7 @@
 //! The photos that wait for a caption, and what a computer that holds the claim of
 //! `library.claim_caption` may say about its photo. `sql/compact/captions.sql` has the rules of
 //! claims and of saving. Nothing here touches a file, a place or a post of the photo.
+use super::compact_captions::alone;
 use muselens_core::{
     Error, Result,
     contracts::captions::{CaptionClaimWish, CaptionEnd, CaptionOffer},
@@ -8,7 +9,7 @@ use muselens_core::{
     training::Outcome,
     web_views::{CaptionWork, KeptPhoto},
 };
-use sqlx::{PgPool, Postgres, Row, Transaction, postgres::PgRow};
+use sqlx::{PgPool, Row, postgres::PgRow};
 use uuid::Uuid;
 
 /// The photos of `archive` that wait for a caption, with numbers below `before` and with their
@@ -125,7 +126,7 @@ impl CaptionClaim {
         policy_sha256: &str,
         confidence: Option<f64>,
     ) -> Result<bool> {
-        let mut change = self.begin(pool).await?;
+        let mut change = alone(pool, self.photo).await?;
         let ended = sqlx::query(
             "UPDATE library.processing_tasks SET state='cancelled',error_type='no_person',finished_at=clock_timestamp()
               WHERE kind='caption' AND file_id=$1 AND client_id=$2 AND attempt=$3 AND state='leased'
@@ -175,7 +176,7 @@ impl CaptionClaim {
     /// No caption came of it. The photo waits again, for any computer, and the reason stays
     /// with the job. A request of the owner stays a request.
     pub async fn release(self, pool: &PgPool, reason: &str) -> Result<bool> {
-        let mut change = self.begin(pool).await?;
+        let mut change = alone(pool, self.photo).await?;
         let released = sqlx::query(
             "UPDATE library.processing_tasks SET state='waiting',error_type=$4,attempt_number=coalesce(attempt_number,0)+1
               WHERE kind='caption' AND file_id=$1 AND client_id=$2 AND attempt=$3 AND state='leased'",
@@ -191,17 +192,6 @@ impl CaptionClaim {
             == 1;
         change.commit().await.map_err(super::rule_error)?;
         Ok(released)
-    }
-
-    /// Whoever writes takes the caption lock of the photo first.
-    async fn begin(self, pool: &PgPool) -> Result<Transaction<'static, Postgres>> {
-        let mut change = pool.begin().await.map_err(super::rule_error)?;
-        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('caption/'||$1::text,2))")
-            .bind(self.photo)
-            .execute(&mut *change)
-            .await
-            .map_err(super::rule_error)?;
-        Ok(change)
     }
 }
 
@@ -248,6 +238,12 @@ impl CaptionWork for CaptionRepository {
             client: computer,
             ticket,
         };
-        claim.settle(&self.pool, Some(outcome)).await
+        let ended = claim.settle(&self.pool, Some(outcome)).await?;
+        // The caption is safe already, so a job that cannot be read is only left out of the line.
+        let jobs = super::log_names::photo_jobs(&self.pool, &[photo]).await;
+        let job = jobs.ok().and_then(|jobs| jobs.get(&photo).copied());
+        tracing::info!(event="caption_ended",trace_id=job.map(tracing::field::display),photo,computer_id=%computer,
+            outcome=ended.as_str(),"A computer is done with the caption of a photo");
+        Ok(ended)
     }
 }

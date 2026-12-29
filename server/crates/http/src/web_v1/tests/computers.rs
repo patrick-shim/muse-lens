@@ -1,0 +1,230 @@
+//! Who may answer a computer that asks to be connected, and what its own side is told.
+use super::*;
+use crate::{
+    api::{ConnectionsState, connections_router},
+    web_v1::{ComputersState, computer_routes},
+};
+use muselens_core::{
+    chosen::Leaves,
+    connecting::{ComputerDesk, ConnectionDesk, ConnectionKey, request_ended},
+    contracts::computers::{
+        ConnectedComputer, ConnectionAsk, ConnectionReply, ConnectionState, WaitingComputer,
+    },
+    control::{AgentAdministration, AgentRecord},
+};
+
+#[derive(Default)]
+struct Desk(Mutex<Vec<String>>);
+impl Desk {
+    fn call(&self, call: String) {
+        self.0.lock().unwrap().push(call);
+    }
+    fn calls(&self) -> Vec<String> {
+        std::mem::take(&mut *self.0.lock().unwrap())
+    }
+}
+#[async_trait]
+impl ComputerDesk for Desk {
+    async fn computers(&self) -> Result<(Vec<WaitingComputer>, Vec<ConnectedComputer>)> {
+        self.call("look".into());
+        Ok(Default::default())
+    }
+    async fn accept(&self, request: Uuid, same: Option<Uuid>, who: &str) -> Result<Uuid> {
+        self.call(format!("accept {request} {} {who}", same.is_some()));
+        Ok(request)
+    }
+    async fn decline(&self, request: Uuid, who: &str) -> Result<()> {
+        self.call(format!("decline {request} {who}"));
+        Err(request_ended())
+    }
+}
+#[async_trait]
+impl AgentAdministration for Desk {
+    async fn list_agents(&self) -> Result<Vec<AgentRecord>> {
+        unreachable!()
+    }
+    async fn create_enrollment_code(&self, _: &str, _: Option<&str>, _: i64) -> Result<String> {
+        unreachable!()
+    }
+    async fn revoke_agent(&self, computer: Uuid, sets: Leaves, who: &str) -> Result<()> {
+        self.call(format!("disconnect {computer} {sets:?} {who}"));
+        Ok(())
+    }
+}
+#[async_trait]
+impl ConnectionDesk for Desk {
+    async fn ask(&self, asked: &ConnectionAsk) -> Result<ConnectionReply> {
+        self.call(format!("ask {}", asked.name));
+        Ok(ConnectionReply {
+            state: ConnectionState::Waiting,
+            agent_id: None,
+        })
+    }
+    async fn state(&self, request: Uuid, key: &[u8; 32]) -> Result<ConnectionReply> {
+        self.call(format!("state {request} {}", hex::encode(key)));
+        Ok(ConnectionReply {
+            state: ConnectionState::Accepted,
+            agent_id: Some(Uuid::nil()),
+        })
+    }
+    async fn withdraw(&self, request: Uuid, key: &[u8; 32]) -> Result<ConnectionReply> {
+        self.call(format!("withdraw {request} {}", hex::encode(key)));
+        Ok(ConnectionReply {
+            state: ConnectionState::Expired,
+            agent_id: None,
+        })
+    }
+}
+const ONE: &str = "11111111-2222-4333-8444-555555555555";
+
+#[tokio::test]
+async fn only_the_owner_answers_a_computer_that_asks() {
+    let desk = Arc::new(Desk::default());
+    let router = computer_routes().with_state(ComputersState {
+        page: state(Arc::new(Fake::default()), 1).0,
+        desk: desk.clone(),
+        agents: desk.clone(),
+    });
+    let nobody = || Sent {
+        session: false,
+        ..Sent::default()
+    };
+    let page = "/web/v1/computers";
+    assert_eq!(send(&router, "GET", page, nobody(), "").await.0, 401);
+    assert!(desk.calls().is_empty());
+    let (status, facts) = send(&router, "GET", page, Sent::default(), "").await;
+    assert_eq!((status, &facts["waiting"]), (200, &json!([])));
+    assert!(facts["address"].as_str().unwrap().starts_with("http"));
+    assert_eq!(desk.calls(), ["look"]);
+    assert_eq!(facts["installers"], json!([]));
+    let installer = format!("{page}/installers/MuseLens.dmg");
+    for (sent, status) in [(nobody(), 401), (Sent::default(), 404)] {
+        assert_eq!(send(&router, "GET", &installer, sent, "").await.0, status);
+    }
+    let accept = format!("accept {ONE} false fixture-admin");
+    for (path, status, wanted) in [
+        (
+            format!("requests/{ONE}/accept"),
+            200,
+            vec![accept.as_str(), "look"],
+        ),
+        (
+            format!("requests/{ONE}/decline"),
+            409,
+            vec!["decline 11111111-2222-4333-8444-555555555555 fixture-admin"],
+        ),
+        (
+            format!("{ONE}/disconnect"),
+            200,
+            vec![
+                "disconnect 11111111-2222-4333-8444-555555555555 Stay fixture-admin",
+                "look",
+            ],
+        ),
+    ] {
+        let path = format!("{page}/{path}");
+        let ask =
+            async |sent, body: Value| send(&router, "POST", &path, sent, &body.to_string()).await;
+        let good = || json!({"request_id": REQUEST});
+        assert_eq!(ask(nobody(), good()).await.0, 401);
+        let sent = Sent {
+            csrf: None,
+            ..Default::default()
+        };
+        assert_eq!(ask(sent, good()).await.0, 403);
+        assert_eq!(ask(Sent::default(), json!({})).await.0, 422);
+        assert!(desk.calls().is_empty(), "{path}");
+        let (got, answer) = ask(Sent::default(), good()).await;
+        assert_eq!(got, status, "{path}");
+        if status == 409 {
+            assert_eq!(answer["code"], "connection_request_ended");
+        }
+        assert_eq!(desk.calls(), wanted);
+    }
+}
+
+#[tokio::test]
+async fn the_owner_says_what_becomes_of_the_sets_of_a_computer_that_leaves() {
+    let desk = Arc::new(Desk::default());
+    let router = computer_routes().with_state(ComputersState {
+        page: state(Arc::new(Fake::default()), 1).0,
+        desk: desk.clone(),
+        agents: desk.clone(),
+    });
+    let other = Uuid::from_u128(7);
+    for (sets, wanted) in [
+        (json!({"sets_end": true}), Some(Leaves::End)),
+        (json!({"sets_to": other}), Some(Leaves::To(other))),
+        (json!({"sets_to": ONE}), None),
+        (json!({"sets_to": other, "sets_end": true}), None),
+    ] {
+        let mut body = sets;
+        body["request_id"] = json!(REQUEST);
+        let path = format!("/web/v1/computers/{ONE}/disconnect");
+        let sent = Sent::default();
+        let (status, _) = send(&router, "POST", &path, sent, &body.to_string()).await;
+        assert_eq!(status, if wanted.is_some() { 200 } else { 422 });
+        let calls = desk.calls();
+        let called = wanted.map(|sets| format!("disconnect {ONE} {sets:?} fixture-admin"));
+        assert_eq!(calls.first(), called.as_ref());
+    }
+}
+
+#[tokio::test]
+async fn a_computer_hears_of_its_own_request_only() {
+    let desk = Arc::new(Desk::default());
+    let router = connections_router(ConnectionsState {
+        desk: desk.clone(),
+        protocol_version: 1,
+    });
+    let key = ConnectionKey::new([1; 32]);
+    let request = Uuid::parse_str(ONE).unwrap();
+    let asked = json!({"request_id":ONE,"key_sha256":hex::encode(key.hash()),"name":"Mac",
+        "os_name":"macos","app_version":"1","protocol_version":1,"capabilities":{}});
+    let send = async |method: &str, path: &str, token: Option<String>, body: Value| {
+        let mut request = Request::builder().method(method).uri(path);
+        if let Some(token) = token {
+            request = request.header("authorization", format!("Bearer {token}"));
+        }
+        let request = request
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        router
+            .clone()
+            .oneshot(request)
+            .await
+            .unwrap()
+            .status()
+            .as_u16()
+    };
+    let page = "/api/v1/connections";
+    assert_eq!(send("POST", page, None, asked.clone()).await, 200);
+    assert_eq!(desk.calls(), ["ask Mac"]);
+    for (field, wrong, status) in [
+        ("protocol_version", json!(2), 409),
+        ("key_sha256", json!("no"), 422),
+        ("name", json!(""), 422),
+        ("name", json!("x".repeat(201)), 422),
+        ("capabilities", json!({"x": "x".repeat(9_000)}), 413),
+    ] {
+        let mut asked = asked.clone();
+        asked[field] = wrong;
+        assert_eq!(send("POST", page, None, asked).await, status, "{field}");
+    }
+    let one = format!("{page}/{ONE}");
+    let other = key.credential(Uuid::nil());
+    for token in [None, Some("iga2.wrong".to_owned()), Some(other)] {
+        assert_eq!(send("GET", &one, token.clone(), json!({})).await, 401);
+        assert_eq!(send("DELETE", &one, token, json!({})).await, 401);
+    }
+    assert!(desk.calls().is_empty());
+    let mine = Some(key.credential(request));
+    for (method, call) in [("GET", "state"), ("DELETE", "withdraw")] {
+        assert_eq!(send(method, &one, mine.clone(), json!({})).await, 200);
+        assert_eq!(
+            desk.calls(),
+            [format!("{call} {ONE} {}", hex::encode(key.hash()))]
+        );
+    }
+}

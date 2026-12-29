@@ -2,6 +2,10 @@
 use crate::limits::{STOP_POSTS_COVERED, STOP_POSTS_LOADED};
 use std::collections::HashSet;
 
+/// A list without one of so many posts of before may be somebody else's. With fewer, all of them
+/// may just have been deleted.
+pub const ENOUGH_TO_KNOW: usize = 3;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pin {
     Unknown,

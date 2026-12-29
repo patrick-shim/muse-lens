@@ -1,25 +1,28 @@
 #!/usr/bin/env bash
-# The server package of a release: the image, its Compose file, the host programs and the
-# scripts that change the database from one release to another and back.
-#   scripts/package-server.sh BUILD OUTPUT.tar
+# The server package of a release: the image, its Compose file, the host programs, their units and
+# the scripts that change the database from one release to another and back.
+#   scripts/package-server.sh OUTPUT.tar
 # `muselens-ops update` on the server unpacks it. Nothing in it is private.
 set -Eeuo pipefail
-build=${1:?usage: package-server.sh BUILD OUTPUT.tar}
-output=$(realpath -m -- "${2:?usage: package-server.sh BUILD OUTPUT.tar}")
+usage() { sed -n '2,/^set /{/^set /!p;}' "$0" >&2; exit 2; }
+[[ $# == 1 && $1 != -* ]] || usage
+output=$(realpath -m -- "$1")
 cd "$(dirname -- "$0")/.."
-[[ $build =~ ^[1-9][0-9]*$ ]] || { echo 'The build is a number.' >&2; exit 1; }
+# The programs look for the image under the build that they have themselves.
+build=$(sed -n 's/^pub const SERVER_BUILD: i64 = \([0-9]*\);$/\1/p' crates/core/src/product.rs)
+[[ -n $build ]] || { echo 'The build of this server could not be read.' >&2; exit 1; }
 image=muselens-backend:build-$build
 package=$(mktemp -d)
 trap 'rm -rf -- "$package"' EXIT
-mkdir "$package"/{bin,database}
+mkdir "$package"/{bin,database,systemd}
 # What runs says where it comes from: in the labels of the image, /healthz and --version.
-told=(--build-arg "MUSELENS_COMMIT=$(git describe --always --abbrev=40 --exclude '*' --dirty)")
+told=(--build-arg "MUSELENS_COMMIT=$(bash ../scripts/commit.sh)")
 build_with=("${told[@]}" --build-arg "MUSELENS_BUILD_JOBS=${MUSELENS_BUILD_JOBS:-2}")
-docker build --target unified "${build_with[@]}" --build-arg "MUSELENS_BUILD=$build" \
-    --build-arg "MUSELENS_VERSION=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' ../release.json)" --tag "$image" .
+docker build --target unified "${build_with[@]}" --build-arg "MUSELENS_BUILD=$build" --build-arg "MUSELENS_MADE=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    --build-arg "MUSELENS_VERSION=$(sed -n 's/^pub const SERVER_VERSION: &str = "\(.*\)";$/\1/p' crates/core/src/product.rs)" --tag "$image" .
 docker build --target compact-operations "${build_with[@]}" --output "type=local,dest=$package/bin" .
 # The container has the same folders everywhere, so nothing in it names one of this computer.
-here=(-e "$(git rev-parse --show-toplevel)/")
+here=(-e "$(cd .. && pwd -P)/")
 # The home folder of GitHub's machines is nobody's, and others make their programs there too.
 [[ ${GITHUB_ACTIONS:-} == true || $HOME == /root ]] || here+=(-e "$HOME/")
 container=$(docker create "$image")
@@ -30,6 +33,7 @@ if grep -rqaF "${here[@]}" "$package/bin"; then found=0; fi
 [[ $found == 1 ]] || { echo 'The package names a folder of this computer.' >&2; exit 1; }
 docker save "$image" | gzip > "$package/image.tar.gz"
 cp compose.unified.yaml "$package/"
+cp operations/systemd/muselens-* "$package/systemd/"
 cp operations/sql/product-release.sql "$package/database/"
 find operations/sql/changes -name '*.sql' -exec cp -t "$package/database" {} +
 chmod -R u=rwX,go= "$package"

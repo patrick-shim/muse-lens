@@ -40,6 +40,8 @@ pub trait Platform {
     type Keys: KeyStore;
     type Decoder: ImageDecoder;
     type Awake: KeepAwake;
+    type Gauges: Gauges;
+    type Beside: Beside;
     /// The name that the server stores for this system.
     const NAME: &'static str = std::env::consts::OS;
     /// Browsers of earlier apps on this system. An enrollment that they left
@@ -49,15 +51,46 @@ pub trait Platform {
     /// that it left unfinished is sent again without these, exactly as before.
     const CAPABILITIES_ADDED: &'static [&'static str] = &[
         "covered_posts_contracts",
+        "known_posts_contracts",
+        "open_list_contracts",
         "pace_contracts",
+        muselens_core::connecting::MACHINE,
         muselens_core::contracts::updates::CAPABILITY,
     ];
+    /// The native processor and its models, as they lie in the installed app.
+    const PROCESSOR: &'static str = "Helpers/muselens-processor";
+    const PROCESSING: &'static str = "Resources/processing";
     fn os_version() -> Option<String>;
+    /// The number that the maker gave this machine. It stays when the system is installed anew.
+    fn machine() -> Option<String> {
+        None
+    }
+    /// A setup is about to replace the installed app, so nothing of it may be started now.
+    fn app_changes() -> bool {
+        false
+    }
+    /// No window opens for this program.
+    fn unseen(_program: &mut tokio::process::Command) {}
     /// Time on a clock that stops while the computer sleeps. None where the clock of the
     /// standard library is one.
     fn awake() -> Option<Duration> {
         None
     }
+}
+
+/// Runs the work of a program where it has room. A Mac and Linux give the first thread of a program
+/// 8 MB, Windows 1 MB. A collection needs less than 256 KB of it when optimized, and between 1 and
+/// 1.5 MB when not.
+pub fn with_room<T: Send>(work: impl FnOnce() -> T + Send) -> T {
+    const ROOM: usize = 16 * 1024 * 1024;
+    std::thread::scope(|scope| {
+        let thread = std::thread::Builder::new().stack_size(ROOM);
+        match thread.spawn_scoped(scope, work).map(|thread| thread.join()) {
+            Ok(Ok(result)) => result,
+            Ok(Err(panic)) => std::panic::resume_unwind(panic),
+            Err(error) => panic!("no thread for the work: {error}"),
+        }
+    })
 }
 
 /// A file as it was when it was measured: identity, length and change times.
@@ -121,6 +154,40 @@ pub trait KeyStore {
     fn store(service: &str, account: &str, secret: &[u8]) -> Result<()>;
     fn remove(_service: &str, _account: &str) -> Result<()> {
         Err(Error::new(Kind::Bootstrap))
+    }
+}
+
+/// What each system tells in its own way about how busy the computer is. Everything here can
+/// be read without rights of an administrator.
+pub trait Gauges {
+    fn open() -> Self;
+    /// How busy the graphics processor is, from 0 to 1. None where the system does not tell.
+    fn gpu(&mut self) -> Option<f32>;
+    /// Whether the traffic of this network goes over a wire or through the air. What passes a
+    /// tunnel or a bridge would count twice.
+    fn real_network(name: &str) -> bool;
+    /// Whether other windows hide this one completely. False where Electron knows it itself.
+    fn covered(_window: u64) -> bool {
+        false
+    }
+}
+
+/// Keeps a program of ours running for this user, also while the app is closed.
+pub trait Beside {
+    /// Starts it now, when the user signs in, and so often after it has ended. What the system
+    /// knows by this name already stays as it is, and so does what the owner turned off.
+    fn keep(name: &str, program: &Path, words: &[&str], every: Duration) -> std::io::Result<()>;
+    /// Ends it, and the system no longer knows it. For the end of the app on systems with a
+    /// program that removes it.
+    fn forget(_name: &str) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+}
+/// A system without an installed app.
+pub struct Nobody;
+impl Beside for Nobody {
+    fn keep(_: &str, _: &Path, _: &[&str], _: Duration) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::Unsupported.into())
     }
 }
 

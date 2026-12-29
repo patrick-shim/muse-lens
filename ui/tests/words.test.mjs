@@ -1,6 +1,6 @@
 // Words, numbers, times, and use from another folder.
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -11,10 +11,13 @@ const at = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 let dir;
 let words;
 let format;
+let profiles;
 before(async () => {
   dir = await mkdtemp(join(tmpdir(), 'muselens-ui-'));
   await build({
-    entryPoints: [at('src/words.ts'), at('src/format.ts')],
+    entryPoints: [at('src/words.ts'), at('src/format.ts'), at('src/manage-profiles/words.ts')],
+    entryNames: '[dir]/[name]',
+    outbase: at('src'),
     outdir: dir,
     bundle: true,
     format: 'esm',
@@ -22,6 +25,7 @@ before(async () => {
   });
   words = await import(join(dir, 'words.mjs'));
   format = await import(join(dir, 'format.mjs'));
+  profiles = await import(join(dir, 'manage-profiles/words.mjs'));
 });
 after(() => rm(dir, { recursive: true, force: true }));
 
@@ -29,9 +33,16 @@ test('every state says what happened and what the program does, without codes', 
   const states = [
     'too_many_requests',
     'pace',
+    'pace_day',
     'rest',
     'network',
     'server_away',
+    'engine_again',
+    'engine_silent',
+    'engine_ended',
+    'page_again',
+    'page_ended',
+    'storage_lost',
     'storage_away',
     'sign_in',
     'check_screen',
@@ -41,6 +52,9 @@ test('every state says what happened and what the program does, without codes', 
     'other_computer',
     'no_caption_computer',
     'captions_no_server',
+    'captions_no_ollama',
+    'captions_no_model',
+    'captions_setup_failed',
     'update_required',
     'updating',
     'gave_up',
@@ -52,8 +66,25 @@ test('every state says what happened and what the program does, without codes', 
     assert.ok(said.title && said.doing, state);
     assert.doesNotMatch(`${said.title} ${said.doing} ${said.youCan ?? ''}`, /_|undefined|429/);
   }
+  const own = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  for (const [platform, told] of [['MacIntel', /Mac의 시스템 설정/], ['Win32', /이 PC/]]) {
+    Object.defineProperty(globalThis, 'navigator', { value: { platform }, configurable: true });
+    assert.match(words.situation('captions_no_server').youCan, told);
+  }
+  if (own) Object.defineProperty(globalThis, 'navigator', own);
+  else delete globalThis.navigator;
   const now = new Date(2026, 11, 27, 1, 0);
   assert.match(words.situation('pace', new Date(2026, 11, 27, 7, 20), now).doing, /^07:20에 /);
+  const wait = (hours) => words.paceWait('limit', new Date(now.getTime() + hours * 3_600_000), now);
+  assert.equal(wait(1).title, words.situation('pace').title);
+  assert.equal(wait(25).title, '하루에 받을 양을 다 받아 앱이 쉬는 중입니다');
+  assert.match(wait(25).doing, /내일 02:00에 자동으로 이어서/);
+  // The server knows which limit it is, however little of it is left.
+  const soon = (limit) => words.paceWait('limit', new Date(now.getTime() + 40 * 60_000), now, limit).title;
+  assert.equal(soon('day'), words.situation('pace_day').title);
+  assert.equal(soon('day_lowered'), words.situation('pace_day_lowered').title);
+  assert.equal(soon('hours'), words.situation('hours').title);
+  assert.equal(soon(), words.situation('pace').title);
 });
 
 test('an unknown request code gets honest words and is never shown', () => {
@@ -77,6 +108,8 @@ test('numbers and times', () => {
   assert.equal(format.ago(new Date(2026, 11, 26, 23, 0), now), '어제');
   assert.equal(format.ago(new Date(2026, 11, 24, 12, 0), now), '3일 전');
   assert.equal(format.ago(new Date(2026, 10, 1), now), '2026년 11월 1일');
+  const short = (...day) => format.shortDate(new Date(...day), now);
+  assert.deepEqual([short(2026, 11, 27), short(2026, 11, 26, 23), short(2026, 11, 24), short(2025, 10, 1)], ['오늘', '어제', '12월 24일', '2025년 11월']);
 });
 
 test('a program in another folder gets one React, its own', async () => {
@@ -144,4 +177,27 @@ test('every pace wait has words', () => {
     assert.ok(said.title && said.doing, reason);
     assert.doesNotMatch(Object.values(said).join(' '), /_|undefined/, reason);
   }
+});
+
+test('a problem that this page does not know yet has words too', () => {
+  const said = words.serverProblem({ kind: 'from_a_newer_server', username: null, count: 3, at: null });
+  assert.equal(said.title, '서버에 문제가 있습니다');
+  assert.match(said.text, /새로 고치면/);
+  assert.match(words.serverProblem({ kind: 'work_stuck', username: null, count: 3, at: null }).text, /^3장/);
+});
+
+test('an account is read from what was pasted as the server does, and the address of a post becomes no profile', async () => {
+  const { accountName, nameTrouble, pasted } = profiles;
+  const { names, addresses, neither } = JSON.parse(await readFile(at('../server/crates/core/src/account-names.json'), 'utf8'));
+  for (const [written, name] of names) {
+    assert.equal(accountName(written), name);
+    assert.equal(nameTrouble(written, true), undefined, written);
+  }
+  for (const address of addresses) {
+    assert.equal(accountName(address), '');
+    assert.equal(pasted(address), address, 'the owner still sees what was pasted');
+    assert.match(nameTrouble(address, false), /프로필의 주소가 아닙니다/);
+  }
+  for (const written of neither) assert.match(nameTrouble(written, true), /영문, 숫자/, written);
+  assert.equal(nameTrouble('이름', false), undefined, 'not while it is still typed');
 });

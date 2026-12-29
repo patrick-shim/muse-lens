@@ -1,21 +1,19 @@
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
-import { after, before, test } from 'node:test';
-import { chmod, lstat, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
-import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { randomUUID } from 'node:crypto';
+import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { build } from 'esbuild';
-
-const sourceRoot = fileURLToPath(new URL('../../', import.meta.url));
-const stubKey = `muselens-browser-failures-test-${randomUUID()}`;
-const profile = 'https://www.instagram.com/fixture_owner/';
-let harness, BrowserHost, NavigationRateLimitObserver;
+import { readProbe } from '../../../shared/Browser/read-probe.mjs';
+import { ready } from './pages.mjs';
+import {
+  DocumentDebugger,
+  NavigationRateLimitObserver,
+  deferred,
+  fixture,
+  privateFailure,
+  profile,
+} from './browser-world.mjs';
 
 test('managed media failure diagnostics are opt-in closed projections of the existing observation', async () => {
-  const probe = await readFile(join(sourceRoot, '../mac/Browser/BrowserProbe.js'), 'utf8');
+  const probe = readProbe();
   const legacy = { kind: 'loading', reason: 'native_media_unavailable' };
   function observe(mode, optIn, options = {}) {
     const queries = [],
@@ -33,6 +31,9 @@ test('managed media failure diagnostics are opt-in closed projections of the exi
         return null;
       }
       closest() {
+        return null;
+      }
+      querySelector() {
         return null;
       }
       getBoundingClientRect() {
@@ -67,7 +68,8 @@ test('managed media failure diagnostics are opt-in closed projections of the exi
       },
       querySelectorAll(selector) {
         queries.push(`document:${selector}`);
-        if (selector === "input[type='password']" || selector === "[role='dialog']") return [];
+        if (selector === "input[type='password']" || selector === "[role='dialog']" ||
+            selector === 'main time[datetime], main header img') return [];
         if (selector === "[role='dialog'], [role='alert'], h1, h2, [role='heading']")
           return mode === 'blocking_surface' ? [surface] : [];
         assert.fail(`Unexpected inert document query: ${selector}`);
@@ -162,226 +164,12 @@ test('managed media failure diagnostics are opt-in closed projections of the exi
   );
 });
 
-function deferred() {
-  let resolve, reject;
-  const promise = new Promise((accept, refuse) => {
-    resolve = accept;
-    reject = refuse;
-  });
-  return { promise, resolve, reject };
-}
-
-class DocumentDebugger extends EventEmitter {
-  attached = false;
-  commands = [];
-  enable = deferred();
-  isAttached() { return this.attached; }
-  attach() { this.attached = true; }
-  detach() {
-    this.attached = false;
-    this.emit('detach');
-  }
-  sendCommand(method) {
-    assert(['Page.enable', 'Network.enable'].includes(method), 'snapshot cannot send a command');
-    this.commands.push(method);
-    return this.enable.promise;
-  }
-  async ready() {
-    this.enable.resolve({});
-    await new Promise(resolve => setImmediate(resolve));
-  }
-  event(method, value, sessionId) {
-    this.emit('message', {}, method, value, sessionId);
-  }
-}
-
-class WebContents extends EventEmitter {
-  destroyed = false;
-  loading = false;
-  crashes = 0;
-  address = profile;
-  frameDestroyed = false;
-  frameDetached = false;
-  navigationHistory = { canGoBack: () => false };
-  evaluate = () => Promise.resolve('ready');
-  load = () => Promise.resolve();
-  replace = () => Promise.resolve('reload_started');
-  mainFrame = {
-    processId: 11,
-    routingId: 21,
-    executeJavaScript: (script, gesture) => {
-      const replacement = /\nlocation\.replace\(("(?:[^"\\]|\\.)*")\);'reload_started'$/.exec(
-        script,
-      );
-      return replacement
-        ? this.replace(JSON.parse(replacement[1]), script, gesture)
-        : this.evaluate(script, gesture);
-    },
-    isDestroyed: () => this.frameDestroyed,
-    get detached() {
-      return this.owner.frameDetached;
-    },
-    get url() {
-      return this.owner.address;
-    },
-    owner: this,
-  };
-  setWindowOpenHandler() {}
-  setBackgroundThrottling() {}
-  getZoomFactor() {
-    return 1;
-  }
-  setZoomFactor() {}
-  isDestroyed() {
-    return this.destroyed;
-  }
-  isCrashed() {
-    return this.crashed === true;
-  }
-  isLoadingMainFrame() {
-    return this.loading;
-  }
-  getURL() {
-    return this.address;
-  }
-  getUserAgent() {
-    return 'MuseLens proof fixture';
-  }
-  loadURL(url) {
-    return this.load(url);
-  }
-  commit(url) {
-    this.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false, url });
-    this.address = url;
-    this.emit('did-navigate', {}, url);
-  }
-  executeJavaScript(script, gesture) {
-    return this.evaluate(script, gesture);
-  }
-  stop() {}
-  close() {
-    this.destroyed = true;
-    this.emit('destroyed');
-  }
-  forcefullyCrashRenderer() {
-    this.crashes++;
-    this.frameDestroyed = true;
-    this.frameDetached = true;
-    this.loading = false;
-    this.emit('render-process-gone');
-  }
-}
-
-class WebContentsView {
-  webContents = new WebContents();
-  setBounds() {}
-  getBounds() {
-    return { x: 0, y: 0, width: 980, height: 720 };
-  }
-  setVisible() {}
-}
-
-before(async () => {
-  const parent = await realpath(process.env['MUSELENS_BROWSER_FAILURES_TEST_ROOT'] ?? homedir());
-  harness = await realpath(await mkdtemp(join(parent, 'muselens-browser-failures-test-')));
-  await chmod(harness, 0o700);
-  globalThis[Symbol.for(stubKey)] = { WebContentsView };
-  const outfile = join(harness, 'browser-failures.bundle.mjs');
-  const compiled = await build({
-    stdin: {
-      contents: "export { BrowserHost } from './src/host/browser.ts'; export { NavigationRateLimitObserver } from './src/host/rate-limit-response.ts';",
-      resolveDir: sourceRoot,
-      sourcefile: 'browser-failures-test-entry.ts',
-      loader: 'ts',
-    },
-    outfile,
-    bundle: true,
-    platform: 'node',
-    format: 'esm',
-    target: 'node24',
-    logLevel: 'silent',
-    plugins: [
-      {
-        name: 'scoped-browser-failures-electron-stub',
-        setup(plugin) {
-          plugin.onResolve({ filter: /^electron$/ }, () => ({
-            path: 'electron',
-            namespace: 'browser-failures-test',
-          }));
-          plugin.onLoad({ filter: /.*/, namespace: 'browser-failures-test' }, () => ({
-            loader: 'js',
-            contents: `export const WebContentsView = globalThis[Symbol.for(${JSON.stringify(stubKey)})].WebContentsView;`,
-          }));
-        },
-      },
-    ],
-  });
-  assert.equal(compiled.warnings.length, 0);
-  ({ BrowserHost, NavigationRateLimitObserver } = await import(pathToFileURL(outfile).href));
-});
-
-after(async () => {
-  delete globalThis[Symbol.for(stubKey)];
-  if (harness) {
-    await rm(harness, { recursive: true, force: false });
-    await assert.rejects(lstat(harness), { code: 'ENOENT' });
-  }
-});
-
-async function fixture(minimized = false) {
-  const window = {
-    contentView: { addChildView() {}, removeChildView() {} },
-    isDestroyed: () => false,
-    isMinimized: () => minimized,
-    getContentBounds: () => ({ x: 0, y: 0, width: 1320, height: 960 }),
-  };
-  const session = new EventEmitter();
-  for (const method of [
-    'setPermissionRequestHandler',
-    'setPermissionCheckHandler',
-    'setDevicePermissionHandler',
-    'setDisplayMediaRequestHandler',
-  ])
-    session[method] = () => {};
-  const patches = [];
-  const browser = new BrowserHost(window, session, (patch) => patches.push(patch));
-  const controller = new AbortController();
-  let id = 0;
-  const request = (op, args = {}, generation = 1, timeout = 0.1) => ({
-    v: 1,
-    type: 'request',
-    id: ++id,
-    generation,
-    op,
-    args,
-    timeout,
-  });
-  const invoke = (r, observe) => browser.handle(r, controller.signal, observe);
-  browser.beginInvocation();
-  assert.equal(await invoke(request('begin', { profile: 'fixture_owner' })), 'ready');
-  return { browser, contents: browser.contents, controller, request, invoke, patches, session };
-}
-
-function privateFailure(errno) {
-  const error = {};
-  let reads = 0;
-  for (const key of ['name', 'message', 'stack', 'code', 'url'])
-    Object.defineProperty(error, key, {
-      get() {
-        reads++;
-        throw new Error('private');
-      },
-    });
-  if (errno !== undefined) Object.defineProperty(error, 'errno', { value: errno });
-  return { error, reads: () => reads };
-}
-
 test('Instagram account switch replaces the owned view and clears Instagram cookies before login', async () => {
   const { browser, contents, patches, session } = await fixture(true);
   const cleared = deferred();
   const calls = [];
   session.clearData = (options) => {
-    assert.equal(contents.isDestroyed(), true);
+    assert.equal(contents.closing, true);
     assert.notEqual(browser.contents, contents);
     assert.deepEqual(options, {
       origins: ['https://www.instagram.com'],
@@ -445,6 +233,21 @@ test('Instagram account switch stops before login when clearing or flushing fail
     browser.beginInvocation();
     await browser.endInvocation();
   }
+});
+
+test('an app that quits finishes the sign-out and opens no page after it', async () => {
+  const { browser, session } = await fixture(true);
+  await browser.endInvocation();
+  const cleared = deferred();
+  let navigations = 0;
+  session.clearData = () => cleared.promise;
+  session.cookies = { flushStore: async () => {} };
+  const switching = browser.switchInstagramAccount();
+  browser.contents.load = async () => void navigations++;
+  browser.leave();
+  cleared.resolve();
+  await switching;
+  assert.equal(navigations, 0);
 });
 
 test('owned navigation observation preserves unknown stages and exact request correlation without commands', async () => {
@@ -673,7 +476,7 @@ test('navigation interruption captures native facts before the fuse without gran
       assert.equal(facts.length, 1);
       const fact = facts[0];
       assert.equal(fact.reason, 'navigation_incomplete');
-      assert.equal(fact.document, 0);
+      assert.equal(fact.document, 1);
       assert.equal(fact.documentChanged, state === 'conflicting-commit');
       assert.equal(fact.navigationStarted, ['started', 'conflicting-commit'].includes(state));
       assert.equal(fact.conflictingStart, state === 'conflicting-commit');
@@ -809,7 +612,7 @@ test('pending owned navigation reports once before stop with immutable redacted 
         requestId: 2,
         generation: 1,
         invocation: 1,
-        document: 0,
+        document: 1,
         documentChanged: true,
         contentsDestroyed: false,
         frameDestroyed: null,
@@ -944,7 +747,7 @@ test('execution rejection captures immutable facts before teardown and keeps its
       requestId: 2,
       generation: 1,
       invocation: 1,
-      document: 0,
+      document: 1,
       documentChanged: true,
       contentsDestroyed: false,
       frameDestroyed: false,
@@ -1049,7 +852,7 @@ test('managed load rejection reports only native integer errno and retains start
       requestId: 2,
       generation: 1,
       invocation: 1,
-      document: 0,
+      document: 1,
       documentChanged: true,
       contentsDestroyed: false,
       frameDestroyed: null,
@@ -1080,8 +883,8 @@ test('superseded managed loads suppress only old failure facts and preserve stat
       // Ordinary readiness evaluations must not supersede native load ownership.
       assert.equal(await f.invoke(f.request('evaluate', { script: 'true' }), observe), 'ready');
     }
-    const committedPatches = op === 'navigate' ? [{ address: profile }, { address: profile }]
-      : [{ address: profile }];
+    const committedPatches = op === 'navigate' ? [{ address: profile, elsewhere: undefined }, { address: profile, elsewhere: undefined }]
+      : [{ address: profile, elsewhere: undefined }];
     assert.deepEqual(f.patches, committedPatches, 'only acknowledged commits change the address');
     oldLoad.reject(privateFailure(-3).error);
     await Promise.resolve();
@@ -1187,397 +990,6 @@ test('evaluation cancellation and timeout remain unchanged and emit no execution
   }
 });
 
-function committedReload(f, finalAddress) {
-  const loads = [];
-  f.contents.replace = (url, _script, gesture) => {
-    assert.equal(gesture, false);
-    loads.push(url);
-    f.contents.address = finalAddress ?? url;
-    f.contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false, url });
-    f.contents.emit('did-navigate', {}, f.contents.address);
-    f.contents.emit('did-finish-load');
-    return Promise.resolve('reload_started');
-  };
-  return loads;
-}
-
-test('reload route guard: observed display state and canonical aliases retain exact identity', async () => {
-  const post = 'https://www.instagram.com/p/RouteCode_1/';
-  const cases = [
-    [post.slice(0, -1), post],
-    [`${post}?img_index=2`, post],
-    [`${post}?display=1#slide2`, post],
-    ['https://instagram.com/p/RouteCode_1/', post],
-    ['https://www.instagram.com/reel/RouteCode_1/', post],
-    ['https://www.instagram.com/tv/RouteCode_1/', post],
-    ['https://www.instagram.com:443/p/RouteCode_1/', post],
-    ['https://www.instagram.com/FIXTURE_OWNER/?display=grid', profile],
-    ['https://instagram.com/fixture_owner#grid', profile],
-  ];
-  for (const [observed, requested] of cases) {
-    const f = await fixture();
-    f.contents.address = observed;
-    const loads = committedReload(f);
-    const facts = [];
-    assert.equal(
-      await f.invoke(f.request('reload', { url: requested }), (value) => facts.push(value)),
-      'reload_scheduled',
-      observed,
-    );
-    assert.deepEqual(loads, [requested]);
-    assert.deepEqual(facts, []);
-    assert.equal(f.contents.crashes, 0);
-  }
-});
-
-test('reload route guard: unsafe or different observed identities never dispatch a load', async () => {
-  const post = 'https://www.instagram.com/p/RouteCode_1/';
-  const cases = [
-    'https://www.instagram.com/x/../p/RouteCode_1/',
-    'https://www.instagram.com/%2e/p/RouteCode_1/',
-    'https://www.instagram.com/x/%2E%2E/p/RouteCode_1/',
-    'https://www.instagram.com//p/RouteCode_1/',
-    'https://www.instagram.com/p//RouteCode_1/',
-    'https://www.instagram.com/p/RouteCode_1//',
-    'https://www.instagram.com\\p\\RouteCode_1/',
-    ` ${post}`,
-    `${post}\n`,
-    'https://fixture@www.instagram.com/p/RouteCode_1/',
-    'https://fixture:private@www.instagram.com/p/RouteCode_1/',
-    'https://www.instagram.com:444/p/RouteCode_1/',
-    'https://www.instagram.com.evil.test/p/RouteCode_1/',
-    'http://www.instagram.com/p/RouteCode_1/',
-    'https://www.instagram.com/fixture_owner/p/RouteCode_1/',
-    'https://www.instagram.com/p/routecode_1/',
-    'https://www.instagram.com/p/OtherCode/',
-    'https://www.instagram.com/p/RouteCode_1/extra/',
-    'https://www.instagram.com/story/RouteCode_1/',
-    'https://www.instagram.com/p/%52outeCode_1/',
-    'https://www.instagram.com/',
-  ];
-  for (const observed of cases) {
-    const f = await fixture();
-    f.contents.address = observed;
-    const loads = committedReload(f);
-    const facts = [];
-    await assert.rejects(
-      f.invoke(f.request('reload', { url: post }), (value) => facts.push(value)),
-      (error) => error.code === 'navigation_failed',
-      observed,
-    );
-    assert.deepEqual(loads, []);
-    assert.deepEqual(facts, []);
-    assert.equal(f.contents.crashes, 0);
-  }
-});
-
-test('reload route guard: requested display state and malformed routes remain forbidden', async () => {
-  const post = 'https://www.instagram.com/p/RouteCode_1/';
-  const cases = [
-    `${post}?img_index=2`,
-    `${post}#slide2`,
-    `${post}?`,
-    `${post}#`,
-    'https://www.instagram.com/x/../p/RouteCode_1/',
-    'https://www.instagram.com/%2e/p/RouteCode_1/',
-    'https://fixture@www.instagram.com/p/RouteCode_1/',
-    'https://www.instagram.com:444/p/RouteCode_1/',
-    'https://www.instagram.com//p/RouteCode_1/',
-    'https://www.instagram.com/fixture_owner/p/RouteCode_1/',
-  ];
-  for (const requested of cases) {
-    const f = await fixture();
-    f.contents.address = post;
-    const loads = committedReload(f);
-    await assert.rejects(
-      f.invoke(f.request('reload', { url: requested })),
-      (error) => error.code === 'navigation_failed',
-      requested,
-    );
-    assert.deepEqual(loads, []);
-    assert.equal(f.contents.crashes, 0);
-  }
-});
-
-test('reload route guard: post-load identity accepts observed aliases only after a fresh document', async () => {
-  const post = 'https://www.instagram.com/p/RouteCode_1/';
-  for (const finalAddress of [
-    `${post}?img_index=1#slide`,
-    'https://instagram.com/reel/RouteCode_1/',
-  ]) {
-    const f = await fixture();
-    f.contents.address = post;
-    const loads = committedReload(f, finalAddress);
-    assert.equal(await f.invoke(f.request('reload', { url: post })), 'reload_scheduled');
-    assert.deepEqual(loads, [post]);
-    assert.equal(f.contents.crashes, 0);
-  }
-  for (const finalAddress of [
-    'https://www.instagram.com/p/OtherCode/',
-    'https://www.instagram.com/fixture_owner/p/RouteCode_1/',
-    'https://www.instagram.com/x/../p/RouteCode_1/',
-  ]) {
-    const f = await fixture();
-    f.contents.address = post;
-    const loads = committedReload(f, finalAddress);
-    await assert.rejects(
-      f.invoke(f.request('reload', { url: post })),
-      (error) => error.code === 'navigation_failed',
-    );
-    assert.deepEqual(loads, [post]);
-    assert.equal(f.contents.crashes, 0);
-  }
-  const f = await fixture();
-  f.contents.address = `${post}?img_index=2`;
-  let loads = 0;
-  f.contents.replace = () => {
-    loads++;
-    f.contents.emit('did-start-navigation', {
-      isMainFrame: true,
-      isSameDocument: false,
-      url: post,
-    });
-    f.contents.emit('did-finish-load');
-    return Promise.resolve('reload_started');
-  };
-  await assert.rejects(
-    f.invoke(f.request('reload', { url: post })),
-    (error) => error.code === 'timeout',
-  );
-  assert.equal(loads, 1, 'accepting an alias must retain the fresh-document epoch requirement');
-  assert.equal(f.contents.crashes, 1, 'an unproven commit retains the unknown-mutation fuse');
-});
-
-const reloadEvents = [
-  'did-start-navigation',
-  'did-finish-load',
-  'did-fail-load',
-  'destroyed',
-  'render-process-gone',
-];
-const listenerCounts = (contents) => reloadEvents.map((event) => contents.listenerCount(event));
-
-test('reload lifecycle: only a fresh main-frame navigation and exact acknowledgment complete the command', async () => {
-  for (const boundary of ['success', 'wrong_frame', 'wrong_ack', 'superseded']) {
-    const f = await fixture();
-    const before = listenerCounts(f.contents);
-    const facts = [];
-    f.contents.replace = () => {
-      f.contents.emit('did-start-navigation', {
-        isMainFrame: false,
-        isSameDocument: false,
-        url: profile,
-      });
-      f.contents.emit('did-fail-load', {}, -105, 'PRIVATE_SUBFRAME', 'PRIVATE_URL', false);
-      f.contents.emit('did-finish-load');
-      if (boundary !== 'wrong_frame') {
-        f.contents.emit('did-start-navigation', {
-          isMainFrame: true,
-          isSameDocument: false,
-          url: profile,
-        });
-        f.contents.emit('did-start-navigation', {
-          isMainFrame: true,
-          isSameDocument: true,
-          url: profile,
-        });
-        if (boundary === 'superseded')
-          f.contents.emit('did-start-navigation', {
-            isMainFrame: true,
-            isSameDocument: false,
-            url: profile,
-          });
-        f.contents.emit('did-navigate', {}, profile);
-        f.contents.emit('did-fail-load', {}, -105, 'PRIVATE_SUBFRAME', 'PRIVATE_URL', false);
-        f.contents.emit('did-finish-load');
-      }
-      return Promise.resolve(boundary === 'wrong_ack' ? 'unclassified' : 'reload_started');
-    };
-    const work = f.invoke(f.request('reload', { url: profile }), (value) => facts.push(value));
-    if (boundary === 'success') assert.equal(await work, 'reload_scheduled');
-    else
-      await assert.rejects(
-        work,
-        (error) => error.code === (boundary === 'wrong_frame' ? 'timeout' : 'navigation_failed'),
-      );
-    assert.equal(f.contents.crashes, boundary === 'success' ? 0 : 1);
-    assert.deepEqual(facts, []);
-    assert.deepEqual(listenerCounts(f.contents), before, boundary);
-  }
-});
-
-test('reload lifecycle: native failure and destruction clean up before any later event', async () => {
-  for (const boundary of ['native_failure', 'destroyed']) {
-    const f = await fixture();
-    const before = listenerCounts(f.contents);
-    const facts = [];
-    f.contents.replace = () => {
-      f.contents.emit('did-start-navigation', {
-        isMainFrame: true,
-        isSameDocument: false,
-        url: profile,
-      });
-      if (boundary === 'destroyed') f.contents.close();
-      else f.contents.emit('did-fail-load', {}, -105, 'PRIVATE_NATIVE_ERROR', 'PRIVATE_URL', true);
-      return Promise.resolve('reload_started');
-    };
-    await assert.rejects(
-      f.invoke(f.request('reload', { url: profile }), (value) => {
-        assert.equal(f.contents.crashes, 0);
-        facts.push(value);
-      }),
-      (error) => error.code === 'navigation_failed',
-    );
-    assert.equal(facts.length, boundary === 'native_failure' ? 1 : 0);
-    if (facts.length) {
-      assert.equal(facts[0].reason, 'load_rejected');
-      assert.equal(facts[0].nativeError, -105);
-      assert.doesNotMatch(JSON.stringify(facts), /PRIVATE/);
-    }
-    assert.equal(f.contents.crashes, boundary === 'destroyed' ? 0 : 1);
-    assert.deepEqual(listenerCounts(f.contents), before, boundary);
-    f.contents.emit('did-fail-load', {}, -3, 'PRIVATE_LATE_ERROR', 'PRIVATE_URL', true);
-    assert.equal(facts.length, boundary === 'native_failure' ? 1 : 0);
-  }
-});
-
-test('reload lifecycle: unknown acknowledgment and cancellation retain the quarantine fuse and remove listeners', async () => {
-  for (const cancelled of [false, true]) {
-    const f = await fixture();
-    const before = listenerCounts(f.contents);
-    const pending = deferred();
-    const facts = [];
-    f.contents.replace = () => {
-      f.contents.emit('did-start-navigation', {
-        isMainFrame: true,
-        isSameDocument: false,
-        url: profile,
-      });
-      f.contents.emit('did-navigate', {}, profile);
-      f.contents.emit('did-finish-load');
-      return pending.promise;
-    };
-    const work = f.invoke(f.request('reload', { url: profile }), (value) => facts.push(value));
-    if (cancelled) f.controller.abort();
-    await assert.rejects(work, (error) => error.code === (cancelled ? 'cancelled' : 'timeout'));
-    assert.equal(f.contents.crashes, 1);
-    assert.deepEqual(listenerCounts(f.contents), before);
-    pending.reject(privateFailure(-3).error);
-    await Promise.resolve();
-    f.contents.emit('did-fail-load', {}, -3, 'PRIVATE_LATE_ERROR', 'PRIVATE_URL', true);
-    assert.deepEqual(facts, []);
-  }
-});
-
-test('reload dispatch: changed page ownership or an expired script never mutates the document', async () => {
-  for (const boundary of ['route', 'deadline']) {
-    const f = await fixture();
-    let mutations = 0;
-    const before = listenerCounts(f.contents);
-    f.contents.replace = (_url, script) =>
-      Promise.resolve(
-        runInNewContext(script, {
-          Date: { now: () => (boundary === 'deadline' ? Number.MAX_SAFE_INTEGER : Date.now()) },
-          location: {
-            href: boundary === 'route' ? `${profile}foreign` : profile,
-            replace: () => mutations++,
-          },
-        }),
-      );
-    await assert.rejects(
-      f.invoke(f.request('reload', { url: profile })),
-      (error) => error.code === 'navigation_failed',
-    );
-    assert.equal(mutations, 0);
-    assert.equal(f.contents.crashes, 1);
-    assert.deepEqual(listenerCounts(f.contents), before);
-  }
-});
-
-test('reload dispatch: only an exact canonical post entry is tagged with opaque state and the same deadline', async () => {
-  const post = 'https://www.instagram.com/p/RouteCode_1/';
-  for (const boundary of ['post', 'query', 'profile', 'expired_during_tag', 'tag_refused']) {
-    const f = await fixture();
-    const requested = boundary === 'profile' ? profile : post;
-    f.contents.address = boundary === 'query' ? `${post}?img_index=2` : requested;
-    const opaqueState = { fixture: 'opaque_state' };
-    const tags = [];
-    let navigations = 0,
-      clock = Date.now();
-    const location = {
-      href: f.contents.address,
-      replace(url) {
-        navigations++;
-        this.href = url;
-        f.contents.address = url;
-        f.contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false, url });
-        f.contents.emit('did-navigate', {}, url);
-        f.contents.emit('did-finish-load');
-      },
-    };
-    const history = {
-      state: opaqueState,
-      replaceState(state, title, url) {
-        assert.equal(
-          state,
-          opaqueState,
-          'the page-owned state is passed through without inspection or serialization',
-        );
-        assert.equal(title, '');
-        tags.push(url);
-        if (boundary !== 'tag_refused') {
-          location.href = url;
-          f.contents.address = url;
-          f.contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true, url });
-        }
-        if (boundary === 'expired_during_tag') clock = Number.MAX_SAFE_INTEGER;
-      },
-    };
-    f.contents.replace = (_url, script) =>
-      Promise.resolve(runInNewContext(script, { location, history, Date: { now: () => clock } }));
-    const work = f.invoke(f.request('reload', { url: requested }));
-    const refused = ['expired_during_tag', 'tag_refused'].includes(boundary);
-    if (refused) await assert.rejects(work, (error) => error.code === 'navigation_failed');
-    else assert.equal(await work, 'reload_scheduled');
-    assert.deepEqual(tags, ['query', 'profile'].includes(boundary) ? [] : [`${post}?img_index=1`]);
-    assert.equal(
-      navigations,
-      refused ? 0 : 1,
-      'no fresh navigation may follow an expired or unconfirmed tag',
-    );
-    assert.equal(f.contents.crashes, refused ? 1 : 0);
-  }
-});
-
-test('reload completion: changed invocation, generation or closed ownership refuses the finished document', async () => {
-  for (const boundary of ['invocation', 'generation', 'closed']) {
-    const f = await fixture();
-    const before = listenerCounts(f.contents);
-    f.contents.replace = () => {
-      f.contents.emit('did-start-navigation', {
-        isMainFrame: true,
-        isSameDocument: false,
-        url: profile,
-      });
-      f.contents.emit('did-navigate', {}, profile);
-      if (boundary === 'closed') f.browser.open = false;
-      else f.browser[boundary]++;
-      f.contents.emit('did-finish-load');
-      return Promise.resolve('reload_started');
-    };
-    await assert.rejects(
-      f.invoke(f.request('reload', { url: profile })),
-      (error) => error.code === 'navigation_failed',
-    );
-    assert.equal(
-      f.contents.crashes,
-      0,
-      'the finished navigation has no ambiguous pending mutation',
-    );
-    assert.deepEqual(listenerCounts(f.contents), before);
-  }
-});
-
 test('a page that ended by itself does not lock the browser', async () => {
   const f = await fixture();
   // Electron tells the end once, and crashing it again tells nothing.
@@ -1591,15 +1003,27 @@ test('a page that ended by itself does not lock the browser', async () => {
   );
   assert.equal(f.contents.crashes, 0);
   assert.equal(f.browser.quarantined, false);
+  assert.equal(f.browser.pageLost, true);
+  // A post was left for later because of it, also when the next page reads the others.
+  f.contents.emit('did-navigate', {}, profile, 200);
+  assert.equal(f.browser.pageLost, true);
+  // The engine asks for it before it passes over a post for good.
+  assert.equal(JSON.parse(await f.browser.paceFacts()).page_lost, true);
+  // The next work begins without that.
+  await f.browser.endInvocation();
+  f.browser.beginInvocation();
+  assert.equal(f.browser.pageLost, false);
+  assert.equal(JSON.parse(await f.browser.paceFacts()).page_lost, false);
   f.browser.dispose();
 });
 
 test('known unavailable frames are refused before dispatch without quarantining safe replacement', async () => {
-  for (const boundary of ['destroyed', 'detached', 'empty_idle']) {
+  for (const boundary of ['destroyed', 'detached', 'empty_idle', 'blank_idle']) {
     const f = await fixture();
     f.contents.frameDestroyed = boundary === 'destroyed';
     f.contents.frameDetached = boundary === 'detached';
     if (boundary === 'empty_idle') f.contents.address = '';
+    if (boundary === 'blank_idle') f.contents.address = 'about:blank';
     let executions = 0;
     f.contents.evaluate = () => {
       executions++;
@@ -1618,11 +1042,12 @@ test('known unavailable frames are refused before dispatch without quarantining 
     const original = f.browser.contents;
     assert.equal(await f.invoke(f.request('replace', {previous_generation: 1}, 2)), 'replaced');
     assert.notEqual(f.browser.contents, original);
+    await new Promise(setImmediate);
     assert.equal(original.isDestroyed(), true);
     assert.equal(f.browser.quarantined, false);
     f.browser.dispose();
   }
-  for (const boundary of ['empty_loading', 'contents_only_empty', 'frame_only_empty', 'committed_blank']) {
+  for (const boundary of ['empty_loading', 'contents_only_empty', 'frame_only_empty']) {
     const f = await fixture();
     if (boundary === 'empty_loading' || boundary === 'contents_only_empty') f.contents.address = '';
     if (boundary === 'empty_loading') f.contents.loading = true;
@@ -1630,7 +1055,6 @@ test('known unavailable frames are refused before dispatch without quarantining 
       Object.defineProperty(f.contents.mainFrame, 'url', {get: () => profile});
     if (boundary === 'frame_only_empty')
       Object.defineProperty(f.contents.mainFrame, 'url', {get: () => ''});
-    if (boundary === 'committed_blank') f.contents.address = 'about:blank';
     let executions = 0;
     f.contents.evaluate = () => { executions++; return Promise.resolve('ready'); };
     assert.equal(await f.invoke(f.request('evaluate', {script: 'admitted_document'})), 'ready');
@@ -1641,26 +1065,29 @@ test('known unavailable frames are refused before dispatch without quarantining 
   }
 });
 
-test('unconfirmed renderer termination keeps the existing replacement quarantine closed', async () => {
-  const f = await fixture();
-  const original = f.contents;
-  f.contents.evaluate = () => new Promise(() => {});
-  f.contents.forcefullyCrashRenderer = () => {
-    f.contents.crashes++;
-    f.contents.frameDestroyed = true;
-    f.contents.frameDetached = true;
-    // Deliberately omit native termination acknowledgment.
-  };
-  await assert.rejects(
-    f.invoke(f.request('evaluate', { script: 'pending' })),
-    (error) => error.code === 'timeout',
-  );
-  assert.equal(f.browser.quarantined, true);
-  await assert.rejects(
-    f.invoke(f.request('replace', { previous_generation: 1 }, 2)),
-    (error) => error.code === 'unavailable',
-  );
-  assert.equal(f.browser.contents, original);
-  assert.equal(f.contents.crashes, 1);
-  f.browser.dispose();
+test('a page that never tells its end is given up for a new one, and only one that stays keeps the lock', async () => {
+  for (const kind of ['silent', 'not_begun', 'stays']) {
+    const f = await fixture();
+    const original = f.contents;
+    original.evaluate = () => new Promise(() => {});
+    original.forcefullyCrashRenderer = () => original.crashes++;
+    if (kind === 'not_begun') original.process = 0;
+    if (kind === 'stays') original.close = () => {};
+    const began = performance.now();
+    await assert.rejects(
+      f.invoke(f.request('evaluate', { script: 'pending' })),
+      (error) => error.code === 'timeout',
+    );
+    if (kind === 'not_begun') assert.ok(performance.now() - began < 2000, 'nothing to wait for');
+    assert.equal(original.crashes, 1);
+    assert.equal(f.browser.quarantined, kind === 'stays');
+    const next = f.invoke(f.request('replace', { previous_generation: 1 }, 2));
+    if (kind === 'stays') await assert.rejects(next, (error) => error.code === 'unavailable');
+    else {
+      assert.equal(original.isDestroyed(), true);
+      assert.equal(await next, 'replaced');
+      assert.notEqual(f.browser.contents, original);
+    }
+    f.browser.dispose();
+  }
 });

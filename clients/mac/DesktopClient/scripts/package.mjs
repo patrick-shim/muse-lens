@@ -12,7 +12,9 @@ import { rewriteExecutableIdentity, verifyExecutableIdentity } from './executabl
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..'),
   parent = resolve(root, '..'),
-  app = resolve(parent, '..', 'desktop');
+  app = resolve(parent, '..', 'desktop'),
+  // What both systems have in common.
+  shared = resolve(parent, '..', 'shared');
 // What people read, also as the file name of the app. The bundle ID and the program keep theirs.
 const { name: product } = JSON.parse(await readFile(resolve(parent, '..', '..', 'release.json'), 'utf8'));
 const output = process.argv[2];
@@ -55,10 +57,7 @@ const commands = join(dirname(engine), 'muselens');
 // Writes the captions, also while the app is closed. The app puts it into its own folder.
 const captions = join(dirname(engine), 'muselens-captions');
 
-await verifyBrowserProbeBinding({
-  engine,
-  source: join(parent, 'Browser', 'BrowserProbe.js'),
-});
+await verifyBrowserProbeBinding({ engine });
 const stage = join(output, 'package-source');
 await mkdir(stage, { mode: 0o700 });
 // The app of both systems, built with `node scripts/build.mjs`. This folder only
@@ -86,7 +85,7 @@ await writeFile(
 const icon = join(output, 'MuseLens.icns');
 execFileSync(
   '/usr/bin/iconutil',
-  ['-c', 'icns', join(parent, 'Assets', 'AppIcon.iconset'), '-o', icon],
+  ['-c', 'icns', join(shared, 'Assets', 'AppIcon.iconset'), '-o', icon],
   { stdio: 'inherit' },
 );
 const nativeRoot = join(output, personal ? 'worker-arm64' : 'native-processing');
@@ -106,7 +105,7 @@ const notices = join(output, 'THIRD-PARTY-NOTICES.txt');
 await writeNotices({
   target: 'aarch64-apple-darwin',
   cargoTarget: join(output, 'cargo-client'),
-  licenses: join(parent, 'Resources', 'Licenses'),
+  licenses: join(shared, 'Resources', 'Licenses'),
   output: notices,
 });
 
@@ -183,7 +182,7 @@ const packaged = await packager({
         join(nativeRoot, 'runtime', 'libonnxruntime.dylib'),
         join(processingFrameworks, 'libonnxruntime.dylib'),
       );
-      await cp(join(parent, 'Resources'), join(bundle, 'Contents', 'Resources', 'processing'), {
+      await cp(join(shared, 'Resources'), join(bundle, 'Contents', 'Resources', 'processing'), {
         recursive: true,
       });
       // Electron's own notices lie beside the app that the packager makes, not inside it.

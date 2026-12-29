@@ -14,7 +14,7 @@ use muselens_core::{
     },
     profiles::{
         folder_identity, normalize_folder, normalize_username, validate_folder_component,
-        validate_new_folder_component, validate_profile_folder,
+        validate_new_profile_folder, validate_profile_folder,
     },
 };
 use serde_json::{Value, json};
@@ -64,7 +64,7 @@ impl muselens_core::control::Profiles for ProfileRepository {
             for row in &rows {
                 let id: i64 = row.get("id");
                 if id <= after {
-                    return Err(Error::conflict("Profile catalog ordering is invalid."));
+                    return Err(Error::broken("Profile catalog ordering is invalid."));
                 }
                 after = id;
                 let username: String = row.get("username");
@@ -257,7 +257,7 @@ pub(crate) async fn create_in(
             }).await?;
         return Ok(id);
     }
-    validate_new_folder_component(input.folder)?;
+    validate_new_profile_folder(input.folder)?;
     let folder = input.folder;
     ensure_unique_folder(transaction, folder, None).await?;
     let now = Utc::now().to_rfc3339();
@@ -332,7 +332,7 @@ pub(crate) async fn update_in(
     }
     let old_folder = current.get::<Option<String>, _>("folder");
     if old_folder.as_deref() != Some(folder) {
-        validate_new_folder_component(input.folder)?;
+        validate_new_profile_folder(input.folder)?;
         ensure_unique_folder(transaction, folder, Some(profile_id)).await?;
     }
     sqlx::query(super::directory_sql::RENAME)

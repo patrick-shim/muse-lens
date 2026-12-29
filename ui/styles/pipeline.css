@@ -19,20 +19,12 @@
 }
 .sui-ribbon .sui-ribbon-dash {
   fill: none;
-  stroke: #fff;
+  stroke: var(--on-photo);
   stroke-opacity: 0.45;
   stroke-width: 2;
   stroke-linecap: round;
   stroke-dasharray: 2 22;
   vector-effect: non-scaling-stroke;
-}
-.sui-pipeline[data-running] .sui-ribbon-dash {
-  animation: sui-flow 1.1s linear infinite;
-}
-@keyframes sui-flow {
-  to {
-    stroke-dashoffset: -24;
-  }
 }
 .sui-pipeline[data-size='low'] .sui-ribbon-band {
   stroke-width: 58;
@@ -48,32 +40,33 @@
   height: 108px;
   display: grid;
   place-items: center;
-  border: 3px solid #fff;
-  border-radius: 12px;
+  border: 3px solid var(--on-photo);
+  border-radius: var(--radius-12);
   overflow: hidden;
   background: var(--surface-2);
   color: var(--text-3);
-  font-size: 24px;
-  box-shadow: 0 8px 20px #20104038;
+  font-size: var(--size-22);
+  box-shadow: var(--shadow-card);
+  /* Its place is `translate`, and what happens to it there is `transform`: both move without
+     being drawn anew, which cost a third of a core. */
+  will-change: transform;
   /* Slow enough to follow with the eyes: the photos of one post come one after another. */
   transition:
-    offset-distance 1.5s cubic-bezier(0.45, 0.1, 0.3, 1),
-    translate 0.7s cubic-bezier(0.5, 0, 0.8, 0.6),
-    transform 0.7s var(--ease),
-    offset-rotate 0.9s var(--ease),
-    filter 0.5s,
-    opacity 0.6s;
+    translate var(--travel) var(--ease-travel),
+    transform var(--settle) var(--ease),
+    rotate var(--lean) var(--ease),
+    filter var(--fade),
+    opacity var(--vanish);
   animation: sui-appear var(--move) var(--ease);
 }
 /* A new photo comes up from below, where the page is that it was taken from. */
 .sui-flow-photo[data-new] {
-  animation: sui-rise 0.95s var(--ease);
+  animation: sui-rise var(--rise-time) var(--ease);
 }
 @keyframes sui-rise {
   from {
     opacity: 0;
-    translate: 34px var(--rise);
-    transform: scale(0.55);
+    transform: translate(34px, var(--rise)) scale(0.55);
   }
   35% {
     opacity: 1;
@@ -87,7 +80,7 @@
 .sui-pipeline[data-size='low'] .sui-flow-photo {
   width: 62px;
   height: 80px;
-  border-radius: 10px;
+  border-radius: var(--radius-10);
 }
 .sui-flow-photo img {
   width: 100%;
@@ -97,70 +90,84 @@
 }
 .sui-flow-photo[data-ahead] {
   opacity: 0.72;
-  background: color-mix(in srgb, #fff 82%, transparent);
-  color: #747796;
+  background: color-mix(in srgb, var(--on-photo) 82%, transparent);
+  color: var(--on-ahead);
 }
 /* On the pile a photo is half as large again. */
 .sui-flow-photo[data-pile] {
-  transform: scale(1.52);
+  transform: translateY(var(--sink)) scale(1.52);
   border-width: 2.6px;
-  border-radius: 10.5px;
+  border-radius: var(--radius-10);
 }
 /* It falls out of the stream once it has come to the stage that leaves it out. */
 .sui-flow-photo[data-dropped] {
   filter: grayscale(1);
-  transition-delay: 0s, 0.5s, 0s, 0.5s, 0.5s, 0.5s;
-  transition-duration: 0.9s, 0.55s, 0.7s, 0.55s, 0.5s, 0.3s;
+  transform: translate(var(--aside), var(--fall));
+  transition-delay: var(--fall-delays);
+  transition-duration: var(--fall-times);
+  transition-timing-function: var(--ease-travel), var(--ease-fall), ease;
   overflow: visible;
-  animation: sui-burst 1.55s 1.05s linear both;
+  animation: sui-burst var(--burst) var(--burst-wait) linear forwards;
 }
 .sui-flow-photo[data-dropped] > img {
-  border-radius: 9px;
+  border-radius: var(--radius-8);
 }
 .sui-flow-photo[data-dropped] > :is(img, svg) {
-  animation: sui-gone 1.55s 1.05s linear both;
+  animation: sui-gone var(--burst) var(--burst-wait) linear both;
 }
 /* It trembles, swells and is gone at 60 %. */
 @keyframes sui-burst {
   0% {
-    transform: none;
+    rotate: 0deg;
+    scale: 1;
   }
   8% {
-    transform: rotate(-1.5deg) scale(1.01);
+    rotate: -1.5deg;
+    scale: 1.01;
   }
   14% {
-    transform: rotate(2deg) scale(1.03);
+    rotate: 2deg;
+    scale: 1.03;
   }
   20% {
-    transform: rotate(-2.5deg) scale(1.04);
+    rotate: -2.5deg;
+    scale: 1.04;
   }
   26% {
-    transform: rotate(3deg) scale(1.06);
+    rotate: 3deg;
+    scale: 1.06;
   }
   32% {
-    transform: rotate(-3.5deg) scale(1.08);
+    rotate: -3.5deg;
+    scale: 1.08;
   }
   38% {
-    transform: rotate(3.5deg) scale(1.11);
+    rotate: 3.5deg;
+    scale: 1.11;
   }
   44% {
-    transform: rotate(-4deg) scale(1.14);
+    rotate: -4deg;
+    scale: 1.14;
   }
   50% {
-    transform: rotate(4deg) scale(1.18);
+    rotate: 4deg;
+    scale: 1.18;
   }
   56% {
-    transform: rotate(-2deg) scale(1.16);
+    rotate: -2deg;
+    scale: 1.16;
   }
   59.9% {
-    transform: scale(1.3);
-    border-color: #fff;
+    rotate: 0deg;
+    scale: 1.3;
+    border-color: var(--on-photo);
     background-color: var(--surface-2);
-    box-shadow: 0 8px 20px #20104038;
+    box-shadow: var(--shadow-card);
   }
   60%,
   100% {
-    transform: scale(1.3);
+    rotate: 0deg;
+    scale: 1.3;
     border-color: transparent;
     background-color: transparent;
     box-shadow: none;
@@ -188,9 +195,9 @@
 .sui-flow-photo > .sui-burst > i {
   width: auto;
   height: auto;
-  border-radius: 5px;
+  border-radius: var(--radius-6);
   background: var(--text-3) 0 0 / 300% 300%;
-  animation: sui-piece 1.55s 1.05s both;
+  animation: sui-piece var(--burst) var(--burst-wait) both;
 }
 @keyframes sui-piece {
   0%,
@@ -202,7 +209,7 @@
   60% {
     opacity: 1;
     translate: 0;
-    animation-timing-function: cubic-bezier(0.1, 0.75, 0.35, 1);
+    animation-timing-function: var(--ease-burst);
   }
   100% {
     opacity: 0;
@@ -211,19 +218,81 @@
     scale: 0.35;
   }
 }
+/* Why it burst, which flies up from there. */
+.sui-flow-photo > strong {
+  position: absolute;
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--radius-round);
+  background: var(--why);
+  color: var(--on-why);
+  font-size: var(--size-12);
+  line-height: 1.4;
+  white-space: nowrap;
+  animation: sui-why var(--why-time) var(--why-wait) var(--ease) both;
+}
+@keyframes sui-why {
+  0% {
+    opacity: 0;
+    scale: 0.4;
+  }
+  14% {
+    opacity: 1;
+    scale: 1.12;
+    translate: 0 -8px;
+  }
+  22%,
+  70% {
+    opacity: 1;
+    scale: 1;
+    translate: 0 -12px;
+  }
+  100% {
+    opacity: 0;
+    translate: 0 -30px;
+  }
+}
+/* It is a good photo, only not a new one: it keeps its colors and bursts with a ring. */
+.sui-flow-photo[data-dropped='known'] {
+  filter: none;
+}
+.sui-flow-photo[data-dropped='known'] > strong {
+  background: var(--why-known);
+}
+.sui-flow-photo[data-dropped='known']::after {
+  content: '';
+  position: absolute;
+  width: 84px;
+  height: 84px;
+  border: 4px solid var(--ring-known);
+  border-radius: 50%;
+  animation: sui-ring var(--ring-time) var(--why-wait) ease-out both;
+}
+@keyframes sui-ring {
+  from {
+    opacity: 0;
+    scale: 0.5;
+  }
+  1% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    scale: 1.7;
+  }
+}
 /* How many wait here, on the top one. */
 .sui-flow-photo > em {
   position: absolute;
   right: 5px;
   top: 5px;
   min-width: 22px;
-  padding: 2px 6px;
-  border-radius: 99px;
+  padding: 2px var(--space-6);
+  border-radius: var(--radius-round);
   background: var(--ink);
   color: var(--on-ink);
-  font-size: 12px;
+  font-size: var(--size-12);
   font-style: normal;
-  font-weight: 750;
+  font-weight: var(--weight-heavy);
   line-height: 1.4;
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -236,15 +305,15 @@
   position: absolute;
   inset: auto 6px 7px;
   display: grid;
-  gap: 4px;
-  padding: 5px 6px;
-  border-radius: 7px;
-  background: #fffffff0;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-6);
+  border-radius: var(--radius-8);
+  background: var(--sheet);
 }
 .sui-flow-photo > span i {
   height: 4px;
-  border-radius: 2px;
-  background: #5a5d80;
+  border-radius: var(--radius-2);
+  background: var(--on-sheet);
 }
 .sui-flow-photo > span i + i {
   width: 62%;
@@ -259,13 +328,13 @@
 .sui-stages b {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-4);
   white-space: nowrap;
 }
 .sui-stages span {
   white-space: nowrap;
   display: block;
-  font-size: 13.5px;
+  font-size: var(--size-14);
   color: var(--text-2);
 }
 .sui-stages > li[data-active] b {
@@ -284,7 +353,7 @@
 }
 .sui-drops span {
   display: block;
-  font-size: 13.5px;
+  font-size: var(--size-14);
   color: var(--text-2);
 }
 
@@ -293,12 +362,12 @@
   position: absolute;
   width: 38px;
   height: 38px;
-  margin: -19px 0 0 -19px;
+  margin: calc(-1 * var(--space-20)) 0 0 calc(-1 * var(--space-20));
   display: grid;
   place-items: center;
   border-radius: 50%;
   background: var(--surface);
-  box-shadow: 0 4px 14px #20104040;
+  box-shadow: var(--shadow-gate);
   z-index: 4;
   transition:
     background-color var(--fast),
@@ -318,7 +387,7 @@
   inset: 0;
   border-radius: 50%;
   box-shadow: 0 0 0 2px var(--surface);
-  animation: sui-pulse 1.6s ease-out infinite;
+  animation: sui-pulse var(--pulse) ease-out both;
 }
 @keyframes sui-pulse {
   to {
@@ -350,7 +419,7 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 9px 0 9px 14px;
+    padding: var(--space-8) 0 var(--space-8) var(--space-14);
     border-left: 4px solid var(--line);
     text-align: left;
   }
@@ -367,8 +436,8 @@
     position: static;
     display: flex;
     flex-wrap: wrap;
-    gap: 6px 24px;
-    margin-top: 8px;
+    gap: var(--space-6) var(--space-24);
+    margin-top: var(--space-8);
   }
   .sui-drops > li {
     position: static;
@@ -387,7 +456,7 @@
   }
   .sui-pipeline[data-size='low'] .sui-stages {
     display: flex;
-    gap: 8px;
+    gap: var(--space-8);
   }
   .sui-pipeline[data-size='low'] .sui-stages > li {
     position: static;
@@ -395,7 +464,7 @@
     flex: 1;
     width: auto;
     display: block;
-    padding: 8px 10px;
+    padding: var(--space-8) var(--space-10);
     border: 0;
     border-radius: var(--radius-control);
     background: var(--surface);

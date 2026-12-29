@@ -21,7 +21,6 @@ WHERE
     jobs.id = $3
     AND jobs.browser_sealed_at IS NULL
     AND jobs.current_run_id = $2
-    AND (jobs.discovery_closed OR jobs.reached_end)
     AND states.membership_state = 'verified'
     AND states.published_at_utc <= CASE WHEN jobs.started_at = jobs.created_at THEN jobs.created_at ELSE campaigns.created_at END
     AND jobs.state IN ('leased', 'running')

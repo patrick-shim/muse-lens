@@ -631,22 +631,6 @@
                 }
               }
             }
-          },
-          {
-            "if": {
-              "properties": {
-                "state": {
-                  "const": "refresh"
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "reached_end": {
-                  "const": true
-                }
-              }
-            }
           }
         ],
         "type": "object"
@@ -724,6 +708,10 @@
         "type": "integer",
         "const": 1
       },
+      "open_list_contract": {
+        "type": "integer",
+        "const": 1
+      },
       "post_skip_contract": {
         "type": "integer",
         "enum": [
@@ -737,6 +725,14 @@
           "type": "string"
         },
         "maxItems": 10000,
+        "type": "array"
+      },
+      "known_posts": {
+        "items": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "type": "string"
+        },
+        "maxItems": 200,
         "type": "array"
       }
     },
@@ -2144,7 +2140,8 @@
           "carousel_incomplete",
           "download_failed",
           "analysis_failed",
-          "ownership_unverified"
+          "ownership_unverified",
+          "membership_unverified"
         ],
         "title": "Reason",
         "type": "string"
@@ -2162,7 +2159,8 @@
           "carousel",
           "download",
           "analysis",
-          "ownership"
+          "ownership",
+          "membership"
         ],
         "title": "Stage",
         "type": "string"
@@ -2363,6 +2361,10 @@
       "post_skips": {
         "type": "boolean",
         "const": true
+      },
+      "identities": {
+        "type": "boolean",
+        "const": true
       }
     },
     "required": [
@@ -2411,6 +2413,31 @@
             ],
             "title": "State",
             "type": "string"
+          },
+          "source_path": {
+            "anyOf": [
+              {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Path"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
           }
         },
         "required": [
@@ -2587,6 +2614,17 @@
         "minItems": 1,
         "title": "Slides",
         "type": "array"
+      },
+      "absent": {
+        "items": {
+          "exclusiveMinimum": 0,
+          "maximum": 10000,
+          "type": "integer"
+        },
+        "maxItems": 10000,
+        "minItems": 1,
+        "title": "Absent",
+        "type": "array"
       }
     },
     "required": [
@@ -2731,6 +2769,31 @@
         ],
         "title": "State",
         "type": "string"
+      },
+      "source_path": {
+        "anyOf": [
+          {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Source Path"
+      },
+      "width": {
+        "anyOf": [
+          {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Width"
       }
     },
     "required": [
@@ -4439,6 +4502,7 @@
         "type": "string",
         "enum": [
           "action",
+          "list",
           "photos",
           "nothing"
         ]
@@ -4580,5 +4644,95 @@
       "change",
       "round"
     ]
+  },
+  "ConnectionAsk": {
+    "additionalProperties": false,
+    "properties": {
+      "app_version": {
+        "maxLength": 64,
+        "minLength": 1,
+        "title": "App Version",
+        "type": "string"
+      },
+      "capabilities": {
+        "additionalProperties": true,
+        "title": "Capabilities",
+        "type": "object"
+      },
+      "key_sha256": {
+        "pattern": "^[0-9a-f]{64}$",
+        "title": "Key Sha256",
+        "type": "string"
+      },
+      "name": {
+        "maxLength": 200,
+        "minLength": 1,
+        "title": "Name",
+        "type": "string"
+      },
+      "os_name": {
+        "maxLength": 64,
+        "minLength": 1,
+        "title": "Os Name",
+        "type": "string"
+      },
+      "protocol_version": {
+        "exclusiveMinimum": 0,
+        "maximum": 2147483647,
+        "title": "Protocol Version",
+        "type": "integer"
+      },
+      "request_id": {
+        "format": "uuid",
+        "type": "string",
+        "title": "Request Id"
+      }
+    },
+    "required": [
+      "request_id",
+      "key_sha256",
+      "name",
+      "os_name",
+      "app_version",
+      "protocol_version",
+      "capabilities"
+    ],
+    "title": "ConnectionAsk",
+    "type": "object"
+  },
+  "ConnectionReply": {
+    "additionalProperties": false,
+    "properties": {
+      "agent_id": {
+        "anyOf": [
+          {
+            "format": "uuid",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Agent Id"
+      },
+      "state": {
+        "enum": [
+          "waiting",
+          "accepted",
+          "declined",
+          "expired",
+          "full",
+          "refused"
+        ],
+        "title": "State",
+        "type": "string"
+      }
+    },
+    "required": [
+      "state"
+    ],
+    "title": "ConnectionReply",
+    "type": "object"
   }
 }

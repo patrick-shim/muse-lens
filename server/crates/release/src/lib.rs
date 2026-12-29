@@ -8,7 +8,7 @@ pub mod manifest;
 pub mod shelf;
 pub mod signature;
 
-pub use manifest::{Manifest, Package, Target};
+pub use manifest::{Manifest, Package, ServerPart, Target};
 pub use shelf::Shelf;
 pub use signature::{Signer, TRUSTED_KEYS, TrustedKeys};
 

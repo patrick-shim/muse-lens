@@ -5,3 +5,4 @@ pub(super) const CREATE: &str = "INSERT INTO library.post_photos(post_id,slide_i
 pub(super) const COMPLETE: &str =
     "UPDATE library.posts SET carousel_complete=true,expected_assets=$1,updated_at=$2 WHERE id=$3";
 pub(super) const FINISH: &str = "UPDATE library.job_posts SET carousel_complete=TRUE,expected_assets=$1,updated_at=clock_timestamp()WHERE job_id=$2 AND post_id=$3";
+pub(super) const GROW: &str = "UPDATE library.job_posts t SET expected_assets=$1,updated_at=clock_timestamp() FROM library.jobs j WHERE t.post_id=$2 AND t.carousel_complete AND j.id=t.job_id AND j.finished_at IS NULL";

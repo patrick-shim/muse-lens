@@ -1,0 +1,21 @@
+.phones {
+  display: grid;
+  gap: var(--space-8);
+  margin: var(--space-12) 0;
+  padding: 0;
+  list-style: none;
+}
+.phones li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.phones li > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.phones small {
+  display: block;
+  opacity: 0.75;
+}

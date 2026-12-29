@@ -1,0 +1,387 @@
+/* The photos on the left, the one to decide about in the middle, what will happen beside it. */
+.cln-same {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) 300px;
+  gap: var(--space-24);
+  align-items: start;
+}
+.cln-list {
+  position: sticky;
+  top: 84px;
+  max-height: calc(100dvh - 104px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  /* Room for the ring of the chosen one. */
+  margin: calc(-1 * var(--space-6));
+  padding: var(--space-6);
+}
+.cln-list ul,
+.cln-groups {
+  display: grid;
+  gap: var(--space-12);
+}
+/* Small groups stand side by side. One with more photos takes the line for itself. */
+@media (min-width: 1200px) {
+  .cln-groups:has(> .cln-group) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .cln-groups > :not(.cln-group),
+  .cln-group:has(li:nth-child(4)) {
+    grid-column: 1 / -1;
+  }
+}
+.cln-list button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  width: 100%;
+  padding: var(--space-12);
+  text-align: left;
+  border-radius: var(--radius-16);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.cln-list button[aria-current] {
+  outline: 3px solid var(--accent);
+}
+.cln-list button > span:last-child {
+  display: grid;
+}
+.cln-stack {
+  flex: none;
+  width: 72px;
+  height: 88px;
+  margin: var(--space-6) 0 0 var(--space-6);
+  border-radius: var(--radius-12);
+  background: var(--surface-2);
+  /* The other files behind it. */
+  box-shadow: var(--shadow-stack);
+}
+.cln-stack > * {
+  min-height: 0;
+  border-radius: inherit;
+}
+.cln-choice {
+  display: grid;
+  gap: var(--space-20);
+}
+.cln-copies {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: var(--space-24) var(--space-20);
+}
+.cln-copy {
+  min-width: 0;
+}
+.cln-copy > label {
+  display: grid;
+  gap: var(--space-4);
+  cursor: pointer;
+}
+.cln-copy:has(:disabled) > label {
+  cursor: default;
+  opacity: 0.6;
+}
+.cln-copy b,
+.cln-name {
+  overflow-wrap: anywhere;
+}
+.cln-picture {
+  position: relative;
+  display: block;
+  border-radius: var(--radius-16);
+  background: var(--surface-2);
+}
+.cln-picture > .sui-photo {
+  border-radius: inherit;
+}
+.cln-copy .cln-picture {
+  aspect-ratio: 4 / 5;
+  max-height: 56dvh;
+  width: 100%;
+  margin-bottom: var(--space-10);
+}
+.cln-copy .cln-picture > .sui-photo {
+  object-fit: contain;
+}
+.cln-copy[data-kept] .cln-picture {
+  outline: 4px solid var(--ok);
+  outline-offset: 4px;
+}
+.cln-copy :focus-visible + .cln-picture {
+  outline: 4px solid var(--accent);
+  outline-offset: 4px;
+}
+.cln-mark {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-4) var(--space-12);
+  border-radius: var(--radius-10);
+  font-size: var(--size-14);
+  font-weight: var(--weight-bold);
+  color: var(--text);
+  background: var(--surface);
+}
+.cln-mark[data-kept] {
+  color: var(--ok-bg);
+  background: var(--ok);
+}
+.cln-folder {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--text-2);
+  font-size: var(--size-14);
+  overflow-wrap: anywhere;
+}
+.cln-actions,
+.cln-actions > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-10);
+}
+.cln-actions > div {
+  margin-left: auto;
+}
+.cln-problem {
+  display: flex;
+  gap: var(--space-6);
+  margin-top: var(--space-6);
+  color: var(--warn);
+  font-size: var(--size-14);
+  font-weight: var(--weight-strong);
+}
+.cln-after ul,
+.cln-files {
+  display: grid;
+  gap: var(--space-16);
+}
+.cln-after li,
+.cln-files li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-14);
+}
+.cln-after li > span,
+.cln-files li > span {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cln-after li > .sui-icon {
+  box-sizing: content-box;
+  flex: none;
+  padding: var(--space-10);
+  border-radius: var(--radius-12);
+  background: var(--surface-2);
+}
+.cln-files {
+  max-height: 40dvh;
+  overflow-y: auto;
+  margin-bottom: var(--space-14);
+}
+.cln-files li > .sui-icon {
+  flex: none;
+}
+.cln-files [data-kept] > .sui-icon {
+  color: var(--ok);
+}
+.cln-group ul,
+.cln-trash {
+  display: grid;
+  gap: var(--space-24) var(--space-16);
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+}
+.cln-group li,
+.cln-trash li {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.cln-group .cln-picture,
+.cln-trash .cln-picture {
+  aspect-ratio: 4 / 5;
+  margin-bottom: var(--space-6);
+}
+.cln-size {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+  font-weight: var(--weight-strong);
+}
+.cln-trash .sui-button {
+  justify-self: start;
+  margin-top: var(--space-8);
+}
+.cln-trash label {
+  display: grid;
+  gap: var(--space-4);
+  cursor: pointer;
+}
+.cln-trash :checked + .cln-picture {
+  outline: 4px solid var(--bad);
+  outline-offset: 4px;
+}
+.cln-trash :focus-visible + .cln-picture {
+  outline: 4px solid var(--accent);
+  outline-offset: 4px;
+}
+.cln-mark[data-leaves] {
+  color: var(--bad-bg);
+  background: var(--bad);
+}
+/* Stays in view, so that the number of chosen files is seen from any row. */
+.cln-choosing {
+  position: sticky;
+  top: 60px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-10);
+  padding: var(--space-8) 0;
+  background: var(--bg);
+}
+.cln-choosing > b {
+  margin-right: auto;
+}
+.cln-choosing > :only-child {
+  margin-left: auto;
+}
+.cln-meant {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-10);
+  min-height: var(--target);
+  margin-top: var(--space-12);
+  font-weight: var(--weight-strong);
+}
+.cln-to-trash {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-6);
+  margin-top: var(--space-8);
+}
+@media (max-width: 1180px) {
+  .cln-same {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+  .cln-after {
+    grid-column: 2;
+  }
+}
+@media (max-width: 860px) {
+  .cln-same {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-16);
+  }
+  .cln-after {
+    grid-column: auto;
+  }
+  /* A strip to swipe through. */
+  .cln-list {
+    position: static;
+    display: flex;
+    overflow-x: auto;
+  }
+  .cln-list ul {
+    display: flex;
+  }
+  .cln-list button {
+    padding: var(--space-8) var(--space-14) var(--space-8) var(--space-8);
+    white-space: nowrap;
+  }
+  .cln-stack {
+    width: 48px;
+    height: 58px;
+  }
+  .cln-copies {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-20) var(--space-14);
+  }
+  .cln-copy .cln-picture {
+    max-height: none;
+  }
+  .cln-actions > div,
+  .cln-actions .sui-button {
+    flex: 1 1 100%;
+  }
+  .cln-group ul,
+  .cln-trash {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-20) var(--space-12);
+  }
+}
+.cln-nas,
+.cln-nas > div {
+  display: grid;
+  gap: var(--space-20);
+  align-items: start;
+  min-width: 0;
+}
+@media (min-width: 1181px) {
+  .cln-nas {
+    grid-template-columns: minmax(0, 1fr) 420px;
+  }
+}
+@media (max-width: 860px) {
+  .cln-views {
+    width: 100%;
+  }
+  .cln-views .sui-segmented {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.cln-check,
+.cln-result {
+  display: grid;
+  gap: var(--space-14);
+}
+.cln-numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: var(--space-14);
+}
+.cln-found {
+  display: grid;
+  gap: var(--space-12);
+  margin-top: var(--space-12);
+}
+.cln-found li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-12);
+}
+.cln-found li > span:last-child {
+  display: grid;
+  min-width: 0;
+}
+.cln-found .sui-icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warn);
+}
+.cln-found .sui-tag {
+  flex: none;
+}
+.cln-changes summary {
+  cursor: pointer;
+  font-weight: var(--weight-strong);
+}
+.cln-paths {
+  max-height: 40dvh;
+  overflow-y: auto;
+  margin: var(--space-12) 0;
+  font-size: var(--size-14);
+  overflow-wrap: anywhere;
+}

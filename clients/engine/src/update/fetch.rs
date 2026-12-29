@@ -1,5 +1,5 @@
 //! While the app runs: is there a newer release, and are all its bytes here?
-use super::{Folder, remove};
+use super::{Folder, install::rename, remove};
 use crate::{
     api::ApiClient,
     error::{Error, Kind, Result, filesystem},
@@ -69,7 +69,7 @@ pub async fn look(
             remove(&partial).map_err(filesystem)?;
             return Err(not_genuine(error));
         }
-        fs::rename(&partial, &ready).map_err(filesystem)?;
+        rename(&partial, &ready).map_err(filesystem)?;
     }
     Ok(Some(Offer {
         build: manifest.build,

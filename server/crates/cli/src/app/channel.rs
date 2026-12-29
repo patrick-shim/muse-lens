@@ -12,8 +12,13 @@ impl<T: AsyncRead + AsyncWrite + Unpin + Send> Pipe for T {}
 
 /// Answers of the app, one per line.
 pub(super) struct Answers {
-    lines: tokio::io::Lines<BufReader<ReadHalf<Box<dyn Pipe>>>>,
+    reader: BufReader<ReadHalf<Box<dyn Pipe>>>,
     _writer: tokio::io::WriteHalf<Box<dyn Pipe>>,
+}
+
+/// It went away while somebody followed it.
+pub(super) fn ended() -> Failure {
+    Failure::away("앱이 닫혔습니다. 다시 켜면 멈춘 곳부터 이어집니다: muselens app start")
 }
 
 pub(super) fn closed() -> Failure {
@@ -44,10 +49,12 @@ async fn connect(address: &str) -> std::io::Result<Box<dyn Pipe>> {
 impl Answers {
     /// The next answer, or nothing once the app ended the connection.
     pub async fn next(&mut self) -> Result<Option<Value>, Failure> {
-        let line = self.lines.next_line().await;
-        let Some(line) = line.ok().flatten() else {
+        let mut line = String::new();
+        let read = self.reader.read_line(&mut line).await;
+        // Half a line is what an app leaves that was ended while it wrote.
+        if read.is_err() || !line.ends_with('\n') {
             return Ok(None);
-        };
+        }
         let answer: Value = serde_json::from_str(&line)
             .map_err(|_| Failure::unexpected("앱의 답을 읽지 못했습니다."))?;
         if answer["ok"] == true {
@@ -60,7 +67,17 @@ impl Answers {
             }
             _ => "앱이 받아들이지 않았습니다. muselens app logs로 이유를 볼 수 있습니다.",
         });
-        Err(Failure::new(Exit::Refused, code, message))
+        // A window has no button then. Here it was asked for, so it is said where to look.
+        let look = if code == "nothing_to_do" {
+            " muselens app status로 지금 무엇을 하는지 볼 수 있습니다."
+        } else {
+            ""
+        };
+        Err(Failure::new(
+            Exit::Refused,
+            code,
+            format!("{message}{look}"),
+        ))
     }
 }
 
@@ -84,7 +101,7 @@ pub(super) async fn open(folder: &Path, mut request: Value) -> Result<Answers, F
         .await
         .map_err(|_| closed())?;
     Ok(Answers {
-        lines: BufReader::new(reader).lines(),
+        reader: BufReader::new(reader),
         _writer: writer,
     })
 }
@@ -95,5 +112,7 @@ pub(super) async fn ask(folder: &Path, request: Value) -> Result<Value, Failure>
     tokio::time::timeout(ANSWER, answer)
         .await
         .map_err(|_| Failure::away("앱이 제때 답하지 않았습니다."))??
-        .ok_or_else(|| Failure::away("앱이 답하지 않고 닫혔습니다."))
+        .ok_or_else(|| {
+            Failure::cut_off("앱이 답하기 전에 닫혔습니다. 시킨 일이 됐는지는 앱을 다시 켜고 muselens app status로 확인하세요.")
+        })
 }

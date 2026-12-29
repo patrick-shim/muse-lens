@@ -1,14 +1,24 @@
 //! The check of the NAS before a collection: the claim of a job asks for it and waits, and
 //! the archive worker carries it out. It is a task of kind `archive_scan` of that job.
 //! Which finished posts are opened again is decided in [`crate::reopened_posts`].
-use crate::{database_error, reopened_posts::Reopened};
+use crate::{
+    audit::{AuditEvent, record},
+    database_error,
+    maintenance::standstill,
+    reopened_posts::Reopened,
+};
+use chrono::{DateTime, Utc};
 use muselens_core::{
     Error, Result,
+    contracts::web::{Problem, ProblemKind},
     limits::{CHECK_AGAIN, CHECK_FRESH, CHECK_LEASE},
 };
 use serde_json::{Value, json};
 use sqlx::{PgConnection, PgPool, Row};
 use uuid::Uuid;
+
+/// So many damaged files of a profile are named. All of them are in the log of the check.
+const DAMAGED_SHOWN: usize = 5;
 
 /// Whether the collection of a job may start. A check counts only for the folder and the
 /// kind of job that it was made for, because a waiting job takes over changed settings.
@@ -47,9 +57,10 @@ pub(crate) async fn gate(db: &mut PgConnection, job: Uuid, profile: i64) -> Resu
     )
     .bind(job)
     .bind(profile)
-    .execute(db)
+    .execute(&mut *db)
     .await
     .map_err(database_error)?;
+    crate::bell::ring(db).await?;
     Ok(Gate::Wait)
 }
 /// The posts that the last check of this job wants to open again.
@@ -87,6 +98,53 @@ impl ClaimedCheck {
             full_pass: self.full_pass,
         }
     }
+    /// The NAS has this folder under another case or Unicode form. The profile, its waiting
+    /// job and this check take over that spelling together. The profile can have it already from
+    /// the check of another job.
+    pub async fn respell(&self, pool: &PgPool, folder: String) -> Result<Self> {
+        let mut db = pool.begin().await.map_err(database_error)?;
+        sqlx::query(crate::directory_sql::LOCK)
+            .execute(&mut *db)
+            .await
+            .map_err(database_error)?;
+        let done: Option<i64> = sqlx::query_scalar(
+            "WITH task AS (UPDATE library.processing_tasks SET details=details||jsonb_build_object('folder',$3::text)
+              WHERE id=$1 AND kind='archive_scan' AND state='processing' AND fence_generation=$2 RETURNING job_id,profile_id),
+             job AS (UPDATE library.jobs j SET profile_snapshot=j.profile_snapshot||jsonb_build_object('folder',$3::text)
+              FROM task WHERE j.id=task.job_id AND j.state='queued' AND j.profile_snapshot->>'folder'=$4 RETURNING j.profile_id)
+             UPDATE library.profiles p SET download_folder_name=$3,row_version=p.row_version+1,
+              updated_by='archive-check',settings_updated_at=clock_timestamp()
+             FROM job WHERE p.id=job.profile_id AND p.download_folder_name IN ($3,$4) RETURNING p.id",
+        )
+        .bind(self.id)
+        .bind(self.fence)
+        .bind(&folder)
+        .bind(&self.folder)
+        .fetch_optional(&mut *db)
+        .await
+        .map_err(database_error)?;
+        let Some(profile) = done else {
+            // The owner chose another folder in between, or the job is over.
+            return Err(Error::unavailable("The folder changed during its check."));
+        };
+        record(
+            &mut db,
+            AuditEvent {
+                actor_type: "server",
+                actor_id: "archive-check",
+                action: "profile.respell",
+                target_type: "profile",
+                target_id: Some(&profile.to_string()),
+                detail: json!({"folder":folder,"previous_folder":self.folder}),
+            },
+        )
+        .await?;
+        db.commit().await.map_err(database_error)?;
+        Ok(Self {
+            folder,
+            ..self.clone()
+        })
+    }
 }
 #[derive(Clone)]
 pub struct ArchiveChecks {
@@ -97,6 +155,9 @@ impl ArchiveChecks {
         Self { pool }
     }
     pub async fn claim(&self, worker: Uuid, archive: Uuid) -> Result<Option<ClaimedCheck>> {
+        if standstill(&self.pool).await?.is_some() {
+            return Ok(None);
+        }
         let row = sqlx::query(
             "WITH next AS (SELECT t.id,t.details->>'folder' AS folder,j.storage_location_key,t.details->>'job_type' AS job_type
               FROM library.processing_tasks t JOIN library.jobs j ON j.id=t.job_id
@@ -138,6 +199,34 @@ impl ArchiveChecks {
         .await
         .map_err(database_error)?;
         Ok(done.rows_affected() == 1)
+    }
+    /// The photos that the last check of each profile found damaged.
+    pub async fn damaged(&self) -> Result<Vec<Problem>> {
+        let rows = sqlx::query(
+            "SELECT * FROM (SELECT DISTINCT ON (t.profile_id) p.username,t.finished_at,t.result->'damaged' AS damaged
+              FROM library.processing_tasks t JOIN library.profiles p ON p.id=t.profile_id
+              WHERE t.kind='archive_scan' AND t.state='done' AND p.deleted_at IS NULL
+              ORDER BY t.profile_id,t.finished_at DESC) last
+             WHERE jsonb_array_length(coalesce(damaged,'[]'))>0 ORDER BY finished_at DESC LIMIT 20",
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(database_error)?;
+        rows.iter()
+            .map(|row| {
+                let mut files: Vec<String> = serde_json::from_value(row.get("damaged"))
+                    .map_err(|_| Error::internal("The stored check is invalid."))?;
+                let count = files.len() as u64;
+                files.truncate(DAMAGED_SHOWN);
+                Ok(Problem {
+                    kind: ProblemKind::DamagedPhotos,
+                    username: row.get("username"),
+                    count,
+                    at: Some(row.get::<DateTime<Utc>, _>("finished_at").into()),
+                    files,
+                })
+            })
+            .collect()
     }
     pub async fn finish(&self, check: &ClaimedCheck, result: Result<Value>) -> Result<bool> {
         let (state, result, error) = match result {

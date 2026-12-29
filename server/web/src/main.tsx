@@ -3,35 +3,41 @@ import { createRoot } from 'react-dom/client';
 import {
   AppBar,
   Button,
+  ButtonLink,
   ManageProfiles,
   Notice,
   Status,
   requestProblem,
   until,
+  useNow,
   useProfiles,
   type ProfileFilter,
 } from 'muselens-ui';
 import 'muselens-ui/font.css';
 import 'muselens-ui/styles.css';
 import './app.css';
+import './gallery/gallery.css';
+import './cleanup/cleanup.css';
+import './phone/phone.css';
+import './computers/computers.css';
+import './settings/settings.css';
 import logo from './icon.svg';
 import { profiles as requests } from './api';
-import { useEvents, useProgress, useUpdate } from './live';
+import { CleanupScreen } from './cleanup/screen';
+import { useComputers } from './computers/data';
+import { ComputersScreen, WaitingNotice } from './computers/screen';
+import { GalleryScreen } from './gallery/screen';
+import { Reached } from './reading';
+import { useEvents, useMaintenance, useProgress, useRecovery, useSession, useUpdate } from './live';
+import { MaintenanceNotice, MaintenancePanel } from './maintenance';
+import { PhonesPanel } from './phone/panel';
 import { ProgressScreen } from './progress';
+import { SettingsScreen } from './settings/screen';
 import { UpdateNotice } from './update';
 
-type Screen = 'progress' | 'profiles';
-const screenOf = (path: string): Screen => (path === '/app/profiles' ? 'profiles' : 'progress');
-
-/** Times such as "5분 전" move on without any event. */
-function useNow(every = 30_000) {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), every);
-    return () => clearInterval(timer);
-  }, [every]);
-  return now;
-}
+const SCREENS = ['progress', 'gallery', 'cleanup', 'profiles', 'computers', 'settings'] as const;
+type Screen = (typeof SCREENS)[number];
+const screenOf = (path: string): Screen => SCREENS.find((screen) => path === `/app/${screen}`) ?? 'progress';
 
 function App() {
   const [screen, setScreen] = useState(() => screenOf(location.pathname));
@@ -40,12 +46,19 @@ function App() {
   const progress = useProgress();
   const profiles = useProfiles(requests, search, filter);
   const { update, read: readUpdate } = useUpdate();
-  const connection = useEvents((kind) => {
-    if (kind === 'all') readUpdate();
+  const { maintenance, read: readMaintenance } = useMaintenance();
+  const { connection, renew } = useEvents((kind) => {
+    if (kind === 'all') {
+      readUpdate();
+      readMaintenance();
+    }
     if (kind !== 'progress') profiles.read();
     if (kind !== 'profile') progress.read();
   });
-  useNow();
+  // Photos are shown at home only, and the server says whether this address is.
+  const atHome = useSession(connection === 'live')?.gallery ?? false;
+  const computers = useComputers(atHome, screen === 'computers');
+  useNow(30_000);
   const now = new Date();
 
   // Work of a profile is part of progress events, so read the list again when jobs move.
@@ -82,6 +95,8 @@ function App() {
   const lost = !signedOut && (connection === 'lost' || unreachable);
   const failed = progress.problem ?? profiles.problem;
 
+  useRecovery({ failed: failed !== undefined, unreachable, renew, read: [progress.read, readProfiles] });
+
   return (
     <>
       <AppBar<Screen>
@@ -96,7 +111,13 @@ function App() {
             icon: 'activity',
             waiting: data?.problems.length || undefined,
           },
+          ...(atHome || screen === 'gallery' ? [{ id: 'gallery', label: '갤러리', icon: 'images' } as const] : []),
+          ...(atHome || screen === 'cleanup' ? [{ id: 'cleanup', label: '사진 정리', icon: 'copy-check' } as const] : []),
           { id: 'profiles', label: '프로필', icon: 'users' },
+          ...(atHome || screen === 'computers'
+            ? [{ id: 'computers', label: '컴퓨터', icon: 'monitor', waiting: computers.facts?.waiting.length || undefined } as const]
+            : []),
+          ...(atHome || screen === 'settings' ? [{ id: 'settings', label: '설정', icon: 'settings-2' } as const] : []),
         ]}
       >
         <Status tone={signedOut ? 'bad' : lost ? 'warn' : connection === 'live' ? 'ok' : 'off'}>
@@ -109,9 +130,9 @@ function App() {
             tone="bad"
             title="로그인이 끝났습니다"
             actions={
-              <a className="sui-button" data-tone="primary" href={`/login?next=${location.pathname}`}>
+              <ButtonLink tone="primary" href={`/login?next=${encodeURIComponent(location.pathname + location.search)}`}>
                 다시 로그인
-              </a>
+              </ButtonLink>
             }
           >
             다시 로그인하면 이 화면으로 돌아옵니다.
@@ -143,9 +164,20 @@ function App() {
             잠시 뒤에 다시 읽습니다.
           </Notice>
         )}
+        {!signedOut && !lost && <MaintenanceNotice maintenance={maintenance} read={readMaintenance} />}
+        {!signedOut && !lost && screen !== 'computers' && <WaitingNotice now={computers} onOpen={() => go('computers')} />}
         {!signedOut && !lost && <UpdateNotice update={update} read={readUpdate} />}
       </div>
-      {screen === 'profiles' ? (
+      <Reached value={!signedOut && !lost}>
+      {screen === 'gallery' ? (
+        <GalleryScreen arrived={data?.today.photos_saved} />
+      ) : screen === 'cleanup' ? (
+        <CleanupScreen />
+      ) : screen === 'computers' ? (
+        <ComputersScreen now={computers} />
+      ) : screen === 'settings' ? (
+        <SettingsScreen />
+      ) : screen === 'profiles' ? (
         <ManageProfiles
           {...profiles}
           requests={requests}
@@ -157,8 +189,16 @@ function App() {
           onFilter={setFilter}
         />
       ) : (
-        <ProgressScreen progress={data} update={update} now={now} />
+        <ProgressScreen
+          progress={data}
+          update={update}
+          maintenance={maintenance && <MaintenancePanel maintenance={maintenance} read={readMaintenance} />}
+          phones={<PhonesPanel now={now} />}
+          atHome={atHome}
+          now={now}
+        />
       )}
+      </Reached>
     </>
   );
 }

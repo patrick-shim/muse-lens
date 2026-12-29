@@ -1,6 +1,7 @@
 //! Starting the app without its window, and ending it.
 use super::{channel, watch};
 use crate::outcome::{Done, Exit, Failure, Out};
+use muselens_core::app_folder::refused;
 use serde_json::{Value, json};
 use std::{
     path::{Path, PathBuf},
@@ -18,7 +19,7 @@ pub(super) struct Start {
     #[arg(long, env = "MUSELENS_APP", hide_env_values = true)]
     program: Option<PathBuf>,
     /// 켜질 때까지 기다릴 시간(초)
-    #[arg(long, default_value_t = 60)]
+    #[arg(long, value_name = "초", default_value_t = 60)]
     timeout: u64,
     /// 프로그램에 더 넘길 말
     #[arg(last = true)]
@@ -83,8 +84,15 @@ const PATIENCE: Duration = Duration::from_secs(5);
 /// The app of an installed copy, which keeps its data in one place whatever it is told.
 fn installed(program: &Path) -> bool {
     program.ancestors().any(|part| {
-        part.join("Contents/Helpers/muselens").is_file()
-            || part.join("resources/helpers/muselens.exe").is_file()
+        part.join("Contents")
+            .join("Helpers")
+            .join("muselens")
+            .is_file()
+            || part
+                .join("resources")
+                .join("helpers")
+                .join("muselens.exe")
+                .is_file()
     })
 }
 
@@ -135,6 +143,15 @@ pub(super) async fn start(
             "설치한 앱은 정해진 데이터 폴더만 씁니다. 다른 폴더로는 켤 수 없습니다. --data와 MUSELENS_APP_DATA 없이 켜세요.",
         ));
     }
+    // The app would say it only to who sits at this computer.
+    if let Some(why) = refused(folder) {
+        let said = why.words();
+        let can = said.here().unwrap_or_default();
+        let message = format!("{}. {} {can}", said.title, said.doing);
+        return Err(
+            Failure::new(Exit::Refused, why.name(), message).with(json!({"folder": folder}))
+        );
+    }
     let mut words = options.more;
     if !options.window {
         words.push("--hidden".into());
@@ -145,7 +162,12 @@ pub(super) async fn start(
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|error| Failure::usage(format!("앱을 켜지 못했습니다: {error}")))?;
+        .map_err(|error| {
+            Failure::usage(format!(
+                "앱을 켜지 못했습니다: {}",
+                crate::show::why(&error)
+            ))
+        })?;
     let end = Instant::now() + Duration::from_secs(options.timeout);
     while Instant::now() < end {
         if let Ok(answer) = running().await {
@@ -154,6 +176,10 @@ pub(super) async fn start(
                 |view: &Value| (view["engine"]["connection"] != "checking").then_some(Ok(()));
             let folder = now().unwrap_or_else(|| folder.to_owned());
             let _ = watch::until(&folder, 20, known).await;
+            if options.window {
+                // It starts minimized unless its settings say otherwise.
+                channel::ask(&folder, json!({"ask": "open"})).await?;
+            }
             tell(&answer, true);
             return Ok(());
         }

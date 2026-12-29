@@ -8,8 +8,7 @@ pub(super) async fn verify(tx: &mut Transaction<'_, Postgres>) -> Result<()> {
         .await
         .map_err(super::database_error)?;
     let dedicated: bool = sqlx::query_scalar(
-        "SELECT current_database()='muselens_db'
-         AND current_user='muselens_runtime'
+        "SELECT current_user='muselens_runtime'
          AND current_setting('server_version_num')::int/10000=18
          AND current_setting('server_encoding')='UTF8'
          AND current_setting('default_transaction_read_only')='off'

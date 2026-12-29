@@ -26,16 +26,16 @@ export type FlowPhoto = {
   writing?: boolean;
 };
 
-/** Photos that were left out at `stage`. */
-export type Drop = { label: string; count: number; detail: string; stage: string };
+/** Photos that were left out at `stage`. `why` flies up where one bursts. One that is `known` keeps its colors. */
+export type Drop = { label: string; count: number; detail: string; stage: string; why: string; known?: boolean };
 
 /** All lengths are for a place this wide. A narrower one brings the stages closer together. */
 const WIDE = 1600;
 const GATES = { first: 250, last: 1450 };
 const FIVE = [250, 560, 870, 1180, 1450];
 const SIZES = {
-  tall: { height: 392, middle: 172, wave: 30, card: 84, label: 124, drop: 332, fall: 62 },
-  low: { height: 268, middle: 128, wave: 12, card: 62, label: 100, drop: 223, fall: 44 },
+  tall: { height: 392, middle: 172, wave: 30, card: 84, tallCard: 108, label: 124, drop: 332, fall: 62 },
+  low: { height: 268, middle: 128, wave: 12, card: 62, tallCard: 80, label: 100, drop: 223, fall: 44 },
 } as const;
 /** The pile after the last stage, the newest on top. */
 const PILE = [-1, 6, -9];
@@ -83,7 +83,7 @@ export function Pipeline({
   }, []);
   // What was there already does not come in, fall or burst again when the screen is opened.
   const [before] = useState(() => new Map(photos.map((photo) => [photo.id, photo.dropped === true])));
-  const { height, middle, wave, card, label, drop, fall } = SIZES[size];
+  const { height, middle, wave, card, tallCard, label, drop, fall } = SIZES[size];
   const scale = width / WIDE;
   /** Cards keep their size in a narrow place, so what stands beside a stage keeps its distance. */
   const beside = Math.max(scale, 0.72);
@@ -94,18 +94,8 @@ export function Pipeline({
   const points: [number, number][] = [];
   for (let x = -40; x <= END; x += 10) points.push([x * scale, y(x * scale)]);
   const ribbon = points.map((point) => point.join()).join(' ');
-  /** How far along the ribbon a place is, which is a little more than its distance from the left. */
-  const along = (x: number) => {
-    let length = 0;
-    for (let i = 1; i < points.length; i++) {
-      const [[ax, ay], [bx, by]] = [points[i - 1]!, points[i]!];
-      const step = Math.hypot(bx - ax, by - ay);
-      if (bx >= x) return length + (step * (x - ax)) / (bx - ax);
-      length += step;
-    }
-    return length;
-  };
-  const path = `path("M${points.map((point) => point.map((n) => n.toFixed(1)).join(' ')).join('L')}")`;
+  /** The middle of a card lies on the ribbon. */
+  const at = (x: number) => `${(x - card / 2).toFixed(1)}px ${(y(x) - tallCard / 2).toFixed(1)}px`;
   const last = stages.length - 1;
   const writing = photos.some((photo) => photo.writing);
   const seen = new Map<string, number>();
@@ -128,10 +118,10 @@ export function Pipeline({
         <svg className="sui-ribbon" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
           <defs>
             <linearGradient id={gradient} gradientUnits="userSpaceOnUse" x2={width}>
-              <stop stopColor="#3b4bff" />
-              <stop offset="0.38" stopColor="#9a27f0" />
-              <stop offset="0.7" stopColor="#ff2b92" />
-              <stop offset="1" stopColor="#ff9a3d" />
+              <stop style={{ stopColor: 'var(--live-1)' }} />
+              <stop offset="0.38" style={{ stopColor: 'var(--live-2)' }} />
+              <stop offset="0.7" style={{ stopColor: 'var(--live-3)' }} />
+              <stop offset="1" style={{ stopColor: 'var(--live-4)' }} />
             </linearGradient>
           </defs>
           <polyline className="sui-ribbon-band" points={ribbon} stroke={`url(#${gradient})`} />
@@ -146,7 +136,7 @@ export function Pipeline({
               className="sui-flow-photo"
               data-ahead=""
               aria-hidden="true"
-              style={{ offsetPath: path, offsetDistance: along(x), offsetRotate: `${Math.cos(x / scale / 250) * 6}deg` }}
+              style={{ translate: at(x), rotate: `${Math.cos(x / scale / 250) * 6}deg` }}
             >
               <Icon name="images" />
             </div>
@@ -159,28 +149,31 @@ export function Pipeline({
           const { x, nth, shown } = stand(photo, index);
           const pile = photo.passed && index === last;
           const stack = photo.passed && !pile;
+          const out = photo.dropped ? drops.find((entry) => entry.stage === photo.stage) : undefined;
           const waiting = stack && nth === 0 ? (stages[index + 1]?.left ?? 0) - (writing ? 1 : 0) : 0;
           return (
             <div
               key={photo.id}
               className="sui-flow-photo"
               aria-hidden="true"
-              data-dropped={photo.dropped ? '' : undefined}
+              data-dropped={photo.dropped ? (out?.known ? 'known' : '') : undefined}
               data-pile={pile ? '' : undefined}
               data-new={before.has(photo.id) ? undefined : ''}
               data-hidden={shown ? undefined : ''}
               style={{
-                offsetPath: path,
-                offsetDistance: along(x),
-                translate: photo.dropped ? `${card * 0.48}px ${fall}px` : pile ? `0 ${card * 0.23}px` : undefined,
+                translate: at(x),
+                '--aside': `${card * 0.48}px`,
+                '--fall': `${fall}px`,
+                '--sink': `${card * 0.23}px`,
                 '--rise': `${height - middle + card * 0.2}px`,
-                offsetRotate: `${photo.dropped ? 0 : pile ? (PILE[nth] ?? 0) : stack ? (STACK[nth] ?? 0) : Math.cos(x / scale / 250) * 6}deg`,
+                rotate: `${photo.dropped ? 0 : pile ? (PILE[nth] ?? 0) : stack ? (STACK[nth] ?? 0) : Math.cos(x / scale / 250) * 6}deg`,
                 zIndex: photo.dropped ? 1 : pile ? 6 - nth : stack ? 5 - nth : 6,
               } as CSSProperties}
             >
               {photo.src ? <img src={photo.src} alt="" /> : <Icon name={stages[index]!.icon} />}
               {waiting > 1 && <em>{count(waiting)}</em>}
               {photo.dropped && <Burst src={photo.src} />}
+              {out && <strong>{out.why}</strong>}
               {photo.writing && (
                 <span>
                   <i />

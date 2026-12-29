@@ -12,6 +12,8 @@
 #include <limits>
 #include <optional>
 #include <set>
+#include <string>
+#include <system_error>
 
 namespace muselens::windows_processing {
 namespace {
@@ -112,13 +114,16 @@ struct Original {
     std::size_t size;
 };
 
-Original original(const Json& args, std::uint64_t limit) {
+Original original(const Json& args, std::uint64_t limit, std::string_view& step) {
+    step = "file";
     const BoundFile file(request_path(text(args.at("path"))), true);
     const auto expected = integer(args.at("expected_byte_size"), 1, maximum_bytes);
     auto bytes = file.read(static_cast<std::size_t>(expected));
+    step = "digest";
     require(bytes.size() == expected);
     const auto hash = sha256(bytes);
     require(hash == text(args.at("expected_sha256")));
+    step = "decode";
     return {decode_image(bytes, text(args.at("declared_mime")), limit), hash, bytes.size()};
 }
 
@@ -210,10 +215,14 @@ class Worker final {
 public:
     explicit Worker(std::filesystem::path resources) : resources_(std::move(resources)) {}
 
+    // The part of the work that ran last, for the log when a request fails.
+    std::string_view step() const { return step_; }
+
     Json run(const Request& request) {
+        step_ = "request";
         if (request.operation == "processing_readiness") return readiness();
         if (request.operation == "inspect_image") {
-            const auto file = original(request.arguments, maximum_pixels);
+            const auto file = original(request.arguments, maximum_pixels, step_);
             return {{"mime", file.image.format.mime}, {"width", file.image.width},
                     {"height", file.image.height}, {"byte_size", file.size}, {"sha256", file.hash}};
         }
@@ -223,6 +232,7 @@ public:
 private:
     void prepare() {
         if (detector_) return;
+        step_ = "model";
         const auto manifest = BoundFile(resources_ / L"native-processing.json", false).read(65'536);
         require(sha256(manifest) == approved_manifest);
         const auto document = strict_json({reinterpret_cast<const char*>(manifest.data()), manifest.size()});
@@ -259,9 +269,11 @@ private:
 
     Json analyze(const Json& args) {
         prepare();
+        step_ = "policy";
         const auto settings = policy(args.at("policy"));
-        const auto file = original(args, settings.limit);
+        const auto file = original(args, settings.limit, step_);
         const auto& image = file.image;
+        step_ = "report";
         auto observation = inference(*detector_, image, settings, cuda_runtime_);
         Json metadata = {{"width", image.source_width}, {"height", image.source_height},
                          {"format", image.format.name}, {"mime_type", image.format.mime},
@@ -291,6 +303,7 @@ private:
     }
 
     const std::filesystem::path resources_;
+    std::string_view step_;
     std::unique_ptr<BoundFile> model_;
     std::unique_ptr<processing::YoloDetector> detector_;
     CudaRuntime cuda_runtime_ = CudaRuntime::NotPackaged;
@@ -309,16 +322,23 @@ void response(HANDLE output, Worker& worker, const Request& request) {
     const auto deadline = Clock::now() + std::chrono::duration<double>(request.timeout);
     Json frame{{"v", 1}, {"type", "response"}, {"id", request.id}, {"generation", 0}, {"ok", false}};
     std::string result;
+    std::string reason;
     try {
         result = worker.run(request).dump();
         require(!result.empty() && result.size() <= maximum_result);
+    } catch (const std::system_error& error) {
+        result.clear();
+        reason = std::string(worker.step()) + "_error_" +
+            std::to_string(static_cast<unsigned long>(error.code().value()));
     } catch (...) {
         result.clear();
+        reason = worker.step();
     }
     if (Clock::now() >= deadline) {
         frame["code"] = "timeout";
     } else if (result.empty()) {
         frame["code"] = "processing_failed";
+        frame["reason"] = std::move(reason);
     } else {
         frame["ok"] = true;
         frame["result"] = std::move(result);

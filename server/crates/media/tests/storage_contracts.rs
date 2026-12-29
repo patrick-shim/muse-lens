@@ -108,6 +108,27 @@ fn concurrent_conflicting_ready_writer_cannot_replace_accepted_bytes() {
     assert!(b.finish().is_err());
     assert_eq!(std::fs::read(root.path().join(key)).unwrap(), b"first");
 }
+/// Whoever may bring bytes has reserved them, so what lies there belongs to a request that was
+/// cut off. The photo came as another file since.
+#[test]
+fn bytes_left_by_a_cut_off_upload_give_way_to_another_file() {
+    let (root, store, key) = staging();
+    let bring = |payload: &[u8]| {
+        let identity = hash_bytes(payload).unwrap();
+        let UploadPreparation::Writer(mut writer) = store
+            .begin(&key, payload.len() as u64, &identity.sha256)
+            .unwrap()
+        else {
+            panic!("Another file needs a writer")
+        };
+        writer.write_chunk(payload).unwrap();
+        writer.finish().unwrap();
+        assert_eq!(std::fs::read(root.path().join(&key)).unwrap(), payload);
+    };
+    bring(b"the first file, which is longer");
+    bring(b"small");
+    bring(b"the last file that came, the largest");
+}
 #[test]
 fn staging_rejects_symlink_shards_without_touching_the_target() {
     let (root, store, key) = staging();
@@ -437,39 +458,10 @@ fn restart_reopens_the_exact_published_file_and_disposition() {
     assert_eq!(std::fs::read(alternate).unwrap(), payload);
 }
 
-#[test]
-fn operator_archive_probe_uses_only_the_existing_private_temporary_directory() {
-    let (root, storage) = archive();
-    let archive_device = std::fs::metadata(root.path()).unwrap().dev();
-    let different_device = archive_device ^ 1;
-    let directory = root.path().join(".instagram-tmp");
-    assert!(storage.probe_archive_durability(different_device).is_err());
-    assert!(!directory.exists());
-    std::fs::create_dir(&directory).unwrap();
-    std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o755)).unwrap();
-    assert_eq!(
-        storage
-            .probe_archive_durability(different_device)
-            .unwrap_err()
-            .kind,
-        ErrorKind::Invalid
-    );
-    std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700)).unwrap();
-    std::fs::write(directory.join("keep"), b"existing").unwrap();
-    let error = storage
-        .probe_archive_durability(archive_device)
-        .unwrap_err();
-    assert_eq!(error.kind, ErrorKind::Invalid);
-    assert!(error.message.contains("separate from the archive"));
-    storage.probe_archive_durability(different_device).unwrap();
-    assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 1);
-    assert_eq!(std::fs::read(directory.join("keep")).unwrap(), b"existing");
-}
-
 #[cfg(target_os = "linux")]
 #[test]
 #[ignore = "requires CAP_SYS_ADMIN in a disposable Linux mount namespace"]
-fn nested_archive_bind_mounts_refuse_reads_writes_and_operator_probes() {
+fn nested_archive_bind_mounts_refuse_reads_and_writes() {
     use std::{path::Path, process::Command};
 
     struct BindMount<'a>(&'a Path);
@@ -505,7 +497,6 @@ fn nested_archive_bind_mounts_refuse_reads_writes_and_operator_probes() {
     }
 
     let (root, storage) = archive();
-    let different_device = std::fs::metadata(root.path()).unwrap().dev() ^ 1;
     let payload = b"photo bytes";
     let identity = hash_bytes(payload).unwrap();
     let different = b"unpublished";
@@ -547,13 +538,6 @@ fn nested_archive_bind_mounts_refuse_reads_writes_and_operator_probes() {
     {
         let _mount = BindMount::same_path(&temporary);
         assert_eq!(publish().err().unwrap().kind, ErrorKind::Unavailable);
-        assert_eq!(
-            storage
-                .probe_archive_durability(different_device)
-                .unwrap_err()
-                .kind,
-            ErrorKind::Unavailable
-        );
         assert!(!folder.join("new.jpg").exists());
         assert_eq!(std::fs::read_dir(&temporary).unwrap().count(), 0);
     }
@@ -563,6 +547,5 @@ fn nested_archive_bind_mounts_refuse_reads_writes_and_operator_probes() {
     }
     guard.verify().unwrap();
     reopen().unwrap();
-    storage.probe_archive_durability(different_device).unwrap();
     assert_eq!(std::fs::read(photo).unwrap(), payload);
 }

@@ -10,6 +10,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { FIRST_STEPS } from './fixtures/first-screen.mjs';
 import { connect, debugging, json, nowhere, sleep, until } from './driver.mjs';
 
 const flags = process.argv.slice(3);
@@ -21,7 +22,7 @@ const [data, former] = windows
   ? [join(process.env.LOCALAPPDATA, 'MuseLens'), join(process.env.LOCALAPPDATA, 'Neostation', 'Scrapper.Chromium')]
   : ['MuseLens', 'InstagramScrapper'].map((name) => join(homedir(), 'Library', 'Application Support', name));
 const version = JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')).version;
-const label = JSON.parse(readFileSync(fileURLToPath(new URL('../../../release.json', import.meta.url)), 'utf8')).version;
+const label = JSON.parse(readFileSync(fileURLToPath(new URL('../../../release.json', import.meta.url)), 'utf8')).client.version;
 async function start(check) {
   // Never --show: the old Windows app then opens Instagram by itself.
   const child = spawn(executable, [debugging, nowhere], { stdio: ['ignore', 'inherit', 'inherit'] });
@@ -77,7 +78,8 @@ const shows = (screen, text) => async () =>
   (await screen.ask('Runtime.evaluate', { expression: `document.body.innerText.includes(${JSON.stringify(text)})`, returnByValue: true })).result.value;
 const screens = async (app) => {
   const screen = await app.screen();
-  await until('the first screen', shows(screen, '아직 서버에 연결하지 않았습니다'));
+  await until('the first screen', async () =>
+    (await screen.ask('Runtime.evaluate', { expression: `!!document.querySelector(${JSON.stringify(FIRST_STEPS)})`, returnByValue: true })).result.value);
   await screen.ask('Runtime.evaluate', {
     expression: `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === '설정').click()`,
   });

@@ -2,15 +2,20 @@ pub mod admin_sessions;
 pub mod administration;
 pub mod agents;
 pub mod analysis_receipts;
+pub mod app_settings;
 pub mod archive_checks;
 pub mod archives;
 pub(crate) mod asset_declaration;
 pub(crate) mod asset_history;
 pub(crate) mod audit;
+pub mod bell;
 pub mod caption_claims;
 pub mod carousel_kind_correction;
 mod carousel_reopen_bound;
 pub mod certificate;
+pub mod chores;
+pub mod chosen;
+pub mod cleanup;
 pub mod compact_captions;
 pub mod compact_connections;
 mod compact_identity;
@@ -23,17 +28,27 @@ pub mod connection;
 mod covered_posts;
 mod directory_sql;
 pub mod discovery;
+pub mod gallery;
 pub(crate) mod idempotency;
 pub mod jobs;
 mod json_evidence;
 pub(crate) mod leases;
+pub mod library_checks;
+pub mod log_names;
+pub mod maintenance;
+pub mod old_answers;
 pub mod pace;
+pub mod part_facts;
+pub mod phones;
 mod photo_catalog;
 mod post_seal;
 pub mod posts;
 mod processing_upgrade;
 pub mod profiles;
+pub mod promises;
+pub mod provisioning;
 pub mod readiness;
+pub mod refusals;
 pub mod reopened_posts;
 mod run_order;
 pub mod schema;
@@ -44,6 +59,7 @@ pub mod web_progress;
 pub mod worker;
 
 use muselens_core::Error;
+use muselens_core::refusals::Refusal;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum DatabaseFailure {
@@ -58,7 +74,18 @@ fn sqlstate_failure(code: &str) -> DatabaseFailure {
         || code.starts_with("58")
         || matches!(
             code,
-            "55006" | "55P03" | "57014" | "57P01" | "57P02" | "57P03"
+            // A database that recovers, stands by or protects a full disk takes no changes for a
+            // while. The others end a session or a statement, not what was asked.
+            "25006"
+                | "25P03"
+                | "25P04"
+                | "55006"
+                | "55P03"
+                | "57014"
+                | "57P01"
+                | "57P02"
+                | "57P03"
+                | "57P05"
         )
     {
         DatabaseFailure::Transient
@@ -74,23 +101,28 @@ fn failure_class(error: &sqlx::Error) -> DatabaseFailure {
             .as_deref()
             .map(sqlstate_failure)
             .unwrap_or(DatabaseFailure::Invariant),
-        sqlx::Error::PoolTimedOut | sqlx::Error::Io(_) | sqlx::Error::BeginFailed => {
-            DatabaseFailure::Transient
-        }
+        // The settings of TLS were good when the server started. A database that goes down in the
+        // middle of the greeting ends in the same error.
+        sqlx::Error::PoolTimedOut
+        | sqlx::Error::Io(_)
+        | sqlx::Error::Tls(_)
+        | sqlx::Error::BeginFailed => DatabaseFailure::Transient,
         _ => DatabaseFailure::Invariant,
     }
 }
 
 /// Translate database failures without publishing server details or SQL parameters.
-pub(crate) fn database_error(error: sqlx::Error) -> Error {
+pub fn database_error(error: sqlx::Error) -> Error {
     match error {
         sqlx::Error::RowNotFound => Error::not_found("The requested record does not exist."),
-        sqlx::Error::Database(database) if database.is_unique_violation() => {
-            Error::conflict("A record with this identity already exists.")
-        }
-        sqlx::Error::Database(database) if database.is_foreign_key_violation() => {
-            Error::conflict("The referenced record is unavailable.")
-        }
+        sqlx::Error::Database(database) if database.is_unique_violation() => Error::refused(
+            Refusal::ChangedMeanwhile,
+            "A record with this identity already exists.",
+        ),
+        sqlx::Error::Database(database) if database.is_foreign_key_violation() => Error::refused(
+            Refusal::ChangedMeanwhile,
+            "The referenced record is unavailable.",
+        ),
         error => {
             let failure = failure_class(&error);
             let (category, sqlstate) = match &error {
@@ -107,7 +139,9 @@ pub(crate) fn database_error(error: sqlx::Error) -> Error {
                 sqlx::Error::Tls(_) => ("tls", "none".to_owned()),
                 _ => ("other", "none".to_owned()),
             };
+            refusals::note(&sqlstate);
             tracing::warn!(
+                event = "database_failed",
                 stage = "database",
                 category,
                 sqlstate,
@@ -118,9 +152,7 @@ pub(crate) fn database_error(error: sqlx::Error) -> Error {
                 "Database operation could not be completed"
             );
             match failure {
-                DatabaseFailure::Transient => {
-                    Error::unavailable("The database operation could not be completed.")
-                }
+                DatabaseFailure::Transient => Error::database_away(),
                 DatabaseFailure::Invariant => Error::new(
                     muselens_core::ErrorKind::Internal,
                     "database_invariant",
@@ -150,12 +182,12 @@ mod tests {
     fn only_bounded_recoverable_sqlstates_are_retryable() {
         for code in [
             "08006", "40001", "40P01", "53300", "58030", "55006", "55P03", "57014", "57P01",
-            "57P02", "57P03",
+            "57P02", "57P03", "57P05", "25006", "25P03", "25P04", "53100",
         ] {
             assert_eq!(sqlstate_failure(code), DatabaseFailure::Transient, "{code}");
         }
         for code in [
-            "22001", "23502", "23514", "25006", "28000", "42601", "42P01", "XX000",
+            "22001", "23502", "23514", "25P02", "28000", "42601", "42P01", "XX000",
         ] {
             assert_eq!(sqlstate_failure(code), DatabaseFailure::Invariant, "{code}");
         }
@@ -165,6 +197,10 @@ mod tests {
     fn pool_and_transport_failures_retry_but_local_contract_faults_do_not() {
         assert_eq!(
             failure_class(&sqlx::Error::PoolTimedOut),
+            DatabaseFailure::Transient
+        );
+        assert_eq!(
+            failure_class(&sqlx::Error::Tls("cut off".into())),
             DatabaseFailure::Transient
         );
         assert_eq!(

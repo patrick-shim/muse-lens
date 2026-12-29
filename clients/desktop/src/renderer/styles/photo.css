@@ -1,0 +1,223 @@
+/* The photo that is worked on, and what is written about it. */
+.below > .now {
+  flex-direction: row;
+  gap: var(--space-16);
+  padding: var(--space-16);
+}
+.now-frame {
+  flex: none;
+  width: min(246px, 49%);
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-14);
+  overflow: hidden;
+  background: var(--surface-2);
+  color: var(--text-3);
+}
+/* The next photo comes from the side of the page, and the light runs over it while a person is looked for. */
+.now-frame {
+  position: relative;
+}
+.now-frame .outlined {
+  animation: photo-in var(--arrive) var(--ease);
+}
+@keyframes photo-in {
+  from {
+    opacity: 0;
+    translate: -46px 0;
+    scale: 0.94;
+  }
+}
+.now-scan {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 34%;
+  border-bottom: 2px solid var(--on-photo);
+  background: var(--scan);
+  opacity: 0;
+  animation: photo-scan var(--scan-time) ease-in-out;
+}
+/* Once down over the photo, while somebody is looked for in it. */
+@keyframes photo-scan {
+  from {
+    opacity: 1;
+    translate: 0 -100%;
+  }
+  90% {
+    opacity: 1;
+  }
+  to {
+    translate: 0 194%;
+  }
+}
+.now-frame strong {
+  position: absolute;
+  inset: auto 12px 12px;
+  padding: var(--space-8) var(--space-10);
+  border-radius: var(--radius-10);
+  background: var(--plate);
+  color: var(--on-photo);
+  font-size: var(--size-14);
+  text-align: center;
+  animation: words-in var(--turn-time) var(--ease);
+}
+.now-frame img {
+  transition: filter var(--fade);
+}
+.outlined > span {
+  animation: outline-in var(--move) var(--ease);
+}
+@keyframes outline-in {
+  from {
+    opacity: 0;
+    scale: 1.12;
+  }
+}
+.photo-way {
+  list-style: none;
+  margin: var(--space-14) 0 0;
+  padding: 0;
+  display: flex;
+}
+.photo-way li {
+  position: relative;
+  flex: 1;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-4);
+  color: var(--text-3);
+}
+.photo-way li + li::before {
+  content: '';
+  position: absolute;
+  top: 13px;
+  right: calc(50% + 17px);
+  left: calc(-50% + 17px);
+  height: 2px;
+  border-radius: var(--radius-2);
+  background: linear-gradient(90deg, var(--accent) 50%, var(--line) 50%) 100% 0 / 200% 100%;
+  transition: background-position var(--move) var(--ease);
+}
+.photo-way li[data-state]::before {
+  background-position: 0 0;
+}
+.photo-way span {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  transition: background-color var(--swap), color var(--swap);
+}
+.photo-way svg {
+  width: 15px;
+  height: 15px;
+}
+.photo-way em {
+  font-size: var(--size-12);
+  font-style: normal;
+  white-space: nowrap;
+}
+.photo-way [data-state='done'] > span {
+  background: var(--select);
+  color: var(--on-select);
+}
+.photo-way [data-state='now'] {
+  color: var(--text);
+}
+.photo-way [data-state='now'] > span {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.photo-way [data-state='now'] em,
+.photo-way [data-state='out'] em {
+  font-weight: var(--weight-bold);
+}
+.photo-way [data-state='out'] > span {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.now-caption {
+  animation: words-in var(--turn-time) var(--ease);
+}
+.now-frame > svg {
+  width: 28px;
+  height: 28px;
+}
+.now-frame[data-left] img {
+  filter: grayscale(1);
+}
+.outlined {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.outlined img {
+  position: absolute;
+  max-width: none;
+  animation: sui-appear var(--move) var(--ease);
+}
+.outlined > span {
+  position: absolute;
+  border: 3px solid var(--on-photo);
+  border-radius: var(--radius-14);
+  box-shadow: var(--shadow-edge);
+}
+.outlined b {
+  position: absolute;
+  left: 9px;
+  top: 9px;
+  padding: 2px var(--space-8);
+  border-radius: var(--radius-8);
+  background: var(--on-photo);
+  color: var(--on-paper);
+  font-size: var(--size-14);
+  font-weight: var(--weight-heavy);
+  white-space: nowrap;
+}
+.now-words {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.now-words h2 + p {
+  margin-top: 2px;
+}
+.now-caption {
+  flex: 1;
+  min-height: 0;
+  margin: var(--space-14) 0 var(--space-12);
+  line-height: 1.55;
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+.now-caption i,
+.written [data-now] p::after {
+  content: '';
+  display: inline-block;
+  width: 3px;
+  height: 17px;
+  margin-left: var(--space-4);
+  vertical-align: -3px;
+  background: var(--live);
+}
+.now-who {
+  display: grid;
+  gap: var(--space-4);
+}
+/* In a low window the words of the caption need the room of what only names the marks. */
+.now-who span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-height: 800px) {
+  .photo-way em,
+  .now-who span + span {
+    display: none;
+  }
+}

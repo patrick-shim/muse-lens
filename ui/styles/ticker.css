@@ -1,0 +1,22 @@
+/* A cluster of readings is dark by day, too. */
+.sui-ticker {
+  position: relative;
+  height: 20px;
+  overflow: hidden;
+  background: var(--sign);
+  contain: strict;
+}
+/* The drawing has the pixels of the screen, and each step is one of them. */
+.sui-ticker canvas {
+  display: block;
+  will-change: transform;
+  animation: sui-ticker var(--time, 60s) steps(var(--steps, 1)) infinite;
+}
+.sui-ticker:hover canvas {
+  animation-play-state: paused;
+}
+@keyframes sui-ticker {
+  to {
+    transform: translateX(var(--round, 0));
+  }
+}

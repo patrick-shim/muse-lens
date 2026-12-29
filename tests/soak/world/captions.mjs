@@ -1,13 +1,13 @@
-// The program that writes captions, and a model for it that exists only for this run. launchd
+// The program that writes captions, and a model for it that exists only for this run. The system
 // starts the real one. Here the test does, and only while a scenario wants captions.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
-import { sleep } from './waiting.mjs';
+import { system } from './system.mjs';
+import { sleep, until } from './waiting.mjs';
 
-const ARCHIVE = '11111111-1111-4111-8111-111111111111';
 const MODEL = 'soak-vision:latest';
 const digest = createHash('sha256').update(MODEL).digest('hex');
 const LIGHT = ['soft morning light', 'warm evening light', 'cool even light', 'bright noon light'];
@@ -24,6 +24,8 @@ class Model {
   #server;
   #port = 0;
 
+  /** What it is called there. */
+  name = MODEL;
   get address() { return `http://127.0.0.1:${this.#port}`; }
   async on() {
     this.#server = createServer((request, answer) => void this.#answer(request, answer).catch(() => request.socket.destroy()));
@@ -62,7 +64,11 @@ class Model {
 }
 
 export class Captions {
-  model = new Model();
+  /** The computers with a model, in the order in which the owner prefers them. */
+  models = [new Model(), new Model()];
+  get model() { return this.models[0]; }
+  /** Photos that any of them was asked to describe. */
+  get asked() { return this.models.reduce((sum, { asked }) => sum + asked, 0); }
   #app;
   #program;
   #running = false;
@@ -71,28 +77,24 @@ export class Captions {
   constructor(app) { this.#app = app; }
 
   /**
-   * What the first setup of the owner leaves, and then the program as launchd keeps it: started
+   * The first setup as the owner does it, and then the program as launchd keeps it: started
    * again whenever it ends.
    */
   async start() {
     if (this.#running) return;
-    await this.model.on();
+    await Promise.all(this.models.map((model) => model.on()));
     const folder = join(this.#app.data, 'Captions');
     if (!existsSync(join(folder, 'config.json'))) {
-      await this.#app.quit();
-      mkdirSync(folder, { recursive: true, mode: 0o700 });
-      const slot = { archive: ARCHIVE, provider: 'ollama', origin: this.model.address, model: MODEL, digest, approved: null, keyed: false };
-      writeFileSync(join(folder, 'config.json'), JSON.stringify({ slots: [slot, null, null, null], threshold: null }), { mode: 0o600 });
-      // The app brings the program when it starts.
-      await this.#app.start();
+      for (const [place, { address }] of this.models.entries())
+        await this.#app.ask(['captions', 'save', String(place), '--address', address, '--model', MODEL]);
     }
     this.#running = true;
-    this.#loop = this.#keep(join(folder, 'muselens-captions'));
+    this.#loop = this.#keep(join(folder, system.program('muselens-captions')));
   }
   async #keep(program) {
     while (this.#running) {
       await new Promise((done) => {
-        const child = spawn(program, ['--follow'], { env: { MUSELENS_APP_DATA: this.#app.data, HOME: this.#app.data }, stdio: ['ignore', 'pipe', 'pipe'] });
+        const child = spawn(program, ['--follow'], { env: { ...system.least, MUSELENS_APP_DATA: this.#app.data, HOME: this.#app.data }, stdio: ['ignore', 'pipe', 'pipe'] });
         this.#program = child;
         for (const stream of [child.stdout, child.stderr]) stream.on('data', (more) => (this.said = (this.said + more).slice(-4000)));
         child.on('error', (error) => { this.said += error; done(); });
@@ -101,12 +103,23 @@ export class Captions {
       await sleep(1000);
     }
   }
+  /** Waits until every photo of the archive has its caption, and only one. */
+  async written(server) {
+    // A photo that failed is tried again after seven minutes.
+    await until('the captions of all photos', 900, async () => {
+      const [{ n }] = await server.rows(`SELECT count(*) AS n FROM photos p WHERE p.current_caption_id IS NULL
+        AND EXISTS (SELECT FROM photo_locations l WHERE l.file_id=p.id AND l.state='retained')`);
+      return Number(n) === 0;
+    }, 2000);
+    const twice = await server.rows('SELECT file_id FROM captions GROUP BY file_id HAVING count(*)>1');
+    if (twice.length) throw new Error(`${twice.length} photos got more than one caption`);
+  }
   /** Ends it in the middle of a photo. It is started again. */
   kill() { this.#program?.kill('SIGKILL'); }
   async stop() {
     this.#running = false;
     this.kill();
     await this.#loop;
-    await this.model.off();
+    await Promise.all(this.models.map((model) => model.off()));
   }
 }

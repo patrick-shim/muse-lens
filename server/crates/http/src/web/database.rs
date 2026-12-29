@@ -141,6 +141,10 @@ fn render_page(
     data.insert("authenticated".into(), json!(authenticated));
     if authenticated {
         data.insert("active_host".into(), json!(s.settings.database.host));
+        data.insert(
+            "active_database".into(),
+            json!(s.settings.database.database),
+        );
         data.insert("active_port".into(), json!(s.settings.database.port));
         data.insert("admin_username".into(), json!(s.settings.admin_username));
         match database_service::pending(&s.settings) {
@@ -360,6 +364,11 @@ mod tests {
             session_secret_file: "/nonexistent/muselens-test-session".into(),
             admin_username: "fixture-admin".into(),
             updates: None,
+            archive: None,
+            thumbnails: std::path::PathBuf::new(),
+            thumbnails_limit: 0,
+            staging_root: "staging".into(),
+            archive_root: None,
             base_url: "http://127.0.0.1:8081".into(),
             admin_public_url: "https://admin.invalid".into(),
             bind_address: "127.0.0.1".into(),

@@ -20,7 +20,7 @@
       const owner = url.pathname.match(/^\/([A-Za-z0-9._]{1,30})\/?$/)?.[1]
         ?.toLowerCase();
       return owner && url.protocol === 'https:' &&
-        ['www.instagram.com', 'instagram.com'].includes(url.hostname) &&
+        __INSTAGRAM_HOSTS__.includes(url.hostname) &&
         (url.port === '' || url.port === '443') &&
         !url.username && !url.password ? owner : '';
     } catch (_) {
@@ -36,7 +36,7 @@
     }
     const route = parsedLocation.pathname.match(/^\/([A-Za-z0-9._]{1,30})\/?$/);
     if (parsedLocation.protocol !== 'https:' ||
-        !['www.instagram.com', 'instagram.com'].includes(parsedLocation.hostname) ||
+        !__INSTAGRAM_HOSTS__.includes(parsedLocation.hostname) ||
         (parsedLocation.port !== '' && parsedLocation.port !== '443') ||
         parsedLocation.username || parsedLocation.password || !route ||
         route[1].toLowerCase() !== expectedProfile) {

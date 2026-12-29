@@ -8,6 +8,7 @@ use crate::{
     profiles::{Ask, Door, Step},
     show::{self, text},
 };
+use muselens_terminal::Consent;
 use serde_json::{Value, json};
 
 impl Door for Server {
@@ -41,6 +42,7 @@ impl Door for Server {
 
 #[derive(clap::Args)]
 pub struct Settings {
+    /// 프로필 이름
     name: String,
     /// 목록과 수집의 순서
     #[arg(long)]
@@ -144,7 +146,7 @@ pub(super) async fn settings(server: &Server, change: Settings, out: &Out) -> Do
     records(server, &names, out).await
 }
 
-pub(super) async fn delete(server: &Server, names: &[String], yes: bool, out: &Out) -> Done {
+pub(super) async fn delete(server: &Server, names: &[String], yes: Consent, out: &Out) -> Done {
     if names.is_empty() {
         return Err(Failure::usage("프로필 이름을 적으세요."));
     }

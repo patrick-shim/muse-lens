@@ -44,7 +44,7 @@ pub fn recipe(provider: &str, revision: &str) -> bool {
         || provider == "ollama" && matches!(revision, COMPACT_REVISION | PAIR_REVISION)
 }
 pub fn valid(body: &str) -> bool {
-    valid_prose(body) && crate::clip::tokens(body) <= 65
+    valid_prose(body) && crate::clip::tokens(body) <= crate::clip::MOST as usize
 }
 
 /// Words of an answer that [`fit_caption`] still shortens.
@@ -184,7 +184,7 @@ pub enum Frame {
 
 /// What became of a photo that was handed out. Over ssh it is one line, of which an earlier
 /// source knows only the text of a caption. It rejects the other two, which changes nothing.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Outcome {
     Caption(String),

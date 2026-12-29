@@ -1,9 +1,16 @@
+import { useState, type ReactNode } from 'react';
 import {
+  Button,
+  ButtonLink,
   Empty,
+  HealthPanel,
   Notice,
   Page,
   PageHead,
+  plainName,
   Panel,
+  ProblemNotice,
+  ProblemPanel,
   ProgressBar,
   Skeleton,
   Stat,
@@ -12,7 +19,6 @@ import {
   ago,
   count,
   paceWait,
-  serverProblem,
   until,
   waiting,
   type WaitReason,
@@ -63,7 +69,7 @@ const paceOf = (computer: Computer | undefined, now: Date) => {
   const when = wait.until ? new Date(wait.until) : undefined;
   return {
     reason: wait.reason,
-    words: paceWait(wait.reason, when, now),
+    words: paceWait(wait.reason, when, now, wait.limit),
     again: when ? `${until(when, now)}에 다시 시작` : '직접 눌러야 다시 시작',
   };
 };
@@ -82,10 +88,9 @@ function PaceHeld({ computers, now }: { computers: readonly Computer[]; now: Dat
   return [...groups].map(([key, held]) => {
     const { words } = paceOf(held[0], now)!;
     return (
-      <Notice key={key} tone={words.tone} title={words.title}>
-        {words.doing} {words.youCan}{' '}
+      <ProblemNotice key={key} words={words}>
         <span className="sui-muted">({held.map((computer) => computer.name).join(', ')})</span>
-      </Notice>
+      </ProblemNotice>
     );
   });
 }
@@ -99,7 +104,7 @@ function Running({ job, computer, now }: { job: RunningJob; computer?: Computer;
       action={pace ? <Status tone="warn">쉬는 중</Status> : <Status>수집 중</Status>}
     >
       <p className="sui-small sui-muted">
-        {job.computer} · {ago(new Date(job.started_at), now)} 시작
+        {job.computer && plainName(job.computer)} · {ago(new Date(job.started_at), now)} 시작
       </p>
       <p className="web-step">
         {known ? (
@@ -139,20 +144,101 @@ function Waiting({ job, now }: { job: WaitingJob; now: Date }) {
     <li>
       <div>
         <b>{job.username}</b>
-        {job.computer && <span className="sui-small sui-muted">{job.computer}</span>}
+        {job.computer && <span className="sui-small sui-muted">{plainName(job.computer)}</span>}
       </div>
       <Tag {...(words.tone === 'ok' ? {} : { tone: words.tone })}>{words.label}</Tag>
     </li>
   );
 }
 
+function Computers({ computers, running, now, atHome }: { computers: readonly Computer[]; running: readonly RunningJob[]; now: Date; atHome: boolean }) {
+  const busy = new Set(running.map((job) => job.computer));
+  return (
+    <Panel title="컴퓨터">
+      {computers.length === 0 ? (
+        <Empty icon="laptop" title="연결된 컴퓨터가 없습니다">
+          {atHome && <ButtonLink href="/app/computers">컴퓨터 연결하기</ButtonLink>}
+        </Empty>
+      ) : (
+        <ul className="web-list" aria-label="컴퓨터">
+          {computers.map((computer, index) => (
+            <li key={index}>
+              <div>
+                <b>{plainName(computer.name)}</b>
+                {paceOf(computer, now) && (
+                  <span className="sui-small web-pace">
+                    {paceOf(computer, now)!.words.title} · {paceOf(computer, now)!.again}
+                  </span>
+                )}
+                <span className="sui-small sui-muted">
+                  {running
+                    .filter((job) => job.computer === computer.name)
+                    .map((job) => job.username)
+                    .join(', ') ||
+                    (computer.online
+                      ? '지금 하는 일이 없습니다'
+                      : computer.last_seen
+                        ? `마지막 연결 ${ago(new Date(computer.last_seen), now)}`
+                        : '아직 연결한 적 없음')}
+                  {computer.version && ` · 클라이언트 ${computer.version}`}
+                </span>
+              </div>
+              <Status tone={!computer.online ? 'off' : computer.waiting ? 'warn' : 'ok'}>
+                {!computer.online
+                  ? '연결 없음'
+                  : computer.waiting
+                    ? '쉬는 중'
+                    : busy.has(computer.name)
+                      ? '수집 중'
+                      : '연결됨'}
+              </Status>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+/** So many are seen at once, the ones with a reason of their own first, as the server sends them. */
+const FIRST = 8;
+
+function Queue({ jobs, total, now }: { jobs: readonly WaitingJob[]; total: number; now: Date }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? jobs : jobs.slice(0, FIRST);
+  const hidden = jobs.length - shown.length;
+  return (
+    <Panel title={`기다림 ${count(total)}`}>
+      {jobs.length === 0 ? (
+        <p className="sui-muted">기다리는 일이 없습니다.</p>
+      ) : (
+        <ul className="web-list" aria-label="기다리는 일">
+          {shown.map((job) => (
+            <Waiting key={job.job_id} job={job} now={now} />
+          ))}
+        </ul>
+      )}
+      {hidden > 0 && <Button onClick={() => setAll(true)}>{count(hidden)}개 더 보기</Button>}
+      {total > jobs.length && <p className="sui-small sui-muted">그 밖에 {count(total - jobs.length)}개가 더 있습니다.</p>}
+    </Panel>
+  );
+}
+
 export function ProgressScreen({
   progress,
   update,
+  maintenance,
+  phones,
+  atHome,
   now,
 }: {
   progress: Progress | undefined;
   update: ServerUpdate | undefined;
+  /** The panel that stops all work. */
+  maintenance: ReactNode;
+  phones: ReactNode;
+  /** The old screens open at home only. */
+  atHome: boolean;
   now: Date;
 }) {
   if (!progress)
@@ -165,7 +251,6 @@ export function ProgressScreen({
     );
   const { running, computers, today, problems } = progress;
   const queue = progress.waiting;
-  const more = progress.waiting_total - queue.length;
   const busy = new Set(running.map((job) => job.computer));
   const collecting = [...busy].filter(
     (name) => !computers.some((computer) => computer.name === name && computer.waiting),
@@ -180,6 +265,7 @@ export function ProgressScreen({
   return (
     <Page>
       <PageHead title="진행 상황" lead={lead} />
+      <HealthPanel parts={progress.health ?? []} now={now} />
       <PaceHeld computers={computers} now={now} />
       <Held jobs={queue} now={now} />
       {running.length > 0 && (
@@ -204,82 +290,21 @@ export function ProgressScreen({
           <Stat value={count(today.photos_failed)} label="실패한 사진" />
         </div>
       </Panel>
-      {problems.length > 0 && (
-        <Panel title={`문제 ${count(problems.length)}건`}>
-          <ul className="web-list" aria-label="문제">
-            {problems.map((problem, index) => {
-              const { title, text } = serverProblem(problem);
-              return (
-                <li key={index}>
-                  <div>
-                    <b>{title}</b>
-                    <span className="sui-small sui-muted">{text}</span>
-                  </div>
-                  {problem.at && new Date(problem.at) <= now && <span className="sui-small sui-muted">{ago(new Date(problem.at), now)}</span>}
-                </li>
-              );
-            })}
-          </ul>
-        </Panel>
-      )}
-      <div className="sui-columns">
-        <Panel title={`기다림 ${count(progress.waiting_total)}`}>
-          {queue.length === 0 ? (
-            <p className="sui-muted">기다리는 일이 없습니다.</p>
-          ) : (
-            <ul className="web-list" aria-label="기다리는 일">
-              {queue.map((job) => (
-                <Waiting key={job.job_id} job={job} now={now} />
-              ))}
-            </ul>
-          )}
-          {more > 0 && <p className="sui-small sui-muted">그 밖에 {count(more)}개가 더 있습니다.</p>}
-        </Panel>
-        <Panel title="컴퓨터">
-          {computers.length === 0 ? (
-            <Empty icon="laptop" title="연결된 컴퓨터가 없습니다" />
-          ) : (
-            <ul className="web-list" aria-label="컴퓨터">
-              {computers.map((computer, index) => (
-                <li key={index}>
-                  <div>
-                    <b>{computer.name}</b>
-                    {paceOf(computer, now) && (
-                      <span className="sui-small web-pace">
-                        {paceOf(computer, now)!.words.title} · {paceOf(computer, now)!.again}
-                      </span>
-                    )}
-                    <span className="sui-small sui-muted">
-                      {running
-                        .filter((job) => job.computer === computer.name)
-                        .map((job) => job.username)
-                        .join(', ') ||
-                        (computer.online
-                          ? '지금 하는 일이 없습니다'
-                          : computer.last_seen
-                            ? `마지막 연결 ${ago(new Date(computer.last_seen), now)}`
-                            : '아직 연결한 적 없음')}
-                    </span>
-                  </div>
-                  <Status tone={!computer.online ? 'off' : computer.waiting ? 'warn' : 'ok'}>
-                    {!computer.online
-                      ? '연결 없음'
-                      : computer.waiting
-                        ? '쉬는 중'
-                        : busy.has(computer.name)
-                          ? '수집 중'
-                          : '연결됨'}
-                  </Status>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
+      <ProblemPanel problems={problems} now={now} />
+      <div className="web-halves">
+        <Queue jobs={queue} total={progress.waiting_total} now={now} />
+        <div>
+          <Computers computers={computers} running={running} now={now} atHome={atHome} />
+          {maintenance}
+          {phones}
+          {update && <VersionPanel update={update} now={now} />}
+        </div>
       </div>
-      {update && <VersionPanel update={update} now={now} />}
-      <p className="web-old sui-small">
-        <a href="/">이전 관리 화면</a>
-      </p>
+      {atHome && (
+        <p className="web-old sui-small">
+          <a href="/">이전 관리 화면</a>
+        </p>
+      )}
     </Page>
   );
 }

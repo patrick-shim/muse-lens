@@ -455,6 +455,9 @@ impl Validate for PostInspectionResponse {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PostResumeRequest {
+    /// Tell of every slide by what it is known, not only its number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identities: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub post_skips: Option<bool>,
     pub fence_generation: i64,
@@ -494,7 +497,8 @@ impl Validate for PostResumeResponse {
     const NAME: &'static str = "PostResumeResponse";
 }
 
-/// Exact browser-observed identity; no analysis or byte claim is implied.
+/// One slide that the page has. Its number is that of its record, which it keeps when the
+/// owner removes a slide before it. No analysis or byte claim is implied.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ObservedSlide {
@@ -512,7 +516,17 @@ pub struct PostSealRequest {
     pub fence_generation: i64,
     pub lease_token: String,
     pub run_id: Uuid,
+    /// The slides that the page has now. Their numbers are those of the records.
     pub slides: Vec<ObservedSlide>,
+    /// The records of slides that the page does not have any more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub absent: Option<Vec<i64>>,
+}
+impl PostSealRequest {
+    /// How many records the post has, with those whose slides it lost.
+    pub fn records(&self) -> usize {
+        self.slides.len() + self.absent.as_ref().map_or(0, Vec::len)
+    }
 }
 impl Validate for PostSealRequest {
     const NAME: &'static str = "PostSealRequest";
@@ -539,6 +553,12 @@ pub struct ResumeSlide {
     pub slide_index: i64,
     pub stable_key: String,
     pub state: ResumeSlideState,
+    /// Where Instagram had the photo when it was taken.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_path: Option<String>,
+    /// So wide the photo was taken. Only while a wider one may take its place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<i64>,
 }
 impl Validate for ResumeSlide {
     const NAME: &'static str = "ResumeSlide";

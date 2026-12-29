@@ -104,9 +104,12 @@ pub(super) const PUBLISH: &str =
    'completed_at',$8::text)
  FROM library.next_history_id('instagram_ingest.asset_publications_id_seq') n";
 /// The slide keeps the photo that the post collected while it is on the NAS. Without it
-/// there, only other bytes that are stored take its place, not a refused download.
+/// there, only other bytes that are stored take its place, not a refused download. A wider
+/// one takes the place of what was collected, not of what the owner brought.
 pub(super) const KEEP_COLLECTED: &str = "UPDATE library.post_photos s SET updated_at=$4,completed_at=$4,last_error_type=NULL,last_error_message=NULL,status='saved'
  WHERE s.id=$1 AND (s.file_id<>$2 OR NOT $3)
+  AND NOT ($3 AND EXISTS(SELECT FROM library.photos old JOIN library.photos new ON new.id=$2
+   WHERE old.id=s.file_id AND new.pixel_width>old.pixel_width AND old.added_via IS DISTINCT FROM 'owner'))
   AND EXISTS(SELECT FROM library.photo_locations l JOIN library.storage_roots r ON r.location_key=l.storage_location_key
    WHERE l.file_id=s.file_id AND (l.state IN ('retained','conflicting') AND r.archive_uuid IS NOT NULL OR NOT $3 AND l.state<>'filtered'))";
 

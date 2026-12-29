@@ -6,8 +6,8 @@ import { constants, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmS
 import { basename, join } from 'node:path';
 
 /** Chromium makes these again by itself, and locks only mean something to a running app.
- * The photos of a trial go with the trial. */
-const again = /^(?:.*Cache|Service Worker|Crashpad|crashes|logs|blob_storage|Singleton.*|lockfile|Control|photo-trial)$/i;
+ * The photos of a trial go with the trial, and those that were not saved after two weeks. */
+const again = /^(?:.*Cache|Service Worker|Crashpad|crashes|logs|blob_storage|Singleton.*|lockfile|Control|reports|photo-trial|dropped-photos)$/i;
 
 /**
  * The updater was putting the data of the earlier version back when the power went. Then no

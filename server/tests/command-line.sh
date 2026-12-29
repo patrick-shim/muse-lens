@@ -3,7 +3,9 @@
 #   cargo build --locked -p muselens-http -p muselens-cli
 #   bash tests/command-line.sh target/debug
 set -euo pipefail
-programs=$(realpath "${1:?usage: command-line.sh FOLDER_OF_THE_PROGRAMS}")
+usage() { sed -n '2,/^set /{/^set /!p;}' "$0" >&2; exit 2; }
+[[ $# == 1 ]] || usage
+programs=$(realpath "$1")
 cd "$(dirname "$0")/.."
 client_image='postgres:18-alpine'
 work=$(mktemp -d /tmp/muselens-command.XXXXXXXX)
@@ -101,6 +103,7 @@ SET session_replication_role=replica;
 UPDATE library.jobs SET state='queued',profile_snapshot='{"username":"waiting"}',config_revision_id=
   (SELECT max(id) FROM library.settings WHERE category='policy' AND name='download') WHERE profile_id=4;
 SQL
+ends 0 report; says '"name":"NAS 확인"'; says '"name":"최근 오류"'
 ends 0 status; says '"computers"'; says '"kind":"database_certificate"'
 ends 0 overview; says '"active_jobs"'
 ends 0 jobs list --pages 0
@@ -121,13 +124,31 @@ curl -fsS -o /dev/null -X POST -H 'Host: home.invalid:8081' -H 'Content-Type: ap
     -d '{"name":"Test computer","os_name":"macos","app_version":"fixture","protocol_version":1,"capabilities":{},"enrollment_code":"'"${code#*#}"'"}' \
     http://127.0.0.1:18000/api/v1/agents/enroll || fail 'the code does not connect a computer'
 ends 0 computers list; says '"name":"Test computer"'
+asked=11111111-2222-4333-8444-555555555555
+ask() {
+    curl -fsS -X POST -H 'Host: home.invalid:8081' -H 'Content-Type: application/json' \
+        -d '{"request_id":"'"$asked"'","key_sha256":"630dcd2966c4336691125448bbb25b4ff412a49c732db2c8abc1b8581bd710dd","name":"Test computer","os_name":"macos","app_version":"fixture","protocol_version":1,"capabilities":{}}' \
+        http://127.0.0.1:18000/api/v1/connections
+}
+hears() {
+    curl -fsS -H 'Host: home.invalid:8081' \
+        -H "Authorization: Bearer iga2.$asked.AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8" \
+        "http://127.0.0.1:18000/api/v1/connections/$asked" | grep -q "$1" || fail "the computer does not hear $1"
+}
+ask | grep -q waiting || fail 'a computer cannot ask to be connected'
+ends 0 computers waiting; says '"digits":"437410"'
+ends 1 computers accept 000000; says unknown_request
+ends 4 computers accept 437410; says same_or_new
+hears waiting
+ends 0 computers accept 437410 --same 'Test computer'; says '"waiting":[]'
+hears accepted
 ends 4 computers revoke 'Test computer'
 ends 0 computers revoke 'Test computer' --yes
 ends 1 computers revoke 'Test computer' --yes; says unknown_computer
 ends 0 storage show; says '"locations"'
 ends 0 photos
 ends 0 audit; says profile
-ends 0 update show; says '"version"'
+ends 0 update show; says '"version"'; says '"database"'
 ends 1 update agree --yes; says no_update
 step 'computers, storage, photos, records and updates are read'
 
@@ -144,9 +165,10 @@ step 'refusals and absence have their own ends'
 
 ends 0 logs --last 1000; says database_certificate
 for source in profile-manager cli; do says "\"source\":\"$source\""; done
-says '"route":"/web/v1/profiles/{id}/pause"'
+[[ $answer != *'"route":"/web/v1/profiles/{id}/pause"'* ]] || fail 'an ordinary request is in a file'
+grep -qF '"route":"/web/v1/profiles/{id}/pause"' "$work/manager.out" || fail 'the service did not say what it did'
 for private in "$(cat "$work/private/admin")" "$password" "$code" command_line 'Another folder'; do
-    ! grep -rqF "$private" "$MUSELENS_LOGS_DIR" || fail 'a private word is in the logs'
+    ! grep -rqF "$private" "$MUSELENS_LOGS_DIR" "$work/manager.out" "$work/apis.out" || fail 'a private word is in the logs'
 done
 [[ $(stat -c %a "$MUSELENS_LOGS_DIR") == 700 ]] || fail 'the logs are open to others'
 "$programs/muselens" server --json logs --follow --source cli >"$work/followed" &

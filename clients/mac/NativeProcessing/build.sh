@@ -1,4 +1,6 @@
 #!/bin/bash
+# Builds the native photo processing of the Mac app into an existing private folder.
+#   build.sh /ABSOLUTE/FOLDER
 set -euo pipefail
 umask 077
 project_dir=$(cd "$(dirname "$0")/.." && pwd -P)

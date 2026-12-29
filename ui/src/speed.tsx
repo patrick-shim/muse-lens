@@ -101,7 +101,7 @@ export function SpeedList({
       <ol ref={list} aria-label="쓰는 순서">
         {computers.map((computer, index) => (
           <li key={computer.id} className="sui-speed" data-state={computer.state}>
-            {onOrder ? (
+            {onOrder && computers.length > 1 ? (
               <button
                 type="button"
                 className="sui-speed-grip"

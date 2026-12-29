@@ -21,6 +21,7 @@ struct Machine {
     running: Option<i64>,
     database: String,
     busy: bool,
+    still: bool,
     log: Vec<String>,
     /// Steps that fail, by the text they leave in the log.
     broken: Vec<String>,
@@ -65,6 +66,7 @@ impl World {
                 running: Some(160),
                 database: OLD.into(),
                 busy: false,
+                still: false,
                 log: Vec::new(),
                 broken: Vec::new(),
             }),
@@ -73,6 +75,9 @@ impl World {
     }
 
     fn publish(&self, build: i64, database: &str) {
+        self.publish_both(build, build, database);
+    }
+    fn publish_both(&self, app: i64, server: i64, database: &str) {
         let scripts = [
             ("compose.unified.yaml", "services"),
             ("database/1111111111111111-2222222222222222.sql", "there"),
@@ -93,12 +98,20 @@ impl World {
         }
         let manifest = serde_json::to_vec(&Manifest {
             format: 1,
-            version: format!("0.01.{}", build - 160),
-            build,
+            version: format!("0.01.{}", app - 160),
+            build: app,
             commit: COMMIT.into(),
             notes: vec!["새 버전".into()],
             asks_below: 0,
             database: database.into(),
+            contract: Default::default(),
+            // As it was before 0.00.15 when both are one.
+            server: (app != server).then(|| ServerPart {
+                version: format!("0.02.{}", server - 160),
+                build: server,
+                notes: vec!["새 서버".into()],
+                contract: Default::default(),
+            }),
             packages,
         })
         .unwrap();
@@ -192,7 +205,10 @@ impl Releases for World {
         path: &Path,
     ) -> std::result::Result<(), UpdateProblem> {
         self.machine().log.push(format!("fetch {}", package.file));
-        fs::write(path, &self.shop.lock().unwrap().files[&package.file]).unwrap();
+        // As GitHub answers for a file that a release does not have.
+        let shop = self.shop.lock().unwrap();
+        let file = shop.files.get(&package.file);
+        fs::write(path, file.ok_or(UpdateProblem::NotGenuine)?).unwrap();
         Ok(())
     }
 }
@@ -222,6 +238,9 @@ impl Host for World {
     }
     async fn idle(&self) -> Result<bool> {
         Ok(!self.machine().busy)
+    }
+    async fn stands_still(&self) -> Result<bool> {
+        Ok(self.machine().still)
     }
     async fn stop(&self, _: &Path) -> Result<()> {
         let mut machine = self.machine();
@@ -303,6 +322,67 @@ async fn a_release_that_was_installed_by_hand_is_offered_to_apps_too() {
 }
 
 #[tokio::test]
+async fn a_release_may_raise_only_the_server_or_only_the_app() {
+    let world = World::new();
+    world.publish(161, OLD);
+    world.pass().await;
+    world.log();
+
+    // The apps keep what they have, and nothing of theirs is fetched again.
+    world.publish_both(161, 162, OLD);
+    world.machine().busy = true;
+    let next = world.pass().await.next.unwrap();
+    assert_eq!((next.version.as_str(), next.build), ("0.02.2", 162));
+    assert_eq!(next.notes, ["새 서버"]);
+    world.machine().busy = false;
+    let status = world.pass().await;
+    assert_eq!(
+        world.log(),
+        [
+            "fetch server.tar",
+            "load 162",
+            "backup",
+            // The second pass, once nothing runs.
+            "load 162",
+            "start 162",
+            "record 162",
+            "unload 160"
+        ]
+    );
+    assert_eq!(world.memory().installed.version, "0.02.2");
+    assert_eq!(world.finds(), (Some(162), OLD.into(), 162));
+    assert_eq!((status.apps, status.next), (Some(161), None));
+    assert!(world.shelf().package(161, "MuseLens.dmg").is_some());
+
+    // The server goes on without being touched, and is not told as something new.
+    world.publish_both(163, 162, OLD);
+    let status = world.pass().await;
+    assert_eq!(world.log(), ["fetch MuseLens.dmg"]);
+    assert_eq!(world.finds(), (Some(162), OLD.into(), 162));
+    assert_eq!((status.apps, status.next), (Some(163), None));
+    assert!(world.shelf().package(163, "MuseLens.dmg").is_some());
+    assert!(world.shelf().package(161, "MuseLens.dmg").is_none());
+    world.pass().await;
+    assert!(world.log().is_empty());
+
+    // Both at once, with the app as the newer one: first the server, then the app.
+    world.publish_both(165, 164, OLD);
+    world.breaks(&["start 164"]);
+    let status = world.pass().await;
+    assert_eq!((status.apps, status.next.unwrap().build), (Some(163), 164));
+    world.breaks(&[]);
+    world.shelf().agree(164).unwrap();
+    assert_eq!(world.pass().await.apps, Some(165));
+    assert_eq!(world.finds(), (Some(164), OLD.into(), 164));
+    let mut left: Vec<_> = fs::read_dir(world.home.path().join("releases"))
+        .unwrap()
+        .map(|entry| build_of(&entry.unwrap().path()))
+        .collect();
+    left.sort();
+    assert_eq!(left, [162, 164]);
+}
+
+#[tokio::test]
 async fn an_older_release_is_never_installed() {
     let world = World::new();
     world.publish(159, OLD);
@@ -347,6 +427,30 @@ async fn nothing_from_a_stranger_reaches_the_machine() {
     assert_eq!(world.finds().0, Some(161));
 }
 
+/// A release whose files are not all there, or not whole, however that came about.
+#[tokio::test]
+async fn half_a_release_is_taken_by_nobody() {
+    for missing in ["server.tar", "MuseLens.dmg"] {
+        for part in [false, true] {
+            let world = World::new();
+            world.publish(161, OLD);
+            {
+                let mut shop = world.shop.lock().unwrap();
+                let whole = shop.files.remove(missing).unwrap();
+                if part {
+                    let cut = whole[..whole.len() - 1].to_vec();
+                    shop.files.insert(missing.into(), cut);
+                }
+            }
+            let status = world.pass().await;
+            assert_eq!(status.problem, Some(UpdateProblem::NotGenuine), "{missing}");
+            // Neither the server nor an app changes for it.
+            assert_eq!(world.finds().0, Some(160), "{missing}");
+            assert!(world.shelf().offered().is_none(), "{missing}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn a_problem_on_the_way_to_github_passes_by_itself() {
     let world = World::new();
@@ -378,6 +482,22 @@ async fn running_work_is_never_cut_off() {
 }
 
 #[tokio::test]
+async fn nothing_is_installed_while_the_owner_lets_all_work_stand_still() {
+    let world = World::new();
+    world.publish(161, OLD);
+    world.machine().still = true;
+    let status = world.pass().await;
+    assert_eq!(status.state, UpdateState::UpToDate);
+    assert_eq!(world.finds().0, Some(160));
+    // The release is fetched ahead. There is not even a backup.
+    let log = world.log();
+    assert!(log.iter().all(|did| did.starts_with("fetch ")), "{log:?}");
+    world.machine().still = false;
+    world.pass().await;
+    assert_eq!(world.finds().0, Some(161));
+}
+
+#[tokio::test]
 async fn work_is_not_held_back_for_ever() {
     let world = World::new();
     world.publish(161, OLD);
@@ -397,21 +517,6 @@ async fn work_is_not_held_back_for_ever() {
     world.machine().busy = false;
     world.pass().await;
     assert_eq!(world.finds().0, Some(161));
-}
-
-#[tokio::test]
-async fn a_server_that_was_taken_over_is_started_once_more_when_idle() {
-    let world = World::new();
-    let mut memory = world.memory();
-    memory.unannounced = true;
-    memory.save(&world.home.path().join("updates")).unwrap();
-    world.machine().busy = true;
-    world.updater().pass().await.unwrap();
-    assert!(world.log().is_empty());
-    world.machine().busy = false;
-    world.pass().await;
-    world.pass().await;
-    assert_eq!(world.log(), ["start 160"]);
 }
 
 #[tokio::test]
@@ -535,6 +640,7 @@ async fn a_cut_off_replacement_is_put_right() {
             },
             database_before: OLD.into(),
             database_after: NEW.into(),
+            release: None,
         };
         memory.step = Some(step.clone());
         memory.save(&world.home.path().join("updates")).unwrap();
@@ -567,6 +673,7 @@ async fn a_replacement_that_was_cut_off_twice_goes_back() {
         },
         database_before: OLD.into(),
         database_after: NEW.into(),
+        release: None,
     });
     memory.interrupted = Some(161);
     memory.save(&world.home.path().join("updates")).unwrap();
@@ -575,6 +682,29 @@ async fn a_replacement_that_was_cut_off_twice_goes_back() {
     assert_eq!(world.pass().await.problem, Some(UpdateProblem::WentBack));
     assert_eq!(world.finds(), (Some(160), OLD.into(), 160));
     assert_eq!(world.shelf().agreed(), None);
+}
+
+/// `scripts/try-server.sh` runs a server that is not published on a database that it changed.
+#[tokio::test]
+async fn a_release_that_fails_beside_a_trial_goes_back_to_the_published_database() {
+    for broken in ["start 161", "works 161"] {
+        let world = World::new();
+        let release = world.home.path().join("releases/160");
+        fs::create_dir_all(release.join("bin")).unwrap();
+        fs::write(release.join("database.identity"), format!("{OLD}\n")).unwrap();
+        fs::write(release.join("bin/muselens-ops"), "trial").unwrap();
+        fs::write(release.join("bin/muselens-ops.published"), "published").unwrap();
+        world.machine().database = NEW.into();
+        world.machine().running = Some(1);
+        world.publish(161, NEW);
+        world.breaks(&[broken]);
+        let status = world.pass().await;
+        assert_eq!(status.problem, Some(UpdateProblem::WentBack), "{broken}");
+        assert_eq!(world.finds(), (Some(160), OLD.into(), 160), "{broken}");
+        let program = fs::read_to_string(release.join("bin/muselens-ops")).unwrap();
+        assert_eq!(program, "published");
+        assert!(!release.join("bin/muselens-ops.published").exists());
+    }
 }
 
 #[tokio::test]
@@ -623,7 +753,7 @@ fn a_way_may_lead_over_several_schemas() {
         fs::write(folder.join(name(a, b)), "").unwrap();
     }
     let way = |from: &str, to: &str| {
-        changes(release.path(), &id(from), &id(to)).map(|way| {
+        changes_between(release.path(), &id(from), &id(to)).map(|way| {
             way.iter()
                 .map(|path| path.file_name().unwrap().to_str().unwrap().to_owned())
                 .collect::<Vec<_>>()
@@ -637,137 +767,74 @@ fn a_way_may_lead_over_several_schemas() {
     assert_eq!(way("d", "a"), None);
 }
 
-/// The folders as they are on a server that was installed by hand: the release holds the
-/// secrets of the database and the operator's settings point into it.
-fn installed_by_hand(folder: &Path) -> (PathBuf, PathBuf, PathBuf) {
-    let home = folder.join("unified");
-    let present = home.join("u10");
-    for part in ["bin", "settings", "database-settings"] {
-        fs::create_dir_all(present.join(part)).unwrap();
-    }
-    fs::create_dir_all(home.join("bin")).unwrap();
-    fs::create_dir_all(home.join("settings")).unwrap();
-    let private = |path: PathBuf, content: String| {
-        fs::write(&path, content).unwrap();
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
-    };
-    fs::write(present.join("compose.unified.yaml"), "services").unwrap();
-    fs::write(present.join("bin/muselens-ops"), "program").unwrap();
-    fs::write(home.join("bin/muselens-ops"), "older").unwrap();
-    fs::write(home.join("bin/muselens-caption-source"), "source").unwrap();
-    private(present.join("database-settings/chosen"), "database".into());
-    for name in ["RUNTIME", "SCHEMA"] {
-        private(present.join("settings").join(name), format!("dsn {name}"));
-    }
-    let secrets = present.join("settings");
-    private(
-        present.join(".env"),
-        format!(
-            "# by hand\nMUSELENS_IMAGE_TAG=abc\nMUSELENS_HTTP_PORT=8081\nMUSELENS_STANDALONE_RUNTIME_DSN_FILE={0}/RUNTIME\nMUSELENS_STAGING_HOST_PATH=/srv/staging\n",
-            secrets.display()
-        ),
-    );
-    private(
-        home.join("settings/operator.env"),
-        format!(
-            "MUSELENS_POSTGRES_RUNTIME_DSN_FILE={0}/RUNTIME\nMUSELENS_POSTGRES_SCHEMA_DSN_FILE={0}/SCHEMA\n",
-            secrets.display()
-        ),
-    );
-    let updater = folder.join("updater");
-    fs::write(&updater, "updater").unwrap();
-    (home, present, updater)
-}
-
-fn by_hand() -> Installed {
+fn the_first() -> Installed {
     Installed {
         version: "0.00.11".into(),
         build: 160,
     }
 }
 
-#[test]
-fn adopting_leaves_nothing_that_needs_the_folder_of_the_release() {
+#[tokio::test]
+async fn the_first_server_is_installed_and_goes_on_after_every_cut() {
+    let world = World::new();
     let folder = tempfile::tempdir().unwrap();
-    let (home, present, updater) = installed_by_hand(folder.path());
-    adopt(&home, &present, &updater, by_hand()).unwrap();
-    fs::remove_dir_all(&present).unwrap();
-
-    let read = |name: &str| fs::read_to_string(home.join(name)).unwrap();
-    assert_eq!(read("current/release.env"), "MUSELENS_IMAGE_TAG=abc\n");
-    assert_eq!(read("bin/muselens-ops"), "updater");
-    assert_eq!(read("bin/muselens-caption-source"), "source");
-    assert!(home.join("bin").is_symlink());
-    assert!(home.join("bin-before-updates/muselens-ops").exists());
-    let settings = home.join("settings");
-    assert_eq!(
-        read("settings/server.env"),
-        format!(
-            "# by hand\nMUSELENS_HTTP_PORT=8081\nMUSELENS_STANDALONE_RUNTIME_DSN_FILE={0}/RUNTIME\nMUSELENS_STAGING_HOST_PATH=/srv/staging\nMUSELENS_DATABASE_SETTINGS_DIR={0}/database-settings\nMUSELENS_UPDATES_DIR={1}\n",
-            settings.display(),
-            home.join("updates").display()
-        )
-    );
-    assert_eq!(
-        read("settings/operator.env"),
-        format!(
-            "MUSELENS_POSTGRES_RUNTIME_DSN_FILE={0}/RUNTIME\nMUSELENS_POSTGRES_SCHEMA_DSN_FILE={0}/SCHEMA\n",
-            settings.display()
-        )
-    );
-    assert_eq!(read("settings/RUNTIME"), "dsn RUNTIME");
-    assert_eq!(read("settings/SCHEMA"), "dsn SCHEMA");
-    assert_eq!(read("settings/database-settings/chosen"), "database");
-    for private in ["RUNTIME", "SCHEMA", "operator.env", "server.env"] {
-        let mode = fs::metadata(settings.join(private)).unwrap().permissions();
-        assert_eq!(mode.mode() & 0o777, 0o600, "{private}");
+    let home = folder.path().join("unified");
+    let archive = folder.path().join("nas");
+    fs::create_dir_all(home.join("settings")).unwrap();
+    fs::create_dir(&archive).unwrap();
+    fs::write(archive.join("photo"), "photo").unwrap();
+    let at = |name: &str| folder.path().join(name).display().to_string();
+    for (name, text) in [
+        (
+            "server.env",
+            format!(
+                "MUSELENS_UPDATES_DIR={}\nMUSELENS_ARCHIVE_HOST_PATH={}\nMUSELENS_STAGING_HOST_PATH={}\nMUSELENS_DATABASE_SETTINGS_DIR={}\n",
+                home.join("updates").display(),
+                archive.display(),
+                at("staging"),
+                at("unified/settings/database-settings"),
+            ),
+        ),
+        (
+            "operator.env",
+            format!(
+                "MUSELENS_BACKUP_DIR={}\nMUSELENS_IMAGE_EVIDENCE_DIR={}\n",
+                at("backups"),
+                at("evidence")
+            ),
+        ),
+    ] {
+        let path = home.join("settings").join(name);
+        fs::write(&path, text).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
     }
+    let package = folder.path().join("server.tar");
+    fs::write(&package, tar_of(&[("compose.unified.yaml", "services")])).unwrap();
+    let installation = Installation {
+        home: &home,
+        package: &package,
+        installed: the_first(),
+        database: OLD,
+        host: &world,
+    };
+    world.machine().running = None;
+    world.machine().database = NEW.into();
+    assert!(installation.run().await.is_err(), "Another schema");
+    assert!(!home.join("updates").exists());
+    world.machine().database = OLD.into();
+    for step in ["load 160", "start 160", "works 160", "record 160"] {
+        world.breaks(&[step]);
+        assert!(installation.run().await.is_err(), "{step}");
+        assert!(Memory::load(&home.join("updates")).is_err(), "{step}");
+    }
+    world.breaks(&[]);
+    installation.run().await.unwrap();
+    assert_eq!(world.machine().running, Some(160));
     assert_eq!(
-        Memory::load(&home.join("updates")).unwrap(),
-        Memory::adopting(by_hand())
+        fs::read_to_string(home.join("current/compose.unified.yaml")).unwrap(),
+        "services"
     );
-    assert!(
-        adopt(&home, &present, &updater, by_hand()).is_err(),
-        "Only once"
-    );
-}
-
-#[test]
-fn adopting_goes_on_after_it_was_cut_off() {
-    let folder = tempfile::tempdir().unwrap();
-    let (home, present, updater) = installed_by_hand(folder.path());
-    adopt(&home, &present, &updater, by_hand()).unwrap();
-    let whole = fs::read_to_string(home.join("settings/server.env")).unwrap();
-    fs::remove_file(home.join("updates/memory.json")).unwrap();
-    adopt(&home, &present, &updater, by_hand()).unwrap();
-    assert_eq!(
-        fs::read_to_string(home.join("settings/server.env")).unwrap(),
-        whole
-    );
-}
-
-#[test]
-fn adopting_changes_nothing_when_something_cannot_be_brought_along() {
-    // Another file of the same name is there already.
-    let folder = tempfile::tempdir().unwrap();
-    let (home, present, updater) = installed_by_hand(folder.path());
-    fs::write(home.join("settings/SCHEMA"), "another").unwrap();
-    assert!(adopt(&home, &present, &updater, by_hand()).is_err());
-    assert!(!home.join("releases").exists());
-    assert_eq!(
-        fs::read_to_string(home.join("settings/SCHEMA")).unwrap(),
-        "another"
-    );
-
-    // Photos on their way are in the folder of the release.
-    let folder = tempfile::tempdir().unwrap();
-    let (home, present, updater) = installed_by_hand(folder.path());
-    let settings = present.join(".env");
-    let text = fs::read_to_string(&settings).unwrap();
-    fs::create_dir(present.join("staging")).unwrap();
-    let inside = present.join("staging").display().to_string();
-    fs::write(&settings, text.replace("/srv/staging", &inside)).unwrap();
-    let refused = adopt(&home, &present, &updater, by_hand()).unwrap_err();
-    assert!(refused.message.contains("MUSELENS_STAGING_HOST_PATH"));
-    assert!(!home.join("releases").exists());
+    let memory = Memory::load(&home.join("updates")).unwrap();
+    assert_eq!(memory, Memory::new(the_first()));
+    assert!(installation.run().await.is_err(), "Only once");
 }

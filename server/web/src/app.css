@@ -1,16 +1,28 @@
-/* What only these two screens need. Everything else comes from ui. */
+/* What only these screens need. Everything else comes from ui. */
+/* A long list beside the short panels, each as high as it is. */
+.web-halves {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr));
+  gap: var(--space-20);
+  align-items: start;
+}
+.web-halves > div {
+  display: grid;
+  gap: var(--space-20);
+  min-width: 0;
+}
+.web-list ~ :is(.sui-button, p) {
+  margin-top: var(--space-10);
+}
 .web-alerts {
   max-width: 1536px;
   margin: 0 auto;
-  padding: 0 32px;
+  padding: 0 var(--space-32);
   display: grid;
-  gap: 12px;
+  gap: var(--space-12);
 }
 .web-alerts:not(:empty) {
-  padding-top: 16px;
-}
-a.sui-button {
-  text-decoration: none;
+  padding-top: var(--space-16);
 }
 .web-list {
   display: grid;
@@ -20,9 +32,9 @@ a.sui-button {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: var(--space-4) var(--space-12);
   min-height: 56px;
-  padding: 8px 0;
+  padding: var(--space-8) 0;
 }
 .web-list li + li {
   border-top: 1px solid var(--line);
@@ -34,19 +46,19 @@ a.sui-button {
 }
 .web-pace {
   color: var(--warn);
-  margin-top: 8px;
+  margin-top: var(--space-8);
 }
 .web-step {
-  margin: 10px 0 8px;
+  margin: var(--space-10) 0 var(--space-8);
 }
 .web-step b {
-  font-size: 22px;
+  font-size: var(--size-22);
 }
 .web-counts {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 14px;
+  gap: var(--space-8);
+  margin-top: var(--space-14);
 }
 .web-old {
   text-align: center;
@@ -54,13 +66,13 @@ a.sui-button {
 .web-old a {
   color: var(--text-2);
   display: inline-block;
-  padding: 12px 16px;
+  padding: var(--space-12) var(--space-16);
 }
 @media (max-width: 700px) {
   .web-alerts {
-    padding: 0 14px;
+    padding: 0 var(--space-14);
   }
   .web-alerts:not(:empty) {
-    padding-top: 12px;
+    padding-top: var(--space-12);
   }
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { iconForm, menuEntries, notification, progressShare, sentence } from '../out/test/presentation.mjs';
+import { byStanding, iconForm, menuEntries, longRunEnded, plainSentence, progressShare, sentence } from '../out/test/presentation.mjs';
 import { parseCommand } from '../out/test/commands.mjs';
 import { iconPixels } from '../out/test/icons.mjs';
 import { viewFromState } from '../out/test/engine-view.mjs';
@@ -14,6 +14,22 @@ const STATES = [
   at({ state: 'waiting', situation: 'storage_away' }),
   at({ state: 'needs_you', situation: 'sign_in' }),
 ];
+
+test('the menu bar, the area beside the clock and longRunEndeds name nobody', () => {
+  for (const view of STATES) {
+    const shown = [plainSentence(view), ...menuEntries(view).map((e) => e.label), ...Object.values(longRunEnded(STATES[1], view) ?? {})].join('\n');
+    assert.doesNotMatch(shown, /demo_haru|하루/);
+  }
+  assert.equal(plainSentence(STATES[1]), '포스트 3/40');
+});
+
+test('profiles are told apart by how they stand', () => {
+  const names = (list) => list.map((c) => c.name);
+  const { stopped, left, received } = byStanding([
+    { name: '' }, { name: 'old', lastCheck: 1 }, { name: 'none' }, { name: 'again', lastCheck: 5, stopped: true }, { name: 'new', lastCheck: 9 },
+  ]);
+  assert.deepEqual([stopped, left, received].map(names), [['again'], ['none'], ['new', 'old']]);
+});
 
 test('the menu has at most eight entries, starts with a sentence and never shows a code', () => {
   for (const view of STATES) {
@@ -54,16 +70,14 @@ test('the Dock and taskbar bar', () => {
   assert.equal(progressShare({ state: 'paused', postsDone: 10, postsTotal: 40 }), 0.25);
 });
 
-test('notifications only when the owner has to act or a long run ended', () => {
-  const [idle, working, paused, done, waiting, , needs] = STATES;
-  assert.equal(notification(working, paused), undefined);
-  assert.equal(notification(working, waiting), undefined);
-  assert.ok(notification(working, needs));
-  assert.equal(notification(needs, needs), undefined);
+test('the end of a long run is told', () => {
+  const [idle, working, paused, done, , , needs] = STATES;
+  assert.equal(longRunEnded(working, paused), undefined);
+  assert.equal(longRunEnded(working, needs), undefined);
   const long = at({ state: 'working', startedAt: 0 });
-  assert.ok(notification(long, done, 11 * 60_000));
-  assert.equal(notification(long, done, 9 * 60_000), undefined);
-  assert.equal(notification(idle, done), undefined);
+  assert.ok(longRunEnded(long, done, 11 * 60_000));
+  assert.equal(longRunEnded(long, done, 9 * 60_000), undefined);
+  assert.equal(longRunEnded(idle, done), undefined);
 });
 
 test('requests of the screen are checked before the app sees them', () => {

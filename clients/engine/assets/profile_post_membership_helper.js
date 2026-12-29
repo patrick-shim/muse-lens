@@ -35,7 +35,7 @@
     const instagramURL = raw => {
       try {
         const url = new URL(raw, location.href);
-        return url.protocol === 'https:' && ['instagram.com', 'www.instagram.com'].includes(url.hostname) &&
+        return url.protocol === 'https:' && __INSTAGRAM_HOSTS__.includes(url.hostname) &&
           (!url.port || url.port === '443') && !url.username && !url.password ? url : null;
       } catch (_) { return null; }
     };

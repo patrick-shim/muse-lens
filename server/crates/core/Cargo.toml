@@ -29,6 +29,9 @@ jsonschema.workspace = true
 unicode-normalization.workspace = true
 unicode-casefold.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+rustix = { version = "1.1.2", features = ["fs"] }
+
 [lints]
 workspace = true
 

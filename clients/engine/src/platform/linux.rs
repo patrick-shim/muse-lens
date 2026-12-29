@@ -1,6 +1,7 @@
 //! Linux: enough to build and test the engine. The Linux app is a later package.
-use super::{ImageDecoder, KeepAwake, KeyStore, Platform, unix};
+use super::{Gauges, ImageDecoder, KeepAwake, KeyStore, Platform, unix};
 use crate::error::{Error, Kind, Result};
+use std::path::Path;
 
 pub struct Linux;
 impl Platform for Linux {
@@ -9,8 +10,10 @@ impl Platform for Linux {
     type Keys = PrivateFile;
     type Decoder = Portable;
     type Awake = Unasked;
-    /// The server knows no Linux app yet, and the soak test runs on Linux too.
-    #[cfg(feature = "soak")]
+    type Gauges = Files;
+    type Beside = super::Nobody;
+    /// The server knows no Linux app yet, and the tests run on Linux too.
+    #[cfg(any(test, feature = "soak"))]
     const NAME: &'static str = "macos";
     fn os_version() -> Option<String> {
         std::fs::read_to_string("/proc/sys/kernel/osrelease")
@@ -43,6 +46,31 @@ pub struct Unasked;
 impl KeepAwake for Unasked {
     fn hold(_: &str) -> Option<Self> {
         Some(Self)
+    }
+}
+
+/// Of the graphics processors only those of AMD tell it here without a library of their maker.
+pub struct Files;
+impl Gauges for Files {
+    fn open() -> Self {
+        Self
+    }
+    fn gpu(&mut self) -> Option<f32> {
+        std::fs::read_dir("/sys/class/drm")
+            .ok()?
+            .filter_map(|card| {
+                std::fs::read_to_string(card.ok()?.path().join("device").join("gpu_busy_percent"))
+                    .ok()
+            })
+            .filter_map(|busy| busy.trim().parse::<f32>().ok())
+            .map(|busy| busy / 100.0)
+            .reduce(f32::max)
+    }
+    fn real_network(name: &str) -> bool {
+        Path::new("/sys/class/net")
+            .join(name)
+            .join("device")
+            .exists()
     }
 }
 

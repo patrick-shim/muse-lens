@@ -2,6 +2,7 @@
 //! Implementations own each mutation transaction and preserve exact replay bodies.
 use crate::{
     Result,
+    chosen::Leaves,
     configuration::ValidatedConfiguration,
     contracts::{agents::*, discovery::*, jobs::*, media::*, pace::*},
     media::{AssetDescriptor, AssetReceiptSnapshot, ByteIdentity, ProcessingReport},
@@ -11,6 +12,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::HashMap;
 use uuid::Uuid;
 
 pub struct ReplayResponse {
@@ -159,7 +161,6 @@ pub struct ArchiveRecord {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StorageDiagnostics {
-    pub standalone: bool,
     pub encrypted_connection: bool,
     pub control_version: i32,
     pub last_worker_contact: Option<DateTime<Utc>>,
@@ -370,7 +371,8 @@ pub trait AgentAdministration: Send + Sync {
         label: Option<&str>,
         lifetime_minutes: i64,
     ) -> Result<String>;
-    async fn revoke_agent(&self, agent_id: Uuid, actor: &str) -> Result<()>;
+    /// All or nothing: with sets that cannot go where they should it stays connected.
+    async fn revoke_agent(&self, agent_id: Uuid, sets: Leaves, actor: &str) -> Result<()>;
 }
 #[async_trait]
 pub trait Agents: Send + Sync {
@@ -446,6 +448,26 @@ pub trait Pace: Send + Sync {
         request_id: Uuid,
         request: &PaceGoOnRequest,
     ) -> Result<PaceAnswer>;
+}
+/// The numbers that stand in the log for what the apps call by name.
+#[derive(Debug, Clone, Default)]
+pub struct LogNames {
+    pub profiles: Vec<LogProfile>,
+    /// By the name of the profile and the code of the post.
+    pub posts: HashMap<(String, String), i64>,
+    /// The last job of a photo. The caption program knows its photo and not the job.
+    pub jobs: HashMap<i64, Uuid>,
+}
+#[derive(Debug, Clone)]
+pub struct LogProfile {
+    pub id: i64,
+    pub username: String,
+    pub folder: Option<String>,
+}
+#[async_trait]
+pub trait LogNaming: Send + Sync {
+    /// Every profile, and those of these posts and of the jobs of these photos that are known.
+    async fn log_names(&self, posts: &[(String, String)], photos: &[i64]) -> Result<LogNames>;
 }
 #[async_trait]
 pub trait Jobs: Send + Sync {

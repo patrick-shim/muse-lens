@@ -20,8 +20,10 @@ std::string sha256(const std::vector<std::uint8_t>& bytes);
 enum class CudaRuntime { NotPackaged, Unavailable, Ready };
 CudaRuntime prepare_optional_cuda_runtime();
 
-// Keep each ancestor and the leaf open without delete sharing. The leaf also
-// denies write sharing so ORT can initialize from the exact verified model.
+// Keep each ancestor open without delete sharing. A resource also denies write and
+// delete sharing, so ORT can initialize from the exact verified model. A private file
+// is a photo that the engine itself still holds with write and delete access, so
+// it shares both; its bytes are read once and count only with the expected digest.
 class BoundFile final {
 public:
     BoundFile(std::filesystem::path path, bool private_file);
