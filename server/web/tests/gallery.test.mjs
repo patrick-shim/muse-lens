@@ -44,17 +44,22 @@ test('the gallery fits, its rows are straight, and it goes on to the last photo'
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
     const rows = await tiles(page).evaluateAll((all) => {
       const rows = new Map();
-      for (const tile of all.slice(0, 40)) {
-        const { top, right } = tile.getBoundingClientRect();
-        const row = rows.get(Math.round(top)) ?? { heights: [], right: 0 };
+      // The browser may not have placed the photos of a group that is far away.
+      const groups = document.querySelectorAll('.gal-rows');
+      for (const group of groups) group.style.contentVisibility = 'visible';
+      for (const [at, tile] of all.slice(0, 40).entries()) {
+        const { top, right, width } = tile.getBoundingClientRect();
+        const row = rows.get(Math.round(top)) ?? { heights: [], right: 0, said: '' };
+        row.said += ` ${at}: top ${top}, width ${width};`;
         row.heights.push(tile.querySelector('.gal-picture').getBoundingClientRect().height);
         row.right = Math.max(row.right, right);
         rows.set(Math.round(top), row);
       }
+      for (const group of groups) group.style.contentVisibility = '';
       return [...rows.values()];
     });
-    for (const { heights, right } of rows.slice(0, -1)) {
-      assert.ok(Math.max(...heights) - Math.min(...heights) < 6, `heights ${heights}`);
+    for (const { heights, right, said } of rows.slice(0, -1)) {
+      assert.ok(Math.max(...heights) - Math.min(...heights) < 6, `heights ${heights} at ${device.viewport.width},${said}`);
       // One tall photo alone in a row of a phone keeps a sensible height instead.
       if (heights.length > 1) assert.ok(Math.abs(right - Math.max(...rows.map((row) => row.right))) < 2, `edges ${right}`);
     }

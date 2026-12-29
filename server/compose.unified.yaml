@@ -18,11 +18,9 @@ services:
     cpus: ${MUSELENS_CPU_LIMIT:-6.0}
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=256m,mode=1777
-    # "journald" gives it to the journal of the host, which hands it on. "local" keeps the last
-    # 100 MB with Docker. The container never waits for either. operations/README.md, "Logs".
-    logging:
-      driver: ${MUSELENS_LOG_DRIVER:-local}
-      options: {tag: muselens-server, mode: non-blocking, max-buffer-size: 8m}
+    # Where its lines go: one of the two at the end of this file. operations/README.md, "Logs".
+    extends: {service: "logs-${MUSELENS_LOG_DRIVER:-local}"}
+    profiles: !reset []
     environment:
       MUSELENS_DATABASE_DSN_FILE: /run/secrets/postgres_runtime_dsn
       MUSELENS_POSTGRES_DATABASE: ${MUSELENS_POSTGRES_DATABASE:?set MUSELENS_POSTGRES_DATABASE}
@@ -100,6 +98,22 @@ services:
         source: ${MUSELENS_ARCHIVE_HOST_PATH:?Mounted archive required}
         target: /archive
         bind: {create_host_path: false, propagation: rslave}
+  # Never started. Docker refuses an option that its driver does not know, so each has its own, and
+  # the container waits for neither.
+  # The journal of the host, which hands it on.
+  logs-journald:
+    profiles: [never]
+    image: scratch   # Older Compose wants one.
+    logging:
+      driver: journald
+      options: {tag: muselens-server, mode: non-blocking, max-buffer-size: 8m}
+  # The last 100 MB, with Docker.
+  logs-local:
+    profiles: [never]
+    image: scratch   # Older Compose wants one.
+    logging:
+      driver: local
+      options: {mode: non-blocking, max-buffer-size: 8m}
 secrets:
   postgres_runtime_dsn:
     file: ${MUSELENS_STANDALONE_RUNTIME_DSN_FILE:?Standalone runtime credential file required}

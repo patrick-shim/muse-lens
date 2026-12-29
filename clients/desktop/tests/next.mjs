@@ -54,6 +54,7 @@ const mac = {
     run('/usr/bin/hdiutil', 'create', '-volname', 'Next', '-srcfolder', join(work, 'disk'), '-fs', 'HFS+', '-format', 'UDZO', to);
   },
   folder: (path) => mkdirSync(path, { recursive: true, mode: 0o700 }),
+  kept: () => {},
   owned: () => {},
   end: (process_) => process.kill(process_, 'SIGKILL'),
 };
@@ -76,6 +77,14 @@ const setup = {
   },
   // Only the engine makes folders that it takes for private ones.
   folder: (path) => run(published, 'host-storage', 'create-dir', path),
+  // The engine reads a key only as Windows keeps it for this user. windows.rs of the engine has the same words.
+  kept: (path) => run(system('WindowsPowerShell\\v1.0\\powershell.exe'), '-NoProfile', '-NonInteractive', '-Command', [
+    "$ErrorActionPreference = 'Stop'",
+    "[void][Reflection.Assembly]::LoadWithPartialName('System.Security')",
+    `$path = '${path.replaceAll("'", "''")}'`,
+    "$words = [Text.Encoding]::UTF8.GetBytes('MuseLens.Windows.Chromium.enrollment.v1')",
+    "[IO.File]::WriteAllBytes($path, [Security.Cryptography.ProtectedData]::Protect([IO.File]::ReadAllBytes($path), $words, 'CurrentUser'))",
+  ].join('; ')),
   // What an administrator makes belongs to all of them.
   owned: (path) => run(system('icacls.exe'), path, '/setowner', userInfo().username),
   end: (process_) => run(system('taskkill.exe'), '/PID', String(process_), '/T', '/F'),
@@ -125,6 +134,7 @@ const connection = {
 };
 for (const [name, text] of Object.entries(connection)) {
   writeFileSync(join(client, name), text, { mode: 0o600 });
+  if (name === 'agent.token') here.kept(join(client, name));
   here.owned(join(client, name));
 }
 

@@ -1,6 +1,6 @@
 # Server operations
 
-For the Linux Docker host of the server, as the operator account. It needs Docker with Compose v2
+For the Linux Docker host of the server, as the operator account. It needs Docker with Compose 2.24 or later
 and BuildKit, bash, curl, python3, unzip and systemd, and rsync when a Mac sends a checkout. The
 programs come with the server. Nothing else has to be built or installed.
 
