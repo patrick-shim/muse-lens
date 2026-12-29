@@ -11,16 +11,17 @@ import { resolve } from 'node:path';
 const LAST = [0, 0, 51];
 const OLD = /scrap+er|instagram_(runtime|migration|backup)\b/i;
 const EXCEPTIONS = [
-  /^clients\/engine\/src\/former\//,
-  /^clients\/desktop\/src\/main\/former(-app)?\.ts$/,
+  /^clients\/engine\/src\/upkeep\/former\//,
+  // The words that a connection from before 0.00.14 is kept with.
+  /^clients\/engine\/src\/platform\/windows\/keys\.rs$/,
+  /^clients\/desktop\/src\/main\/upkeep\/former(-app)?\.ts$/,
   /^clients\/desktop\/src\/host\/mac\/(caption-names|files)\.ts$/,
   /^clients\/desktop\/tests\/(former|former-app|former-names|captions|data-copy|update-key|host\/mac-settings)\.test\.mjs$/,
-  /^clients\/desktop\/tests\/(moving|moving-windows|installed)\.mjs$/,
+  /^clients\/desktop\/tests\/(moving|moving-windows)\.mjs$/,
   /^clients\/windows\/Scripts\/MuseLens\.iss$/,
-  /^server\/crates\/core\/src\/app_folder\.rs$/,
-  /^server\/crates\/http\/src\/(former|web\/compact_http)\.rs$/,
+  /^server\/crates\/core\/src\/computers\/app_folder\.rs$/,
+  /^server\/crates\/http\/src\/(base\/former|web\/compact_http)\.rs$/,
   /^server\/operations\/sql\/changes\/[0-9a-f-]+\.sql$/,
-  /^\.github\/workflows\/desktop\.yml$/,
   /^scripts\/(names\.mjs|update-key\.sh)$/,
 ];
 

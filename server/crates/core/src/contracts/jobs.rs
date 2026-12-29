@@ -1,6 +1,5 @@
 //! Strict jobs contract records. JSON schema is authoritative for field bounds.
-use super::{Timestamp, Validate, discovery::DiscoveryScanMode};
-use crate::Result;
+use super::{Timestamp, Validate, discovery::DiscoveryScanMode, words};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -26,7 +25,7 @@ pub struct ProcessingUpgradeResponse {
     pub previous_configuration_sha256: String,
     pub configuration_sha256: String,
     pub previous_policy_sha256: String,
-    pub policy: crate::media::AnalysisPolicy,
+    pub policy: crate::photos::media::AnalysisPolicy,
     pub previous_model_manifest_sha256: String,
     pub model_manifest_sha256: String,
     pub configuration_revision_id: i64,
@@ -36,57 +35,20 @@ impl Validate for ProcessingUpgradeResponse {
     const NAME: &'static str = "ProcessingUpgradeResponse";
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ClaimRequestBrowserPreference {
-    #[serde(rename = "auto")]
-    Auto,
-    #[serde(rename = "webkit")]
-    Webkit,
-    #[serde(rename = "edge")]
-    Edge,
-    #[serde(rename = "chrome")]
-    Chrome,
-}
-impl ClaimRequestBrowserPreference {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Auto => "auto",
-            Self::Webkit => "webkit",
-            Self::Edge => "edge",
-            Self::Chrome => "chrome",
-        }
+words! {
+    pub enum ClaimRequestBrowserPreference {
+        Auto = "auto",
+        Webkit = "webkit",
+        Edge = "edge",
+        Chrome = "chrome",
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ClaimResponseBrowser {
-    #[serde(rename = "webkit")]
-    Webkit,
-    #[serde(rename = "edge")]
-    Edge,
-    #[serde(rename = "chrome")]
-    Chrome,
-}
-impl ClaimResponseBrowser {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Webkit => "webkit",
-            Self::Edge => "edge",
-            Self::Chrome => "chrome",
-        }
+    pub enum ClaimResponseBrowser {
+        Webkit = "webkit",
+        Edge = "edge",
+        Chrome = "chrome",
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ClaimResponseExecutionContract {
-    #[serde(rename = "client_analysis_v1")]
-    ClientAnalysisV1,
-}
-impl ClaimResponseExecutionContract {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::ClientAnalysisV1 => "client_analysis_v1",
-        }
+    pub enum ClaimResponseExecutionContract {
+        ClientAnalysisV1 = "client_analysis_v1",
     }
 }
 impl Default for ClaimResponseExecutionContract {
@@ -95,32 +57,13 @@ impl Default for ClaimResponseExecutionContract {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ClaimResponseJobType {
-    #[serde(rename = "sync")]
-    Sync,
-    #[serde(rename = "scan")]
-    Scan,
-}
-impl ClaimResponseJobType {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Sync => "sync",
-            Self::Scan => "scan",
-        }
+words! {
+    pub enum ClaimResponseJobType {
+        Sync = "sync",
+        Scan = "scan",
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ConfigurationSnapshotSchema {
-    #[serde(rename = "instagram-agent-config")]
-    InstagramAgentConfig,
-}
-impl ConfigurationSnapshotSchema {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::InstagramAgentConfig => "instagram-agent-config",
-        }
+    pub enum ConfigurationSnapshotSchema {
+        InstagramAgentConfig = "instagram-agent-config",
     }
 }
 impl Default for ConfigurationSnapshotSchema {
@@ -129,75 +72,26 @@ impl Default for ConfigurationSnapshotSchema {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum FrontierAnchorPinState {
-    #[serde(rename = "pinned")]
-    Pinned,
-    #[serde(rename = "unpinned")]
-    Unpinned,
-    #[serde(rename = "unknown")]
-    Unknown,
-}
-impl FrontierAnchorPinState {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Pinned => "pinned",
-            Self::Unpinned => "unpinned",
-            Self::Unknown => "unknown",
-        }
+words! {
+    pub enum FrontierAnchorPinState {
+        Pinned = "pinned",
+        Unpinned = "unpinned",
+        Unknown = "unknown",
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum HeadSyncSnapshotBootstrapStatus {
-    #[serde(rename = "anchor_missing")]
-    AnchorMissing,
-    #[serde(rename = "partial")]
-    Partial,
-    #[serde(rename = "ready")]
-    Ready,
-}
-impl HeadSyncSnapshotBootstrapStatus {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::AnchorMissing => "anchor_missing",
-            Self::Partial => "partial",
-            Self::Ready => "ready",
-        }
+    pub enum HeadSyncSnapshotBootstrapStatus {
+        AnchorMissing = "anchor_missing",
+        Partial = "partial",
+        Ready = "ready",
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum JobFinalStatusResponseState {
-    #[serde(rename = "queued")]
-    Queued,
-    #[serde(rename = "leased")]
-    Leased,
-    #[serde(rename = "running")]
-    Running,
-    #[serde(rename = "processing")]
-    Processing,
-    #[serde(rename = "succeeded")]
-    Succeeded,
-    #[serde(rename = "failed")]
-    Failed,
-    #[serde(rename = "cancelled")]
-    Cancelled,
-    #[serde(rename = "paused")]
-    Paused,
-}
-impl JobFinalStatusResponseState {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Queued => "queued",
-            Self::Leased => "leased",
-            Self::Running => "running",
-            Self::Processing => "processing",
-            Self::Succeeded => "succeeded",
-            Self::Failed => "failed",
-            Self::Cancelled => "cancelled",
-            Self::Paused => "paused",
-        }
+    pub enum JobFinalStatusResponseState {
+        Queued = "queued",
+        Leased = "leased",
+        Running = "running",
+        Processing = "processing",
+        Succeeded = "succeeded",
+        Failed = "failed",
+        Cancelled = "cancelled",
+        Paused = "paused",
     }
 }
 fn default_claimrequest_browser_preference() -> ClaimRequestBrowserPreference {
@@ -327,15 +221,12 @@ pub struct EventBatchRequest {
 impl Validate for EventBatchRequest {
     const NAME: &'static str = "EventBatchRequest";
 }
-fn default_eventbatchresponse_duplicate() -> bool {
-    false
-}
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EventBatchResponse {
     pub accepted_through: i64,
-    #[serde(default = "default_eventbatchresponse_duplicate")]
+    #[serde(default)]
     pub duplicate: bool,
 }
 impl Validate for EventBatchResponse {
@@ -565,101 +456,4 @@ pub struct ProfileSnapshot {
 }
 impl Validate for ProfileSnapshot {
     const NAME: &'static str = "ProfileSnapshot";
-}
-
-impl std::str::FromStr for ClaimRequestBrowserPreference {
-    type Err = crate::Error;
-    fn from_str(value: &str) -> Result<Self> {
-        match value {
-            "auto" => Ok(Self::Auto),
-            "webkit" => Ok(Self::Webkit),
-            "edge" => Ok(Self::Edge),
-            "chrome" => Ok(Self::Chrome),
-            _ => Err(crate::Error::invalid("Invalid contract enum value.")),
-        }
-    }
-}
-
-impl std::str::FromStr for ClaimResponseBrowser {
-    type Err = crate::Error;
-    fn from_str(value: &str) -> Result<Self> {
-        match value {
-            "webkit" => Ok(Self::Webkit),
-            "edge" => Ok(Self::Edge),
-            "chrome" => Ok(Self::Chrome),
-            _ => Err(crate::Error::invalid("Invalid contract enum value.")),
-        }
-    }
-}
-
-impl std::str::FromStr for ClaimResponseExecutionContract {
-    type Err = crate::Error;
-    fn from_str(value: &str) -> Result<Self> {
-        match value {
-            "client_analysis_v1" => Ok(Self::ClientAnalysisV1),
-            _ => Err(crate::Error::invalid("Invalid contract enum value.")),
-        }
-    }
-}
-
-impl std::str::FromStr for ClaimResponseJobType {
-    type Err = crate::Error;
-    fn from_str(value: &str) -> Result<Self> {
-        match value {
-            "sync" => Ok(Self::Sync),
-            "scan" => Ok(Self::Scan),
-            _ => Err(crate::Error::invalid("Invalid contract enum value.")),
-        }
-    }
-}
-
-impl std::str::FromStr for ConfigurationSnapshotSchema {
-    type Err = crate::Error;
-    fn from_str(value: &str) -> Result<Self> {
-        match value {
-            "instagram-agent-config" => Ok(Self::InstagramAgentConfig),
-            _ => Err(crate::Error::invalid("Invalid contract enum value.")),
-        }
-    }
-}
-
-impl std::str::FromStr for FrontierAnchorPinState {
-    type Err = crate::Error;
-    fn from_str(value: &str) -> Result<Self> {
-        match value {
-            "pinned" => Ok(Self::Pinned),
-            "unpinned" => Ok(Self::Unpinned),
-            "unknown" => Ok(Self::Unknown),
-            _ => Err(crate::Error::invalid("Invalid contract enum value.")),
-        }
-    }
-}
-
-impl std::str::FromStr for HeadSyncSnapshotBootstrapStatus {
-    type Err = crate::Error;
-    fn from_str(value: &str) -> Result<Self> {
-        match value {
-            "anchor_missing" => Ok(Self::AnchorMissing),
-            "partial" => Ok(Self::Partial),
-            "ready" => Ok(Self::Ready),
-            _ => Err(crate::Error::invalid("Invalid contract enum value.")),
-        }
-    }
-}
-
-impl std::str::FromStr for JobFinalStatusResponseState {
-    type Err = crate::Error;
-    fn from_str(value: &str) -> Result<Self> {
-        match value {
-            "queued" => Ok(Self::Queued),
-            "leased" => Ok(Self::Leased),
-            "running" => Ok(Self::Running),
-            "processing" => Ok(Self::Processing),
-            "succeeded" => Ok(Self::Succeeded),
-            "failed" => Ok(Self::Failed),
-            "cancelled" => Ok(Self::Cancelled),
-            "paused" => Ok(Self::Paused),
-            _ => Err(crate::Error::invalid("Invalid contract enum value.")),
-        }
-    }
 }

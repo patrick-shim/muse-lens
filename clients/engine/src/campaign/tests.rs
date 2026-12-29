@@ -22,7 +22,7 @@ pub(super) fn job(campaign: Uuid) -> ClaimResponse {
     value["browser"] = json!(BROWSER);
     value["configuration"]["document"]["browser"]["provider"] = json!(BROWSER);
     value["configuration"]["sha256"] =
-        json!(muselens_core::canonical::sha256(&value["configuration"]["document"]).unwrap());
+        json!(muselens_core::base::canonical::sha256(&value["configuration"]["document"]).unwrap());
     ClaimResponse::decode(value).unwrap()
 }
 
@@ -52,7 +52,7 @@ pub(super) fn checkpointed_runner(api: ApiClient, journal: Arc<Journal>) -> Runn
         journal,
         pipe,
         cancel: Cancellation::default(),
-        pace: crate::pace::tests::idle(),
+        pace: crate::pace::permits::tests::idle(),
         summary: BTreeMap::new(),
     }
 }
@@ -91,11 +91,11 @@ async fn reclaim_checkpoint(runner: &Runner, job: &ClaimResponse) -> ClaimRespon
 }
 
 pub(super) fn runtime() -> Runtime {
-    let m: Value = serde_json::from_str(crate::host_files::PROCESSING_MANIFEST).unwrap();
+    let m: Value = serde_json::from_str(crate::base::host_files::PROCESSING_MANIFEST).unwrap();
     Runtime {
         name: "Fixture".into(),
         os_version: "fixture".into(),
-        readiness: crate::runtime::Readiness {
+        readiness: crate::campaign::runtime::Readiness {
             provider: "onnx_cpu".into(),
             model_manifest: m["model_manifest_sha256"].as_str().unwrap().into(),
             detector_version: m["analyzer_version"].as_str().unwrap().into(),

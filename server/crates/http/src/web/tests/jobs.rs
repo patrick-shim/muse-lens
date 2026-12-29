@@ -7,7 +7,7 @@ fn jobs_show_all_enabled_skips_even_when_no_jobs_were_scheduled() {
         &parse_jobs_query(None).unwrap(),
         JobListPage {
             jobs: Vec::new(),
-            all_enabled_schedule: Some(muselens_core::control::AllEnabledSchedule {
+            all_enabled_schedule: Some(muselens_core::services::control::AllEnabledSchedule {
                 campaign_id: Uuid::new_v4(),
                 created_at: Utc::now(),
                 scheduled_count: 0,

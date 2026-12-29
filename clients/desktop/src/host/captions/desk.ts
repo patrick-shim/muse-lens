@@ -2,9 +2,9 @@
 // is the one that asks the computers. The host changes that file and shows what came of it.
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import type { AutoCaptionState, CaptionCommand, CommandReply } from '../contracts';
-import { ClientFault, exact } from '../protocol';
-import type { CaptionDesk, HostSystem } from '../system';
+import type { AutoCaptionState, CaptionCommand, CommandReply } from '../base/contracts';
+import { ClientFault, exact } from '../base/protocol';
+import type { CaptionDesk, HostSystem } from '../base/system';
 import type { CaptionPlace } from './computers';
 import {
   autoCommand,

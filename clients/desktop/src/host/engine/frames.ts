@@ -1,6 +1,6 @@
 /** Reads what the engine tells. A frame that is not exactly as agreed is refused. */
-import { isSituation, type Situation } from '../../../../../ui/src/words';
-import { ClientFault, exact, integer, isPlace, object, safeText, type Result } from '../protocol';
+import { isSituation, type Situation } from '../../../../../ui/src/words/words';
+import { ClientFault, exact, integer, isPlace, object, safeText, type Result } from '../base/protocol';
 import { pauseReasons, photoSteps, type PauseNews, type PhotoNews } from './types';
 
 export function photoNews(frame: Record<string, unknown>): PhotoNews {

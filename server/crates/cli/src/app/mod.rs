@@ -9,20 +9,21 @@ mod pace;
 pub(crate) mod photos;
 mod report;
 mod schedule;
-pub(crate) mod time;
 pub(crate) mod watch;
 mod window;
 
 use crate::{
-    logs::{self, Logs},
     outcome::{Done, Exit, Failure, Out, agreed},
-    profiles::{Ask, Door, ProfileCommand, Step},
-    show::{self, text},
+    shared::{
+        logs::{self, Logs},
+        profiles::{Ask, Door, ProfileCommand, Step},
+        show::{self, text},
+    },
 };
 use captions::Captions;
 use muselens_core::{
-    app_folder::AppFolder,
-    situations::{self, Folder},
+    base::situations::{self, Folder},
+    computers::app_folder::AppFolder,
 };
 use muselens_terminal::{Consent, Wait};
 use serde_json::{Value, json};
@@ -34,7 +35,6 @@ use log_sending::log_sending;
 use pace::*;
 use photos::*;
 use schedule::ScheduleChange;
-use time::*;
 
 /// Where the installed app keeps its data. It changes once, when the app moves what an earlier
 /// version left.
@@ -256,7 +256,7 @@ impl App<'_> {
                     let why = joining["problem"]
                         .as_str()
                         .map(str::to_owned)
-                        .or_else(|| watch::why(&engine["trouble"]))
+                        .or_else(|| show::situation(&engine["trouble"]))
                         .unwrap_or_else(|| "서버에 연결되지 않았습니다.".into());
                     Some(Err(Failure::new(Exit::Refused, "not_connected", why)))
                 }
@@ -374,7 +374,7 @@ pub async fn run(arguments: AppArguments, out: &Out) -> Done {
             app.connected(60, false).await
         }
         Command::SwitchAccount { yes } => app.switch_account(yes).await,
-        Command::Profiles(command) => crate::profiles::run(&app, command, out).await,
+        Command::Profiles(command) => crate::shared::profiles::run(&app, command, out).await,
         Command::Captions(command) => app.captions(command).await,
         Command::PhotoChoice { choice: None, .. } => app.photo_choice().await,
         Command::PhotoChoice { choice, from } => app.choose_photos(choice, from).await,
@@ -453,7 +453,13 @@ pub async fn run(arguments: AppArguments, out: &Out) -> Done {
         }
         Command::Logs(logs) => {
             let ended = |entry: &muselens_logs::Entry| entry.fields["code"] == "app_ended";
-            logs::run(logs, &muselens_core::app_folder::logs(folder), out, ended).await
+            logs::run(
+                logs,
+                &muselens_core::computers::app_folder::logs(folder),
+                out,
+                ended,
+            )
+            .await
         }
     }
 }

@@ -2,7 +2,7 @@
 //! `muselens-postgres/tests/app_settings.rs`.
 use super::*;
 use muselens_core::{
-    app_settings::{self, Place, Set},
+    computers::app_settings::{self, Place, Set},
     contracts::app_settings::{
         AppSettingChange, AppSettings, AppSettingsChange, SettingsOfComputers,
     },

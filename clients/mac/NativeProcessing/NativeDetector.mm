@@ -14,6 +14,24 @@ bool share(id value) {
     return [value isKindOfClass:NSNumber.class] && CFGetTypeID((__bridge CFTypeRef)value) != CFBooleanGetTypeID() &&
         std::isfinite([value doubleValue]) && [value doubleValue] >= 0 && [value doubleValue] <= 1;
 }
+// Where CoreML keeps what it made of the model. Without it each start leaves about 10 MB in the caches
+// of this program, which macOS does not clear by itself. A new model or runtime starts afresh, and
+// that is when everything older goes.
+std::filesystem::path translatedModels(NSString *identity) {
+    NSFileManager *files = NSFileManager.defaultManager;
+    NSString *caches = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject;
+    if (!caches) return {};
+    NSString *own = [caches stringByAppendingPathComponent:NSProcessInfo.processInfo.processName];
+    NSString *all = [own stringByAppendingPathComponent:@"person-model"];
+    NSString *name = [NSString stringWithFormat:@"%@-%s", identity, processing::YoloDetector::runtime_version()];
+    NSString *mine = [all stringByAppendingPathComponent:name];
+    if (![files fileExistsAtPath:mine]) {
+        [files removeItemAtPath:all error:nil];
+        [files removeItemAtPath:[own stringByAppendingPathComponent:@"com.apple.e5rt.e5bundlecache"] error:nil];
+        if (![files createDirectoryAtPath:mine withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700} error:nil]) return {};
+    }
+    return {mine.fileSystemRepresentation};
+}
 }
 
 @implementation NativeDetector {
@@ -22,12 +40,12 @@ bool share(id value) {
 + (NSString *)runtimeVersion { return [NSString stringWithUTF8String:processing::YoloDetector::runtime_version()]; }
 - (NSString *)provider { return _detector ? text(_detector->provider()) : @"onnx_cpu"; }
 - (BOOL)providerFallback { return _detector && _detector->fallback(); }
-- (instancetype)initWithModelDirectory:(NSString *)directory error:(NSError **)error {
+- (instancetype)initWithModelDirectory:(NSString *)directory identity:(NSString *)identity error:(NSError **)error {
     self = [super init];
     if (!self) return nil;
     try {
         const auto path = std::filesystem::path([[directory stringByAppendingPathComponent:@"yolo11n.onnx"] fileSystemRepresentation]);
-        _detector = std::make_unique<processing::YoloDetector>(path);
+        _detector = std::make_unique<processing::YoloDetector>(path, processing::Device::Auto, translatedModels(identity));
         return self;
     } catch (...) { setError(error); return nil; }
 }

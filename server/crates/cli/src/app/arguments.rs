@@ -1,6 +1,6 @@
 //! What can be asked of the app on the command line.
 use super::*;
-use crate::hours::HoursChange;
+use crate::shared::hours::HoursChange;
 use muselens_terminal::{Consent, Wait};
 
 /// As the field of the window takes it.
@@ -23,7 +23,7 @@ pub struct AppArguments {
 #[group(required = true, multiple = false)]
 pub(super) struct Choice {
     /// 프로필 이름
-    #[arg(value_parser = crate::profiles::account)]
+    #[arg(value_parser = crate::shared::profiles::account)]
     pub(super) profile: Option<String>,
     /// 켜 둔 프로필 모두
     #[arg(long)]
@@ -64,7 +64,7 @@ pub(super) enum Command {
     /// 받기 시작하기. 멈춘 일이 있으면 이어서 합니다
     Collect {
         /// 이 프로필만. 여럿을 적으면 적은 순서대로 하나씩. 적지 않으면 지금 고른 것
-        #[arg(conflicts_with = "all", value_parser = crate::profiles::account)]
+        #[arg(conflicts_with = "all", value_parser = crate::shared::profiles::account)]
         profiles: Vec<String>,
         /// 켜 둔 프로필 모두를 고른 뒤에
         #[arg(long)]

@@ -2,7 +2,7 @@
 //! number and its photo, and a wider photo takes the place of a narrower one.
 use super::*;
 use crate::support::wide_png;
-use muselens_postgres::web_progress::ProgressRepository;
+use muselens_postgres::screens::progress::ProgressRepository;
 
 /// Number, state, width, whether it left the post, and the version of the app.
 type Record = (i32, String, Option<i32>, bool, Option<String>);

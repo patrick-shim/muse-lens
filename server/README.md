@@ -17,8 +17,8 @@ Instagram or judge photos; the apps do that.
 Work on the whole archive that needs no computer with the app, such as the check of all photos, is
 a chore. The same for all of them are its times, asking for a run, one run at a time, telling where it
 stands, giving way to photos of a collection, going on after a stop, the standstill, the audit and the
-log of how it ended: `core/src/chores.rs` (times and ends), `postgres/src/chores.rs` (runs and
-settings, no table of their own) and `media/src/chores.rs` (the trait, and `Going` for long runs).
+log of how it ended: `core/src/archive/chores.rs` (times and ends), `postgres/src/archive/chores.rs` (runs and
+settings, no table of their own) and `media/src/library/chores.rs` (the trait, and `Going` for long runs).
 A new one
 
 - names itself and its modes in a `Named`; one mode only shows what would happen and changes nothing,

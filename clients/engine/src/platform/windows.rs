@@ -6,9 +6,10 @@ mod identity;
 mod keys;
 mod lock;
 mod machine;
+pub(crate) mod programs;
 mod tasks;
 use super::{FileLock, ImageDecoder, KeepAwake, KeyStore, Platform, PrivateDirectory, Stamp};
-use crate::error::{Error, Kind, Result};
+use crate::base::error::{Error, Kind, Result};
 use std::{
     ffi::{OsStr, OsString, c_void},
     fs::File,

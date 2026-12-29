@@ -46,7 +46,7 @@ function collection(t, answers = {}) {
   };
 }
 
-for (const situation of ['problem', undefined, 'posts_unread', 'list_unread', 'detector_broken', 'server_unread'])
+for (const situation of ['problem', undefined, 'posts_unread', 'list_unread', 'server_unread'])
   test(`the end "${situation}" is tried three times, and only then told`, async (t) => {
     const { own, sent, ends, run, pass, close } = collection(t);
     for (const [time, minutes] of [[1, 10], [2, 20], [3, 40]]) {

@@ -8,27 +8,35 @@ mod world;
 use self::{answers::*, jobs::*, old_work::*, scans::*, world::*};
 use chrono::{DateTime, Duration, SecondsFormat, TimeZone, Utc};
 use muselens_core::{
-    chosen::{ChosenStore, Every},
-    configuration::{ValidatedConfiguration, default_configuration},
-    contracts::{
-        Validate, agents::*, chosen::ChosenChange, discovery::*, jobs::*, pace::PaceAskRequest,
+    base::refusals::Refusal,
+    collection::{
+        chosen::ChosenStore,
+        coverage::{LoadedPost, NextStep, Pin, ScanMode, next_step},
     },
-    control::*,
-    coverage::{LoadedPost, NextStep, Pin, ScanMode, next_step},
-    refusals::Refusal,
+    contracts::{
+        Validate,
+        agents::*,
+        chosen::{ChosenChange, Every},
+        discovery::*,
+        jobs::*,
+        pace::PaceAskRequest,
+    },
+    services::control::*,
+    setup::configuration::{ValidatedConfiguration, default_configuration},
 };
 use muselens_postgres::{
-    agents::{AgentAdministrationRepository, AgentRepository},
-    archives::ArchiveRegistryRepository,
-    chosen::ChosenRepository,
-    configurations::ConfigurationRepository,
-    discovery::DiscoveryRepository,
-    jobs::{JobAdministrationRepository, JobRepository},
-    pace::PaceRepository,
-    posts::PostRepository,
-    profiles::ProfileRepository,
-    schema::BrowserCapacity,
-    worker::{jobs::JobFinalizer, registry::WorkerRegistry},
+    archive::archives::ArchiveRegistryRepository,
+    base::schema::BrowserCapacity,
+    collection::{
+        chosen::ChosenRepository,
+        discovery::DiscoveryRepository,
+        jobs::{JobAdministrationRepository, JobRepository},
+        pace::PaceRepository,
+        posts::PostRepository,
+    },
+    computers::agents::{AgentAdministrationRepository, AgentRepository},
+    photos::worker::{jobs::JobFinalizer, registry::WorkerRegistry},
+    profiles::{configurations::ConfigurationRepository, directory::ProfileRepository},
 };
 use serde_json::{Value, json};
 use sqlx::{

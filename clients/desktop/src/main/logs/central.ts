@@ -1,10 +1,10 @@
 // What this computer tells the log of the server: the app, its engine and the captions, all on
 // the same way. Nothing here can fail or keep anybody waiting.
 import { join } from 'node:path';
-import type { Traced } from '../../host/types';
-import type { AskServer } from '../server-routes';
+import type { Traced } from '../../host/base/types';
+import type { AskServer } from '../server/server-routes';
 import type { AppView } from '../../shared/view';
-import type { AppSettingValues } from '../app-settings';
+import type { AppSettingValues } from '../server/app-settings';
 import { frameLine, panicLine } from './engine-line';
 import { Follow } from './follow';
 import { keptLine, levelOf, type KeptLine } from './kept-line';

@@ -2,10 +2,10 @@
 //! Run by tests/compact-library.sh --typed.
 use muselens_core::{
     ErrorKind,
-    app_settings::{AppSettingsStore, Place},
+    computers::app_settings::{AppSettingsStore, Place},
     contracts::app_settings::{AppSettingFrom, AppSettingWish, AppSettings, AppSettingsChange},
 };
-use muselens_postgres::app_settings::AppSettingsRepository;
+use muselens_postgres::computers::app_settings::AppSettingsRepository;
 use serde_json::{Value, json};
 use sqlx::{
     PgPool,

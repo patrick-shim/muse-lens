@@ -1,10 +1,10 @@
 /** The end of a mode of the engine: how it is shown and told, and what is left to do after it. */
-import type { BrowserHost } from '../browser';
-import type { Activity, DesktopState } from '../contracts';
+import type { BrowserHost } from '../browser/browser';
+import type { Activity, DesktopState } from '../base/contracts';
 import type { Mode, Outcome, RunOptions } from '../engine/types';
-import type { PaceWait } from '../pace';
-import type { Catalog } from '../protocol';
-import { claimWaitMessages } from '../run-presentation';
+import type { PaceWait } from '../instagram/pace';
+import type { Catalog } from '../base/protocol';
+import { claimWaitMessages } from '../base/run-presentation';
 import {
   endedBeforeClaim,
   isPause,

@@ -7,19 +7,25 @@ async fn compact_routes_require_admin() {
     use tower::ServiceExt;
     let pool = sqlx::PgPool::connect_lazy("postgres://localhost/unused").unwrap();
     pool.close().await;
-    let profiles = Arc::new(pg::profiles::ProfileRepository::new(pool.clone()));
+    let profiles = Arc::new(pg::profiles::directory::ProfileRepository::new(
+        pool.clone(),
+    ));
     let state = WebState {
         photos: Arc::new(CatalogProbe),
         profiles,
-        configurations: Arc::new(pg::configurations::ConfigurationRepository::new(
+        configurations: Arc::new(pg::profiles::configurations::ConfigurationRepository::new(
             pool.clone(),
         )),
-        agents: Arc::new(pg::agents::AgentAdministrationRepository::new(pool.clone())),
-        archives: Arc::new(pg::archives::ArchiveRegistryRepository::new(pool.clone())),
-        administration: Arc::new(pg::administration::AdministrationReadRepository::new(
+        agents: Arc::new(pg::computers::agents::AgentAdministrationRepository::new(
             pool.clone(),
         )),
-        jobs: Arc::new(pg::jobs::JobAdministrationRepository::new(pool)),
+        archives: Arc::new(pg::archive::archives::ArchiveRegistryRepository::new(
+            pool.clone(),
+        )),
+        administration: Arc::new(
+            pg::screens::administration::AdministrationReadRepository::new(pool.clone()),
+        ),
+        jobs: Arc::new(pg::collection::jobs::JobAdministrationRepository::new(pool)),
         templates: Arc::new(templates().unwrap()),
         max_json_bytes: 4096,
         sign_in: Arc::new(sign_in(Arc::new(SessionProbe::of("test")), "test")),

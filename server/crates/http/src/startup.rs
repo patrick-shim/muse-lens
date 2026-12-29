@@ -5,10 +5,10 @@ mod waiting;
 use crate::web_v1;
 use crate::{
     api::{self, ApiState},
+    base::routers::{self, Screens},
     boundary::{self, Ingress},
     health::{Health, Records, WithHealth},
     phones::Phones,
-    routers::{self, Screens},
     sign_in::{Addresses, Administrator, SignIn, Terms},
     web::{self, WebState},
 };
@@ -20,17 +20,19 @@ use axum::{
 };
 use muselens_core::{
     Error, Result,
-    control::Readiness,
-    retry::Backoff,
-    settings::{
+    base::retry::Backoff,
+    services::{
+        control::Readiness,
+        web_views::{MaintenanceDesk, ProgressReader},
+    },
+    setup::settings::{
         ApiProcessSettings, ArchiveSettings, ProfileProcessSettings, logs_arrive, logs_folder,
     },
-    web_views::{MaintenanceDesk, ProgressReader},
 };
-use muselens_media::thumbnails::{FREE, Thumbnails};
+use muselens_media::storage::thumbnails::{FREE, Thumbnails};
 use muselens_postgres::{
     self as pg,
-    connection::{
+    base::connection::{
         DatabasePolicy, DatabaseRole, ProtectedDatabaseConfig, connect_pool, read_protected_text,
     },
 };
@@ -48,7 +50,7 @@ use recovery::*;
 use waiting::*;
 
 struct ApiReadiness {
-    database: pg::readiness::ReadinessRepository,
+    database: pg::base::readiness::ReadinessRepository,
     staging: Arc<muselens_media::storage::StagingStore>,
 }
 
@@ -137,7 +139,7 @@ pub async fn api_application(settings: &ApiProcessSettings) -> Result<axum::Rout
         DatabaseRole::Runtime,
     )?;
     let pool = connect_pool(&config, 12).await?;
-    let capacity = pg::schema::verify_browser_capacity(&pool).await?;
+    let capacity = pg::base::schema::verify_browser_capacity(&pool).await?;
     let key = read_protected_text(&settings.token_derivation_secret_file, 32, 4096)?.into_bytes();
     let pace_key = key.clone();
     let staging = Arc::new(muselens_media::storage::StagingStore::new(
@@ -145,29 +147,43 @@ pub async fn api_application(settings: &ApiProcessSettings) -> Result<axum::Rout
         settings.max_upload_bytes,
     ));
     staging.verify_readiness()?;
-    let jobs =
-        pg::jobs::JobRepository::new(pool.clone(), i64::from(settings.lease_seconds), key.clone())?
-            .with_capacity(capacity);
+    let jobs = pg::collection::jobs::JobRepository::new(
+        pool.clone(),
+        i64::from(settings.lease_seconds),
+        key.clone(),
+    )?
+    .with_capacity(capacity);
     let jobs = jobs.with_archive_check();
     let state = ApiState {
-        agents: Arc::new(pg::agents::AgentRepository::new(
+        agents: Arc::new(pg::computers::agents::AgentRepository::new(
             pool.clone(),
             i64::from(settings.protocol_version),
             key,
         )?),
-        profiles: Arc::new(pg::profiles::ProfileRepository::new(pool.clone())),
-        jobs: Arc::new(jobs),
-        pace: Arc::new(pg::pace::PaceRepository::new(pool.clone(), pace_key)?),
-        discovery: Arc::new(pg::discovery::DiscoveryRepository::new(pool.clone())),
-        posts: Arc::new(pg::posts::PostRepository::new(pool.clone())),
-        uploads: Arc::new(pg::uploads::UploadRepository::new(pool.clone())),
-        receipts: Arc::new(pg::analysis_receipts::AnalysisReceiptRepository::new(
+        profiles: Arc::new(pg::profiles::directory::ProfileRepository::new(
             pool.clone(),
-            settings.max_upload_bytes as i64,
         )),
+        jobs: Arc::new(jobs),
+        pace: Arc::new(pg::collection::pace::PaceRepository::new(
+            pool.clone(),
+            pace_key,
+        )?),
+        discovery: Arc::new(pg::collection::discovery::DiscoveryRepository::new(
+            pool.clone(),
+        )),
+        posts: Arc::new(pg::collection::posts::PostRepository::new(pool.clone())),
+        uploads: Arc::new(pg::photos::uploads::UploadRepository::new(pool.clone())),
+        receipts: Arc::new(
+            pg::photos::analysis_receipts::AnalysisReceiptRepository::new(
+                pool.clone(),
+                settings.max_upload_bytes as i64,
+            ),
+        ),
         staging: Arc::clone(&staging),
-        updates: crate::updates::Updates::new(settings.updates.as_deref()).with_maintenance(
-            Arc::new(pg::maintenance::MaintenanceRepository::new(pool.clone())),
+        updates: crate::base::updates::Updates::new(settings.updates.as_deref()).with_maintenance(
+            Arc::new(pg::base::maintenance::MaintenanceRepository::new(
+                pool.clone(),
+            )),
         ),
         protocol_version: i64::from(settings.protocol_version),
         max_json_bytes: settings.max_json_bytes,
@@ -175,12 +191,16 @@ pub async fn api_application(settings: &ApiProcessSettings) -> Result<axum::Rout
     };
     let profiles = web_v1::app_router(web_v1::AppProfiles {
         agents: Arc::clone(&state.agents),
-        profiles: Arc::new(pg::profiles::ProfileRepository::new(pool.clone())),
+        profiles: Arc::new(pg::profiles::directory::ProfileRepository::new(
+            pool.clone(),
+        )),
     })
     .merge(web_v1::library_router(web_v1::AppLibrary {
         agents: Arc::clone(&state.agents),
-        library: Arc::new(pg::web_library::LibraryRepository::new(pool.clone())),
-        captions: Arc::new(pg::caption_claims::CaptionRepository::new(pool.clone())),
+        library: Arc::new(pg::screens::library::LibraryRepository::new(pool.clone())),
+        captions: Arc::new(pg::captions::caption_claims::CaptionRepository::new(
+            pool.clone(),
+        )),
         health: Arc::new(Health::start(
             Records::of(&pool),
             DatabasePolicy::from(&settings.database),
@@ -190,7 +210,9 @@ pub async fn api_application(settings: &ApiProcessSettings) -> Result<axum::Rout
                 .archive
                 .as_ref()
                 .map(|archive| archive.root.as_path()),
-            Arc::new(pg::maintenance::MaintenanceRepository::new(pool.clone())),
+            Arc::new(pg::base::maintenance::MaintenanceRepository::new(
+                pool.clone(),
+            )),
         )),
         updates: state.updates.clone(),
         originals: settings
@@ -200,19 +222,21 @@ pub async fn api_application(settings: &ApiProcessSettings) -> Result<axum::Rout
     }))
     .merge(web_v1::settings_router(web_v1::AppsOwnSettings {
         agents: Arc::clone(&state.agents),
-        settings: Arc::new(pg::app_settings::AppSettingsRepository::new(pool.clone())),
+        settings: Arc::new(pg::computers::app_settings::AppSettingsRepository::new(
+            pool.clone(),
+        )),
     }))
     .merge(web_v1::chosen_router(web_v1::AppChosen {
         agents: Arc::clone(&state.agents),
-        store: Arc::new(pg::chosen::ChosenRepository::new(pool.clone())),
+        store: Arc::new(pg::collection::chosen::ChosenRepository::new(pool.clone())),
     }));
     let connections = api::connections_router(api::ConnectionsState {
-        desk: Arc::new(pg::compact_connections::Connections::new(pool.clone())),
+        desk: Arc::new(pg::computers::connections::Connections::new(pool.clone())),
         protocol_version: state.protocol_version,
     });
     let logs = api::logs_router(api::LogsState::new(
         Arc::clone(&state.agents),
-        Arc::new(pg::log_names::LogNameRepository::new(pool.clone())),
+        Arc::new(pg::base::log_names::LogNameRepository::new(pool.clone())),
         settings.logs_arrive,
     ));
     let router = api::router(state)
@@ -220,7 +244,7 @@ pub async fn api_application(settings: &ApiProcessSettings) -> Result<axum::Rout
         .merge(connections)
         .merge(profiles)
         .merge(boundary::health_routes(Arc::new(ApiReadiness {
-            database: pg::readiness::ReadinessRepository::new(pool),
+            database: pg::base::readiness::ReadinessRepository::new(pool),
             staging,
         })));
     Ok(boundary::protect(
@@ -266,25 +290,33 @@ async fn administration(
         DatabaseRole::Runtime,
     )?;
     let pool = connect_pool(&config, 8).await?;
-    pg::schema::verify(&pool).await?;
+    pg::base::schema::verify(&pool).await?;
     let state = WebState {
-        photos: Arc::new(pg::administration::AdministrationReadRepository::new(
+        photos: Arc::new(
+            pg::screens::administration::AdministrationReadRepository::new(pool.clone()),
+        ),
+        profiles: Arc::new(pg::profiles::directory::ProfileRepository::new(
             pool.clone(),
         )),
-        profiles: Arc::new(pg::profiles::ProfileRepository::new(pool.clone())),
-        configurations: Arc::new(pg::configurations::ConfigurationRepository::new(
+        configurations: Arc::new(pg::profiles::configurations::ConfigurationRepository::new(
             pool.clone(),
         )),
-        agents: Arc::new(pg::agents::AgentAdministrationRepository::new(pool.clone())),
-        archives: Arc::new(pg::archives::ArchiveRegistryRepository::new(pool.clone())),
-        administration: Arc::new(pg::administration::AdministrationReadRepository::new(
+        agents: Arc::new(pg::computers::agents::AgentAdministrationRepository::new(
             pool.clone(),
         )),
-        jobs: Arc::new(pg::jobs::JobAdministrationRepository::new(pool.clone())),
+        archives: Arc::new(pg::archive::archives::ArchiveRegistryRepository::new(
+            pool.clone(),
+        )),
+        administration: Arc::new(
+            pg::screens::administration::AdministrationReadRepository::new(pool.clone()),
+        ),
+        jobs: Arc::new(pg::collection::jobs::JobAdministrationRepository::new(
+            pool.clone(),
+        )),
         templates: Arc::new(web::templates()?),
         max_json_bytes: settings.max_json_bytes,
         sign_in: Arc::new(SignIn::new(
-            Arc::new(pg::admin_sessions::AdminSessionRepository::new(
+            Arc::new(pg::computers::admin_sessions::AdminSessionRepository::new(
                 pool.clone(),
             )),
             Administrator {
@@ -305,10 +337,11 @@ async fn administration(
             outside: Some(settings.admin_public_url.clone()),
         },
     };
-    let desk: Arc<dyn MaintenanceDesk> =
-        Arc::new(pg::maintenance::MaintenanceRepository::new(pool.clone()));
+    let desk: Arc<dyn MaintenanceDesk> = Arc::new(
+        pg::base::maintenance::MaintenanceRepository::new(pool.clone()),
+    );
     let progress: Arc<dyn ProgressReader> = Arc::new(WithHealth {
-        work: Arc::new(pg::web_progress::ProgressRepository::new(pool.clone())),
+        work: Arc::new(pg::screens::progress::ProgressRepository::new(pool.clone())),
         health: Health::start(
             Records::of(&pool),
             DatabasePolicy::from(&settings.database),
@@ -319,17 +352,21 @@ async fn administration(
         ),
     });
     let phones = Phones::start(
-        Arc::new(pg::phones::PhoneRepository::new(pool.clone())),
+        Arc::new(pg::computers::phones::PhoneRepository::new(pool.clone())),
         Arc::clone(&progress),
         stop.clone(),
     );
     let page_state = web_v1::WebV1State::new(
         &state,
         web_v1::Sources {
-            profiles: Arc::new(pg::profiles::ProfileRepository::new(pool.clone())),
+            profiles: Arc::new(pg::profiles::directory::ProfileRepository::new(
+                pool.clone(),
+            )),
             progress,
-            settings: Arc::new(pg::app_settings::AppSettingsRepository::new(pool.clone())),
-            updates: crate::updates::Updates::new(settings.updates.as_deref()),
+            settings: Arc::new(pg::computers::app_settings::AppSettingsRepository::new(
+                pool.clone(),
+            )),
+            updates: crate::base::updates::Updates::new(settings.updates.as_deref()),
             maintenance: desk,
             phones,
         },
@@ -337,28 +374,32 @@ async fn administration(
     );
     let cleanup = web_v1::CleanupState {
         page: page_state.clone(),
-        library: Arc::new(pg::cleanup::CleanupRepository::new(pool.clone())),
+        library: Arc::new(pg::archive::cleanup::CleanupRepository::new(pool.clone())),
     };
     let archive_check = web_v1::ArchiveCheckState {
         page: page_state.clone(),
-        desk: Arc::new(pg::library_checks::LibraryChecks::new(pool.clone())),
+        desk: Arc::new(pg::archive::library_checks::LibraryChecks::new(
+            pool.clone(),
+        )),
     };
     let records = web_v1::RecordsCheckState {
         page: page_state.clone(),
-        records: Arc::new(pg::promises::Records::new(pool.clone())),
+        records: Arc::new(pg::base::promises::Records::new(pool.clone())),
     };
     let speed = web_v1::SpeedDesk {
         page: page_state.clone(),
-        library: Arc::new(pg::web_library::LibraryRepository::new(pool.clone())),
+        library: Arc::new(pg::screens::library::LibraryRepository::new(pool.clone())),
     };
     let computers = web_v1::ComputersState {
         page: page_state.clone(),
-        desk: Arc::new(pg::compact_connections::Connections::new(pool.clone())),
-        agents: Arc::new(pg::agents::AgentAdministrationRepository::new(pool.clone())),
+        desk: Arc::new(pg::computers::connections::Connections::new(pool.clone())),
+        agents: Arc::new(pg::computers::agents::AgentAdministrationRepository::new(
+            pool.clone(),
+        )),
     };
     let gallery = web_v1::GalleryState {
         page: page_state.clone(),
-        library: Arc::new(pg::gallery::GalleryRepository::new(pool.clone())),
+        library: Arc::new(pg::archive::gallery::GalleryRepository::new(pool.clone())),
         pictures: settings.archive.clone().map(|archive| {
             web_v1::Pictures::new(
                 originals(&settings.staging_root, archive),
@@ -376,7 +417,9 @@ async fn administration(
             shared: vec![
                 web::router(state),
                 web_v1::routes().with_state(page_state.clone()),
-                boundary::health_routes(Arc::new(pg::readiness::ReadinessRepository::new(pool))),
+                boundary::health_routes(Arc::new(pg::base::readiness::ReadinessRepository::new(
+                    pool,
+                ))),
             ],
             home_only: vec![
                 web_v1::home_routes().with_state(page_state),

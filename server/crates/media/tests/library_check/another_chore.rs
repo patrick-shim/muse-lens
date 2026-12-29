@@ -3,8 +3,8 @@
 use super::*;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use muselens_core::{Result, chores::Ended};
-use muselens_postgres::chores::{Chores, Claim, Named};
+use muselens_core::{Result, archive::chores::Ended};
+use muselens_postgres::archive::chores::{Chores, Claim, Named};
 use serde::{Deserialize, Serialize};
 
 static NAMED: Named = Named {

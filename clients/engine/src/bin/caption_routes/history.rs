@@ -1,7 +1,7 @@
 //! What this computer remembers about the photos it tried, in `status.sqlite3`.
 use super::*;
-use muselens_client_engine::captions::ladder::Past;
-use muselens_core::training::{COMPACT_REVISION, PAIR_REVISION, REVISION};
+use muselens_caption_engine::ladder::Past;
+use muselens_core::captions::training::{COMPACT_REVISION, PAIR_REVISION, REVISION};
 use rusqlite::{Connection, OptionalExtension, params};
 
 /// The server lends a photo for six minutes. After seven an unanswered result is lost for sure.

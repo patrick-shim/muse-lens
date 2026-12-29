@@ -1,6 +1,6 @@
 //! What the server is told when the work on a profile ends without its result.
 use super::*;
-use muselens_core::refusals::Answer;
+use muselens_core::base::refusals::Answer;
 use std::cell::RefCell;
 
 /// Posts of this run whose pages showed neither a date nor a photo, as long as none did. Such a
@@ -10,6 +10,9 @@ use std::cell::RefCell;
 pub(super) struct Unread {
     posts: Cell<u32>,
     one_was_read: Cell<bool>,
+    /// Posts without one judged photo, one after the other. The detector is the same for every
+    /// profile, so these are counted over all of them.
+    unjudged: Cell<u32>,
     of_job: RefCell<OfJob>,
 }
 /// Posts that failed one after the other.
@@ -55,6 +58,18 @@ impl Unread {
     pub(super) fn read(&self) {
         self.one_was_read.set(true);
         self.of_job.borrow_mut().one_was_read = true;
+    }
+    /// A photo was judged, so the detector works.
+    pub(super) fn judged(&self) {
+        self.unjudged.set(0);
+    }
+    /// Whether the detector is at fault: `most` posts had a photo that it could not judge, and it
+    /// judged no other photo between them.
+    pub(super) fn is_no_photo_judged(&self, error: &Error, most: u32) -> bool {
+        if error.kind == Kind::Analysis {
+            self.unjudged.set(self.unjudged.get() + 1);
+        }
+        error.kind == Kind::Analysis && self.unjudged.get() >= most
     }
     /// Another profile begins, or the same one goes on.
     pub(super) fn next_job(&self, id: Uuid) {
@@ -238,9 +253,23 @@ mod tests {
     }
 
     #[test]
+    fn a_detector_that_judges_no_photo_of_many_posts_is_at_fault() {
+        let (photo, page) = (Error::new(Kind::Analysis), Error::new(Kind::Media));
+        let unread = Unread::default();
+        assert!(!unread.is_no_photo_judged(&photo, 3) && !unread.is_no_photo_judged(&photo, 3));
+        // One judged photo proves that the detector works.
+        unread.judged();
+        assert!(!unread.is_no_photo_judged(&photo, 3) && !unread.is_no_photo_judged(&photo, 3));
+        // Neither another failure nor another profile says anything about the detector.
+        assert!(!unread.is_no_photo_judged(&page, 3));
+        unread.next_job(Uuid::from_u128(2));
+        assert!(unread.is_no_photo_judged(&photo, 3));
+    }
+
+    #[test]
     fn posts_that_are_all_of_somebody_else_are_asked_about_and_one_or_two_are_not() {
         let other = Error::new(Kind::Validation)
-            .at_local_operation(crate::error::LocalOperation::MediaObservation);
+            .at_local_operation(crate::base::error::LocalOperation::MediaObservation);
         let unread = Unread::default();
         let (first, second) = (Uuid::from_u128(1), Uuid::from_u128(2));
         let asks = |post: &str| unread.is_of_others(post, &other);

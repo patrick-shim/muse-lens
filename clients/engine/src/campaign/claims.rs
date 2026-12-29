@@ -1,6 +1,6 @@
 //! Which work the server gives, and what of it the journal still holds after an end in the middle.
 use super::*;
-use crate::journal::LastRun;
+use crate::records::journal::LastRun;
 
 /// Just enough of a claim to let it go again, whatever else it says.
 fn run_of(claim: &Value) -> Option<LastRun> {
@@ -40,13 +40,13 @@ impl Runner {
             || job.execution_contract.as_str() != "client_analysis_v1"
             || job.configuration.version != 2
             || job.configuration.sha256
-                != muselens_core::canonical::sha256(&job.configuration.document)?
+                != muselens_core::base::canonical::sha256(&job.configuration.document)?
         {
             return Err(Error::new(Kind::Protocol));
         }
-        let policy: muselens_core::media::AnalysisPolicy =
+        let policy: muselens_core::photos::media::AnalysisPolicy =
             serde_json::from_value(job.configuration.document["processing"].clone())
-                .map_err(crate::error::protocol)?;
+                .map_err(crate::base::error::protocol)?;
         if context == ClaimContext::Execution {
             policy.validate_supported()?;
             if policy.model_manifest_sha256 != self.runtime.readiness.model_manifest {
@@ -304,7 +304,7 @@ impl Runner {
         }
         if matches!(status.state.as_str(), "leased" | "running") && !self.end_last_run().await? {
             let expiry = chrono::DateTime::parse_from_rfc3339(&job.lease_expires_at)
-                .map_err(crate::error::protocol)?
+                .map_err(crate::base::error::protocol)?
                 .with_timezone(&Utc);
             let seconds = (expiry - wake::now()).num_milliseconds().max(0) as f64 / 1000.0;
             // The server supports leases up to fifteen minutes. This local

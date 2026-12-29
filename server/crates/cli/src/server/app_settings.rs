@@ -2,9 +2,9 @@
 use super::{client::Server, routes};
 use crate::{
     outcome::{Done, Exit, Failure, Out},
-    show::{self, text},
+    shared::show::{self, text},
 };
-use muselens_core::app_settings::{APP_SETTINGS, AppSetting, Kind};
+use muselens_core::computers::app_settings::{APP_SETTINGS, AppSetting, Kind};
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 

@@ -5,7 +5,7 @@ use super::{
     *,
 };
 use crate::test_http::Observation;
-use muselens_core::situations::Situation;
+use muselens_core::base::situations::Situation;
 
 const CODE: &str = "RetainedPost";
 
@@ -271,7 +271,7 @@ async fn a_post_that_the_app_cannot_read_is_left_and_instagram_is_not_blamed() {
 /// Not one page of Instagram was opened for them, so it cannot have changed.
 #[tokio::test]
 async fn posts_that_the_server_refuses_one_after_the_other_are_told_as_that() {
-    use muselens_core::refusals::Refusal;
+    use muselens_core::base::refusals::Refusal;
     let of_before = || Reply::Json(409, json!({"code":"conflict","message":"Fixture refusal."}));
     let refusals: [fn() -> Reply; 2] = [|| Reply::Refused(409, Refusal::PostClosed), of_before];
     for refuses in refusals {
@@ -323,7 +323,7 @@ fn only_a_row_of_nothing_but_refusals_is_told_as_refused_by_the_server() {
 #[test]
 fn posts_that_no_answer_tells_about_end_as_that_and_only_in_their_own_job() {
     let bad = json!({"status":7});
-    let answer = crate::api::typed::<JobStatusResponse>(Some(bad))
+    let answer = crate::server::api::typed::<JobStatusResponse>(Some(bad))
         .err()
         .unwrap();
     let answer = answer.at_operation("post.inspect");
@@ -475,7 +475,7 @@ async fn a_kept_answer_about_a_post_or_this_computer_costs_no_run() {
 /// The state of the job says what became of it, so the run goes on.
 #[tokio::test]
 async fn a_kept_answer_about_an_end_costs_no_run() {
-    use crate::journal::{PostSealExpectation, ReceiptBinding};
+    use crate::records::journal::{PostSealExpectation, ReceiptBinding};
     let binding = ReceiptBinding::PostSeal(PostSealExpectation {
         post_id: 1,
         shortcode: CODE.into(),

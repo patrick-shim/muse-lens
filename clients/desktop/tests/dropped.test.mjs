@@ -91,23 +91,23 @@ test('what the engine tells of a photo without a person is kept with its score',
   judge('flowers', 0.336, 'no_person');
   judge('person', 0.9, 'kept');
   judge('shadow', 0.12, 'no_person');
-  assert.deepEqual(backend.dropped().map((p) => [p.profile, p.post, p.score]), [['sample.account', 'flowers', 0.336], ['sample.account', 'shadow', 0.12]]);
+  assert.deepEqual(backend.review.dropped().map((p) => [p.profile, p.post, p.score]), [['sample.account', 'flowers', 0.336], ['sample.account', 'shadow', 0.12]]);
   assert.equal(backend.view().dropped, 2);
-  assert.equal(String(dropped.read(backend.dropped()[0].src)), 'flowers');
+  assert.equal(String(dropped.read(backend.review.dropped()[0].src)), 'flowers');
 
   // An earlier try judged it: the server says so at once, without a new score.
   tell('flowers', 'downloading', null, 'eA==');
   tell('flowers', 'no_person');
-  assert.equal(backend.dropped()[0].score, 0.336);
-  const { photos } = backend.droppedInFiles();
+  assert.equal(backend.review.dropped()[0].score, 0.336);
+  const { photos } = backend.review.droppedInFiles();
   assert.deepEqual([photos.length, photos[0].post, existsSync(photos[0].file), photos[0].src], [2, 'flowers', true, undefined]);
   assert.equal(photos[0].asked, false);
 
   // Asked for, by the screen or the command line. Only what the server took is marked.
   const get = (slide) => backend.profiles({ method: 'POST', path: '/7/skipped/retry', body: { request_id: 'x', posts: ['flowers'], slide } });
-  assert.deepEqual([(await get(9)).status, backend.dropped()[0].asked], [409, false]);
-  assert.deepEqual([(await get(1)).status, backend.dropped()[0].asked], [200, true]);
-  assert.equal(String(dropped.read(backend.dropped()[0].src)), 'flowers');
+  assert.deepEqual([(await get(9)).status, backend.review.dropped()[0].asked], [409, false]);
+  assert.deepEqual([(await get(1)).status, backend.review.dropped()[0].asked], [200, true]);
+  assert.equal(String(dropped.read(backend.review.dropped()[0].src)), 'flowers');
   judge('flowers', 0.5, 'sent');
-  assert.deepEqual(backend.dropped().map((p) => p.post), ['shadow']);
+  assert.deepEqual(backend.review.dropped().map((p) => p.post), ['shadow']);
 });

@@ -1,7 +1,7 @@
 //! Photos that are in the archive more than once, photos that look alike, and the trash.
 //! Every move is one that the owner asked for. Open at home only, as the gallery is.
 use super::{ApiResult, WebV1State, changing, pages, profiles::body_up_to, signed_in};
-use crate::routers::Routes;
+use crate::base::routers::Routes;
 use axum::{
     Json,
     extract::{FromRef, RawQuery, Request, State},
@@ -9,7 +9,7 @@ use axum::{
 };
 use muselens_core::{
     Error, Result,
-    cleanup::{Cleanup, LARGEST_PAGE, SIDE_BY_SIDE},
+    archive::cleanup::{Cleanup, LARGEST_PAGE, SIDE_BY_SIDE},
     contracts::cleanup::{
         CleanupAnswer, DeleteForGood, FromTrash, KeepAll, KeepOne, NotSimilar, SamePage, SamePlan,
         SimilarPage, ToTrash, TrashPage,

@@ -5,10 +5,10 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { ofScripts } from './host/system.mjs';
 
-const { Own } = await ofScripts('src/main/own.ts');
-const { writeSmall, writeWaiting } = await ofScripts('src/main/small-file.ts');
-const { AppSettings } = await ofScripts('src/main/app-settings.ts');
-const { Collections } = await ofScripts('src/main/collections.ts');
+const { Own } = await ofScripts('src/main/base/own.ts');
+const { writeSmall, writeWaiting } = await ofScripts('src/main/base/small-file.ts');
+const { AppSettings } = await ofScripts('src/main/server/app-settings.ts');
+const { Collections } = await ofScripts('src/main/photos/collections.ts');
 
 function folder(t) {
   const at = mkdtempSync(join(tmpdir(), 'small-'));

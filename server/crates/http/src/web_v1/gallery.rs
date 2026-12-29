@@ -4,7 +4,7 @@ mod ready;
 pub(crate) use ready::Ready;
 
 use super::{ApiResult, Originals, WebV1State, changing, pages, profiles::body_up_to, signed_in};
-use crate::routers::Routes;
+use crate::base::routers::Routes;
 use axum::{
     Json,
     extract::{FromRef, Path, RawQuery, Request, State, rejection::PathRejection},
@@ -12,15 +12,16 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use muselens_core::{
-    Error, ErrorKind, Result, clip,
+    Error, ErrorKind, Result,
+    archive::gallery::{CaptionOutcome, Gallery, GalleryQuestion, LARGEST_PAGE, PhotoFile},
+    base::limits::OWNER_CAPTION_BYTES,
+    captions::clip,
     contracts::gallery::{
         CaptionAsk, CaptionChanged, CaptionChoose, CaptionLength, CaptionMeasure, CaptionSave,
         CaptionsMissing, GalleryCounts, GalleryFolders, GalleryPage, GalleryView, PhotoDetail,
     },
-    gallery::{CaptionOutcome, Gallery, GalleryQuestion, LARGEST_PAGE, PhotoFile},
-    limits::OWNER_CAPTION_BYTES,
 };
-use muselens_media::thumbnails::{Size, Thumbnails, smaller};
+use muselens_media::storage::thumbnails::{Size, Thumbnails, smaller};
 use serde::de::DeserializeOwned;
 use std::sync::Arc;
 use tokio::sync::Semaphore;

@@ -1,11 +1,11 @@
 //! External protocol fixtures and rejection cases, independent of SQL implementation.
 use muselens_core::{
-    canonical,
+    base::canonical,
     contracts::{
         Timestamp, Validate, agents::*, captions::CaptionOffers, discovery::*, jobs::*, pace::*,
         read_answer,
     },
-    media::{AssetReceiptSnapshot, ByteIdentity},
+    photos::media::{AssetReceiptSnapshot, ByteIdentity},
 };
 use serde_json::{Value, json};
 const ID: &str = "11111111-1111-4111-8111-111111111111";
@@ -98,11 +98,11 @@ fn post_seal_preserves_exact_mixed_observations_without_processing_claims() {
     assert_eq!(request.slides.len(), 2);
     assert!(matches!(
         request.slides[0].kind,
-        muselens_core::media::AssetKind::Photo
+        muselens_core::photos::media::AssetKind::Photo
     ));
     assert!(matches!(
         request.slides[1].kind,
-        muselens_core::media::AssetKind::Video
+        muselens_core::photos::media::AssetKind::Video
     ));
     assert_eq!(serde_json::to_value(request).unwrap(), value);
 }
@@ -345,7 +345,7 @@ fn discovery_final_pass_and_reason_cross_fields_are_enforced() {
 
 #[test]
 fn resume_checkpoint_wire_preserves_legacy_shape_and_requires_exact_passes() {
-    let config = muselens_core::configuration::default_configuration()
+    let config = muselens_core::setup::configuration::default_configuration()
         .unwrap()
         .agent_envelope(1, Some("chrome"))
         .unwrap();
@@ -441,7 +441,7 @@ fn timestamp_offsets_microseconds_and_unknown_timezones_are_truthful() {
 }
 #[test]
 fn free_text_failure_evidence_never_persists_credentials_or_signed_urls() {
-    use muselens_core::security::{redact_diagnostic, reject_sensitive_json};
+    use muselens_core::base::security::{redact_diagnostic, reject_sensitive_json};
     for text in [
         "download failed password=synthetic-secret",
         "Bearer synthetic-token-of-adequate-length",
@@ -463,7 +463,7 @@ fn free_text_failure_evidence_never_persists_credentials_or_signed_urls() {
 }
 #[test]
 fn credential_scanning_cannot_hide_secrets_after_diagnostic_truncation() {
-    use muselens_core::security::{redact_diagnostic, reject_sensitive_json};
+    use muselens_core::base::security::{redact_diagnostic, reject_sensitive_json};
     let value = format!("{} token=synthetic-secret", "x".repeat(4001));
     assert!(reject_sensitive_json(&json!({"detail":value})).is_err());
     let mut request = lease();
@@ -603,7 +603,7 @@ fn failure_field_normalization_precedes_canonical_request_hashing() {
 
 #[test]
 fn person_processing_upgrade_and_analysis_deferral_have_strict_wire_bindings() {
-    use muselens_core::media::{
+    use muselens_core::photos::media::{
         APPROVED_MODEL_MANIFEST, AnalysisPolicy, HISTORICAL_MODEL_MANIFEST, PersonFilter,
     };
     let request = json!({"campaign_id":ID,"previous_run_id":ID,"previous_model_manifest_sha256":HISTORICAL_MODEL_MANIFEST,"model_manifest_sha256":APPROVED_MODEL_MANIFEST,"capabilities":{}});
@@ -699,7 +699,7 @@ fn membership_ignores_have_explicit_reasons_and_an_unverified_post_may_wait() {
 
 #[test]
 fn pace_questions_name_an_account_by_number_and_answers_are_complete() {
-    use muselens_core::pace::{LoginPace, Report, Wanted};
+    use muselens_core::collection::pace::{LoginPace, Report, Wanted};
     let question = |login: &str| PaceAskRequest::decode(json!({"login":login,"wants":"action"}));
     let plain = question("71000000001").unwrap();
     assert_eq!(

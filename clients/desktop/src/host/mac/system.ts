@@ -3,8 +3,8 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { captionCommand, CaptionComputers } from '../captions/desk';
 import { CaptionFolder } from '../captions/program';
-import { macProgram } from '../programs';
-import type { HostSystem } from '../system';
+import { macProgram } from '../base/programs';
+import type { HostSystem } from '../base/system';
 import { captionNames } from './caption-names';
 import { earlierSettings, files } from './files';
 

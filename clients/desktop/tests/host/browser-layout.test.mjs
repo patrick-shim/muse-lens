@@ -94,7 +94,7 @@ before(async () => {
   const outfile = join(harness, 'browser-layout.bundle.mjs');
   const compiled = await build({
     stdin: {
-      contents: "export { BrowserHost } from './src/host/browser.ts';",
+      contents: "export { BrowserHost } from './src/host/browser/browser.ts';",
       resolveDir: sourceRoot,
       sourcefile: 'browser-layout-test-entry.ts',
       loader: 'ts',

@@ -1,7 +1,7 @@
 /** Shows the run that the server keeps for this computer, and only over what it said itself. */
-import type { DesktopState } from '../contracts';
-import type { Catalog } from '../protocol';
-import { isActive } from '../run-presentation';
+import type { DesktopState } from '../base/contracts';
+import type { Catalog } from '../base/protocol';
+import { isActive } from '../base/run-presentation';
 import { recoveryGuidance, restoredRecoveryPendingMessage, stands } from './words';
 
 type Run = DesktopState['run'];

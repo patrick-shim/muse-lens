@@ -4,11 +4,11 @@ use super::{
     *,
 };
 use crate::{
-    browser::scripts,
     campaign::sleep_tests::{PHOTO, hurried, person},
+    instagram::browser::scripts,
     test_http::Observation,
 };
-use muselens_core::media::{AssetReceiptSnapshot, ByteIdentity, ReceiptState};
+use muselens_core::photos::media::{AssetReceiptSnapshot, ByteIdentity, ReceiptState};
 use std::sync::{Mutex, MutexGuard};
 
 const PROFILE: &str = "fixture_profile";
@@ -115,10 +115,10 @@ impl Server {
                         "fence_generation" | "lease_token" | "run_id" | "receipt_id" | "report_id"
                     )
                 });
-                let descriptor: muselens_core::media::AssetDescriptor =
+                let descriptor: muselens_core::photos::media::AssetDescriptor =
                     serde_json::from_value(descriptor).unwrap();
                 json!({"asset_id":7,"disposition":"upload_required","max_bytes":52_428_800,
-                    "descriptor_sha256":muselens_core::canonical::sha256(&descriptor).unwrap(),
+                    "descriptor_sha256":muselens_core::base::canonical::sha256(&descriptor).unwrap(),
                     "upload_id":UPLOAD,"upload_url":format!("/api/v1/uploads/{UPLOAD}/content")})
             }
             "content" => {
@@ -220,7 +220,7 @@ fn page(request: &Value, path: &mut String, lists: &[(String, Vec<&str>)]) -> St
         "begin" => "ready".into(),
         "close" => "closed".into(),
         "navigate" | "reload" => {
-            crate::pace::tests::spend();
+            crate::pace::permits::tests::spend();
             let url = args["url"].as_str().unwrap();
             *path = url.trim_start_matches("https://www.instagram.com").into();
             if request["op"] == "reload" {
@@ -264,7 +264,7 @@ fn page(request: &Value, path: &mut String, lists: &[(String, Vec<&str>)]) -> St
             .to_string()
         }
         "evaluate" if is(scripts::scroll(profile)) => {
-            crate::pace::tests::spend();
+            crate::pace::permits::tests::spend();
             "bottom".into()
         }
         "evaluate" if is(scripts::publication(profile, code)) => {
@@ -394,7 +394,7 @@ impl World {
                 }
             }
         });
-        let pace = crate::pace::tests::Fixture::new();
+        let pace = crate::pace::permits::tests::Fixture::new();
         let staging = self.root.path().canonicalize().unwrap().join("staging");
         let mut runner = Runner {
             pipe: NativePipe::from_descriptors(engine.into(), output).unwrap(),

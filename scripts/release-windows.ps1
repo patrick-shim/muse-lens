@@ -1,13 +1,18 @@
 #Requires -Version 7.4
 # Tests and packages the app on a Windows x64 PC, without GitHub Actions.
 #   pwsh -File scripts\release-windows.ps1 -Mode test|package -Work C:\sb1
+#   pwsh -File scripts\release-windows.ps1 -Mode update -Package C:\sb1 -Work C:\sb2
+# `update` takes the setup that `package` made and tries in Windows Sandbox, a Windows that is gone
+# afterwards, that the installed app changes to the version after it and comes back from one that
+# does not work. That Windows has no network and sees two folders below the one of this run.
 # Works in that new folder, in this checkout and in temporary folders. It never installs or
 # starts an installed app, reads the data of one or opens Instagram. Some tests show a window
 # for a moment. A failed step does not stop the ones that follow. Keep the folder name short.
 # Do not run it as administrator: what it makes would then belong to the administrators.
 param(
-    [Parameter(Mandatory)][ValidateSet('test', 'package')][string] $Mode,
-    [Parameter(Mandatory)][string] $Work
+    [Parameter(Mandatory)][ValidateSet('test', 'package', 'update')][string] $Mode,
+    [Parameter(Mandatory)][string] $Work,
+    [string] $Package
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
@@ -18,7 +23,17 @@ foreach ($tool in 'node', 'npm', 'cargo', 'rustup', 'cmake', 'git') {
     if (!(Get-Command $tool -ErrorAction Ignore)) { throw "Missing: $tool" }
 }
 if ((node --version) -notmatch '^v24\.') { throw 'Needs Node.js 24.' }
-if ($Mode -eq 'package') { $null = & "$clients/windows/Scripts/Find-InnoSetup.ps1" }
+if ($Mode -ne 'test') { $null = & "$clients/windows/Scripts/Find-InnoSetup.ps1" }
+if ($Mode -eq 'update') {
+    $sandbox = Join-Path $env:SystemRoot 'System32/WindowsSandbox.exe'
+    if (!(Test-Path $sandbox)) { throw 'Missing: Windows Sandbox. The owner turns it on once in "Turn Windows features on or off", and Windows starts again. Windows Home has none.' }
+    if (Get-Process 'WindowsSandbox*' -ErrorAction Ignore) { throw 'A sandbox is open. Close it first: there can be only one.' }
+    if (![IO.Path]::IsPathFullyQualified("$Package")) { throw 'Name with -Package the full path of the folder that -Mode package worked in.' }
+    $packaged = "$Package/payloads/x64"
+    $setup = @(Get-ChildItem "$Package/setup/*-Windows-Setup.exe" -ErrorAction Ignore)
+    if ($setup.Count -ne 1) { throw 'That folder of -Package has no setup in it.' }
+    if ((Get-Content "$packaged/inventory.json" -Raw | ConvertFrom-Json).revision -cne (git -C $repo rev-parse HEAD)) { throw 'That package was made from another commit.' }
+}
 if (git -C $repo status --porcelain) { throw 'This checkout has changes.' }
 # Other code has another number, or nobody sees that it is another app.
 if ($Mode -eq 'package') { $null = node "$repo/scripts/release.mjs" --used client }
@@ -65,6 +80,31 @@ if ($Mode -eq 'test') {
     Step 'app with its engine' $app { $env:MUSELENS_HELPERS = $built; node tests/smoke.mjs; node tests/command-line.mjs "$built\muselens.exe" }
     Step 'window out of sight' $app { node tests/hidden.mjs }
     Step 'window without use' $app { node tests/presence.mjs }
+} elseif ($Mode -eq 'update') {
+    $test = Join-Path $Work 'test'; $result = Join-Path $Work 'result'
+    $null = New-Item -ItemType Directory $result
+    Step 'programs of the test' '.' { & "$clients/windows/Scripts/Prepare-UpdateTest.ps1" -Setup $setup[0] -App "$packaged/MuseLens-win32-x64" -OutputDirectory $test }
+    if (!$failed) {
+        Set-Content "$test/run.cmd" -Encoding ascii @(
+            '@echo off', 'set CI=1'
+            'powershell -NoProfile -ExecutionPolicy Bypass -File C:\test\source\clients\windows\Scripts\Test-Update.ps1 C:\test > C:\result\log.txt 2>&1'
+            '>C:\result\ended.txt echo %errorlevel%', 'shutdown /s /t 5')
+        $folders = foreach ($one in @($test, 'C:\test', 'true'), @($result, 'C:\result', 'false')) {
+            "<MappedFolder><HostFolder>$([Security.SecurityElement]::Escape([IO.Path]::GetFullPath($one[0])))</HostFolder><SandboxFolder>$($one[1])</SandboxFolder><ReadOnly>$($one[2])</ReadOnly></MappedFolder>"
+        }
+        Set-Content "$Work/update.wsb" "<Configuration><Networking>Disable</Networking><VGpu>Disable</VGpu><ClipboardRedirection>Disable</ClipboardRedirection><AudioInput>Disable</AudioInput><MemoryInMB>8192</MemoryInMB><MappedFolders>$folders</MappedFolders><LogonCommand><Command>C:\test\run.cmd</Command></LogonCommand></Configuration>"
+        Step 'update in the sandbox' '.' {
+            Start-Process $sandbox -ArgumentList "`"$([IO.Path]::GetFullPath("$Work/update.wsb"))`"" -WindowStyle Minimized
+            $deadline = (Get-Date).AddMinutes(30)
+            while (!(Test-Path "$result/ended.txt")) {
+                if ((Get-Date) -gt $deadline) { throw "The sandbox did not end within 30 minutes. How far it came: $result/log.txt. Close its window." }
+                Start-Sleep 5
+            }
+            Get-Content "$result/log.txt"
+            if ((Get-Content "$result/log.txt" -Tail 1) -cne 'ALL OK') { throw 'The update did not work.' }
+        }
+        if (Test-Path "$result/log.txt") { Select-String '^(== |ok |ALL OK)' "$result/log.txt" | ForEach-Object { Write-Host $_.Line } }
+    }
 } else {
     $scripts = Join-Path $clients 'windows/Scripts'
     $null = New-Item -ItemType Directory "$Work/payloads"

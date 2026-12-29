@@ -185,11 +185,13 @@ async fn post_seal_receipt_reconciles_read_only_after_restart() {
         {"slide_index":2,"stable_key":"instagram:ObservedPost:0002","kind":"video"}
     ]);
     let receipt = envelope(job.job_id, Some("ObservedPost"), None, &body).unwrap();
-    let expected = crate::journal::ReceiptBinding::PostSeal(crate::journal::PostSealExpectation {
-        post_id: 91,
-        shortcode: "ObservedPost".to_owned(),
-        expected_assets: 2,
-    });
+    let expected = crate::records::journal::ReceiptBinding::PostSeal(
+        crate::records::journal::PostSealExpectation {
+            post_id: 91,
+            shortcode: "ObservedPost".to_owned(),
+            expected_assets: 2,
+        },
+    );
     journal
         .bound_key(job.run_id, "post.seal", &receipt, Some(&expected))
         .unwrap();
@@ -261,12 +263,13 @@ async fn restarted_post_seal_refuses_misbound_or_missing_positive_responses() {
             {"slide_index":2,"stable_key":"instagram:ObservedPost:0002","kind":"video"}
         ]);
         let receipt = envelope(job.job_id, Some("ObservedPost"), None, &body).unwrap();
-        let binding =
-            crate::journal::ReceiptBinding::PostSeal(crate::journal::PostSealExpectation {
+        let binding = crate::records::journal::ReceiptBinding::PostSeal(
+            crate::records::journal::PostSealExpectation {
                 post_id: 91,
                 shortcode: "ObservedPost".into(),
                 expected_assets: 2,
-            });
+            },
+        );
         journal
             .bound_key(job.run_id, "post.seal", &receipt, Some(&binding))
             .unwrap();
@@ -314,11 +317,13 @@ async fn undispatched_post_seal_absence_reconciles_read_only_without_inventing_c
     body["slides"] =
         json!([{"slide_index":1,"stable_key":"instagram:ObservedPost:0001","kind":"photo"}]);
     let receipt = envelope(job.job_id, Some("ObservedPost"), None, &body).unwrap();
-    let binding = crate::journal::ReceiptBinding::PostSeal(crate::journal::PostSealExpectation {
-        post_id: 91,
-        shortcode: "ObservedPost".into(),
-        expected_assets: 1,
-    });
+    let binding = crate::records::journal::ReceiptBinding::PostSeal(
+        crate::records::journal::PostSealExpectation {
+            post_id: 91,
+            shortcode: "ObservedPost".into(),
+            expected_assets: 1,
+        },
+    );
     journal
         .bound_key(job.run_id, "post.seal", &receipt, Some(&binding))
         .unwrap();
@@ -468,7 +473,7 @@ async fn begun_beside_one_that_was_cut_off(answers: Vec<Reply>) -> (Result<()>, 
     runner.pipe =
         NativePipe::from_descriptors(engine.try_clone().unwrap().into(), engine.into()).unwrap();
     journal
-        .keep_last_run(&crate::journal::LastRun {
+        .keep_last_run(&crate::records::journal::LastRun {
             job_id: left.job_id,
             lease: lease_body(&left),
         })

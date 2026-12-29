@@ -1,6 +1,6 @@
 // Brings the waiting lines to the server, one request at a time and in a program of its own, so
 // the work neither waits for it nor ends with it. Without an answer it asks less and less often.
-import type { AskServer } from '../server-routes';
+import type { AskServer } from '../server/server-routes';
 import type { Batch, Outbox } from './outbox';
 
 const EVERY = 30_000;

@@ -99,7 +99,7 @@ impl Settings {
         }
         if archive
             && self.provider == Provider::Ollama
-            && self.prompt_revision == muselens_core::training::PAIR_REVISION
+            && self.prompt_revision == muselens_core::captions::training::PAIR_REVISION
             && self.training_recipe()
         {
             // Newlines between JSON fields are legal. Check the decoded

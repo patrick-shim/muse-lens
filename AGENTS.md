@@ -27,8 +27,8 @@ Before deleting anything under `{mac,windows}`, check that the builds, tests,
 
 ## Branches and checks
 
-- Work on a branch and merge into `main` after an independent review and a green `Verify`.
-  Releases are published from `main`.
+- Work on a branch and merge into the one that `release.json` names (`branch`) after an
+  independent review.
 - Before publishing, run `scripts/release-mac.sh` and `scripts/release-windows.ps1` on real
   machines too. Never run code from an outside pull request on the owner's machines.
 - The client, the server and the database have versions of their own, and a contract number says
@@ -76,6 +76,20 @@ owner no such value stays in the code from 1.00.00 on: it comes from the setting
 - `scripts/tidy.json` says what may stay and why. Take an entry out when it is not needed any more.
 - Do not raise a ceiling to pass. Move a part with a meaning of its own out of the file. Do not
   cut one apart only for its length.
+
+## What never leaves (민감한 정보)
+
+By decision of the owner no key, password, private address, name of a person or collected photo
+gets into git or into an image. `node scripts/guard.mjs on` turns on the hooks that look before a
+commit and a push; `tidy.mjs` does it by itself the first time.
+
+- Names of people, computers and profiles stand in a list outside of the repository
+  (`~/.config/muselens/private-words.txt`). Without it nothing can be pushed to the public one.
+- Never go around the hooks with `--no-verify`. The push looks at every new commit again. What was
+  committed once has to leave the commit; taking it out in a later one is not enough.
+- A new picture needs its line in `scripts/pictures.json`, after somebody looked at it.
+- An image holds only what `server/.dockerignore` names. `node scripts/guard.mjs folder PATH` looks
+  into an app or an image that was unpacked.
 
 ## Command line and logs (명령줄과 기록)
 

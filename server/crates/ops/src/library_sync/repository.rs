@@ -3,11 +3,11 @@ use super::{
     Result,
     model::{Facts, Known, Seen, Unplaced},
 };
-use muselens_core::archive_plan::Stamp;
-use muselens_media::perceptual;
+use muselens_core::archive::archive_plan::Stamp;
+use muselens_media::pictures::perceptual;
 use muselens_postgres::{
-    compact_inventory::{self, FileRow, Run, split},
-    connection::SESSION,
+    archive::inventory::{self, FileRow, Run, split},
+    base::connection::SESSION,
 };
 use serde_json::{Value, json};
 use sqlx::{
@@ -189,7 +189,7 @@ impl Change {
         Ok(())
     }
     pub(crate) async fn mark_missing(&mut self, ids: &[i64], reason: &str) -> Result<()> {
-        let done = compact_inventory::mark_missing(&mut self.tx, ids, reason, &self.run).await?;
+        let done = inventory::mark_missing(&mut self.tx, ids, reason, &self.run).await?;
         expect(done, ids.len())
     }
     /// Same bytes at the same place. Only the observation is new.
@@ -207,13 +207,13 @@ impl Change {
                 Ok((*id, Stamp { size, modified_ns }))
             })
             .collect::<Result<Vec<_>>>()?;
-        let done = compact_inventory::refresh(&mut self.tx, &seen, &self.run.now).await?;
+        let done = inventory::refresh(&mut self.tx, &seen, &self.run.now).await?;
         expect(done, rows.len())
     }
     pub(crate) async fn write_photos(&mut self, facts: &HashMap<String, Facts>) -> Result<()> {
         let rows: Vec<Value> = facts.values().map(|facts| facts.row.clone()).collect();
         let (profile, now) = (perceptual::PROFILE, &self.run.now);
-        compact_inventory::write_photos(&mut self.tx, &rows, profile, now).await?;
+        inventory::write_photos(&mut self.tx, &rows, profile, now).await?;
         Ok(())
     }
     /// Files at paths that nothing is registered at.
@@ -234,7 +234,7 @@ impl Change {
                 })
             })
             .collect::<Result<Vec<_>>>()?;
-        let done = compact_inventory::add_places(&mut self.tx, root, &files, &self.run.now).await?;
+        let done = inventory::add_places(&mut self.tx, root, &files, &self.run.now).await?;
         expect(done, files.len())
     }
     /// Early records whose files were found in the archive.
@@ -351,7 +351,7 @@ async fn fence(db: &mut PgConnection) -> Result<()> {
         .await?;
     // Same order as other administrative operations.
     for key in [
-        muselens_postgres::schema::OPERATION_LOCK,
+        muselens_postgres::base::schema::OPERATION_LOCK,
         1_144_711_904_i64,
         1_144_711_905_i64,
     ] {
@@ -390,8 +390,8 @@ fn expect(done: u64, wanted: usize) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use muselens_media::bytes::hash_bytes;
-    use muselens_media::inventory::record;
+    use muselens_media::base::bytes::hash_bytes;
+    use muselens_media::library::inventory::record;
 
     fn facts(files: &[(&str, &str)]) -> HashMap<String, Facts> {
         files

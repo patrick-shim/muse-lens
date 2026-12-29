@@ -1,6 +1,6 @@
 [package]
 name = "muselens-client-engine"
-version = "0.0.45"
+version = "0.0.46"
 edition = "2024"
 rust-version = "1.90"
 publish = false

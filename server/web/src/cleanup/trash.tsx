@@ -5,7 +5,8 @@ import { Button, Empty, Icon, Tag, date, fileSize } from 'muselens-ui';
 import type { TrashedPhoto } from '../../../generated/web-v1';
 import { changes, useChange, type Pages } from './data';
 import { Choosing } from './for-good';
-import { End, MoveProblem, Picture, Refused } from './parts';
+import { Refused } from '../base/reading';
+import { End, MoveProblem, Picture } from './parts';
 
 function About({ file, chosen }: { file: TrashedPhoto; chosen?: boolean }) {
   return (

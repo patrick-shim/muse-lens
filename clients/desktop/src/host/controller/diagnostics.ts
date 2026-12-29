@@ -1,10 +1,10 @@
 /** What the work tells: always for the log, and in an extensive record that the owner may switch
  * on. Without either all work goes on the same. */
 import { join } from 'node:path';
-import type { DesktopState, TraceStatus } from '../contracts';
-import type { PrivateFiles } from '../system';
-import { TraceLog, type TraceInput } from '../trace';
-import type { Traced } from '../types';
+import type { DesktopState, TraceStatus } from '../base/contracts';
+import type { PrivateFiles } from '../base/system';
+import { TraceLog, type TraceInput } from '../base/trace';
+import type { Traced } from '../base/types';
 
 const deadlineMs = 1500;
 

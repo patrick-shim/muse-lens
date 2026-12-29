@@ -1663,6 +1663,7 @@
       "type": "string"
     },
     "Every": {
+      "description": "How often the turn of a set comes.",
       "enum": [
         "week",
         "two_weeks",

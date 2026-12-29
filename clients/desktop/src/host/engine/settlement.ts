@@ -1,5 +1,5 @@
 /** What the end of the engine is worth: its own result, or that it cannot be trusted. */
-import type { Catalog, Result } from '../protocol';
+import type { Catalog, Result } from '../base/protocol';
 import { failure } from './frames';
 import type { Invocation } from './invocation';
 import { campaigns } from './types';

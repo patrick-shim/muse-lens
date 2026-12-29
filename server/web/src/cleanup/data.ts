@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isProblem, type Problem } from 'muselens-ui';
 import type { CleanupAnswer, TrashedPhoto } from '../../../generated/web-v1';
-import { change, get } from '../api';
+import { change, get } from '../base/api';
 
 export const VIEWS = ['same', 'similar', 'trash', 'nas'] as const;
 export type View = (typeof VIEWS)[number];

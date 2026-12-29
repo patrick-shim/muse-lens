@@ -128,7 +128,7 @@ fn one_text(raw: &str) -> Result<String> {
     }
     let normalized = begin(normalized);
     let text = normalized.as_str();
-    let fitted = muselens_core::training::fit_caption(text).ok_or_else(|| {
+    let fitted = muselens_core::captions::training::fit_caption(text).ok_or_else(|| {
         let words = text.split_whitespace().count();
         let cause = if !text.is_ascii() {
             "format_charset"
@@ -146,7 +146,7 @@ fn one_text(raw: &str) -> Result<String> {
             '#', '@', '*', '<', '>', '[', ']', '{', '}', '\x60', '"', '|', '_',
         ]) {
             "format_markup"
-        } else if muselens_core::clip::tokens(text) > 65 {
+        } else if muselens_core::captions::clip::tokens(text) > 65 {
             "format_tokens"
         } else {
             let lower = text.to_ascii_lowercase();
@@ -207,7 +207,7 @@ pub(crate) fn paired_caption(raw: &str) -> Result<String> {
         Ok(s)
     };
     let text = format!("{} {}", sentence(&pair.subject)?, sentence(&pair.setting)?);
-    if !muselens_core::training::valid(&text) {
+    if !muselens_core::captions::training::valid(&text) {
         return Err(Failure::InvalidCaption("format_pair"));
     }
     Ok(text)

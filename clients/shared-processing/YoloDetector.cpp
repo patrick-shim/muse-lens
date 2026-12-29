@@ -6,6 +6,7 @@
 #include <cmath>
 #include <limits>
 #include <numeric>
+#include <unordered_map>
 #include <utility>
 
 namespace muselens::processing {
@@ -147,12 +148,14 @@ const char* name(Decision decision) noexcept {
 struct YoloDetector::Impl {
     Ort::Env environment{ORT_LOGGING_LEVEL_WARNING, "muselens-person", closed_runtime_log, nullptr};
     std::filesystem::path model;
+    std::filesystem::path translated;
     std::unique_ptr<Ort::Session> automatic;
     std::unique_ptr<Ort::Session> cpu;
     std::string actual;
     bool did_fallback = false;
 
-    explicit Impl(const std::filesystem::path& path, Device device) : model(path) {
+    Impl(const std::filesystem::path& path, Device device, const std::filesystem::path& kept)
+        : model(path), translated(kept) {
         try {
             const auto available = Ort::GetAvailableProviders();
             const auto has = [&](const char* name) { return std::find(available.begin(), available.end(), name) != available.end(); };
@@ -165,8 +168,7 @@ struct YoloDetector::Impl {
 #endif
             }
             try {
-                automatic = create(preferred);
-                warmup(*automatic);
+                automatic = create_warm(preferred);
                 actual = preferred;
                 if (actual != "onnx_cpu") {
                     cpu = create("onnx_cpu");
@@ -183,6 +185,18 @@ struct YoloDetector::Impl {
           catch (...) { throw DetectorError(Failure::Initialization); }
     }
 
+    // A translation that was cut off while it was written must not cost the chips for good.
+    std::unique_ptr<Ort::Session> create_warm(const std::string& provider) {
+        const auto warm = [&] { auto session = create(provider); warmup(*session); return session; };
+        if (provider != "onnx_coreml" || translated.empty()) return warm();
+        try { return warm(); } catch (...) {
+            std::error_code ignored;
+            std::filesystem::remove_all(translated, ignored);
+            translated.clear();
+            return warm();
+        }
+    }
+
     std::unique_ptr<Ort::Session> create(const std::string& provider) {
         Ort::SessionOptions options;
         options.SetIntraOpNumThreads(2);
@@ -194,7 +208,9 @@ struct YoloDetector::Impl {
         Ort::ThrowOnError(Ort::GetApi().AddFreeDimensionOverrideByName(options, "height", side));
         Ort::ThrowOnError(Ort::GetApi().AddFreeDimensionOverrideByName(options, "width", side));
         if (provider == "onnx_coreml") {
-            options.AppendExecutionProvider("CoreML", {{"ModelFormat", "MLProgram"}, {"MLComputeUnits", "ALL"}, {"RequireStaticInputShapes", "1"}});
+            std::unordered_map<std::string, std::string> coreml{{"ModelFormat", "MLProgram"}, {"MLComputeUnits", "ALL"}, {"RequireStaticInputShapes", "1"}};
+            if (!translated.empty()) coreml.emplace("ModelCacheDirectory", translated.string());
+            options.AppendExecutionProvider("CoreML", coreml);
         } else if (provider == "onnx_cuda") {
             OrtCUDAProviderOptions cuda{};
             cuda.device_id = 0;
@@ -241,9 +257,9 @@ struct YoloDetector::Impl {
     }
 };
 
-YoloDetector::YoloDetector(const std::filesystem::path& model, Device device) {
+YoloDetector::YoloDetector(const std::filesystem::path& model, Device device, const std::filesystem::path& translated) {
     require(std::string(runtime_version()) == "1.31.1", Failure::Initialization);
-    impl_ = std::make_unique<Impl>(model, device);
+    impl_ = std::make_unique<Impl>(model, device, translated);
 }
 YoloDetector::~YoloDetector() = default;
 std::string YoloDetector::provider() const { return impl_->actual; }

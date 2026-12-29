@@ -60,7 +60,7 @@ pub(super) fn code(file: &Path) -> Result<String, Failure> {
     read.map_err(|error| {
         Failure::usage(format!(
             "연결 코드를 읽지 못했습니다: {}",
-            crate::show::why(&error)
+            crate::shared::show::why(&error)
         ))
     })?;
     Ok(code.trim().to_owned())

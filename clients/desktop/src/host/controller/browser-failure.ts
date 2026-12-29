@@ -1,5 +1,5 @@
 /** What is kept and told of a command that the browser could not finish. */
-import type { BrowserCommandFailure } from '../browser';
+import type { BrowserCommandFailure } from '../browser/browser';
 
 /**
  * Only what the checks saw before the end, never the input or the error. A later refusal to

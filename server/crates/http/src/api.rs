@@ -5,7 +5,7 @@ mod exchange;
 mod jobs;
 mod logs;
 mod uploads;
-use crate::{HttpError, HttpResult, updates::Updates};
+use crate::{HttpError, HttpResult, base::updates::Updates};
 use axum::{
     Json, Router,
     body::{Body, to_bytes},
@@ -18,12 +18,13 @@ use bytes::Bytes;
 use futures_util::StreamExt;
 use muselens_core::{
     Error,
-    contract::Contract,
+    base::{contract::Contract, security},
     contracts::{Validate, agents::*, discovery::*, jobs::*, media::*, pace::*},
-    control::*,
-    media::{AssetDescriptor, ByteIdentity, ProcessingReport},
-    processing::LeaseContext,
-    security,
+    photos::{
+        media::{AssetDescriptor, ByteIdentity, ProcessingReport},
+        processing::LeaseContext,
+    },
+    services::control::*,
 };
 use muselens_media::storage::{StagingStore, UploadPreparation};
 use serde_json::{Value, json};

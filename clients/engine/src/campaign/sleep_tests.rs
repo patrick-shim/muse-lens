@@ -6,10 +6,10 @@ use super::{
     *,
 };
 use crate::{
-    browser::scripts,
+    instagram::browser::scripts,
     test_http::{Observation, Peer, Reply},
 };
-use muselens_core::media::{AssetReceiptSnapshot, ByteIdentity, ReceiptState};
+use muselens_core::photos::media::{AssetReceiptSnapshot, ByteIdentity, ReceiptState};
 use std::{collections::HashMap, os::unix::fs::PermissionsExt, sync::Mutex};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
@@ -283,11 +283,11 @@ impl Computer {
                 ] {
                     descriptor.as_object_mut().unwrap().remove(key);
                 }
-                let descriptor: muselens_core::media::AssetDescriptor =
+                let descriptor: muselens_core::photos::media::AssetDescriptor =
                     serde_json::from_value(descriptor).unwrap();
                 let upload = Uuid::from_u128(5);
                 json!({"asset_id":7,
-                    "descriptor_sha256":muselens_core::canonical::sha256(&descriptor).unwrap(),
+                    "descriptor_sha256":muselens_core::base::canonical::sha256(&descriptor).unwrap(),
                     "disposition":"upload_required","max_bytes":52_428_800,"upload_id":upload,
                     "upload_url":format!("/api/v1/uploads/{upload}/content")})
             }
@@ -416,7 +416,7 @@ impl Computer {
             "close" => "closed".into(),
             _ if dead => return Err("command_timeout"),
             "navigate" | "reload" => {
-                crate::pace::tests::spend();
+                crate::pace::permits::tests::spend();
                 self.navigations += 1;
                 let url = args["url"].as_str().unwrap();
                 *path = url
@@ -455,7 +455,7 @@ impl Computer {
                         "viewport":800,"maxScroll":0,"bottom":true})
                     .to_string()
                 } else if script == scripts::scroll(PROFILE).unwrap() {
-                    crate::pace::tests::spend();
+                    crate::pace::permits::tests::spend();
                     self.reached(Step::Scrolling);
                     "bottom".into()
                 } else if script == scripts::publication(PROFILE, CODE).unwrap() {
@@ -511,12 +511,12 @@ pub(super) fn hurried(offered: &mut ClaimResponse) {
         document[section][key] = value;
     }
     offered.configuration.sha256 =
-        muselens_core::canonical::sha256(&offered.configuration.document).unwrap();
+        muselens_core::base::canonical::sha256(&offered.configuration.document).unwrap();
 }
 pub(super) fn person(args: &Value, had_error: bool) -> String {
     let bytes = std::fs::read(args["path"].as_str().unwrap()).unwrap();
-    let identity = media::hash_bytes(&bytes).unwrap();
-    let policy: muselens_core::media::AnalysisPolicy =
+    let identity = crate::base::hash::hash_bytes(&bytes).unwrap();
+    let policy: muselens_core::photos::media::AnalysisPolicy =
         serde_json::from_value(args["policy"].clone()).unwrap();
     json!({"metadata":{"width":4,"height":3,"format":"JPEG","mime_type":"image/jpeg",
             "file_suffix":".jpg"},
@@ -675,7 +675,7 @@ impl Case {
                 }
             }
         });
-        let pace = crate::pace::tests::Fixture::new();
+        let pace = crate::pace::permits::tests::Fixture::new();
         let mut runner = Runner {
             awake: Awake::working(),
             make_way: MakeWay::default(),

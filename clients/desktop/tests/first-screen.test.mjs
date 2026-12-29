@@ -8,7 +8,7 @@ test('the first screen has the mark that the checks of the real app wait for', a
   const { outputFiles } = await build({
     stdin: {
       contents: `import { renderToStaticMarkup } from 'react-dom/server';
-        import { FirstSteps } from './src/renderer/FirstSteps';
+        import { FirstSteps } from './src/renderer/connecting/FirstSteps';
         const engine = { connection: 'needs_code', joining: { busy: false } };
         export const page = renderToStaticMarkup(<FirstSteps view={{ engine, signedIn: false }} go={() => {}} />);`,
       loader: 'tsx',

@@ -1,0 +1,510 @@
+import { COMPUTER } from '../../host/base/computer';
+import { isActive } from '../../host/base/run-presentation';
+import { ticks } from '../../host/base/ticks';
+import type { Host, HostState, Live } from '../../host/base/types';
+import type { AppView, Command, CommandAnswer, ProfileRequest } from '../../shared/view';
+import { TRIALS } from '../../../../../server/generated/situations';
+import { Own } from '../base/own';
+import { CaptionChanges } from '../captions/caption-changes';
+import { changesCaptions } from '../captions/captions';
+import { Collections } from '../photos/collections';
+import type { Dropped } from '../photos/dropped';
+import type { PhotoTrial } from '../photos/photo-trial';
+import { PhotoFeed } from '../photos/photos';
+import type { Pictures } from '../photos/pictures';
+import { Review } from '../photos/review';
+import { AppSettings, type AppSettingValues } from '../server/app-settings';
+import { Directory } from '../server/directory';
+import { Health } from '../server/health';
+import { Library } from '../server/library';
+import { ServerVersions } from '../server/versions';
+import type { Updater } from '../upkeep/updater';
+import { ByHand } from './by-hand';
+import { BySchedule } from './by-schedule';
+import { CaptionWatch } from './caption-watch';
+import { changesCaptionComputer, changesLibrary, changesSetting } from './changes';
+import { SOON, askedAbout, askedInVain, problemWords } from './engine-view';
+import { Followed } from './followed';
+import { GoingOn } from './going-on';
+import { HostList } from './host-list';
+import { InTurn } from './in-turn';
+import { LivePhotos } from './live-photos';
+import { Login } from './login';
+import { chooses, DONE, NOTHING, Orders } from './orders';
+import { OwnersPage } from './owners-page';
+import type { Parts } from './parts';
+import { isCutOff, UNCONNECTED } from './refusals';
+import { Rest } from './rest';
+import { Said } from './said';
+import { Schedule } from './schedule';
+import { quiet, works } from './standing';
+import { goesBack, wayBack } from './way-back';
+import { wholeView, type Known } from './whole-view';
+
+/** How often the program that writes captions is looked at. It only reads small files. */
+const LOOK = 1_000;
+/** No address and no code of a server is longer. */
+const ADDRESS = 512;
+/** With these the owner decides about the work, so nothing planned before holds any more. */
+const DECIDES: readonly Command['type'][] = ['collect', 'pause', 'resume', 'retry', 'stop', 'cancel-wait', 'select-profile', 'switch-profile', 'all-profiles', 'collect-chosen', 'switch-account', 'enroll', 'open-instagram'];
+
+export class EngineBackend {
+  #listeners = new Set<(view: AppView) => void>();
+  #state: HostState | undefined;
+  readonly #said = new Said(() => this.#emit());
+  readonly #known: Known;
+  readonly #captions: CaptionChanges;
+  host: Host | undefined;
+  readonly #photos = new PhotoFeed();
+  #phase = '';
+  /** When the host last found the server away. */
+  #lost = 0;
+  readonly #versions: ServerVersions;
+
+  readonly #updater: Updater | undefined;
+  readonly #pictures: Pictures | undefined;
+  /** Whose photos were shown last. */
+  #whose: string | undefined;
+
+  readonly #directory: Directory;
+  readonly #hostList = new HostList(() => this.host);
+  #running = false;
+
+  readonly #library: Library;
+  readonly #schedule: Schedule;
+  readonly #bySchedule: BySchedule;
+  readonly #health: Health;
+  readonly #dropped: Dropped | undefined;
+  readonly #trial: PhotoTrial | undefined;
+  readonly #settings: AppSettings;
+  readonly #own: Own;
+  readonly #collections: Collections;
+  readonly #followed: Followed;
+  readonly #goingOn: GoingOn;
+  readonly #captionWatch: CaptionWatch;
+  readonly #livePhotos: LivePhotos;
+  readonly #orders: Orders;
+  readonly #inTurn: InTurn;
+  readonly #byHand = new ByHand();
+  readonly #page: OwnersPage;
+  readonly #login = new Login();
+  readonly #rest = new Rest();
+  /** The judged photos that the owner looks through. */
+  readonly review: Review;
+  readonly #report: () => Promise<boolean>;
+  readonly #looking: ReturnType<typeof setInterval>;
+  /** Until when the last seen wait for a limit goes. */
+  #limited: string | undefined;
+
+  constructor({ updater, ask = async () => ({ status: 0 }), askLibrary = async () => ({ status: 0 }), askVersion = async () => ({ status: 0 }), pictures, judged, dropped, trial, settings = new AppSettings(), own = new Own(), collections = new Collections(), network = () => true, room = async () => true, report = async () => false, logs }: Parts = {}) {
+    this.#updater = updater;
+    this.#versions = new ServerVersions(askVersion, () => this.#emit());
+    this.#pictures = pictures;
+    this.#dropped = dropped;
+    this.#trial = trial;
+    if (trial) trial.changed = () => this.#emit();
+    settings.changed = () => this.#emit();
+    this.#settings = settings;
+    this.#own = own;
+    this.#collections = collections;
+    this.#report = report;
+    const host = () => this.host;
+    const changed = () => this.#emit();
+    this.#followed = new Followed(collections, this.#photos);
+    this.#orders = new Orders({
+      host,
+      command: (command) => this.command(command),
+      refuse: (words, code) => this.#said.refuse(words, code),
+      read: (state) => {
+        this.#state = structuredClone(state);
+        // Or new work would show how far the last one got.
+        this.#followed.follow(this.#state, this.#running);
+      },
+      trace: () => this.#trace(),
+      // The work needs the page, whoever asked for it to go on.
+      begins: () => this.#byHand.end(),
+      changed,
+    });
+    this.#inTurn = new InTurn({
+      own,
+      state: () => this.host?.controller.state,
+      knows: () => this.#orders.knows(),
+      choose: (command) => this.#orders.choose(command),
+      run: (command) => this.#orders.run(command),
+      letsGo: (beginning) => this.#orders.letsGo(beginning),
+      changed,
+      saved: () => this.#followed.saved(this.host?.controller.state.run),
+    });
+    this.#captions = new CaptionChanges({
+      settings,
+      own,
+      state: () => (this.host?.controller.enrolled ? this.host.controller.state : undefined),
+      list: () => (this.host ? this.view().engine?.captions : undefined),
+      run: (command) => this.#orders.run(command),
+      refuse: (words) => this.#said.refuse(words),
+      quietly: (command) => this.#said.quietly(() => this.#orders.run(command)),
+      sync: async () => {
+        if (this.#phase === 'ready') await this.#settings.sync();
+      },
+      changed,
+    });
+    this.#goingOn = new GoingOn((settings.values.auto_resume || own.cutOff) && own.state.working, {
+      own,
+      host,
+      room,
+      resume: async () => (await this.#orders.run({ type: 'resume' })).ok,
+      changed,
+    });
+    this.#library = new Library(askLibrary, () => this.#emit(), () => this.#lookAgain());
+    this.#schedule = new Schedule(askLibrary, () => this.#emit());
+    this.#bySchedule = new BySchedule({
+      own,
+      schedule: this.#schedule,
+      turns: this.#inTurn,
+      profiles: () => this.#directory.profiles ?? [],
+      idle: () => (this.#stands() ? { unfinished: !this.#inTurn.over && this.view().engine.unfinished !== undefined } : undefined),
+      collect: (names) => this.#said.quietly(() => this.command({ type: 'collect-chosen', names: [...names] })),
+    });
+    this.#captionWatch = new CaptionWatch({
+      photos: this.#photos,
+      library: this.#library,
+      touched: () => this.#followed.touched(),
+    });
+    this.#livePhotos = new LivePhotos({
+      photos: this.#photos,
+      collections,
+      followed: this.#followed,
+      pictures,
+      judged,
+      dropped,
+      sent: () => this.#captionWatch.sent(this.host),
+    });
+    this.#health = new Health(askLibrary, () => this.#emit(), () => this.#versions.again());
+    this.#looking = setInterval(() => this.#look(), LOOK);
+    this.#looking.unref();
+    this.#directory = new Directory(ask, (another) => {
+      if (another) this.#hostList.changed();
+      this.#emit();
+    });
+    this.review = new Review(trial, dropped, () => this.view());
+    this.#page = new OwnersPage({
+      host,
+      byHand: this.#byHand,
+      orders: this.#orders,
+      inTurn: this.#inTurn,
+      view: () => this.view(),
+      collects: (command) => this.#collects(command),
+      changed,
+    });
+    this.#known = {
+      computer: COMPUTER,
+      said: this.#said,
+      own,
+      settings,
+      library: this.#library,
+      directory: this.#directory,
+      schedule: this.#schedule,
+      health: this.#health,
+      versions: this.#versions,
+      behind: () => this.#behind(),
+      photos: this.#photos,
+      collections,
+      followed: this.#followed,
+      goingOn: this.#goingOn,
+      orders: this.#orders,
+      inTurn: this.#inTurn,
+      rest: this.#rest,
+      login: this.#login,
+      byHand: this.#byHand,
+      page: this.#page,
+      captions: this.#captions,
+      network,
+      pictures,
+      judged,
+      dropped,
+      trial,
+      updater,
+      logs,
+    };
+  }
+
+  async profiles(request: ProfileRequest) {
+    const answer = await this.#directory.request(request);
+    const { posts, slide } = request.body ?? {};
+    const profile = (answer.body as { username?: string } | null | undefined)?.username;
+    // From the screen or the command line alike.
+    if (answer.status === 200 && profile && Array.isArray(posts) && typeof slide === 'number') this.#dropped?.asked({ profile, post: String(posts[0]), slide });
+    return answer;
+  }
+
+  publish = (state: HostState) => {
+    this.#state = state;
+    if (state.connection.phase === 'ready' && isCutOff(this.#said.words)) this.#said.words = undefined;
+    this.#login.follow(state);
+    this.#followed.follow(state, this.#running);
+    this.#goingOn.follow(state);
+    this.#inTurn.follow(state);
+    this.#rest.follow(state);
+    const whose = state.run.progress?.profile ?? (state.mode === 'one' ? state.selectedProfile : '');
+    if (whose !== this.#whose) {
+      this.#whose = whose;
+      this.#photos.show(this.#pictures?.latest(whose) ?? []);
+    }
+    const vain = askedInVain(state);
+    if (vain !== undefined) this.#own.change({ unconnected: vain ?? undefined });
+    const { phase } = state.connection;
+    // Each time the connection is found good, as the server may have been renewed meanwhile.
+    if (phase === 'ready' && this.#phase !== 'ready') {
+      void this.#directory.read();
+      void this.#library.begin();
+      void this.#schedule.begin();
+      this.#health.again();
+      this.#versions.begin();
+      void this.#settings.connected();
+    }
+    if (phase === 'error' && this.#phase !== 'error') this.#lost = ticks.now();
+    this.#phase = phase;
+    if (!this.#byHand.on) this.#goingOn.takeUp(state);
+    // A run that ended has changed the counts and the last checks.
+    const running = isActive(state.run);
+    if (this.#running && !running) void this.#directory.read();
+    this.#running = running;
+    this.#hostList.look();
+    if (phase === 'ready') this.#updater?.connected();
+    this.#updater?.consider();
+    this.#emit();
+    // A wait at the start is told a little later, and nothing else may happen until then.
+    if (state.run.claimWait) setTimeout(this.#emit.bind(this), SOON).unref();
+  };
+
+  /** What the program that writes captions tells, and what the server counts. */
+  #look() {
+    const { host } = this;
+    if (!host) return;
+    const { state } = host.controller;
+    this.#orders.putAside(host);
+    if (this.#byHand.on) {
+      if (this.#byHand.forgotten(host)) void this.#page.giveBack();
+      else this.#emit();
+    } else this.#goingOn.takeUp(state);
+    this.#goingOn.reconnect(state, () => !this.#orders.switching && !this.#captions.busy && quiet(host.controller.state) && !host.controller.busy, this.#health.well);
+    void this.#trace();
+    const limited = state.run.waitReason?.startsWith('pace_') ? state.run.retryAt : undefined;
+    if (limited && limited !== this.#limited) this.#library.speedAgain();
+    this.#limited = limited;
+    // Also while the connection is lost, as the answer says what of the server is away.
+    if (host.controller.enrolled) void this.#health.look();
+    if (this.#phase === 'ready') {
+      this.#captions.follow();
+      void this.#library.look();
+      void this.#bySchedule.look();
+      // Another computer or the administrator may have changed the settings.
+      if (this.#versions.look()) void this.#settings.sync();
+    }
+    if (this.#captionWatch.look(host, this.#running, this.#phase === 'ready')) this.#emit();
+  }
+
+  /** Something the owner should know, shown inside the window. */
+  tell(words: string) {
+    this.#said.tell(words);
+  }
+
+  /** The Instagram session of this app has a login, or has none. */
+  signedIn(value: boolean) {
+    this.#login.is(value);
+    this.#emit();
+  }
+
+  /** What the engine tells while it works. */
+  readonly live: Live = {
+    photo: (news) => {
+      this.#livePhotos.photo(news, this.#state?.run.progress?.profile);
+      this.#followed.count();
+      this.#emit();
+    },
+    pause: (news) => {
+      this.#photos.pause(news);
+      this.#emit();
+    },
+  };
+
+  view(): AppView {
+    return wholeView(this.#known, { state: this.#state ?? this.host!.controller.state, host: this.host, connected: this.#phase === 'ready', lost: this.#lost });
+  }
+
+  async command(command: Command): Promise<CommandAnswer> {
+    // What another computer has is refused before anything here ends for it.
+    const asked = this.#orders.takes(command) && this.#schedule.asks(command, this.#directory.profiles ?? [], (name) => this.#orders.stopped(name));
+    const why = typeof asked === 'object' ? await asked : asked;
+    if (why) return this.#said.refuse(why);
+    const back = goesBack(command, this.#said.undo) ? (this.#said.undo.done ?? '바꾸기 전으로 되돌렸습니다.') : wayBack(command, this.#library);
+    // The screen asks for this by itself, so it leaves the last answer where it is.
+    if (command.type !== 'caption-refresh') {
+      this.#said.clear();
+    }
+    // The host tells its news a moment later, and what the owner decides is about the work as it is.
+    if (DECIDES.includes(command.type) && this.host) this.#goingOn.follow(this.host.controller.state);
+    const waited = !!this.#goingOn.away || this.#orders.beginning;
+    // A choice that comes while another one is carried out is refused, and does not end that one.
+    const taken = this.#orders.takes(command);
+    if (DECIDES.includes(command.type)) {
+      this.#goingOn.decided();
+      // Asked for once more, the next of several profiles is already about to begin.
+      if (taken && !(command.type === 'collect' && this.#inTurn.between)) this.#orders.decided();
+    }
+    const held = taken ? this.#inTurn.decided(command) : undefined;
+    const changes =
+      changesSetting(command, (name, value) => this.#set(name, value)) ??
+      changesLibrary(command, back, { library: this.#library, host: () => this.host, said: this.#said, rest: this.#rest }) ??
+      changesCaptionComputer(command, this.#captions, this.host, () => this.#emit());
+    if (changes) return changes;
+    switch (command.type) {
+      case 'dismiss':
+        this.#emit();
+        return DONE;
+      case 'files-seen':
+        if (!this.#own.state.unread) return NOTHING;
+        this.#own.change({ unread: undefined });
+        this.#emit();
+        return DONE;
+      case 'update-now':
+        if (!this.#updater?.view()?.now) return NOTHING;
+        this.#updater.install();
+        return DONE;
+      case 'update-look':
+        return this.#updater?.check() ? DONE : NOTHING;
+      case 'enroll':
+        if (command.code.length > ADDRESS) return this.#said.refuse(problemWords('connection_code'));
+        break;
+      case 'report':
+        if (!(await this.#report())) return this.#said.refuse('점검 보고서를 만들지 못했습니다. 이 컴퓨터의 디스크에 빈 곳이 있는지 확인해 주세요.', 'failed');
+        this.#said.words = '점검 보고서를 만들어 폴더에서 보여 드렸습니다. 파일은 이 컴퓨터에만 있습니다.';
+        this.#emit();
+        return DONE;
+      case 'schedule': case 'schedule-left': {
+        const { ok, words } = await this.#schedule.changes(command, this.#directory.profiles ?? []);
+        if (ok) this.tell(words);
+        return ok ? DONE : this.#said.refuse(words);
+      }
+      case 'change-chosen': return this.#inTurn.change(command);
+      case 'photo-trial':
+        if (!this.host?.controller.enrolled) {
+          const { title, youCan } = TRIALS['app_not_connected']!;
+          return this.#said.refuse(`${title}. ${youCan}`, 'not_connected');
+        }
+        return this.#trial?.start(command.count) ? DONE : NOTHING;
+      case 'photo-trial-stop': return this.#trial?.stop() ? DONE : NOTHING;
+      case 'open-instagram': return this.#page.lend(waited);
+      case 'close-instagram': return this.#byHand.on ? this.#page.giveBack() : NOTHING;
+      case 'pause':
+      case 'stop':
+      case 'cancel-wait':
+        this.#byHand.stands();
+        this.#own.change({ working: false });
+        // Nothing runs while the server is away or before it begins. That it does not is all there is to do.
+        if (waited && command.type !== 'stop' && !works(this.host)) {
+          this.#emit();
+          return DONE;
+        }
+    }
+    if (held) {
+      this.#emit();
+      return held;
+    }
+    if (command.type === 'collect') return this.#collects(command);
+    if (command.type === 'switch-profile') return this.#orders.switchTo(command.name);
+    if (command.type === 'collect-chosen') {
+      const free = await this.#orders.makesWay(command);
+      return free.ok ? this.#inTurn.these(command.names) : free;
+    }
+    if (chooses(command)) return this.#orders.choose(command);
+    // Only the owner's own press says whose it is, and nothing that goes on by itself comes this way.
+    if (!changesCaptions(command)) return this.#orders.run(command, command.type === 'resume' ? askedAbout(this.view()) : undefined);
+    // The computers belong to the archive of the server. The two systems keep something else
+    // before there is one, so this asks the connection and not them.
+    if (command.type !== 'caption-check' && this.host && !this.host.controller.enrolled) {
+      return this.#said.refuse(...UNCONNECTED);
+    }
+    const answer = await this.#captions.ask(command);
+    // Often nothing is different afterwards, and whoever asked should know that it was done.
+    if (command.type === 'caption-check' && answer.ok) {
+      this.#said.words = '캡션 컴퓨터를 방금 다시 확인했습니다.';
+      this.#emit();
+    }
+    return answer;
+  }
+
+  /** Without waiting for anything first, or a pause right after this would be overlooked. */
+  #collects(command: Command) {
+    return this.#inTurn.begin() ?? this.#orders.run(command);
+  }
+
+  /** New photos of every active profile, or the unfinished work if there is some. */
+  async collectAll(ask = (command: Command) => this.command(command)) {
+    const unfinished = () => Boolean(this.host && this.view().engine.unfinished);
+    if (unfinished() || (await ask({ type: 'all-profiles' })).ok || unfinished()) await ask({ type: 'collect' });
+  }
+
+  /** No work goes on, waits or is about to begin, and nobody uses the page. */
+  #stands() {
+    const run = this.host?.controller.state.run;
+    const begins = this.#orders.beginning || this.#orders.switching || this.#goingOn.away || this.host?.controller.busy;
+    return !!run && !isActive(run) && run.retryAt === undefined && !this.#inTurn.between && !this.#byHand.on && !begins && this.#phase === 'ready';
+  }
+
+  /** It counts at once, and the server hears of it now or when it is there again. */
+  #set<N extends keyof AppSettingValues>(name: N, value: AppSettingValues[N]): CommandAnswer {
+    this.#settings.change(name, value);
+    if (this.#phase === 'ready') void this.#settings.sync();
+    void this.#trace();
+    this.#emit();
+    return DONE;
+  }
+
+  /** The host writes the detailed records itself, and changes that only between two jobs. A rest is such a time. */
+  async #trace() {
+    const controller = this.host?.controller;
+    const extensiveTracing = this.#settings.values.detailed_tracing;
+    if (!controller || controller.busy || isActive(controller.state.run) || controller.state.preferences.extensiveTracing === extensiveTracing) return;
+    await controller.execute({ type: 'preferences', changes: { extensiveTracing } });
+  }
+
+  /** The server works with this app, but is from before something that the app asks it for. */
+  #behind() {
+    return this.#health.behind || this.#settings.behind || this.#library.behind || this.#schedule.behind;
+  }
+
+  /** A wait for a limit may be over with a faster speed. The server decides that anew. */
+  async #lookAgain() {
+    if (this.host?.controller.state.run.waitReason !== 'pace_limit') return;
+    await this.#orders.run({ type: 'cancel-wait' });
+    await this.#orders.run({ type: 'resume' });
+  }
+
+  subscribe(listener: (view: AppView) => void) {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  /** Something beside the host has news. */
+  changed() {
+    this.#emit();
+  }
+
+  close() {
+    this.#hostList.close();
+    clearInterval(this.#looking);
+    this.#trial?.close();
+    this.#followed.count(false);
+    this.#collections.write();
+    this.#listeners.clear();
+  }
+
+  #emit() {
+    if (!this.host && !this.#state) return;
+    const view = this.view();
+    this.host?.setHandsOn(view.engine?.instagram === 'needed', this.#byHand.on && view.engine.byHand === 'open');
+    for (const listener of this.#listeners) listener(view);
+    this.#page.guide(view);
+  }
+}

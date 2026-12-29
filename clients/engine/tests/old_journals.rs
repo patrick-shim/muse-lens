@@ -1,12 +1,14 @@
 //! Journals that the separate macOS and Windows engines wrote (revision dc667e9)
 //! open in the shared engine with every unfinished request and its key.
 use muselens_client_engine::{
-    bootstrap,
-    journal::{
-        AcquisitionSkipExpectation, Journal, OwnershipSkipExpectation, PostSealExpectation,
-        ReceiptBinding, envelope,
+    app::bootstrap,
+    records::{
+        journal::{
+            AcquisitionSkipExpectation, Journal, OwnershipSkipExpectation, PostSealExpectation,
+            ReceiptBinding, envelope,
+        },
+        saved_runs::{Identity, OwnedRuns},
     },
-    saved_runs::{Identity, OwnedRuns},
 };
 use serde_json::{Value, json};
 use uuid::Uuid;

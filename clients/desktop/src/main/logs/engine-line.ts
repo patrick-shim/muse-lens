@@ -1,6 +1,6 @@
 // What the engine and the host tell while they work, as lines of the log. The names in them come
 // from `clients/shared/Resources/trace-contract.json`, so no free text and no address gets here.
-import type { TraceInput } from '../../host/protocol';
+import type { TraceInput } from '../../host/base/protocol';
 import { lineOf, type LogLine } from './line';
 
 export type Teller = 'engine' | 'app';

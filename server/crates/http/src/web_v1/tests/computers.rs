@@ -5,12 +5,12 @@ use crate::{
     web_v1::{ComputersState, computer_routes},
 };
 use muselens_core::{
-    chosen::Leaves,
-    connecting::{ComputerDesk, ConnectionDesk, ConnectionKey, request_ended},
+    collection::chosen::Leaves,
+    computers::connecting::{ComputerDesk, ConnectionDesk, ConnectionKey, request_ended},
     contracts::computers::{
         ConnectedComputer, ConnectionAsk, ConnectionReply, ConnectionState, WaitingComputer,
     },
-    control::{AgentAdministration, AgentRecord},
+    services::control::{AgentAdministration, AgentRecord},
 };
 
 #[derive(Default)]

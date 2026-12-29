@@ -6,7 +6,10 @@ NS_ASSUME_NONNULL_BEGIN
 + (NSString *)runtimeVersion;
 - (NSString *)provider;
 - (BOOL)providerFallback;
-- (nullable instancetype)initWithModelDirectory:(NSString *)directory error:(NSError **)error;
+/// `identity` names the models of the directory: what CoreML made of them is kept under it.
+- (nullable instancetype)initWithModelDirectory:(NSString *)directory
+                                       identity:(NSString *)identity
+                                          error:(NSError **)error;
 - (nullable NSDictionary<NSString *, id> *)analyzeRGBA:(NSData *)rgba
                                                  width:(NSInteger)width
                                                 height:(NSInteger)height

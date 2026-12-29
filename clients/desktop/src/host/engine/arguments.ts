@@ -1,5 +1,5 @@
 /** The command line of the engine. A request that does not fit its mode never starts one. */
-import { ClientFault, safeText, username, uuid } from '../protocol';
+import { ClientFault, safeText, username, uuid } from '../base/protocol';
 import { path } from './pipe';
 import type { Mode, RunOptions } from './types';
 

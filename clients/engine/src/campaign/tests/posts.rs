@@ -74,7 +74,7 @@ async fn finite_scope_open_coverage_cannot_seal_even_after_verified_work() {
 #[tokio::test]
 #[expect(clippy::too_many_lines, reason = "one story, told in order")]
 async fn resume_checkpoint_drains_verified_work_before_any_required_fresh_discovery() {
-    use crate::browser::scripts;
+    use crate::instagram::browser::scripts;
     const PROFILE: &str = "fixture_profile";
     const CODE: &str = "RetainedPost";
     const URL: &str = "https://www.instagram.com/p/RetainedPost/";
@@ -365,7 +365,7 @@ async fn resume_checkpoint_drains_verified_work_before_any_required_fresh_discov
 #[expect(clippy::too_many_lines, reason = "one story, told in order")]
 async fn membership_ignores_visit_missing_registered_members_and_close_all_433_without_acquisition()
 {
-    use crate::browser::scripts;
+    use crate::instagram::browser::scripts;
     use muselens_core::contracts::discovery::{
         PostDeferRequestReason as R, PostDeferRequestStage as S,
     };
@@ -741,7 +741,7 @@ async fn membership_ignores_visit_missing_registered_members_and_close_all_433_w
 #[tokio::test]
 #[expect(clippy::too_many_lines, reason = "one story, told in order")]
 async fn acquisition_skips_continue_past_six_media_failures_and_close_the_original_scope() {
-    use crate::browser::scripts;
+    use crate::instagram::browser::scripts;
     const PROFILE: &str = "fixture_profile";
     let root = private_fixture();
     let mut job = job(Uuid::new_v4());

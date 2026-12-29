@@ -15,7 +15,7 @@ import {
 } from './controller-world.mjs';
 import { ofScripts } from './system.mjs';
 
-const { unchosen } = await ofScripts('src/host/chosen.ts');
+const { unchosen } = await ofScripts('src/host/base/chosen.ts');
 
 function cooldownClock(t) {
   const hour = 60 * 60 * 1000;

@@ -1,8 +1,8 @@
 //! Database-independent setup. Authorization grants no business administration.
+use super::database_service::{self, DatabaseInput, DatabaseState};
 use super::*;
-use crate::database_service::{self, DatabaseInput, DatabaseState};
-use muselens_core::settings::ProfileProcessSettings;
-use muselens_postgres::connection::read_protected_text;
+use muselens_core::setup::settings::ProfileProcessSettings;
+use muselens_postgres::base::connection::read_protected_text;
 
 const PATH: &str = "/storage/database";
 const CSRF_COOKIE: &str = "muselens_database_csrf";
@@ -351,7 +351,7 @@ mod tests {
     use super::*;
     fn setup() -> Setup {
         let settings = ProfileProcessSettings {
-            database: muselens_core::settings::DatabaseProcessSettings {
+            database: muselens_core::setup::settings::DatabaseProcessSettings {
                 dsn_file: "/nonexistent/muselens-test-runtime".into(),
                 ca_file: "/nonexistent/muselens-test-ca".into(),
                 host: "private-database.invalid".into(),

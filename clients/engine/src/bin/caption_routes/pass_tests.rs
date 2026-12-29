@@ -1,8 +1,8 @@
 use super::*;
 use desk::{Offer, Photo};
 use judge::Verdict;
-use muselens_client_engine::captions::Recipe::{Compact, Original, Pair};
-use muselens_core::media::ByteIdentity;
+use muselens_caption_engine::Recipe::{Compact, Original, Pair};
+use muselens_core::photos::media::ByteIdentity;
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
@@ -177,7 +177,7 @@ impl World {
     fn new(open: &[i64], slots: &[usize]) -> Self {
         let temporary = tempfile::tempdir().unwrap();
         let own = temporary.path().canonicalize().unwrap().join("own");
-        muselens_client_engine::bootstrap::private_directory(&own, true).unwrap();
+        muselens_client_engine::app::bootstrap::private_directory(&own, true).unwrap();
         let db = rusqlite::Connection::open_in_memory().unwrap();
         Self {
             server: Server {

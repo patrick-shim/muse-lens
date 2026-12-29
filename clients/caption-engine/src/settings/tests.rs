@@ -213,8 +213,8 @@ fn archive_pair_is_complete_and_strict() {
         assert!(paired_caption(&raw).is_err());
     }
     let mut c = config(Provider::Ollama);
-    c.prompt = muselens_core::training::PAIR_PROMPT.into();
-    c.prompt_revision = muselens_core::training::PAIR_REVISION.into();
+    c.prompt = muselens_core::captions::training::PAIR_PROMPT.into();
+    c.prompt_revision = muselens_core::captions::training::PAIR_REVISION.into();
     let req = c.body("image/jpeg", b"test").unwrap();
     assert_eq!(req["format"]["required"], json!(["subject", "setting"]));
     let reply = |a: &str| json!({"done":true,"done_reason":"stop","message":{"content":serde_json::to_string_pretty(&json!({"subject":a,"setting":b})).unwrap()}});
@@ -241,7 +241,7 @@ fn automatic_private_ollama_requires_exact_bound_training_approval() {
     assert!(s.endpoint().is_err());
     s.approved_ollama = Some(s.endpoint.clone());
     assert!(s.endpoint().is_err());
-    s.prompt_revision = muselens_core::training::REVISION.into();
+    s.prompt_revision = muselens_core::captions::training::REVISION.into();
     assert!(s.endpoint().is_ok());
     s.endpoint = "http://192.168.0.20:11434/api/chat".into();
     assert!(s.endpoint().is_err());
@@ -337,7 +337,7 @@ async fn a_caption_is_heard_while_it_is_written() {
 #[test]
 fn provider_formats_only_accept_complete_text() {
     let mut training = config(Provider::Ollama);
-    training.prompt_revision = muselens_core::training::REVISION.to_owned();
+    training.prompt_revision = muselens_core::captions::training::REVISION.to_owned();
     training.endpoint = "http://192.168.0.20:11434/api/chat".into();
     assert!(training.endpoint().is_err());
     assert!(training.validated_endpoint(true).is_ok());
@@ -359,9 +359,9 @@ fn provider_formats_only_accept_complete_text() {
     assert_eq!(recipe["messages"][0]["content"], LORA_PROMPT);
     assert_eq!(recipe["options"]["num_predict"], 240);
     training.endpoint = "http://192.168.0.20:11434/api/chat".into();
-    training.prompt_revision = muselens_core::training::COMPACT_REVISION.to_string();
+    training.prompt_revision = muselens_core::captions::training::COMPACT_REVISION.to_string();
     assert!(training.validated_endpoint(true).is_err());
-    training.prompt = muselens_core::training::COMPACT_PROMPT.to_string();
+    training.prompt = muselens_core::captions::training::COMPACT_PROMPT.to_string();
     assert!(training.validated_endpoint(true).is_ok());
     assert_eq!(
         training.body("image/jpeg", b"test").unwrap()["think"],

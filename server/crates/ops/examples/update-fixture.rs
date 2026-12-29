@@ -1,7 +1,7 @@
 //! For `tests/server-update.sh` only: a publisher with a throwaway key, a stand-in for
 //! GitHub, and an update pass that trusts that key instead of the real one.
 use muselens_core::PRODUCT_REPOSITORY;
-use muselens_ops::{config::DeploymentSettings, update};
+use muselens_ops::{base::config::DeploymentSettings, update};
 use muselens_release::{
     MANIFEST_FILE, Manifest, Package, SIGNATURE_FILE, ServerPart, Signer, Target, TrustedKeys,
 };

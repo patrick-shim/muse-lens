@@ -1,5 +1,5 @@
 //! Cross-component canonical fixtures are shared data, not a second contract implementation.
-use muselens_client_engine::{journal, strict_json};
+use muselens_client_engine::{base::strict_json, records::journal};
 use serde_json::Value;
 #[test]
 fn canonical_and_outbox_vectors_match_server_exactly() {
@@ -11,11 +11,11 @@ fn canonical_and_outbox_vectors_match_server_exactly() {
         let text = serde_json::to_vec(&vector["value"]).unwrap();
         let value = strict_json::parse(&text, 1_048_576).unwrap();
         assert_eq!(
-            muselens_core::canonical::to_string(&value).unwrap(),
+            muselens_core::base::canonical::to_string(&value).unwrap(),
             vector["canonical_json"].as_str().unwrap()
         );
         assert_eq!(
-            muselens_core::canonical::sha256(&value).unwrap(),
+            muselens_core::base::canonical::sha256(&value).unwrap(),
             vector["sha256"].as_str().unwrap()
         );
     }

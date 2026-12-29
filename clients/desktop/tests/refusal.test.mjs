@@ -3,10 +3,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
-import { dayFull, showBegins, showElsewhere, showHours, showLists, showRefusal } from '../out/test/refusal.mjs';
+import { dayFull } from '../out/test/day-full.mjs';
+import { showBegins, showElsewhere, showHours, showLists, showRefusal } from '../out/test/refusal.mjs';
 import { beginNote, dayNote, elsewhereNote, goesOn, listsNote, refusalNote, speedNote } from '../out/test/presentation.mjs';
 
-const bundled = await build({ entryPoints: [fileURLToPath(new URL('../src/host/refusal.ts', import.meta.url))], bundle: true, format: 'esm', platform: 'node', write: false });
+const bundled = await build({ entryPoints: [fileURLToPath(new URL('../src/host/instagram/refusal.ts', import.meta.url))], bundle: true, format: 'esm', platform: 'node', write: false });
 const { RefusalWords, keptRefusal, refused, wordsOf } = await import(`data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].contents).toString('base64')}`);
 
 const HOUR = 3_600_000;

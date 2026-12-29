@@ -120,23 +120,30 @@ async fn compact_http_contract() {
         dir.join("unused"),
         1048576,
     ));
-    let capacity = pg::schema::BrowserCapacity::Dedicated;
+    let capacity = pg::base::schema::BrowserCapacity::Dedicated;
     let state = ApiState {
-        agents: Arc::new(pg::agents::AgentRepository::new(pool.clone(), 1, key.clone()).unwrap()),
-        profiles: Arc::new(pg::profiles::ProfileRepository::new(pool.clone())),
+        agents: Arc::new(
+            pg::computers::agents::AgentRepository::new(pool.clone(), 1, key.clone()).unwrap(),
+        ),
+        profiles: Arc::new(pg::profiles::directory::ProfileRepository::new(
+            pool.clone(),
+        )),
         jobs: Arc::new(
-            pg::jobs::JobRepository::new(pool.clone(), 600, key)
+            pg::collection::jobs::JobRepository::new(pool.clone(), 600, key)
                 .unwrap()
                 .with_capacity(capacity),
         ),
-        pace: Arc::new(pg::pace::PaceRepository::new(pool.clone(), vec![42; 64]).unwrap()),
-        discovery: Arc::new(pg::discovery::DiscoveryRepository::new(pool.clone())),
-        posts: Arc::new(pg::posts::PostRepository::new(pool.clone())),
-        uploads: Arc::new(pg::uploads::UploadRepository::new(pool.clone())),
-        receipts: Arc::new(pg::analysis_receipts::AnalysisReceiptRepository::new(
+        pace: Arc::new(
+            pg::collection::pace::PaceRepository::new(pool.clone(), vec![42; 64]).unwrap(),
+        ),
+        discovery: Arc::new(pg::collection::discovery::DiscoveryRepository::new(
             pool.clone(),
-            1048576,
         )),
+        posts: Arc::new(pg::collection::posts::PostRepository::new(pool.clone())),
+        uploads: Arc::new(pg::photos::uploads::UploadRepository::new(pool.clone())),
+        receipts: Arc::new(
+            pg::photos::analysis_receipts::AnalysisReceiptRepository::new(pool.clone(), 1048576),
+        ),
         staging,
         updates: Default::default(),
         protocol_version: 1,
@@ -236,24 +243,32 @@ async fn compact_http_contract() {
     .await;
     assert_eq!(answer["wait"]["reason"], "slow_down");
     let state = WebState {
-        photos: Arc::new(pg::administration::AdministrationReadRepository::new(
+        photos: Arc::new(
+            pg::screens::administration::AdministrationReadRepository::new(pool.clone()),
+        ),
+        profiles: Arc::new(pg::profiles::directory::ProfileRepository::new(
             pool.clone(),
         )),
-        profiles: Arc::new(pg::profiles::ProfileRepository::new(pool.clone())),
-        configurations: Arc::new(pg::configurations::ConfigurationRepository::new(
+        configurations: Arc::new(pg::profiles::configurations::ConfigurationRepository::new(
             pool.clone(),
         )),
-        agents: Arc::new(pg::agents::AgentAdministrationRepository::new(pool.clone())),
-        archives: Arc::new(pg::archives::ArchiveRegistryRepository::new(pool.clone())),
-        administration: Arc::new(pg::administration::AdministrationReadRepository::new(
+        agents: Arc::new(pg::computers::agents::AgentAdministrationRepository::new(
             pool.clone(),
         )),
-        jobs: Arc::new(pg::jobs::JobAdministrationRepository::new(pool.clone())),
+        archives: Arc::new(pg::archive::archives::ArchiveRegistryRepository::new(
+            pool.clone(),
+        )),
+        administration: Arc::new(
+            pg::screens::administration::AdministrationReadRepository::new(pool.clone()),
+        ),
+        jobs: Arc::new(pg::collection::jobs::JobAdministrationRepository::new(
+            pool.clone(),
+        )),
 
         templates: Arc::new(templates().unwrap()),
         max_json_bytes: 65536,
         sign_in: Arc::new(crate::sign_in::tests::sign_in(
-            Arc::new(pg::admin_sessions::AdminSessionRepository::new(
+            Arc::new(pg::computers::admin_sessions::AdminSessionRepository::new(
                 pool.clone(),
             )),
             "fixture",
@@ -474,7 +489,7 @@ async fn compact_http_contract() {
     let preserved:bool=sqlx::query_scalar("SELECT archive_uuid=$1 AND enabled FROM library.storage_roots WHERE location_key='compact_fixture'").bind(archive).fetch_one(&pool).await.unwrap();
     assert!(preserved);
 
-    let profiles = pg::profiles::ProfileRepository::new(pool.clone());
+    let profiles = pg::profiles::directory::ProfileRepository::new(pool.clone());
     let idle = profiles
         .create_profile(
             NewProfile {

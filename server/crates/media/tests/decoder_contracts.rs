@@ -6,11 +6,11 @@ use libheif_rs::{
     Channel, ColorSpace, CompressionFormat, EncoderParameterValue, HeifContext, Image, LibHeif,
     RgbChroma,
 };
-use muselens_core::media::{
+use muselens_core::photos::media::{
     AnalysisDecision, AnalysisPolicy, AnalysisResult, HumanFilter, ImageInspector, ImageMetadata,
     ProcessingReport, verified_outcome,
 };
-use muselens_media::{bytes::hash_bytes, decoder::NativeImageInspector};
+use muselens_media::{base::bytes::hash_bytes, pictures::decoder::NativeImageInspector};
 
 fn accepted() -> Vec<String> {
     [

@@ -1,10 +1,10 @@
 //! Connecting this computer.
 use super::*;
 use crate::{
+    app::server_address::ConnectionCode,
     campaign::enrollment::{PendingEnrollment, connect},
-    server_address::ConnectionCode,
 };
-use muselens_core::refusals::Refusal;
+use muselens_core::base::refusals::Refusal;
 
 #[test]
 fn chromium_pending_enrollment_replays_original_browser_request_without_rewriting_context() {
@@ -23,7 +23,7 @@ fn chromium_pending_enrollment_replays_original_browser_request_without_rewritin
         processing_model_manifest: runtime.readiness.model_manifest.clone(),
         capabilities: None,
     };
-    let original = muselens_core::canonical::to_string(&pending).unwrap();
+    let original = muselens_core::base::canonical::to_string(&pending).unwrap();
     let code = "fixture-enrollment-code-01234567890123456789";
     let request = pending.request(&runtime, Some(code), None).unwrap();
     let mut expected = json!({"enrollment_code":code,"name":"Historical client","os_name":Current::NAME,
@@ -41,7 +41,7 @@ fn chromium_pending_enrollment_replays_original_browser_request_without_rewritin
     }
     assert_eq!(request, expected);
     assert_eq!(
-        muselens_core::canonical::to_string(&pending).unwrap(),
+        muselens_core::base::canonical::to_string(&pending).unwrap(),
         original
     );
     assert!(!original.contains("capabilities"));
@@ -49,7 +49,8 @@ fn chromium_pending_enrollment_replays_original_browser_request_without_rewritin
     let sent = json!({"browser":earlier,"architecture":"arm64-original","os_version":"original-os","earlier":[1]});
     pending.capabilities = sent.as_object().cloned();
     let stored: PendingEnrollment =
-        serde_json::from_str(&muselens_core::canonical::to_string(&pending).unwrap()).unwrap();
+        serde_json::from_str(&muselens_core::base::canonical::to_string(&pending).unwrap())
+            .unwrap();
     assert_eq!(
         stored.request(&runtime, Some(code), None).unwrap()["capabilities"],
         sent

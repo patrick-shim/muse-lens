@@ -1,0 +1,5 @@
+#!/bin/sh
+# Looks for secrets in what is about to be committed. Turned on by: node scripts/guard.mjs on
+command -v node >/dev/null || PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+command -v node >/dev/null || { echo "node is missing, so nothing was looked at. Stopped." >&2; exit 1; }
+exec node "$(git rev-parse --show-toplevel)/scripts/guard.mjs" staged

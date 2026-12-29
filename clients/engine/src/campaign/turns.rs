@@ -1,6 +1,6 @@
 //! A whole run: one job after the other is claimed and worked on, until there is none.
 use super::*;
-use muselens_core::refusals::Answer;
+use muselens_core::base::refusals::Answer;
 
 /// The claims of one run, and what the last ones came to.
 struct Turns {
@@ -204,7 +204,7 @@ impl Runner {
                 ),
                 &heartbeat,
                 false,
-                crate::api::typed,
+                crate::server::api::typed,
             )
             .await;
         match heartbeat {

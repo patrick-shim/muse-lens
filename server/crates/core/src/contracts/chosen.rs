@@ -1,10 +1,19 @@
 //! The profiles that a computer collects from by itself, again and again. The rules are in
-//! [`crate::chosen`].
+//! [`crate::collection::chosen`].
 use super::Timestamp;
-use crate::chosen::Every;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+
+/// How often the turn of a set comes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Hash)]
+#[serde(rename_all = "snake_case")]
+pub enum Every {
+    Week,
+    #[default]
+    TwoWeeks,
+    Month,
+}
 
 /// `GET /api/v1/chosen`, and the answer to every change of it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

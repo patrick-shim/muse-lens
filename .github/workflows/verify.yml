@@ -69,7 +69,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/release.mjs
-          node --test scripts/release.test.mjs scripts/tidy.test.mjs scripts/put-out.test.mjs
+          node --test scripts/release.test.mjs scripts/tidy.test.mjs scripts/put-out.test.mjs scripts/publish.test.mjs
           git ls-files -z | node --input-type=module -e '
             import { readFileSync } from "node:fs";
             import { createHash } from "node:crypto";
@@ -87,7 +87,7 @@ jobs:
             const root="clients/shared/Resources/";
             const config=JSON.parse(readFileSync(root+"native-processing.json"));
             for (const entry of Object.values(config.model_artifacts.models)) verify(root+"Models/"+entry.filename,entry.sha256);
-            assert(files.has("clients/engine/src/captions.rs"));
+            assert(files.has("clients/engine/src/captions/caption_server.rs"));
           '
 
   # What only one system compiles is seen here, before the merge and without waiting for its
@@ -263,7 +263,7 @@ jobs:
           set -euo pipefail
           copy=$(mktemp -d /tmp/muselens-copy.XXXXXXXX)
           chmod 755 "$copy"
-          git archive HEAD server | tar -x -C "$copy"
+          git archive HEAD server scripts | tar -x -C "$copy"
           sudo chown -R root:root "$copy"
           sudo chmod -R go-w,a+rX "$copy"
           sudo env "PATH=$PATH" bash "$copy/server/tests/compact-backup.sh" \

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ofScripts } from './host/system.mjs';
 
-const { StartTimes } = await ofScripts('src/main/start-times.ts');
+const { StartTimes } = await ofScripts('src/main/upkeep/start-times.ts');
 
 test('each part of a start counts from the end of the one before', () => {
   let now = 1_400;

@@ -2,16 +2,18 @@
 //! and its key opens the server from then on. A computer with a key of before stays connected.
 use muselens_core::{
     ErrorKind,
-    connecting::{ComputerDesk, ConnectionDesk, ConnectionKey, machine_hash, six_digits},
+    computers::connecting::{
+        ComputerDesk, ConnectionDesk, ConnectionKey, machine_hash, six_digits,
+    },
     contracts::{
-        agents::{EnrollmentRequest, EnrollmentRequestOsName},
+        agents::{AgentHeartbeatRequest, EnrollmentRequest, EnrollmentRequestOsName},
         computers::{ConnectedComputer, ConnectionAsk, ConnectionState},
     },
-    control::{AgentAdministration, Agents, AuthenticationMode},
+    services::control::{AgentAdministration, Agents, AuthenticationMode},
 };
-use muselens_postgres::{
+use muselens_postgres::computers::{
     agents::{AgentAdministrationRepository, AgentRepository},
-    compact_connections::Connections,
+    connections::Connections,
 };
 use serde_json::json;
 use sqlx::{
@@ -306,4 +308,49 @@ async fn a_machine_that_was_wiped_goes_on_as_the_computer_that_it_was() {
     let (new, known, _) = connects("Bought", 45, 7_002, Some(back)).await;
     assert_eq!((new, known.is_none()), (back, true));
     assert_eq!(named(back).await.name, "Bought");
+    a_computer_with_the_name_of_an_earlier_app_gets_its_own(&pool).await;
+}
+
+/// Not a test of its own: the one before counts the computers.
+async fn a_computer_with_the_name_of_an_earlier_app_gets_its_own(pool: &PgPool) {
+    let desk = Connections::new(pool.clone());
+    let owner = AgentAdministrationRepository::new(pool.clone());
+    let agents = AgentRepository::new(pool.clone(), 1, vec![7; 32]).unwrap();
+    let connected = async |name: &str| {
+        let code = owner.create_enrollment_code("owner", None, 5).await;
+        let request = EnrollmentRequest {
+            enrollment_code: code.unwrap(),
+            name: name.into(),
+            os_name: EnrollmentRequestOsName::Windows,
+            app_version: "1".into(),
+            protocol_version: 1,
+            capabilities: json!({}),
+        };
+        let enrolled = agents.enroll_agent(&request, Uuid::new_v4()).await;
+        enrolled.unwrap().agent_id
+    };
+    let says = async |id: Uuid, name: &str| {
+        let beat = AgentHeartbeatRequest {
+            app_version: "1".into(),
+            protocol_version: 1,
+            capabilities: json!({"computer_name": name}),
+        };
+        agents
+            .heartbeat_agent(id, &beat, Uuid::new_v4())
+            .await
+            .unwrap();
+        let (_, computers) = desk.computers().await.unwrap();
+        let one = computers.into_iter().find(|computer| computer.id == id);
+        one.unwrap().name
+    };
+    let first = connected("This Windows PC").await;
+    let second = connected("This Windows PC").await;
+    let chosen = connected("Chosen by the owner").await;
+    assert_eq!(says(first, "\u{202e} ").await, "This Windows PC");
+    assert_eq!(says(first, "DEMO-PC").await, "DEMO-PC");
+    // Another machine of the same name is told apart.
+    assert_eq!(says(second, "demo-pc").await, "demo-pc 2");
+    // Only a name that says nothing is replaced.
+    assert_eq!(says(first, "OTHER-PC").await, "DEMO-PC");
+    assert_eq!(says(chosen, "DEMO-3").await, "Chosen by the owner");
 }

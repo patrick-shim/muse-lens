@@ -28,7 +28,7 @@ const stubs = {
     export const safeStorage = { isEncryptionAvailable: () => false };
     export const dialog = {}, shell = {};
     export class WebContentsView {}`,
-  './engine': `
+  '../engine/engine': `
     export class NativeProcessorHost {}
     export class EngineHost {
       busy = false;
@@ -61,7 +61,7 @@ before(async () => {
   await build({
     stdin: {
       contents:
-        "export { Controller } from './src/host/controller.ts'; export * from './src/host/pace.ts'; export { ClientFault } from './src/host/protocol.ts';",
+        "export { Controller } from './src/host/controller/controller.ts'; export * from './src/host/instagram/pace.ts'; export { ClientFault } from './src/host/base/protocol.ts';",
       resolveDir: desktop,
       loader: 'ts',
     },
@@ -74,7 +74,7 @@ before(async () => {
       {
         name: 'pace-stubs',
         setup(plugin) {
-          plugin.onResolve({ filter: /^(electron|\.\/engine)$/ }, (args) => ({
+          plugin.onResolve({ filter: /^(electron|\.\.\/engine\/engine)$/ }, (args) => ({
             path: args.path,
             namespace: 'pace-test',
           }));

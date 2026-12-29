@@ -6,14 +6,17 @@
 #   bash scripts/try-server.sh database          the same with a change of the database, after the
 #                                                owner agreed to it
 #   bash scripts/try-server.sh build [NAME]      only send and build, so that the next one is quick
-#   bash scripts/try-server.sh back              the published server again
-#   bash scripts/try-server.sh back now          the same without waiting for work or a backup
+#   bash scripts/try-server.sh back              the server that ran right before this one, and once
+#                                                more the other way. Never changes the database
+#   bash scripts/try-server.sh published         the published server and its database again
+#   bash scripts/try-server.sh back now          either of the two without waiting for work or a
+#                                                backup
 # On the server itself the same commands work without a name. Takes the checkout as it is, with
 # changes that are not committed. Only the first build is long. It makes a backup when the last
 # one is older than 26 hours, as one is made every night, holds new work back like the updater,
-# waits until nothing runs and replaces the server. One that does not answer is replaced by the one that ran before. A change of the database is refused without the
-# word for it. With it the server stops for the backup and the change, and when anything fails the
-# change is taken back. The program for the daily backup only knows one database, so it changes
+# waits until nothing runs and replaces the server. One that does not answer is replaced by the one
+# that ran before. A change of the database is refused without the word for it. With it the server
+# stops for the backup and the change, and when anything fails the change is taken back. The program for the daily backup only knows one database, so it changes
 # along. A version that is published meanwhile and does not work makes the updater go back to the
 # published server and its database. The updater still knows the published version only: apps are offered
 # that one, and the next published version replaces this one.
@@ -28,16 +31,16 @@ usage() { sed -n '2,/^set /{/^set /!p;}' "$0"; exit 2; }
 mode='' name='' now=''
 for word; do
     case $word in
-        build|back|database) [[ -z $mode ]] || usage; mode=$word;;
+        build|back|published|database) [[ -z $mode ]] || usage; mode=$word;;
         now) now=now;;
         -*) usage;;
         *) [[ -z $name ]] || usage; name=$word;;
     esac
 done
-[[ -z $now || $mode == back ]] || usage
+[[ -z $now || $mode == back || $mode == published ]] || usage
 # Other code has another number, or nobody sees that it is another server.
 # What was sent to the server was looked at before.
-if [[ $mode != back && -f $repo/scripts/release.mjs ]] && command -v node >/dev/null; then
+if [[ $mode != back && $mode != published && -f $repo/scripts/release.mjs ]] && command -v node >/dev/null; then
     used=()
     [[ $mode == build ]] || used=(--used server)
     node "$repo/scripts/release.mjs" ${used[@]+"${used[@]}"} >/dev/null || stop 'The versions do not fit. Nothing was changed.'
@@ -91,6 +94,8 @@ image=muselens-backend
 published=$(cd "$home/current" && pwd -P)
 program="$published/bin/muselens-ops"
 trial="$home/trial"
+# The one that ran before the present one, for `back`. Without a release.env it was the published one.
+previous="$home/trial-before"
 status="$home/updates/shared/status.json"
 operate() {
     "$program" --project-root "$published" --environment-file "$home/settings/operator.env" "$@"
@@ -104,6 +109,8 @@ after_restart() { compose "$1" ps --all --quiet | xargs --no-run-if-empty docker
 # A server that only waits for a backup or a change comes back by itself after a power cut.
 pause() { after_restart "$1" always && compose "$1" stop; }
 named() { echo "$image:$(sed -n 's/^MUSELENS_IMAGE_TAG=//p' "$1/release.env")"; }
+# Whether this is the one in the container, also when it is not healthy.
+is() { [[ -f $1/release.env && $(compose "$1" ps --all --format '{{.Image}}' 2>/dev/null) == "$(named "$1")" ]]; }
 runs() { [[ $(compose "$1" ps --format '{{.Image}} {{.State}} {{.Health}}') == "$(named "$1") running healthy" ]]; }
 version_of() { sed -n 's/^pub const SERVER_VERSION: &str = "\(.*\)";$/\1/p' "$1"; }
 start() {
@@ -124,6 +131,12 @@ works() { # folder, numbers or nothing
         [[ -z $number || $answer == *"$number"[,}]* ]] || { echo "It runs, but not as $number: $answer" >&2; return 1; }
     done <<< "$2"
     curl -fsS --noproxy '*' --max-time 15 "http://$address/readyz" >/dev/null
+}
+says() { # what the server in the container calls itself, in one line
+    local address
+    address=$(compose "$1" port backend 8080) &&
+        curl -fsS --noproxy '*' --max-time 15 "http://$address/healthz" |
+        sed -nE 's/.*"version":"([^"]*)".*/\1 &/; s/^([^ ]*) .*"build":([0-9]+).*/\1 build \2/p'
 }
 # The server reads there whether it may give out new work. The next look of the updater writes
 # it anew, so nothing stays held back when this ends in any way.
@@ -243,12 +256,13 @@ copy_backups() {
     echo "The backup is copied to the second folder meanwhile: $work/copies.log"
 }
 replace() { # new folder, numbers or nothing, schema
-    local old=$published ended=0 until=$((SECONDS + 3600)) before fits asked=$now rescue='bash scripts/try-server.sh back'
+    local old=$published ended=0 until=$((SECONDS + 3600)) before fits asked=$now rescue='bash scripts/try-server.sh published'
     # The same once more would fail the same way.
-    [[ $mode != back ]] || rescue+=' now'
+    [[ $mode != published ]] || rescue+=' now'
     alone
     # One that has just started is not healthy yet.
-    [[ $(compose "$trial" ps --all --format '{{.Image}}' 2>/dev/null) != "$(named "$trial" 2>/dev/null)" ]] || old=$trial
+    ! is "$trial" || old=$trial
+    ran=$old
     # One that was cut off could have left a program that does not know the database.
     before=$(present)
     tools "$before" || true
@@ -258,8 +272,8 @@ replace() { # new folder, numbers or nothing, schema
     trap 'tell up_to_date' EXIT
     # One that is broken never finishes its work.
     [[ -n $now ]] || answers "$old" || { echo 'The present server does not answer.'; now=now; }
-    # Nobody wants one back that does not run.
-    [[ -z $now ]] || runs "$old" || old=$published
+    # Nobody wants one back that does not run. But `back` never changes the database.
+    [[ -z $now ]] || runs "$old" || [[ $mode == back && $before != "$has" ]] || old=$published
     # The database of the one that would come back.
     fits=$before
     [[ $old != "$published" ]] || fits=$has
@@ -294,10 +308,23 @@ replace() { # new folder, numbers or nothing, schema
         stop 'The server is the one that ran before.'
     fi
 }
-settle() { rm -rf "$trial"; mv "$1" "$trial"; } # folder of the one that runs
-tidy() { # image to keep
+settle() { # folder of the one that runs now, of the one that ran until now
+    local aside="$home/trial-aside"
+    rm -rf "$aside"
+    [[ $2 != "$trial" ]] || mv "$trial" "$aside"
+    if [[ $1 != "$published" && $1 != "$trial" ]]; then
+        rm -rf "$trial"
+        mv "$1" "$trial"
+    fi
+    rm -rf "$previous"
+    if [[ -d $aside ]]; then mv "$aside" "$previous"; else mkdir "$previous"; fi
+    [[ $1 == "$published" ]] || says "$trial" > "$trial/says" || true
+}
+tidy() { # All images of trials but that of the present one and that of the one before.
+    local keep='' folder
+    for folder in "$trial" "$previous"; do [[ ! -f $folder/release.env ]] || keep+=" $(named "$folder") "; done
     docker images "$image" --format '{{.Repository}}:{{.Tag}}' | { grep ":trial-" || true; } |
-        while read -r known; do [[ $known == "$1" ]] || docker rmi "$known" >/dev/null || true; done
+        while read -r known; do [[ $keep == *" $known "* ]] || docker rmi "$known" >/dev/null || true; done
 }
 
 mkdir -p "$ways"/{changes,programs}
@@ -319,25 +346,67 @@ has=$(<"$published/database.identity")
 
 # From one that was cut off right after its start: what runs already gets its place, or going back
 # from the next one would skip it.
-if [[ -f $home/trial-new/release.env ]] &&
-    [[ $(compose "$home/trial-new" ps --all --format '{{.Image}}' 2>/dev/null) == "$(named "$home/trial-new")" ]] && answers "$home/trial-new"; then
-    settle "$home/trial-new"
+for cut in "$home/trial-new" "$previous"; do
+    is "$cut" && answers "$cut" || continue
+    if [[ -d $trial ]]; then settle "$cut" "$trial"; else settle "$cut" "$published"; fi
+done
+
+known=$(present)
+# One from before this was noted. Its database is the present one, as it works.
+if is "$trial" && works "$trial" ''; then
+    [[ -s $trial/database ]] || echo "$known" > "$trial/database"
+    [[ -s $trial/says ]] || says "$trial" > "$trial/says" || true
+fi
+
+if [[ $mode == published ]]; then
+    if works "$published" '' && [[ $known == "$has" ]]; then
+        echo 'The published server runs already.'
+    else
+        replace "$published" '' "$has"
+        [[ $ran == "$published" ]] || settle "$published" "$ran"
+        tidy
+    fi
+    echo "The published server runs: $(says "$published" || true)"
+    exit
 fi
 
 if [[ $mode == back ]]; then
-    if works "$published" '' && [[ $(present) == "$has" ]]; then echo 'The published server runs already.'; else replace "$published" '' "$has"; fi
-    rm -rf "$trial"
-    tidy ''
-    echo 'The published server runs.'
+    alone # Or the updater could replace the server while this looks for the one before.
+    target=''
+    if is "$trial"; then
+        if [[ -f $previous/release.env ]]; then target=$previous; elif [[ -d $previous ]]; then target=$published; fi
+    elif [[ -f $trial/release.env ]]; then
+        target=$trial # An update of the published server replaced it.
+    elif [[ -f $previous/release.env ]]; then
+        target=$previous
+    fi
+    other='The published server and its database: bash scripts/try-server.sh published'
+    [[ -n $target ]] || stop "It is not known which server ran before this one. Nothing was changed. $other"
+    if [[ $target == "$published" ]]; then
+        what='the published server' wants=$has
+    else
+        what=$(cat "$target/says" 2>/dev/null) || true
+        what="${what:-the server} ($(sed -n 's/^MUSELENS_IMAGE_TAG=//p' "$target/release.env"))"
+        wants=$(cat "$target/database" 2>/dev/null) || true
+        docker image inspect "$(named "$target")" >/dev/null 2>&1 ||
+            stop "The server before is $what, but its image is gone. Nothing was changed. $other"
+    fi
+    [[ $wants == "$known" ]] ||
+        stop "The server before is $what. It works with the database ${wants:0:16}, but the present one is ${known:0:16}. Nothing was changed, as going back does not change the database. $other"
+    echo "Back to $what."
+    replace "$target" '' "$known"
+    settle "$target" "$ran"
+    tidy
+    [[ $target == "$published" ]] || target=$trial
+    echo "The server before runs again: $(says "$target" || true). Once more the other way: bash scripts/try-server.sh back"
     exit
 fi
 
 source="$repo/server"
-version=$(version_of "$source/crates/core/src/product.rs")
+version=$(version_of "$source/crates/core/src/base/product.rs")
 needs=$(<"$source/crates/postgres/sql/compact/identity.sha256")
-numbers=$(numbers_of "$source/crates/core/src/product.rs")
+numbers=$(numbers_of "$source/crates/core/src/base/product.rs")
 [[ -n $version && -n $needs && $(wc -l <<< "$numbers") == 3 ]] || stop 'The versions could not be read.'
-known=$(present)
 if [[ $needs != "$known" ]]; then
     way "$known" "$needs" >/dev/null && way "$needs" "$known" >/dev/null ||
         stop "No way there and back between the databases ${known:0:16} and ${needs:0:16}. Is this checkout older than the server?"
@@ -361,12 +430,16 @@ build unified --build-arg "MUSELENS_MADE=$(date -u +%Y-%m-%dT%H:%M:%SZ)" --tag "
 echo "Built in $SECONDS s"
 if [[ $mode == build ]]; then docker rmi "$image:$tag" >/dev/null; rm -rf "$new"; exit; fi
 echo "MUSELENS_IMAGE_TAG=$tag" > "$new/release.env"
+echo "$needs" > "$new/database"
 compose "$new" config --quiet || stop 'The settings of this server do not fit. Nothing was changed.'
 [[ $needs == "$has" ]] || put "$new/muselens-ops" "$ways/programs/$needs"
 replace "$new" "$numbers" "$needs"
-settle "$new"
+settle "$new" "$ran"
 copy_backups
-tidy "$image:$tag"
+tidy
+# The one before works with the database from before the change.
+undo=back
+[[ $needs == "$known" ]] || undo='published, as the database changed'
 # It runs already, so nothing in the look at it all makes this fail.
 compose "$trial" exec -T backend muselens server report || true
-echo "$(tr -d '"' <<< "$numbers" | paste -sd " ") runs, $tag. To go back: bash scripts/try-server.sh back"
+echo "$(tr -d '"' <<< "$numbers" | paste -sd " ") runs, $tag. To go back: bash scripts/try-server.sh $undo"

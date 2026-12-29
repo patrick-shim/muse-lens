@@ -1,7 +1,7 @@
 //! Whether somebody is in a photo. It is asked before any model sees the photo.
 use super::*;
-use muselens_client_engine::detector::Detector;
-use muselens_core::media::{AnalysisPolicy, ByteIdentity, PersonFilter};
+use muselens_client_engine::photos::detector::Detector;
+use muselens_core::photos::media::{AnalysisPolicy, ByteIdentity, PersonFilter};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Verdict {
@@ -50,7 +50,7 @@ impl Judge for PersonGate {
         &self.policy.policy_sha256
     }
     async fn judge(&self, bytes: &[u8], identity: &ByteIdentity) -> Result<Verdict> {
-        let mime = muselens_client_engine::captions::image_mime(bytes).ok_or("format")?;
+        let mime = muselens_caption_engine::image_mime(bytes).ok_or("format")?;
         bootstrap::atomic_private(&self.scratch, bytes, false)?;
         let judged = async {
             while Current::app_changes() {

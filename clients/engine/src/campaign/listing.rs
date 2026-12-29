@@ -2,11 +2,11 @@
 //! them may not do for now the other one can go on with.
 use super::*;
 use crate::{
-    browser::discovery::{Begun, Discovery},
-    cooldown::Hold,
-    wake::Instant,
+    base::cooldown::Hold,
+    instagram::browser::discovery::{Begun, Discovery},
+    waiting::wake::Instant,
 };
-use muselens_core::pace::LISTS_A_DAY;
+use muselens_core::collection::pace::LISTS_A_DAY;
 
 /// What the work on the posts of a job knows, however often its list is read.
 #[derive(Default)]
@@ -117,9 +117,7 @@ impl Runner {
             .await
         {
             Err(posts) if is_limit(&posts) => Err(sooner(rest, since, Some(posts))),
-            Err(error) if error.kind != Kind::PostFailureCeiling || error.is_page_changed() => {
-                Err(error)
-            }
+            Err(error) if !error.is_of_these_posts() => Err(error),
             _ => Err(sooner(rest, since, None)),
         }
     }

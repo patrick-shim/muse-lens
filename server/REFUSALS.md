@@ -4,7 +4,7 @@
 `X-MuseLens-Reason`에는 까닭, `X-MuseLens-Answer`에는 앱이 할 일이 적힙니다. 본문의 `code`와
 `message`는 이미 설치된 앱을 위해 그대로 둡니다. 옛 앱은 본문에 다른 칸이 있으면 읽지 못합니다.
 
-까닭은 `crates/core/src/refusals.rs`에 한 번만 적고 이 표에 한 줄을 더합니다. 시험은 둘이 같은지,
+까닭은 `crates/core/src/base/refusals.rs`에 한 번만 적고 이 표에 한 줄을 더합니다. 시험은 둘이 같은지,
 까닭 없는 거절이 코드에 새로 생기지 않았는지(`crates/core/tests/refusals.rs`), 실제 답에 헤더가
 있는지 봅니다.
 

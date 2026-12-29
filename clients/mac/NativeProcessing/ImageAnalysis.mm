@@ -174,7 +174,8 @@ NSDictionary *imageFormat(NSString *type, NSData *data) {
         NSData *bytes = readFile([[_resources stringByAppendingPathComponent:@"Models"] stringByAppendingPathComponent:model[@"filename"]], maximumBytes, false);
         require(bytes.length == [model[@"byte_size"] unsignedLongLongValue] && [hash(bytes) isEqual:model[@"sha256"]]);
     }
-    _detector = [[NativeDetector alloc] initWithModelDirectory:[_resources stringByAppendingPathComponent:@"Models"] error:nil];
+    _detector = [[NativeDetector alloc] initWithModelDirectory:[_resources stringByAppendingPathComponent:@"Models"]
+                                                     identity:[modelManifest substringToIndex:16] error:nil];
     require(_detector != nil); _manifest = manifest;
 }
 - (NSString *)readiness {

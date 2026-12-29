@@ -1,10 +1,10 @@
 //! The Task Scheduler, the part of Windows that starts programs by itself. An ordinary user may
 //! use it, and finds the task there by its name, also to turn it off.
-use super::Identity;
-use crate::{
-    platform::Beside,
-    update::setup::{done, system},
+use super::{
+    Identity,
+    programs::{done, system},
 };
+use crate::platform::Beside;
 use std::{fs, io, path::Path, thread::sleep, time::Duration};
 
 pub struct TaskScheduler;

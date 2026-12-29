@@ -1,0 +1,242 @@
+//! What the owner chooses for every computer: which photos, how fast and at which hours.
+use crate::base::hours::{Hours, LONGEST_DAY_FREE, LONGEST_FREE, Window};
+use crate::contracts::Timestamp;
+use crate::contracts::pace::{Lowered, Speed, Used};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+/// Which photos new work saves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PhotoChoice {
+    /// Also those of which it is not sure that somebody is in them.
+    AnyTrace,
+    /// Only those with somebody in them for sure.
+    Person,
+}
+
+/// `GET /api/v1/photo-choice`, and the answer to a change of it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PhotoChoiceState {
+    pub choice: PhotoChoice,
+    /// The line that the owner drew: a photo is saved from this score on with `any_trace`.
+    pub any_trace_from: f64,
+    pub person_from: f64,
+}
+
+/// `PUT /api/v1/photo-choice`. It holds for every computer from the next work on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PhotoChoiceChange {
+    pub choice: PhotoChoice,
+    /// Another line for `any_trace`. Without it the line stays where the owner left it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub any_trace_from: Option<f64>,
+}
+/// `POST /web/v1/photo-choice`, as the administrator asks it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ChangePhotoChoice {
+    pub request_id: Uuid,
+    pub change: PhotoChoiceChange,
+}
+impl PhotoChoiceChange {
+    /// Whether the line lies where the detector can tell photos apart.
+    pub fn validate(&self, person_from: f64) -> crate::Result<()> {
+        let fits = match (self.choice, self.any_trace_from) {
+            (_, None) => true,
+            // Apps keep the scores of photos in thousandths, so a finer line would not be true.
+            (PhotoChoice::AnyTrace, Some(from)) => {
+                (LOWEST_LINE..person_from).contains(&from)
+                    && (from * 1000.0).round() / 1000.0 == from
+            }
+            (PhotoChoice::Person, Some(_)) => false,
+        };
+        fits.then_some(())
+            .ok_or_else(|| crate::Error::invalid("The line for saved photos is out of range."))
+    }
+}
+
+/// One of the speeds that the owner can choose.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SpeedOffer {
+    pub speed: Speed,
+    /// About how long 100 posts take.
+    pub minutes_for_100_posts: u32,
+    pub posts_a_day: i64,
+}
+/// `GET /api/v1/speed`, and the answer to a change of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SpeedState {
+    pub speed: Speed,
+    pub offers: Vec<SpeedOffer>,
+    pub hours: HoursState,
+    /// What was opened on Instagram in the last 24 hours, if anything. Servers up to build 203
+    /// told it for each login.
+    pub used: Vec<Used>,
+    /// Only while the limits are lower than the chosen speed has them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lowered: Option<Lowered>,
+    /// When the next post may be opened, if not now. A list may be read before that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub posts_from: Option<Timestamp>,
+    /// What fills the limit of a day now. Servers up to build 203 do not tell it, and know no
+    /// [`SpeedChange::count`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub counted: Option<Counted>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Counted {
+    pub posts: i64,
+    pub lists: i64,
+    /// So many posts may be opened by the end of the hours that are open now.
+    pub most_posts: i64,
+    /// Only after the owner let the day begin anew, for 24 hours.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<Timestamp>,
+}
+/// The hours of the day in which the owner wants to collect, in the time of Korea.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HoursState {
+    pub on: bool,
+    pub windows: Vec<Window>,
+    /// Until then the hours do not count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub free_until: Option<Timestamp>,
+    /// Until then the posts of 24 hours are not limited. Every other limit stays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub day_free_until: Option<Timestamp>,
+    /// Only while nothing is collected because of the hours.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opens_at: Option<Timestamp>,
+}
+impl HoursState {
+    pub fn new(hours: Hours, now: i64) -> Self {
+        let time = |at| chrono::DateTime::from_timestamp(at, 0).map(Timestamp::from);
+        let opens = Some(hours.opens(now)).filter(|at| *at > now);
+        let day_free_until = hours
+            .day_free_until
+            .filter(|_| !hours.day_counts(now))
+            .and_then(time);
+        Self {
+            on: hours.on,
+            windows: hours.windows,
+            free_until: hours.free_until.filter(|at| *at > now).and_then(time),
+            day_free_until,
+            opens_at: opens.and_then(time),
+        }
+    }
+}
+/// `PUT /api/v1/speed`. It holds for every computer from its next step on Instagram. What is
+/// left out stays.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SpeedChange {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed: Option<Speed>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hours: Option<HoursChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub free: Option<FreeChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub day: Option<DayChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<CountChange>,
+}
+/// `POST /web/v1/speed`, as the administrator asks it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeSpeed {
+    pub request_id: Uuid,
+    pub change: SpeedChange,
+}
+/// What was counted for the limit of a day. A wait after a 429 and a lowered limit stay, and so
+/// do the limits of ten minutes and an hour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CountChange {
+    /// Begin at nothing now.
+    Anew,
+}
+/// Leave the posts of 24 hours unlimited for a time.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DayChange {
+    Until(Timestamp),
+    /// They are limited again.
+    End,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct HoursChange {
+    pub on: bool,
+    /// Left out, they stay as they are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub windows: Option<Vec<Window>>,
+}
+/// Set the hours aside for a time. The limits of the pace stay.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FreeChange {
+    /// Until the hours begin the next time.
+    Once,
+    Until(Timestamp),
+    /// The hours count again.
+    End,
+}
+impl SpeedChange {
+    /// The hours after this change, or none when it does not touch them.
+    pub fn hours_after(&self, before: Hours, now: i64) -> crate::Result<Option<Hours>> {
+        let mut hours = before.clone();
+        if let Some(HoursChange { on, windows }) = self.hours.clone() {
+            hours.on = on;
+            hours.windows = windows.unwrap_or(hours.windows);
+            hours = hours.checked()?;
+        }
+        match &self.free {
+            // Without a rest there is nothing to set aside.
+            Some(FreeChange::Once) => {
+                let opens = hours.opens(now);
+                if opens > now {
+                    hours.free_until = Some(opens);
+                }
+            }
+            Some(FreeChange::Until(until)) => {
+                let until = until.utc().timestamp();
+                if !(now + 1..=now + LONGEST_FREE).contains(&until) {
+                    return Err(crate::Error::invalid(
+                        "The hours can be set aside for at most two weeks from now.",
+                    ));
+                }
+                hours.free_until = Some(until);
+            }
+            Some(FreeChange::End) => hours.free_until = None,
+            None => {}
+        }
+        match &self.day {
+            Some(DayChange::Until(until)) => {
+                let until = until.utc().timestamp();
+                if !(now + 1..=now + LONGEST_DAY_FREE).contains(&until) {
+                    return Err(crate::Error::invalid(
+                        "The posts of 24 hours can be unlimited for at most one day from now.",
+                    ));
+                }
+                hours.day_free_until = Some(until);
+            }
+            Some(DayChange::End) => hours.day_free_until = None,
+            None => {}
+        }
+        Ok((hours != before).then_some(hours))
+    }
+}
+
+/// Below this score the detector sees nothing at all.
+pub const LOWEST_LINE: f64 = 0.01;
+
+/// `GET /api/v1/photos/sample?count=N`: photos of the library by which the owner can judge
+/// a line. Up to a quarter of them are ones in which a person was doubtful.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PhotoSample {
+    pub photos: Vec<i64>,
+}

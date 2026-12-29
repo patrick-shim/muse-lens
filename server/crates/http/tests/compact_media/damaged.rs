@@ -1,7 +1,7 @@
 //! Photos that went bad on the NAS.
 use super::*;
 use muselens_core::contracts::web::ProblemKind;
-use muselens_postgres::archive_checks::ArchiveChecks;
+use muselens_postgres::collection::archive_checks::ArchiveChecks;
 
 /// The owner is told of a photo that was cut off and keeps the file. Once it is deleted, the
 /// photo is taken again.

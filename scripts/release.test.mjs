@@ -31,7 +31,7 @@ function copy(t) {
 test('only the side that is raised changes, and builds never repeat', (t) => {
   const { read, run, file } = copy(t);
   const before = read();
-  const product = () => readFileSync(file('server/crates/core/src/product.rs'), 'utf8');
+  const product = () => readFileSync(file('server/crates/core/src/base/product.rs'), 'utf8');
   assert.equal(run(), 'ok');
   assert.equal(run('--next', 'server', '8.00.00'), 'ok');
   const server = read();

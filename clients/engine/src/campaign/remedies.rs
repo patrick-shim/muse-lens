@@ -1,9 +1,9 @@
 //! What is done by itself about an end that no owner could do anything about.
 //!
 //! Everything here is a `match` without a rest, so a new kind of error does not compile before
-//! somebody decided about it. What the app does afterwards is in `desktop/src/main/outage.ts`.
+//! somebody decided about it. What the app does afterwards is in `desktop/src/main/collecting/outage.ts`.
 use super::*;
-use muselens_core::refusals::Answer;
+use muselens_core::base::refusals::Answer;
 
 /// What can be done about a run that ended.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

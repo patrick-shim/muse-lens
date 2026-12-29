@@ -3,17 +3,17 @@ import { AppBar, Button, Notice, Status, applyTheme, type NavItem } from '../../
 import { UNREAD } from '../../../../server/generated/situations';
 import { mainAction, worries } from '../shared/presentation';
 import type { Screen, UnreadFile } from '../shared/view';
-import { ask, keysOf, platform, useView } from './bridge';
-import { Captions } from './Captions';
-import { Collect } from './Collect';
-import { Health } from './Health';
-import { History } from './History';
-import { MachineTicker } from './Machine';
-import { useJoined, useScreen, useSeen } from './hooks';
-import { logo } from './logo';
-import { Profiles } from './Profiles';
-import { Settings } from './Settings';
-import { Version, VersionLine } from './Version';
+import { ask, keysOf, platform, useView } from './parts/bridge';
+import { Captions } from './captions/Captions';
+import { Collect } from './collect/Collect';
+import { Health } from './status/Health';
+import { History } from './status/History';
+import { MachineTicker } from './parts/Machine';
+import { useJoined, useScreen, useSeen } from './parts/hooks';
+import { logo } from './parts/logo';
+import { Profiles } from './profiles/Profiles';
+import { Settings } from './settings/Settings';
+import { Version, VersionLine } from './parts/Version';
 
 const SCREENS: readonly NavItem<Screen>[] = [
   { id: 'collect', label: '수집', icon: 'images' },

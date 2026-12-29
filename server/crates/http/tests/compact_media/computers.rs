@@ -7,9 +7,9 @@ use super::{
 };
 use axum::http::StatusCode;
 use muselens_core::{
-    canonical,
-    configuration::ValidatedConfiguration,
-    media::{AnalysisDecision::Human, HISTORICAL_MODEL_MANIFEST, HumanFilter},
+    base::canonical,
+    photos::media::{AnalysisDecision::Human, HISTORICAL_MODEL_MANIFEST, HumanFilter},
+    setup::configuration::ValidatedConfiguration,
 };
 use muselens_media::worker::ArchiveWorker;
 use serde_json::{Value, json};

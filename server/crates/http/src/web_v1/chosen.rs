@@ -8,9 +8,9 @@ use axum::{
     routing::{get, post, put},
 };
 use muselens_core::{
-    chosen::ChosenStore,
+    collection::chosen::ChosenStore,
     contracts::chosen::{Chosen, ChosenChange, ChosenLeft, ChosenNow, ChosenPassed},
-    control::{Agents, AuthenticationMode},
+    services::control::{Agents, AuthenticationMode},
 };
 use std::sync::Arc;
 

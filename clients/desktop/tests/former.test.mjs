@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { ofScripts } from './host/system.mjs';
 
-const { appFolder, folderNews, forgetFormer, moveLater } = await ofScripts('src/main/former.ts');
+const { appFolder, folderNews, forgetFormer, moveLater } = await ofScripts('src/main/upkeep/former.ts');
 
 /** An engine that answers each question with the next line kept for it. */
 function engine(t, answers, seconds = 0) {

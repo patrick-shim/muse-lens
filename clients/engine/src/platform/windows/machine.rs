@@ -1,6 +1,6 @@
 //! Which machine this is: the number that the board has from its maker, as Windows read it at its
 //! start. It stays when Windows is installed anew.
-use muselens_core::connecting::machine_hash;
+use muselens_core::computers::connecting::machine_hash;
 use uuid::Uuid;
 use windows_sys::Win32::System::{
     Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RRF_SUBKEY_WOW6464KEY, RegGetValueW},

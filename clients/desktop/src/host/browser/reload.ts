@@ -1,7 +1,7 @@
 /** Loading the page that is open once more, from Instagram and not from what the page remembers. */
-import { canonicalRoute, sameRoute } from '../addresses';
-import { isPost } from '../instagram';
-import { ClientFault } from '../protocol';
+import { canonicalRoute, sameRoute } from './addresses';
+import { isPost } from '../instagram/instagram';
+import { ClientFault } from '../base/protocol';
 import { liveFrame, nativeLoadError } from './facts';
 import type { Command, Held } from './held';
 

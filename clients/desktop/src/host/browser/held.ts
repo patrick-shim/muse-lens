@@ -1,8 +1,8 @@
 /** What the page is at while the engine works in it. The commands read and change it. */
 import type { WebContents, WebFrameMain } from 'electron';
-import type { DesktopState } from '../contracts';
-import type { Request, TraceInput } from '../protocol';
-import type { NavigationRateLimitObserver } from '../rate-limit-response';
+import type { DesktopState } from '../base/contracts';
+import type { Request, TraceInput } from '../base/protocol';
+import type { NavigationRateLimitObserver } from '../instagram/rate-limit-response';
 import type { BrowserCommandFailure, BrowserCommandRejection } from './facts';
 
 export abstract class Held {

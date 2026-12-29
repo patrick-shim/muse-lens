@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { isProblem, plainName, useSpaced, type Problem } from 'muselens-ui';
 import type { Computers } from '../../../generated/web-v1';
-import { change, get } from '../api';
+import { change, get } from '../base/api';
 
 const ADDRESS = '/web/v1/computers';
 const OPEN = 2_000;

@@ -149,7 +149,7 @@ async fn what_the_owner_decided_is_left_as_it_is() {
 /// The code of all of these is the same `conflict`, and only what stands beside it tells them apart.
 #[tokio::test]
 async fn a_refused_claim_goes_as_the_server_says() {
-    use muselens_core::refusals::Refusal;
+    use muselens_core::base::refusals::Refusal;
     let other = job(Uuid::new_v4());
     let queued = || Reply::Json(200, queued_status(&other));
     let (claims, done, _, job) = goes(
@@ -198,7 +198,7 @@ async fn a_refused_claim_goes_as_the_server_says() {
 
 #[test]
 fn a_page_or_a_rest_never_makes_a_run_begin_anew() {
-    use crate::error::GridRouteRefusal;
+    use crate::base::error::GridRouteRefusal;
     for error in [
         Error::new(Kind::Validation),
         Error::new(Kind::Protocol),

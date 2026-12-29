@@ -2,8 +2,8 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
-import { ClientFault, parseStrict } from '../protocol';
-import type { PrivateFiles } from '../system';
+import { ClientFault, parseStrict } from '../base/protocol';
+import type { PrivateFiles } from '../base/system';
 
 type Operation = 'check-dir' | 'create-dir' | 'check-file' | 'read' | 'write';
 let engine: string | undefined;

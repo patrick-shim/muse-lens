@@ -1,10 +1,10 @@
 //! Ignored, explicitly socket-gated. The gallery through the runtime account on invented
 //! photos of one folder. Run by tests/compact-library.sh --typed.
 use muselens_core::{
+    archive::gallery::{CaptionOutcome, Gallery, GalleryQuestion},
     contracts::gallery::{CaptionAuthor, CaptionRequest, GalleryView, PhotoDetail},
-    gallery::{CaptionOutcome, Gallery, GalleryQuestion},
 };
-use muselens_postgres::gallery::GalleryRepository;
+use muselens_postgres::archive::gallery::GalleryRepository;
 use sqlx::{
     PgPool,
     postgres::{PgConnectOptions, PgPoolOptions, PgSslMode},

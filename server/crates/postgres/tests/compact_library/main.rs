@@ -4,21 +4,27 @@ mod caption_storm;
 
 use muselens_core::{
     ErrorKind,
-    configuration::{OWNER_UNCERTAIN_THRESHOLD, default_configuration},
+    captions::training::{Outcome, REVISION},
     contracts::captions::{CaptionClaimWish, CaptionEnd},
     contracts::web::{PhotoChoice, PhotoChoiceChange},
-    control::Configurations,
-    names::trash_path,
-    training::{Outcome, REVISION},
-    web_views::{CaptionWork, LibraryOverview},
+    names::photo_names::trash_path,
+    services::{
+        control::Configurations,
+        web_views::{CaptionWork, LibraryOverview},
+    },
+    setup::configuration::{OWNER_UNCERTAIN_THRESHOLD, default_configuration},
 };
 use muselens_postgres::{
-    caption_claims::{self, CaptionClaim, CaptionRepository},
-    compact_captions::OwnerCaptions,
-    compact_moves::{ArchiveMoves, ArchivePath, MoveReason, MoveRequest},
-    compact_photos::{NewPath, link_edited, presence, record_paths},
-    configurations::ConfigurationRepository,
-    web_library::LibraryRepository,
+    archive::{
+        moves::{ArchiveMoves, ArchivePath, MoveReason, MoveRequest},
+        places::{NewPath, link_edited, presence, record_paths},
+    },
+    captions::{
+        caption_claims::{self, CaptionClaim, CaptionRepository},
+        owner_captions::OwnerCaptions,
+    },
+    profiles::configurations::ConfigurationRepository,
+    screens::library::LibraryRepository,
 };
 use sqlx::{
     PgPool,
@@ -661,7 +667,7 @@ async fn the_line_of_the_owner_is_kept_while_only_sure_photos_are_saved() {
     lower["person_filter"]["confidence_threshold"] = serde_json::json!(0.35);
     let lower = configurations
         .create_config_revision(
-            &muselens_core::configuration::ValidatedConfiguration::new(lower).unwrap(),
+            &muselens_core::setup::configuration::ValidatedConfiguration::new(lower).unwrap(),
             "fixture",
             None,
         )

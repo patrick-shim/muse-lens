@@ -3,10 +3,10 @@
 //!   cargo test --test update_installed -- --ignored --nocapture
 //! No server can be reached there. So the first update has to end with the version before,
 //! and for the second one this test says in place of the app that the server answered.
-use muselens_client_engine::update::{
+use muselens_client_engine::upkeep::update::{
     Folder, Install, Installed, Last, Patience, Problem, install,
 };
-use muselens_core::{CLIENT_BUILD, CLIENT_VERSION, app_folder::AppFolder};
+use muselens_core::{CLIENT_BUILD, CLIENT_VERSION, computers::app_folder::AppFolder};
 use muselens_release::{
     MANIFEST_FILE, Manifest, Package, SIGNATURE_FILE, Signer, Target, TrustedKeys,
 };

@@ -1,9 +1,11 @@
 //! Full PostgreSQL backups tied to a held, read-only exported snapshot and native evidence.
+mod bound;
 mod checksum;
 pub mod copies;
 mod creation;
 mod dump;
 mod manifest;
+mod names;
 mod publication;
 pub mod restoring;
 mod retention;
@@ -19,16 +21,19 @@ use std::{
 
 use chrono::{DateTime, Utc};
 use muselens_core::{Error, Result};
-use muselens_postgres::{connection::DatabaseRole, schema};
+use muselens_postgres::base::{connection::DatabaseRole, schema};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::{
-    config::DeploymentSettings,
-    filesystem::{Directory, PendingFile, PublishedFile, open_private, read_private},
-    probes, process,
+    base::{
+        config::DeploymentSettings,
+        filesystem::{Directory, PendingFile, PublishedFile, open_private, read_private},
+        process,
+    },
+    readiness::probes,
 };
 
 use checksum::*;

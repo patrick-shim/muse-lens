@@ -17,6 +17,12 @@ use chrono::{DateTime, Utc};
 use futures_util::StreamExt;
 use muselens_core::{
     Error, Result,
+    base::{
+        hours::Hours,
+        security::{self, SESSION_COOKIE},
+    },
+    captions::training::Outcome,
+    collection::pace::{Logins, Speed},
     contracts::agents::*,
     contracts::captions::{CaptionClaimWish, CaptionEnd, CaptionOffer},
     contracts::web::{
@@ -24,20 +30,19 @@ use muselens_core::{
         PhotoChoiceChange, PhotoChoiceState, PhotoSample, Profile, ProfilePage, ProfilePriority,
         ProfileState, Progress, ServerHealth, SkippedPage, SpeedChange, SpeedState, TodayCounts,
     },
-    control::{
-        AdminSession, AdminSessions, Agents, AuthenticatedAgent, AuthenticationMode, MutationReply,
-    },
-    hours::Hours,
-    pace::{Logins, Speed},
-    security::{self, SESSION_COOKIE},
-    training::Outcome,
-    web_views::{
-        Caller, CaptionWork, Change, ChangeOutcome, HealthReader, KeptPhoto, LibraryOverview,
-        ProfileFilter, WatchKind, Watermarks,
+    services::{
+        control::{
+            AdminSession, AdminSessions, Agents, AuthenticatedAgent, AuthenticationMode,
+            MutationReply,
+        },
+        web_views::{
+            Caller, CaptionWork, Change, ChangeOutcome, HealthReader, KeptPhoto, LibraryOverview,
+            ProfileFilter, WatchKind, Watermarks,
+        },
     },
 };
 use muselens_media::{
-    bytes::hash_bytes,
+    base::bytes::hash_bytes,
     storage::{ARCHIVE_SENTINEL, FilesystemArchive},
 };
 use serde_json::{Value, json};

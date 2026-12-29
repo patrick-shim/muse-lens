@@ -10,7 +10,7 @@ use axum::{
 use futures_util::{Stream, StreamExt, stream};
 use muselens_core::{
     contracts::web::{Event, EventKind, Progress},
-    web_views::{WatchKind, Watermarks},
+    services::web_views::{WatchKind, Watermarks},
 };
 use std::{collections::VecDeque, convert::Infallible, time::Duration};
 use tokio::{sync::OwnedSemaphorePermit, time::Instant};

@@ -609,7 +609,7 @@ async fn bodies_sent_before_sign_in_are_small() {
 
 #[tokio::test]
 async fn an_app_hears_why_and_what_to_do_beside_the_two_fields_it_always_read() {
-    use muselens_core::refusals::{ANSWER, REASON, Refusal};
+    use muselens_core::base::refusals::{ANSWER, REASON, Refusal};
     let app = Router::new().route(
         "/api/v1/jobs/claim",
         axum::routing::post(|| async {
@@ -687,7 +687,7 @@ fn an_app_left_behind_can_still_update_itself_and_nothing_else() {
 async fn the_log_names_the_field_that_a_refused_request_breaks() {
     use crate::web_v1::ApiError;
     use muselens_core::contracts::{Validate, jobs::JobReleaseRequest};
-    let log = crate::test_log::LogLines::default();
+    let log = crate::base::test_log::LogLines::default();
     let _guard = tracing::subscriber::set_default(log.clone());
     let wrong = || {
         let sent = json!({"run_id":"private words"});

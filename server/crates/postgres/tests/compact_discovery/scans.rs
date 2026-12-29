@@ -1,7 +1,7 @@
 //! What a scan covers, and which posts the next one gets.
 use super::*;
 
-/// The table of core/src/coverage.rs, asked of the server.
+/// The table of core/src/collection/coverage.rs, asked of the server.
 pub(super) async fn the_server_checks_the_stop_rule(world: &World) {
     let runs = |parts: &[(char, usize)]| -> String {
         parts
@@ -213,6 +213,8 @@ pub(super) async fn a_post_limit_leaves_no_gap(world: &World) {
         let run = profile.run(&feed).await;
         assert_eq!((run.mode, run.loaded), ("bootstrap", 50));
         assert_eq!(profile.handled.len(), handled);
+        // Of the others no page is opened for nothing.
+        assert_eq!(std::mem::take(&mut profile.unopened).len(), 50 - handled);
         let next = profile.next().await;
         assert_eq!((next.0.as_str(), next.1.len()), (status, count));
     }

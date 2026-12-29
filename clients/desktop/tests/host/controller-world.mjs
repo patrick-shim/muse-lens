@@ -85,7 +85,7 @@ before(async () => {
   const compiled = await build({
     stdin: {
       contents:
-        "export { Controller } from './src/host/controller.ts'; export { command as check } from './src/host/controller/command.ts'; export { emptyState } from './src/host/contracts.ts'; export { Storage } from './src/host/storage.ts'; export { claimWaitMessage } from './src/host/run-presentation.ts'; export { ClientFault } from './src/host/protocol.ts';",
+        "export { Controller } from './src/host/controller/controller.ts'; export { command as check } from './src/host/controller/command.ts'; export { emptyState } from './src/host/base/contracts.ts'; export { Storage } from './src/host/base/storage.ts'; export { claimWaitMessage } from './src/host/base/run-presentation.ts'; export { ClientFault } from './src/host/base/protocol.ts';",
       resolveDir: sourceRoot,
       sourcefile: 'controller-test-entry.ts',
       loader: 'ts',

@@ -17,12 +17,11 @@ pub struct DeferredPostObservation {
 pub(super) fn validate_ordinals(ordinals: &[i32]) -> Result<()> {
     bounded(
         ordinals.len(),
-        muselens_core::media::MAX_CAROUSEL_ASSETS as usize,
+        muselens_core::photos::media::MAX_CAROUSEL_ASSETS as usize,
     )?;
-    if ordinals
-        .iter()
-        .any(|ordinal| !(1..=muselens_core::media::MAX_CAROUSEL_ASSETS as i32).contains(ordinal))
-        || ordinals.windows(2).any(|pair| pair[0] >= pair[1])
+    if ordinals.iter().any(|ordinal| {
+        !(1..=muselens_core::photos::media::MAX_CAROUSEL_ASSETS as i32).contains(ordinal)
+    }) || ordinals.windows(2).any(|pair| pair[0] >= pair[1])
     {
         return Err(metadata_failure());
     }

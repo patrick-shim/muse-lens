@@ -12,8 +12,8 @@ import type {
   GalleryView,
   PhotoDetail,
 } from '../../../generated/web-v1';
-import { get } from '../api';
-import { useAgain } from '../reading';
+import { get } from '../base/api';
+import { useAgain } from '../base/reading';
 
 export type Question = { view: GalleryView; folder?: string | undefined; words: string };
 export const VIEWS: Record<GalleryView, { label: string; none: string }> = {

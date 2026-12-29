@@ -1,6 +1,6 @@
 use super::running::start_until_ready;
 use super::{command_arguments, invalid_command_event, runtime_failure_event, worker_environment};
-use muselens_core::{Error, ErrorKind, retry::Backoff};
+use muselens_core::{Error, ErrorKind, base::retry::Backoff};
 use std::{ffi::OsString, time::Duration};
 use tokio::sync::{Notify, watch};
 

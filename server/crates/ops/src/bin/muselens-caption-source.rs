@@ -1,14 +1,14 @@
 //! Private operator transport of the apps up to 0.00.13. Later ones ask the server itself, by
 //! the routes of `muselens_core::contracts::captions`. No listener, shell evaluation or photo output to terminals.
 use muselens_core::{
+    captions::training::{self, COMPACT_REVISION, Frame, Outcome, PAIR_REVISION, REVISION},
     contracts::captions::{CaptionClaimWish, CaptionEnd},
-    training::{self, COMPACT_REVISION, Frame, Outcome, PAIR_REVISION, REVISION},
 };
 use muselens_media::storage::FilesystemArchive;
-use muselens_ops::{config::DeploymentSettings, probes};
+use muselens_ops::{base::config::DeploymentSettings, readiness::probes};
 use muselens_postgres::{
-    caption_claims::{self, CaptionClaim},
-    connection::DatabaseRole,
+    base::connection::DatabaseRole,
+    captions::caption_claims::{self, CaptionClaim},
 };
 use std::{
     io::{self, BufRead, IsTerminal, Read, Write},

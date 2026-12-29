@@ -36,7 +36,7 @@ test('a path that leaves the folder of a check is one that the check looks at', 
 });
 
 test('a change runs what it touches and leaves out the rest', () => {
-  assert.deepEqual(reading('clients/engine/src/pace.rs').sort(), ['app', 'engine', 'mac', 'scripts', 'tidy', 'windows']);
+  assert.deepEqual(reading('clients/engine/src/pace/permits.rs').sort(), ['app', 'engine', 'mac', 'scripts', 'tidy', 'windows']);
   for (const name of ['typed', 'engine', 'captions', 'windows', 'mac', 'plans', 'backup']) assert.ok(reading('server/crates/core/src/lib.rs').includes(name), name);
   for (const name of ['typed', 'tables', 'setup', 'backup']) assert.ok(reading('server/crates/postgres/src/lib.rs').includes(name), name);
   assert.ok(!reading('server/crates/http/src/lib.rs').includes('engine'));

@@ -14,19 +14,20 @@ mod values;
 use std::collections::BTreeMap;
 
 use muselens_core::{
-    Error, Result, canonical,
-    configuration::ValidatedConfiguration,
+    Error, Result,
+    base::canonical,
     contracts::discovery::{PostDeferRequestReason, PostDeferRequestStage},
-    media::{AnalysisPolicy, ByteIdentity},
-    profiles::{normalize_username, validate_folder_component},
+    names::profiles::{normalize_username, validate_folder_component},
+    photos::media::{AnalysisPolicy, ByteIdentity},
+    setup::configuration::ValidatedConfiguration,
 };
-use muselens_postgres::connection::DatabaseRole;
+use muselens_postgres::base::connection::DatabaseRole;
 use serde::Serialize;
 use serde_json::{Value, json};
 use sqlx::{PgPool, Postgres, Row, Transaction};
 use uuid::Uuid;
 
-use crate::{config::DeploymentSettings, probes};
+use crate::{base::config::DeploymentSettings, readiness::probes};
 
 pub use locations::verify_job_locations;
 

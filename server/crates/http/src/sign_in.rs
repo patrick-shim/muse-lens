@@ -11,8 +11,8 @@ use hmac::{Hmac, Mac};
 pub(crate) use limiter::{LoginAdmission, LoginLimiter, retry_after_seconds};
 use muselens_core::{
     Error,
-    control::{AdminSession, AdminSessions},
-    security::{self, LOGIN_CSRF_COOKIE, SESSION_COOKIE},
+    base::security::{self, LOGIN_CSRF_COOKIE, SESSION_COOKIE},
+    services::control::{AdminSession, AdminSessions},
 };
 use sha2::Sha256;
 use std::{

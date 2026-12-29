@@ -1,12 +1,12 @@
 //! What the gallery refuses, asks the library, and shows.
 use super::*;
 use muselens_core::{
+    archive::gallery::{CaptionOutcome, Gallery, GalleryQuestion, PhotoFile},
     contracts::gallery::{
         CaptionsMissing, GalleryCounts, GalleryFolders, GalleryPage, GalleryPhoto, PhotoDetail,
     },
-    gallery::{CaptionOutcome, Gallery, GalleryQuestion, PhotoFile},
 };
-use muselens_media::thumbnails::Thumbnails;
+use muselens_media::storage::thumbnails::Thumbnails;
 
 struct Album {
     calls: Mutex<Vec<String>>,

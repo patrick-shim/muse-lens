@@ -2,14 +2,14 @@
 use super::{client::Server, routes};
 use crate::{
     outcome::{Done, Exit, Failure, Out, agreed},
-    show::{self, text},
+    shared::show::{self, text},
 };
 use muselens_terminal::{Consent, Pages};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 /// The most waiting jobs that the server ends at once.
-const TOGETHER: usize = muselens_core::control::MAX_QUEUE_CANCEL_JOBS;
+const TOGETHER: usize = muselens_core::services::control::MAX_QUEUE_CANCEL_JOBS;
 
 #[derive(clap::Subcommand)]
 pub(super) enum Jobs {

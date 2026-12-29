@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { isProblem, type Problem } from 'muselens-ui';
 import type { CaptionLength, PhotoCaption, PhotoDetail } from '../../../generated/web-v1';
-import { change } from '../api';
+import { change } from '../base/api';
 import { photoPath } from './data';
 import { drafts } from './drafts';
 

@@ -1,6 +1,6 @@
 // How the profiles that a computer collects from by itself are told.
 import type { ChosenOfComputer, Every } from '../../../../server/generated/web-v1';
-import { koreanDate } from '../../../../ui/src/pace-words';
+import { koreanDate } from '../../../../ui/src/words/pace-words';
 import type { AppView, Command, ScheduleView } from './view';
 
 export const EVERY: readonly { value: Every; label: string }[] = [

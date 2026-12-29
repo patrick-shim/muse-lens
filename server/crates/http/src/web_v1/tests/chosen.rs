@@ -2,7 +2,7 @@
 //! `muselens-postgres/tests/chosen.rs`.
 use super::*;
 use muselens_core::{
-    chosen::ChosenStore,
+    collection::chosen::ChosenStore,
     contracts::chosen::{Chosen, ChosenChange, ChosenLeft, ChosenNow, ChosenPassed},
 };
 

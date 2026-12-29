@@ -361,7 +361,7 @@ async fn a_run_of_the_earlier_detector_goes_on_as_a_new_one_by_itself() {
             .begin(
                 job.campaign_id,
                 Some(job.profile.username.clone()),
-                muselens_core::media::HISTORICAL_MODEL_MANIFEST,
+                muselens_core::photos::media::HISTORICAL_MODEL_MANIFEST,
             )
             .unwrap();
         journal
@@ -429,7 +429,7 @@ async fn processing_upgrade_reconciles_committed_receipt_or_replays_exact_origin
             .begin(
                 job.campaign_id,
                 Some(job.profile.username.clone()),
-                muselens_core::media::HISTORICAL_MODEL_MANIFEST,
+                muselens_core::photos::media::HISTORICAL_MODEL_MANIFEST,
             )
             .unwrap();
         journal
@@ -445,8 +445,8 @@ async fn processing_upgrade_reconciles_committed_receipt_or_replays_exact_origin
             request: ProcessingUpgradeRequest {
                 campaign_id: job.campaign_id,
                 previous_run_id: job.run_id,
-                previous_model_manifest_sha256: muselens_core::media::HISTORICAL_MODEL_MANIFEST
-                    .into(),
+                previous_model_manifest_sha256:
+                    muselens_core::photos::media::HISTORICAL_MODEL_MANIFEST.into(),
                 model_manifest_sha256: runtime().readiness.model_manifest.clone(),
                 capabilities: runtime().capabilities(),
             },
@@ -518,7 +518,7 @@ async fn processing_upgrade_reconciles_committed_receipt_or_replays_exact_origin
 #[tokio::test]
 #[expect(clippy::too_many_lines, reason = "one story, told in order")]
 async fn empty_document_recovery_loads_profile_before_next_registered_post() {
-    use crate::browser::scripts;
+    use crate::instagram::browser::scripts;
     use std::{os::unix::fs::PermissionsExt, path::PathBuf, sync::Mutex};
     const PROFILE: &str = "fixture_profile";
     const PROFILE_URL: &str = "https://www.instagram.com/fixture_profile/";

@@ -68,7 +68,7 @@ async fn live_progress_reads_authoritative_counts_and_keeps_them_on_ambiguous_fa
 
 #[tokio::test]
 async fn failed_post_progress_refresh_preserves_settlement_and_last_valid_counts() {
-    use muselens_core::{contracts::jobs::ProcessingCounts, media::AnalysisDecision};
+    use muselens_core::{contracts::jobs::ProcessingCounts, photos::media::AnalysisDecision};
 
     for case in 0..7 {
         let root = private_fixture();
@@ -256,7 +256,7 @@ async fn browser_begin_failure_stops_lease_before_failure_exchange() {
         reader.read_line(&mut line).await.unwrap();
         let progress: Value = serde_json::from_str(&line).unwrap();
         assert_eq!(progress["type"], "progress");
-        let snapshot: crate::progress::Snapshot =
+        let snapshot: crate::app::progress::Snapshot =
             serde_json::from_value(progress["snapshot"].clone()).unwrap();
         snapshot.validate().unwrap();
         assert_eq!(snapshot.phase, Phase::Preparing);
@@ -291,7 +291,7 @@ async fn browser_begin_failure_stops_lease_before_failure_exchange() {
 /// server asks for a long wait.
 #[tokio::test]
 async fn a_429_and_a_long_wait_give_the_job_back_without_another_action() {
-    let mut fixture = crate::pace::tests::Fixture::new();
+    let mut fixture = crate::pace::permits::tests::Fixture::new();
     for (reason, pages) in [
         ("rate_limit_unclear", 2),
         ("rate_limit_response", 1),
@@ -299,7 +299,7 @@ async fn a_429_and_a_long_wait_give_the_job_back_without_another_action() {
     ] {
         let limited = pages > 0;
         if limited {
-            fixture = crate::pace::tests::Fixture::new();
+            fixture = crate::pace::permits::tests::Fixture::new();
         }
         let dir = private_fixture();
         let journal = Arc::new(Journal::open(dir.path().join("journal.json")).unwrap());
@@ -524,7 +524,7 @@ async fn saved_terminal_failure_is_actionable_and_never_reclaimed_by_resume() {
                 .resolution_intent = Some("park_profile".into());
             bootstrap::atomic_private(
                 &root.path().join("journal.json"),
-                &muselens_core::canonical::to_string(&saved)
+                &muselens_core::base::canonical::to_string(&saved)
                     .unwrap()
                     .into_bytes(),
                 true,

@@ -12,17 +12,19 @@ use axum::{body::Body, http::StatusCode};
 use chrono::NaiveDate;
 use muselens_core::{
     Error, Result,
-    media::{
+    names::photo_names::{numbered, standard_name},
+    photos::media::{
         AnalysisDecision::{self, Human, NoHuman},
         ArchiveStorage, ArchiveVerificationRequest, ByteIdentity, PublicationEvidence,
         PublicationRequest, PublishedFile, StagedPayload,
     },
-    names::{numbered, standard_name},
 };
-use muselens_core::{contracts::maintenance::MaintenanceState, web_views::MaintenanceDesk};
-use muselens_media::{bytes::hash_bytes, storage::FilesystemArchive, worker::ArchiveWorker};
-use muselens_postgres::compact_photos::{NewPath, link_edited, presence, record_paths};
-use muselens_postgres::maintenance::MaintenanceRepository;
+use muselens_core::{
+    contracts::maintenance::MaintenanceState, services::web_views::MaintenanceDesk,
+};
+use muselens_media::{base::bytes::hash_bytes, storage::FilesystemArchive, worker::ArchiveWorker};
+use muselens_postgres::archive::places::{NewPath, link_edited, presence, record_paths};
+use muselens_postgres::base::maintenance::MaintenanceRepository;
 use serde_json::{Value, json};
 use sqlx::Row;
 use std::{

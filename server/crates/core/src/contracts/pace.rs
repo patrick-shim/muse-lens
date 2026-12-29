@@ -1,9 +1,89 @@
-//! Strict records of the shared pace. The rules are in [`crate::pace`]. The number of the
+//! Strict records of the shared pace. The rules are in [`crate::collection::pace`]. The number of the
 //! Instagram account is only used to find its pace and is never stored or logged.
-use super::{Timestamp, Validate};
-use crate::pace::{Allowance, PERMIT_SECONDS, WaitReason, Wanted};
-use chrono::DateTime;
+use super::{Timestamp, Validate, web::PaceReason};
 use serde::{Deserialize, Serialize};
+
+/// What an app wants to do next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Wanted {
+    /// Open one post. Needs one permit each time. Apps up to 0.00.14 also ask this for a
+    /// profile or a scroll.
+    Action,
+    /// Open a profile, or scroll once for more of its list. Needs one permit each time, from its own limits.
+    List,
+    /// Change slides and fetch photos of the open page. Not counted.
+    Photos,
+    /// Nothing. Only report, and hear whether an action would have to wait.
+    Nothing,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WaitReason {
+    /// Enough actions for now.
+    Limit,
+    /// Ten minutes after fifty minutes of work.
+    Rest,
+    /// Instagram asked to slow down.
+    SlowDown,
+    /// Instagram asked again after the last automatic resume. The owner decides.
+    Stopped,
+}
+
+/// Which limit makes the posts wait.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Limited {
+    /// The posts of a day are all opened.
+    Day,
+    /// So are the fewer that a refusal by Instagram leaves.
+    DayLowered,
+    /// The owner's hours are closed.
+    Hours,
+}
+
+/// How fast the owner wants to collect, for all computers. None of them passes a wait after
+/// a 429, the rests or the slow factor.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum Speed {
+    Slow,
+    Normal,
+    /// Up to build 203 this was called the normal one, and there was nothing faster for a day.
+    #[default]
+    Fast,
+}
+
+/// What was opened in some time.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
+pub struct Opened {
+    /// Posts, and everything that the owner opened by hand.
+    pub posts: i64,
+    /// Starts of profiles, and times their list was loaded further.
+    pub lists: i64,
+}
+
+/// To see whether the limits fit. Holds nothing that names the login.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Used {
+    pub last_hour: Opened,
+    pub last_24_hours: Opened,
+    /// The hour with the most of both in the last 30 days.
+    pub busiest_hour: Opened,
+}
+
+/// What is left of the posts of a day while Instagram is asked more gently.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Lowered {
+    pub posts_a_day: i64,
+    /// Instagram answered with 429. Otherwise its pages only became slow or failed.
+    pub refused: bool,
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -88,29 +168,16 @@ pub struct PaceAnswer {
     pub change: i64,
     pub round: i64,
 }
-impl PaceAnswer {
-    pub fn new(allowance: Allowance, wanted: Wanted, now: i64) -> Self {
-        let rest = allowance.rest_at.map(|at| at - now);
-        Self {
-            granted: allowance.granted,
-            wait: allowance.wait.map(|wait| PaceWait {
-                reason: wait.reason,
-                seconds: wait.until.map(|until| until - now),
-                until: wait
-                    .until
-                    .and_then(|until| DateTime::from_timestamp(until, 0))
-                    .map(Timestamp::from),
-            }),
-            use_within_seconds: rest
-                .filter(|_| matches!(wanted, Wanted::Action | Wanted::List))
-                .map(|rest| rest.min(PERMIT_SECONDS)),
-            rest_in_seconds: rest,
-            factor: allowance.factor,
-            change: allowance.change,
-            round: allowance.round,
-        }
-    }
-}
 impl Validate for PaceAnswer {
     const NAME: &'static str = "PaceAnswer";
+}
+impl From<WaitReason> for PaceReason {
+    fn from(reason: WaitReason) -> Self {
+        match reason {
+            WaitReason::Limit => Self::Limit,
+            WaitReason::Rest => Self::Rest,
+            WaitReason::SlowDown => Self::SlowDown,
+            WaitReason::Stopped => Self::Stopped,
+        }
+    }
 }

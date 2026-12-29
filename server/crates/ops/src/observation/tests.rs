@@ -48,7 +48,7 @@ fn stored_completeness_preserves_absence_and_separates_photo_proof_bounds() {
     assert!(stored(-1, None, "legacy_dual_hash").is_err());
     assert!(
         stored(
-            muselens_core::media::MAX_IMAGE_BYTES as i64 + 1,
+            muselens_core::photos::media::MAX_IMAGE_BYTES as i64 + 1,
             Some("b".repeat(128)),
             "complete_triple_hash"
         )
@@ -117,7 +117,7 @@ fn diagnostic_stages_are_closed_static_labels_without_stored_values() {
 }
 #[test]
 fn policy_requires_the_actual_revision_digest_and_validates_overrides() {
-    let config = muselens_core::configuration::default_configuration().unwrap();
+    let config = muselens_core::setup::configuration::default_configuration().unwrap();
     let sha = canonical::sha256(config.as_value()).unwrap();
     let projection = policy(
         config.as_value().clone(),

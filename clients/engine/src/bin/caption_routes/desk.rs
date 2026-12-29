@@ -1,11 +1,11 @@
 //! Where the photos without a caption are, and where the captions go. The rules in `pass` know
 //! only the trait.
 use super::*;
-use muselens_client_engine::caption_server::{CaptionServer, Refusal};
+use muselens_client_engine::captions::caption_server::{CaptionServer, Refusal};
 use muselens_core::{
+    captions::training::{COMPACT_REVISION, Outcome, PAIR_REVISION, REVISION},
     contracts::captions::{CaptionClaimWish, CaptionEnd, CaptionOffer},
-    media::ByteIdentity,
-    training::{COMPACT_REVISION, Outcome, PAIR_REVISION, REVISION},
+    photos::media::ByteIdentity,
 };
 use std::collections::VecDeque;
 

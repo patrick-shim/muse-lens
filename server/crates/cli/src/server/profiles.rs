@@ -5,8 +5,10 @@ use super::{
 };
 use crate::{
     outcome::{Done, Exit, Failure, Out, agreed},
-    profiles::{Ask, Door, Step},
-    show::{self, text},
+    shared::{
+        profiles::{Ask, Door, Step},
+        show::{self, text},
+    },
 };
 use muselens_terminal::Consent;
 use serde_json::{Value, json};

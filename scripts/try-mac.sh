@@ -1,7 +1,7 @@
 #!/bin/bash
 # Try the app of this checkout on your own Apple Silicon Mac, before anything is published.
 #   bash scripts/try-mac.sh          build it, put it into Applications and start it, minimized
-#   bash scripts/try-mac.sh back     the published app again, with the data that it left
+#   bash scripts/try-mac.sh back     the published app again, with the data from before the last version
 # Takes the checkout as it is. A change needs a build of its own first (VERSIONS.md). Only the first build is long:
 # everything compiled stays in ~/muselens-try. The app says 개발 beside its version. It works
 # with the real server, account and photos. A change that needs a newer server cannot be tried
@@ -29,7 +29,7 @@ settled
 value() { plutil -extract "$2" raw -o - "$1/Contents/Info.plist"; }
 trial() { [[ $(value "$app" CFBundleShortVersionString) == *-trial ]]; }
 # The app itself makes this copy, whole or not at all, at the first start of another version.
-# The oldest comes first. It is the one of the published version.
+# Once a version works, the app keeps only the copy that it made itself. Before that the oldest comes first.
 copies() { find "$(dirname "$data")" -maxdepth 1 -name "$product-before-*-trial" -type d | sort -V; }
 
 # Everything that can fail comes before the installed app and its data are touched. Two lines, as
@@ -77,7 +77,7 @@ if [[ $mode == back ]]; then
         rm -rf "$data-tried"
         mv "$data" "$data-tried"
         mv "$copy" "$data" || { mv "$data-tried" "$data"; stop 'The data could not be put back.'; }
-        # Of trials of a later version. They hold what the first one changed.
+        # Of trials of a later version. They hold what an earlier one changed.
         copies | while read -r copy; do rm -rf "$copy"; done
         echo "What the tried app made of the data is kept in $data-tried"
     fi
@@ -102,7 +102,7 @@ said() {
 # is the same, or all of Rust would be compiled again.
 rsync -a --delete --exclude /.git --exclude node_modules --exclude target \
     --exclude /clients/desktop/out \
-    --exclude /server/crates/core/src/product.rs --exclude /ui/src/product.ts \
+    --exclude /server/crates/core/src/base/product.rs --exclude /ui/src/base/product.ts \
     --exclude /clients/desktop/src/shared/release.ts \
     "$repo/" "$source/"
 node "$source/scripts/release.mjs" --trial

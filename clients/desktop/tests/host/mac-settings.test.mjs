@@ -46,7 +46,7 @@ before(async () => {
   const outfile = join(harness, 'storage.bundle.mjs');
   const compiled = await build({
     stdin: {
-      contents: "export { Storage } from './storage'; export { files, earlierSettings } from './mac/files';",
+      contents: "export { Storage } from './base/storage'; export { files, earlierSettings } from './mac/files';",
       resolveDir: join(sourceRoot, 'src/host'),
       loader: 'ts',
     },

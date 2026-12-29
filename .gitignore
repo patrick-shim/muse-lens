@@ -1,23 +1,70 @@
 # Shared source only. Native models, manifests and licenses are build inputs.
+# What is private stands here by its kind. scripts/secrets.mjs stops the same kinds before a commit,
+# also with `git add -f`: change both.
 .DS_Store
 ._*
 Thumbs.db
+desktop.ini
 .idea/
+.vscode/
+*.swp
+*~
+
+# Builds.
 .native/
 node_modules
 target/
 *.app/
 *.dmg
+*.pkg
 *.msi
-*.p12
-*.pfx
-*.pem
-*.key
-*.keychain*
+*.exe
+*.asar
+
+# Keys, certificates, passwords and settings of one installation.
 .env
 .env.*
+*.env
 !.env.example
-*.log
+*.pem
+*.key
+*.crt
+*.cer
+*.der
+*.csr
+*.p8
+*.p12
+*.pfx
+*.jks
+*.kdbx
+*.ppk
+*.asc
+*.gpg
+*.keychain*
+*.mobileprovision
+*.dsn
+*_dsn
+id_rsa*
+id_ed25519*
+id_ecdsa*
+known_hosts
+.ssh/
+.aws/
+.docker/
+.netrc
+.npmrc
+.pgpass
+pgpass
+credentials.json
+github-token
+admin_password
+session_secret
+token_derivation_secret
+bootstrap.toml
+worker.json
+secrets/
+
+# Databases, dumps, copies and records.
 *.db
 *.db-*
 *.sqlite
@@ -26,9 +73,25 @@ target/
 *.sqlite*-shm
 *.sqlite*-journal
 *.dump
-bootstrap.toml
-secrets/
+*.pgdump
+*.sql.gz
+*.bak
+*.backup
 backups/
+*.log
+*.har
+
+# The sign-in and the pages of a browser, and photos that were collected.
+Cookies
+Cookies-journal
+cookies.txt
+cookies.json
+Login Data*
+Local State
+Local Storage/
+Session Storage/
+IndexedDB/
+사진모음/
 
 # NAS-only operator records with live profile, campaign and recovery evidence.
 /server/BUGS.md
@@ -37,3 +100,7 @@ backups/
 
 # scripts/keep-code.sh puts these on the NAS, some with passwords in them.
 *.zip
+*.7z
+*.tar
+*.tar.*
+*.tgz

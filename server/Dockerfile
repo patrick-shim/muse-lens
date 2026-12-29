@@ -48,7 +48,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
        --target "$(rustc -vV | sed -n 's/^host: //p')" \
        --features muselens-media/decoders,muselens-ops/library-sync \
        --cargo Cargo.toml=muselens-http --cargo Cargo.toml=muselens-media --cargo Cargo.toml=muselens-ops --cargo Cargo.toml=muselens-cli \
-       --file CLIP=crates/core/src/clip/LICENSE \
+       --file CLIP=crates/core/src/captions/clip/LICENSE \
        --output /source/THIRD-PARTY-NOTICES.txt
 
 FROM scratch AS compact-operations

@@ -1,8 +1,8 @@
 /** The server that this computer is connected to, from the file the engine wrote then. */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { DesktopState } from '../contracts';
-import { ClientFault } from '../protocol';
+import type { DesktopState } from '../base/contracts';
+import { ClientFault } from '../base/protocol';
 
 export function serverAddress(bootstrap: string): URL {
   const [, address] = /^\s*api_url\s*=\s*"([^"\\\x00-\x1f]{1,2048})"\s*$/m.exec(

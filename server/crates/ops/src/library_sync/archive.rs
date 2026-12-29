@@ -4,7 +4,7 @@ use super::{
     model::{Facts, Seen},
 };
 use muselens_media::{
-    inventory::{self, Inventory},
+    library::inventory::{self, Inventory},
     storage::FilesystemArchive,
 };
 use std::{

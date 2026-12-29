@@ -1,6 +1,6 @@
 //! Linux: enough to build and test the engine. The Linux app is a later package.
 use super::{Gauges, ImageDecoder, KeepAwake, KeyStore, Platform, unix};
-use crate::error::{Error, Kind, Result};
+use crate::base::error::{Error, Kind, Result};
 use std::path::Path;
 
 pub struct Linux;

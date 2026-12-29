@@ -1,6 +1,6 @@
 //! The profiles that this computer collects from by itself, again and again.
 use super::*;
-use muselens_core::chosen::SETS;
+use muselens_core::collection::chosen::SETS;
 
 /// As it is written here, and as the app calls it.
 const EVERY: [(&str, &str, &str); 3] = [
@@ -46,7 +46,8 @@ pub(super) struct ScheduleChange {
 }
 
 fn told(schedule: &Value) -> String {
-    let when = |at: &Value| in_korea(at).unwrap_or_else(|| "알 수 없는 때".into());
+    let when =
+        |at: &Value| crate::shared::time::in_korea(at).unwrap_or_else(|| "알 수 없는 때".into());
     let one = |computer: &Value, name: &str| {
         let every = EVERY
             .iter()

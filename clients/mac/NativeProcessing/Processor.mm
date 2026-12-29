@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <csignal>
+#include <fcntl.h>
 #include <stdexcept>
 #include <unistd.h>
 
@@ -42,12 +43,19 @@ void validate(NSDictionary *frame, int64_t lastID) {
             [arguments[@"policy"] isKindOfClass:NSDictionary.class]);
     NSData *policy = [NSJSONSerialization dataWithJSONObject:arguments[@"policy"] options:0 error:nil]; require(policy && policy.length <= 262144);
 }
-void writeFrame(NSDictionary *frame) {
+/// The answers get a channel of their own. What frameworks of the system print goes to the errors,
+/// so none of it can stand between two answers.
+int ownChannel() {
+    const int answers = fcntl(STDOUT_FILENO, F_DUPFD_CLOEXEC, STDERR_FILENO + 1);
+    require(answers >= 0 && dup2(STDERR_FILENO, STDOUT_FILENO) == STDOUT_FILENO);
+    return answers;
+}
+void writeFrame(int answers, NSDictionary *frame) {
     NSData *data = [NSJSONSerialization dataWithJSONObject:frame options:NSJSONWritingSortedKeys | NSJSONWritingWithoutEscapingSlashes error:nil];
     require(data && data.length < 1048576); NSMutableData *line = [data mutableCopy]; uint8_t newline = 10; [line appendBytes:&newline length:1];
     const auto *bytes = static_cast<const uint8_t *>(line.bytes); size_t offset = 0;
     while (offset < line.length) {
-        ssize_t count = write(STDOUT_FILENO, bytes + offset, line.length - offset);
+        ssize_t count = write(answers, bytes + offset, line.length - offset);
         if (count < 0 && errno == EINTR) continue;
         require(count > 0); offset += size_t(count);
     }
@@ -61,6 +69,7 @@ int main(int argc, const char *argv[]) {
             require(argc == 3 && strcmp(argv[1], "--resources") == 0);
             NSString *resources = [NSString stringWithUTF8String:argv[2]];
             require(text(resources, 4096) && [resources hasPrefix:@"/"]);
+            const int answers = ownChannel();
             NativeImageAnalysis *analysis = [[NativeImageAnalysis alloc] initWithResources:resources];
             NSMutableData *buffer = [NSMutableData data]; std::array<uint8_t, 65536> bytes{}; int64_t lastID = 0;
             // One inherited input owner and serial analysis prevent model overlap.
@@ -90,7 +99,7 @@ int main(int argc, const char *argv[]) {
                         if (Clock::now() >= deadline) { result = nil; code = @"timeout"; }
                         NSMutableDictionary *reply = [@{@"v":@1, @"type":@"response", @"id":frame[@"id"], @"generation":@0, @"ok":@(result != nil)} mutableCopy];
                         if (result) reply[@"result"] = result; else reply[@"code"] = code ?: @"processing_failed";
-                        writeFrame(reply);
+                        writeFrame(answers, reply);
                     }
                 }
                 require(buffer.length < 1048576);

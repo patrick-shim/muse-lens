@@ -3,13 +3,15 @@
 //! it went through `for_report`, so it holds no password, token, cookie, signed address or photo.
 use super::{channel, watch};
 use crate::{
-    checks::{self, Check},
-    logs,
     outcome::{Done, Exit, Failure, Out},
-    show::{self, text},
+    shared::{
+        checks::{self, Check},
+        logs,
+        show::{self, text},
+    },
 };
 use chrono::{Local, Utc};
-use muselens_core::{app_folder, security::for_report};
+use muselens_core::{base::security::for_report, computers::app_folder};
 use serde_json::{Map, Value, json};
 use std::{
     fmt::Write as _,
@@ -105,7 +107,7 @@ fn engine(view: &Value) -> Check {
             .is_some_and(|name| name.starts_with("engine_"))
     });
     match (
-        silent.and_then(watch::why),
+        silent.and_then(show::situation),
         view["health"]["at"].is_number(),
     ) {
         (Some(why), _) => Check::new("엔진", Some(false), why),
@@ -116,7 +118,7 @@ fn engine(view: &Value) -> Check {
 
 fn server(view: &Value) -> Check {
     let (connection, well) = watch::connection(&view["engine"]["connection"]);
-    let text = match watch::why(&view["engine"]["trouble"]) {
+    let text = match show::situation(&view["engine"]["trouble"]) {
         Some(why) => format!("{connection}. {why}"),
         None => connection,
     };
@@ -126,7 +128,7 @@ fn server(view: &Value) -> Check {
 /// The parts of the server that are not well, and the problems that it tells of.
 fn health(view: &Value) -> Check {
     let health = &view["health"];
-    if let Some(trouble) = watch::why(&health["trouble"]) {
+    if let Some(trouble) = show::situation(&health["trouble"]) {
         return Check::new("서버 상태", Some(false), trouble);
     }
     let list = |name: &str| health[name].as_array().cloned().unwrap_or_default();
@@ -185,7 +187,7 @@ fn captions(view: &Value) -> Check {
 fn work(view: &Value) -> Check {
     let run = &view["run"];
     let mut words = watch::state(&run["state"]).to_owned();
-    if let Some(why) = watch::why(&run["situation"]) {
+    if let Some(why) = show::situation(&run["situation"]) {
         let _ = write!(words, ". {why}");
     }
     if run["until"].is_number() {
@@ -215,7 +217,7 @@ fn versions(view: &Value) -> Check {
     if let Some(title) = update["title"].as_str() {
         let _ = write!(words, ". {}", show::clean(title));
     }
-    let mismatch = watch::why(&view["mismatch"]);
+    let mismatch = show::situation(&view["mismatch"]);
     if let Some(why) = &mismatch {
         let _ = write!(words, ". {why}");
     }
@@ -339,7 +341,7 @@ pub(super) async fn run(folder: &Path, out: &Out) -> Done {
             "not_written",
             format!(
                 "{summary}\n\n보고서 파일을 쓰지 못했습니다: {}",
-                crate::show::why(&error)
+                crate::shared::show::why(&error)
             ),
         )
         .with(json!({"checks": facts}))),

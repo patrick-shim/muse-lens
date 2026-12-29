@@ -3,8 +3,8 @@ import { release } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { captionCommand, CaptionComputers } from '../captions/desk';
 import { CaptionFolder } from '../captions/program';
-import { windowsProgram } from '../programs';
-import type { HostSystem } from '../system';
+import { windowsProgram } from '../base/programs';
+import type { HostSystem } from '../base/system';
 import { captionFiles, files, filesThrough } from './files';
 
 const name = windowsProgram('captions');

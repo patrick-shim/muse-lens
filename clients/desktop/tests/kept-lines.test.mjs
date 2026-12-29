@@ -9,7 +9,7 @@ import { ofScripts } from './host/system.mjs';
 
 const { keptLine, NUMBERS, SWITCHES, WORDS } = await ofScripts('src/main/logs/kept-line.ts');
 const { Follow } = await ofScripts('src/main/logs/follow.ts');
-const { Log } = await ofScripts('src/main/log.ts');
+const { Log } = await ofScripts('src/main/logs/log.ts');
 
 const at = '2026-12-28T10:00:00.123Z';
 const told = (level, fields) => keptLine({ timestamp: at, level, fields }, 'muselens-app', '0.00.26');

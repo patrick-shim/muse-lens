@@ -1,7 +1,7 @@
 //! What is done when no more of a list may be read: a post that is only found through it, and a
 //! list of which nothing was seen yet.
 use super::*;
-use crate::browser::scripts;
+use crate::instagram::browser::scripts;
 
 const PROFILE: &str = "fixture_profile";
 
@@ -145,13 +145,13 @@ async fn others_go_on(lost: bool) {
         NativePipe::from_descriptors(engine.try_clone().unwrap().into(), engine.into()).unwrap();
     let native = tokio::spawn(page(native, lost));
 
-    let fixture = crate::pace::tests::Fixture::new();
+    let fixture = crate::pace::permits::tests::Fixture::new();
     let pace = fixture.lists_left(0).await;
     let mut settings = Settings::fixture();
     settings.media = 0.005;
     settings.poll = 0.001;
     settings.post_delay = 0.001;
-    settings.action_pacing = crate::pacing::ActionPacing::shared(pace.clone(), false);
+    settings.action_pacing = crate::pace::pacing::ActionPacing::shared(pace.clone(), false);
     let mut browser = Browser::begin(pipe.clone(), settings.clone(), lease.browser_cancellation())
         .await
         .unwrap();
@@ -224,7 +224,7 @@ async fn others_go_on(lost: bool) {
         (told("/skip"), told("/defer")),
         if lost { (0, 1) } else { (1, 0) }
     );
-    crate::pace::tests::unpaced();
+    crate::pace::permits::tests::unpaced();
 }
 
 /// The server has no list of this run, and says so with a conflict. That is no fault of the work.
@@ -273,11 +273,11 @@ async fn a_list_that_may_not_even_begin_waits_for_its_day() {
     let pipe =
         NativePipe::from_descriptors(engine.try_clone().unwrap().into(), engine.into()).unwrap();
     let native = tokio::spawn(page(native, false));
-    let fixture = crate::pace::tests::Fixture::new();
+    let fixture = crate::pace::permits::tests::Fixture::new();
     let pace = fixture.lists_left(0).await;
     let mut settings = Settings::fixture();
     settings.poll = 0.001;
-    settings.action_pacing = crate::pacing::ActionPacing::shared(pace.clone(), false);
+    settings.action_pacing = crate::pace::pacing::ActionPacing::shared(pace.clone(), false);
     let mut browser = Browser::begin(pipe.clone(), settings.clone(), lease.browser_cancellation())
         .await
         .unwrap();
@@ -311,5 +311,5 @@ async fn a_list_that_may_not_even_begin_waits_for_its_day() {
     assert!(native.await.unwrap().is_empty(), "Instagram was asked");
     let asked = peer.finish().await;
     assert!(asked.last().unwrap().path.ends_with("/worklist"));
-    crate::pace::tests::unpaced();
+    crate::pace::permits::tests::unpaced();
 }

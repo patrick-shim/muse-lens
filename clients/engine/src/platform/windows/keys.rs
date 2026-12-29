@@ -1,6 +1,8 @@
 //! Keeping the key of this computer with the account of its owner.
 use super::*;
 
+/// Windows gives the key of the connection back only with the words that it was kept with.
+pub(super) const FORMER_TOKEN_CONTEXT: &[u8] = b"Scrapper.Windows.Chromium.enrollment.v1";
 pub(super) fn crypt(bytes: &[u8], context: &[u8], protect: bool) -> Result<Vec<u8>> {
     if bytes.is_empty()
         || bytes.len()
@@ -77,7 +79,7 @@ pub struct DataProtection;
 impl DataProtection {
     /// A key that a version before 0.00.14 kept.
     pub fn reveal_former(protected: &[u8]) -> Result<Vec<u8>> {
-        crypt(protected, crate::former::FORMER_TOKEN_CONTEXT, false)
+        crypt(protected, FORMER_TOKEN_CONTEXT, false)
     }
 }
 impl KeyStore for DataProtection {

@@ -161,6 +161,7 @@ impl World {
             world: self,
             name: name.into(),
             skips: HashSet::new(),
+            unopened: HashSet::new(),
             published: HashMap::new(),
             handled: HashSet::new(),
             continues: false,
@@ -218,6 +219,8 @@ pub(super) struct Profile<'a> {
     pub(super) name: String,
     /// Posts that the app cannot open.
     pub(super) skips: HashSet<String>,
+    /// Posts that a job left for the next one, before their pages were opened.
+    pub(super) unopened: HashSet<String>,
     pub(super) published: HashMap<String, DateTime<Utc>>,
     /// Collected or skipped, by any run.
     pub(super) handled: HashSet<String>,
@@ -376,6 +379,27 @@ impl Profile<'_> {
                 .await
                 .unwrap();
             self.handled.insert(code.into());
+            return;
+        }
+        // As the app does it: a post that the job leaves is not opened.
+        let known = world
+            .posts
+            .resume_post(
+                claim.job_id,
+                world.agent.id,
+                Uuid::new_v4(),
+                code,
+                &PostResumeRequest::decode(body.clone()).unwrap(),
+            )
+            .await
+            .unwrap();
+        let MutationReply::Fresh(known) = known else {
+            panic!("Not repeated")
+        };
+        known.validate().unwrap();
+        if known.terminal_for_job {
+            assert_eq!(known.date_action.as_str(), "deferred_limit");
+            self.unopened.insert(code.into());
             return;
         }
         body["published_at_utc"] = json!(wire(self.published[code]));

@@ -1,5 +1,5 @@
 //! Test-only owned loopback HTTP peer; it has no production endpoint configuration.
-use crate::api::ApiClient;
+use crate::server::api::ApiClient;
 use serde_json::Value;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{
@@ -14,7 +14,7 @@ use tokio::{
 use uuid::Uuid;
 pub fn claim(campaign: Uuid) -> muselens_core::contracts::jobs::ClaimResponse {
     use muselens_core::contracts::Validate;
-    let configuration = muselens_core::configuration::default_configuration()
+    let configuration = muselens_core::setup::configuration::default_configuration()
         .unwrap()
         .agent_envelope(1, Some("webkit"))
         .unwrap();
@@ -52,7 +52,7 @@ pub enum Reply {
     Json(u16, Value),
     Raw(u16, &'static str, &'static [u8]),
     /// As the server refuses: with a general code, and beside it why and what to do.
-    Refused(u16, muselens_core::refusals::Refusal),
+    Refused(u16, muselens_core::base::refusals::Refusal),
     /// A part of a file, with its place in the whole.
     Part(&'static str, &'static [u8]),
     /// A photo of the archive, with the hash of what should arrive.
@@ -181,7 +181,7 @@ impl Peer {
                         answered += 1;
                         let mut reply = reply(&observation);
                         if !fits(&observation) {
-                            let refused = muselens_core::refusals::Refusal::RequestInvalid;
+                            let refused = muselens_core::base::refusals::Refusal::RequestInvalid;
                             reply = Reply::Refused(422, refused);
                         }
                         if let (true, Reply::Json(200, body)) = (beats, &reply) {
@@ -191,7 +191,7 @@ impl Peer {
                         reply
                     }
                 };
-                let date = crate::wake::testing::told()
+                let date = crate::waiting::wake::testing::told()
                     .map(|now| format!("Date: {}\r\n", now.format("%a, %d %b %Y %H:%M:%S GMT")))
                     .unwrap_or_default();
                 let place = match &reply {

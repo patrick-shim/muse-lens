@@ -17,11 +17,13 @@ mod speed;
 mod watch;
 
 use crate::{
-    hours::HoursChange,
-    logs::{self, Logs},
     outcome::{Done, Failure, Out},
-    profiles::ProfileCommand,
-    show,
+    shared::{
+        hours::HoursChange,
+        logs::{self, Logs},
+        profiles::ProfileCommand,
+        show,
+    },
 };
 use client::{Place, Server};
 use muselens_terminal::{Consent, Pages};
@@ -165,7 +167,7 @@ async fn signed_in(server: &Server, command: Command, out: &Out) -> Done {
             Ok(())
         }
         Command::Profiles(Profiles::Common(command)) => {
-            crate::profiles::run(server, command, out).await
+            crate::shared::profiles::run(server, command, out).await
         }
         Command::Profiles(Profiles::Records { names }) => {
             profiles::records(server, &names, out).await

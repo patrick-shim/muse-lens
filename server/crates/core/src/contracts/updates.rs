@@ -1,6 +1,6 @@
 //! What the updater on the server's host tells the server, and what the screens show of it.
 use super::Timestamp;
-use crate::contract::Contract;
+use crate::base::contract::Contract;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -149,6 +149,6 @@ pub struct AppUpdates {
 /// in their capabilities under this name. Others go on as if there was no update, which
 /// then waits until they end by themselves.
 pub const CAPABILITY: &str = "server_update_contracts";
-pub const SERVER_UPDATING: &str = "server_updating";
+pub use crate::base::situations::SERVER_UPDATING;
 /// A claim of an app that has to be updated before it may work again.
 pub const APP_TOO_OLD: &str = "client_update_required";

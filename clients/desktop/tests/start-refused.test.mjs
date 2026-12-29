@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { ofScripts } from './host/system.mjs';
 
-const { checkFolder, StartRefused } = await ofScripts('src/main/start-refused.ts');
+const { checkFolder, StartRefused } = await ofScripts('src/main/upkeep/start-refused.ts');
 
 /** An engine that refuses every folder for this reason. */
 function engine(t, refused) {

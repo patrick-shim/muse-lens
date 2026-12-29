@@ -1,7 +1,7 @@
 // What runs through the ticker below the menu: how far the work is, and how busy the computer is.
-import { count, profileLabel, until } from '../../../../ui/src/format';
-import type { TickerItem } from '../../../../ui/src/ticker';
-import { situation } from '../../../../ui/src/words';
+import { count, profileLabel, until } from '../../../../ui/src/words/format';
+import type { TickerItem } from '../../../../ui/src/parts/ticker';
+import { situation } from '../../../../ui/src/words/words';
 import { sentence } from './presentation';
 import type { AppView, MachineReading, Step } from './view';
 
@@ -30,7 +30,7 @@ const DOING: Record<Step, string> = {
   download: '사진 내려받는 중',
   person: '사람 확인 중',
   compare: '중복 확인 중',
-  send: 'NAS에 저장 중',
+  send: '저장 중',
   check: '저장 확인 중',
   stop: '마무리하고 멈추는 중',
 };

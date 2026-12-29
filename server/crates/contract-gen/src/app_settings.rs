@@ -1,6 +1,6 @@
-//! The list of `muselens_core::app_settings` for the app and its commands.
+//! The list of `muselens_core::computers::app_settings` for the app and its commands.
 use crate::typescript::HEADER;
-use muselens_core::app_settings::{APP_SETTINGS, Kind};
+use muselens_core::computers::app_settings::{APP_SETTINGS, Kind};
 use serde_json::{Map, Value, json};
 
 pub fn file() -> String {

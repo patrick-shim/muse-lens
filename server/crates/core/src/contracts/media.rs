@@ -1,19 +1,11 @@
 //! Strict media contract records. JSON schema is authoritative for field bounds.
-use super::{Timestamp, Validate};
-use crate::Result;
+use super::{Timestamp, Validate, words};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum UploadContentResponseState {
-    #[serde(rename = "staged")]
-    Staged,
-}
-impl UploadContentResponseState {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Staged => "staged",
-        }
+words! {
+    pub enum UploadContentResponseState {
+        Staged = "staged",
     }
 }
 impl Default for UploadContentResponseState {
@@ -22,41 +14,16 @@ impl Default for UploadContentResponseState {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum UploadInitRequestKind {
-    #[serde(rename = "photo")]
-    Photo,
-    #[serde(rename = "video")]
-    Video,
-}
-impl UploadInitRequestKind {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Photo => "photo",
-            Self::Video => "video",
-        }
+words! {
+    pub enum UploadInitRequestKind {
+        Photo = "photo",
+        Video = "video",
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum UploadInitResponseDisposition {
-    #[serde(rename = "upload_required")]
-    UploadRequired,
-    #[serde(rename = "already_staged")]
-    AlreadyStaged,
-    #[serde(rename = "already_terminal")]
-    AlreadyTerminal,
-    #[serde(rename = "video_skipped")]
-    VideoSkipped,
-}
-impl UploadInitResponseDisposition {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::UploadRequired => "upload_required",
-            Self::AlreadyStaged => "already_staged",
-            Self::AlreadyTerminal => "already_terminal",
-            Self::VideoSkipped => "video_skipped",
-        }
+    pub enum UploadInitResponseDisposition {
+        UploadRequired = "upload_required",
+        AlreadyStaged = "already_staged",
+        AlreadyTerminal = "already_terminal",
+        VideoSkipped = "video_skipped",
     }
 }
 
@@ -87,16 +54,13 @@ pub struct AssetPreflightRequest {
 impl Validate for AssetPreflightRequest {
     const NAME: &'static str = "AssetPreflightRequest";
 }
-fn default_uploadcontentresponse_duplicate() -> bool {
-    false
-}
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UploadContentResponse {
     pub blake3: String,
     pub byte_size: i64,
-    #[serde(default = "default_uploadcontentresponse_duplicate")]
+    #[serde(default)]
     pub duplicate: bool,
     pub sha256: String,
     pub sha512: String,
@@ -106,14 +70,11 @@ pub struct UploadContentResponse {
 impl Validate for UploadContentResponse {
     const NAME: &'static str = "UploadContentResponse";
 }
-fn default_uploadinitrequest_carousel_complete() -> bool {
-    false
-}
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UploadInitRequest {
-    #[serde(default = "default_uploadinitrequest_carousel_complete")]
+    #[serde(default)]
     pub carousel_complete: bool,
     #[serde(default)]
     pub declared_byte_size: Option<i64>,
@@ -164,38 +125,4 @@ pub struct UploadInitResponse {
 }
 impl Validate for UploadInitResponse {
     const NAME: &'static str = "UploadInitResponse";
-}
-
-impl std::str::FromStr for UploadContentResponseState {
-    type Err = crate::Error;
-    fn from_str(value: &str) -> Result<Self> {
-        match value {
-            "staged" => Ok(Self::Staged),
-            _ => Err(crate::Error::invalid("Invalid contract enum value.")),
-        }
-    }
-}
-
-impl std::str::FromStr for UploadInitRequestKind {
-    type Err = crate::Error;
-    fn from_str(value: &str) -> Result<Self> {
-        match value {
-            "photo" => Ok(Self::Photo),
-            "video" => Ok(Self::Video),
-            _ => Err(crate::Error::invalid("Invalid contract enum value.")),
-        }
-    }
-}
-
-impl std::str::FromStr for UploadInitResponseDisposition {
-    type Err = crate::Error;
-    fn from_str(value: &str) -> Result<Self> {
-        match value {
-            "upload_required" => Ok(Self::UploadRequired),
-            "already_staged" => Ok(Self::AlreadyStaged),
-            "already_terminal" => Ok(Self::AlreadyTerminal),
-            "video_skipped" => Ok(Self::VideoSkipped),
-            _ => Err(crate::Error::invalid("Invalid contract enum value.")),
-        }
-    }
 }

@@ -2,14 +2,8 @@
 //! terminal and for programs. The commands ask the same addresses and requests that the
 //! screens ask, so they meet the same rules, limits and records.
 mod app;
-mod checks;
-mod hours;
-mod licenses;
-mod logs;
-mod profiles;
 mod server;
-mod show;
-mod speed;
+mod shared;
 
 use muselens_terminal::{
     korean,
@@ -125,7 +119,7 @@ pub async fn run(arguments: impl IntoIterator<Item = OsString>, out: Out) -> Exi
             server::run(*arguments, &out).await,
         ),
         Part::App(arguments) => (arguments.logs(), app::run(*arguments, &out).await),
-        Part::Licenses => (None, licenses::run(&out)),
+        Part::Licenses => (None, shared::licenses::run(&out)),
         Part::Completions { shell } => (None, completions(shell, &out)),
     };
     let (exit, code) = match &done {

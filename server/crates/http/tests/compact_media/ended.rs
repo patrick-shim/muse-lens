@@ -5,9 +5,11 @@ use super::{
     support::{Client, Harness, PRIVATE_HOST, lease, png, request},
 };
 use axum::{body::Body, http::StatusCode};
-use muselens_core::{contracts::jobs::JobFinalStatusResponse, media::AnalysisDecision::Human};
-use muselens_media::{bytes::hash_bytes, worker::ArchiveWorker};
-use muselens_postgres::worker::registry::WorkerRegistry;
+use muselens_core::{
+    contracts::jobs::JobFinalStatusResponse, photos::media::AnalysisDecision::Human,
+};
+use muselens_media::{base::bytes::hash_bytes, worker::ArchiveWorker};
+use muselens_postgres::photos::worker::registry::WorkerRegistry;
 use serde_json::{Value, json};
 use uuid::Uuid;
 

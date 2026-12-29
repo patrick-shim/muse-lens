@@ -5,9 +5,7 @@
     "test": 1200,
     "slack": 100
   },
-  "large": {
-    "clients/desktop/tests/host/navigation-loading.test.mjs": 5400
-  },
+  "large": {},
   "layers": [
     {
       "of": "server/crates/core/",
@@ -81,11 +79,9 @@
       "of": "clients/desktop/src/shared/",
       "may": [
         "server/generated/",
-        "ui/src/words",
-        "ui/src/pace-words",
-        "ui/src/format",
-        "ui/src/icon-paths",
-        "ui/src/ticker"
+        "ui/src/words/",
+        "ui/src/base/icon-paths",
+        "ui/src/parts/ticker"
       ]
     },
     {
@@ -93,7 +89,7 @@
       "may": [
         "clients/desktop/src/shared/",
         "server/generated/",
-        "ui/src/words"
+        "ui/src/words/"
       ]
     },
     {
@@ -102,8 +98,7 @@
         "clients/desktop/src/shared/",
         "clients/desktop/src/host/",
         "server/generated/",
-        "ui/src/computer-names",
-        "ui/src/words"
+        "ui/src/words/"
       ]
     },
     {
@@ -127,6 +122,22 @@
       ]
     }
   ],
+  "order": {
+    "server/crates/core/src": ["base", "names", "photos", "captions", "contracts", "collection", "archive", "computers", "setup", "services"],
+    "server/crates/postgres/src": ["base", "captions", "archive", "photos", "profiles", "collection", "computers", "screens"],
+    "server/crates/cli/src": ["shared", "app", "server"],
+    "server/crates/media/src": ["base", "pictures", "storage", "mover", "publishing", "library", "worker"],
+    "server/crates/http/src": ["base", "api", "boundary", "sign_in", "phones", "health", "web", "web_v1", "startup"],
+    "server/crates/ops/src": ["base", "readiness", "library_sync", "observation", "backup", "update"],
+    "clients/engine/src": ["base", "platform", "waiting", "app", "records", "server", "pace", "photos", "instagram", "campaign", "upkeep", "captions", "commands"],
+    "clients/desktop/src/main": ["base", "server", "photos", "captions", "logs", "upkeep", "collecting", "window", "requests"],
+    "clients/desktop/src/host": ["instagram", "base", "captions", "browser", "engine", "controller", "mac", "windows"],
+    "clients/desktop/src/renderer": ["parts", "connecting", "captions", "profiles", "collect", "status", "settings"],
+    "ui/src": ["words", "base", "parts", "pace", "profiles"],
+    "server/web/src": ["base", "progress", "gallery", "cleanup", "computers", "phone", "settings"]
+  },
+  "tied": {
+  },
   "fixed": [
     {
       "value": ":800[01]|:8080",
@@ -135,7 +146,7 @@
     },
     {
       "value": ":11434|qwen4:35b-a3b",
-      "in": ["server/crates/core/src/app_settings.rs", "server/generated/app-settings.ts"],
+      "in": ["server/crates/core/src/computers/app_settings.rs", "server/generated/app-settings.ts"],
       "why": "The first values of two settings, in the one list of settings and what is generated from it."
     },
     {
@@ -167,10 +178,10 @@
       "value": "(?:https://)?(?:[\\w-]+\\.)?(?:instagram|cdninstagram)\\.com|fbcdn\\.net",
       "in": [
         "server/crates/core/src/account-names.json",
-        "server/crates/core/src/profiles.rs",
-        "clients/desktop/src/host/instagram.ts",
-        "clients/engine/src/browser/address.rs",
-        "clients/engine/src/media/",
+        "server/crates/core/src/names/profiles.rs",
+        "clients/desktop/src/host/instagram/instagram.ts",
+        "clients/engine/src/base/address.rs",
+        "clients/engine/src/photos/media/",
         "clients/shared/Browser/probe/00-begin.js",
         "server/operations/sql/changes/66ccfbf1ce11760a-44c18d5155f6241e.sql"
       ],
@@ -179,14 +190,14 @@
     {
       "value": "https://api\\.github\\.com",
       "in": [
-        "server/crates/ops/src/update/github.rs"
+        "server/crates/ops/src/base/config/values.rs"
       ],
       "why": "Where a new version comes from unless MUSELENS_RELEASES_ADDRESS names another place."
     },
     {
       "value": "(?:fcm\\.googleapis|push\\.apple|push\\.services\\.mozilla|notify\\.windows)\\.com",
       "in": [
-        "server/crates/http/src/push.rs"
+        "server/crates/http/src/phones/push.rs"
       ],
       "why": "The makers of the browsers: a phone names one of them, and the server sends to no other place."
     }
@@ -195,15 +206,15 @@
     "tokens": "ui/styles/tokens.css",
     "of": ["ui/src/", "ui/styles/", "clients/desktop/src/", "server/web/src/"],
     "copies": [
-      "clients/desktop/src/main/main-window.ts",
-      "clients/desktop/src/renderer/logo.ts",
+      "clients/desktop/src/main/window/main-window.ts",
+      "clients/desktop/src/renderer/parts/logo.ts",
       "server/web/scripts/build.mjs"
     ],
     "parts": "ui/src/",
     "own": {
-      "clients/desktop/src/renderer/OutlinedPhoto.tsx": ["img"],
-      "clients/desktop/src/renderer/Strip.tsx": ["input"],
-      "clients/desktop/src/renderer/Version.tsx": ["img"],
+      "clients/desktop/src/renderer/collect/OutlinedPhoto.tsx": ["img"],
+      "clients/desktop/src/renderer/collect/Strip.tsx": ["input"],
+      "clients/desktop/src/renderer/parts/Version.tsx": ["img"],
       "server/web/src/cleanup/same.tsx": ["input"],
       "server/web/src/cleanup/trash.tsx": ["input"],
       "server/web/src/gallery/viewer.tsx": ["dialog"]

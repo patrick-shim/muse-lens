@@ -3,8 +3,8 @@ use super::{
     Result,
     model::{Facts, Seen},
 };
-use muselens_core::media::ByteIdentity;
-use muselens_media::perceptual;
+use muselens_core::photos::media::ByteIdentity;
+use muselens_media::pictures::perceptual;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, HashMap},

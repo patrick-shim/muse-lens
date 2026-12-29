@@ -1,7 +1,7 @@
 //! What can be wrong with the server, and how each of it is found.
 use super::*;
-use muselens_core::limits::{SKIPPED_IN_ONE_DAY, SKIPPED_ONE_OF};
-use muselens_postgres::{
+use muselens_core::base::limits::{SKIPPED_IN_ONE_DAY, SKIPPED_ONE_OF};
+use muselens_postgres::base::{
     certificate,
     refusals::{self, Refusal},
 };
@@ -505,7 +505,7 @@ mod tests {
     async fn no_backup_is_missed_while_all_work_stands_still_or_on_the_nights_after() {
         let folder = tempfile::tempdir().unwrap();
         let shelf = Shelf::new(folder.path());
-        let desk = Arc::new(crate::updates::Desk(false.into()));
+        let desk = Arc::new(crate::base::updates::Desk(false.into()));
         let mut check = Backups {
             shelf: shelf.clone(),
             since: Instant::now(),

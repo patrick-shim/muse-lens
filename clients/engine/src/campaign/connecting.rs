@@ -5,9 +5,9 @@ use super::{
     *,
 };
 use muselens_core::{
-    connecting::{ConnectionKey, parse_credential, six_digits},
+    base::limits::CONNECTION_REQUEST_LIFETIME,
+    computers::connecting::{ConnectionKey, parse_credential, six_digits},
     contracts::computers::{ConnectionAsk, ConnectionReply, ConnectionState},
-    limits::CONNECTION_REQUEST_LIFETIME,
 };
 
 const AGAIN: Duration = Duration::from_secs(2);
@@ -46,7 +46,8 @@ impl Request {
         (asked.version == 1
             && request == asked.body.request_id
             && hex::encode(key.hash()) == asked.body.key_sha256
-            && crate::server_address::parse(&asked.server).is_ok_and(|same| same == asked.server))
+            && crate::app::server_address::parse(&asked.server)
+                .is_ok_and(|same| same == asked.server))
         .then_some(Self { asked, credential })
     }
     fn new(parent: &Path, server: &str, runtime: &Runtime) -> Result<Self> {
@@ -71,7 +72,7 @@ impl Request {
         bootstrap::write_token(&parent.join(KEY), &credential)?;
         bootstrap::atomic_private(
             &parent.join(REQUEST),
-            muselens_core::canonical::to_string(&asked)?.as_bytes(),
+            muselens_core::base::canonical::to_string(&asked)?.as_bytes(),
             true,
         )?;
         Ok(Self { asked, credential })
@@ -246,7 +247,7 @@ pub(super) async fn ask_to_connect(
 async fn answered(request: &Request, pipe: &NativePipe, shown: &mut bool) -> Result<Uuid> {
     let client = ApiClient::asking(&request.asked.server, &request.credential)?;
     let id = request.asked.body.request_id;
-    let body = serde_json::to_value(&request.asked.body).map_err(crate::error::protocol)?;
+    let body = serde_json::to_value(&request.asked.body).map_err(crate::base::error::protocol)?;
     let read = ConnectionReply::decode;
     let first = client
         .ask(Method::POST, PATH, Some(&body), Some(id), read)

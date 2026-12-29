@@ -1,7 +1,7 @@
 //! Makes the publishing key, and describes, signs and checks a release.
 use clap::{Parser, Subcommand};
 use muselens_core::{
-    CLIENT_BUILD, CLIENT_VERSION, SERVER_BUILD, SERVER_VERSION, contract::Contract,
+    CLIENT_BUILD, CLIENT_VERSION, SERVER_BUILD, SERVER_VERSION, base::contract::Contract,
 };
 use muselens_release::{
     MANIFEST_FILE, Manifest, Package, Refused, SIGNATURE_FILE, ServerPart, Signer, Target,

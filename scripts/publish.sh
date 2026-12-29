@@ -5,11 +5,7 @@
 # The folder holds what one run of "Build a release" made from this very commit, a folder for
 # each: server, MuseLens-mac-arm64 and Windows-Setup-*. So nothing that was made on a
 # computer at home is ever published.
-# WITHOUT_WINDOWS=yes leaves the setup out: apps on Windows then stay as they are.
-# `add-windows <folder>` adds the setup to a release that is out without one, in the workflow "Add
-# Windows to a release". It needs no key: the signed list stays as it is, and people install this
-# file by hand. The next release with Windows then updates them like the others.
-# For the workflows also: check-build, is-published, built, lacks-windows.
+# For the workflows also: check-build, is-published, built.
 set -euo pipefail
 umask 077
 # Only the signing itself may see it.
@@ -48,7 +44,7 @@ check() {
     (( server_build > server_before )) || raises_server=
     # Programs until 0.00.14 know one number for both.
     [[ $apart == yes || ( $server_version == "$version" && $server_build == "$build" ) ]] ||
-        stop 'The first release after 0.00.14 raises both: scripts/release.mjs --next both.'
+        stop 'The first release after 0.00.14 needs one version and one build for both: scripts/release.mjs --build both.'
     [[ -n $raises_server ]] || return 0
     to=$(cat "$database")
     [[ $from != "$to" ]] || return 0
@@ -64,23 +60,6 @@ from_main() {
     else [[ $(gh api "repos/$home/commits/main" --jq .sha) == "$(git -C "$repo" rev-parse HEAD)" ]]; fi ||
         stop 'A release is made from main.'
     ! is_published || stop "$tag is published already. Raise it with scripts/release.mjs --next."
-}
-# Main may be at the next version already. Then the fixes for Windows are on release/<version>.
-lacks_windows() {
-    local manifest commit
-    commit=$(git -C "$repo" rev-parse HEAD)
-    [[ ${GITHUB_REPOSITORY:-$home} == "$home" ]] || stop "Installed programs look for releases in $home."
-    [[ ${GITHUB_REF:-} == refs/heads/main || ${GITHUB_REF:-} == "refs/heads/release/$version" ]] ||
-        stop "This needs main or release/$version."
-    is_published || stop "$tag is not published yet. Windows can be a part of it: see release.yml."
-    # One that was cut off on its way there is not a file yet.
-    ! gh api "repos/$home/releases/tags/$tag" --jq '.assets[] | select(.state == "uploaded") | .name' | grep -xF "$setup" >/dev/null ||
-        stop "$tag has a setup for Windows already. What is out never changes."
-    gh release download "$tag" --repo "$home" --pattern manifest.json --dir "$work"
-    manifest=$(node -p "require('$work/manifest.json').build")
-    [[ $manifest == "$build" ]] || stop "$tag is out as build $manifest, not $build."
-    [[ $(gh api "repos/$home/compare/$tag...$commit" --jq .status) =~ ^(ahead|identical)$ ]] ||
-        stop "This commit does not contain the published $tag."
 }
 is_published() { gh api "repos/$home/git/ref/tags/$tag" >/dev/null 2>&1; }
 # The newest run of "Build a release" on main for this very commit, once it has passed. Runs of
@@ -105,25 +84,12 @@ mode=${1:-}
 case $mode in
     check-build) check; exit ;;
     is-published) is_published; exit ;;
-    lacks-windows) lacks_windows; exit ;;
     built) from_main; check; built; exit ;;
     publish)
         [[ ${GITHUB_ACTIONS:-} == true ]] || stop 'Only the workflow "Publish a release" publishes.'
         from_main; check ;;
-    add-windows)
-        [[ ${GITHUB_ACTIONS:-} == true ]] || stop 'Only the workflow "Add Windows to a release" adds it.'
-        lacks_windows
-        made=("${2:?The folder with the files}"/Windows-Setup-*/"$setup")
-        (( ${#made[@]} == 1 )) && [[ -f ${made[0]} ]] || stop "Missing: $setup"
-        for part in $(gh api "repos/$home/releases/tags/$tag" --jq ".assets[] | select(.name == \"$setup\" and .state != \"uploaded\") | .id"); do
-            gh api -X DELETE "repos/$home/releases/assets/$part" >/dev/null
-        done
-        # Without --clobber, GitHub refuses a second file of this name.
-        gh release upload "$tag" "${made[0]}" --repo "$home"
-        echo "$tag is there for Windows too." | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
-        exit ;;
     rehearse) check ;;
-    *) sed -n '2,13p' "$0"; exit 2 ;;
+    *) sed -n '2,/^set /{/^set /!p;}' "$0"; exit 2 ;;
 esac
 folder=$(cd "${2:?The folder with the files}" && pwd -P)
 release=$work/release; mkdir "$release"
@@ -133,10 +99,8 @@ if [[ -n $raises_client ]]; then
     (( ${#images[@]} == 1 )) && [[ ${images[0]} == */"$name-$version"-mac-arm64.dmg ]] ||
         stop "The folder needs the one disk image of $version."
     image=$(basename "${images[0]}")
-    from=("${images[0]}") files+=("$image") packages+=(--package "mac-arm64=$image")
-    if [[ -z ${WITHOUT_WINDOWS:-} ]]; then
-        from+=("$folder"/Windows-Setup-*/"$setup") files+=("$setup") packages+=(--package "windows-x64=$setup")
-    fi
+    from=("${images[0]}" "$folder"/Windows-Setup-*/"$setup") files+=("$image" "$setup")
+    packages+=(--package "mac-arm64=$image" --package "windows-x64=$setup")
 fi
 if [[ -n $raises_server ]]; then
     from+=("$folder/server/server.tar") files+=(server.tar) packages+=(--package server-linux-x64=server.tar)
@@ -152,11 +116,6 @@ if [[ -f $work/manifest.json ]]; then
         gh release download "$latest" --repo "$home" --pattern "$file" --dir "$release"
         files+=("$file") packages+=(--package "$target=$file")
     done < <(node -p "require('$work/manifest.json').packages.map(({target, file}) => target + ' ' + file).join('\n')")
-    # A setup that was added by hand later is not in the signed list, and goes along beside it.
-    if [[ -z $raises_client && " ${files[*]} " != *" $setup "* ]] &&
-        gh release download "$latest" --repo "$home" --pattern "$setup" --dir "$release" 2>/dev/null; then
-        files+=("$setup")
-    fi
 fi
 # The programs themselves tell from which commit they are.
 commit=$(git -C "$repo" rev-parse HEAD)

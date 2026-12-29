@@ -4,11 +4,13 @@
 //! word.
 use super::{COUNTED, fixture_for, photo};
 use muselens_core::{
+    captions::training::Outcome,
     contracts::captions::{CaptionClaimWish, CaptionEnd},
-    training::Outcome,
-    web_views::CaptionWork,
+    services::web_views::CaptionWork,
 };
-use muselens_postgres::{caption_claims::CaptionRepository, compact_captions::OwnerCaptions};
+use muselens_postgres::captions::{
+    caption_claims::CaptionRepository, owner_captions::OwnerCaptions,
+};
 use sqlx::PgPool;
 use std::{collections::BTreeSet, sync::Arc};
 use uuid::Uuid;

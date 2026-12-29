@@ -1,7 +1,7 @@
 //! Ignored, explicitly socket-gated. The notified phones through the runtime account.
 //! Run by tests/compact-library.sh --typed.
-use muselens_core::phone_alarms::{Browser, PhoneBook, Told};
-use muselens_postgres::phones::PhoneRepository;
+use muselens_core::computers::phone_alarms::{Browser, PhoneBook, Told};
+use muselens_postgres::computers::phones::PhoneRepository;
 use sqlx::{
     PgPool,
     postgres::{PgConnectOptions, PgPoolOptions, PgSslMode},

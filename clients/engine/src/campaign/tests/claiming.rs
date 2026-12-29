@@ -97,7 +97,7 @@ async fn idle_pacing_adoption_claim_preserves_recovery_and_historical_guards() {
     original.configuration.revision_id = 5;
     original.configuration.document["browsing"]["speed"] = json!(2.0);
     original.configuration.sha256 =
-        muselens_core::canonical::sha256(&original.configuration.document).unwrap();
+        muselens_core::base::canonical::sha256(&original.configuration.document).unwrap();
     journal
         .begin(
             original.campaign_id,
@@ -134,7 +134,7 @@ async fn idle_pacing_adoption_claim_preserves_recovery_and_historical_guards() {
         );
     }
     adopted.configuration.sha256 =
-        muselens_core::canonical::sha256(&adopted.configuration.document).unwrap();
+        muselens_core::base::canonical::sha256(&adopted.configuration.document).unwrap();
     let claimed = runner
         .checkpoint_claim(
             original.campaign_id,
@@ -378,7 +378,7 @@ async fn chromium_claim_refuses_mismatched_projection_and_foreign_historical_bro
     let mut claim = job(Uuid::new_v4());
     claim.configuration.document["browser"]["provider"] = json!("webkit");
     claim.configuration.sha256 =
-        muselens_core::canonical::sha256(&claim.configuration.document).unwrap();
+        muselens_core::base::canonical::sha256(&claim.configuration.document).unwrap();
     for context in [ClaimContext::Execution, ClaimContext::HistoricalReceipt] {
         assert!(
             runner
@@ -390,7 +390,7 @@ async fn chromium_claim_refuses_mismatched_projection_and_foreign_historical_bro
     value["browser"] = json!("edge");
     value["configuration"]["document"]["browser"]["provider"] = json!("edge");
     value["configuration"]["sha256"] =
-        json!(muselens_core::canonical::sha256(&value["configuration"]["document"]).unwrap());
+        json!(muselens_core::base::canonical::sha256(&value["configuration"]["document"]).unwrap());
     let claim = ClaimResponse::decode(value).unwrap();
     assert!(
         runner

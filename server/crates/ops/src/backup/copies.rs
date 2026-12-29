@@ -20,7 +20,8 @@ use std::{
 use rustix::fs::{Advice, AtFlags, Mode, OFlags};
 
 use super::{
-    retention::{BoundFile, Kind, names, set_of},
+    bound::{BoundFile, names},
+    names::{Kind, set_of},
     *,
 };
 

@@ -11,13 +11,16 @@ pub(super) fn accept_terminal_state(state: &str) -> Result<()> {
     Ok(())
 }
 pub(super) fn accept_status(value: Option<Value>, allowed: &[&str]) -> Result<JobStatusResponse> {
-    let result: JobStatusResponse = crate::api::typed(value)?;
+    let result: JobStatusResponse = crate::server::api::typed(value)?;
     if !allowed.contains(&result.status.as_str()) {
         return Err(Error::new(Kind::Protocol));
     }
     Ok(result)
 }
-pub(super) fn validate_receipt(record: &crate::journal::Record, body: Value) -> Result<()> {
+pub(super) fn validate_receipt(
+    record: &crate::records::journal::Record,
+    body: Value,
+) -> Result<()> {
     use muselens_core::contracts::{
         agents::AgentHeartbeatResponse,
         discovery::{DiscoveryResponse, PostInspectionResponse, PostResumeResponse},
@@ -76,7 +79,7 @@ pub(super) fn validate_receipt(record: &crate::journal::Record, body: Value) -> 
             EventBatchResponse::decode(body)?;
         }
         "asset.preflight" | "asset.analysis" => {
-            let r: muselens_core::media::AssetReceiptSnapshot =
+            let r: muselens_core::photos::media::AssetReceiptSnapshot =
                 muselens_core::contracts::read_answer(body)?;
             r.validate()?;
         }

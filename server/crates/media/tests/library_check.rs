@@ -1,20 +1,22 @@
 //! Ignored, explicitly socket-gated. The check of the whole archive with a real folder and a
 //! real database, both disposable.
 use muselens_core::{
+    archive::library_check::ArchiveCheckDesk,
     contracts::{
         archive_check::{
             ArchiveCheck, CheckKind, CheckReport, CheckSchedule, FileChangeKind, FileProblemKind,
         },
         web::ProblemKind,
     },
-    library_check::ArchiveCheckDesk,
-    web_views::MaintenanceDesk,
+    services::web_views::MaintenanceDesk,
 };
 use muselens_media::{
-    chores::Chore, library_check::LibraryCheck, library_runs::LibraryRuns,
+    library::{chores::Chore, library_check::LibraryCheck, library_runs::LibraryRuns},
     storage::FilesystemArchive,
 };
-use muselens_postgres::{library_checks::LibraryChecks, maintenance::MaintenanceRepository};
+use muselens_postgres::{
+    archive::library_checks::LibraryChecks, base::maintenance::MaintenanceRepository,
+};
 use sqlx::{
     PgPool,
     postgres::{PgConnectOptions, PgPoolOptions, PgSslMode},

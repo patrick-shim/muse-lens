@@ -1,12 +1,14 @@
 //! Whether the records keep what they promise. Open at home only.
 use super::{ApiResult, WebV1State, signed_in};
-use crate::routers::Routes;
+use crate::base::routers::Routes;
 use axum::{
     Json,
     extract::{FromRef, State},
     http::HeaderMap,
 };
-use muselens_core::{contracts::records_check::RecordsCheck, records_check::RecordsReader};
+use muselens_core::{
+    archive::records_check::RecordsReader, contracts::records_check::RecordsCheck,
+};
 use std::sync::Arc;
 
 #[derive(Clone)]

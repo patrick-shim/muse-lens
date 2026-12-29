@@ -1,7 +1,7 @@
 //! The connected computers, and those that ask to be connected. Open at home only: outside
 //! nobody can stand before the new computer and compare its number.
 use super::{ApiResult, WebV1State, cleanup::asked, signed_in};
-use crate::routers::Routes;
+use crate::base::routers::Routes;
 use axum::{
     Json,
     extract::{FromRef, Path, Request, State},
@@ -10,10 +10,10 @@ use axum::{
 };
 use muselens_core::{
     Error,
-    chosen::Leaves,
-    connecting::ComputerDesk,
+    collection::chosen::Leaves,
+    computers::connecting::ComputerDesk,
     contracts::computers::{AcceptComputer, ComputerAction, Computers, DisconnectComputer},
-    control::AgentAdministration,
+    services::control::AgentAdministration,
 };
 use std::sync::Arc;
 use uuid::Uuid;

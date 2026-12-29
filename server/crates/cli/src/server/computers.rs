@@ -2,7 +2,7 @@
 use super::{client::Server, files, routes};
 use crate::{
     outcome::{Done, Exit, Failure, Out, agreed},
-    show::{self, text},
+    shared::show::{self, text},
 };
 use muselens_terminal::Consent;
 use serde_json::{Value, json};
