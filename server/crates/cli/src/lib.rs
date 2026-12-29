@@ -2,17 +2,23 @@
 //! terminal and for programs. The commands ask the same addresses and requests that the
 //! screens ask, so they meet the same rules, limits and records.
 mod app;
+mod checks;
+mod hours;
 mod licenses;
 mod logs;
-mod outcome;
 mod profiles;
 mod server;
 mod show;
+mod speed;
 
+use muselens_terminal::{
+    korean,
+    outcome::{self, Failure},
+};
 pub use outcome::{Exit, Out};
 pub use server::routes::{ROUTES, Route};
 
-use clap::{CommandFactory, FromArgMatches};
+use clap::{CommandFactory, FromArgMatches, error::ErrorKind};
 use serde_json::json;
 use std::{ffi::OsString, path::Path, time::Instant};
 
@@ -20,7 +26,7 @@ use std::{ffi::OsString, path::Path, time::Instant};
 ///
 /// 끝날 때의 값: 0 됨, 1 거절되거나 실패, 2 잘못 적음, 3 연결되지 않음, 4 주인이 정해야 함, 5 기다리다 시간이 다 됨.
 #[derive(clap::Parser)]
-#[command(name = "muselens", version = muselens_core::PRODUCT_LINE.as_str())]
+#[command(name = "muselens", version = muselens_core::BOTH_LINE.as_str())]
 struct Cli {
     /// 답을 한 줄에 JSON 하나로
     #[arg(long, global = true)]
@@ -37,6 +43,12 @@ enum Part {
     App(Box<app::AppArguments>),
     /// 함께 들어 있는 다른 사람의 소프트웨어와 라이선스
     Licenses,
+    /// 누르던 명령을 Tab으로 마저 적게 하기. 나온 글을 셸의 설정에 넣습니다. zsh 예: source <(muselens completions zsh)
+    Completions {
+        /// 쓰는 셸
+        #[arg(value_enum)]
+        shell: clap_complete::Shell,
+    },
 }
 
 /// Ends with Ctrl+C, so that a command that watches can sign out.
@@ -75,13 +87,29 @@ fn path(matches: &clap::ArgMatches) -> String {
 }
 
 pub async fn run(arguments: impl IntoIterator<Item = OsString>, out: Out) -> Exit {
-    let parsed = Cli::command()
+    let arguments: Vec<OsString> = arguments.into_iter().collect();
+    let json = outcome::wants_json(&arguments);
+    let parsed = korean::spoken(Cli::command())
         .try_get_matches_from(arguments)
         .and_then(|matches| Ok((path(&matches), Cli::from_arg_matches(&matches)?)));
     let (path, cli) = match parsed {
         Ok(parsed) => parsed,
         Err(error) => {
-            let _ = error.print();
+            if error.kind() == ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand && !json {
+                let _ = error.print();
+            } else if error.use_stderr() {
+                // A program that asked for JSON gets it, also when it wrote the command wrongly.
+                out.as_json(json);
+                out.fail(&Failure::usage(korean::wrong(&error)));
+                if !json {
+                    if let Some(usage) = korean::usage(&error) {
+                        eprintln!("쓰는 법: {usage}");
+                    }
+                    eprintln!("--help를 붙이면 설명을 봅니다.");
+                }
+            } else {
+                let _ = error.print();
+            }
             return if error.use_stderr() {
                 Exit::Usage
             } else {
@@ -98,6 +126,7 @@ pub async fn run(arguments: impl IntoIterator<Item = OsString>, out: Out) -> Exi
         ),
         Part::App(arguments) => (arguments.logs(), app::run(*arguments, &out).await),
         Part::Licenses => (None, licenses::run(&out)),
+        Part::Completions { shell } => (None, completions(shell, &out)),
     };
     let (exit, code) = match &done {
         Ok(()) => (Exit::Ok, "done"),
@@ -112,6 +141,14 @@ pub async fn run(arguments: impl IntoIterator<Item = OsString>, out: Out) -> Exi
     exit
 }
 
+fn completions(shell: clap_complete::Shell, out: &Out) -> outcome::Done {
+    let mut script = Vec::new();
+    clap_complete::generate(shell, &mut Cli::command(), "muselens", &mut script);
+    let script = String::from_utf8_lossy(&script);
+    out.tell(&json!({"script": script}), || script.to_string());
+    Ok(())
+}
+
 /// Which command ran and how it ended. Who changed what is in the records of the server.
 fn record(folder: &Path, command: &str, exit: Exit, code: &str, started: Instant) {
     let level = if exit == Exit::Ok { "INFO" } else { "WARN" };
@@ -119,4 +156,49 @@ fn record(folder: &Path, command: &str, exit: Exit, code: &str, started: Instant
     let fields = json!({"code": "command_finished", "command": command, "exit": exit as u8,
         "result": code, "elapsed_ms": elapsed});
     let _ = muselens_logs::append(folder, "cli", level, fields);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_commands_keep_the_rules_of_commands_md() {
+        assert_eq!(muselens_terminal::rules::broken(&Cli::command()), [""; 0]);
+    }
+
+    #[test]
+    fn no_help_has_english_that_clap_wrote() {
+        fn look(command: &mut clap::Command) {
+            let told = command.render_long_help().to_string();
+            for english in [
+                "Usage",
+                "Options",
+                "Commands",
+                "Arguments",
+                "Print",
+                "[default",
+                "[possible",
+            ] {
+                assert!(!told.contains(english), "{english}: {told}");
+            }
+            for below in command.get_subcommands_mut() {
+                if below.get_name() != "help" {
+                    look(below);
+                }
+            }
+        }
+        look(&mut korean::spoken(Cli::command()));
+    }
+
+    #[test]
+    fn every_shell_gets_a_script_that_knows_the_commands() {
+        use clap::ValueEnum;
+        for shell in clap_complete::Shell::value_variants() {
+            let mut script = Vec::new();
+            clap_complete::generate(*shell, &mut Cli::command(), "muselens", &mut script);
+            let script = String::from_utf8(script).unwrap();
+            assert!(script.contains("until-idle"), "{shell}");
+        }
+    }
 }

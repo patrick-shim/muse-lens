@@ -45,6 +45,7 @@ fn fixture() -> (PublicationClaim, VerifiedImageMetadata, Vec<u8>) {
             runtime_provider: "onnx_cpu".into(),
             runtime_versions: json!({}),
             evidence: json!({}),
+            wanted: false,
         },
     };
     let scope = MediaWorkScope {
@@ -167,6 +168,9 @@ impl Storage {
     }
 }
 impl ArchiveStorage for Storage {
+    fn prove_writable(&self) -> Result<()> {
+        Ok(())
+    }
     fn confirms_absence(&self, folder: &str, name: &str, _: u64) -> bool {
         !folder.is_empty() && !name.is_empty() && self.gone
     }
@@ -241,13 +245,6 @@ impl ArchiveCatalog for Catalog {
         Ok(vec![])
     }
 }
-fn compensation(evidence: &Value) -> &'static str {
-    if evidence["absent"] == true {
-        "compensate_absent"
-    } else {
-        "compensate"
-    }
-}
 struct Repository {
     events: Events,
 }
@@ -275,6 +272,10 @@ impl PublicationRepository for Repository {
         event(&self.events, "intent");
         Ok(())
     }
+    async fn forget_archive_proof(&self, _: &PublicationClaim) -> Result<()> {
+        event(&self.events, "forget");
+        Ok(())
+    }
     async fn finalize(
         &self,
         _: &PublicationClaim,
@@ -285,13 +286,8 @@ impl PublicationRepository for Repository {
         event(&self.events, "commit");
         Ok("succeeded".into())
     }
-    async fn compensate_integrity(
-        &self,
-        _: &PublicationClaim,
-        _: &str,
-        evidence: Value,
-    ) -> Result<()> {
-        event(&self.events, compensation(&evidence));
+    async fn compensate_integrity(&self, _: &PublicationClaim, _: &str, _: Value) -> Result<()> {
+        event(&self.events, "compensate");
         Ok(())
     }
     async fn finalize_bound_jobs(&self, _: &PublicationClaim) -> Result<()> {
@@ -307,6 +303,10 @@ impl ReceiptVerificationRepository for Repository {
         _: &PublishedFile,
     ) -> Result<()> {
         event(&self.events, "intent");
+        Ok(())
+    }
+    async fn forget_archive_proof(&self, _: &ArchiveVerificationClaim) -> Result<()> {
+        event(&self.events, "forget");
         Ok(())
     }
     async fn complete_candidate_verification(
@@ -333,9 +333,9 @@ impl ReceiptVerificationRepository for Repository {
         &self,
         _: &ArchiveVerificationClaim,
         _: &str,
-        evidence: Value,
+        _: Value,
     ) -> Result<()> {
-        event(&self.events, compensation(&evidence));
+        event(&self.events, "compensate");
         Ok(())
     }
     async fn finalize_bound_jobs(&self, _: &ArchiveVerificationClaim) -> Result<()> {
@@ -423,8 +423,8 @@ async fn precommit_live_failure_rolls_back_terminal_settlement() {
     );
 }
 #[tokio::test]
-async fn only_a_confirmed_absence_is_reported_as_one() {
-    for (gone, last) in [(false, "compensate"), (true, "compensate_absent")] {
+async fn a_file_that_went_away_is_no_damaged_one() {
+    for (gone, last) in [(false, "compensate"), (true, "forget")] {
         for fail_at in [1, 2] {
             let (claim, metadata, payload) = fixture();
             let (events, repo, mut storage, inspector) =
@@ -437,10 +437,12 @@ async fn only_a_confirmed_absence_is_reported_as_one() {
             };
             let workflow =
                 ArchiveVerifier::new(repo, Arc::new(Catalog), storage, inspector, MAX_IMAGE_BYTES);
-            assert_eq!(
-                workflow.process(&claim).await.unwrap(),
-                ReceiptState::Quarantined
-            );
+            let state = workflow.process(&claim).await;
+            if gone {
+                assert_eq!(state.unwrap_err().kind, ErrorKind::Unavailable);
+            } else {
+                assert_eq!(state.unwrap(), ReceiptState::Quarantined);
+            }
             assert_eq!(events.lock().unwrap().last(), Some(&last));
         }
     }

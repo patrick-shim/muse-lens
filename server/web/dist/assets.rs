@@ -462,18 +462,33 @@ pub(crate) const ASSETS: &[(&str, &str, &[u8])] = &[
         include_bytes!("assets/WantedSansVariable.split.91-5APESTMT.woff2"),
     ),
     (
-        "app-53ECWMYD.css",
+        "app-ACHM4T6K.css",
         "text/css; charset=utf-8",
-        include_bytes!("assets/app-53ECWMYD.css"),
+        include_bytes!("assets/app-ACHM4T6K.css"),
     ),
     (
-        "app-M3SKWUK3.js",
+        "app-YRV4XPW3.js",
         "text/javascript; charset=utf-8",
-        include_bytes!("assets/app-M3SKWUK3.js"),
+        include_bytes!("assets/app-YRV4XPW3.js"),
     ),
     (
         "icon-PLTHCNO6.svg",
         "image/svg+xml",
         include_bytes!("assets/icon-PLTHCNO6.svg"),
+    ),
+    (
+        "phone-180-328EDDD5.png",
+        "image/png",
+        include_bytes!("assets/phone-180-328EDDD5.png"),
+    ),
+    (
+        "phone-192-1660A48B.png",
+        "image/png",
+        include_bytes!("assets/phone-192-1660A48B.png"),
+    ),
+    (
+        "phone-512-B346C9BA.png",
+        "image/png",
+        include_bytes!("assets/phone-512-B346C9BA.png"),
     ),
 ];

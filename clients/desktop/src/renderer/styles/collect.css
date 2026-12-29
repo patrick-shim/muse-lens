@@ -1,0 +1,125 @@
+/* Collecting: the page is as high as the window, its lists scroll. In a low window the page scrolls. */
+.collect {
+  min-height: calc(100vh - 61px - var(--ticker, 0px));
+  padding: var(--space-24) var(--space-32) var(--space-32);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.collect > * {
+  flex: none;
+}
+.collect .sui-head {
+  flex-wrap: nowrap;
+}
+.collect .sui-head h1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.collect > .sui-progress {
+  margin-top: var(--space-20);
+}
+.collect > .sui-notice {
+  margin-top: var(--space-14);
+}
+.doing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-12);
+  font-variant-numeric: tabular-nums;
+}
+.doing b {
+  color: var(--on-select);
+}
+.doing b[data-resting] {
+  color: var(--text);
+}
+.doing .refused {
+  flex-basis: 100%;
+  font-size: var(--size-12);
+}
+.everyone {
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: var(--select);
+  color: var(--on-select);
+}
+.everyone svg {
+  width: 28px;
+  height: 28px;
+}
+
+/* The ribbon reaches from edge to edge. */
+.way {
+  position: relative;
+  margin: var(--space-14) calc(-1 * var(--space-32)) 0;
+}
+.sui-facts.facts {
+  align-items: baseline;
+  gap: 0 var(--space-20);
+  margin: 0 var(--space-32);
+}
+.collect[data-way='tall'] .facts {
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  top: 0;
+}
+.sui-facts.facts div {
+  align-items: baseline;
+  gap: var(--space-8);
+}
+.sui-facts.facts dd {
+  font-weight: var(--weight-strong);
+  color: var(--text-2);
+}
+.facts dd button {
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sui-facts.facts [data-first] dt {
+  color: var(--text-2);
+}
+.sui-facts.facts [data-first] dd {
+  color: var(--text);
+  font-size: var(--size-18);
+  font-weight: var(--weight-black);
+  letter-spacing: var(--track-heading);
+}
+.sui-facts.facts [data-tone='warn'] * {
+  color: var(--warn);
+}
+.sui-facts.facts [data-tone='bad'] * {
+  color: var(--bad);
+}
+
+.below {
+  flex: 1 0 346px;
+  min-height: 0;
+  margin-top: var(--space-4);
+  display: grid;
+  grid-template-columns: minmax(0, 560fr) minmax(0, 536fr) minmax(0, 400fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--space-20);
+}
+.below[data-wide] {
+  margin-top: var(--space-20);
+  grid-template-columns: minmax(0, 1fr) 400px;
+}
+.below > .sui-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.collect .sui-head-actions {
+  gap: var(--space-16);
+}
+:root:has(.sui-ticker) {
+  --ticker: 20px;
+}

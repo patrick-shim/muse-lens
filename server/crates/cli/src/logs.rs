@@ -7,6 +7,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use muselens_logs::{Entry, Follow, Level, Query};
 use serde_json::{Value, json};
 use std::{path::Path, time::Duration};
+use uuid::Uuid;
 
 #[derive(clap::Args)]
 pub struct Logs {
@@ -22,9 +23,12 @@ pub struct Logs {
     /// 한 곳만: 서버는 apis, profile-manager, worker, cli / 앱은 app, captions(Mac의 캡션 프로그램)
     #[arg(long)]
     source: Option<String>,
+    /// 이 수집 작업의 기록만. 번호는 muselens server jobs list에 있고, 서버와 앱에서 같습니다
+    #[arg(long)]
+    job: Option<Uuid>,
     /// 이 글자가 든 기록만
     #[arg(long)]
-    text: Option<String>,
+    search: Option<String>,
     /// 마지막 몇 줄
     #[arg(long, default_value_t = 100)]
     last: usize,
@@ -51,41 +55,50 @@ fn since(text: &str) -> Result<DateTime<Utc>, String> {
         .ok_or_else(wrong)
 }
 
+/// One record in words.
+pub fn line(entry: &Entry) -> String {
+    let fields = entry.fields.as_object().cloned().unwrap_or_default();
+    // What happened first, then its circumstances.
+    let (what, more): (Vec<_>, Vec<_>) = fields.iter().partition(|(name, value)| {
+        ["event", "code", "message"].contains(&name.as_str()) && value.is_string()
+    });
+    let words: Vec<String> = what
+        .into_iter()
+        .map(|(_, value)| text(value))
+        .chain(
+            more.into_iter()
+                .map(|(name, value)| format!("{name}={}", text(value))),
+        )
+        .collect();
+    format!(
+        "{}  {:5}  {}  {}",
+        show::when(entry.time),
+        format!("{:?}", entry.level).to_uppercase(),
+        entry.source,
+        words.join("  ")
+    )
+}
+
 fn tell(out: &Out, entry: &Entry) {
     let facts = json!({"time": entry.time, "level": format!("{:?}", entry.level).to_lowercase(),
         "source": entry.source, "fields": entry.fields});
-    out.tell(&facts, || {
-        let fields = entry.fields.as_object().cloned().unwrap_or_default();
-        // What happened first, then its circumstances.
-        let (what, more): (Vec<_>, Vec<_>) = fields.iter().partition(|(name, value)| {
-            ["code", "message"].contains(&name.as_str()) && value.is_string()
-        });
-        let words: Vec<String> = what
-            .into_iter()
-            .map(|(_, value)| text(value))
-            .chain(
-                more.into_iter()
-                    .map(|(name, value)| format!("{name}={}", text(value))),
-            )
-            .collect();
-        format!(
-            "{}  {:5}  {}  {}",
-            show::when(entry.time),
-            format!("{:?}", entry.level).to_uppercase(),
-            entry.source,
-            words.join("  ")
-        )
-    });
+    out.tell(&facts, || line(entry));
 }
 
 /// Following ends with a record that `last` knows as the last one.
 pub async fn run(logs: Logs, folder: &Path, out: &Out, last: impl Fn(&Entry) -> bool) -> Done {
-    let failed = |error: std::io::Error| Failure::away(format!("기록을 읽지 못했습니다: {error}"));
+    let failed = |error: std::io::Error| {
+        Failure::away(format!(
+            "기록을 읽지 못했습니다: {}",
+            crate::show::why(&error)
+        ))
+    };
     let query = Query {
         since: logs.since,
         level: logs.level,
         source: logs.source,
-        text: logs.text,
+        job: logs.job,
+        text: logs.search,
         last: logs.last,
     };
     // Begun before reading, so nothing is missed in between.

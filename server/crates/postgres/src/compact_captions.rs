@@ -1,6 +1,6 @@
 //! What the owner does with captions. The rules are in `sql/compact/captions.sql`.
 use muselens_core::{Error, Result, caption_rules::owner_text_is_valid};
-use sqlx::PgPool;
+use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 #[derive(Clone)]
@@ -47,12 +47,28 @@ impl OwnerCaptions {
             .await
             .map_err(super::rule_error)
     }
-    /// False when a computer has started already.
-    pub async fn cancel(&self, request: Uuid) -> Result<bool> {
-        sqlx::query_scalar("SELECT library.cancel_caption($1)")
+    /// False when a computer has started already. A computer that is about to take this very
+    /// request either has it before, or finds nothing left to do.
+    pub async fn cancel(&self, photo: i64, request: Uuid) -> Result<bool> {
+        let mut change = alone(&self.pool, photo).await?;
+        let ended = sqlx::query_scalar("SELECT library.cancel_caption($1)")
             .bind(request)
-            .fetch_one(&self.pool)
+            .fetch_one(&mut *change)
             .await
-            .map_err(super::rule_error)
+            .map_err(super::rule_error)?;
+        change.commit().await.map_err(super::rule_error)?;
+        Ok(ended)
     }
+}
+
+/// Whoever changes the caption work of a photo takes the caption lock of the photo first, as
+/// the functions in `sql/compact/captions.sql` do.
+pub(crate) async fn alone(pool: &PgPool, photo: i64) -> Result<Transaction<'static, Postgres>> {
+    let mut change = pool.begin().await.map_err(super::rule_error)?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('caption/'||$1::text,2))")
+        .bind(photo)
+        .execute(&mut *change)
+        .await
+        .map_err(super::rule_error)?;
+    Ok(change)
 }

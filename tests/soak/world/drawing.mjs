@@ -3,9 +3,6 @@
 import { createHash } from 'node:crypto';
 import { crc32, deflateSync } from 'node:zlib';
 
-const WIDTH = 480;
-const HEIGHT = 640;
-
 function part(name, body) {
   const bytes = Buffer.alloc(body.length + 12);
   bytes.writeUInt32BE(body.length);
@@ -15,24 +12,31 @@ function part(name, body) {
   return bytes;
 }
 
-/** Always the same photo for the same `id` and `kind` ('person', 'none' or 'unsure'). */
-export function draw(id, kind) {
+/** So high is a photo of this width. */
+export const tall = (width) => Math.round((width * 4) / 3);
+/** A small number for each color, as the bytes of a photo name it. */
+const COLORS = Buffer.from(Array.from({ length: 256 }, (_, i) => [i, (i * 2) & 255, (i * 3) & 255]).flat());
+
+/** Always the same file for the same `id`, `kind` ('person', 'none' or 'unsure') and `width`. */
+export function draw(id, kind, width) {
   const seed = createHash('sha256').update(id).digest();
-  const pixels = Buffer.alloc((WIDTH * 3 + 1) * HEIGHT);
-  for (let y = 0, at = 0; y < HEIGHT; y++) {
+  const height = tall(width);
+  const block = width / 8;
+  const pixels = Buffer.alloc((width + 1) * height);
+  for (let y = 0, at = 0; y < height; y++) {
     at++;
-    for (let x = 0; x < WIDTH; x++) {
-      const block = seed[((y >> 6) * 8 + (x >> 6)) % 32];
-      for (let color = 0; color < 3; color++) pixels[at++] = (block * (color + 1) + ((x + y) >> 3)) & 255;
-    }
+    const row = Math.floor(y / block) * 8;
+    for (let x = 0; x < width; x++) pixels[at++] = seed[(row + Math.floor(x / block)) % 32] + (((x + y) * 60) / width);
   }
-  const head = Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, 8, 2, 0, 0, 0]);
-  head.writeUInt32BE(WIDTH);
-  head.writeUInt32BE(HEIGHT, 4);
+  const head = Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, 8, 3, 0, 0, 0]);
+  head.writeUInt32BE(width);
+  head.writeUInt32BE(height, 4);
   return Buffer.concat([
     Buffer.from('89504e470d0a1a0a', 'hex'),
     part('IHDR', head),
+    // Near the start: the stand-in for the person check does not look far.
     part('tEXt', Buffer.from(`Comment\0KIND:${kind};${id}`, 'latin1')),
+    part('PLTE', COLORS),
     part('IDAT', deflateSync(pixels, { level: 1 })),
     part('IEND', Buffer.alloc(0)),
   ]);

@@ -9,25 +9,25 @@ import type { HostModule } from './types';
 
 export function hostOf(system: HostSystem): HostModule {
   let storage: Storage;
-  let trial = false;
   return {
     program: system.program,
-    prepare(helpers, data, inTrial) {
-      trial = inTrial;
+    prepare(helpers, data, trial) {
       system.begin(helpers);
       storage = new Storage(data, system.files, trial ? undefined : system.earlierSettings);
       system.files.directory(storage.chromium, true);
       system.files.directory(join(storage.operations, 'crashes'), true);
       return { userData: storage.chromium, operations: storage.operations };
     },
-    async create(window, remote, paths, publish, live) {
+    async create(window, remote, paths, publish, live, picture) {
       let controller: Controller | undefined;
       const browser = new BrowserHost(
         window,
         remote,
         (patch) => controller?.browserChanged(patch),
         (input) => controller?.trace(input),
-        () => controller?.slowedDown(),
+        (said) => controller?.slowedDown(said),
+        picture,
+        (message) => controller?.browserNote(message),
       );
       // Until the screen names a place for it, the empty page covers nothing.
       browser.setViewport({ x: 0, y: 0, width: 1, height: 1, visible: false });
@@ -43,7 +43,6 @@ export function hostOf(system: HostSystem): HostModule {
         },
         publish,
         live,
-        trial,
       );
       controller = owner;
       await owner.initialize();
@@ -56,7 +55,8 @@ export function hostOf(system: HostSystem): HostModule {
           exact(bounds, ['x', 'y', 'width', 'height', 'visible']);
           return browser.setViewport(bounds as never);
         },
-        setHandsOn: (on) => browser.setHandsOn(on),
+        setHandsOn: (on, lent) => browser.setHandsOn(on, lent),
+        touched: () => browser.touched,
         presentation() {
           browser.layout();
           owner.presentation();

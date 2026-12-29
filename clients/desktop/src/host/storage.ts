@@ -7,6 +7,8 @@ import type { PrivateFiles } from './system';
 export interface StoredPreferences {
   settings: Preferences;
   selectedProfile: string;
+  /** Every profile was chosen, not that one. */
+  everybody?: boolean;
   bootstrap: string;
 }
 export class Storage {
@@ -31,9 +33,6 @@ export class Storage {
     let values = this.earlier();
     const stored = this.files.read(this.preferencesPath);
     if (stored !== null) values = { ...values, ...object(stored) };
-    const theme = values['theme'],
-      layout = values['workspaceLayout'],
-      motion = values['motion'];
     const bootstrap = values['bootstrapPath'];
     if (
       bootstrap !== undefined &&
@@ -46,23 +45,19 @@ export class Storage {
     return {
       settings: {
         extensiveTracing: values['extensiveTracing'] === true,
-        theme: theme === 'light' || theme === 'dark' ? theme : 'system',
-        layout: layout === 'compact' || layout === 'desktop' ? layout : 'automatic',
-        motion: motion === 'reduced' ? 'reduced' : 'system',
       },
       selectedProfile: username(values['selectedServerProfile'])
         ? values['selectedServerProfile']
         : '',
+      everybody: values['everyProfile'] === true,
       bootstrap: typeof bootstrap === 'string' ? bootstrap : this.bootstrapDefault,
     };
   }
   save(value: StoredPreferences): void {
     this.files.write(this.preferencesPath, {
       extensiveTracing: value.settings.extensiveTracing,
-      theme: value.settings.theme,
-      workspaceLayout: value.settings.layout,
-      motion: value.settings.motion,
       selectedServerProfile: value.selectedProfile,
+      everyProfile: value.everybody === true,
       bootstrapPath: value.bootstrap,
     });
   }

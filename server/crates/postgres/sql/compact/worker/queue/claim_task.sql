@@ -1,52 +1,58 @@
-SELECT tasks.id AS task_id,tasks.job_id,tasks.attempt_number,tasks.pending_archive_proof,
-                          uploads.id AS upload_id,
-                          uploads.staging_object_key,uploads.profile_id,
-                          uploads.asset_id,uploads.byte_size,
-                          uploads.sha256,uploads.sha512,uploads.blake3,
-                          uploads.declared_content_type,
-                          uploads.created_at AS upload_observed_at,
-                          jobs.storage_location_key,runs.resolved_config,
-                          jobs.profile_snapshot,receipts.id AS receipt_id,
-                          reports.report AS accepted_client_report,
-                          posts.shortcode,posts.publication_calendar_date,
-                          assets.slide_index,assets.stable_key,
-                          assets.source_host,
-                          assets.source_path,assets.source_url_sha256,
-                          archives.archive_uuid,
-                          results.metadata AS prepared_metadata,
-                          results.detection AS prepared_detection,
-                          results.retained AS prepared_retained,
-                          results.decision AS prepared_decision,
-                          results.action AS prepared_action,
-                          publications.id AS publication_id,
-                          publications.state AS publication_state,
-                          publications.filename AS publication_filename
-                     FROM (SELECT t.id AS id,t.upload_id AS upload_id,t.job_id AS job_id,t.state AS state,t.priority AS priority,t.not_before AS not_before,t.worker_id AS worker_id,t.attempt_number AS attempt_number,t.fence_generation AS fence_generation,t.lease_token_sha256 AS lease_token_sha256,t.lease_expires_at AS lease_expires_at,t.started_at AS started_at,t.last_heartbeat_at AS last_heartbeat_at,t.finished_at AS finished_at,t.error_type AS error_type,t.error_message AS error_message,t.created_at AS created_at,t.pending_archive_proof AS pending_archive_proof FROM library.processing_tasks t WHERE t.kind='publish') AS tasks
-                     JOIN (SELECT t.id AS id,t.job_id AS job_id,t.run_id AS run_id,t.client_id AS agent_id,t.profile_id AS profile_id,t.post_id AS post_id,t.asset_id AS asset_id,t.state AS state,(t.details->>'declared_byte_size')::bigint AS declared_byte_size,(t.details->>'declared_content_type')::text AS declared_content_type,(t.details->>'descriptor_sha256')::text AS descriptor_sha256,(t.details->>'staging_object_key')::text AS staging_object_key,(t.details->>'content_request_id')::uuid AS content_request_id,(t.details->>'content_request_sha256')::bytea AS content_request_sha256,(t.details->>'client_sha256')::text AS client_sha256,(t.details->>'byte_size')::bigint AS byte_size,(t.details->>'sha256')::text AS sha256,(t.details->>'sha512')::text AS sha512,(t.details->>'blake3')::text AS blake3,(t.details->>'detected_mime_type')::text AS detected_mime_type,(t.details->>'image_format')::text AS image_format,(t.details->>'pixel_width')::integer AS pixel_width,(t.details->>'pixel_height')::integer AS pixel_height,(t.details->>'display_width')::integer AS display_width,(t.details->>'display_height')::integer AS display_height,t.created_at AS created_at,t.started_at AS upload_started_at,(t.details->>'staged_at')::timestamptz AS staged_at,t.finished_at AS terminal_at,t.error_type AS last_error_type,t.error_message AS last_error_message FROM library.processing_tasks t WHERE t.kind='upload') AS uploads
-                       ON uploads.id=tasks.upload_id
-                     JOIN (SELECT t.id AS id,t.job_type AS job_type,t.profile_id AS profile_id,t.config_revision_id AS config_revision_id,t.storage_location_key AS storage_location_key,t.profile_snapshot AS profile_snapshot,t.state AS state,t.priority AS priority,t.not_before AS not_before,t.requested_by AS requested_by,t.cancel_requested AS cancel_requested,t.created_at AS created_at,t.started_at AS started_at,t.finished_at AS finished_at,t.last_error_type AS last_error_type,t.last_error_message AS last_error_message,t.campaign_id AS campaign_id,t.campaign_position AS campaign_position,t.config_overrides_snapshot AS config_overrides_snapshot,t.execution_contract AS execution_contract FROM library.jobs t WHERE TRUE) AS jobs ON jobs.id=tasks.job_id
-                     JOIN (SELECT t.id AS id,t.username AS username,t.download_folder_name AS download_folder_name,t.scan_finished AS scan_finished,t.last_scan_started_at AS last_scan_started_at,t.last_scan_completed_at AS last_scan_completed_at,t.created_at AS created_at,t.updated_at AS updated_at FROM library.profiles t WHERE TRUE) AS profiles ON profiles.id=uploads.profile_id
-                     JOIN (SELECT t.id AS id,t.profile_id AS profile_id,t.shortcode AS shortcode,t.canonical_url AS canonical_url,t.published_at_utc AS published_at_utc,t.publication_calendar_date AS publication_calendar_date,t.publication_timezone AS publication_timezone,t.publication_source AS publication_source,t.publication_observed_at AS publication_observed_at,t.discovery_order AS discovery_order,t.source AS source,t.status AS status,t.carousel_complete AS carousel_complete,t.expected_assets AS expected_assets,t.force_rescan AS force_rescan,t.attempts AS attempts,t.last_error_type AS last_error_type,t.last_error_message AS last_error_message,t.retry_class AS retry_class,t.failed_at AS failed_at,t.retry_after_at AS retry_after_at,t.last_scan_id AS last_scan_id,t.discovered_at AS discovered_at,t.last_seen_at AS last_seen_at,t.started_at AS started_at,t.updated_at AS updated_at,t.completed_at AS completed_at FROM library.posts t WHERE TRUE) AS posts ON posts.id=uploads.post_id
-                     JOIN (SELECT t.id AS id,t.post_id AS post_id,t.slide_index AS slide_index,t.stable_key AS stable_key,t.provider_media_id AS provider_media_id,t.kind AS kind,t.source_signature_sha256 AS source_signature_sha256,t.source_host AS source_host,t.source_path AS source_path,t.source_url_sha256 AS source_url_sha256,t.response_url_sha256 AS response_url_sha256,t.status AS status,t.force_reprocess AS force_reprocess,(t.response_metadata->>'filename')::text AS filename,(t.response_metadata->>'file_suffix')::text AS file_suffix,(t.response_metadata->>'response_content_type')::text AS response_content_type,(t.response_metadata->>'detected_mime_type')::text AS detected_mime_type,(t.response_metadata->>'image_format')::text AS image_format,(t.response_metadata->>'byte_size')::bigint AS byte_size,(t.response_metadata->>'sha256')::text AS sha256,(t.response_metadata->>'sha512')::text AS sha512,(t.response_metadata->>'blake3')::text AS blake3,(t.response_metadata->>'hash_completeness')::text AS hash_completeness,(t.response_metadata->>'pixel_width')::integer AS pixel_width,(t.response_metadata->>'pixel_height')::integer AS pixel_height,(t.response_metadata->>'display_width')::integer AS display_width,(t.response_metadata->>'display_height')::integer AS display_height,(t.response_metadata->>'color_mode')::text AS color_mode,(t.response_metadata->>'bits_per_channel')::integer AS bits_per_channel,(t.response_metadata->>'has_alpha')::integer AS has_alpha,(t.response_metadata->>'frame_count')::integer AS frame_count,(t.response_metadata->>'is_animated')::integer AS is_animated,(t.response_metadata->>'exif_orientation')::integer AS exif_orientation,(t.response_metadata->>'exif_present')::integer AS exif_present,(t.response_metadata->>'exif_sha256')::text AS exif_sha256,(t.response_metadata->>'icc_profile_sha256')::text AS icc_profile_sha256,(t.response_metadata->>'file_mtime_ns')::bigint AS file_mtime_ns,(t.response_metadata->>'metadata_extractor')::text AS metadata_extractor,(t.response_metadata->>'metadata_extractor_version')::text AS metadata_extractor_version,(t.response_metadata->>'metadata_error')::text AS metadata_error,(t.response_metadata->>'http_status')::integer AS http_status,(t.response_metadata->>'response_content_length')::bigint AS response_content_length,(t.response_metadata->>'response_etag_sha256')::text AS response_etag_sha256,(t.response_metadata->>'response_last_modified')::text AS response_last_modified,(t.response_metadata->>'download_duration_ms')::integer AS download_duration_ms,t.duplicate_of_asset_id AS duplicate_of_asset_id,t.detection_result AS detection_result,t.detection_confidence AS detection_confidence,t.detector_name AS detector_name,t.detector_version AS detector_version,t.detection_config_version AS detection_config_version,t.attempts AS attempts,t.last_error_type AS last_error_type,t.last_error_message AS last_error_message,t.discovered_at AS discovered_at,t.last_attempt_at AS last_attempt_at,t.downloaded_at AS downloaded_at,t.updated_at AS updated_at,t.completed_at AS completed_at,t.last_verified_at AS last_verified_at,t.file_id AS catalog_media_object_id,t.source_record_id AS catalog_source_record_id,t.source_link_id AS catalog_media_source_link_id,t.location_id AS catalog_file_instance_id FROM library.post_photos t WHERE TRUE) AS assets ON assets.id=uploads.asset_id
-                     JOIN (SELECT t.location_key AS storage_location_key,t.archive_uuid AS archive_uuid,t.enabled AS enabled,t.verification_status AS verification_status,t.last_verified_at AS last_verified_at,t.last_error AS last_error,t.updated_by AS updated_by,t.updated_at AS updated_at,t.scanner_source_id AS scanner_source_id,t.scanner_relative_prefix AS scanner_relative_prefix FROM library.storage_roots t WHERE t.archive_uuid IS NOT NULL) AS archives
-                       ON archives.storage_location_key=jobs.storage_location_key
-                      AND archives.enabled AND archives.verification_status='healthy'
-                     JOIN (SELECT t.id AS id,t.job_id AS job_id,t.asset_id AS asset_id,t.agent_id AS agent_id,t.created_run_id AS created_run_id,t.last_run_id AS last_run_id,t.descriptor AS descriptor,t.descriptor_sha256 AS descriptor_sha256,t.byte_size AS byte_size,t.sha256 AS sha256,t.sha512 AS sha512,t.blake3 AS blake3,t.state AS state,t.report_id AS report_id,t.upload_id AS upload_id,t.verified_file_version_id AS verified_file_version_id,t.verification_origin AS verification_origin,t.candidate_filename AS candidate_filename,t.error_type AS error_type,t.error_message AS error_message,t.created_at AS created_at,t.updated_at AS updated_at,t.terminal_at AS terminal_at FROM library.receipts t WHERE t.kind='asset') AS receipts
-                       ON receipts.job_id=tasks.job_id AND receipts.asset_id=uploads.asset_id
-                      AND receipts.upload_id=uploads.id AND receipts.state='publishing'
-                      AND receipts.byte_size=uploads.byte_size AND receipts.sha256=uploads.sha256
-                      AND receipts.sha512=uploads.sha512 AND receipts.blake3=uploads.blake3
-                     JOIN (SELECT t.report_id AS id,t.id AS receipt_id,(t.analysis->>'agent_id')::uuid AS agent_id,(t.analysis->>'run_id')::uuid AS run_id,(t.analysis->>'fence_generation')::bigint AS fence_generation,(t.analysis->>'contract_version')::integer AS contract_version,(t.analysis->>'policy_sha256')::text AS policy_sha256,(t.analysis->>'model_manifest_sha256')::text AS model_manifest_sha256,t.analysis->'report' AS report,(t.analysis->>'report_sha256')::text AS report_sha256,(t.analysis->>'created_at')::timestamptz AS created_at FROM library.receipts t WHERE t.kind='asset' AND t.analysis IS NOT NULL) AS reports
-                       ON reports.id=receipts.report_id AND reports.receipt_id=receipts.id
-                     JOIN (SELECT t.id AS id,t.job_id AS job_id,t.attempt_number AS attempt_number,t.agent_id AS agent_id,t.browser_name AS browser_name,t.resolved_config AS resolved_config,t.resolved_config_sha256 AS resolved_config_sha256,t.storage_snapshot AS storage_snapshot,t.state AS state,t.fence_generation AS fence_generation,t.lease_token_sha256 AS lease_token_sha256,t.lease_expires_at AS lease_expires_at,t.progress AS progress,t.started_at AS started_at,t.last_heartbeat_at AS last_heartbeat_at,t.finished_at AS finished_at,t.error_type AS error_type,t.error_message AS error_message,t.browser_slot AS browser_slot FROM library.job_runs t WHERE TRUE) AS runs ON runs.id=reports.run_id
-                     LEFT JOIN (SELECT t.id AS task_id,(t.result->>'fence_generation')::bigint AS fence_generation,(t.result->>'retained')::boolean AS retained,(t.result->>'decision')::text AS decision,(t.result->>'action')::text AS action,t.result->'metadata' AS metadata,t.result->'detection' AS detection,(t.result->>'result_sha256')::text AS result_sha256,(t.result->>'started_at')::timestamptz AS started_at,(t.result->>'finished_at')::timestamptz AS finished_at,(t.result->>'created_at')::timestamptz AS created_at FROM library.processing_tasks t WHERE t.kind='publish' AND t.result IS NOT NULL) AS results
-                       ON results.task_id=tasks.id
-                     LEFT JOIN (SELECT (current_fact.body->>'id')::uuid AS id,(current_fact.body->>'upload_id')::uuid AS upload_id,t.task_id AS task_id,(current_fact.body->>'storage_location_key')::text AS storage_location_key,(current_fact.body->>'state')::text AS state,(current_fact.body->>'relative_directory')::text AS relative_directory,(current_fact.body->>'filename')::text AS filename,(current_fact.body->>'byte_size')::bigint AS byte_size,(current_fact.body->>'sha256')::text AS sha256,(current_fact.body->>'sha512')::text AS sha512,(current_fact.body->>'blake3')::text AS blake3,t.occurred_at AS started_at,(current_fact.body->>'committed_at')::timestamptz AS committed_at,(current_fact.body->>'error_type')::text AS error_type,(current_fact.body->>'error_message')::text AS error_message FROM library.events t CROSS JOIN LATERAL (SELECT library.fact_detail('archive_publication',t.source_key) AS body) current_fact WHERE t.event_type='archive_publication') AS publications
-                       ON publications.task_id=tasks.id
-                    WHERE tasks.state IN ('queued','retry_wait')
-                      AND NOT EXISTS(SELECT FROM library.processing_tasks moving WHERE moving.kind='move' AND moving.state='processing')
-                      AND ($1::uuid IS NULL OR archives.archive_uuid=$2::uuid)
-                      AND tasks.not_before <= clock_timestamp()
-                      AND uploads.state IN ('staged','processing','publishing')
-                    ORDER BY tasks.priority DESC,tasks.not_before,tasks.created_at
-                    FOR UPDATE OF tasks,uploads SKIP LOCKED LIMIT 1
+-- What may be stored next. Only what decides that is in the choice: with everything it
+-- shows in one join, to plan it took fifty times longer than to run it.
+WITH next AS MATERIALIZED (
+    SELECT task.id AS task_id,task.job_id,task.attempt_number,task.pending_archive_proof,
+           upload.id AS upload_id,upload.profile_id,upload.post_id,upload.asset_id,
+           upload.details AS upload,upload.created_at AS upload_observed_at,
+           job.storage_location_key,job.profile_snapshot,run.resolved_config,
+           receipt.id AS receipt_id,receipt.analysis->'report' AS accepted_client_report,
+           archive.archive_uuid
+      FROM library.processing_tasks task
+      JOIN library.processing_tasks upload ON upload.id=task.upload_id AND upload.kind='upload'
+      JOIN library.jobs job ON job.id=task.job_id
+      JOIN library.storage_roots archive ON archive.location_key=job.storage_location_key
+       AND archive.enabled AND archive.verification_status='healthy'
+      JOIN library.receipts receipt ON receipt.kind='asset' AND receipt.state='publishing'
+       AND receipt.job_id=task.job_id AND receipt.asset_id=upload.asset_id
+       AND receipt.upload_id=upload.id
+       AND receipt.byte_size=(upload.details->>'byte_size')::bigint
+       AND receipt.sha256=upload.details->>'sha256'
+       AND receipt.sha512=upload.details->>'sha512'
+       AND receipt.blake3=upload.details->>'blake3'
+      JOIN library.job_runs run ON run.id=(receipt.analysis->>'run_id')::uuid
+     WHERE task.kind='publish' AND task.state IN ('queued','retry_wait')
+       AND task.not_before<=clock_timestamp()
+       AND upload.state IN ('staged','processing','publishing')
+       AND upload.profile_id IS NOT NULL AND upload.post_id IS NOT NULL
+       AND receipt.report_id IS NOT NULL
+       AND archive.archive_uuid IS NOT NULL
+       AND ($1::uuid IS NULL OR archive.archive_uuid=$2::uuid)
+       AND NOT EXISTS(SELECT FROM library.processing_tasks moving
+                       WHERE moving.kind='move' AND moving.state='processing')
+     ORDER BY task.priority DESC,task.not_before,task.created_at
+       FOR UPDATE OF task,upload SKIP LOCKED LIMIT 1
+)
+SELECT next.task_id,next.job_id,next.attempt_number,next.pending_archive_proof,
+       next.upload_id,next.upload->>'staging_object_key' AS staging_object_key,
+       next.profile_id,next.asset_id,
+       (next.upload->>'byte_size')::bigint AS byte_size,next.upload->>'sha256' AS sha256,
+       next.upload->>'sha512' AS sha512,next.upload->>'blake3' AS blake3,
+       next.upload->>'declared_content_type' AS declared_content_type,next.upload_observed_at,
+       next.storage_location_key,next.resolved_config,next.profile_snapshot,
+       next.receipt_id,next.accepted_client_report,
+       post.shortcode,post.publication_calendar_date,
+       photo.slide_index,photo.stable_key,photo.source_host,photo.source_path,
+       photo.source_url_sha256,next.archive_uuid,
+       done.result->'metadata' AS prepared_metadata,done.result->'detection' AS prepared_detection,
+       (done.result->>'retained')::boolean AS prepared_retained,
+       done.result->>'decision' AS prepared_decision,done.result->>'action' AS prepared_action,
+       (fact.body->>'id')::uuid AS publication_id,fact.body->>'state' AS publication_state,
+       fact.body->>'filename' AS publication_filename
+  FROM next
+  JOIN library.processing_tasks done ON done.id=next.task_id
+  JOIN library.posts post ON post.id=next.post_id
+  JOIN library.post_photos photo ON photo.id=next.asset_id
+  LEFT JOIN library.events publication
+         ON publication.event_type='archive_publication' AND publication.task_id=next.task_id
+  LEFT JOIN LATERAL library.fact_detail('archive_publication',publication.source_key) AS fact(body)
+         ON publication.source_key IS NOT NULL

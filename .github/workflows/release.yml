@@ -1,8 +1,8 @@
 name: Publish a release
 # The one step that a person does. Everything after it goes by itself: the server
 # finds the release, replaces itself when nobody works, and gives the apps theirs.
-# The version is the one in release.json, so raise it first: scripts/release.mjs --next.
-# So is what is new in it, `notes`, which the app shows too.
+# The versions are those in release.json, so raise the client, the server or both first:
+# scripts/release.mjs --next, see VERSIONS.md. So is what is new, `notes`, which people see too.
 # Publish only a commit whose tests passed with scripts/release-mac.sh and release-windows.ps1.
 # The files are those that build.yml made and tested on GitHub's machines when this commit came
 # to main. If that still goes on, this waits for it. If it failed, nothing is published.

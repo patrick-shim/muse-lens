@@ -5,7 +5,8 @@ import { chmod, copyFile, lstat, mkdtemp, readFile, realpath, rm, writeFile } fr
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const project = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+// What both systems have in common.
+const shared = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'shared');
 const [binaryArgument, outputArgument] = process.argv.slice(2);
 assert(binaryArgument && outputArgument, 'Provide processor and private owned output directory.');
 const binary = await realpath(binaryArgument), output = await realpath(outputArgument), information = await lstat(output);
@@ -31,7 +32,7 @@ async function args(path, declared_mime) {
   return { path, declared_mime, expected_sha256:hash(bytes), expected_byte_size:bytes.length };
 }
 try {
-  const human = join(temporary, 'human.jpg'); await copyFile(join(project, 'Tests/Fixtures/person-nasa.jpg'), human); await chmod(human, 0o600);
+  const human = join(temporary, 'human.jpg'); await copyFile(join(shared, 'Tests/Fixtures/person-nasa.jpg'), human); await chmod(human, 0o600);
   const original = await readFile(human), valid = await args(human, 'image/jpeg');
   const frames = [inspect(valid), inspect({ ...valid, declared_mime:'application/octet-stream' }),
     inspect({ ...valid, expected_sha256:'0'.repeat(64) }), inspect({ ...valid, expected_byte_size:valid.expected_byte_size + 1 }),

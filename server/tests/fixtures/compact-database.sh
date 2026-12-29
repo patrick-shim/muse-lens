@@ -1,9 +1,22 @@
 # A disposable PostgreSQL with TLS, the compact schema and invented photos, and the private
 # settings of an operator for it. Source it from the server folder with `name` for the
 # container and its internal network, `work` for an empty private folder and
-# `client_image`. Nothing of it is published on the host.
-docker network create --internal "$name" >/dev/null
-docker run -d --name "$name" --network "$name" --log-driver none \
+# `client_image`. Nothing of it is published on the host. With DATABASE_MIB it has only that much
+# room, in memory, which the container NAME-disk keeps and a test can fill.
+# A network of its own range, because only there a container keeps its address through a restart.
+for ((attempt = 0; ; attempt++)); do
+    range=10.$((RANDOM % 100 + 120)).$((RANDOM % 256))
+    docker network create --internal --subnet "$range.0/24" "$name" >/dev/null 2>&1 && break
+    ((attempt < 20)) || { echo 'no free range for a network' >&2; exit 1; }
+done
+disk=()
+if [[ -n ${DATABASE_MIB:-} ]]; then
+    disk=(--mount "type=volume,src=$name-disk,dst=/var/lib/postgresql")
+    docker volume create --opt type=tmpfs --opt device=tmpfs --opt o="size=${DATABASE_MIB}m" "$name-disk" >/dev/null
+    docker run -d --name "$name-disk" --init --network none "${disk[@]}" --entrypoint /bin/sleep \
+        postgres:18.4-bookworm infinity >/dev/null
+fi
+docker run -d --name "$name" ${disk[@]+"${disk[@]}"} --network "$name" --ip "$range.10" --log-driver none \
     -e POSTGRES_DB=muselens_review -e POSTGRES_HOST_AUTH_METHOD=trust \
     postgres:18.4-bookworm >/dev/null
 db=muselens_review

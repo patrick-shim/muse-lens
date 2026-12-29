@@ -6,7 +6,7 @@ use std::path::PathBuf;
 #[derive(Parser)]
 #[command(
     name = "muselens-sync-library",
-    version = muselens_core::PRODUCT_LINE.as_str(),
+    version = muselens_core::SERVER_LINE.as_str(),
     about = "Make the library match the photo archive"
 )]
 struct Arguments {

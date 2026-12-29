@@ -12,6 +12,8 @@ use crate::typescript;
 pub struct Registry {
     requests: SchemaGenerator,
     responses: SchemaGenerator,
+    /// Without the types that these contain.
+    listed: [Vec<String>; 2],
     refused: Vec<String>,
 }
 
@@ -23,6 +25,9 @@ fn add<T: JsonSchema>(generator: &mut SchemaGenerator, refused: &mut Vec<String>
         refused.push(format!("{} is not a unique named type.", T::schema_name()));
     }
 }
+
+/// The names of the bodies that the apps send, and of those that they receive.
+pub(crate) type Sides = [Vec<String>; 2];
 
 impl Default for Registry {
     fn default() -> Self {
@@ -39,16 +44,24 @@ impl Registry {
             responses: SchemaSettings::draft2020_12()
                 .for_serialize()
                 .into_generator(),
+            listed: Default::default(),
             refused: Vec::new(),
         }
     }
     /// A body that a page or app sends.
     pub fn request<T: JsonSchema>(&mut self) {
+        self.listed[0].push(T::schema_name().into_owned());
         add::<T>(&mut self.requests, &mut self.refused);
     }
     /// A body that the server sends.
     pub fn response<T: JsonSchema>(&mut self) {
+        self.listed[1].push(T::schema_name().into_owned());
         add::<T>(&mut self.responses, &mut self.refused);
+    }
+    /// The names of the requests and of the answers, and every type of both.
+    pub(crate) fn sides(mut self) -> Result<(Sides, Map<String, Value>), String> {
+        let listed = std::mem::take(&mut self.listed);
+        Ok((listed, self.definitions()?))
     }
     fn definitions(mut self) -> Result<Map<String, Value>, String> {
         if let Some(reason) = self.refused.first() {

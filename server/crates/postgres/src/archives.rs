@@ -25,7 +25,6 @@ impl muselens_core::control::Archives for ArchiveRegistryRepository {
             .await
             .map_err(super::database_error)?;
         Ok(muselens_core::control::StorageDiagnostics {
-            standalone: row.try_get("standalone").map_err(super::database_error)?,
             encrypted_connection: row.try_get("encrypted").map_err(super::database_error)?,
             control_version: row.try_get("revision").map_err(super::database_error)?,
             last_worker_contact: row.try_get("last_seen").map_err(super::database_error)?,

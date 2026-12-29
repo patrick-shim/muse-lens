@@ -5,15 +5,21 @@
 //! owner agreed to. An answer can only point at a release that the updater has already
 //! verified, so the server can start nothing else.
 use crate::{MANIFEST_FILE, Manifest, Package, Result, SIGNATURE_FILE};
-use muselens_core::contracts::updates::{OfferedUpdate, UpdateStatus};
+use muselens_core::contracts::{
+    Timestamp,
+    updates::{OfferedUpdate, UpdateStatus},
+};
 use std::{
     fs::{self, File},
     io::{ErrorKind, Read, Write},
     path::{Path, PathBuf},
+    time::SystemTime,
 };
 
 const STATUS: &str = "status.json";
 const AGREED: &str = "agreed";
+const BACKED_UP: &str = "backed-up";
+const COPIED: &str = "backup-copied";
 
 #[derive(Debug, Clone)]
 pub struct Shelf {
@@ -48,16 +54,43 @@ impl Shelf {
             signature: read(&folder.join(SIGNATURE_FILE), 256)?,
         })
     }
+    /// What the apps may have now.
+    pub fn offers(&self) -> Option<Manifest> {
+        let offered = self.offered()?;
+        let manifest: Manifest = serde_json::from_str(&offered.manifest).ok()?;
+        (manifest.build == offered.build).then_some(manifest)
+    }
     /// A package of the offered release. The updater checked its bytes when it put them
     /// here, and the app checks them again.
     pub fn package(&self, build: i64, file: &str) -> Option<(File, u64)> {
-        let offered = self.offered().filter(|offered| offered.build == build)?;
-        let manifest: Manifest = serde_json::from_str(&offered.manifest).ok()?;
+        let manifest = self.offers().filter(|offers| offers.build == build)?;
         // Only a name from the manifest reaches the file system.
         let package = manifest.app_packages().find(|known| known.file == file)?;
         let file = File::open(self.apps(build).join(&package.file)).ok()?;
         let size = file.metadata().ok()?.len();
         (size == package.bytes).then_some((file, size))
+    }
+    /// Whether the program on the host tells of its backups. One from before that leaves nothing,
+    /// so nobody can say that its backup is late. The time is that of its last word.
+    pub fn tells_backups(&self) -> Option<SystemTime> {
+        fs::metadata(self.shared.join(BACKED_UP))
+            .and_then(|note| note.modified())
+            .ok()
+    }
+    /// When the newest backup of the database was found whole. Nothing before the first one
+    /// that was noted.
+    pub fn backed_up(&self) -> Option<Timestamp> {
+        Timestamp::parse(read(&self.shared.join(BACKED_UP), 64)?.trim()).ok()
+    }
+    /// Since when backups are to be copied to a second place. Nothing without such a place.
+    pub fn tells_copies(&self) -> Option<SystemTime> {
+        fs::metadata(self.shared.join(COPIED))
+            .and_then(|note| note.modified())
+            .ok()
+    }
+    /// The time of the newest backup that has a copy there.
+    pub fn copied(&self) -> Option<Timestamp> {
+        Timestamp::parse(read(&self.shared.join(COPIED), 64)?.trim()).ok()
     }
     pub fn agree(&self, build: i64) -> Result<()> {
         replace(&self.answers, AGREED, build.to_string().as_bytes())
@@ -67,11 +100,29 @@ impl Shelf {
 
     pub fn prepare(&self) -> Result<()> {
         fs::create_dir_all(self.shared.join("apps"))?;
+        // Empty until the first backup is noted.
+        if self.tells_backups().is_none() {
+            replace(&self.shared, BACKED_UP, b"")?;
+        }
         Ok(fs::create_dir_all(&self.answers)?)
     }
     pub fn tell(&self, status: &UpdateStatus) -> Result<()> {
         let text = serde_json::to_vec(status).map_err(std::io::Error::from)?;
         replace(&self.shared, STATUS, &text)
+    }
+    pub fn note_backup(&self, at: &Timestamp) -> Result<()> {
+        replace(&self.shared, BACKED_UP, at.to_string().as_bytes())
+    }
+    /// Whether there is a second place. The first copy is waited for from the first yes on.
+    pub fn expect_copies(&self, wanted: bool) -> Result<()> {
+        match (wanted, self.tells_copies()) {
+            (true, None) => replace(&self.shared, COPIED, b""),
+            (false, Some(_)) => Ok(fs::remove_file(self.shared.join(COPIED))?),
+            _ => Ok(()),
+        }
+    }
+    pub fn note_copy(&self, at: &Timestamp) -> Result<()> {
+        replace(&self.shared, COPIED, at.to_string().as_bytes())
     }
     pub fn agreed(&self) -> Option<i64> {
         read(&self.answers.join(AGREED), 32)?.trim().parse().ok()
@@ -194,6 +245,43 @@ mod tests {
         assert!(shelf.stock(&newer, &inbox).is_err());
         shelf.keep_only(&[162]);
         assert!(shelf.offered().is_none());
+    }
+
+    #[test]
+    fn the_newest_backup_is_noted_and_damage_is_no_backup() {
+        let root = tempfile::tempdir().unwrap();
+        let shelf = Shelf::new(root.path());
+        let [first, next] = ["2026-12-26T18:20:00Z", "2026-12-27T18:20:05.25Z"]
+            .map(|at| Timestamp::parse(at).unwrap());
+        assert!(shelf.note_backup(&first).is_err());
+        assert!(shelf.tells_backups().is_none());
+        shelf.prepare().unwrap();
+        assert!(shelf.tells_backups().is_some() && shelf.backed_up().is_none());
+        shelf.note_backup(&first).unwrap();
+        shelf.note_backup(&next).unwrap();
+        shelf.prepare().unwrap();
+        assert_eq!(shelf.backed_up(), Some(next));
+        fs::write(shelf.shared.join(BACKED_UP), "2026-").unwrap();
+        assert_eq!(shelf.backed_up(), None);
+    }
+
+    #[test]
+    fn copies_are_expected_only_with_a_second_place() {
+        let root = tempfile::tempdir().unwrap();
+        let shelf = Shelf::new(root.path());
+        shelf.prepare().unwrap();
+        assert!(shelf.tells_copies().is_none());
+        shelf.expect_copies(false).unwrap();
+        shelf.expect_copies(true).unwrap();
+        let since = shelf.tells_copies().unwrap();
+        assert_eq!(shelf.copied(), None);
+        let at = Timestamp::parse("2026-12-28T18:20:00Z").unwrap();
+        shelf.note_copy(&at).unwrap();
+        shelf.expect_copies(true).unwrap();
+        assert_eq!(shelf.copied(), Some(at));
+        assert!(shelf.tells_copies().unwrap() >= since);
+        shelf.expect_copies(false).unwrap();
+        assert!(shelf.tells_copies().is_none() && shelf.copied().is_none());
     }
 
     #[test]

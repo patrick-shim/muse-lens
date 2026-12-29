@@ -4,8 +4,7 @@ use crate::{
     Error, Result,
     profiles::{folder_identity, normalize_username, validate_new_folder_component},
 };
-use chrono::{DateTime, NaiveDate, Utc};
-use chrono_tz::Tz;
+use chrono::NaiveDate;
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -21,11 +20,6 @@ static STANDARD: LazyLock<Regex> = LazyLock::new(|| {
     )
     .expect("constant name pattern")
 });
-
-/// The publication date in the time zone recorded with the post.
-pub fn publication_day(published_at: DateTime<Utc>, zone: Tz) -> NaiveDate {
-    published_at.with_timezone(&zone).date_naive()
-}
 
 /// `date_account_postcode_number.ext`. The extension is the one of the actual format,
 /// with or without its dot.
@@ -89,9 +83,11 @@ pub fn collision_key(path: &str) -> String {
     folder_identity(path)
 }
 
+/// The trash of the archive. Each file in it has the ID of its place as its name.
+pub const TRASH_FOLDER: &str = ".muselens-trash";
 /// Where a file waits in the trash. The place ID keeps names from meeting.
 pub fn trash_path(place: i64) -> String {
-    format!(".muselens-trash/{place}")
+    format!("{TRASH_FOLDER}/{place}")
 }
 
 /// What holds a name now: a file on the NAS, an open intent, or a place that has not ended,
@@ -138,32 +134,6 @@ impl NameUse {
             Holder::SamePhotoMissing
         } else {
             Holder::Nobody
-        }
-    }
-}
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum NameChoice {
-    /// Free. Create it without replacing anything.
-    Free(String),
-    /// The photo is already there under this name, maybe in another spelling.
-    AlreadyThere(String),
-    /// The missing file of the photo was here. Write it to the path of that place, whose
-    /// spelling can differ from this one, without replacing anything, and keep the place. That clears its absence and its question.
-    PutBack(String),
-}
-
-/// The wanted name, or the first of `-2`, `-3` and so on that nothing else holds. `holder`
-/// must answer as [`NameUse::holder`] does. This looks only at names, so look first whether
-/// the photo is on the NAS under any other one.
-pub fn choose_name(wanted: &str, mut holder: impl FnMut(&str) -> Holder) -> NameChoice {
-    let mut number = 1;
-    loop {
-        let name = numbered(wanted, number);
-        match holder(&name) {
-            Holder::Nobody => return NameChoice::Free(name),
-            Holder::SameBytes => return NameChoice::AlreadyThere(name),
-            Holder::SamePhotoMissing => return NameChoice::PutBack(name),
-            Holder::Other => number += 1,
         }
     }
 }
@@ -220,17 +190,6 @@ mod tests {
         }
         let far = NaiveDate::from_ymd_opt(10_000, 1, 1).unwrap();
         assert!(standard_name(far, good.0, good.1, good.2, good.3).is_err());
-    }
-    #[test]
-    fn publication_day_uses_the_recorded_zone() {
-        let at = "2026-02-21T15:30:00Z".parse().unwrap();
-        for (zone, expected) in [
-            (chrono_tz::Asia::Seoul, "2026-02-22"),
-            (chrono_tz::UTC, "2026-02-21"),
-            (chrono_tz::America::Los_Angeles, "2026-02-21"),
-        ] {
-            assert_eq!(publication_day(at, zone), day(expected));
-        }
     }
     #[test]
     fn standard_form_is_recognized_without_a_meaning() {
@@ -299,74 +258,6 @@ mod tests {
         for other in ["뷰티/Cafe-が.jpg", "뷰티/Café-か.jpg", "뷰티/Café-が.jpeg"] {
             assert_ne!(collision_key(composed), collision_key(other));
         }
-    }
-    #[test]
-    fn a_taken_name_gets_the_next_number_and_nothing_is_replaced() {
-        let name = "2026-02-22_a_Code_07.jpg";
-        let holders = |taken: Vec<(&'static str, Holder)>| {
-            move |wanted: &str| {
-                taken
-                    .iter()
-                    .find(|(held, _)| collision_key(held) == collision_key(wanted))
-                    .map_or(Holder::Nobody, |(_, holder)| *holder)
-            }
-        };
-        let free = |name: &str| NameChoice::Free(name.to_owned());
-        assert_eq!(choose_name(name, holders(vec![])), free(name));
-        assert_eq!(
-            choose_name(
-                name,
-                holders(vec![
-                    ("2026-02-22_A_code_07.JPG", Holder::Other),
-                    ("2026-02-22_a_Code_07-2.jpg", Holder::Other),
-                ])
-            ),
-            free("2026-02-22_a_Code_07-3.jpg")
-        );
-        // A gap is used again: only the present state counts.
-        assert_eq!(
-            choose_name(
-                name,
-                holders(vec![
-                    (name, Holder::Other),
-                    ("2026-02-22_a_Code_07-3.jpg", Holder::Other),
-                ])
-            ),
-            free("2026-02-22_a_Code_07-2.jpg")
-        );
-        assert_eq!(
-            choose_name(
-                name,
-                holders(vec![
-                    (name, Holder::Other),
-                    ("2026-02-22_a_Code_07-2.jpg", Holder::SameBytes),
-                ])
-            ),
-            NameChoice::AlreadyThere("2026-02-22_a_Code_07-2.jpg".into())
-        );
-        for (taken, expected) in [
-            (
-                vec![(name, Holder::SamePhotoMissing)],
-                NameChoice::PutBack(name.into()),
-            ),
-            (
-                vec![("2026-02-22_a_Code_07-2.jpg", Holder::SamePhotoMissing)],
-                NameChoice::Free(name.into()),
-            ),
-        ] {
-            assert_eq!(choose_name(name, holders(taken)), expected);
-        }
-        // Without its file the photo is not there, so it must be written and not skipped.
-        assert_eq!(
-            choose_name(
-                name,
-                holders(vec![
-                    (name, Holder::Other),
-                    ("2026-02-22_a_Code_07-2.jpg", Holder::SamePhotoMissing),
-                ])
-            ),
-            NameChoice::PutBack("2026-02-22_a_Code_07-2.jpg".into())
-        );
     }
 
     #[test]

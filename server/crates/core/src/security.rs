@@ -7,6 +7,9 @@ use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 use uuid::Uuid;
 
+mod report;
+pub use report::for_report;
+
 pub const SESSION_COOKIE: &str = "ig_control_session";
 pub const LOGIN_CSRF_COOKIE: &str = "ig_login_csrf";
 
@@ -120,7 +123,7 @@ fn redact_full(value: &str) -> String {
         regex::Regex::new(r"(?i)\bbearer\s+[^\s,;]+").expect("constant bearer pattern")
     });
     static AGENT: LazyLock<regex::Regex> = LazyLock::new(|| {
-        regex::Regex::new(r"\biga1\.[0-9a-f-]{36}\.[A-Za-z0-9_-]{16,}")
+        regex::Regex::new(r"\biga[12]\.[0-9a-f-]{36}\.[A-Za-z0-9_-]{16,}")
             .expect("constant agent pattern")
     });
     static URL: LazyLock<regex::Regex> = LazyLock::new(|| {
@@ -157,6 +160,33 @@ pub fn redact_storage_diagnostic(value: &str, maximum_bytes: usize) -> String {
     redacted
 }
 
+/// Whether a field of this name holds a secret, whatever its value looks like.
+fn names_secret(key: &str) -> bool {
+    let compact = key
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect::<String>();
+    [
+        "password",
+        "passwd",
+        "cookie",
+        "secret",
+        "credential",
+        "authorization",
+        "accesstoken",
+        "refreshtoken",
+        "apikey",
+        "sessiontoken",
+        "databaseurl",
+        "dsn",
+    ]
+    .iter()
+    .any(|word| compact.contains(word))
+        || compact == "token"
+        || compact == "session"
+}
+
 /// Sensitive content is rejected rather than stored inside arbitrary structured evidence.
 pub fn reject_sensitive_json(value: &serde_json::Value) -> Result<()> {
     fn visit(value: &serde_json::Value, depth: usize) -> Result<()> {
@@ -169,30 +199,7 @@ pub fn reject_sensitive_json(value: &serde_json::Value) -> Result<()> {
                     return Err(Error::invalid("JSON object exceeds the protocol bound."));
                 }
                 for (key, value) in map {
-                    let compact = key
-                        .chars()
-                        .filter(|c| c.is_ascii_alphanumeric())
-                        .flat_map(char::to_lowercase)
-                        .collect::<String>();
-                    if [
-                        "password",
-                        "passwd",
-                        "cookie",
-                        "secret",
-                        "credential",
-                        "authorization",
-                        "accesstoken",
-                        "refreshtoken",
-                        "apikey",
-                        "sessiontoken",
-                        "databaseurl",
-                        "dsn",
-                    ]
-                    .iter()
-                    .any(|word| compact.contains(word))
-                        || compact == "token"
-                        || compact == "session"
-                    {
+                    if names_secret(key) {
                         return Err(Error::invalid(
                             "Sensitive fields are forbidden in diagnostic JSON.",
                         ));

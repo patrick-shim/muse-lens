@@ -111,19 +111,17 @@ SELECT to_jsonb(summary)
                     AND (tasks.state NOT IN ('succeeded','failed','quarantined')
                          OR tasks.pending_archive_proof IS NOT NULL)
               ) THEN 'unsettled_processing'
+              -- Bytes that never came whole are not worked on: the next run brings them again.
               WHEN EXISTS (
-                  SELECT 1 FROM (SELECT id,job_id,run_id,post_id,asset_id,state,(details->>'content_request_id')::uuid AS content_request_id,started_at AS upload_started_at FROM library.processing_tasks WHERE kind='upload') uploads
-                  WHERE uploads.job_id=page.id
+                  SELECT 1 FROM library.processing_tasks uploads
+                  WHERE uploads.kind='upload' AND uploads.job_id=page.id
+                    AND uploads.details->>'staged_at' IS NOT NULL
                     AND uploads.state NOT IN ('retained','error','quarantined','abandoned')
               ) OR EXISTS (
-                  SELECT 1 FROM (SELECT * FROM library.receipts WHERE kind='asset') receipts
-                  WHERE receipts.job_id=page.id AND receipts.state NOT IN (
-                      'retained','filtered','deferred_error','quarantined','awaiting_upload')
+                  SELECT 1 FROM library.receipts
+                  WHERE receipts.kind='asset' AND receipts.job_id=page.id
+                    AND receipts.state='verifying_existing'
               ) THEN 'unsettled_assets'
-              WHEN EXISTS (
-                  SELECT 1 FROM (SELECT * FROM library.receipts WHERE kind='asset') receipts
-                  WHERE receipts.job_id=page.id AND receipts.state='awaiting_upload'
-              ) THEN 'awaiting_upload'
           END
       ) AS queue(blocker) ON page.state IN ('queued','paused')
      ORDER BY CASE WHEN $5 THEN page.created_at END,

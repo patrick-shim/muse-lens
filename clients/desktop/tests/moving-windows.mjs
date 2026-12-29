@@ -7,12 +7,12 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appFolder, forgetFormer } from '../out/test/former.mjs';
 import { copyBefore } from '../out/test/data-copy.mjs';
+import { electron, quiet } from './fixtures/electron.mjs';
 
 assert.equal(process.platform, 'win32', 'This check is for Windows');
 const helpers = resolve(process.argv[2]);
@@ -216,13 +216,12 @@ async function theAppMovesIt() {
   rmSync(join(former, 'Chromium', 'Partitions'), { recursive: true });
   rmSync(join(former, 'data'), { recursive: true });
   writeFileSync(join(former, 'preferences.json'), JSON.stringify({ theme: 'dark' }));
-  const electron = createRequire(import.meta.url)('electron');
   const log = join(own, 'Operations', 'logs', 'app.jsonl');
   const notes = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line).fields) : []);
   const starts = async (enough) => {
-    const child = spawn(electron, [root], {
+    const child = spawn(electron, [...quiet, root], {
       stdio: ['ignore', 'inherit', 'inherit'],
-      env: { ...process.env, MUSELENS_TRIES_MOVING: '1', MUSELENS_HELPERS: helpers, MUSELENS_RESOURCES: join(root, '..', 'windows', 'Resources') },
+      env: { ...process.env, MUSELENS_TRIES_MOVING: '1', MUSELENS_HELPERS: helpers, MUSELENS_RESOURCES: join(root, '..', 'shared', 'Resources') },
     });
     const exited = new Promise((done) => child.once('exit', done));
     try {
@@ -237,9 +236,10 @@ async function theAppMovesIt() {
     }
   };
   const moves = () => notes().filter(({ code, from, to }) => code === 'folder_moved' && from === former && to === own).length;
-  await starts(() => moves() === 1 && existsSync(join(own, 'Chromium', 'Local State')));
+  const settings = join(own, 'Chromium', 'settings.json');
+  await starts(() => moves() === 1 && existsSync(join(own, 'Chromium', 'Local State')) && existsSync(settings));
   assert.ok(!existsSync(former));
-  assert.equal(json(join(own, 'preferences.json')).theme, 'dark');
+  assert.equal(json(settings).settings.theme.value, 'dark');
   const known = notes().length;
   await starts(() => notes().length > known);
   assert.equal(moves(), 1, 'the next start moves nothing');

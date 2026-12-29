@@ -1,13 +1,23 @@
+import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { MacCaptions } from '../mac-captions';
+import { captionCommand, CaptionComputers } from '../captions/desk';
+import { CaptionFolder } from '../captions/program';
 import { macProgram } from '../programs';
 import type { HostSystem } from '../system';
-import { captionCommand, MacCaptionDesk } from './captions';
+import { captionNames } from './caption-names';
 import { earlierSettings, files } from './files';
 
 /** launchd knows only the program of the installed app. A test with a folder of its own must not start that one. */
 const installed = (root: string) => dirname(root) === join(homedir(), 'Library', 'Application Support');
+
+/** Starts the program that launchd knows, unless it runs already. */
+const kickstart = (root: string) => {
+  const job = `gui/${process.getuid?.() ?? 0}/${captionNames(root).label}`;
+  if (installed(root)) execFile('/bin/launchctl', ['kickstart', job], () => undefined);
+};
+const program = (root: string, helpers: string) =>
+  new CaptionFolder(join(root, 'Captions'), helpers, { ours: macProgram('captions'), kept: captionNames(root).program }, () => kickstart(root));
 
 export const mac: HostSystem = {
   name: 'mac',
@@ -27,6 +37,9 @@ export const mac: HostSystem = {
   },
   earlierSettings,
   captionCommand,
-  captionDesk: (needs) => new MacCaptionDesk(needs),
-  captionProgram: (storage, helpers) => new MacCaptions(join(storage.root, 'Captions'), helpers, installed(storage.root) ? undefined : () => undefined),
+  captionDesk(needs) {
+    const { root } = needs.storage;
+    return new CaptionComputers(needs, { root, files, program: join(root, 'Captions', captionNames(root).program) }, () => program(root, dirname(needs.engine)).renew());
+  },
+  captionProgram: (storage, helpers) => program(storage.root, helpers),
 };

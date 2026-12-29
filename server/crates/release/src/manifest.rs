@@ -1,5 +1,6 @@
 //! The signed description of one release.
 use crate::{Refused, Result, TrustedKeys};
+use muselens_core::contract::{Contract, behind};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{fs::File, io::Read, path::Path};
@@ -36,6 +37,14 @@ impl Target {
             Self::Server => "server-linux-x64",
         }
     }
+    /// As a computer names its system when it asks to be connected.
+    pub const fn os_name(self) -> &'static str {
+        match self {
+            Self::MacArm64 => "macos",
+            Self::WindowsX64 | Self::WindowsArm64 => "windows",
+            Self::LinuxX64 | Self::Server => "linux",
+        }
+    }
     pub fn named(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|target| target.name() == name)
     }
@@ -61,8 +70,21 @@ pub struct Package {
     pub sha256: String,
 }
 
-/// Unknown fields are accepted for the same reason. `format` changes only when an
-/// installed program would misunderstand the release.
+/// The server of a release. The app and the server are raised apart from each other, so a
+/// release may hold one that was out before.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServerPart {
+    pub version: String,
+    pub build: i64,
+    #[serde(default)]
+    pub notes: Vec<String>,
+    #[serde(default)]
+    pub contract: Contract,
+}
+
+/// `version`, `build`, `notes`, `asks_below` and `contract` are those of the app. Unknown
+/// fields are accepted, so that installed programs can read later releases. `format` changes
+/// only when one would misunderstand the release.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Manifest {
     pub format: u32,
@@ -79,7 +101,34 @@ pub struct Manifest {
     pub asks_below: i64,
     /// Identity of the database schema that this server needs.
     pub database: String,
+    #[serde(default)]
+    pub contract: Contract,
+    /// Left out until 0.00.14, when the server had the version of the app.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server: Option<ServerPart>,
     pub packages: Vec<Package>,
+}
+
+fn check_version(version: &str, build: i64, notes: &[String]) -> Result<()> {
+    let parts: Vec<_> = version.split('.').collect();
+    if parts.len() != 3
+        || parts
+            .iter()
+            .any(|part| !(1..=4).contains(&part.len()) || !part.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return Err(Refused::Manifest("version"));
+    }
+    if !(1..=65_535).contains(&build) {
+        return Err(Refused::Manifest("build"));
+    }
+    if notes.len() > 20
+        || notes
+            .iter()
+            .any(|note| note.chars().count() > 200 || note.chars().any(char::is_control))
+    {
+        return Err(Refused::Manifest("notes"));
+    }
+    Ok(())
 }
 
 fn is_hex(text: &str, length: usize) -> bool {
@@ -116,27 +165,15 @@ impl Manifest {
         if self.format != 1 {
             return Err(Refused::Manifest("format"));
         }
-        let parts: Vec<_> = self.version.split('.').collect();
-        if parts.len() != 3
-            || parts.iter().any(|part| {
-                !(1..=4).contains(&part.len()) || !part.bytes().all(|b| b.is_ascii_digit())
-            })
-        {
-            return Err(Refused::Manifest("version"));
-        }
-        if !(1..=65_535).contains(&self.build) {
-            return Err(Refused::Manifest("build"));
+        check_version(&self.version, self.build, &self.notes)?;
+        let server = self.server();
+        check_version(&server.version, server.build, &server.notes)?;
+        // An app and a server of one release always work together.
+        if behind(self.contract, server.contract).is_some() {
+            return Err(Refused::Manifest("contract"));
         }
         if !is_hex(&self.commit, 40) || !is_hex(&self.database, 64) {
             return Err(Refused::Manifest("identity"));
-        }
-        if self.notes.len() > 20
-            || self
-                .notes
-                .iter()
-                .any(|note| note.chars().count() > 200 || note.chars().any(char::is_control))
-        {
-            return Err(Refused::Manifest("notes"));
         }
         for (index, package) in self.packages.iter().enumerate() {
             let earlier = &self.packages[..index];
@@ -156,6 +193,46 @@ impl Manifest {
         Ok(())
     }
 
+    pub fn server(&self) -> ServerPart {
+        self.server.clone().unwrap_or_else(|| ServerPart {
+            version: self.version.clone(),
+            build: self.build,
+            notes: self.notes.clone(),
+            contract: self.contract,
+        })
+    }
+    /// Take over what `previous` told about a side that this release does not raise. Its files
+    /// have to be the very same, because installed programs never fetch them again.
+    pub fn keep_unraised(&mut self, previous: &Self) -> Result<()> {
+        let (server, before) = (self.server(), previous.server());
+        if self.build < previous.build
+            || server.build < before.build
+            || self.number() <= previous.number()
+        {
+            return Err(Refused::Manifest("build"));
+        }
+        if self.build == previous.build {
+            if !self.app_packages().eq(previous.app_packages()) {
+                return Err(Refused::Manifest("packages"));
+            }
+            self.version.clone_from(&previous.version);
+            self.notes.clone_from(&previous.notes);
+            self.asks_below = previous.asks_below;
+            self.contract = previous.contract;
+        }
+        if server.build == before.build {
+            if self.package(Target::Server) != previous.package(Target::Server) {
+                return Err(Refused::Manifest("packages"));
+            }
+            self.database.clone_from(&previous.database);
+            self.server = Some(before);
+        }
+        Ok(())
+    }
+    /// Grows with every release, whichever side it raises.
+    pub fn number(&self) -> i64 {
+        self.build.max(self.server().build)
+    }
     pub fn package(&self, target: Target) -> Option<&Package> {
         self.packages
             .iter()
@@ -233,6 +310,8 @@ pub(crate) mod tests {
             notes: vec!["자동 업데이트".into()],
             asks_below: 0,
             database: "b".repeat(64),
+            contract: Contract::default(),
+            server: None,
             packages: vec![Package {
                 target: "mac-arm64".into(),
                 file: "MuseLens-0.00.12.dmg".into(),
@@ -278,6 +357,14 @@ pub(crate) mod tests {
             ("commit", "main".into()),
             ("database", "B".repeat(64).into()),
             ("notes", serde_json::json!(["one\u{1b}[2J"])),
+            ("server", serde_json::json!({"version":"0.00.13","build":0})),
+            ("server", serde_json::json!({"version":"13","build":162})),
+            // The server gave up what this app speaks, or does not know it yet.
+            (
+                "server",
+                serde_json::json!({"version":"0.00.13","build":162,"contract":{"number":2,"accepts_from":2}}),
+            ),
+            ("contract", serde_json::json!({"number":1,"accepts_from":2})),
         ] {
             let mut value = good.clone();
             value[field] = bad;
@@ -302,6 +389,79 @@ pub(crate) mod tests {
         let package = twice["packages"][0].clone();
         twice["packages"].as_array_mut().unwrap().push(package);
         assert!(opened(&twice).is_err());
+    }
+
+    #[test]
+    fn the_server_has_the_version_of_the_app_unless_it_tells_its_own() {
+        let mut manifest = sample(164);
+        assert_eq!((manifest.server().build, manifest.number()), (164, 164));
+        manifest.server = Some(ServerPart {
+            version: "0.00.13".into(),
+            build: 166,
+            ..manifest.server()
+        });
+        let read = opened(&serde_json::to_value(&manifest).unwrap()).unwrap();
+        assert_eq!(
+            (read.build, read.server().build, read.number()),
+            (164, 166, 166)
+        );
+    }
+
+    #[test]
+    fn a_side_that_is_not_raised_stays_as_it_was() {
+        let package = |target: Target, sha: &str| Package {
+            target: target.name().into(),
+            file: format!("{}.bin", target.name()),
+            bytes: 5,
+            sha256: sha.repeat(64),
+        };
+        let mut previous = sample(164);
+        previous.packages = vec![package(Target::Server, "1"), package(Target::MacArm64, "2")];
+        let next = |app: i64, server: i64, packages: Vec<Package>| {
+            let mut next = sample(app);
+            next.version = "9.00.00".into();
+            next.database = "c".repeat(64);
+            next.server = Some(ServerPart {
+                version: "8.00.00".into(),
+                build: server,
+                notes: vec![],
+                contract: Contract {
+                    number: 2,
+                    accepts_from: 1,
+                },
+            });
+            next.packages = packages;
+            next.keep_unraised(&previous).map(|()| next)
+        };
+        let raised = |target| package(target, "3");
+        let [server, app] = [previous.packages[0].clone(), previous.packages[1].clone()];
+
+        let only_server = next(164, 165, vec![raised(Target::Server), app.clone()]).unwrap();
+        assert_eq!(only_server.version, previous.version);
+        assert_eq!(only_server.server().version, "8.00.00");
+        assert_eq!(only_server.database, "c".repeat(64));
+        // What the unraised server really speaks and needs, not what the source says now.
+        let only_app = next(165, 164, vec![server.clone(), raised(Target::MacArm64)]).unwrap();
+        assert_eq!(only_app.version, "9.00.00");
+        assert_eq!(only_app.server(), previous.server());
+        assert_eq!(only_app.database, previous.database);
+        for (app_build, server_build, packages) in [
+            (164, 164, vec![server.clone(), app.clone()]),
+            (163, 165, vec![raised(Target::Server), app.clone()]),
+            (165, 163, vec![server.clone(), raised(Target::MacArm64)]),
+            (
+                164,
+                165,
+                vec![raised(Target::Server), raised(Target::MacArm64)],
+            ),
+            (
+                165,
+                164,
+                vec![raised(Target::Server), raised(Target::MacArm64)],
+            ),
+        ] {
+            assert!(next(app_build, server_build, packages).is_err());
+        }
     }
 
     #[test]

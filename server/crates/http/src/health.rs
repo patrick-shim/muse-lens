@@ -1,73 +1,79 @@
-//! Problems of the server itself, found before they stop the work. One loop looks now and
-//! then; the progress shows what it found last, so no page waits for a check.
+//! Problems of the server itself, found before they stop the work. Each check
+//! looks now and then; the progress shows what they found last, so no page waits for one.
+mod checks;
+mod disks;
+mod parts;
+
 use async_trait::async_trait;
+use checks::*;
 use chrono::{DateTime, Utc};
+use disks::{Disks, GIGABYTE, rooms};
 use muselens_core::{
-    Result,
-    contracts::web::{Problem, ProblemKind, Progress},
+    Error, Result,
+    contracts::web::{Problem, ProblemKind, Progress, ServerHealth},
     retry::Backoff,
-    web_views::{ProgressReader, WatchKind, Watermarks},
+    web_views::{HealthReader, MaintenanceDesk, ProgressReader, WatchKind, Watermarks},
 };
-use muselens_postgres::{certificate, connection::DatabasePolicy};
-use std::{sync::Arc, time::Duration};
-use tokio::{sync::watch, task::JoinHandle};
+use muselens_postgres::{
+    archive_checks::ArchiveChecks,
+    chosen::ChosenRepository,
+    compact_moves::ArchiveMoves,
+    connection::{DatabasePolicy, PgPool},
+    library_checks::LibraryChecks,
+    part_facts::PartFactsRepository,
+    reopened_posts::RecentPosts,
+    web_progress::ProgressRepository,
+};
+use muselens_release::Shelf;
+use parts::{Backup, Facts, parts};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
+use tokio::{
+    sync::{Mutex, watch},
+    task::JoinHandle,
+    time::Instant,
+};
 
-const CHECK_EVERY: Duration = Duration::from_secs(12 * 60 * 60);
-/// While something is wrong, so that it is gone soon after it was put right.
-const CHECK_AGAIN: Duration = Duration::from_secs(60 * 60);
-const RETRY_FIRST: Duration = Duration::from_secs(60);
-/// An owner who looks once a week still has a week to change the certificate.
-const NOTICE_DAYS: i64 = 14;
-
-type Found = Vec<Problem>;
-
-/// The certificate as a problem, once its end is near.
-fn certificate_problem(end: DateTime<Utc>, now: DateTime<Utc>) -> Option<Problem> {
-    let days = (end - now).num_days();
-    (days < NOTICE_DAYS).then(|| Problem {
-        kind: ProblemKind::DatabaseCertificate,
-        username: None,
-        count: u64::try_from(days).unwrap_or(0),
-        at: Some(end.into()),
-    })
-}
+/// What each check found last.
+type Found = Vec<Vec<Problem>>;
 
 /// Look until the service ends. A check that did not work keeps what was found before.
-async fn look(policy: DatabasePolicy, found: watch::Sender<Found>) {
-    let mut retry = Backoff::new(RETRY_FIRST, CHECK_EVERY);
+async fn look(mut check: Box<dyn Check>, place: usize, found: watch::Sender<Found>) {
+    let code = check.name();
+    let every = check.every();
+    let mut retry = Backoff::new(RETRY_FIRST, every);
     loop {
-        let wait = match certificate::ends(&policy).await {
-            Ok(end) => {
+        let wait = match check.find().await {
+            Ok(now) => {
                 retry.reset();
-                let problem = certificate_problem(end, Utc::now());
-                let now: Found = problem.into_iter().collect();
+                let wait = if now.is_empty() {
+                    every
+                } else {
+                    every.min(CHECK_AGAIN)
+                };
                 let changed = found.send_if_modified(|before| {
-                    let changed = *before != now;
-                    before.clone_from(&now);
+                    let changed = before[place] != now;
+                    before[place].clone_from(&now);
                     changed
                 });
-                // Once a day, when the days that are left change.
-                if let (true, Some(problem)) = (changed, now.first()) {
-                    tracing::warn!(
-                        code = "database_certificate",
-                        days_left = problem.count,
-                        ends = %end,
-                        "The certificate of the database ends soon"
+                if changed && now.is_empty() {
+                    tracing::info!(
+                        event = "problem_gone",
+                        problem = code,
+                        "A problem of the server is gone"
                     );
                 }
-                if now.is_empty() {
-                    CHECK_EVERY
-                } else {
-                    CHECK_AGAIN
+                for problem in now.iter().filter(|_| changed) {
+                    tracing::warn!(event="problem_found",problem=code,count=problem.count,since=?problem.at,"The server has a problem");
                 }
+                wait
             }
             Err(error) => {
                 let wait = retry.next_delay();
-                tracing::warn!(
-                    code = "database_certificate_unknown",
-                    reason = %error.message,
-                    retry_delay_seconds = wait.as_secs(),
-                );
+                tracing::warn!(event="problem_check_failed",problem=code,error_type=%error.code,detail=%error.message,retry_delay_seconds=wait.as_secs(),"A check of the server did not work");
                 wait
             }
         };
@@ -75,42 +81,207 @@ async fn look(policy: DatabasePolicy, found: watch::Sender<Found>) {
     }
 }
 
-/// The progress of the work together with the problems of the server.
-pub(crate) struct WithHealth {
-    work: Arc<dyn ProgressReader>,
-    found: watch::Receiver<Found>,
-    looking: JoinHandle<()>,
+/// What is read of the database.
+pub(crate) struct Records {
+    pub(crate) work: ProgressRepository,
+    pub(crate) moves: ArchiveMoves,
+    pub(crate) posts: RecentPosts,
+    pub(crate) folders: ArchiveChecks,
+    pub(crate) library: LibraryChecks,
+    pub(crate) chosen: ChosenRepository,
+    pub(crate) parts: PartFactsRepository,
 }
-impl WithHealth {
-    pub(crate) fn start(work: Arc<dyn ProgressReader>, policy: DatabasePolicy) -> Self {
-        let (sender, found) = watch::channel(Found::new());
+impl Records {
+    pub(crate) fn of(pool: &PgPool) -> Self {
         Self {
-            work,
-            found,
-            looking: tokio::spawn(look(policy, sender)),
+            work: ProgressRepository::new(pool.clone()),
+            moves: ArchiveMoves::new(pool.clone()),
+            posts: RecentPosts::new(pool.clone()),
+            folders: ArchiveChecks::new(pool.clone()),
+            library: LibraryChecks::new(pool.clone()),
+            chosen: ChosenRepository::new(pool.clone()),
+            parts: PartFactsRepository::new(pool.clone()),
         }
     }
 }
-impl Drop for WithHealth {
-    fn drop(&mut self) {
-        self.looking.abort();
+
+/// What is read when somebody asks, and not by a check.
+#[async_trait]
+trait Known: Send + Sync {
+    /// The problems that the database knows of.
+    async fn problems(&self) -> Result<Vec<Problem>>;
+    async fn facts(&self) -> Result<Facts>;
+}
+struct Here {
+    work: ProgressRepository,
+    parts: PartFactsRepository,
+    shelf: Option<Shelf>,
+    disks: Vec<PathBuf>,
+    desk: Arc<dyn MaintenanceDesk>,
+}
+#[async_trait]
+impl Known for Here {
+    async fn problems(&self) -> Result<Vec<Problem>> {
+        self.work.problems().await
+    }
+    async fn facts(&self) -> Result<Facts> {
+        let shelf = self.shelf.clone();
+        let backup = tokio::task::spawn_blocking(move || {
+            let shelf = shelf?;
+            shelf.tells_backups()?;
+            Some(shelf.backed_up().map_or(Backup::First, Backup::Done))
+        })
+        .await
+        .map_err(|_| Error::unavailable("The note of the last backup was not read."))?;
+        // A disk that cannot be looked at now is told by its check.
+        let rooms = rooms(self.disks.clone()).await.unwrap_or_default();
+        Ok(Facts {
+            stored: self.parts.read().await?,
+            rests: self.desk.standstill().await?.is_some(),
+            backup: backup.unwrap_or(Backup::Unknown),
+            room: rooms.into_iter().map(|(_, free)| free / GIGABYTE).min(),
+        })
     }
 }
 
+/// Facts are read again when somebody asks later than this.
+const FRESH: Duration = Duration::from_secs(30);
+
+/// How the server does: what the checks found, and each of its parts.
+pub(crate) struct Health {
+    known: Arc<dyn Known>,
+    last: Mutex<Option<(Instant, Facts)>>,
+    found: watch::Receiver<Found>,
+    looking: Vec<JoinHandle<()>>,
+}
+impl Health {
+    pub(crate) fn start(
+        records: Records,
+        policy: DatabasePolicy,
+        updates: Option<&Path>,
+        staging: &Path,
+        archive: Option<&Path>,
+        desk: Arc<dyn MaintenanceDesk>,
+    ) -> Self {
+        let Records {
+            work,
+            moves,
+            posts,
+            folders,
+            library,
+            chosen,
+            parts,
+        } = records;
+        let mut checks: Vec<Box<dyn Check>> = vec![
+            Box::new(Certificate(policy)),
+            Box::new(Refusals),
+            Box::new(Names(moves)),
+            Box::new(Skips(posts.clone())),
+            Box::new(Sizes(posts)),
+            Box::new(Damaged(folders)),
+            Box::new(Library(library)),
+            Box::new(Chosen(chosen)),
+            Box::new(Storing(work.clone())),
+            Box::new(Photos {
+                work: work.clone(),
+                oldest: None,
+                desk: Arc::clone(&desk),
+            }),
+        ];
+        let mut disks = vec![staging.to_owned()];
+        // Compose always gives the folder. A backup that cannot leave its note there says so.
+        if let Some(updates) = updates {
+            disks.push(updates.join("shared"));
+            checks.push(Box::new(Backups {
+                shelf: Shelf::new(updates),
+                since: Instant::now(),
+                rested: None,
+                desk: Arc::clone(&desk),
+            }));
+        }
+        checks.push(Box::new(Disks {
+            kind: ProblemKind::ServerDiskFull,
+            folders: disks.clone(),
+        }));
+        checks.push(Box::new(Disks {
+            kind: ProblemKind::ArchiveFull,
+            folders: archive.map(Path::to_owned).into_iter().collect(),
+        }));
+        let here = Here {
+            work,
+            parts,
+            shelf: updates.map(Shelf::new),
+            disks,
+            desk,
+        };
+        Self::with(Arc::new(here), checks)
+    }
+    fn with(known: Arc<dyn Known>, checks: Vec<Box<dyn Check>>) -> Self {
+        let (sender, found) = watch::channel(vec![Vec::new(); checks.len()]);
+        let looking = checks
+            .into_iter()
+            .enumerate()
+            .map(|(place, check)| tokio::spawn(look(check, place, sender.clone())))
+            .collect();
+        Self {
+            known,
+            last: Mutex::default(),
+            found,
+            looking,
+        }
+    }
+    fn found(&self) -> Vec<Problem> {
+        self.found.borrow().iter().flatten().cloned().collect()
+    }
+    async fn facts(&self) -> Result<Facts> {
+        let mut last = self.last.lock().await;
+        if let Some((at, facts)) = &*last
+            && at.elapsed() < FRESH
+        {
+            return Ok(facts.clone());
+        }
+        let facts = self.known.facts().await?;
+        *last = Some((Instant::now(), facts.clone()));
+        Ok(facts)
+    }
+}
+impl Drop for Health {
+    fn drop(&mut self) {
+        for looking in &self.looking {
+            looking.abort();
+        }
+    }
+}
+#[async_trait]
+impl HealthReader for Health {
+    async fn health(&self) -> Result<ServerHealth> {
+        let mut problems = self.found();
+        problems.extend(self.known.problems().await?);
+        Ok(ServerHealth {
+            parts: parts(&self.facts().await?, &problems, Utc::now()),
+            problems,
+        })
+    }
+}
+
+/// The progress of the work together with the health of the server.
+pub(crate) struct WithHealth {
+    pub(crate) work: Arc<dyn ProgressReader>,
+    pub(crate) health: Health,
+}
 #[async_trait]
 impl ProgressReader for WithHealth {
     async fn progress(&self) -> Result<Progress> {
         let mut progress = self.work.progress().await?;
-        progress
-            .problems
-            .splice(0..0, self.found.borrow().iter().cloned());
+        progress.problems.splice(0..0, self.health.found());
+        progress.health = parts(&self.health.facts().await?, &progress.problems, Utc::now());
         Ok(progress)
     }
     async fn watermarks(&self) -> Result<Watermarks> {
         let mut marks = self.work.watermarks().await?;
         marks.insert(
             (WatchKind::Progress, "health".to_owned()),
-            format!("{:?}", *self.found.borrow()),
+            format!("{:?}", *self.health.found.borrow()),
         );
         Ok(marks)
     }
@@ -119,7 +290,8 @@ impl ProgressReader for WithHealth {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use muselens_core::contracts::web::TodayCounts;
+
+    use muselens_core::contracts::web::{HealthTone, TodayCounts};
 
     struct Nothing;
     #[async_trait]
@@ -130,6 +302,7 @@ mod tests {
                 waiting: Vec::new(),
                 waiting_total: 0,
                 problems: Vec::new(),
+                health: Vec::new(),
                 today: TodayCounts {
                     photos_saved: 0,
                     photos_without_person: 0,
@@ -144,30 +317,73 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_certificate_is_a_problem_in_its_last_two_weeks() {
-        let now = Utc::now();
-        let left = |days| {
-            certificate_problem(now + chrono::Duration::days(days), now).map(|found| found.count)
-        };
-        assert_eq!([left(400), left(14), left(13)], [None, None, Some(13)]);
-        assert_eq!([left(0), left(-3)], [Some(0), Some(0)]);
+    struct Knows(std::sync::atomic::AtomicUsize);
+    #[async_trait]
+    impl Known for Knows {
+        async fn problems(&self) -> Result<Vec<Problem>> {
+            Ok(Vec::new())
+        }
+        async fn facts(&self) -> Result<Facts> {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            Ok(Facts {
+                stored: Default::default(),
+                rests: false,
+                backup: Backup::First,
+                room: None,
+            })
+        }
     }
 
-    #[tokio::test]
+    struct Finds(watch::Receiver<Vec<Problem>>);
+    #[async_trait]
+    impl Check for Finds {
+        fn name(&self) -> &'static str {
+            "test"
+        }
+        async fn find(&mut self) -> Result<Vec<Problem>> {
+            Ok(self.0.borrow().clone())
+        }
+    }
+    #[tokio::test(start_paused = true)]
     async fn what_was_found_is_in_the_progress_and_changes_it() {
-        let (sender, found) = watch::channel(Found::new());
+        let problem = |days| {
+            let end = Utc::now() + chrono::Duration::days(days);
+            certificate_problem(end, Utc::now()).into_iter().collect()
+        };
+        let (first, look_first) = watch::channel(problem(400));
+        let (_second, look_second) = watch::channel(problem(9));
+        let known = Arc::new(Knows(Default::default()));
+        let checks: Vec<Box<dyn Check>> =
+            vec![Box::new(Finds(look_first)), Box::new(Finds(look_second))];
         let health = WithHealth {
             work: Arc::new(Nothing),
-            found,
-            looking: tokio::spawn(async {}),
+            health: Health::with(known.clone(), checks),
         };
+        let shown = async || health.progress().await.unwrap().problems;
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(shown().await.len(), 1);
         let before = health.watermarks().await.unwrap();
-        assert!(health.progress().await.unwrap().problems.is_empty());
-        let end = Utc::now() + chrono::Duration::days(5);
-        sender.send_replace(certificate_problem(end, Utc::now()).into_iter().collect());
-        let problems = health.progress().await.unwrap().problems;
-        assert_eq!(problems[0].kind, ProblemKind::DatabaseCertificate);
+        first.send_replace(problem(5));
+        tokio::time::sleep(CHECK_EVERY).await;
+        // Each check changes only what it found itself.
+        assert_eq!(shown().await.len(), 2);
         assert_ne!(before, health.watermarks().await.unwrap());
+        first.send_replace(problem(400));
+        tokio::time::sleep(CHECK_AGAIN).await;
+        assert_eq!(shown().await.len(), 1);
+        // The parts say the same, and many who ask at once are one question for the database.
+        let asked = || known.0.load(std::sync::atomic::Ordering::Relaxed);
+        let before = asked();
+        for _ in 0..9 {
+            let progress = health.progress().await.unwrap();
+            assert_eq!(progress.health.len(), 5);
+            assert_eq!(progress.health[1].tone, HealthTone::Warn);
+        }
+        let told = health.health.health().await.unwrap();
+        assert_eq!((told.parts.len(), told.problems.len()), (5, 1));
+        assert!(asked() <= before + 1);
+        tokio::time::sleep(FRESH).await;
+        shown().await;
+        assert!(asked() > before);
     }
 }

@@ -71,7 +71,7 @@ CROSS JOIN LATERAL (
     SELECT max(a.downloaded_at) AS downloaded_at,
         coalesce(jsonb_agg(jsonb_build_object(
         'profile_id',u.id,'username',u.username,'post_id',t.id,'shortcode',t.shortcode,
-        'post_url','https://www.instagram.com/p/'||t.shortcode||'/',
+        'post_url',t.canonical_url,
         'published_at',t.published_at_utc,'slide',a.slide_index,'asset_id',a.id,
         'downloaded_at',a.downloaded_at,'original_detection',a.detection_result,
         'confidence',a.detection_confidence,'detector',a.detector_name,

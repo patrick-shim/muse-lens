@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
-import { Button, Dialog, DragLine, Empty, Notice, PageHead, Panel, ProgressBar, Segmented, Stat, Tag, count } from '../../../../ui/src';
+import { useState } from 'react';
+import { Button, Dialog, DragLine, Empty, PageHead, Panel, Photo, PhotoCard, PhotoCards, ProblemNotice, ProgressBar, Segmented, Stat, Tag, count } from '../../../../ui/src';
 import { TRIALS } from '../../../../server/generated/situations';
 import { compare, keeping, saves, stopAt, stops } from '../shared/line';
-import type { ChoiceView, Judgement, TrialView } from '../shared/view';
-import { ask, bridge } from './bridge';
+import type { ChoiceView, TrialView } from '../shared/view';
+import { ask } from './bridge';
+import { useTrial } from './hooks';
 
 /** Photos shown on each side of the line until more are asked for. The line itself stays in sight. */
 const ABOVE = 8;
@@ -17,21 +18,12 @@ const SIZES = [
 /** Where the line for doubtful photos stands, drawn between photos of the owner. */
 export function PhotoLine({ choice: { choice, line, busy }, trial, onBack }: { choice: ChoiceView; trial: TrialView | undefined; onBack: () => void }) {
   const [size, setSize] = useState<(typeof SIZES)[number]['value']>('500');
-  const [photos, setPhotos] = useState<readonly Judgement[]>([]);
   const [chosen, setChosen] = useState<number>();
   const [above, setAbove] = useState(ABOVE);
   const [below, setBelow] = useState(BELOW);
   const [large, setLarge] = useState<string>();
   const { state, judged = 0, skipped = 0, all, why, stopped } = trial ?? {};
-  useEffect(() => {
-    let live = true;
-    void bridge()
-      .trial()
-      .then((found) => live && setPhotos(found));
-    return () => {
-      live = false;
-    };
-  }, [judged, state]);
+  const photos = useTrial(trial ?? {});
   const looking = state === 'looking';
   const places = stops(photos, line.person, line.now);
   const at = stopAt(places, chosen ?? line.now);
@@ -49,21 +41,16 @@ export function PhotoLine({ choice: { choice, line, busy }, trial, onBack }: { c
   };
   const start = Math.max(0, next.kept - above);
   const grid = (from: number, to: number) => (
-    <div className="line-photos">
+    <PhotoCards>
       {photos.slice(from, to).map(({ src, score }) => (
-        <figure key={src} data-out={saves(score, lower) ? undefined : ''}>
-          <button aria-label="크게 보기" onClick={() => setLarge(src)}>
-            <img src={src} alt="" loading="lazy" />
-          </button>
-          <figcaption>
-            {!saves(score, lower) ? <Tag>받지 않음</Tag> : score >= line.person ? <Tag tone="ok">사람</Tag> : <Tag tone="warn">애매함</Tag>}
-            <Button tone="quiet" onClick={() => setChosen(keeping(score, line.person))}>
-              여기까지
-            </Button>
-          </figcaption>
-        </figure>
+        <PhotoCard key={src} src={src} out={!saves(score, lower)} onOpen={() => setLarge(src)}>
+          {!saves(score, lower) ? <Tag>받지 않음</Tag> : score >= line.person ? <Tag tone="ok">사람</Tag> : <Tag tone="warn">애매함</Tag>}
+          <Button tone="quiet" disabled={stopAt(places, keeping(score, line.person)) === at} onClick={() => setChosen(keeping(score, line.person))}>
+            여기까지
+          </Button>
+        </PhotoCard>
       ))}
-    </div>
+    </PhotoCards>
   );
   const tools = (
     <>
@@ -75,7 +62,7 @@ export function PhotoLine({ choice: { choice, line, busy }, trial, onBack }: { c
   );
   const problem = why === undefined ? undefined : (TRIALS[why] ?? TRIALS.failed);
   return (
-    <main className="settings-page line-page">
+    <main className="settings-page line-page" data-screen="">
       <PageHead
         title="애매한 사진은 어디까지 받을까요?"
         lead="서버에 저장된 사진 일부를 이 컴퓨터가 다시 살펴보고, 사람이 또렷한 것부터 차례로 보여 줍니다. 저장된 사진은 지우거나 바꾸지 않습니다."
@@ -108,9 +95,7 @@ export function PhotoLine({ choice: { choice, line, busy }, trial, onBack }: { c
         )
       )}
       {problem && (
-        <Notice tone={problem.tone === 'ok' ? 'warn' : problem.tone} title={problem.title}>
-          {problem.doing} {problem.youCan}
-        </Notice>
+        <ProblemNotice tone={problem.tone === 'ok' ? 'warn' : problem.tone} words={problem} />
       )}
       {photos.length === 0 ? (
         state === 'ended' &&
@@ -158,7 +143,7 @@ export function PhotoLine({ choice: { choice, line, busy }, trial, onBack }: { c
         </>
       )}
       <Dialog open={large !== undefined} title="사진" onClose={() => setLarge(undefined)}>
-        {large && <img className="line-large" src={large} alt="크게 본 사진" />}
+        {large && <Photo whole className="line-large" src={large} alt="크게 본 사진" />}
       </Dialog>
     </main>
   );

@@ -2,7 +2,10 @@
 //! archive worker, because a collection waits for it. Its errors never stop the worker.
 use crate::{profile_check::ProfileCheck, storage::FilesystemArchive};
 use muselens_core::{Error, Result, limits::CHECK_LEASE};
-use muselens_postgres::archive_checks::{ArchiveChecks, ClaimedCheck};
+use muselens_postgres::{
+    archive_checks::{ArchiveChecks, ClaimedCheck},
+    bell::Bell,
+};
 use serde_json::Value;
 use sqlx::PgPool;
 use std::time::Duration;
@@ -39,16 +42,16 @@ impl Checks {
         let result = tokio::select! {
             result = self.carry_out(&claim) => result,
             () = self.lost(&claim) => {
-                tracing::warn!(task_id=%claim.id,code="worker_lease_lost",stage="archive_check","Another program continues this check");
+                tracing::warn!(event="lease_lost",task_id=%claim.id,stage="archive_check","Another program continues this check");
                 return Ok(true);
             }
         };
         match &result {
             Ok(report) => {
-                tracing::info!(task_id=%claim.id,stage="archive_check",%report,"The database agrees with the folder");
+                tracing::info!(event="folder_checked",task_id=%claim.id,stage="archive_check",detail=%told(report),"The database agrees with the folder");
             }
             Err(error) => {
-                tracing::warn!(task_id=%claim.id,code=%error.code,stage="archive_check","The folder could not be checked, so the collection waits");
+                tracing::warn!(event="folder_check_failed",task_id=%claim.id,error_type=%error.code,stage="archive_check","The folder could not be checked, so the collection waits");
             }
         }
         self.tasks.finish(&claim, result).await?;
@@ -68,19 +71,41 @@ impl Checks {
             }
         }
     }
-    pub async fn serve(self, worker: Uuid, wait: Duration, mut stopped: watch::Receiver<bool>) {
+    pub async fn serve(
+        self,
+        worker: Uuid,
+        wait: Duration,
+        mut bell: Bell,
+        mut stopped: watch::Receiver<bool>,
+    ) {
         while !*stopped.borrow() {
             match self.run(worker).await {
                 Ok(true) => continue,
                 Ok(false) => (),
                 Err(error) => {
-                    tracing::warn!(code=%error.code,stage="archive_check","The next check is looked for later");
+                    tracing::warn!(event="folder_check_later",error_type=%error.code,stage="archive_check","The next check is looked for later");
                 }
             }
             tokio::select! {
                 () = tokio::time::sleep(wait) => (),
+                () = bell.rung() => (),
                 changed = stopped.changed() => if changed.is_err() { return; },
             }
         }
     }
+}
+
+/// The report as the log may have it: how many instead of which files and posts.
+fn told(report: &Value) -> Value {
+    let mut told = report.clone();
+    for value in told
+        .as_object_mut()
+        .into_iter()
+        .flat_map(|all| all.values_mut())
+    {
+        if let Value::Array(names) = value {
+            *value = names.len().into();
+        }
+    }
+    told
 }

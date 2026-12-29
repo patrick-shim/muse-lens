@@ -133,6 +133,30 @@ impl Directory {
         .map_err(|_| Error::conflict("Another backup operation owns this directory."))
     }
 
+    /// The one program that does the work of this name here, until the answer is dropped.
+    pub(crate) fn only_one(&self, name: &str) -> Result<File> {
+        let file = File::from(
+            rustix::fs::openat(
+                &self.file,
+                name,
+                OFlags::RDWR | OFlags::CREATE | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+                Mode::RUSR | Mode::WUSR,
+            )
+            .map_err(|_| Error::unavailable("The protected directory cannot be locked."))?,
+        );
+        rustix::fs::flock(&file, rustix::fs::FlockOperation::NonBlockingLockExclusive)
+            .map_err(|_| Error::conflict("Another backup operation owns this directory."))?;
+        Ok(file)
+    }
+    /// Beside others that only add files or read them, as long as nobody removes any.
+    pub(crate) fn lock_shared(&self) -> Result<()> {
+        rustix::fs::flock(
+            &self.file,
+            rustix::fs::FlockOperation::NonBlockingLockShared,
+        )
+        .map_err(|_| Error::conflict("Another backup operation owns this directory."))
+    }
+
     pub(crate) fn verify_binding(&self) -> Result<()> {
         let current = Self::open(&self.path, false, true)?;
         let before = self
@@ -231,31 +255,6 @@ impl Directory {
                 }
             }
         }
-    }
-
-    pub fn probe_durability(&self) -> Result<()> {
-        let name = format!(".muselens-probe-{}", Uuid::new_v4());
-        let file = rustix::fs::openat(
-            &self.file,
-            name.as_str(),
-            OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-            Mode::RUSR | Mode::WUSR,
-        )
-        .map_err(|_| Error::unavailable("Storage does not permit private file creation."))?;
-        let result = (|| {
-            let mut file = File::from(file);
-            file.write_all(b"storage-durability-probe\n")
-                .and_then(|()| file.sync_all())
-                .map_err(|_| Error::unavailable("Storage does not support durable file writes."))?;
-            drop(file);
-            rustix::fs::unlinkat(&self.file, name.as_str(), AtFlags::empty())
-                .map_err(|_| Error::unavailable("Storage does not permit file removal."))?;
-            self.file.sync_all().map_err(|_| {
-                Error::unavailable("Storage does not support directory synchronization.")
-            })
-        })();
-        let _ = rustix::fs::unlinkat(&self.file, name.as_str(), AtFlags::empty());
-        result
     }
 
     pub fn reserve_file(&self, name: &str) -> Result<PendingFile> {
@@ -661,7 +660,6 @@ mod tests {
         assert_eq!(read_private(&path, 1024).unwrap(), b"complete-proof");
         assert_eq!(std::fs::metadata(path).unwrap().mode() & 0o777, 0o600);
         assert!(directory.publish("proof.json", b"replace").is_err());
-        directory.probe_durability().unwrap();
         assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
     }
 

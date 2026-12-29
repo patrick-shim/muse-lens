@@ -100,7 +100,17 @@ async fn gateway_response_with_headers(
     String::from_utf8(docker(arguments).await).expect("The fixture response is ASCII")
 }
 
+/// Every value of one header, as `curl --head` prints them.
+fn values<'a>(headers: &'a str, wanted: &str) -> Vec<&'a str> {
+    (headers.lines())
+        .filter_map(|line| line.split_once(':'))
+        .filter(|(name, _)| name.eq_ignore_ascii_case(wanted))
+        .map(|(_, value)| value.trim())
+        .collect()
+}
+
 #[tokio::test]
+#[expect(clippy::too_many_lines, reason = "one story, told in order")]
 async fn gateway_strips_untrusted_forwarding_and_requires_the_exact_public_edge() {
     let base = std::env::var("MUSELENS_TEST_GATEWAY_IMAGE")
         .expect("An explicit owned gateway image is required");
@@ -111,7 +121,7 @@ async fn gateway_strips_untrusted_forwarding_and_requires_the_exact_public_edge(
     )
     .join("Caddyfile");
     let mut config = std::fs::read_to_string(source).unwrap();
-    config.push_str("\nhttp://:8000 {\n bind 127.0.0.1\n respond \"{http.request.hostport}|{http.request.header.X-Forwarded-For}|{http.request.header.X-Forwarded-Host}|{http.request.header.X-Forwarded-Proto}|{http.request.header.X-Forwarded-Port}|{http.request.header.Forwarded}|{http.request.header.X-Real-IP}\"\n}\n");
+    config.push_str("\nhttp://:8000 {\n bind 127.0.0.1\n header Content-Security-Policy \"worker-src 'self'\"\n header Permissions-Policy server\n header Referrer-Policy same-origin\n respond \"{http.request.hostport}|{http.request.header.X-Forwarded-For}|{http.request.header.X-Forwarded-Host}|{http.request.header.X-Forwarded-Proto}|{http.request.header.X-Forwarded-Port}|{http.request.header.Forwarded}|{http.request.header.X-Real-IP}\"\n}\n");
     let directory = tempfile::tempdir().unwrap();
     std::fs::write(directory.path().join("Caddyfile"), config).unwrap();
     std::fs::set_permissions(
@@ -284,17 +294,32 @@ async fn gateway_strips_untrusted_forwarding_and_requires_the_exact_public_edge(
         ("192.168.80.25", "photos.example.com", "/login"),
     ] {
         let headers = gateway_response(&gateway, source, host, path, true).await;
-        let policy = headers
-            .lines()
-            .filter_map(|line| line.split_once(':'))
-            .filter(|(name, _)| name.eq_ignore_ascii_case("referrer-policy"))
-            .map(|(_, value)| value.trim())
-            .collect::<Vec<_>>();
         assert_eq!(
-            policy,
-            vec!["same-origin"],
+            values(&headers, "referrer-policy"),
+            ["same-origin"],
             "Native administration form submissions require a usable same-origin Origin"
         );
+        // What the server says about its pages arrives as it is, and once.
+        for (name, value) in [
+            ("content-security-policy", "worker-src 'self'"),
+            ("permissions-policy", "server"),
+            ("x-frame-options", "DENY"),
+        ] {
+            assert_eq!(values(&headers, name), [value], "{name}");
+        }
+    }
+    // The gateway's own answers allow nothing.
+    let own = gateway_response(&gateway, "127.0.0.1", "photos.example.com", "/login", true).await;
+    for (name, value) in [
+        (
+            "content-security-policy",
+            "default-src 'none'; frame-ancestors 'none'",
+        ),
+        ("x-content-type-options", "nosniff"),
+        ("x-frame-options", "DENY"),
+        ("referrer-policy", "same-origin"),
+    ] {
+        assert_eq!(values(&own, name), [value], "{name}");
     }
     for path in [
         "/api",

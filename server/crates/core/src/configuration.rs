@@ -439,43 +439,6 @@ fn validate_overrides_for_version(overrides: &Value, version: u64) -> Result<()>
     }
     Ok(())
 }
-pub fn upgrade_profile_overrides(overrides: &Value) -> Result<Value> {
-    let mut value = overrides.clone();
-    let object = value
-        .as_object_mut()
-        .ok_or_else(|| Error::invalid("Profile overrides must be an object."))?;
-    if let Some(historical) = object.remove("human_filter") {
-        if object.contains_key("person_filter") {
-            return Err(Error::conflict(
-                "Profile has conflicting processing overrides.",
-            ));
-        }
-        section("human_filter", &historical, false)?;
-        let mut person = Map::new();
-        for key in ["device", "max_decode_pixels"] {
-            if let Some(value) = historical.get(key) {
-                person.insert(
-                    key.into(),
-                    if key == "max_decode_pixels" {
-                        json!(
-                            value
-                                .as_u64()
-                                .unwrap_or(0)
-                                .min(crate::media::MAX_PERSON_DECODE_PIXELS)
-                        )
-                    } else {
-                        value.clone()
-                    },
-                );
-            }
-        }
-        if !person.is_empty() {
-            object.insert("person_filter".into(), Value::Object(person));
-        }
-    }
-    validate_profile_overrides(&value)?;
-    Ok(value)
-}
 fn merge_objects(target: &mut Value, source: &Value) {
     if let (Some(left), Some(right)) = (target.as_object_mut(), source.as_object()) {
         for (key, value) in right {
@@ -688,11 +651,6 @@ mod person_pixel_boundary_tests {
         assert_eq!(
             historical.upgrade_person_processing().unwrap().as_value()["person_filter"]["max_decode_pixels"],
             max
-        );
-        assert_eq!(
-            upgrade_profile_overrides(&json!({"human_filter":{"max_decode_pixels":1_000_000_000}}))
-                .unwrap(),
-            json!({"person_filter":{"max_decode_pixels":max}})
         );
         assert!(
             default_configuration()

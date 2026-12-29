@@ -69,6 +69,10 @@ test('both screens fit a phone and a desktop with 1,000 profiles and three compu
 test('progress says what runs where, what waits and why, and what happened today', async (t) => {
   const { page } = await open(t, '/app');
   await page.getByText('컴퓨터 3대가 수집하고 있습니다.').waitFor();
+  const queue = page.getByRole('list', { name: '기다리는 일' }).getByRole('listitem');
+  assert.equal(await queue.count(), 8, 'a long queue leaves the rest in sight');
+  await page.getByRole('button', { name: '42개 더 보기' }).click();
+  assert.equal(await queue.count(), 50);
   const text = await page.locator('main').innerText();
   for (const words of [
     '거실 Mac',
@@ -101,6 +105,13 @@ test('a computer that waits for the pace says why and when it goes on', async (t
   assert.ok(text.includes('인스타그램이 계속 요청을 막습니다'));
   assert.ok(text.includes('쉬는 중'));
   assert.ok(!/slow_down|stopped|limit/.test(text), 'no raw code');
+  // A day that is full stays the reason in its last hour, and a short limit is not told as one.
+  const soon = new Date(Date.now() + 40 * 60_000).toISOString();
+  mac.waiting = { reason: 'limit', limit: 'day', until: soon };
+  pc.waiting = { reason: 'limit', until: soon };
+  server.push({ kind: 'progress', id: 'pace' });
+  await page.getByText(/하루에 받을 양을 다 받아 앱이 쉬는 중입니다 · .*에 다시 시작/).first().waitFor();
+  await page.getByText(/계정을 지키려고 천천히 가고 있습니다 · /).first().waitFor();
 });
 
 test('progress changes without reloading', async (t) => {
@@ -145,7 +156,7 @@ test('an ended session says so and leads back to the same screen', async (t) => 
   await page.getByText('로그인이 끝났습니다').waitFor();
   assert.equal(
     await page.getByRole('link', { name: '다시 로그인' }).getAttribute('href'),
-    '/login?next=/app/profiles',
+    '/login?next=%2Fapp%2Fprofiles',
   );
 });
 
@@ -239,18 +250,18 @@ test('an edit made elsewhere is not lost and not overwritten unseen', async (t) 
 test('removing says that photos stay, waits for running work and can be undone', async (t) => {
   const { page, server } = await open(t, '/app/profiles');
   await page.getByRole('button', { name: /demo_haru_0001/ }).click();
-  await page.getByRole('button', { name: '빼기', exact: true }).click();
+  await page.getByRole('button', { name: '수집에서 빼기' }).first().click();
   await page.getByText(/사진과 수집 기록은 지우지 않습니다/).waitFor();
-  await page.getByRole('button', { name: '수집에서 빼기' }).click();
+  await page.getByRole('button', { name: '수집에서 빼기' }).first().click();
   await page.getByText('지금 수집 중인 프로필입니다').waitFor();
   await page.getByRole('button', { name: '닫기' }).click();
   // Work that only waits does not hold a profile back.
   const waits = server.state.profiles[8];
   assert.ok(waits.work.waiting);
   await page.getByRole('button', { name: new RegExp(`^${waits.username}`) }).click();
-  await page.getByRole('button', { name: '빼기', exact: true }).click();
+  await page.getByRole('button', { name: '수집에서 빼기' }).first().click();
   assert.equal(server.state.changes.length, 1, 'nothing before the second answer');
-  await page.getByRole('button', { name: '수집에서 빼기' }).click();
+  await page.getByRole('button', { name: '수집에서 빼기' }).first().click();
   await page.getByText(/뺐습니다. 사진과 기록은 그대로/).waitFor();
   assert.equal(waits.state, 'archived');
   await page.getByText('프로필 999개').waitFor();
@@ -262,8 +273,8 @@ test('removing says that photos stay, waits for running work and can be undone',
 test('a removed profile is found apart and put back', async (t) => {
   const { page, server } = await open(t, '/app/profiles');
   await rows(page).first().waitFor();
-  await page.getByRole('radio', { name: '보관함' }).click();
-  await page.getByText('보관함이 비어 있습니다').waitFor();
+  await page.getByRole('radio', { name: '뺀 프로필' }).click();
+  await page.getByText('뺀 프로필이 없습니다').waitFor();
   const away = server.state.profiles[63];
   away.state = 'archived';
   server.push({ kind: 'profile', id: '64' });
@@ -312,6 +323,30 @@ test('the form saves only what changed, and a new profile can start with a prior
   );
 });
 
+test('posts that were skipped are shown with the reason and asked for again', async (t) => {
+  const { page, server } = await open(t, '/app/profiles');
+  await page.getByRole('button', { name: /^demo_haru_0001/ }).click();
+  const skipped = page.getByRole('region', { name: '건너뛴 포스트' });
+  await skipped.getByRole('heading', { name: '건너뛴 포스트 60개' }).waitFor();
+  const posts = skipped.getByRole('listitem');
+  assert.match(await posts.nth(1).textContent(), /지워졌거나 볼 수 없는 포스트입니다.*다시 받기를 누르면 받습니다/);
+  assert.match(await posts.nth(2).textContent(), /사진 3장이 NAS에 없습니다/);
+  assert.deepEqual(await smallTargets(page), []);
+  await skipped.getByRole('button', { name: '더 보기 (50 / 60)' }).click();
+  await posts.nth(59).waitFor();
+  await skipped.getByRole('button', { name: 'demo_post_2 다시 받기' }).click();
+  await posts.nth(1).getByText('다음 수집 때 다시 받습니다').waitFor();
+  assert.equal(server.state.skipped[1][2].next, 'later');
+  await skipped.getByRole('button', { name: '모두 다시 받기' }).click();
+  await posts.nth(2).getByText('다음 수집 때 다시 받습니다').waitFor();
+  assert.equal(server.state.skipped[1][5].next, 'next_run');
+  // A profile without any has no such part.
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /^demo_yuna_0004/ }).click();
+  await page.getByRole('textbox', { name: '인스타그램 이름' }).waitFor();
+  assert.equal(await skipped.count(), 0);
+});
+
 test('a name that is not found can be added at once', async (t) => {
   const { page } = await open(t, '/app/profiles');
   await page.getByLabel('프로필 찾기').fill('demo_unknown');
@@ -342,6 +377,8 @@ test('a change whose answer was lost is repeated as the same request', async (t)
 test('a new version is shown, and one that changes the database asks once', async (t) => {
   const { page, server } = await open(t, '/app');
   await page.getByText('서버 0.00.12').waitFor();
+  await page.getByText('DB 3').waitFor();
+  await page.getByText('· 클라이언트 0.00.12').first().waitFor();
   await page.getByText('최신 버전입니다.').waitFor();
   const next = { version: '0.00.13', build: 162, notes: ['갤러리 추가'], changes_database: true };
   server.state.update = { ...server.state.update, state: 'waiting_for_owner', next };
@@ -355,11 +392,28 @@ test('a new version is shown, and one that changes the database asks once', asyn
   assert.equal(server.state.changes[0].build, 162);
   server.state.update = { ...server.state.update, state: 'waiting_for_work' };
   await page.getByText('하던 수집이 끝나면 새 버전(0.00.13)을 설치합니다.').waitFor();
-  server.state.update = { version: '0.00.13', build: 162, automatic: true, checked_at: null, state: 'up_to_date' };
+  server.state.update = { version: '0.00.13', build: 162, database: 3, automatic: true, checked_at: null, state: 'up_to_date' };
   await page.getByText('서버가 새 버전(0.00.13)으로 바뀌었습니다').waitFor();
   await page.getByRole('button', { name: '새로 고침' }).click();
   await page.getByText('서버 0.00.13').waitFor();
   assert.equal(await page.getByText('바뀌었습니다').count(), 0);
+});
+
+test('all work is stopped with one button and started again', async (t) => {
+  const { page, server } = await open(t, '/app/progress');
+  await page.getByRole('button', { name: '모두 멈추기' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '멈추기', exact: true }).click();
+  await page.getByText('하던 일을 마치고 있습니다').waitFor();
+  await page.getByText('수집을 마치는 컴퓨터 1대, 저장할 사진 2장').waitFor();
+  assert.deepEqual(await smallTargets(page), []);
+  assert.equal(await sideways(page), 0);
+  server.state.maintenance = { state: 'stopped', since: null, left: { computers: 0, photos: 0, captions: 0 } };
+  await page.getByText('이제 NAS나 컴퓨터를 꺼도 됩니다').waitFor();
+  await page.getByRole('button', { name: '다시 시작' }).click();
+  await page.getByText('NAS에 쓸 수 있는지 확인합니다').waitFor();
+  server.state.maintenance = { state: 'working', left: { computers: 0, photos: 0, captions: 0 } };
+  await page.getByRole('button', { name: '모두 멈추기' }).waitFor();
+  assert.deepEqual(server.state.changes.map((change) => change.stop), [true, false]);
 });
 
 test('a version that was taken back can be tried again', async (t) => {

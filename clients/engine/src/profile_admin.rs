@@ -1,8 +1,9 @@
 //! What the app shows and changes on the server itself: its profiles, how many captions are
-//! missing and which photos are saved. One request in, the answer of the server out. The key
-//! of this computer never leaves the engine, and nothing but these routes can be asked.
+//! missing, which photos are saved, how fast is collected, the settings of this computer, which
+//! profiles it collects from by itself and which version answers. The lines of its log go the same way. One request in, the answer of the server out. The key of
+//! this computer never leaves the engine, and nothing but these routes can be asked.
 use crate::{
-    api::ApiClient,
+    api::{ApiClient, PROBE},
     bootstrap,
     error::{Error, Kind, Result},
 };
@@ -11,8 +12,16 @@ use serde_json::{Value, json};
 use std::{path::PathBuf, time::Duration};
 
 const ROOT: &str = "/api/v1/profiles";
+const HEALTH: &str = "/api/v1/health";
 const CAPTIONS: &str = "/api/v1/captions";
 const CHOICE: &str = "/api/v1/photo-choice";
+const SPEED: &str = "/api/v1/speed";
+const SETTINGS: &str = "/api/v1/settings";
+const LOGS: &str = "/api/v1/logs";
+const CHOSEN: &str = "/api/v1/chosen";
+const PASSED: &str = "/api/v1/chosen/passed";
+const LEFT: &str = "/api/v1/chosen/left";
+const PICKED: &str = "/api/v1/chosen/now";
 const STEPS: [&str; 5] = ["pause", "resume", "archive", "restore", "priority"];
 const RETRY: &str = "skipped/retry";
 /// Longest wait for an answer. The screen repeats a change as the same request.
@@ -30,8 +39,11 @@ pub struct Request {
 /// The method, if this is a request of a screen of the app.
 fn allowed(method: &str, path: &str, has_body: bool) -> Option<Method> {
     match (method, path, has_body) {
-        ("GET", CAPTIONS | CHOICE, false) => return Some(Method::GET),
-        ("PUT", CHOICE, true) => return Some(Method::PUT),
+        ("GET", PROBE | HEALTH | CAPTIONS | CHOICE | SPEED | SETTINGS | CHOSEN, false) => {
+            return Some(Method::GET);
+        }
+        ("PUT", CHOICE | SPEED | SETTINGS | CHOSEN | PICKED, true) => return Some(Method::PUT),
+        ("POST", LOGS | PASSED | LEFT, true) => return Some(Method::POST),
         _ => {}
     }
     let rest = path.strip_prefix(ROOT)?;
@@ -106,9 +118,6 @@ mod tests {
     fn only_the_routes_of_the_screens_can_be_asked() {
         for (method, path, body) in [
             ("GET", "/api/v1/profiles", false),
-            ("GET", "/api/v1/captions", false),
-            ("GET", "/api/v1/photo-choice", false),
-            ("PUT", "/api/v1/photo-choice", true),
             (
                 "GET",
                 "/api/v1/profiles?q=%ED%95%98+a&state=on&cursor=-3.1.2",
@@ -132,8 +141,16 @@ mod tests {
             ("GET", "/api/v1/profiles/x/skipped", false),
             ("POST", "/api/v1/profiles/7/skipped", true),
             ("GET", "/api/v1/captions?x=1", false),
+            ("GET", "/api/v1/logs", false),
+            ("POST", "/api/v1/logs?x=1", true),
+            ("PUT", "/api/v1/health", true),
+            ("GET", "/api/v1/healthz", false),
+            ("GET", "/healthz?x=1", false),
+            ("POST", "/healthz", true),
+            ("GET", "/readyz", false),
             ("POST", "/api/v1/photos/7/caption/claim", true),
             ("GET", "/api/v1/photo-choice", true),
+            ("POST", "/api/v1/speed", true),
             ("GET", "/api/v1/profiles?q=a#b", false),
             ("GET", "/api/v1/profiles/../agents", false),
             ("DELETE", "/api/v1/profiles/7", true),
@@ -147,6 +164,46 @@ mod tests {
             ("PUT", "/api/v1/profiles", true),
         ] {
             assert!(allowed(method, path, body).is_none(), "{method} {path}");
+        }
+    }
+
+    /// The app and this engine are tested alone, so only this sees that they do not agree.
+    #[test]
+    fn every_route_of_the_app_can_be_asked() {
+        let source = include_str!("../../desktop/src/main/server-routes.ts");
+        let list = source.split_once("ROUTES = [").unwrap().1;
+        let list = list.split_once(']').unwrap().0;
+        let routes: Vec<_> = list
+            .split('\'')
+            .filter_map(|route| route.split_once(' '))
+            .filter(|(method, _)| ["GET", "PUT", "POST"].contains(method))
+            .collect();
+        assert_eq!(
+            routes.len(),
+            list.matches(',').count(),
+            "every line is read"
+        );
+        assert!(routes.contains(&("GET", "/health")));
+        for (method, path) in routes {
+            let path = format!("/api/v1{path}");
+            assert!(
+                allowed(method, &path, method != "GET").is_some(),
+                "{method} {path}"
+            );
+        }
+        assert!(source.contains(&format!("VERSION = {{ method: 'GET', path: '{PROBE}' }}")));
+        assert!(allowed("GET", PROBE, false).is_some());
+        // What the screen of the profiles may ask for.
+        let shared = include_str!("../../desktop/tests/fixtures/profile-requests.json");
+        let requests: Vec<Value> = serde_json::from_str(shared).unwrap();
+        assert!(!requests.is_empty());
+        for request in requests {
+            let method = request["method"].as_str().unwrap();
+            let path = format!("{ROOT}{}", request["path"].as_str().unwrap());
+            assert!(
+                allowed(method, &path, request["body"].is_object()).is_some(),
+                "{method} {path}"
+            );
         }
     }
 
@@ -184,6 +241,18 @@ mod tests {
         let observed = peer.observed.lock().unwrap();
         assert!(observed[0].authenticated);
         assert_eq!(observed[0].body, change);
+    }
+
+    #[tokio::test]
+    async fn the_version_is_asked_without_the_key() {
+        let says = json!({"version":"0.00.31","contract":{"number":9,"accepts_from":9}});
+        let peer = Peer::start(vec![Reply::Json(200, says.clone())], Uuid::new_v4()).await;
+        let version = request("GET", PROBE, None);
+        assert_eq!(
+            send(&peer.client, &version).await.unwrap(),
+            json!({"status":200,"body":says})
+        );
+        assert!(!peer.observed.lock().unwrap()[0].authenticated);
     }
 
     #[tokio::test]

@@ -1,0 +1,367 @@
+//! What a scan covers, and which posts the next one gets.
+use super::*;
+
+/// The table of core/src/coverage.rs, asked of the server.
+pub(super) async fn the_server_checks_the_stop_rule(world: &World) {
+    let runs = |parts: &[(char, usize)]| -> String {
+        parts
+            .iter()
+            .map(|(kind, count)| kind.to_string().repeat(*count))
+            .collect()
+    };
+    for (at, (why, kinds, closes)) in [
+        ("fewer than 24 loaded", runs(&[('c', 23)]), false),
+        ("24 loaded, all covered", runs(&[('c', 24)]), true),
+        ("last 12 covered", runs(&[('n', 12), ('c', 12)]), true),
+        ("only 11 covered", runs(&[('n', 13), ('c', 11)]), false),
+        ("a pin is not known", runs(&[('u', 1), ('c', 30)]), false),
+        (
+            "a new post inside the last 12",
+            runs(&[('c', 20), ('n', 1), ('c', 11)]),
+            false,
+        ),
+        (
+            "a new post directly before the last 12",
+            runs(&[('c', 20), ('n', 1), ('c', 12)]),
+            true,
+        ),
+        (
+            "pinned posts do not count",
+            runs(&[('p', 3), ('n', 10), ('c', 11)]),
+            false,
+        ),
+        (
+            "pinned covered posts between the 12",
+            runs(&[('n', 12), ('c', 6), ('p', 2), ('c', 6)]),
+            true,
+        ),
+        (
+            "a pinned new post after the first of the 12",
+            runs(&[('n', 12), ('c', 6), ('P', 1), ('c', 6)]),
+            false,
+        ),
+        (
+            "a pinned new post at the top",
+            runs(&[('P', 1), ('c', 24)]),
+            true,
+        ),
+        ("the last post is new", runs(&[('c', 30), ('n', 1)]), false),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut profile = world.profile(&format!("table_{at}")).await;
+        let mut feed = posts(&format!("Table{at}x"), kinds.len());
+        for (post, kind) in feed.iter_mut().zip(kinds.chars()) {
+            post.pin = match kind {
+                'p' | 'P' => Pin::Pinned,
+                'u' => Pin::Unknown,
+                _ => Pin::Unpinned,
+            };
+        }
+        let known: Vec<_> = feed
+            .iter()
+            .zip(kinds.chars())
+            .filter(|(_, kind)| "cpu".contains(*kind))
+            .map(|(post, _)| post.clone())
+            .collect();
+        assert_eq!(profile.run(&known).await.mode, "bootstrap", "{why}");
+        let claim = profile.claim(Uuid::new_v4(), true).await;
+        assert_eq!(claim.head_sync.bootstrap_status.as_str(), "ready", "{why}");
+        assert_eq!(covered(&claim), Some(codes(&known)), "{why}");
+        let scan = json!({"mode":"head","pass_number":1,"reload_id":null,"batch_sequence":1,"final_batch":true,"reached_end":false,"coverage_incomplete":false});
+        let state = profile.send(&claim, scan, &feed).await;
+        assert_eq!(state.is_ok(), closes, "{why}");
+        profile.give_up(&claim).await;
+    }
+}
+
+pub(super) async fn an_interrupted_scan_covers_nothing(world: &World) {
+    let mut profile = world.profile("interrupted").await;
+    let feed = posts("Stop", 60);
+    let campaign = Uuid::new_v4();
+    for until in [Until::Loading, Until::Worked(20)] {
+        let run = profile.run_on(campaign, 12, until, || feed.clone()).await;
+        assert_eq!(run.mode, "bootstrap");
+        assert_eq!(covered(&run.claim), Some(HashSet::new()));
+    }
+    let run = profile
+        .run_on(campaign, 12, Until::Done, || feed.clone())
+        .await;
+    assert_eq!(run.loaded, 60);
+    assert_eq!(profile.next().await, ("ready".into(), codes(&feed)));
+    // Nothing to collect: one look at the top is enough.
+    assert_eq!(profile.run(&feed).await.loaded, 24);
+    // A scan that closed and then stopped decided only about the posts it opened.
+    let mut grown = posts("StopNew", 10);
+    for post in &mut grown {
+        post.published += Duration::days(30);
+    }
+    grown.extend(feed.clone());
+    let campaign = Uuid::new_v4();
+    let run = profile
+        .run_on(campaign, 12, Until::Worked(3), || grown.clone())
+        .await;
+    assert_eq!(run.mode, "head");
+    let claim = profile.claim(campaign, true).await;
+    let mut expected = codes(&feed);
+    expected.extend(codes(&grown[..3]));
+    assert_eq!(covered(&claim), Some(expected));
+    profile.give_up(&claim).await;
+}
+
+/// The app was closed while it read the list. The next run opens what was found, then reads
+/// the list from the top, and only its end covers the posts.
+pub(super) async fn a_list_without_an_end_gives_its_posts(world: &World) {
+    let mut profile = world.profile("open_list").await;
+    profile.continues = true;
+    profile.skips.insert("Open0001".into());
+    let feed = posts("Open", 60);
+    let campaign = Uuid::new_v4();
+    let found: Vec<_> = feed[..30].iter().map(|post| post.code.clone()).collect();
+    let run = profile
+        .run_on(campaign, 12, Until::Loading, || feed.clone())
+        .await;
+    assert_eq!((run.mode, run.loaded), ("bootstrap", 60));
+    assert!(profile.handled.is_empty());
+    for opened in [5, 30, 30] {
+        // Closed again and again before the list is read once more.
+        let run = profile
+            .run_on(campaign, 12, Until::Worked(opened), || feed.clone())
+            .await;
+        let checkpoint = run.claim.resume_discovery.as_ref().unwrap();
+        assert!(!checkpoint.reached_end && checkpoint.passes.is_empty());
+        assert!(checkpoint.state == ResumeDiscoveryMode::Refresh);
+        assert_eq!(covered(&run.claim), Some(HashSet::new()));
+        assert_eq!(run.claim.head_sync.bootstrap_status.as_str(), "partial");
+    }
+    assert_eq!(profile.handled, found.into_iter().collect());
+    // Another app version on the same computer reads from the top, as before.
+    profile.continues = false;
+    let claim = profile.claim(campaign, true).await;
+    assert!(claim.resume_discovery.is_none() && claim.open_list_contract.is_none());
+    let mut body = lease(&claim);
+    body["limit"] = json!(200);
+    body["post_skips"] = json!(true);
+    let refused = world
+        .jobs
+        .job_worklist(
+            claim.job_id,
+            world.agent.id,
+            &JobWorklistRequest::decode(body).unwrap(),
+        )
+        .await;
+    assert!(refused.is_err());
+    profile.release(&claim).await;
+    profile.continues = true;
+    let run = profile
+        .run_on(campaign, 12, Until::Loading, || feed.clone())
+        .await;
+    assert!(run.claim.resume_discovery.is_some());
+    let run = profile
+        .run_on(campaign, 12, Until::Done, || feed.clone())
+        .await;
+    assert_eq!((run.mode, run.loaded), ("bootstrap", 60));
+    assert_eq!(profile.handled, codes(&feed));
+    assert_eq!(profile.next().await, ("ready".into(), codes(&feed)));
+}
+
+pub(super) async fn a_skipped_post_is_covered(world: &World) {
+    let mut profile = world.profile("skipped").await;
+    let feed = posts("Skip", 80);
+    // Every other post, so that the rule before could not find its marks.
+    profile.skips = feed.iter().step_by(2).map(|p| p.code.clone()).collect();
+    profile.run(&feed).await;
+    assert_eq!(profile.next().await, ("ready".into(), codes(&feed)));
+    let run = profile.run(&feed).await;
+    assert_eq!((run.mode, run.loaded), ("head", 24));
+}
+
+pub(super) async fn a_post_after_the_cutoff_is_collected_next(world: &World) {
+    let mut profile = world.profile("cutoff").await;
+    let old = posts("Cutoff", 40);
+    profile.run(&old).await;
+    let mut feed = old.clone();
+    // Published after the claim, so after the cutoff, and seen by the closing scan.
+    profile
+        .run_on(Uuid::new_v4(), 12, Until::Done, || {
+            feed.insert(
+                0,
+                Post {
+                    code: "CutoffLate".into(),
+                    pin: Pin::Unpinned,
+                    published: Utc::now(),
+                },
+            );
+            feed.clone()
+        })
+        .await;
+    assert!(!profile.handled.contains("CutoffLate"));
+    assert_eq!(profile.next().await, ("ready".into(), codes(&old)));
+    let run = profile.run(&feed).await;
+    assert_eq!(run.mode, "head");
+    assert!(profile.handled.contains("CutoffLate"));
+    assert_eq!(profile.next().await.1, codes(&feed));
+}
+
+pub(super) async fn a_post_limit_leaves_no_gap(world: &World) {
+    let mut profile = world.profile("limited").await;
+    let feed = posts("Limit", 50);
+    profile.overrides(json!({"run":{"post_limit":20}})).await;
+    // A limited first pass covers nothing and is repeated until one leaves out nothing.
+    for (handled, status, count) in [(20, "partial", 0), (40, "partial", 0), (50, "ready", 50)] {
+        let run = profile.run(&feed).await;
+        assert_eq!((run.mode, run.loaded), ("bootstrap", 50));
+        assert_eq!(profile.handled.len(), handled);
+        let next = profile.next().await;
+        assert_eq!((next.0.as_str(), next.1.len()), (status, count));
+    }
+    // More new posts than the limit.
+    let mut newer = posts("Newer", 30);
+    for post in &mut newer {
+        post.published += Duration::days(30);
+    }
+    let grown = [newer.clone(), feed.clone()].concat();
+    // Stopped before the limit was reached: it may still leave out posts.
+    let campaign = Uuid::new_v4();
+    profile
+        .run_on(campaign, 12, Until::Worked(5), || grown.clone())
+        .await;
+    let claim = profile.claim(campaign, true).await;
+    assert_eq!(covered(&claim), Some(codes(&feed)));
+    profile.give_up(&claim).await;
+    let run = profile.run(&grown).await;
+    assert_eq!((run.mode, run.loaded), ("head", 48));
+    assert_eq!(profile.next().await, ("ready".into(), codes(&feed)));
+    profile.run(&grown).await;
+    assert!(profile.handled.is_superset(&codes(&newer)));
+    assert_eq!(profile.next().await.1, codes(&grown));
+}
+
+/// The posts that the second scan of a job adds do not undo its first one.
+pub(super) async fn a_limited_job_scans_twice(world: &World) {
+    for (name, known) in [("twice_new", 60), ("twice_first", 0)] {
+        let mut profile = world.profile(name).await;
+        let mut feed = posts(&name.replace('_', "-"), 90);
+        if known > 0 {
+            profile.run(&feed[90 - known..]).await;
+        }
+        profile.overrides(json!({"run":{"post_limit":100}})).await;
+        let campaign = Uuid::new_v4();
+        let until = if known > 0 {
+            Until::Worked(90)
+        } else {
+            Until::Closed
+        };
+        profile.run_on(campaign, 12, until, || feed.clone()).await;
+        let mut late = feed[0].clone();
+        late.code = format!("{name}Late");
+        late.published += Duration::days(1);
+        feed.insert(0, late);
+        let run = profile
+            .run_on(campaign, 24, Until::Done, || feed.clone())
+            .await;
+        assert_eq!((run.mode, run.loaded), ("head", 24), "{name}");
+        assert_eq!(profile.handled, codes(&feed), "{name}");
+    }
+}
+
+pub(super) async fn a_date_range_can_move(world: &World) {
+    let mut profile = world.profile("range").await;
+    let feed = posts("Range", 100);
+    let zone = |post: &Post| {
+        world
+            .config
+            .publication_date(&post.published)
+            .unwrap()
+            .to_string()
+    };
+    let range = |from: usize, to: usize| json!({"selection":{"date_from":zone(&feed[from]),"date_to":zone(&feed[to])}});
+    let newer_than = |at: usize| -> Vec<Post> {
+        let day = zone(&feed[at]);
+        feed.iter().filter(|p| zone(p) > day).cloned().collect()
+    };
+    profile.overrides(range(50, 0)).await;
+    assert_eq!(profile.run(&feed).await.mode, "bootstrap");
+    assert!(profile.handled.len() < 60);
+    // Older posts are covered as long as this start applies.
+    assert_eq!(profile.next().await, ("ready".into(), codes(&feed)));
+
+    // The start moves back. An interrupted and a limited full pass do not end that.
+    profile.overrides(range(90, 0)).await;
+    let (status, known) = profile.next().await;
+    assert_eq!(status, "partial");
+    assert!(known.contains(&feed[99].code) && !known.contains(&feed[80].code));
+    let campaign = Uuid::new_v4();
+    let run = profile
+        .run_on(campaign, 12, Until::Worked(3), || feed.clone())
+        .await;
+    assert_eq!((run.mode, run.loaded), ("bootstrap", 100));
+    let claim = profile.claim(campaign, true).await;
+    assert_eq!(claim.head_sync.bootstrap_status.as_str(), "partial");
+    profile.give_up(&claim).await;
+    let mut limited = range(90, 0);
+    limited["run"] = json!({"post_limit":5});
+    profile.overrides(limited).await;
+    assert_eq!(profile.run(&feed).await.mode, "bootstrap");
+    assert_eq!(profile.next().await.0, "partial");
+    profile.overrides(range(90, 0)).await;
+    assert_eq!(profile.run(&feed).await.mode, "bootstrap");
+    assert!(profile.handled.is_superset(&codes(&feed[..88])));
+    assert_eq!(profile.next().await, ("ready".into(), codes(&feed)));
+
+    // Later, narrower ranges still leave the older posts covered. Without a range they
+    // are not.
+    profile.overrides(range(20, 0)).await;
+    assert_eq!(profile.next().await, ("ready".into(), codes(&feed)));
+    // One that closed a scan may have left out new posts between two covered ones.
+    assert_eq!(profile.run(&feed).await.mode, "head");
+    profile.overrides(range(90, 0)).await;
+    assert_eq!(profile.next().await.0, "partial");
+    assert_eq!(profile.run(&feed).await.mode, "bootstrap");
+    assert_eq!(profile.next().await.0, "ready");
+    profile.overrides(json!({})).await;
+    assert_eq!(profile.next().await.0, "partial");
+    assert_eq!(profile.run(&feed).await.mode, "bootstrap");
+    assert_eq!(profile.handled, codes(&feed));
+    assert_eq!(profile.next().await.0, "ready");
+
+    // Posts after the end of the range stay new.
+    let mut profile = world.profile("range_end").await;
+    profile.published = feed.iter().map(|p| (p.code.clone(), p.published)).collect();
+    profile.overrides(range(99, 30)).await;
+    profile.run(&feed).await;
+    let late = codes(&newer_than(30));
+    let (status, known) = profile.next().await;
+    assert_eq!(status, "ready");
+    assert_eq!(known, &codes(&feed) - &late);
+    profile
+        .overrides(json!({"selection":{"date_from":zone(&feed[99]),"date_to":"2030-01-01"}}))
+        .await;
+    let run = profile.run(&feed).await;
+    assert_eq!(run.mode, "head");
+    assert_eq!(profile.handled, codes(&feed));
+}
+
+pub(super) async fn a_requested_full_pass_is_repeated_until_one_closes(world: &World) {
+    let mut profile = world.profile("requested").await;
+    let feed = posts("Asked", 40);
+    profile.run(&feed).await;
+    for until in [Until::Worked(0), Until::FirstPass] {
+        world.activate(true).await;
+        let campaign = Uuid::new_v4();
+        let run = profile.run_on(campaign, 12, until, || feed.clone()).await;
+        assert_eq!(run.mode, "full_rescan");
+        let claim = profile.claim(campaign, true).await;
+        profile.give_up(&claim).await;
+        world.activate(false).await;
+        assert_eq!(profile.next().await.0, "partial");
+    }
+    let run = profile.run(&feed).await;
+    assert_eq!((run.mode, run.loaded), ("bootstrap", 40));
+    assert_eq!(profile.next().await.0, "ready");
+    world.activate(true).await;
+    assert_eq!(profile.run(&feed).await.mode, "full_rescan");
+    world.activate(false).await;
+    assert_eq!(profile.next().await.0, "ready");
+}

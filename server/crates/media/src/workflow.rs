@@ -1,4 +1,5 @@
 //! Archive workflows depend on explicit ports and retain live evidence through commit.
+use crate::steps::Steps;
 use chrono::Utc;
 use muselens_core::{
     Error, Result,
@@ -24,6 +25,9 @@ fn upload_policy(scope: &MediaWorkScope, server_maximum: u64) -> Result<(Vec<Str
         .min(server_maximum);
     Ok((types, maximum))
 }
+/// How a receipt names a file that failed its check.
+const DAMAGED: &str = "PublicationIntegrityError";
+
 fn integrity(error: &Error) -> bool {
     error.code == "publication_integrity"
 }
@@ -44,21 +48,24 @@ async fn inspect(
     .await
     .map_err(|_| Error::unavailable("Image inspection worker stopped unexpectedly."))?
 }
-/// Evidence of a failed check, and whether the file is certainly not there.
-async fn with_absence(
+/// Whether the file that failed its check is certainly not there. Somebody moved or deleted it
+/// since, or the NAS lost it with its power.
+async fn went_away(
     storage: &Arc<dyn ArchiveStorage>,
     scope: &MediaWorkScope,
-    mut evidence: serde_json::Value,
-) -> serde_json::Value {
+    evidence: &serde_json::Value,
+) -> bool {
     let Some(name) = evidence["filename"].as_str().map(str::to_owned) else {
-        return evidence;
+        return false;
     };
     let (storage, folder) = (storage.clone(), scope.folder.clone());
     let size = scope.byte_identity.byte_size;
-    let absent =
-        tokio::task::spawn_blocking(move || storage.confirms_absence(&folder, &name, size)).await;
-    evidence["absent"] = absent.unwrap_or(false).into();
-    evidence
+    tokio::task::spawn_blocking(move || storage.confirms_absence(&folder, &name, size))
+        .await
+        .unwrap_or(false)
+}
+fn begins_again() -> Error {
+    Error::unavailable("The file went away before it was recorded. The photo is looked for again.")
 }
 async fn similarity(
     inspector: Arc<dyn ImageInspector>,
@@ -149,7 +156,11 @@ impl PublicationService {
             maximum_upload_bytes,
         }
     }
-    async fn prepare_publication(&self, claim: &PublicationClaim) -> Result<(Vec<u8>, String)> {
+    async fn prepare_publication(
+        &self,
+        claim: &PublicationClaim,
+        steps: &mut Steps,
+    ) -> Result<(Vec<u8>, String)> {
         let scope = &claim.scope;
         let (types, maximum) = upload_policy(scope, self.maximum_upload_bytes)?;
         let storage = self.storage.clone();
@@ -162,6 +173,7 @@ impl PublicationService {
                 "Staged bytes do not match the committed upload identity.",
             ));
         }
+        steps.done("staged");
         let started = Utc::now();
         let (payload, metadata) = inspect(
             self.inspector.clone(),
@@ -171,6 +183,7 @@ impl PublicationService {
             types,
         )
         .await?;
+        steps.done("inspect");
         let outcome = verified_outcome(
             &scope.accepted_client_report,
             &scope.analysis_policy,
@@ -198,7 +211,9 @@ impl PublicationService {
                 .map(|value| value.filename.clone())
                 .ok_or_else(|| Error::conflict("Prepared publication has no filename."))?
         } else {
-            let filename = match self.existing_name(scope).await? {
+            let existing = self.existing_name(scope).await?;
+            steps.done("look");
+            let filename = match existing {
                 (_, Some(name)) => name,
                 (names, None) => {
                     self.repository
@@ -206,9 +221,11 @@ impl PublicationService {
                         .await?
                 }
             };
+            steps.done("name");
             self.repository
                 .prepare_result(claim, &metadata, &outcome, &filename, started, Utc::now())
                 .await?;
+            steps.done("reserve");
             filename
         };
         Ok((payload, filename))
@@ -234,7 +251,32 @@ impl PublicationService {
         Ok((names, name))
     }
 
+    /// The file is not what was written or found. Its evidence is kept, and nothing counts as saved.
+    /// Nothing was recorded of one that went away, so its task begins again.
+    async fn quarantine(
+        &self,
+        claim: &PublicationClaim,
+        evidence: serde_json::Value,
+    ) -> Result<()> {
+        if went_away(&self.storage, &claim.scope, &evidence).await {
+            self.repository.forget_archive_proof(claim).await?;
+            return Err(begins_again());
+        }
+        self.repository
+            .compensate_integrity(claim, DAMAGED, evidence)
+            .await
+    }
+
     pub async fn process(&self, claim: &PublicationClaim) -> Result<String> {
+        let mut steps = Steps::start();
+        let result = self.store(claim, &mut steps).await;
+        let state = result
+            .as_ref()
+            .map_or_else(|error| error.code.as_str(), String::as_str);
+        tracing::info!(event="photo_steps",task_id=%claim.scope.task_id,trace_id=%claim.scope.job_id,stage="publication",state,duration_ms=steps.total_ms(),steps=%steps,"Steps of storing a photo");
+        result
+    }
+    async fn store(&self, claim: &PublicationClaim, steps: &mut Steps) -> Result<String> {
         let scope = &claim.scope;
         let mut view = ArchiveView::default();
         let (filename, publication) = if let Some(expected) = &claim.pending_archive_proof {
@@ -243,10 +285,12 @@ impl PublicationService {
                 reopen(self.storage.clone(), scope, expected).await,
             )
         } else {
-            let (payload, filename) = self.prepare_publication(claim).await?;
+            let (payload, filename) = self.prepare_publication(claim, steps).await?;
             let (payload, hashes) = similarity(self.inspector.clone(), payload).await?;
             view.similarity = hashes;
+            steps.done("similarity");
             let candidates = self.candidates.exact_file_candidates(scope).await?;
+            steps.done("candidates");
             let storage = self.storage.clone();
             let folder = scope.folder.clone();
             let archive_uuid = scope.archive_uuid;
@@ -269,44 +313,35 @@ impl PublicationService {
         let guard = match publication {
             Ok(guard) => guard,
             Err(error) if integrity(&error) => {
-                self.repository
-                    .compensate_integrity(
-                        claim,
-                        "PublicationIntegrityError",
-                        with_absence(
-                            &self.storage,
-                            scope,
-                            serde_json::json!({
-                                "verification_stage": "guard_open",
-                                "folder": scope.folder,
-                                "filename": filename,
-                                "byte_size": scope.byte_identity.byte_size,
-                                "sha256": scope.byte_identity.sha256,
-                                "sha512": scope.byte_identity.sha512,
-                                "blake3": scope.byte_identity.blake3,
-                            }),
-                        )
-                        .await,
-                    )
-                    .await?;
+                self.quarantine(
+                    claim,
+                    serde_json::json!({
+                        "verification_stage": "guard_open",
+                        "folder": scope.folder,
+                        "filename": filename,
+                        "byte_size": scope.byte_identity.byte_size,
+                        "sha256": scope.byte_identity.sha256,
+                        "sha512": scope.byte_identity.sha512,
+                        "blake3": scope.byte_identity.blake3,
+                    }),
+                )
+                .await?;
                 return Ok("quarantined".into());
             }
             Err(error) => return Err(error),
         };
+        steps.done("write");
         self.repository
             .record_archive_proof(claim, guard.published())
             .await?;
+        steps.done("record");
         let (mut guard, proof) = prove(guard).await?;
+        steps.done("prove");
         if let Err(error) = proof {
             if !integrity(&error) {
                 return Err(error);
             }
-            self.repository
-                .compensate_integrity(
-                    claim,
-                    "PublicationIntegrityError",
-                    with_absence(&self.storage, scope, guard.evidence("post_intent")).await,
-                )
+            self.quarantine(claim, guard.evidence("post_intent"))
                 .await?;
             return Ok("quarantined".into());
         }
@@ -340,27 +375,24 @@ impl PublicationService {
         {
             Ok(state) => state,
             Err(error) if integrity(&error) => {
-                self.repository
-                    .compensate_integrity(
-                        claim,
-                        "PublicationIntegrityError",
-                        with_absence(&self.storage, scope, guard.evidence("precommit")).await,
-                    )
-                    .await?;
+                self.quarantine(claim, guard.evidence("precommit")).await?;
                 return Ok("quarantined".into());
             }
             Err(error) => return Err(error),
         };
+        steps.done("commit");
         self.repository.finalize_bound_jobs(claim).await?;
+        steps.done("jobs");
         drop(guard);
         let storage = self.storage.clone();
         let key = claim.staging_object_key.clone();
         match tokio::task::spawn_blocking(move || storage.remove_staged(&key)).await {
             Ok(Ok(())) => (),
             _ => {
-                tracing::warn!(task_id=%scope.task_id,stage="staging_cleanup","Committed publication retained; staged-file cleanup failed")
+                tracing::warn!(event="staged_file_left",task_id=%scope.task_id,trace_id=%scope.job_id,stage="staging_cleanup","Committed publication retained; staged-file cleanup failed")
             }
         }
+        steps.done("tidy");
         Ok(state)
     }
 }
@@ -434,6 +466,21 @@ impl ArchiveVerifier {
         }
         Ok(view)
     }
+    /// The file is not what was written or found. Its evidence is kept, and nothing counts as saved.
+    /// Nothing was recorded of one that went away, so its task begins again.
+    async fn quarantine(
+        &self,
+        claim: &ArchiveVerificationClaim,
+        evidence: serde_json::Value,
+    ) -> Result<()> {
+        if went_away(&self.storage, &claim.scope, &evidence).await {
+            self.repository.forget_archive_proof(claim).await?;
+            return Err(begins_again());
+        }
+        self.repository
+            .compensate_integrity(claim, DAMAGED, evidence)
+            .await
+    }
     pub async fn process(&self, claim: &ArchiveVerificationClaim) -> Result<ReceiptState> {
         let scope = &claim.scope;
         let (types, maximum) = upload_policy(scope, self.maximum_upload_bytes)?;
@@ -484,7 +531,15 @@ impl ArchiveVerifier {
                 ));
             }
             Err(error) if integrity(&error) => {
-                self.repository.compensate_integrity(claim,"PublicationIntegrityError",serde_json::json!({"verification_stage":"guard_open","folder":scope.folder})).await?;
+                let filename = claim
+                    .pending_archive_proof
+                    .as_ref()
+                    .map(|file| &file.filename);
+                self.quarantine(
+                    claim,
+                    serde_json::json!({"verification_stage":"guard_open","folder":scope.folder,"filename":filename}),
+                )
+                .await?;
                 return Ok(ReceiptState::Quarantined);
             }
             Err(error) => return Err(error),
@@ -500,13 +555,7 @@ impl ArchiveVerifier {
         let payload = match payload {
             Ok(payload) => payload,
             Err(error) if integrity(&error) => {
-                self.repository
-                    .compensate_integrity(
-                        claim,
-                        "PublicationIntegrityError",
-                        with_absence(&self.storage, scope, read_evidence).await,
-                    )
-                    .await?;
+                self.quarantine(claim, read_evidence).await?;
                 return Ok(ReceiptState::Quarantined);
             }
             Err(error) => return Err(error),
@@ -538,12 +587,7 @@ impl ArchiveVerifier {
             if !integrity(&error) {
                 return Err(error);
             }
-            self.repository
-                .compensate_integrity(
-                    claim,
-                    "PublicationIntegrityError",
-                    with_absence(&self.storage, scope, guard.evidence("post_intent")).await,
-                )
+            self.quarantine(claim, guard.evidence("post_intent"))
                 .await?;
             return Ok(ReceiptState::Quarantined);
         }
@@ -556,13 +600,7 @@ impl ArchiveVerifier {
         {
             Ok(state) => state,
             Err(error) if integrity(&error) => {
-                self.repository
-                    .compensate_integrity(
-                        claim,
-                        "PublicationIntegrityError",
-                        with_absence(&self.storage, scope, guard.evidence("precommit")).await,
-                    )
-                    .await?;
+                self.quarantine(claim, guard.evidence("precommit")).await?;
                 return Ok(ReceiptState::Quarantined);
             }
             Err(error) => return Err(error),

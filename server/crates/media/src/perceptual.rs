@@ -1,10 +1,10 @@
 //! Similarity hashes. They never prove identity and never replace byte hashes.
 //! Bit layout and thresholds follow the common 8x8 pHash, dHash and aHash:
 //! row-major, most significant bit first.
-use image::{DynamicImage, GrayImage, ImageDecoder, ImageFormat, ImageReader};
-use libheif_rs::{ColorSpace, HeifContext, LibHeif, RgbChroma};
-use muselens_core::{Error, Result};
-use std::{f64::consts::PI, io::Cursor};
+use crate::picture;
+use image::{DynamicImage, GrayImage};
+use muselens_core::Result;
+use std::f64::consts::PI;
 
 /// Change this whenever decoding, orientation, grayscale, scaling or bits change.
 pub const PROFILE: &str = "upright-luma601-lanczos3-64/1";
@@ -16,36 +16,6 @@ pub struct PerceptualHashes {
     pub ahash: u64,
 }
 
-fn invalid() -> Error {
-    Error::conflict("Image could not be decoded for similarity hashing.")
-}
-fn raster(payload: &[u8], format: ImageFormat) -> Result<DynamicImage> {
-    let mut decoder = ImageReader::with_format(Cursor::new(payload), format)
-        .into_decoder()
-        .map_err(|_| invalid())?;
-    let orientation = decoder.orientation().map_err(|_| invalid())?;
-    let mut picture = DynamicImage::from_decoder(decoder).map_err(|_| invalid())?;
-    picture.apply_orientation(orientation);
-    Ok(picture)
-}
-fn heif(payload: &[u8]) -> Result<DynamicImage> {
-    let library = LibHeif::new_checked().map_err(|_| invalid())?;
-    let context = HeifContext::read_from_bytes(payload).map_err(|_| invalid())?;
-    let handle = context.primary_image_handle().map_err(|_| invalid())?;
-    // libheif applies the container rotation while decoding.
-    let pixels = library
-        .decode(&handle, ColorSpace::Rgb(RgbChroma::Rgb), None)
-        .map_err(|_| invalid())?;
-    let plane = pixels.planes().interleaved.ok_or_else(invalid)?;
-    let row = plane.width as usize * 3;
-    let mut bytes = Vec::with_capacity(row * plane.height as usize);
-    for line in plane.data.chunks(plane.stride).take(plane.height as usize) {
-        bytes.extend_from_slice(line.get(..row).ok_or_else(invalid)?);
-    }
-    image::RgbImage::from_raw(plane.width, plane.height, bytes)
-        .map(DynamicImage::ImageRgb8)
-        .ok_or_else(invalid)
-}
 fn luma(picture: &DynamicImage) -> GrayImage {
     let rgb = picture.to_rgb8();
     let gray = rgb
@@ -133,15 +103,7 @@ fn phash(gray: &GrayImage) -> u64 {
     pack(low.into_iter().map(|value| value > median))
 }
 pub fn hashes(payload: &[u8]) -> Result<PerceptualHashes> {
-    let picture = if payload.starts_with(&[0xff, 0xd8]) {
-        raster(payload, ImageFormat::Jpeg)?
-    } else if payload.starts_with(b"\x89PNG") {
-        raster(payload, ImageFormat::Png)?
-    } else if payload.starts_with(b"RIFF") {
-        raster(payload, ImageFormat::WebP)?
-    } else {
-        heif(payload)?
-    };
+    let picture = picture::upright(payload)?;
     let gray = luma(&picture);
     let small = scaled(&gray, 8, 8);
     let mean = small.iter().sum::<f64>() / 64.0;
@@ -156,6 +118,8 @@ pub fn hashes(payload: &[u8]) -> Result<PerceptualHashes> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use image::ImageFormat;
+    use std::io::Cursor;
     fn encoded(picture: &GrayImage) -> Vec<u8> {
         let mut out = Cursor::new(Vec::new());
         picture.write_to(&mut out, ImageFormat::Png).unwrap();
@@ -183,6 +147,7 @@ mod tests {
         let copy = hashes(&encoded(&scene(320, 400))).unwrap();
         let other = hashes(&encoded(&image::imageops::rotate90(&scene(640, 800)))).unwrap();
         assert!((base.phash ^ copy.phash).count_ones() <= 4);
+        assert!((base.dhash ^ copy.dhash).count_ones() <= 6);
         assert!((base.phash ^ other.phash).count_ones() > 12);
         assert_eq!(base.phash.count_ones(), 32);
     }

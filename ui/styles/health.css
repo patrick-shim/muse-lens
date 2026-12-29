@@ -1,0 +1,80 @@
+.sui-health {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: var(--space-14);
+}
+.sui-health li {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: var(--space-6);
+  padding: var(--space-16) var(--space-16);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  min-width: 0;
+}
+.sui-health li > .sui-icon {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 18px;
+  height: 18px;
+  color: var(--text-3);
+}
+.sui-health li[data-tone='warn'] {
+  box-shadow: var(--shadow), inset 0 0 0 1.5px var(--warn);
+}
+.sui-health li[data-tone='bad'] {
+  box-shadow: var(--shadow), inset 0 0 0 1.5px var(--bad);
+}
+.sui-health b {
+  font-size: var(--size-15);
+  color: var(--text);
+}
+.sui-health p {
+  overflow-wrap: anywhere;
+}
+.sui-health small,
+.sui-problems span,
+.sui-problems small {
+  font-size: var(--size-14);
+  color: var(--text-2);
+}
+.sui-problems {
+  display: grid;
+}
+.sui-problems li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-12);
+  min-height: 56px;
+  padding: var(--space-8) 0;
+}
+.sui-problems li + li {
+  border-top: 1px solid var(--line);
+}
+.sui-problems li > div {
+  display: grid;
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* On a phone each part is one line, so that what goes on below it is seen at once. */
+@media (max-width: 700px) {
+  .sui-health {
+    gap: var(--space-8);
+  }
+  .sui-health li {
+    grid-template-columns: 76px minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: var(--space-10);
+    padding: var(--space-10) var(--space-16);
+    border-radius: var(--radius-control);
+  }
+  .sui-health li > .sui-icon {
+    display: none;
+  }
+}

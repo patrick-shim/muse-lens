@@ -406,9 +406,9 @@ impl Install {
         remove(&aside)?;
         // Gone already when the power went between these two steps.
         if self.data.exists() {
-            patiently(|| fs::rename(&self.data, &aside))?;
+            rename(&self.data, &aside)?;
         }
-        if let Err(error) = patiently(|| fs::rename(copy, &self.data)) {
+        if let Err(error) = rename(copy, &self.data) {
             fs::rename(&aside, &self.data)?;
             return Err(error);
         }
@@ -446,15 +446,24 @@ pub(super) fn beside(path: &Path, suffix: &str) -> PathBuf {
     name.push(suffix);
     name.into()
 }
+/// Windows says it in three ways. A virus scanner holds a new file with a sharing violation
+/// (32) or a lock (33), and neither has a kind of its own.
+pub(super) fn held(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::PermissionDenied || matches!(error.raw_os_error(), Some(32 | 33))
+}
 /// A program that just ended can hold its files for a moment.
 pub(crate) fn patiently<T>(mut work: impl FnMut() -> io::Result<T>) -> io::Result<T> {
     for _ in 0..20 {
         match work() {
-            Err(error) if error.kind() == io::ErrorKind::PermissionDenied && cfg!(windows) => {
+            Err(error) if cfg!(windows) && held(&error) => {
                 sleep(Duration::from_millis(500));
             }
             result => return result,
         }
     }
     work()
+}
+/// One open file is enough to hold the name of its whole folder.
+pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    patiently(|| fs::rename(from, to))
 }

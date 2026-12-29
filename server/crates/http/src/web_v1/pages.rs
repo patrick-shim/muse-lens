@@ -8,6 +8,8 @@ use axum::{
 
 include!("../../../../web/dist/assets.rs");
 
+const PHONE_PROGRAM: &str = include_str!("../../../../web/dist/phone.js");
+const PHONE_MANIFEST: &str = include_str!("../../../../web/dist/phone.webmanifest");
 const PAGE: &str = include_str!("../../../../web/dist/index.html");
 
 /// Every screen is one page. Without a session it leads to signing in and back.
@@ -24,10 +26,24 @@ pub(super) async fn page(
                 StatusCode::SEE_OTHER | StatusCode::UNAUTHORIZED
             ) =>
         {
-            Redirect::to(&format!("/login?next={}", uri.path())).into_response()
+            let here = uri.path_and_query().map_or(uri.path(), |all| all.as_str());
+            let next: String = url::form_urlencoded::byte_serialize(here.as_bytes()).collect();
+            Redirect::to(&format!("/login?next={next}")).into_response()
         }
         Err(error) => error.into_response(),
     }
+}
+
+/// It shows the notifications, also while no page is open. It keeps its address, as a browser
+/// asks there for a newer one.
+pub(super) async fn phone_program() -> Response {
+    let kind = "text/javascript; charset=utf-8";
+    ([(header::CONTENT_TYPE, kind)], PHONE_PROGRAM).into_response()
+}
+/// What a phone needs to put this page on its home screen.
+pub(super) async fn phone_manifest() -> Response {
+    let kind = "application/manifest+json";
+    ([(header::CONTENT_TYPE, kind)], PHONE_MANIFEST).into_response()
 }
 
 /// Code, styles and fonts. They hold nothing of the owner's, so no session is needed.

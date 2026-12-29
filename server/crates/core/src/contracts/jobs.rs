@@ -219,6 +219,14 @@ pub struct ClaimRequest {
     #[serde(default)]
     pub profile_username: Option<String>,
 }
+impl ClaimRequest {
+    /// Whether the app knows this version of an addition to the contract.
+    pub fn speaks(&self, addition: &str, version: u64) -> bool {
+        self.capabilities[addition]
+            .as_array()
+            .is_some_and(|known| known.iter().any(|known| known.as_u64() == Some(version)))
+    }
+}
 impl Validate for ClaimRequest {
     const NAME: &'static str = "ClaimRequest";
 }
@@ -236,11 +244,17 @@ pub struct ClaimResponse {
     pub head_sync: HeadSyncSnapshot,
     pub job_id: Uuid,
     pub job_type: ClaimResponseJobType,
+    /// Posts that belong to this profile, only to see that its name still does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub known_posts: Option<Vec<String>>,
     pub lease_expires_at: Timestamp,
     pub lease_token: String,
     pub profile: ProfileSnapshot,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ownership_skip_contract: Option<i64>,
+    /// The app may work on the posts of a list that it has not read to the end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open_list_contract: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub post_skip_contract: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -403,6 +417,13 @@ pub struct JobFinalStatusResponse {
     pub processing: ProcessingCounts,
     pub state: JobFinalStatusResponseState,
     pub terminal: bool,
+}
+impl JobFinalStatusResponse {
+    /// The work failed for good and nothing of it is still on its way, so the app may begin the
+    /// same profile again. The app and the tests of the server ask the same question here.
+    pub fn may_begin_again(&self) -> bool {
+        self.terminal && self.state.as_str() == "failed" && self.processing.pending == 0
+    }
 }
 impl Validate for JobFinalStatusResponse {
     const NAME: &'static str = "JobFinalStatusResponse";

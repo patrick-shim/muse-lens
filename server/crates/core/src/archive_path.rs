@@ -2,7 +2,7 @@
 //! nothing here can turn a location into a path that a client could open.
 use crate::{
     Error, Result,
-    profiles::{folder_identity, validate_folder_component, validate_new_folder_component},
+    profiles::{validate_folder_component, validate_new_folder_component},
 };
 use uuid::Uuid;
 
@@ -41,11 +41,6 @@ impl ArchivePath {
     pub fn relative(&self) -> &str {
         &self.relative
     }
-
-    /// Reservation only. Never use this value as the stored pathname.
-    pub fn reservation_key(&self) -> (Uuid, String) {
-        (self.archive, folder_identity(&self.relative))
-    }
 }
 
 #[cfg(test)]
@@ -60,7 +55,6 @@ mod tests {
         let nfd: String = name.nfd().collect();
         let original = ArchivePath::stored(id, &nfd).unwrap();
         let new = ArchivePath::destination(id, name).unwrap();
-        assert_eq!(original.reservation_key(), new.reservation_key());
         assert_ne!(original.relative(), new.relative());
     }
 

@@ -1,4 +1,4 @@
-; Personal per-user package. Application state is never included or removed.
+﻿; Personal per-user package. Application state is never included or removed.
 #ifndef PackageRoot
   #error PackageRoot is required
 #endif
@@ -45,9 +45,21 @@ CloseApplications=no
 RestartApplications=no
 AlwaysRestart=no
 RestartIfNeededByRun=no
+; While it is there the program that writes captions starts nothing of the app.
 SetupMutex=MuseLensInstaller
 UninstallDisplayIcon={app}\MuseLens.exe
 DisableProgramGroupPage=yes
+; The app opens by itself. A last page that nobody closes would keep the mutex above, and no
+; caption would be written.
+DisableFinishedPage=yes
+
+; The compiler brings the Korean words of the wizard. An older one has none and stays English.
+[Languages]
+#ifexist AddBackslash(CompilerPath) + "Languages\Korean.isl"
+Name: "ko"; MessagesFile: "compiler:Languages\Korean.isl"
+#else
+Name: "en"; MessagesFile: "compiler:Default.isl"
+#endif
 
 [InstallDelete]
 ; What the version before left would otherwise stay beside the new files.
@@ -56,6 +68,10 @@ Type: filesandordirs; Name: "{app}\locales"
 ; The names of earlier versions in the start menu.
 Type: files; Name: "{userprograms}\Instagram Scrapper.lnk"
 Type: files; Name: "{userprograms}\Scrapper.lnk"
+
+[UninstallRun]
+; Windows no longer starts the program that writes captions. Its folder stays with the other data.
+Filename: "{app}\resources\helpers\muselens-engine.exe"; Parameters: "caption-home ""{localappdata}\MuseLens"" forget"; Flags: runhidden; RunOnceId: "Captions"
 
 [UninstallDelete]
 Type: files; Name: "{app}\muselens.exe.old"
@@ -110,18 +126,30 @@ begin
   end;
 end;
 
-function NoRunningOwners: Boolean;
+function RunningOwner: Boolean;
 var
   Locator, Service, Processes: Variant;
 begin
-  Result := False;
+  Result := True;
   try
     Locator := CreateOleObject('WbemScripting.SWbemLocator');
     Service := Locator.ConnectServer('.', 'root\CIMV2');
     Processes := Service.ExecQuery('SELECT ProcessId FROM Win32_Process WHERE Name = ''MuseLens.exe'' OR Name = ''Scrapper.exe'' OR Name = ''muselens-engine.exe'' OR Name = ''muselens-processor.exe'' OR Name = ''scrapper-client-engine.exe'' OR Name = ''scrapper-native-processor.exe''');
-    Result := Processes.Count = 0;
+    Result := Processes.Count > 0;
   except
     { Ownership uncertainty fails closed; never terminate another process. }
+  end;
+end;
+
+{ The program that writes captions looks for a person in one photo after another. That ends soon. }
+function NoRunningOwners: Boolean;
+var
+  Second: Integer;
+begin
+  for Second := 1 to 40 do begin
+    Result := not RunningOwner;
+    if Result then exit;
+    Sleep(1000);
   end;
 end;
 
@@ -131,20 +159,20 @@ var
 begin
   Result := '';
   if not OwnerExited then begin
-    Result := '{#ProductName} has not exited cleanly. Close it and try again.';
+    Result := '{#ProductName} 앱이 아직 끝나지 않았습니다. 앱을 끝낸 뒤 다시 설치해 주세요.';
     exit;
   end;
   if not NoRunningOwners then begin
-    Result := 'A {#ProductName} application or helper is still running. Close it and try again.';
+    Result := '{#ProductName}가 아직 켜져 있습니다. 작업 표시줄 오른쪽의 {#ProductName} 아이콘에서 앱을 끝낸 뒤 다시 설치해 주세요.';
     exit;
   end;
   { The version before 0.00.13 has the other name. The app removes what it left once it works. }
   if RegQueryDWordValue(HKCU, 'Software\MuseLens', 'Build', InstalledBuild) or
      RegQueryDWordValue(HKCU, 'Software\InstagramScrapper', 'Build', InstalledBuild) then begin
     if InstalledBuild > {#WindowsBuild} then
-      Result := 'A newer {#ProductName} build is installed. Downgrade refused.';
+      Result := '이 컴퓨터에 더 새로운 {#ProductName}가 있어 설치하지 않았습니다. 지금 있는 앱을 그대로 쓰시면 됩니다.';
   end else if FileExists(ExpandConstant('{app}\MuseLens.exe')) then
-    Result := 'The existing installation has no verified build identity. Installation refused.';
+    Result := '이 컴퓨터에 있는 {#ProductName}의 버전을 알 수 없어 설치하지 않았습니다. Windows 설정에서 그 앱을 제거한 뒤 다시 설치해 주세요.';
   if Result <> '' then exit;
   { A command line that is still open keeps its file, which would stop the installation.
     Windows lets a running program be moved, and the next installation removes it. }
@@ -155,5 +183,5 @@ end;
 function InitializeUninstall: Boolean;
 begin
   Result := NoRunningOwners;
-  if not Result then MsgBox('Close {#ProductName} and its helpers before uninstalling.', mbError, MB_OK);
+  if not Result then MsgBox('{#ProductName}가 아직 켜져 있습니다. 작업 표시줄 오른쪽의 {#ProductName} 아이콘에서 앱을 끝낸 뒤 다시 제거해 주세요.', mbError, MB_OK);
 end;

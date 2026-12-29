@@ -45,6 +45,11 @@ fn opens(current: &str, saved: &str, skips: bool) {
 
     let journal = Journal::open(path.clone()).unwrap();
     let state = journal.state().unwrap();
+    // Whatever else a journal of today holds is not in these: add one that this version wrote.
+    assert_eq!(
+        serde_json::to_value(&state).unwrap(),
+        serde_json::from_str::<Value>(current).unwrap()
+    );
     let campaign = state.campaign.clone().unwrap();
     assert_eq!(campaign.campaign_id, id(CAMPAIGN));
     assert_eq!(

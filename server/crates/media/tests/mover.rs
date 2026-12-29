@@ -26,6 +26,7 @@ fn scenario(from: &'static str, to: &'static str) -> Scenario {
         to,
         files: vec![],
         needs_other_copy: false,
+        for_good: false,
     }
 }
 fn scenarios() -> Vec<Scenario> {
@@ -51,6 +52,12 @@ fn scenarios() -> Vec<Scenario> {
         Scenario {
             files: vec![(NEW, PHOTO)],
             ..scenario(OLD, NEW)
+        },
+        // For good, while an equal copy stays.
+        Scenario {
+            files: vec![("b/copy.jpg", PHOTO)],
+            for_good: true,
+            ..scenario(".muselens-trash/7", ".muselens-trash/7")
         },
     ]
 }
@@ -135,6 +142,7 @@ fn every_kind_of_move_ends_where_it_should() {
             (Some("name_taken"), OLD),
             (Some("name_taken"), OLD),
             (Some("name_taken"), OLD),
+            (None, ".muselens-trash/7"),
         ])
         .map(|(s, (problem, place))| (s, problem, place))
     {
@@ -151,10 +159,16 @@ fn every_kind_of_move_ends_where_it_should() {
         assert_eq!(memory.listing(), real.listing());
     }
 }
-/// Everything that can happen once, at every call, and every pair for a rename.
+/// Everything that can happen once, at every call, and every pair.
 #[test]
 fn any_two_events_at_any_two_calls_lose_nothing() {
-    let main = &scenarios()[0];
+    every_pair(&scenarios()[0]);
+}
+#[test]
+fn any_two_events_while_a_file_is_deleted_take_no_other_one() {
+    every_pair(scenarios().last().unwrap());
+}
+fn every_pair(main: &Scenario) {
     let (events, last) = (events(main), calls(main) + 12);
     let count = AtomicUsize::new(0);
     parallel(last * events.len(), |job| {
@@ -644,6 +658,39 @@ fn a_file_that_cannot_be_read_stops_only_its_own_move() {
     assert_eq!(rig.run_once().unwrap(), expected);
     assert!(rig.disk.root.path().join(rig.place()).exists());
 }
+/// The archive refuses to move a file that another program has. Its wish ends at once, so
+/// that nothing else waits for it.
+#[test]
+fn a_file_in_use_keeps_its_name_and_holds_nothing_up() {
+    let main = &scenarios()[0];
+    let rig = Rig::new(Memory::default(), main, vec![]);
+    rig.disk.use_file(&path(OLD), true);
+    assert_eq!(
+        rig.run_once().unwrap(),
+        Outcome::Stopped(OPERATION, Problem::InUse)
+    );
+    assert_eq!(rig.place(), OLD);
+    assert_eq!(rig.run_once().unwrap(), Outcome::Idle);
+    let names: Vec<_> = rig.disk.all().into_iter().map(|(at, ..)| at).collect();
+    assert_eq!(names, [path(OLD)]);
+}
+/// On Linux an open or locked file can have another name. Who reads it goes on.
+#[test]
+fn an_open_and_locked_file_gets_its_name_and_stays_readable() {
+    let main = &scenarios()[0];
+    let rig = Rig::new(Real::new(), main, vec![]);
+    let old = rig.disk.root.path().join(OLD);
+    let mut open = std::fs::File::options()
+        .read(true)
+        .write(true)
+        .open(old)
+        .unwrap();
+    open.lock().unwrap();
+    assert_eq!(rig.run_once().unwrap(), Outcome::Done(OPERATION));
+    let mut content = String::new();
+    std::io::Read::read_to_string(&mut open, &mut content).unwrap();
+    assert_eq!((content.as_str(), rig.place().as_str()), (PHOTO, NEW));
+}
 /// The folder of a file that a late claim took lets nobody in any more.
 #[test]
 fn a_late_file_leaves_a_closed_folder_alone() {
@@ -760,12 +807,12 @@ fn a_mounted_folder_behaves_like_a_local_disk() {
 /// file. Files are removed only there, and nothing here writes the content of a file.
 #[test]
 fn the_code_has_no_call_that_replaces_a_file() {
-    let code = [
-        include_str!("../src/mover.rs"),
-        include_str!("../src/mover/files.rs"),
-        include_str!("../src/mover/journal.rs"),
-    ]
-    .concat();
+    // Every file of the mover, also one that comes later.
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut code = std::fs::read_to_string(source.join("mover.rs")).unwrap();
+    for file in std::fs::read_dir(source.join("mover")).unwrap() {
+        code += &std::fs::read_to_string(file.unwrap().path()).unwrap();
+    }
     let moves = [
         "posix::renameat(&parent, component(&from.name)?, &work, slot.name())",
         "posix::renameat(&work, slot.name(), &folder, component(&to.name)?)",

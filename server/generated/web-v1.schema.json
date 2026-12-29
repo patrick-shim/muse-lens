@@ -1,5 +1,26 @@
 {
   "$defs": {
+    "AcceptComputer": {
+      "additionalProperties": false,
+      "properties": {
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "same": {
+          "description": "The known computer that it is. Without it a new one is added, unless it is the machine of\none that was connected before.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "request_id"
+      ],
+      "type": "object"
+    },
     "AgreeToUpdate": {
       "additionalProperties": false,
       "description": "`POST /web/v1/update/agree`: the build that the page showed. It also asks for another\ntry of a release that did not work.",
@@ -16,6 +37,384 @@
       "required": [
         "request_id",
         "build"
+      ],
+      "type": "object"
+    },
+    "AnswerCheck": {
+      "additionalProperties": false,
+      "description": "`POST /web/v1/archive-check/answer`.",
+      "properties": {
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "until": {
+          "description": "The question that the owner saw.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "yes": {
+          "description": "True: the files were removed on purpose.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "request_id",
+        "until",
+        "yes"
+      ],
+      "type": "object"
+    },
+    "AppSettingChange": {
+      "description": "One change of one setting in one place.",
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "by": {
+          "description": "The number of a computer or the name of an administrator.",
+          "type": "string"
+        },
+        "number": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "value": {
+          "description": "`null`: from then on it followed the next place."
+        }
+      },
+      "required": [
+        "number",
+        "value",
+        "by",
+        "at"
+      ],
+      "type": "object"
+    },
+    "AppSettingFrom": {
+      "description": "Where the value of a setting comes from.",
+      "enum": [
+        "default",
+        "all",
+        "computer"
+      ],
+      "type": "string"
+    },
+    "AppSettingHistory": {
+      "description": "`GET /web/v1/app-settings/history`, newest first.",
+      "properties": {
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/AppSettingChange"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "changes"
+      ],
+      "type": "object"
+    },
+    "AppSettingValue": {
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/AppSettingFrom"
+        },
+        "value": true
+      },
+      "required": [
+        "value",
+        "from"
+      ],
+      "type": "object"
+    },
+    "AppSettingWish": {
+      "additionalProperties": false,
+      "description": "One wish of an app for its own computer.",
+      "properties": {
+        "request_id": {
+          "description": "Of this one change. An app that got no answer sends the same one again, and it counts\nonce, also when somebody else changed the setting meanwhile.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "value": {
+          "description": "`null`: follow the value for all computers, or the default."
+        }
+      },
+      "required": [
+        "request_id"
+      ],
+      "type": "object"
+    },
+    "AppSettings": {
+      "description": "`GET /api/v1/settings`, and the answer to a change of them: every setting that this server\nknows, as it holds for the computer that asks.",
+      "properties": {
+        "computer": {
+          "description": "The computer that asks. A computer that was connected anew has another one.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "refused": {
+          "description": "Settings or values of the change that this server does not know. The app keeps them.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "secure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SecureAddress"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Another address of this server, with the certificates that may answer there."
+        },
+        "settings": {
+          "additionalProperties": {
+            "$ref": "#/$defs/AppSettingValue"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "computer",
+        "settings"
+      ],
+      "type": "object"
+    },
+    "AppSettingsChange": {
+      "additionalProperties": false,
+      "description": "`PUT /api/v1/settings`. It changes the computer that asks and no other.",
+      "properties": {
+        "first": {
+          "default": false,
+          "description": "What an app had before it knew this server. It counts only where nothing was ever set\nfor this computer, and where it differs from what would hold anyway.",
+          "type": "boolean"
+        },
+        "settings": {
+          "additionalProperties": {
+            "$ref": "#/$defs/AppSettingWish"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "settings"
+      ],
+      "type": "object"
+    },
+    "ArchiveCheck": {
+      "description": "`GET /web/v1/archive-check`, and the answer to every change below it.",
+      "properties": {
+        "full": {
+          "$ref": "#/$defs/FullCheck"
+        },
+        "last": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EndedCheck"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "next_full": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next_quick": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "preview": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EndedCheck"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The last preview, when nothing was checked after it."
+        },
+        "question": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckQuestion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "running": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RunningCheck"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "schedule": {
+          "$ref": "#/$defs/CheckSchedule"
+        }
+      },
+      "required": [
+        "schedule",
+        "full"
+      ],
+      "type": "object"
+    },
+    "CaptionAsk": {
+      "additionalProperties": false,
+      "description": "Ask for a new caption, or call that off.",
+      "properties": {
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id"
+      ],
+      "type": "object"
+    },
+    "CaptionAuthor": {
+      "description": "Who wrote a caption.",
+      "oneOf": [
+        {
+          "enum": [
+            "owner",
+            "model"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "import",
+          "description": "It came with the photo from an earlier program.",
+          "type": "string"
+        }
+      ]
+    },
+    "CaptionChanged": {
+      "description": "Another caption counts now than the page showed, so nothing was saved.",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "photo": {
+          "$ref": "#/$defs/PhotoDetail"
+        },
+        "retryable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retryable",
+        "photo"
+      ],
+      "type": "object"
+    },
+    "CaptionChoose": {
+      "additionalProperties": false,
+      "description": "Take another caption of the photo. The one that is shown already means to keep it.",
+      "properties": {
+        "caption": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "shown": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "request_id",
+        "caption"
+      ],
+      "type": "object"
+    },
+    "CaptionComputer": {
+      "additionalProperties": false,
+      "properties": {
+        "address": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "name": {
+          "description": "Empty: nobody named it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "address",
+        "model"
+      ],
+      "type": "object"
+    },
+    "CaptionComputers": {
+      "additionalProperties": false,
+      "properties": {
+        "computers": {
+          "items": {
+            "$ref": "#/$defs/CaptionComputer"
+          },
+          "type": "array"
+        },
+        "limit": {
+          "description": "Seconds for one photo above which another computer goes first.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "mode": {
+          "$ref": "#/$defs/CaptionMode"
+        },
+        "order": {
+          "description": "The addresses that `chosen` uses, the first one first.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "computers",
+        "mode",
+        "order",
+        "limit"
       ],
       "type": "object"
     },
@@ -41,6 +440,833 @@
       ],
       "type": "object"
     },
+    "CaptionLength": {
+      "properties": {
+        "most": {
+          "description": "With more than this a part of it may not count in training.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tokens": {
+          "description": "Absent for a text with other letters than English ones, which cannot be counted.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "most"
+      ],
+      "type": "object"
+    },
+    "CaptionMeasure": {
+      "additionalProperties": false,
+      "description": "How long is this text for training? Nothing is saved.",
+      "properties": {
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "text"
+      ],
+      "type": "object"
+    },
+    "CaptionMode": {
+      "enum": [
+        "auto",
+        "own",
+        "chosen"
+      ],
+      "type": "string"
+    },
+    "CaptionRequest": {
+      "description": "A caption that the owner asked for.",
+      "oneOf": [
+        {
+          "enum": [
+            "writing"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "waiting",
+          "description": "No computer has begun, so it can be called off.",
+          "type": "string"
+        }
+      ]
+    },
+    "CaptionSave": {
+      "additionalProperties": false,
+      "description": "A text of the owner. `shown` is the caption that the page showed, absent for none.",
+      "properties": {
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "shown": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "text"
+      ],
+      "type": "object"
+    },
+    "CaptionUnwritten": {
+      "description": "Why no caption came so far.",
+      "properties": {
+        "reason": {
+          "description": "A name in `situations::Unwritten`. A newer app may give another one.",
+          "type": "string"
+        },
+        "tries": {
+          "description": "How many times it was tried. 0: it waits for the owner to ask.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "reason",
+        "tries"
+      ],
+      "type": "object"
+    },
+    "CaptionsMissing": {
+      "description": "The photos in the archive that have no caption, by why.",
+      "properties": {
+        "photos": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reasons": {
+          "description": "The most photos first.",
+          "items": {
+            "$ref": "#/$defs/CaptionsMissingReason"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "photos",
+        "reasons"
+      ],
+      "type": "object"
+    },
+    "CaptionsMissingReason": {
+      "properties": {
+        "photos": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reason": {
+          "description": "As in [`CaptionUnwritten`], or `waiting`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reason",
+        "photos"
+      ],
+      "type": "object"
+    },
+    "ChangeCheckSchedule": {
+      "additionalProperties": false,
+      "description": "`POST /web/v1/archive-check/schedule`.",
+      "properties": {
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "schedule": {
+          "$ref": "#/$defs/CheckSchedule"
+        }
+      },
+      "required": [
+        "request_id",
+        "schedule"
+      ],
+      "type": "object"
+    },
+    "ChangePhotoChoice": {
+      "additionalProperties": false,
+      "description": "`POST /web/v1/photo-choice`, as the administrator asks it.",
+      "properties": {
+        "change": {
+          "$ref": "#/$defs/PhotoChoiceChange"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "change"
+      ],
+      "type": "object"
+    },
+    "ChangeSpeed": {
+      "additionalProperties": false,
+      "description": "`POST /web/v1/speed`, as the administrator asks it.",
+      "properties": {
+        "change": {
+          "$ref": "#/$defs/SpeedChange"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "change"
+      ],
+      "type": "object"
+    },
+    "CheckKind": {
+      "oneOf": [
+        {
+          "const": "quick",
+          "description": "Lists all files and reads those that changed.",
+          "type": "string"
+        },
+        {
+          "const": "full",
+          "description": "Also reads every file again, in portions.",
+          "type": "string"
+        },
+        {
+          "const": "preview",
+          "description": "Like a quick one, but writes nothing.",
+          "type": "string"
+        }
+      ]
+    },
+    "CheckQuestion": {
+      "description": "Many photos, or all of a profile's folder, are not there any more.",
+      "properties": {
+        "declined": {
+          "description": "The owner said No. It may still become a Yes.",
+          "type": "boolean"
+        },
+        "files": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "folders": {
+          "description": "Folders of profiles without any earlier photo.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "paths": {
+          "description": "Some of the files.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "until": {
+          "description": "Names what is asked about. The answer has to repeat it.",
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "until",
+        "files",
+        "folders",
+        "paths",
+        "declined"
+      ],
+      "type": "object"
+    },
+    "CheckReport": {
+      "description": "What a check found and did. For a preview, what it would do.",
+      "properties": {
+        "added": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "agrees": {
+          "description": "Whether the files and the records add up. None: not everything was counted.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "changes": {
+          "description": "Some of the changes. The numbers above count all.",
+          "items": {
+            "$ref": "#/$defs/FileChange"
+          },
+          "type": "array"
+        },
+        "edited": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "files": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "later": {
+          "description": "Files that the next check looks at again.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "missing": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "moved": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "problem_count": {
+          "description": "Of the whole list.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "problems": {
+          "items": {
+            "$ref": "#/$defs/FileProblem"
+          },
+          "type": "array"
+        },
+        "renamed_folders": {
+          "items": {
+            "$ref": "#/$defs/RenamedFolder"
+          },
+          "type": "array"
+        },
+        "unseen": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "files",
+        "added",
+        "moved",
+        "edited",
+        "missing",
+        "unseen",
+        "later",
+        "changes",
+        "problems",
+        "problem_count",
+        "renamed_folders"
+      ],
+      "type": "object"
+    },
+    "CheckSchedule": {
+      "additionalProperties": false,
+      "description": "When the check runs by itself, in the time of Korea.",
+      "properties": {
+        "every_hours": {
+          "description": "A quick one each so many hours, counted from the full one, which is also a quick one.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "full_at": {
+          "description": "The full one, in minutes since midnight.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "on": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "on",
+        "every_hours",
+        "full_at"
+      ],
+      "type": "object"
+    },
+    "CheckStep": {
+      "oneOf": [
+        {
+          "enum": [
+            "listing"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "waiting",
+          "description": "It was asked for and has not begun.",
+          "type": "string"
+        },
+        {
+          "const": "reading",
+          "description": "Files that are new or changed.",
+          "type": "string"
+        },
+        {
+          "const": "writing",
+          "description": "The database follows.",
+          "type": "string"
+        },
+        {
+          "const": "rereading",
+          "description": "A full one reads the files that did not change.",
+          "type": "string"
+        }
+      ]
+    },
+    "Chosen": {
+      "description": "`GET /api/v1/chosen`, and the answer to every change of it.",
+      "properties": {
+        "anywhere": {
+          "default": false,
+          "description": "`ChosenChange.computer` and `ChosenChange.was` are known here. An earlier server refuses them.",
+          "type": "boolean"
+        },
+        "elsewhere": {
+          "description": "Those of a change that are in another set, or that another computer collects from now. They\nstay there, and the others of the change count. With `ChosenNow.begin` nothing counts then.",
+          "items": {
+            "$ref": "#/$defs/ChosenElsewhere"
+          },
+          "type": "array"
+        },
+        "mine": {
+          "default": [],
+          "description": "All sets of the computer that asks, by their numbers.",
+          "items": {
+            "$ref": "#/$defs/ChosenOfComputer"
+          },
+          "type": "array"
+        },
+        "most": {
+          "description": "So many can one set have.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "now": {
+          "description": "The clock of the server, which counts for all of these times.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "others": {
+          "description": "The sets of all other computers. One with several is here as often.",
+          "items": {
+            "$ref": "#/$defs/ChosenOfComputer"
+          },
+          "type": "array"
+        },
+        "own": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChosenOfComputer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The first set of the computer that asks, for apps that know only one. Without it that\ncomputer has none."
+        },
+        "picked": {
+          "default": [],
+          "description": "What the other computers collect from now because their owner picked it there. Those that\nare done are not in it. An earlier server does not tell it.",
+          "items": {
+            "$ref": "#/$defs/ChosenPicked"
+          },
+          "type": "array"
+        },
+        "sets": {
+          "default": 1,
+          "description": "So many sets can one computer have, each with a rhythm of its own. An earlier server knows\none only, tells neither this nor `mine`, and refuses `ChosenChange.set` and\n`ChosenNow.begin`.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "most",
+        "sets",
+        "anywhere",
+        "now",
+        "mine",
+        "others",
+        "picked"
+      ],
+      "type": "object"
+    },
+    "ChosenBefore": {
+      "additionalProperties": false,
+      "description": "A set as its owner saw it before changing it.",
+      "properties": {
+        "every": {
+          "$ref": "#/$defs/Every"
+        },
+        "profiles": {
+          "description": "In their order. None of them: there was no such set.",
+          "items": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "profiles",
+        "every"
+      ],
+      "type": "object"
+    },
+    "ChosenChange": {
+      "additionalProperties": false,
+      "description": "`PUT /api/v1/chosen`: all of one set of a computer from now on. Its other sets stay as they\nare. The same one twice changes nothing.",
+      "properties": {
+        "computer": {
+          "description": "Whose set it is. Left out: of the computer that asks. Another one, whether its app runs or\nnot, can only have a set changed that is there.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "every": {
+          "$ref": "#/$defs/Every"
+        },
+        "profiles": {
+          "description": "In their order. With none of them the set is gone.",
+          "items": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "set": {
+          "description": "Which set, from 1 to `Chosen.sets`. One that is not there yet begins with this. Left out:\nthe first one.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "take": {
+          "description": "Those of them that move here from another set, of this or another computer, or that\nanother computer collects from now.",
+          "items": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "was": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChosenBefore"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Refused with the code `set_changed` when the set is another one by now, so that a change\nnever covers one that was made elsewhere meanwhile."
+        }
+      },
+      "required": [
+        "profiles",
+        "every"
+      ],
+      "type": "object"
+    },
+    "ChosenElsewhere": {
+      "properties": {
+        "computer": {
+          "description": "The name of the computer that has it.",
+          "type": "string"
+        },
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "own": {
+          "default": false,
+          "description": "It is the computer that asks.",
+          "type": "boolean"
+        },
+        "set": {
+          "description": "In this one of its sets. Without it that computer collects from it now because its owner\npicked it there.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "username": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "username",
+        "computer",
+        "own"
+      ],
+      "type": "object"
+    },
+    "ChosenLeft": {
+      "additionalProperties": false,
+      "description": "`POST /api/v1/chosen/left`: what becomes of a set of another computer that is `away`. The same\nonce more changes nothing. An earlier server does not know it.",
+      "properties": {
+        "computer": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "set": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "take": {
+          "description": "It goes on here under the lowest number that is free, with its rhythm and what is left of\nits turn. Refused with the code `sets_full` when there is none. Otherwise the set ends.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "computer",
+        "set",
+        "take"
+      ],
+      "type": "object"
+    },
+    "ChosenNow": {
+      "additionalProperties": false,
+      "description": "`PUT /api/v1/chosen/now`: all that this computer still has to collect from because its owner\npicked it, with or without a rhythm.",
+      "properties": {
+        "begin": {
+          "description": "The owner picks them just now. If another computer has one of them in a set or collects\nfrom it, nothing is changed and `Chosen.elsewhere` tells which. Those of a set of this\ncomputer can always be picked.",
+          "type": "boolean"
+        },
+        "profiles": {
+          "items": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "profiles"
+      ],
+      "type": "object"
+    },
+    "ChosenOfComputer": {
+      "description": "One set of one computer.",
+      "properties": {
+        "away": {
+          "default": false,
+          "description": "Its app does not run now, or it was removed, so `POST /api/v1/chosen/left` can take over\nor end this set.",
+          "type": "boolean"
+        },
+        "computer": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "done_at": {
+          "description": "When the last of them was done the last time.",
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "due": {
+          "description": "It came, and these are not all done.",
+          "type": "boolean"
+        },
+        "due_at": {
+          "description": "When their turn comes, or came if it is not over yet.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "every": {
+          "$ref": "#/$defs/Every"
+        },
+        "last_seen": {
+          "description": "When that computer was heard of last.",
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "late": {
+          "description": "Nothing was done for three days since then, though the server was there. A collection from\nall profiles takes them now.",
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "profiles": {
+          "description": "In the order in which they are collected from.",
+          "items": {
+            "$ref": "#/$defs/ChosenProfile"
+          },
+          "type": "array"
+        },
+        "removed": {
+          "description": "One that was removed. Its profiles are free for any other.",
+          "type": "boolean"
+        },
+        "set": {
+          "default": 1,
+          "description": "Which of its sets, from 1 on. It keeps the number until it is empty.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "silent": {
+          "default": false,
+          "description": "Nothing was heard of it for three days. It may be gone for good, and its sets stay until\nthe owner says what becomes of them.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "set",
+        "computer",
+        "name",
+        "removed",
+        "silent",
+        "away",
+        "every",
+        "profiles",
+        "due_at",
+        "due",
+        "late"
+      ],
+      "type": "object"
+    },
+    "ChosenPassed": {
+      "additionalProperties": false,
+      "description": "`POST /api/v1/chosen/passed`: this profile cannot be collected from now, for example because it\nis private, and the app went on with the next one.",
+      "properties": {
+        "due_at": {
+          "description": "The turn that is meant. It counts only as long as that one is not over.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "profile": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "profile",
+        "due_at"
+      ],
+      "type": "object"
+    },
+    "ChosenPicked": {
+      "properties": {
+        "computer": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "profiles": {
+          "description": "The names of the profiles, in their order.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "silent": {
+          "default": false,
+          "description": "That computer said nothing for hours, so others may pick them all the same.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "computer",
+        "name",
+        "profiles",
+        "silent"
+      ],
+      "type": "object"
+    },
+    "ChosenProfile": {
+      "properties": {
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "left": {
+          "description": "It has to be collected from in this turn: the turn came, and it is neither done nor passed.",
+          "type": "boolean"
+        },
+        "username": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "username",
+        "left"
+      ],
+      "type": "object"
+    },
+    "CleanupAnswer": {
+      "description": "The archive does it a little later. The lists say when, and why not.",
+      "properties": {
+        "moving": {
+          "description": "Files that are on their way now.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "moving"
+      ],
+      "type": "object"
+    },
     "Computer": {
       "properties": {
         "last_seen": {
@@ -56,6 +1282,13 @@
         "online": {
           "description": "It asked the server within the last two minutes.",
           "type": "boolean"
+        },
+        "version": {
+          "description": "The version of the app on it, as it told it last.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "waiting": {
           "anyOf": [
@@ -75,8 +1308,61 @@
       ],
       "type": "object"
     },
+    "ComputerAction": {
+      "additionalProperties": false,
+      "description": "Declines a request.",
+      "properties": {
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id"
+      ],
+      "type": "object"
+    },
+    "ComputerSettings": {
+      "properties": {
+        "connected": {
+          "description": "A computer that was replaced is still listed while it has settings, to copy them.",
+          "type": "boolean"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "settings": {
+          "additionalProperties": {
+            "$ref": "#/$defs/AppSettingValue"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "connected",
+        "settings"
+      ],
+      "type": "object"
+    },
     "ComputerWait": {
       "properties": {
+        "limit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Limited"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Which limit it is, if it is one of these."
+        },
         "reason": {
           "$ref": "#/$defs/PaceReason"
         },
@@ -91,6 +1377,241 @@
       },
       "required": [
         "reason"
+      ],
+      "type": "object"
+    },
+    "Computers": {
+      "properties": {
+        "address": {
+          "description": "The address that a new computer needs.",
+          "type": "string"
+        },
+        "computers": {
+          "items": {
+            "$ref": "#/$defs/ConnectedComputer"
+          },
+          "type": "array"
+        },
+        "installers": {
+          "default": [],
+          "description": "The app for a new computer, from `/web/v1/computers/installers/{file}`. Empty while\nthis server has none.",
+          "items": {
+            "$ref": "#/$defs/Installer"
+          },
+          "type": "array"
+        },
+        "waiting": {
+          "items": {
+            "$ref": "#/$defs/WaitingComputer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "address",
+        "waiting",
+        "computers",
+        "installers"
+      ],
+      "type": "object"
+    },
+    "ConnectedComputer": {
+      "properties": {
+        "app_version": {
+          "type": "string"
+        },
+        "connected": {
+          "description": "False after the owner disconnected it.",
+          "type": "boolean"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "last_seen": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "os_name": {
+          "type": "string"
+        },
+        "sets": {
+          "default": 0,
+          "description": "So many sets of profiles that it collects from by itself. They stay when it is\ndisconnected, until the owner says what becomes of them.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "since": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "os_name",
+        "app_version",
+        "connected",
+        "sets",
+        "since"
+      ],
+      "type": "object"
+    },
+    "CountChange": {
+      "description": "What was counted for the limit of a day. A wait after a 429 and a lowered limit stay, and so\ndo the limits of ten minutes and an hour.",
+      "oneOf": [
+        {
+          "const": "anew",
+          "description": "Begin at nothing now.",
+          "type": "string"
+        }
+      ]
+    },
+    "Counted": {
+      "properties": {
+        "lists": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "most_posts": {
+          "description": "So many posts may be opened by the end of the hours that are open now.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "posts": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "since": {
+          "description": "Only after the owner let the day begin anew, for 24 hours.",
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "posts",
+        "lists",
+        "most_posts"
+      ],
+      "type": "object"
+    },
+    "DayChange": {
+      "description": "Leave the posts of 24 hours unlimited for a time.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "until": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          "required": [
+            "until"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "end",
+          "description": "They are limited again.",
+          "type": "string"
+        }
+      ]
+    },
+    "DisconnectComputer": {
+      "additionalProperties": false,
+      "description": "Disconnects a computer and says what becomes of its sets. Without that they stay. For one that\nis disconnected already it only does the latter.",
+      "properties": {
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "sets_end": {
+          "description": "They end, and any computer can choose their profiles.",
+          "type": "boolean"
+        },
+        "sets_to": {
+          "description": "All of them go on at this connected computer. When it has no room for all, the code is\n`sets_full` and nothing changes.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "request_id"
+      ],
+      "type": "object"
+    },
+    "EditedPhoto": {
+      "description": "The same photo before or after somebody edited it. Both are in the archive.",
+      "properties": {
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "original": {
+          "description": "The photo on the page was edited from it. Otherwise it was edited from that one.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "original"
+      ],
+      "type": "object"
+    },
+    "EndedCheck": {
+      "properties": {
+        "asked": {
+          "description": "The owner asked for it, and not the schedule.",
+          "type": "boolean"
+        },
+        "began_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "ended_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "failed": {
+          "description": "Why it did not work. Nothing was marked as missing then.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/CheckKind"
+        },
+        "report": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckReport"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "asked",
+        "began_at",
+        "ended_at"
       ],
       "type": "object"
     },
@@ -140,6 +1661,948 @@
         "progress"
       ],
       "type": "string"
+    },
+    "Every": {
+      "enum": [
+        "week",
+        "two_weeks",
+        "month"
+      ],
+      "type": "string"
+    },
+    "FileChange": {
+      "properties": {
+        "from": {
+          "description": "Where a moved file was.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/FileChangeKind"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "path"
+      ],
+      "type": "object"
+    },
+    "FileChangeKind": {
+      "oneOf": [
+        {
+          "enum": [
+            "added",
+            "moved",
+            "edited"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "missing",
+          "description": "It is not there any more, after two listings.",
+          "type": "string"
+        },
+        {
+          "const": "unseen",
+          "description": "It was not found for the first time.",
+          "type": "string"
+        }
+      ]
+    },
+    "FileProblem": {
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/FileProblemKind"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "path"
+      ],
+      "type": "object"
+    },
+    "FileProblemKind": {
+      "oneOf": [
+        {
+          "enum": [
+            "folder_not_readable"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "damaged",
+          "description": "Its size and time are those of the photo, but its bytes are not.",
+          "type": "string"
+        },
+        {
+          "const": "unusable",
+          "description": "It cannot be read, or is no picture.",
+          "type": "string"
+        },
+        {
+          "const": "name_collision",
+          "description": "Another file has the same name for macOS and Windows.",
+          "type": "string"
+        },
+        {
+          "const": "name_in_use",
+          "description": "A missing photo still has this name.",
+          "type": "string"
+        }
+      ]
+    },
+    "FreeChange": {
+      "description": "Set the hours aside for a time. The limits of the pace stay.",
+      "oneOf": [
+        {
+          "const": "once",
+          "description": "Until the hours begin the next time.",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "until": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          "required": [
+            "until"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "end",
+          "description": "The hours count again.",
+          "type": "string"
+        }
+      ]
+    },
+    "FromTrash": {
+      "additionalProperties": false,
+      "properties": {
+        "place": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "place"
+      ],
+      "type": "object"
+    },
+    "FullCheck": {
+      "description": "The reading of every file, which can take several nights.",
+      "properties": {
+        "done": {
+          "description": "Where the one that is not at its end stands. Both are 0 when there is none.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "finished_at": {
+          "description": "The last time that it came to the end.",
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "of": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "done",
+        "of"
+      ],
+      "type": "object"
+    },
+    "GalleryCounts": {
+      "description": "How many photos each view holds.",
+      "properties": {
+        "added": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "all": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "corrected": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "month": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "removed": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "today": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "week": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "without_caption": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "today",
+        "week",
+        "month",
+        "all",
+        "without_caption",
+        "corrected",
+        "added",
+        "removed"
+      ],
+      "type": "object"
+    },
+    "GalleryFolder": {
+      "description": "A folder of the archive, which is a person.",
+      "properties": {
+        "folder": {
+          "type": "string"
+        },
+        "photos": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "usernames": {
+          "description": "The profiles that are saved there.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "folder",
+        "photos",
+        "usernames"
+      ],
+      "type": "object"
+    },
+    "GalleryFolders": {
+      "properties": {
+        "folders": {
+          "items": {
+            "$ref": "#/$defs/GalleryFolder"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "folders"
+      ],
+      "type": "object"
+    },
+    "GalleryPage": {
+      "properties": {
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "photos": {
+          "items": {
+            "$ref": "#/$defs/GalleryPhoto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "photos"
+      ],
+      "type": "object"
+    },
+    "GalleryPhoto": {
+      "properties": {
+        "caption": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "folder": {
+          "type": "string"
+        },
+        "height": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "posted_on": {
+          "description": "The day of the post, as in the name of the file.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "username": {
+          "description": "The profile whose post it is from.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "width": {
+          "description": "The size as it is looked at, turned upright. Absent when nobody has read it yet.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "folder"
+      ],
+      "type": "object"
+    },
+    "GalleryView": {
+      "description": "Which photos a list shows. The days are those of Korea.",
+      "oneOf": [
+        {
+          "enum": [
+            "all"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "today",
+          "description": "Came to the archive today.",
+          "type": "string"
+        },
+        {
+          "const": "week",
+          "description": "Today and the six days before.",
+          "type": "string"
+        },
+        {
+          "const": "month",
+          "description": "Today and the 29 days before.",
+          "type": "string"
+        },
+        {
+          "const": "without_caption",
+          "description": "Still waits for its first caption.",
+          "type": "string"
+        },
+        {
+          "const": "corrected",
+          "description": "Its caption was written by the owner.",
+          "type": "string"
+        },
+        {
+          "const": "added",
+          "description": "Put into the archive by the owner and not collected.",
+          "type": "string"
+        },
+        {
+          "const": "removed",
+          "description": "No longer in the archive.",
+          "type": "string"
+        }
+      ]
+    },
+    "HealthPart": {
+      "oneOf": [
+        {
+          "enum": [
+            "database",
+            "backup"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "server",
+          "description": "The computer of the server and its disks.",
+          "type": "string"
+        },
+        {
+          "const": "archive",
+          "description": "The NAS and the program that saves photos on it.",
+          "type": "string"
+        },
+        {
+          "const": "captions",
+          "description": "The computers that write captions.",
+          "type": "string"
+        }
+      ]
+    },
+    "HealthTone": {
+      "enum": [
+        "ok",
+        "warn",
+        "bad"
+      ],
+      "type": "string"
+    },
+    "HoursChange": {
+      "additionalProperties": false,
+      "properties": {
+        "on": {
+          "type": "boolean"
+        },
+        "windows": {
+          "description": "Left out, they stay as they are.",
+          "items": {
+            "$ref": "#/$defs/Window"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "on"
+      ],
+      "type": "object"
+    },
+    "HoursState": {
+      "description": "The hours of the day in which the owner wants to collect, in the time of Korea.",
+      "properties": {
+        "day_free_until": {
+          "description": "Until then the posts of 24 hours are not limited. Every other limit stays.",
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "free_until": {
+          "description": "Until then the hours do not count.",
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "on": {
+          "type": "boolean"
+        },
+        "opens_at": {
+          "description": "Only while nothing is collected because of the hours.",
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "windows": {
+          "items": {
+            "$ref": "#/$defs/Window"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "on",
+        "windows"
+      ],
+      "type": "object"
+    },
+    "Installer": {
+      "properties": {
+        "bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "file": {
+          "type": "string"
+        },
+        "os_name": {
+          "description": "As `os_name` of a computer.",
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "os_name",
+        "version",
+        "file",
+        "bytes"
+      ],
+      "type": "object"
+    },
+    "KeepAll": {
+      "additionalProperties": false,
+      "description": "Keep all of these files, and do not ask again until there is another one.",
+      "properties": {
+        "photo": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "places": {
+          "items": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "photo",
+        "places"
+      ],
+      "type": "object"
+    },
+    "KeepOne": {
+      "additionalProperties": false,
+      "description": "Keep one file and send the others to the trash. A file that the page did not show stays.",
+      "properties": {
+        "keep": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "photo": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "trash": {
+          "items": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "request_id",
+        "photo",
+        "keep",
+        "trash"
+      ],
+      "type": "object"
+    },
+    "KnownComputer": {
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "last_seen": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "same_machine": {
+          "default": false,
+          "description": "It is the same machine, and goes on as this computer once it is accepted. Otherwise only\nthe name is the same, and the owner is asked.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "same_machine"
+      ],
+      "type": "object"
+    },
+    "LargerPhotos": {
+      "additionalProperties": false,
+      "description": "Photos that the app saved and that may be larger on Instagram. The next collections take a\nphoto again when the page has it wider, and leave the file that is there. What the owner\nbrought or edited is not among them.",
+      "properties": {
+        "narrower_than": {
+          "description": "In pixels.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "since": {
+          "description": "Only what was collected from then on.",
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "narrower_than",
+        "since"
+      ],
+      "type": "object"
+    },
+    "LeftOut": {
+      "properties": {
+        "photos": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reason": {
+          "$ref": "#/$defs/LeftToOwner"
+        }
+      },
+      "required": [
+        "reason",
+        "photos"
+      ],
+      "type": "object"
+    },
+    "LeftToOwner": {
+      "description": "Why the plan leaves a photo to the owner.",
+      "oneOf": [
+        {
+          "const": "several_folders",
+          "description": "Its files are in different folders, and each may be wanted there.",
+          "type": "string"
+        },
+        {
+          "const": "moving",
+          "description": "A file of it is on its way already.",
+          "type": "string"
+        },
+        {
+          "const": "refused",
+          "description": "A file of it could not go to the trash the last time.",
+          "type": "string"
+        },
+        {
+          "const": "one_file",
+          "description": "Two records name one file.",
+          "type": "string"
+        }
+      ]
+    },
+    "Limited": {
+      "description": "Which limit makes the posts wait.",
+      "oneOf": [
+        {
+          "const": "day",
+          "description": "The posts of a day are all opened.",
+          "type": "string"
+        },
+        {
+          "const": "day_lowered",
+          "description": "So are the fewer that a refusal by Instagram leaves.",
+          "type": "string"
+        },
+        {
+          "const": "hours",
+          "description": "The owner's hours are closed.",
+          "type": "string"
+        }
+      ]
+    },
+    "LogBatch": {
+      "additionalProperties": false,
+      "description": "The server reads the lines one by one, so a wrong one is refused alone.",
+      "properties": {
+        "dropped": {
+          "default": 0,
+          "description": "Lines that this computer gave up since the last batch that arrived.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "lines": {
+          "items": {
+            "$ref": "#/$defs/LogLine"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "lines"
+      ],
+      "type": "object"
+    },
+    "LogLevel": {
+      "enum": [
+        "debug",
+        "info",
+        "warn",
+        "error"
+      ],
+      "type": "string"
+    },
+    "LogLine": {
+      "additionalProperties": false,
+      "description": "One thing that happened on a computer. The name of an account is only in `fields.profile`\nand the code of a post only in `fields.shortcode`: the server writes their numbers instead.",
+      "properties": {
+        "duration_ms": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "error_type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "event": {
+          "type": "string"
+        },
+        "fields": {
+          "additionalProperties": {
+            "$ref": "#/$defs/LogValue"
+          },
+          "type": "object"
+        },
+        "id": {
+          "description": "Of this line alone, so one that came twice is known.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "level": {
+          "$ref": "#/$defs/LogLevel"
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "service": {
+          "$ref": "#/$defs/LogService"
+        },
+        "stack_trace": {
+          "description": "Places in the code. Never what an error said, which may quote data.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status_code": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "timestamp": {
+          "type": "string"
+        },
+        "trace_id": {
+          "description": "The job, from the list of a profile to its last photo on the NAS.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "timestamp",
+        "level",
+        "service",
+        "version",
+        "event"
+      ],
+      "type": "object"
+    },
+    "LogService": {
+      "description": "The programs of a computer that send lines.",
+      "enum": [
+        "muselens-app",
+        "muselens-engine",
+        "muselens-captions"
+      ],
+      "type": "string"
+    },
+    "LogValue": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "LogsTaken": {
+      "properties": {
+        "accepted": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "arrives": {
+          "default": false,
+          "description": "They are known to arrive in the central log. Until then a computer keeps all of its own.",
+          "type": "boolean"
+        },
+        "refused": {
+          "description": "They would be refused again, so they are not sent again.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "accepted",
+        "refused",
+        "arrives"
+      ],
+      "type": "object"
+    },
+    "Lowered": {
+      "description": "What is left of the posts of a day while Instagram is asked more gently.",
+      "properties": {
+        "posts_a_day": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "refused": {
+          "description": "Instagram answered with 429. Otherwise its pages only became slow or failed.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "posts_a_day",
+        "refused"
+      ],
+      "type": "object"
+    },
+    "Maintenance": {
+      "description": "`GET /web/v1/maintenance`.",
+      "properties": {
+        "left": {
+          "$ref": "#/$defs/WorkLeft"
+        },
+        "since": {
+          "description": "When the owner stopped the work.",
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/MaintenanceState"
+        }
+      },
+      "required": [
+        "state",
+        "left"
+      ],
+      "type": "object"
+    },
+    "MaintenanceChange": {
+      "additionalProperties": false,
+      "description": "`POST /web/v1/maintenance`. The same wish again changes nothing.",
+      "properties": {
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "stop": {
+          "description": "True stops the work, false starts it again.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "request_id",
+        "stop"
+      ],
+      "type": "object"
+    },
+    "MaintenanceState": {
+      "description": "Where the work stands.",
+      "oneOf": [
+        {
+          "const": "working",
+          "description": "Nothing is held back.",
+          "type": "string"
+        },
+        {
+          "const": "stopping",
+          "description": "Nothing new begins. What has begun is still being finished.",
+          "type": "string"
+        },
+        {
+          "const": "stopped",
+          "description": "Nothing runs. The computers and the NAS may be switched off.",
+          "type": "string"
+        },
+        {
+          "const": "starting",
+          "description": "The owner wants to go on. The work begins as soon as the NAS can be written.",
+          "type": "string"
+        }
+      ]
     },
     "NextRelease": {
       "description": "A release that is not installed yet.",
@@ -201,6 +2664,48 @@
         }
       ]
     },
+    "NotSimilar": {
+      "additionalProperties": false,
+      "description": "These photos are not the same one, whatever they look like.",
+      "properties": {
+        "photos": {
+          "items": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "photos"
+      ],
+      "type": "object"
+    },
+    "Opened": {
+      "description": "What was opened in some time.",
+      "properties": {
+        "lists": {
+          "description": "Starts of profiles, and times their list was loaded further.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "posts": {
+          "description": "Posts, and everything that the owner opened by hand.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "posts",
+        "lists"
+      ],
+      "type": "object"
+    },
     "PaceReason": {
       "description": "Why the shared pace makes a computer wait.",
       "oneOf": [
@@ -225,6 +2730,167 @@
           "type": "string"
         }
       ]
+    },
+    "PartHealth": {
+      "description": "How one part of the server does.",
+      "properties": {
+        "at": {
+          "description": "When it was found so last, such as the last backup.",
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "part": {
+          "$ref": "#/$defs/HealthPart"
+        },
+        "text": {
+          "description": "In words for the owner, which come from the server, so that every screen says the same.",
+          "type": "string"
+        },
+        "tone": {
+          "$ref": "#/$defs/HealthTone"
+        }
+      },
+      "required": [
+        "part",
+        "tone",
+        "text"
+      ],
+      "type": "object"
+    },
+    "Phone": {
+      "properties": {
+        "added_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "failed": {
+          "description": "The last notification did not get through.",
+          "type": "boolean"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "reached_at": {
+          "description": "When the last notification was taken for it.",
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "added_at",
+        "failed"
+      ],
+      "type": "object"
+    },
+    "PhoneAdd": {
+      "additionalProperties": false,
+      "description": "`POST /web/v1/phones`. The same browser again changes its name and is not added twice.",
+      "properties": {
+        "auth": {
+          "description": "The secret that the browser shares with this server.",
+          "type": "string"
+        },
+        "endpoint": {
+          "description": "The address that the browser gave, at the service of its maker.",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "p256dh": {
+          "description": "The public key of the browser.",
+          "type": "string"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "name",
+        "endpoint",
+        "p256dh",
+        "auth"
+      ],
+      "type": "object"
+    },
+    "PhoneChange": {
+      "additionalProperties": false,
+      "description": "`POST /web/v1/phones/{id}/remove` and `POST /web/v1/phones/{id}/try`.",
+      "properties": {
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id"
+      ],
+      "type": "object"
+    },
+    "Phones": {
+      "description": "`GET /web/v1/phones`, and the answer to every change of it.",
+      "properties": {
+        "key": {
+          "description": "What a browser needs to allow the notifications of this server: a public key.",
+          "type": "string"
+        },
+        "phones": {
+          "items": {
+            "$ref": "#/$defs/Phone"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "key",
+        "phones"
+      ],
+      "type": "object"
+    },
+    "PhotoCaption": {
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "by": {
+          "$ref": "#/$defs/CaptionAuthor"
+        },
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "by",
+        "at"
+      ],
+      "type": "object"
     },
     "PhotoChoice": {
       "description": "Which photos new work saves.",
@@ -285,6 +2951,239 @@
       ],
       "type": "object"
     },
+    "PhotoCopy": {
+      "description": "One file of a photo that is in the archive more than once.",
+      "properties": {
+        "folder": {
+          "type": "string"
+        },
+        "moving": {
+          "description": "On its way to the trash.",
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "place": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "problem": {
+          "description": "Why it could not go to the trash the last time.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "standard_name": {
+          "description": "It has the name that this program gives.",
+          "type": "boolean"
+        },
+        "usernames": {
+          "description": "The profiles that are saved into its folder.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "place",
+        "folder",
+        "name",
+        "standard_name",
+        "usernames",
+        "moving"
+      ],
+      "type": "object"
+    },
+    "PhotoDetail": {
+      "properties": {
+        "added_at": {
+          "description": "Absent for photos from before this was recorded.",
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "caption": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PhotoCaption"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The caption that counts."
+        },
+        "earlier": {
+          "description": "Every other one, newest first.",
+          "items": {
+            "$ref": "#/$defs/PhotoCaption"
+          },
+          "type": "array"
+        },
+        "edited": {
+          "items": {
+            "$ref": "#/$defs/EditedPhoto"
+          },
+          "type": "array"
+        },
+        "height": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "in_trash": {
+          "description": "A file of it is in the trash.",
+          "type": "boolean"
+        },
+        "offered": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PhotoCaption"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "One that was written since and that the owner has not answered yet."
+        },
+        "places": {
+          "description": "Where it lies now. Empty for a photo that is no longer in the archive.",
+          "items": {
+            "$ref": "#/$defs/PhotoPlace"
+          },
+          "type": "array"
+        },
+        "posts": {
+          "items": {
+            "$ref": "#/$defs/PhotoPost"
+          },
+          "type": "array"
+        },
+        "removed_at": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "request": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CaptionRequest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unwritten": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CaptionUnwritten"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "width": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "bytes",
+        "places",
+        "in_trash",
+        "posts",
+        "earlier"
+      ],
+      "type": "object"
+    },
+    "PhotoPlace": {
+      "properties": {
+        "folder": {
+          "type": "string"
+        },
+        "moving": {
+          "description": "On its way to the trash.",
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "place": {
+          "description": "The number of this file.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "problem": {
+          "description": "Why it could not go to the trash the last time.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "place",
+        "folder",
+        "name",
+        "moving"
+      ],
+      "type": "object"
+    },
+    "PhotoPost": {
+      "description": "A post that shows the photo.",
+      "properties": {
+        "posted_on": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "slide": {
+          "description": "Counted from 1.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "url": {
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "username",
+        "slide",
+        "url"
+      ],
+      "type": "object"
+    },
     "PhotoSample": {
       "description": "`GET /api/v1/photos/sample?count=N`: photos of the library by which the owner can judge\na line. Up to a quarter of them are ones in which a person was doubtful.",
       "properties": {
@@ -301,6 +3200,36 @@
       ],
       "type": "object"
     },
+    "PlannedPhoto": {
+      "properties": {
+        "bytes": {
+          "description": "Of one file.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "keep": {
+          "$ref": "#/$defs/PhotoCopy"
+        },
+        "trash": {
+          "items": {
+            "$ref": "#/$defs/PhotoCopy"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "bytes",
+        "keep",
+        "trash"
+      ],
+      "type": "object"
+    },
     "Problem": {
       "properties": {
         "at": {
@@ -314,6 +3243,13 @@
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
+        },
+        "files": {
+          "description": "Some of the files, below the folder of the photos.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "kind": {
           "$ref": "#/$defs/ProblemKind"
@@ -350,7 +3286,92 @@
         },
         {
           "const": "database_certificate",
-          "description": "A certificate of the database connection ends at `at`, in `count` whole days.",
+          "description": "A certificate of the database connection ends at `at`, in `count` whole days, and at least 1.",
+          "type": "string"
+        },
+        {
+          "const": "database_certificate_ended",
+          "description": "It ended at `at`.",
+          "type": "string"
+        },
+        {
+          "const": "database_full",
+          "description": "The database is there, but its disk is full, so it takes no changes.",
+          "type": "string"
+        },
+        {
+          "const": "database_read_only",
+          "description": "The database is there and only lets itself be read.",
+          "type": "string"
+        },
+        {
+          "const": "kept_names",
+          "description": "Files whose name could not be changed. The photos are linked and safe.",
+          "type": "string"
+        },
+        {
+          "const": "backup_overdue",
+          "description": "The last backup of the database was finished at `at`, and two after it were missed.",
+          "type": "string"
+        },
+        {
+          "const": "server_disk_full",
+          "description": "A disk of the server has only `count` GB left.",
+          "type": "string"
+        },
+        {
+          "const": "archive_full",
+          "description": "The NAS with the photos has only `count` GB left.",
+          "type": "string"
+        },
+        {
+          "const": "work_stuck",
+          "description": "Photos wait to be saved since `at`, and none was saved in the last hour.",
+          "type": "string"
+        },
+        {
+          "const": "skipped_posts",
+          "description": "Many of the posts that were opened in the last day had to be skipped.",
+          "type": "string"
+        },
+        {
+          "const": "damaged_photos",
+          "description": "Photos on the NAS that cannot be read any more, or have other bytes than were saved.",
+          "type": "string"
+        },
+        {
+          "const": "missing_files",
+          "description": "The check of the whole archive misses `count` files, and asks whether that is right.",
+          "type": "string"
+        },
+        {
+          "const": "damaged_files",
+          "description": "The same as damaged photos, found by the check of the whole archive.",
+          "type": "string"
+        },
+        {
+          "const": "small_photos",
+          "description": "Most of the photos of the last day are smaller than Instagram usually gives them.",
+          "type": "string"
+        },
+        {
+          "const": "archive_slow",
+          "description": "The archive answers, but each photo needs about `count` seconds to be stored.",
+          "type": "string"
+        },
+        {
+          "const": "backup_copy_overdue",
+          "description": "The backups are made, but the newest one with a copy in the second place is old.",
+          "type": "string"
+        },
+        {
+          "const": "archive_check_failed",
+          "description": "The check of the whole archive failed `count` times in a row, the last time at `at`.",
+          "type": "string"
+        },
+        {
+          "const": "chosen_late",
+          "description": "Profiles that a computer collects from by itself, and it did not come for days.",
           "type": "string"
         }
       ]
@@ -587,6 +3608,31 @@
             "null"
           ]
         },
+        "photos_saved": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "post": {
+          "description": "How far a computer that is collecting got, as in `RunningJob`. An older\nserver does not say it.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "posts": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "until": {
           "format": "date-time",
           "type": [
@@ -614,6 +3660,14 @@
         "computers": {
           "items": {
             "$ref": "#/$defs/Computer"
+          },
+          "type": "array"
+        },
+        "health": {
+          "default": [],
+          "description": "How each part of the server does.",
+          "items": {
+            "$ref": "#/$defs/PartHealth"
           },
           "type": "array"
         },
@@ -650,8 +3704,135 @@
         "waiting",
         "waiting_total",
         "problems",
+        "health",
         "today",
         "computers"
+      ],
+      "type": "object"
+    },
+    "RecordPromise": {
+      "description": "Something that is always true of the records.",
+      "properties": {
+        "broken": {
+          "description": "How many records break it.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "examples": {
+          "description": "The first of them, such as `post 12`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "means": {
+          "description": "What is promised, for the owner.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Stable name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "means",
+        "broken",
+        "examples"
+      ],
+      "type": "object"
+    },
+    "RecordsCheck": {
+      "description": "`GET /web/v1/records-check`. All promises are looked at in the same moment.",
+      "properties": {
+        "broken": {
+          "description": "Of all promises together.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "checked_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/RecordPromise"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "checked_at",
+        "broken",
+        "checks"
+      ],
+      "type": "object"
+    },
+    "RenamedFolder": {
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "type": "object"
+    },
+    "RunCheck": {
+      "additionalProperties": false,
+      "description": "`POST /web/v1/archive-check/run`. One that waits already is not asked for again.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/CheckKind"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "RunningCheck": {
+      "properties": {
+        "done": {
+          "description": "Files of this step. Both are 0 while the number is not known.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/CheckKind"
+        },
+        "of": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "since": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "step": {
+          "$ref": "#/$defs/CheckStep"
+        }
+      },
+      "required": [
+        "kind",
+        "step",
+        "done",
+        "of",
+        "since"
       ],
       "type": "object"
     },
@@ -687,7 +3868,7 @@
           "type": "integer"
         },
         "post": {
-          "description": "The post it is at and how many this run goes through, when the app said so.",
+          "description": "The posts that are done and how many there are, when the app said so.",
           "format": "uint32",
           "minimum": 0,
           "type": [
@@ -728,6 +3909,172 @@
       ],
       "type": "object"
     },
+    "SamePage": {
+      "properties": {
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "photos": {
+          "items": {
+            "$ref": "#/$defs/SamePhoto"
+          },
+          "type": "array"
+        },
+        "total": {
+          "description": "Of the whole list.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "photos",
+        "total"
+      ],
+      "type": "object"
+    },
+    "SamePhoto": {
+      "description": "One photo with every file of the same bytes.",
+      "properties": {
+        "bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "caption": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "copies": {
+          "description": "The one to keep comes first: a standard name, the folder of a profile, the oldest.",
+          "items": {
+            "$ref": "#/$defs/PhotoCopy"
+          },
+          "type": "array"
+        },
+        "height": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "width": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "bytes",
+        "copies"
+      ],
+      "type": "object"
+    },
+    "SamePlan": {
+      "description": "What would go to the trash if one file of every photo stayed. It is only shown: nothing\ncarries it out.",
+      "properties": {
+        "bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "files": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "left_out": {
+          "items": {
+            "$ref": "#/$defs/LeftOut"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "photos": {
+          "items": {
+            "$ref": "#/$defs/PlannedPhoto"
+          },
+          "type": "array"
+        },
+        "total": {
+          "description": "Photos, files and bytes of the whole plan.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "photos",
+        "total",
+        "files",
+        "bytes",
+        "left_out"
+      ],
+      "type": "object"
+    },
+    "SecureAddress": {
+      "description": "For an app that is connected already, so that it can move there without being connected anew.",
+      "properties": {
+        "address": {
+          "description": "The whole address, as `https://nas.home:8443`.",
+          "type": "string"
+        },
+        "certificates": {
+          "description": "The SHA-256 of each certificate that may answer there, in small hex letters. Two while\none takes the place of the other.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "address",
+        "certificates"
+      ],
+      "type": "object"
+    },
+    "ServerHealth": {
+      "description": "`GET /api/v1/health`. Only for a server that reaches its database. Without that the answer\nis 503 `database_unavailable`.",
+      "properties": {
+        "parts": {
+          "items": {
+            "$ref": "#/$defs/PartHealth"
+          },
+          "type": "array"
+        },
+        "problems": {
+          "items": {
+            "$ref": "#/$defs/Problem"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "parts",
+        "problems"
+      ],
+      "type": "object"
+    },
     "ServerUpdate": {
       "description": "`GET /web/v1/update`: the version of this server and its next one.",
       "properties": {
@@ -740,6 +4087,19 @@
           "type": "integer"
         },
         "checked_at": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "database": {
+          "description": "The version of the database that this server works with.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "made": {
+          "description": "When this server was made.",
           "format": "date-time",
           "type": [
             "string",
@@ -783,6 +4143,7 @@
       "required": [
         "version",
         "build",
+        "database",
         "automatic"
       ],
       "type": "object"
@@ -793,13 +4154,166 @@
         "csrf_token": {
           "type": "string"
         },
+        "gallery": {
+          "default": false,
+          "description": "Whether this address opens the gallery, as only the one at home does.",
+          "type": "boolean"
+        },
         "username": {
           "type": "string"
         }
       },
       "required": [
         "username",
-        "csrf_token"
+        "csrf_token",
+        "gallery"
+      ],
+      "type": "object"
+    },
+    "SettingsChange": {
+      "additionalProperties": false,
+      "description": "`POST /web/v1/app-settings`.",
+      "properties": {
+        "computer": {
+          "description": "Without one it is for all computers.",
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "settings": {
+          "additionalProperties": true,
+          "description": "`null`: follow the value for all computers, or the default.",
+          "type": "object"
+        }
+      },
+      "required": [
+        "request_id",
+        "settings"
+      ],
+      "type": "object"
+    },
+    "SettingsOfComputers": {
+      "description": "`GET /web/v1/app-settings`, and the answer to a change of them.",
+      "properties": {
+        "all": {
+          "additionalProperties": {
+            "$ref": "#/$defs/AppSettingValue"
+          },
+          "description": "What holds for a computer without settings of its own.",
+          "type": "object"
+        },
+        "computers": {
+          "items": {
+            "$ref": "#/$defs/ComputerSettings"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "all",
+        "computers"
+      ],
+      "type": "object"
+    },
+    "SimilarGroup": {
+      "description": "Photos that look alike and have other bytes. The one with the most pixels comes first,\nwhich suggests nothing.",
+      "properties": {
+        "more": {
+          "description": "So many more look like these.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "photos": {
+          "items": {
+            "$ref": "#/$defs/SimilarPhoto"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "photos",
+        "more"
+      ],
+      "type": "object"
+    },
+    "SimilarPage": {
+      "properties": {
+        "groups": {
+          "items": {
+            "$ref": "#/$defs/SimilarGroup"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "total": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "groups",
+        "total"
+      ],
+      "type": "object"
+    },
+    "SimilarPhoto": {
+      "properties": {
+        "bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "caption": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "folder": {
+          "type": "string"
+        },
+        "height": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "width": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "bytes",
+        "folder",
+        "name"
       ],
       "type": "object"
     },
@@ -891,6 +4405,17 @@
       "additionalProperties": false,
       "description": "`POST /web/v1/profiles/{id}/skipped/retry`. The next collections of the profile open these\nposts within the same limits as all others.",
       "properties": {
+        "larger": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LargerPhotos"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Instead: photos that were collected too small, of these posts or of all."
+        },
         "posts": {
           "description": "The codes of the posts. Empty: every post of the list that may be opened, except those\nwhere the last try took everything there was.",
           "items": {
@@ -901,11 +4426,208 @@
         "request_id": {
           "format": "uuid",
           "type": "string"
+        },
+        "slide": {
+          "description": "With one post: only this photo of it, which was not saved because nobody was seen in\nit. It is then saved whatever the person check says.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       },
       "required": [
         "request_id",
         "posts"
+      ],
+      "type": "object"
+    },
+    "Speed": {
+      "description": "How fast the owner wants to collect, for all computers. None of them passes a wait after\na 429, the rests or the slow factor.",
+      "oneOf": [
+        {
+          "enum": [
+            "slow",
+            "normal"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "fast",
+          "description": "Up to build 203 this was called the normal one, and there was nothing faster for a day.",
+          "type": "string"
+        }
+      ]
+    },
+    "SpeedChange": {
+      "additionalProperties": false,
+      "description": "`PUT /api/v1/speed`. It holds for every computer from its next step on Instagram. What is\nleft out stays.",
+      "properties": {
+        "count": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CountChange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "day": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DayChange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "free": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FreeChange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hours": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HoursChange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "speed": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Speed"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "SpeedOffer": {
+      "description": "One of the speeds that the owner can choose.",
+      "properties": {
+        "minutes_for_100_posts": {
+          "description": "About how long 100 posts take.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "posts_a_day": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "speed": {
+          "$ref": "#/$defs/Speed"
+        }
+      },
+      "required": [
+        "speed",
+        "minutes_for_100_posts",
+        "posts_a_day"
+      ],
+      "type": "object"
+    },
+    "SpeedState": {
+      "description": "`GET /api/v1/speed`, and the answer to a change of it.",
+      "properties": {
+        "counted": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Counted"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What fills the limit of a day now. Servers up to build 203 do not tell it, and know no\n[`SpeedChange::count`]."
+        },
+        "hours": {
+          "$ref": "#/$defs/HoursState"
+        },
+        "lowered": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Lowered"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Only while the limits are lower than the chosen speed has them."
+        },
+        "offers": {
+          "items": {
+            "$ref": "#/$defs/SpeedOffer"
+          },
+          "type": "array"
+        },
+        "posts_from": {
+          "description": "When the next post may be opened, if not now. A list may be read before that.",
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "speed": {
+          "$ref": "#/$defs/Speed"
+        },
+        "used": {
+          "description": "What was opened on Instagram in the last 24 hours, if anything. Servers up to build 203\ntold it for each login.",
+          "items": {
+            "$ref": "#/$defs/Used"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "speed",
+        "offers",
+        "hours",
+        "used"
+      ],
+      "type": "object"
+    },
+    "ToTrash": {
+      "additionalProperties": false,
+      "description": "Send one file of a photo to the trash.",
+      "properties": {
+        "last": {
+          "description": "The owner was told that the archive holds no other file of it.",
+          "type": "boolean"
+        },
+        "photo": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "place": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "photo",
+        "place",
+        "last"
       ],
       "type": "object"
     },
@@ -938,6 +4660,122 @@
         "photos_without_person",
         "photos_failed",
         "profiles_finished"
+      ],
+      "type": "object"
+    },
+    "TrashPage": {
+      "properties": {
+        "bytes": {
+          "description": "The bytes of all of them.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "photos": {
+          "items": {
+            "$ref": "#/$defs/TrashedPhoto"
+          },
+          "type": "array"
+        },
+        "total": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "photos",
+        "total",
+        "bytes"
+      ],
+      "type": "object"
+    },
+    "TrashedPhoto": {
+      "description": "A file in the trash.",
+      "properties": {
+        "bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "comes_back": {
+          "description": "The photo belongs to a saved post, so the next collection of it can bring it again.",
+          "type": "boolean"
+        },
+        "deleting": {
+          "description": "It is being deleted for good.",
+          "type": "boolean"
+        },
+        "folder": {
+          "description": "Where it was, and where it goes back to.",
+          "type": "string"
+        },
+        "height": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "moving": {
+          "description": "On its way back.",
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "only_here": {
+          "description": "The archive holds no other file of this photo.",
+          "type": "boolean"
+        },
+        "photo": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "place": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "problem": {
+          "description": "Why it could not go back, or could not be deleted, the last time.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "trashed_at": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "width": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "place",
+        "photo",
+        "folder",
+        "name",
+        "bytes",
+        "only_here",
+        "comes_back",
+        "moving",
+        "deleting"
       ],
       "type": "object"
     },
@@ -1011,6 +4849,27 @@
         }
       ]
     },
+    "Used": {
+      "description": "To see whether the limits fit. Holds nothing that names the login.",
+      "properties": {
+        "busiest_hour": {
+          "$ref": "#/$defs/Opened",
+          "description": "The hour with the most of both in the last 30 days."
+        },
+        "last_24_hours": {
+          "$ref": "#/$defs/Opened"
+        },
+        "last_hour": {
+          "$ref": "#/$defs/Opened"
+        }
+      },
+      "required": [
+        "last_hour",
+        "last_24_hours",
+        "busiest_hour"
+      ],
+      "type": "object"
+    },
     "WaitReason": {
       "description": "Why unfinished work of a profile is not running now.",
       "oneOf": [
@@ -1066,6 +4925,57 @@
         }
       ]
     },
+    "WaitingComputer": {
+      "description": "A computer that asks to be connected.",
+      "properties": {
+        "app_version": {
+          "type": "string"
+        },
+        "asked_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "digits": {
+          "description": "The number that its screen shows too.",
+          "type": "string"
+        },
+        "known": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KnownComputer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The computer that was connected before and is this one, or may be by its name."
+        },
+        "name": {
+          "type": "string"
+        },
+        "os_name": {
+          "type": "string"
+        },
+        "request": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "until": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request",
+        "digits",
+        "name",
+        "os_name",
+        "app_version",
+        "asked_at",
+        "until"
+      ],
+      "type": "object"
+    },
     "WaitingJob": {
       "properties": {
         "computer": {
@@ -1101,6 +5011,51 @@
         "profile_id",
         "username",
         "reason"
+      ],
+      "type": "object"
+    },
+    "Window": {
+      "additionalProperties": false,
+      "description": "Minutes since midnight in Korea. It ends on the same day, at the latest at midnight.",
+      "properties": {
+        "from": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "to": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "type": "object"
+    },
+    "WorkLeft": {
+      "description": "What has begun and has not ended yet.",
+      "properties": {
+        "captions": {
+          "description": "Captions that are being written.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "computers": {
+          "description": "Computers that still collect.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "photos": {
+          "description": "Photos that are being sent, looked for or stored.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "computers",
+        "photos",
+        "captions"
       ],
       "type": "object"
     }

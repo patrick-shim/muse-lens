@@ -17,10 +17,10 @@ if ((Test-Path -LiteralPath $outputPath) -or !(Test-Path -LiteralPath (Split-Pat
     throw 'The output directory must be new and its parent must exist.'
 }
 $release = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../../release.json') -Raw | ConvertFrom-Json
-if ($release.build -isnot [long] -or $release.build -lt 1 -or $release.build -gt 65535) { throw 'The build number has to fit into an installer version.' }
-if ($release.version -cnotmatch '^[0-9]+\.[0-9]{2}\.[0-9]{2}$') { throw 'The version has another form.' }
-$build = [int]$release.build
-$productVersion = $release.version
+if ($release.client.build -isnot [long] -or $release.client.build -lt 1 -or $release.client.build -gt 65535) { throw 'The build number has to fit into an installer version.' }
+if ($release.client.version -cnotmatch '^[0-9]+\.[0-9]{2}\.[0-9]{2}$') { throw 'The version has another form.' }
+$build = [int]$release.client.build
+$productVersion = $release.client.version
 $name = $release.name
 $parts = $productVersion.Split('.') | ForEach-Object { [int]$_ }
 if (@($parts | Where-Object { $_ -gt 65535 }).Count) { throw 'Product version exceeds Windows version limits.' }
@@ -70,6 +70,7 @@ foreach ($architecture in $Architectures) {
         !$expected.Contains('MuseLens.exe') -or !$expected.Contains('resources/helpers/muselens-engine.exe') -or
         !$expected.Contains('resources/helpers/muselens-processor.exe') -or
         !$expected.Contains('resources/helpers/muselens.exe') -or
+        !$expected.Contains('resources/helpers/muselens-captions.exe') -or
         !$expected.Contains('resources/THIRD-PARTY-NOTICES.txt')) { throw 'The package tree is incomplete.' }
 }
 $compiler = & (Join-Path $PSScriptRoot 'Find-InnoSetup.ps1')

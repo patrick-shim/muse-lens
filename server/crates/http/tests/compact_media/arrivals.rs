@@ -1,5 +1,12 @@
 //! What happens to a collected photo that is already known: every case with real requests,
 //! a real worker, real files and the real database.
+#[path = "bell.rs"]
+mod bell;
+#[path = "outages.rs"]
+mod outages;
+#[path = "trash.rs"]
+mod trash;
+
 use super::support::{Client, Harness, PRIVATE_HOST, lease, png, request};
 use axum::{body::Body, http::StatusCode};
 use chrono::NaiveDate;
@@ -12,16 +19,19 @@ use muselens_core::{
     },
     names::{numbered, standard_name},
 };
+use muselens_core::{contracts::maintenance::MaintenanceState, web_views::MaintenanceDesk};
 use muselens_media::{bytes::hash_bytes, storage::FilesystemArchive, worker::ArchiveWorker};
 use muselens_postgres::compact_photos::{NewPath, link_edited, presence, record_paths};
+use muselens_postgres::maintenance::MaintenanceRepository;
 use serde_json::{Value, json};
 use sqlx::Row;
 use std::{
     path::PathBuf,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicU32, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
     },
+    time::Duration,
 };
 use uuid::Uuid;
 
@@ -43,15 +53,61 @@ pub struct Started {
     pub payload: Vec<u8>,
 }
 #[derive(Debug, PartialEq, Eq)]
-struct Slide {
+pub struct Slide {
     photo: Option<i64>,
     place: Option<i64>,
-    status: String,
+    pub status: String,
 }
 
 fn name(account: &str, code: &str) -> String {
     let day = NaiveDate::from_ymd_opt(2026, 10, 1).unwrap();
     standard_name(day, account, code, 1, ".png").unwrap()
+}
+/// A photo of a person that was reported and not yet looked for.
+pub async fn person(h: &Harness, client: &Client, code: &str, payload: &[u8]) -> Started {
+    h.start(client, OWNER, code, payload, Human).await
+}
+/// The app died with the server and begins again: its run ends, and it goes on with the same
+/// job. It downloads the photo again unless the server says that it needs nothing more.
+/// Instagram may send another file of it then.
+pub async fn begun_again(
+    h: &Harness,
+    client: &Client,
+    code: &str,
+    slide: &mut Started,
+    other: Option<Vec<u8>>,
+) -> bool {
+    sqlx::query("UPDATE library.job_runs SET lease_expires_at=clock_timestamp() WHERE state IN ('leased','running')")
+        .execute(&h.pool)
+        .await
+        .unwrap();
+    let campaign = slide.claim["campaign_id"].as_str().unwrap();
+    let campaign = Uuid::parse_str(campaign).unwrap();
+    let (claim, ..) = h.claim_campaign(client, campaign, OWNER).await;
+    assert_eq!(claim["job_id"], slide.claim["job_id"]);
+    slide.claim = claim;
+    h.discover(client, &slide.claim, &[code]).await;
+    let resumed = h.resume(client, &slide.claim, code).await;
+    if resumed["slides"][0]["state"] != "redeclare" {
+        return false;
+    }
+    h.inspect(client, &slide.claim, code).await;
+    if let Some(other) = other {
+        slide.payload = other;
+        let (receipt, descriptor, report) = h
+            .analyze(client, &slide.claim, code, &slide.payload, Human)
+            .await;
+        slide.receipt = receipt;
+        slide.descriptor = descriptor;
+        slide.report = report.report_id;
+    } else {
+        slide.receipt = h.declare(client, &slide.claim, code, &slide.payload).await;
+    }
+    true
+}
+/// Where its first photo is kept.
+pub fn path(code: &str) -> String {
+    at(FOLDER, &name(OWNER, code))
 }
 /// The same picture in other bytes.
 fn again(payload: &[u8]) -> Vec<u8> {
@@ -74,8 +130,73 @@ type Hook = Box<dyn FnOnce() + Send>;
 struct Disturbed {
     files: FilesystemArchive,
     before_write: Mutex<Option<Hook>>,
+    /// Something happens just before the next photo is looked for or written.
+    before_work: Mutex<Option<Hook>>,
     /// Which proof of the next written file fails. 0 for none.
     failing_proof: AtomicU32,
+    /// It goes away with the next photo that is looked for or written.
+    leaves: AtomicBool,
+    away: AtomicBool,
+    /// Nothing that is asked of it comes to an end, as on a mount whose NAS restarts.
+    silent: AtomicBool,
+    /// Somebody waits for an answer while it is silent.
+    asked: AtomicBool,
+    full: AtomicBool,
+    /// It is there, and yet this photo cannot be written.
+    broken: AtomicBool,
+    /// It looks well and lets nobody write, as after a change of the rights on the NAS.
+    refuses: AtomicBool,
+    /// The database is busy whenever a photo is looked for or written.
+    busy: AtomicBool,
+}
+impl Disturbed {
+    fn new(files: FilesystemArchive) -> Arc<Self> {
+        Arc::new(Self {
+            files,
+            before_write: Mutex::default(),
+            before_work: Mutex::default(),
+            failing_proof: AtomicU32::default(),
+            leaves: AtomicBool::default(),
+            away: AtomicBool::default(),
+            silent: AtomicBool::default(),
+            asked: AtomicBool::default(),
+            full: AtomicBool::default(),
+            broken: AtomicBool::default(),
+            refuses: AtomicBool::default(),
+            busy: AtomicBool::default(),
+        })
+    }
+    fn work(&self) -> Result<()> {
+        if let Some(hook) = self.before_work.lock().unwrap().take() {
+            hook();
+        }
+        if self.leaves.swap(false, Ordering::Relaxed) {
+            self.away.store(true, Ordering::Relaxed);
+        }
+        if self.broken.load(Ordering::Relaxed) {
+            return Err(Error::unavailable("Synthetic failure"));
+        }
+        if self.busy.load(Ordering::Relaxed) {
+            return Err(Error::database_away());
+        }
+        self.there()
+    }
+    fn written(&self) -> Result<()> {
+        if self.refuses.load(Ordering::Relaxed) {
+            return Err(Error::unavailable("Synthetic refusal"));
+        }
+        Ok(())
+    }
+    fn there(&self) -> Result<()> {
+        while self.silent.load(Ordering::Relaxed) {
+            self.asked.store(true, Ordering::Relaxed);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        if self.away.load(Ordering::Relaxed) {
+            return Err(Error::unavailable("Synthetic outage"));
+        }
+        Ok(())
+    }
 }
 struct Unproven {
     file: Box<dyn PublicationEvidence>,
@@ -101,7 +222,16 @@ impl PublicationEvidence for Unproven {
 }
 impl ArchiveStorage for Disturbed {
     fn verify_archive(&self, archive_uuid: Uuid) -> Result<()> {
+        self.there()?;
         self.files.verify_archive(archive_uuid)
+    }
+    fn prove_writable(&self) -> Result<()> {
+        self.there()?;
+        self.written()?;
+        self.files.prove_writable()
+    }
+    fn has_room(&self) -> Result<bool> {
+        Ok(!self.full.load(Ordering::Relaxed))
     }
     fn read_staged(&self, key: &str, maximum_bytes: u64) -> Result<StagedPayload> {
         self.files.read_staged(key, maximum_bytes)
@@ -113,6 +243,8 @@ impl ArchiveStorage for Disturbed {
         if let Some(hook) = self.before_write.lock().unwrap().take() {
             hook();
         }
+        self.work()?;
+        self.written()?;
         let file = self.files.publish(request)?;
         Ok(match self.failing_proof.swap(0, Ordering::Relaxed) {
             0 => file,
@@ -133,6 +265,7 @@ impl ArchiveStorage for Disturbed {
         &self,
         request: ArchiveVerificationRequest<'_>,
     ) -> Result<Option<Box<dyn PublicationEvidence>>> {
+        self.work()?;
         self.files.verify_existing(request)
     }
     fn sees(&self, folder: &str, name: &str, byte_size: u64) -> Option<bool> {
@@ -147,7 +280,7 @@ impl Harness {
     pub async fn drain(&self, worker: &mut ArchiveWorker) {
         while worker.process_one().await.expect("Worker step") {}
     }
-    async fn start(
+    pub async fn start(
         &self,
         client: &Client,
         account: &str,
@@ -176,6 +309,11 @@ impl Harness {
     }
     /// As the app 0.00.10 does it: whatever may be uploaded is announced.
     pub async fn send(&self, client: &Client, slide: &Started) -> Ended {
+        self.send_as(client, slide, [Uuid::new_v4(), Uuid::new_v4()])
+            .await
+    }
+    /// With the numbers of its two requests. The app keeps them for as long as it asks again.
+    pub async fn send_as(&self, client: &Client, slide: &Started, keys: [Uuid; 2]) -> Ended {
         let claim = &slide.claim;
         let receipt = self
             .receipt(client, claim, &slide.receipt["receipt_id"])
@@ -186,11 +324,18 @@ impl Harness {
                 uploaded: false,
             };
         }
+        Ended {
+            receipt,
+            uploaded: self.send_again(client, slide, keys).await,
+        }
+    }
+    pub async fn announce(&self, client: &Client, slide: &Started, key: Uuid) -> Value {
+        let claim = &slide.claim;
         let mut declaration = slide.descriptor.clone();
         for (key, value) in lease(claim).as_object().unwrap() {
             declaration[key] = value.clone();
         }
-        declaration["receipt_id"] = receipt["receipt_id"].clone();
+        declaration["receipt_id"] = slide.receipt["receipt_id"].clone();
         declaration["report_id"] = json!(slide.report);
         let job = claim["job_id"].as_str().unwrap();
         let reply = self
@@ -198,17 +343,23 @@ impl Harness {
                 "POST",
                 &format!("/api/v1/jobs/{job}/uploads/init"),
                 Some(&client.token),
-                Some(Uuid::new_v4()),
+                Some(key),
                 Some(declaration),
             )
             .await;
         reply.expect(StatusCode::OK);
-        let upload = reply.json();
+        reply.json()
+    }
+    /// The requests alone, as when the app got no answer to one of them.
+    pub async fn send_again(&self, client: &Client, slide: &Started, keys: [Uuid; 2]) -> bool {
+        let claim = &slide.claim;
+        let job = claim["job_id"].as_str().unwrap();
+        let upload = self.announce(client, slide, keys[0]).await;
         let uploaded = upload["disposition"] == "upload_required";
         if uploaded {
             let headers = [
                 ("authorization", format!("Bearer {}", client.token)),
-                ("idempotency-key", Uuid::new_v4().to_string()),
+                ("idempotency-key", keys[1].to_string()),
                 ("x-job-id", job.into()),
                 ("x-run-id", claim["run_id"].as_str().unwrap().into()),
                 (
@@ -237,13 +388,58 @@ impl Harness {
             .await
             .expect(StatusCode::OK);
         }
-        Ended { receipt, uploaded }
+        uploaded
     }
-    async fn end(&self, client: &Client, worker: &mut ArchiveWorker, slide: &Started) {
+    /// Failed tasks are due at once and not in half a minute.
+    pub async fn no_wait(&self) {
+        sqlx::query("UPDATE library.processing_tasks SET not_before=clock_timestamp() WHERE state='retry_wait'")
+            .execute(&self.pool)
+            .await
+            .unwrap();
+    }
+    async fn archive_health(&self) -> String {
+        sqlx::query_scalar(
+            "SELECT verification_status FROM library.storage_roots WHERE location_key=$1",
+        )
+        .bind(ROOT)
+        .fetch_one(&self.pool)
+        .await
+        .unwrap()
+    }
+    async fn outage_ends(&self, archive: &Disturbed, worker: &mut ArchiveWorker, kind: &str) {
+        let waiting: Vec<(String, i32)> = sqlx::query_as(
+            "SELECT state,attempt_number FROM library.processing_tasks WHERE kind=$1 AND state='retry_wait'",
+        )
+        .bind(kind)
+        .fetch_all(&self.pool)
+        .await
+        .unwrap();
+        assert_eq!(waiting, [("retry_wait".into(), 0)]);
+        // Nothing is tried until it is back.
+        self.no_wait().await;
+        assert!(worker.process_one().await.is_err());
+        archive.away.store(false, Ordering::Relaxed);
+    }
+    pub async fn end(&self, client: &Client, worker: &mut ArchiveWorker, slide: &Started) {
         self.complete(client, &slide.claim).await;
         self.drain(worker).await;
         let end = self.terminal(client, &slide.claim).await;
-        assert_eq!(end["state"], "succeeded", "{end}");
+        assert_eq!(
+            end["state"],
+            "succeeded",
+            "{end}\n{}",
+            self.unfinished().await
+        );
+    }
+    /// The tasks that keep a job open, for the message of a failure.
+    async fn unfinished(&self) -> Value {
+        sqlx::query_scalar(
+            "SELECT coalesce(jsonb_agg(jsonb_build_object('kind',kind,'state',state,'error',error_type,'lease',lease_expires_at-clock_timestamp())),'[]')
+              FROM library.processing_tasks WHERE kind IN ('publish','verify','move') AND state NOT IN ('done','succeeded','stopped')",
+        )
+        .fetch_one(&self.pool)
+        .await
+        .unwrap()
     }
     async fn collect_as(
         &self,
@@ -264,7 +460,7 @@ impl Harness {
         ended
     }
     /// True when the photo was uploaded.
-    async fn collect(
+    pub async fn collect(
         &self,
         client: &Client,
         worker: &mut ArchiveWorker,
@@ -275,7 +471,7 @@ impl Harness {
             .await
             .uploaded
     }
-    async fn slide(&self, code: &str) -> Slide {
+    pub async fn slide(&self, code: &str) -> Slide {
         let row = sqlx::query(
             "SELECT s.file_id,s.location_id,s.status FROM library.post_photos s
              JOIN library.posts p ON p.id=s.post_id WHERE p.shortcode=$1",
@@ -679,18 +875,7 @@ async fn a_removed_photo_is_stored_again(h: &Harness, client: &Client, worker: &
     assert_eq!(h.photo("GONE4").await, id);
     assert_eq!(h.copies(&photo), 1);
 
-    // A photo that is only in the trash is not on the NAS either.
-    let trashed = png([7, 1, 0, 255]);
-    let binned = h.owned(FOLDER, "bin.png", &trashed, true).await;
-    std::fs::remove_file(h.file("Photos/bin.png")).unwrap();
-    sqlx::query("UPDATE library.photo_locations SET state='trashed' WHERE file_id=$1")
-        .bind(binned)
-        .execute(&h.pool)
-        .await
-        .unwrap();
-    assert!(h.collect(client, worker, "BINNED", &trashed).await);
-    assert_eq!(h.photo("BINNED").await, binned);
-    assert_eq!(h.copies(&trashed), 1);
+    trash::a_photo_out_of_the_archive_is_the_same_one_when_it_comes_back(h, client).await;
 }
 
 async fn an_edited_photo_does_not_replace_its_original(
@@ -716,11 +901,7 @@ async fn an_edited_photo_does_not_replace_its_original(
 
 /// Something goes wrong between the choice of a name and the last commit.
 async fn interruptions_lose_nothing(h: &Harness, client: &Client) {
-    let archive = Arc::new(Disturbed {
-        files: h.archive(),
-        before_write: Mutex::default(),
-        failing_proof: AtomicU32::default(),
-    });
+    let archive = Disturbed::new(h.archive());
     let mut worker = h.worker_with(archive.clone()).with_moves(h.archive());
     worker.start().await.unwrap();
 
@@ -764,17 +945,118 @@ async fn interruptions_lose_nothing(h: &Harness, client: &Client) {
     assert_eq!(h.copies(&photo), 0);
     let ended = h.terminal(client, &slide.claim).await;
     assert_eq!(ended["state"], "failed", "{ended}");
-    // The lease of the failed run ends.
-    sqlx::query(
-        "UPDATE library.job_runs SET state='interrupted' WHERE state IN ('leased','running')",
-    )
-    .execute(&h.pool)
-    .await
-    .unwrap();
+    // Its run ended with it: the app hears so, and cannot bring the job back to life.
+    h.keeps_its_promises("after a job failed under its computer")
+        .await;
+    let beat = format!(
+        "/api/v1/jobs/{}/heartbeat",
+        slide.claim["job_id"].as_str().unwrap()
+    );
+    let mut alive = lease(&slide.claim);
+    alive["progress"] = json!({});
+    let beat = h
+        .api(
+            "POST",
+            &beat,
+            Some(&client.token),
+            Some(Uuid::new_v4()),
+            Some(alive),
+        )
+        .await;
+    assert_eq!(beat.json()["code"], "lease_lost", "{}", beat.json());
+    let ended = h.terminal(client, &slide.claim).await;
+    assert_eq!(ended["state"], "failed", "{ended}");
     assert!(h.collect(client, &mut worker, "RACE", &photo).await);
     h.holds(&path, &other);
     let second = numbered(&name(OWNER, "RACE"), 2);
     h.holds(&at(FOLDER, &second), &photo);
+}
+
+/// The app stops, and Instagram sends another file of the same photo to the next run. Until a
+/// byte of the first file was sent, the last file that came is the one that is stored.
+async fn the_photo_comes_as_another_file(h: &Harness, client: &Client, worker: &mut ArchiveWorker) {
+    let next = async |code: &str, slide: &mut Started, payload: &[u8]| {
+        assert!(begun_again(h, client, code, slide, Some(payload.to_vec())).await);
+    };
+    let ends = async |code: &str, slide: &Started, unused: &[&[u8]], worker: &mut ArchiveWorker| {
+        h.drain(worker).await;
+        assert!(h.send(client, slide).await.uploaded, "{code}");
+        h.drain(worker).await;
+        h.end(client, worker, slide).await;
+        assert_eq!(h.slide(code).await.status, "saved");
+        assert_eq!(h.copies(&slide.payload), 1, "{code}");
+        for file in unused {
+            assert_eq!(h.copies(file), 0, "{code}");
+        }
+        let receipts: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM library.receipts r JOIN library.post_photos s ON s.id=r.asset_id
+             JOIN library.posts p ON p.id=s.post_id WHERE r.kind='asset' AND p.shortcode=$1",
+        )
+        .bind(code)
+        .fetch_one(&h.pool)
+        .await
+        .unwrap();
+        assert_eq!(receipts, 1, "{code}");
+    };
+    let files = |green: u8| [0, 1, 2].map(|blue| png([24, green, blue, 255]));
+
+    // Only reported, not analyzed.
+    let [small, large, _] = files(0);
+    let claim = h.claim_profile(client, OWNER).await;
+    h.discover(client, &claim, &["LATER1"]).await;
+    h.inspect(client, &claim, "LATER1").await;
+    let mut slide = Started {
+        receipt: h.declare(client, &claim, "LATER1", &small).await,
+        claim,
+        descriptor: Value::Null,
+        report: String::new(),
+        payload: small.clone(),
+    };
+    next("LATER1", &mut slide, &large).await;
+    ends("LATER1", &slide, &[&small], worker).await;
+
+    // Analyzed, and not found on the NAS.
+    let [small, large, _] = files(1);
+    let mut slide = h.start(client, OWNER, "LATER2", &small, Human).await;
+    h.drain(worker).await;
+    next("LATER2", &mut slide, &large).await;
+    ends("LATER2", &slide, &[&small], worker).await;
+
+    // Announced for upload, twice.
+    let [small, middle, large] = files(2);
+    let mut slide = h.start(client, OWNER, "LATER3", &small, Human).await;
+    h.drain(worker).await;
+    h.announce(client, &slide, Uuid::new_v4()).await;
+    next("LATER3", &mut slide, &middle).await;
+    h.drain(worker).await;
+    h.announce(client, &slide, Uuid::new_v4()).await;
+    next("LATER3", &mut slide, &large).await;
+    ends("LATER3", &slide, &[&small, &middle], worker).await;
+
+    // The other file is on the NAS already.
+    let [small, large, _] = files(3);
+    let mut slide = h.start(client, OWNER, "LATER4", &small, Human).await;
+    h.drain(worker).await;
+    let path = at(FOLDER, "Owner 24.png");
+    h.owned(FOLDER, "Owner 24.png", &large, true).await;
+    next("LATER4", &mut slide, &large).await;
+    h.drain(worker).await;
+    assert!(!h.send(client, &slide).await.uploaded);
+    h.end(client, worker, &slide).await;
+    assert_eq!(h.copies(&large), 1, "{path}");
+    assert_eq!(h.copies(&small), 0);
+
+    // Once it was sent, the first file stays and no other takes its place.
+    let [small, large, _] = files(4);
+    let slide = h.start(client, OWNER, "LATER5", &small, Human).await;
+    h.drain(worker).await;
+    assert!(h.send(client, &slide).await.uploaded);
+    let reply = h.preflight(client, &slide.claim, "LATER5", &large).await;
+    assert_eq!(reply.status, StatusCode::CONFLICT);
+    h.drain(worker).await;
+    h.end(client, worker, &slide).await;
+    assert_eq!(h.copies(&small), 1);
+    assert_eq!(h.copies(&large), 0);
 }
 
 async fn a_refused_photo_can_come_later(h: &Harness, client: &Client, worker: &mut ArchiveWorker) {
@@ -855,8 +1137,25 @@ async fn known_photos_are_never_lost_or_stored_twice() {
     a_removed_photo_is_stored_again(&h, &client, &mut worker).await;
     an_edited_photo_does_not_replace_its_original(&h, &client, &mut worker).await;
     interruptions_lose_nothing(&h, &client).await;
+    the_photo_comes_as_another_file(&h, &client, &mut worker).await;
+    super::ended::ended_runs_are_begun_again(&h, &client, &mut worker).await;
+    super::ended::a_photo_that_is_looked_for_is_not_passed_over(&h, &client, &mut worker).await;
+    super::ended::work_that_was_cut_off_is_free_at_once(&h, &client).await;
+    bell::the_worker_hears_of_new_work(&h, &client).await;
+    outages::outages_cost_no_tries(&h, &client).await;
+    outages::a_silent_archive_is_waited_for(&h, &client).await;
+    outages::a_copy_that_stayed_is_cleared(&h).await;
+    outages::a_busy_database_costs_no_tries(&h, &client).await;
+    outages::a_long_lock_costs_no_tries(&h, &client).await;
+    outages::a_clock_set_back_holds_nothing_up(&h, &client).await;
+    outages::the_owner_lets_all_work_stand_still(&h, &client).await;
     a_refused_photo_can_come_later(&h, &client, &mut worker).await;
     two_computers_bring_the_same_bytes(&h, &client, &other, &mut worker).await;
+    super::computers::a_job_ends_while_it_is_asked_for(&h, &client, &other).await;
+    super::computers::another_computer_goes_on(&h, &client, &other, &mut worker).await;
+    super::computers::a_post_of_two_profiles(&h, &client, &mut worker).await;
+    super::computers::a_run_of_october_goes_on(&h, &client, &mut worker).await;
+    h.keeps_its_promises("after all arrivals").await;
     // No change of a name is open. Only the two whose records named each other's file were
     // given up, because the writer read the files first.
     let moves: Vec<(String, Option<String>, i64)> = sqlx::query_as(
@@ -872,4 +1171,6 @@ async fn known_photos_are_never_lost_or_stored_twice() {
         ("stopped".into(), Some("other_bytes".into()), 2),
         "{moves:?}"
     );
+    outages::a_failing_photo_is_given_up(&h, &client).await;
+    h.keeps_its_promises("after a photo was given up").await;
 }

@@ -1,0 +1,126 @@
+/* A rest: the ring and the clock run down together. */
+.below > .rest {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-28);
+  padding: var(--space-16) var(--space-28);
+}
+.rest p {
+  margin-top: var(--space-6);
+}
+.rest-clock {
+  position: relative;
+  flex: none;
+  width: min(190px, 44%);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+}
+.rest-clock svg {
+  position: absolute;
+  inset: 0;
+  rotate: -90deg;
+}
+.rest-clock circle {
+  fill: none;
+  stroke: var(--surface-2);
+  stroke-width: 9;
+}
+.rest-clock circle + circle {
+  stroke: var(--accent);
+  stroke-linecap: round;
+}
+.rest-clock b {
+  font-size: var(--size-34);
+  letter-spacing: var(--track-heading);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A long rest: the clock is the largest thing on the screen, and why stands beside it. */
+.collect > .resting {
+  margin-top: var(--space-14);
+}
+.resting {
+  display: flex;
+  align-items: center;
+  gap: var(--space-28);
+  padding: var(--space-14) var(--space-20) var(--space-14) var(--space-28);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  animation: sui-arrive var(--move) var(--ease);
+}
+.resting-clock {
+  flex: none;
+  display: grid;
+  gap: var(--space-4);
+  padding-right: var(--space-28);
+  border-right: 1px solid var(--line);
+}
+.resting-clock span {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--text-2);
+  font-size: var(--size-13);
+}
+.resting[data-tone='warn'] .resting-clock span {
+  color: var(--warn);
+}
+.resting-clock b {
+  font-size: var(--size-44);
+  font-weight: var(--weight-black);
+  letter-spacing: var(--track-title);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.resting-words {
+  flex: 1;
+  min-width: 0;
+}
+.resting-words h2 {
+  font-size: var(--size-18);
+  letter-spacing: var(--track-heading);
+}
+.resting-words h2 span {
+  margin-left: var(--space-6);
+  color: var(--text-2);
+  font-size: var(--size-14);
+  font-weight: var(--weight-text);
+  letter-spacing: var(--track-text);
+}
+.resting-words small {
+  display: block;
+  color: var(--text-3);
+  font-size: var(--size-13);
+}
+.resting-words p {
+  margin-top: var(--space-4);
+}
+.resting-why {
+  color: var(--text-2);
+  font-size: var(--size-14);
+  text-wrap: pretty;
+}
+.resting-why b {
+  color: var(--text);
+}
+.resting > button {
+  flex: none;
+}
+@media (max-width: 1000px) {
+  .resting {
+    flex-wrap: wrap;
+    gap: var(--space-12) var(--space-20);
+    padding: var(--space-14) var(--space-16);
+  }
+  .resting-clock {
+    padding-right: var(--space-20);
+  }
+  .resting-clock b {
+    font-size: var(--size-30);
+  }
+  .resting-words {
+    flex-basis: 60%;
+  }
+}

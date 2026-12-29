@@ -1,6 +1,7 @@
 //! What the app shows of this program: the photo it is at, the text as far as it is written
 //! and the last results. Nothing of the work depends on it. Photos are named by their SHA-256.
-use super::{history::History, *};
+use super::{desk, history::History, *};
+use muselens_client_engine::caption_server::Refusal;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const NAME: &str = "recent.json";
@@ -180,15 +181,22 @@ pub(crate) fn server(dir: &Path, away: Option<&str>) {
 }
 
 /// Why a pass ended early, in the log of the app. The report of the state keeps only the last one.
-pub(crate) fn ended(code: &str, reason: &str) {
+pub(crate) fn ended(error: &(dyn std::error::Error + 'static)) {
     let Some(logs) = logs() else { return };
-    let reason: String = reason.chars().take(500).collect();
-    let fields = json!({"code": code, "message": reason});
-    let _ = muselens_logs::append(&logs, "captions", "WARN", fields);
+    let _ = muselens_logs::append(&logs, "captions", "WARN", end(error));
+}
+/// The message stays on this computer. The central log takes the field that could not be read.
+fn end(error: &(dyn std::error::Error + 'static)) -> Value {
+    let reason: String = error.to_string().chars().take(500).collect();
+    if let Some(Refusal::Unread(place)) = error.downcast_ref() {
+        return json!({"code":"answer_unread","misfit":place,"message":reason});
+    }
+    let code = desk::away(error).map_or("pass_ended", |_| "no_server");
+    json!({"code":code,"message":reason})
 }
 /// The folder with the log of the app.
 pub(crate) fn logs() -> Option<PathBuf> {
-    Some(home()?.join("Operations/logs"))
+    Some(muselens_core::app_folder::logs(&home()?))
 }
 
 /// What a code means, without any text of a model.
@@ -238,7 +246,7 @@ pub(crate) fn app_contents(dir: &Path) -> PathBuf {
         .ok()
         .and_then(|bytes| String::from_utf8(bytes).ok())
         .map(PathBuf::from)
-        .filter(|path| path.is_absolute() && path.join("Helpers/muselens-processor").is_file())
+        .filter(|path| path.is_absolute() && path.join(Current::PROCESSOR).is_file())
         .unwrap_or_else(|| PathBuf::from("/Applications/MuseLens.app/Contents"))
 }
 
@@ -246,6 +254,24 @@ pub(crate) fn app_contents(dir: &Path) -> PathBuf {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn an_answer_that_could_not_be_read_is_no_server_that_is_away() {
+        let place = "CaptionFinished.ended:required";
+        let told = end(&Refusal::Unread(place.into()));
+        assert_eq!(
+            (&told["code"], &told["misfit"]),
+            (&json!("answer_unread"), &json!(place))
+        );
+        for (error, code) in [
+            (Refusal::Away("no_answer"), "no_server"),
+            (Refusal::Rests, "pass_ended"),
+        ] {
+            let told = end(&error);
+            assert_eq!(told["code"], code);
+            assert!(told.get("misfit").is_none());
+        }
+    }
 
     #[test]
     fn the_app_reads_what_is_written_now_and_what_became_of_it() {

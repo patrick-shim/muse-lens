@@ -1,11 +1,11 @@
 //! Runs the archive writer against an archive on which the owner, crashes and lost answers
 //! act between any two calls. Every file is followed by its entry number: the writer never
 //! copies, so a file is lost when its number has no name outside the working folder.
-use muselens_core::{Error, Result, names::collision_key};
+use muselens_core::{Error, ErrorKind, Result, names::collision_key};
 use muselens_media::bytes::hash_bytes;
 use muselens_media::mover::{
-    ArchiveFiles, Checked, Closed, Entry, Expected, FilePath, Folder, Lease, Linked, MoveJournal,
-    Mover, Order, Outcome, Slot, Source, WORK_FOLDER,
+    ArchiveFiles, Checked, Closed, Entry, Expected, FilePath, Folder, IN_USE, Lease, Linked,
+    MoveJournal, Mover, Order, Outcome, Slot, Source, WORK_FOLDER,
 };
 use std::{
     cell::RefCell,
@@ -70,6 +70,7 @@ struct MemoryState {
     refuse_links_to: Option<String>,
     foreign: HashSet<u64>,
     damaged: HashSet<u64>,
+    in_use: HashSet<u64>,
 }
 impl MemoryState {
     fn lookup(&mut self, at: &FilePath) -> Option<u64> {
@@ -85,6 +86,16 @@ impl MemoryState {
     }
 }
 impl Memory {
+    /// The NAS lets nobody move the file while another program has it.
+    pub fn use_file(&self, at: &FilePath, in_use: bool) {
+        let mut disk = self.0.borrow_mut();
+        let inode = disk.names[&key(at)];
+        if in_use {
+            disk.in_use.insert(inode);
+        } else {
+            disk.in_use.remove(&inode);
+        }
+    }
     pub fn refuse_links_to(&self, folder: &str) {
         self.0.borrow_mut().refuse_links_to = Some(folder.into());
     }
@@ -202,6 +213,17 @@ impl ArchiveFiles for Memory {
             !disk.names.contains_key(&to),
             "A held file would be replaced"
         );
+        if disk
+            .names
+            .get(&key(from))
+            .is_some_and(|inode| disk.in_use.contains(inode))
+        {
+            return Err(Error::new(
+                ErrorKind::Unavailable,
+                IN_USE,
+                "Synthetic: the file is in use",
+            ));
+        }
         let Some(inode) = disk.names.remove(&key(from)) else {
             return Ok(false);
         };
@@ -307,6 +329,7 @@ pub struct Scenario {
     pub to: &'static str,
     pub files: Vec<(&'static str, &'static str)>,
     pub needs_other_copy: bool,
+    pub for_good: bool,
 }
 
 #[derive(Default)]
@@ -464,9 +487,26 @@ impl<D: Disk> Rig<D> {
                 self.state.borrow_mut().linked_late = true;
                 self.disk.link(&from, &to).map(|_| ())
             }
-            Change::Drop(slot) => self.disk.drop_slot(&slot),
+            Change::Drop(slot) => self.drop_slot(&slot),
             Change::Aside(slot, to) => self.disk.set_aside(&slot, &to).map(|_| ()),
         };
+    }
+    /// The last name of a file goes only when the owner wants just that, and only of the photo.
+    fn drop_slot(&self, slot: &Slot) -> Result<()> {
+        let all = self.disk.all();
+        let held = all
+            .iter()
+            .find(|(at, ..)| at.folder == WORK_FOLDER && at.name == slot.name());
+        if let Some((_, inode, content)) = held
+            && self.scenario.for_good
+            && content == PHOTO
+            && all.iter().filter(|(_, other, _)| other == inode).count() == 1
+        {
+            let mut state = self.state.borrow_mut();
+            assert!(state.open, "Deleted after the end");
+            state.kept.remove(inode);
+        }
+        self.disk.drop_slot(slot)
     }
     /// One call of the writer. What is planned for this moment happens first.
     fn call<T>(&self, change: Option<Change>, run: impl FnOnce() -> Result<T>) -> Result<T> {
@@ -604,6 +644,15 @@ impl<D: Disk> Rig<D> {
         if state.open {
             return Err("The intent is open".into());
         }
+        if self.scenario.for_good && state.problem.is_none() {
+            // Also when the owner put something else there meanwhile.
+            let left = all.iter().any(|(_, inode, _)| *inode == state.photo);
+            return if left {
+                Err("Recorded as deleted, but there".into())
+            } else {
+                Ok(())
+            };
+        }
         if !state.photo_touched {
             let names = all.iter().filter(|(_, inode, _)| *inode == state.photo);
             let names: Vec<_> = names.map(|(at, _, _)| text(at)).collect();
@@ -655,7 +704,9 @@ impl<D: Disk> ArchiveFiles for Files<'_, D> {
         self.0
             .call(Some(Change::Link(from.clone(), to.clone())), || {
                 let linked = self.0.disk.link(from, to)?;
-                if linked == Linked::Done && *to == path(self.0.scenario.to) {
+                // What is deleted gets no name. Another file that was there goes back.
+                let named = !self.0.scenario.for_good && *to == path(self.0.scenario.to);
+                if linked == Linked::Done && named {
                     let all = self.0.disk.all();
                     let placed = all.iter().find(|(at, _, _)| at == to);
                     let photo = placed.is_some_and(|(_, _, content)| content == PHOTO);
@@ -668,9 +719,8 @@ impl<D: Disk> ArchiveFiles for Files<'_, D> {
             })
     }
     fn drop_slot(&self, slot: &Slot) -> Result<()> {
-        self.0.call(Some(Change::Drop(slot.clone())), || {
-            self.0.disk.drop_slot(slot)
-        })
+        self.0
+            .call(Some(Change::Drop(slot.clone())), || self.0.drop_slot(slot))
     }
     fn set_aside(&self, slot: &Slot, to: &FilePath) -> Result<Linked> {
         self.0
@@ -700,6 +750,7 @@ impl<D: Disk> MoveJournal for Journal<'_, D> {
                 archive: ARCHIVE,
                 root: "nas".into(),
                 needs_other_copy: self.0.scenario.needs_other_copy,
+                for_good: self.0.scenario.for_good,
                 from: path(self.0.scenario.from),
                 to: path(self.0.scenario.to),
                 expected: expected(),

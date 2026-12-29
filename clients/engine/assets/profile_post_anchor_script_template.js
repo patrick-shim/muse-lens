@@ -13,7 +13,7 @@ __PROFILE_POST_MEMBERSHIP_HELPER__
       try {
         const url = new URL(anchor.href, location.href);
         if (url.protocol !== 'https:' ||
-            !['www.instagram.com', 'instagram.com'].includes(url.hostname) ||
+            !__INSTAGRAM_HOSTS__.includes(url.hostname) ||
             (url.port !== '' && url.port !== '443') ||
             url.username || url.password) return '';
         const canonical = url.pathname.match(

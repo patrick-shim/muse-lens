@@ -1,0 +1,109 @@
+//! What the owner is told about the logins.
+use super::*;
+
+#[test]
+fn the_limits_that_hold_now_say_why_they_are_lower() {
+    assert_eq!(new().lowered(), None);
+    let mut pace = new();
+    let round = act(&mut pace, T).round;
+    pace.slow_down(T, (MAC, Uuid::new_v4()), round, None, false);
+    let refused = |posts_a_day| {
+        Some(Lowered {
+            posts_a_day,
+            refused: true,
+        })
+    };
+    let whole = pace.speed.posts_a_day();
+    assert_eq!(pace.lowered(), refused(whole / FACTOR_AFTER_429));
+    let share = pace.lowered().unwrap().share(200, pace.speed);
+    assert_eq!(share, 200 / FACTOR_AFTER_429);
+    // Slow pages alone are not a refusal.
+    let slow = LoginPace {
+        factor: 2,
+        floor: 1,
+        ..new()
+    };
+    assert_eq!(slow.lowered().map(|lowered| lowered.refused), Some(false));
+}
+
+#[test]
+fn a_list_can_go_on_long_before_the_next_post() {
+    let mut pace = new();
+    assert_eq!(pace.posts_from(T), None);
+    // More posts than the lowered limit has, half a day ago.
+    count_posts(&mut pace, T - 12 * HOUR, 400);
+    pace.floor = FACTOR_AFTER_429;
+    pace.factor = FACTOR_AFTER_429;
+    let from = pace.posts_from(T).unwrap();
+    assert!(
+        (T + 11 * HOUR..=T + 13 * HOUR).contains(&from),
+        "{}",
+        from - T
+    );
+    assert!(ask(&mut pace.clone(), T, Wanted::List, Report::default()).granted);
+    let logins = |paces: &[&LoginPace]| Logins::new(paces.iter().copied().cloned(), T);
+    let one = logins(&[&pace, &new()]);
+    assert_eq!((one.used.len(), one.posts_from), (1, Some(from)));
+    assert_eq!(one.lowered, pace.lowered());
+    // Two logins have two times, and it is not known which one goes on.
+    assert_eq!(logins(&[&pace, &pace]).posts_from, None);
+}
+fn count_posts(pace: &mut LoginPace, at: i64, posts: i64) {
+    looking::count(&mut pace.actions, at, posts);
+}
+
+#[test]
+fn a_full_day_stays_the_reason_until_its_last_minute() {
+    let told = |pace: &mut LoginPace, now| {
+        let wait = act(pace, now).wait.unwrap();
+        (wait.until.unwrap() - now, pace.limited(&wait, now))
+    };
+    let mut pace = new();
+    count_posts(&mut pace, T, 500);
+    let (left, limit) = told(&mut pace, T + HOUR);
+    assert!(left > 22 * HOUR);
+    assert_eq!(limit, Some(Limited::Day));
+    let end = T + HOUR + left;
+    for before in [40 * 60, 60, 1] {
+        let now = end - before;
+        assert_eq!(told(&mut pace, now), (before, Some(Limited::Day)));
+    }
+    assert!(act(&mut pace, end).granted);
+
+    // After a refusal fewer are left, and that is told.
+    let mut pace = at_factor(FACTOR_AFTER_429);
+    count_posts(&mut pace, T, 500 / FACTOR_AFTER_429);
+    let (left, _) = told(&mut pace, T + HOUR);
+    let soon = told(&mut pace, T + HOUR + left - 40 * 60);
+    assert_eq!(soon, (40 * 60, Some(Limited::DayLowered)));
+}
+
+#[test]
+fn a_shorter_limit_is_not_told_as_the_day() {
+    let limit = |pace: &mut LoginPace, now| {
+        let wait = act(pace, now).wait.unwrap();
+        pace.limited(&wait, now)
+    };
+    // As many as an hour may have, and the day has room.
+    let mut pace = new();
+    count_posts(&mut pace, T, 150);
+    assert_eq!(limit(&mut pace, T + 20 * 60), None);
+    // The rest after work is no limit at all.
+    let rest = Wait {
+        reason: Rest,
+        until: Some(T + 60),
+    };
+    assert_eq!(pace.limited(&rest, T), None);
+    // The owner's hours, long before they open and right before it.
+    let mut pace = with_hours(Hours::default());
+    for now in [korea(3), korea(10) - 60] {
+        assert_eq!(limit(&mut pace, now), Some(Limited::Hours));
+    }
+    // The day is set aside: only the ten minutes count.
+    let mut pace = with_hours(Hours {
+        day_free_until: Some(korea(23)),
+        ..Hours::default()
+    });
+    count_posts(&mut pace, korea(11), 500);
+    assert_eq!(limit(&mut pace, korea(11) + 60), None);
+}

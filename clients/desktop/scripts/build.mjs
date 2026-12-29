@@ -12,11 +12,22 @@ const platform = flag >= 0 ? process.argv[flag + 1] : process.platform === 'win3
 if (platform !== 'mac' && platform !== 'windows') throw new Error('--platform mac or windows');
 await rm(at('out'), { recursive: true, force: true });
 await mkdir(at('out/ui'), { recursive: true });
-const common = { bundle: true, logLevel: 'warning', legalComments: 'linked', absWorkingDir: at('.') };
+// When this app was made. Trials of one version differ in it only.
+const define = { MUSELENS_MADE: String(Date.now()) };
+const common = { define, bundle: true, logLevel: 'warning', legalComments: 'linked', absWorkingDir: at('.') };
+// `--trial` names the version as try-mac.sh does, for the tests that need an app like the owner's.
+const trial = {
+  name: 'trial',
+  setup(plugin) {
+    if (process.argv.includes('--trial')) plugin.onLoad({ filter: /[\\/]src[\\/]shared[\\/]release\.ts$/ }, async ({ path }) => ({
+      contents: (await readFile(path, 'utf8')).replace(/(CLIENT_VERSION = '[\d.]+)'/, "$1 개발'"), loader: 'ts',
+    }));
+  },
+};
 // What ends up in the program, to name whose work it is.
 const inputs = new Set();
 async function program(options) {
-  const { metafile } = await build({ ...common, ...options, metafile: true });
+  const { metafile } = await build({ plugins: [trial], ...common, ...options, metafile: true });
   for (const input of Object.keys(metafile.inputs)) inputs.add(input);
 }
 await program({
@@ -50,7 +61,7 @@ for (const system of ['mac', 'windows']) {
   await build({
     ...common,
     stdin: {
-      contents: `import { command as check } from './controller';
+      contents: `import { command as check } from './controller/command';
         import { ${system} } from './${system}/system';
         export const command = (value) => check(value, ${system}.captionCommand);`,
       resolveDir: at('src/host'),
@@ -66,7 +77,7 @@ for (const system of ['mac', 'windows']) {
 // The parts of the host on their own. They share one copy of what they have in common.
 await build({
   ...common,
-  entryPoints: ['awake-limit', 'contracts', 'engine', 'protocol', 'storage', 'trace', 'mac/automatic', 'mac/files', 'mac/system', 'windows/caption-routing', 'windows/files', 'windows/system'].map((n) => at(`src/host/${n}.ts`)),
+  entryPoints: ['addresses', 'awake-limit', 'browser-name', 'contracts', 'engine', 'instagram', 'protocol', 'storage', 'trace', 'captions/computers', 'captions/desk', 'captions/program', 'controller/recovery', 'mac/files', 'mac/system', 'windows/files', 'windows/system'].map((n) => at(`src/host/${n}.ts`)),
   outdir: at('out/test/host'),
   outbase: at('src/host'),
   outExtension: { '.js': '.mjs' },
@@ -78,9 +89,11 @@ await build({
 // The pure modules on their own, for the tests.
 await build({
   ...common,
-  entryPoints: ['away', 'captions', 'data-copy', 'directory', 'collections', 'commands', 'control', 'former', 'former-app', 'engine-view', 'engine-backend', 'judged', 'library', 'login-copy', 'log', 'outage', 'own', 'photo-trial', 'photos', 'pictures', 'requests', 'screen-again', 'second-start', 'sign-in'].map((n) => at(`src/main/${n}.ts`)).concat(
-    ['presentation', 'icons', 'line'].map((n) => at(`src/shared/${n}.ts`)),
-    at('src/host/mac-captions.ts'),
+  entryPoints: ['app-settings', 'captions', 'data-copy', 'directory', 'dropped', 'collections', 'commands', 'control', 'former', 'former-app', 'alarms', 'health', 'engine-view', 'engine-backend', 'judged', 'library', 'login-copy', 'login-watch', 'log', 'machine', 'no-network', 'outage', 'own', 'photo-trial', 'photos', 'pictures', 'presence', 'refusal', 'report', 'requests', 'room', 'schedule', 'screen-again', 'second-start', 'sign-in', 'start-refused', 'versions'].map((n) => at(`src/main/${n}.ts`)).concat(
+    ['presentation', 'collecting', 'history', 'icons', 'line', 'ticker'].map((n) => at(`src/shared/${n}.ts`)),
+    at('src/main/backend/by-schedule.ts'),
+    at('src/main/backend/in-turn.ts'),
+    at('src/main/backend/refusals.ts'),
   ),
   outdir: at('out/test'),
   entryNames: '[name]',
@@ -99,7 +112,7 @@ await program({
   // ui is source outside this folder: it must use the React of this program.
   alias: { react: at('node_modules/react'), 'react-dom': at('node_modules/react-dom') },
   nodePaths: [at('node_modules')],
-  define: { 'process.env.NODE_ENV': '"production"' },
+  define: { ...define, 'process.env.NODE_ENV': '"production"' },
 });
 const { name: product } = JSON.parse(await readFile(at('../../release.json'), 'utf8'));
 await writeFile(at('out/ui/index.html'), (await readFile(at('ui/index.html'), 'utf8')).replace('%PRODUCT_NAME%', product));

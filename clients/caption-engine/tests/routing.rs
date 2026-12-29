@@ -228,3 +228,18 @@ async fn a_slow_own_computer_keeps_hosted_services_out() {
     let nothing = [away().await, away().await];
     assert!(plan(&nothing, None, Some(0)).await.allows_hosted());
 }
+
+#[tokio::test]
+async fn a_model_that_is_gone_is_told_from_one_that_was_pulled_anew() {
+    let origins = [
+        serve(computer(20, "a")).await,
+        serve(computer(20, "b")).await,
+        serve(computer(20, "c")).await,
+    ];
+    let mut targets = targets(&origins);
+    targets[0].model = "removed:8b".into();
+    targets[1].digest = "b".repeat(64);
+    let plan = discover_as(&MemoryStore::default(), &targets, None, None).await;
+    assert_eq!(reasons(&plan), ["missing_model", "changed_model", "ready"]);
+    assert_eq!(plan.order, [2]);
+}

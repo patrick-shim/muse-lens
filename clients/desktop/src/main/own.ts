@@ -1,58 +1,92 @@
-// What this app itself keeps, beside what the host and the server keep.
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+// What this app itself keeps and no other computer needs. Its settings are in `app-settings.ts`.
+import { isSituation, type Situation } from '../../../../ui/src/words';
+import { UNREAD } from '../../../../server/generated/situations';
+import type { Missed, UnreadFile } from '../shared/view';
+import { isFields, readSmall, writeSmall, type Unreadable } from './small-file';
 
-export type OwnSettings = {
-  autoResume: boolean;
-  notify: boolean;
+export type OwnState = {
   /** Work was going on when the app was last seen, and the owner had not stopped it. */
   working: boolean;
+  /** The app runs. Still there at its next start, nobody had closed it: it broke down, or the power went. */
+  open?: true | undefined;
+  /** All profiles were asked for, and the stopped work of some goes on first. */
+  everybody?: true | undefined;
+  /** The profiles that were chosen to be collected from in turn, and those of them that are not done. */
+  chosen?: { names: string[]; left: string[] } | undefined;
+  /** The turn that goes on of a set that this computer has for itself: of which set, which one, and since when nothing happens in it. */
+  turn?: { set: number; due: string; still?: number } | undefined;
+  /** Turns, named by their set and day, that do not begin again before `next`. */
+  rests?: { turn: string; next: number }[] | undefined;
+  /** Whom the last collection of all could not collect from. */
+  missed?: Missed[] | undefined;
   /** Names of the caption computers by their address. */
   names: Record<string, string>;
+  /** Whether the system was last told to start the app with the computer. What its owner changed there since stays. */
+  atLogin?: boolean;
+  /** Why asking to be connected came to nothing, until this computer asks again. */
+  unconnected?: Situation | undefined;
+  /** The owner was told once that the app goes on without its window. */
+  toldAboutClose?: true;
+  /** Files that could not be read, until the owner has seen it. */
+  unread?: UnreadFile[] | undefined;
 };
 
-const DEFAULTS: OwnSettings = { autoResume: false, notify: true, working: false, names: {} };
-
-/** A small file of JSON that nothing depends on: unreadable is the same as empty. */
-export function readFile<T>(path: string): Partial<T> {
-  try {
-    const value = JSON.parse(readFileSync(path, 'utf8')) as unknown;
-    return typeof value === 'object' && value !== null ? (value as Partial<T>) : {};
-  } catch {
-    return {};
-  }
-}
-export function writeFile(path: string, value: unknown) {
-  try {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(`${path}.next`, JSON.stringify(value), { mode: 0o600 });
-    renameSync(`${path}.next`, path);
-  } catch (error) {
-    console.error('Not written', error);
-  }
-}
+const isNames = (value: unknown): value is string[] => Array.isArray(value) && value.every((one) => typeof one === 'string');
+const isChosen = (value: unknown): value is { names: string[]; left: string[] } => isFields(value) && isNames(value.names) && isNames(value.left) && value.left.length > 0;
+/** There was one set before, and `begun` told that its turn went on. */
+const isTurn = (value: unknown): value is { set?: unknown; due: string; still?: unknown } => isFields(value) && typeof value.due === 'string' && (typeof value.set === 'number' || value.begun === true);
+const isRest = (value: unknown): value is { turn: string; next: number } => isFields(value) && typeof value.turn === 'string' && typeof value.next === 'number';
+const isMissed = (value: unknown): value is Missed => isFields(value) && typeof value.name === 'string' && isSituation(value.situation);
+const isUnread = (value: unknown): value is UnreadFile =>
+  isFields(value) && typeof value.name === 'string' && Object.hasOwn(UNREAD, value.name) && typeof value.at === 'number' && ['string', 'undefined'].includes(typeof value.aside);
 
 export class Own {
-  #now: OwnSettings;
+  #now: OwnState;
+  /** The app ended the last time without being closed. */
+  readonly cutOff: boolean;
 
   /** Without a path nothing outlives the app. */
-  constructor(readonly path?: string) {
-    const kept = path ? readFile<OwnSettings>(path) : {};
+  constructor(
+    readonly path?: string,
+    unreadable?: Unreadable,
+  ) {
+    const kept = path ? readSmall(path, unreadable) : {};
+    this.cutOff = kept.open === true;
     this.#now = {
-      autoResume: kept.autoResume === true,
-      notify: kept.notify !== false,
       working: kept.working === true,
-      names: { ...DEFAULTS.names, ...kept.names },
+      ...(kept.everybody === true ? { everybody: true as const } : {}),
+      ...(isChosen(kept.chosen) ? { chosen: { names: kept.chosen.names, left: kept.chosen.left } } : {}),
+      ...(Array.isArray(kept.missed) && kept.missed.some(isMissed) ? { missed: kept.missed.filter(isMissed) } : {}),
+      ...(isTurn(kept.turn) ? { turn: { set: typeof kept.turn.set === 'number' ? kept.turn.set : 1, due: kept.turn.due, ...(typeof kept.turn.still === 'number' ? { still: kept.turn.still } : {}) } } : {}),
+      ...(Array.isArray(kept.rests) && kept.rests.some(isRest) ? { rests: kept.rests.filter(isRest) } : {}),
+      names: isFields(kept.names) ? Object.fromEntries(Object.entries(kept.names).filter((entry): entry is [string, string] => typeof entry[1] === 'string')) : {},
+      ...(typeof kept.atLogin === 'boolean' ? { atLogin: kept.atLogin } : {}),
+      ...(typeof kept.unconnected === 'string' && isSituation(kept.unconnected) ? { unconnected: kept.unconnected } : {}),
+      ...(kept.toldAboutClose === true ? { toldAboutClose: true as const } : {}),
+      ...(Array.isArray(kept.unread) && kept.unread.some(isUnread) ? { unread: kept.unread.filter(isUnread) } : {}),
     };
   }
-  get settings(): Readonly<OwnSettings> {
+  get state(): Readonly<OwnState> {
     return this.#now;
   }
-  change(patch: Partial<OwnSettings>) {
+  change(patch: Partial<OwnState>) {
     const next = { ...this.#now, ...patch };
     if (JSON.stringify(next) === JSON.stringify(this.#now)) return;
     this.#now = next;
-    if (this.path) writeFile(this.path, next);
+    if (this.path) writeSmall(this.path, next);
+  }
+  opened() {
+    this.change({ open: true });
+  }
+  closed() {
+    this.change({ open: undefined });
+  }
+  /** The newest of each file is what counts for the owner. The log has all of them. */
+  unreadable(files: readonly UnreadFile[]) {
+    if (!files.length) return;
+    const kind = ({ name }: UnreadFile) => name.replace(/_(before|lost)$/, '');
+    const before = (this.#now.unread ?? []).filter((file) => !files.some((one) => kind(one) === kind(file)));
+    this.change({ unread: [...before, ...files] });
   }
   name(address: string, name: string) {
     const { [address]: _, ...others } = this.#now.names;

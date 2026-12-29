@@ -1,13 +1,15 @@
 //! The connection of the server to its database. The server opens this by its outside
-//! address only and asks for the password with every step.
+//! address only and asks for the password with every step. The check of the records is asked
+//! for like everything else.
 use super::{
     client::{Credentials, Server, secret},
     routes,
 };
 use crate::{
     outcome::{Done, Exit, Failure, Out, agreed},
-    show,
+    show::{self, text},
 };
+use muselens_terminal::Consent;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
@@ -15,8 +17,10 @@ const CSRF: &str = "muselens_database_csrf";
 
 #[derive(clap::Args)]
 pub(super) struct Target {
+    /// DB 서버의 주소
     #[arg(long)]
     host: String,
+    /// DB 서버의 포트
     #[arg(long, default_value_t = 5432)]
     port: u16,
     /// 서버가 쓸 비밀번호가 든 파일. 지금 연결한 곳이면 없어도 됩니다
@@ -34,9 +38,11 @@ pub(super) enum Database {
     Save {
         #[command(flatten)]
         target: Target,
-        #[arg(long)]
-        yes: bool,
+        #[command(flatten)]
+        yes: Consent,
     },
+    /// 기록이 지켜야 할 약속을 모두 지키는지 확인하기. 읽기만 하고, 어긋나면 1로 끝납니다
+    Verify,
     /// 빈 데이터베이스에 표 만들기. 비어 있지 않으면 거절합니다
     Initialize {
         #[command(flatten)]
@@ -44,9 +50,16 @@ pub(super) enum Database {
         /// 표를 만들 계정의 비밀번호가 든 파일
         #[arg(long)]
         migration_password_file: PathBuf,
-        #[arg(long)]
-        yes: bool,
+        #[command(flatten)]
+        yes: Consent,
     },
+}
+
+impl Database {
+    /// It needs a session, and the server a database.
+    pub(super) const fn is_about_records(&self) -> bool {
+        matches!(self, Self::Verify)
+    }
 }
 
 type Fields = Vec<(&'static str, String)>;
@@ -115,6 +128,7 @@ fn wanted(facts: Value, results: &[&str]) -> Result<Value, Failure> {
 
 pub(super) async fn run(server: &Server, command: Database, out: &Out) -> Done {
     let facts = match command {
+        Database::Verify => return verify(server, out).await,
         Database::Show => step(server, "authorize", Vec::new()).await?,
         Database::Check(target) => {
             let mut facts = step(server, "check", target.fields()?).await?;
@@ -162,4 +176,28 @@ pub(super) async fn run(server: &Server, command: Database, out: &Out) -> Done {
     };
     out.tell(&facts, || show::facts(&facts));
     Ok(())
+}
+
+/// Whether the records keep what they promise.
+pub(super) async fn verify(server: &Server, out: &Out) -> Done {
+    let facts = server.to(routes::RECORDS_CHECK).done().await?;
+    let examples = |row: &Value| {
+        let examples = row["examples"].as_array().map_or(&[][..], Vec::as_slice);
+        examples.iter().map(text).collect::<Vec<_>>().join(", ")
+    };
+    let columns: [show::Column<'_>; 3] = [
+        ("약속", &|row| text(&row["means"])),
+        ("어긋남", &|row| text(&row["broken"])),
+        ("예", &examples),
+    ];
+    let checks = facts["checks"].as_array().map_or(&[][..], Vec::as_slice);
+    out.tell(&facts, || show::table(&columns, checks));
+    if facts["broken"] == 0 {
+        return Ok(());
+    }
+    Err(Failure::new(
+        Exit::Refused,
+        "records_broken",
+        "약속과 어긋난 기록이 있습니다. 바꾼 것은 없습니다.",
+    ))
 }

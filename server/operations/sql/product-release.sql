@@ -28,7 +28,7 @@ DECLARE
     previous_document jsonb;
     current_document jsonb;
     -- A rehearsal runs on a copy that only the local socket reaches.
-    rehearsal boolean := current_database()='muselens_db_dev' AND inet_server_addr() IS NULL;
+    rehearsal boolean := right(current_database(),4)='_dev' AND inet_server_addr() IS NULL;
 BEGIN
     IF version !~ '^[0-9]{1,4}(\.[0-9]{1,4}){2}$' OR build NOT BETWEEN 1 AND 2147483647
        OR (previous_version IS NULL) <> (previous_build IS NULL)
@@ -36,7 +36,7 @@ BEGIN
        OR expected_digest !~ '^[0-9a-f]{64}$' THEN
         RAISE EXCEPTION 'Release needs a version and build, the ones before and the schema digest';
     END IF;
-    IF (current_database() <> 'muselens_db' AND NOT rehearsal)
+    IF (right(current_database(),4)='_dev' AND NOT rehearsal)
        OR current_setting('server_version_num')::int/10000 <> 18
        OR current_setting('server_encoding') <> 'UTF8' OR pg_is_in_recovery()
        OR session_user <> current_user

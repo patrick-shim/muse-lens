@@ -43,7 +43,11 @@ mod tests {
     use super::*;
     #[test]
     fn lock_serializes_owners_and_rejects_symlink() {
-        let temporary = tempfile::tempdir().unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        let temporary = tempfile::Builder::new()
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir()
+            .unwrap();
         let dir = std::fs::canonicalize(temporary.path()).unwrap();
         let store = Private(&dir);
         let first = store.lock().unwrap();

@@ -11,6 +11,7 @@
 
 #include <array>
 #include <stdexcept>
+#include <system_error>
 #include <utility>
 
 namespace muselens::windows_processing {
@@ -113,12 +114,15 @@ FILE_STANDARD_INFO file_information(HANDLE handle, bool directory) {
     return information;
 }
 
-Handle open_path(const std::wstring& path, bool directory, bool check_owner) {
-    const DWORD access = directory ? FILE_READ_ATTRIBUTES | (check_owner ? READ_CONTROL : 0) : GENERIC_READ;
-    const DWORD sharing = directory ? FILE_SHARE_READ | FILE_SHARE_WRITE : FILE_SHARE_READ;
+Handle open_path(const std::wstring& path, bool directory, bool private_file) {
+    const DWORD access = directory ? FILE_READ_ATTRIBUTES | (private_file ? READ_CONTROL : 0) : GENERIC_READ;
+    const DWORD sharing = directory ? FILE_SHARE_READ | FILE_SHARE_WRITE
+        : private_file ? FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE : FILE_SHARE_READ;
     const DWORD flags = FILE_FLAG_OPEN_REPARSE_POINT |
         (directory ? FILE_FLAG_BACKUP_SEMANTICS : FILE_FLAG_SEQUENTIAL_SCAN);
     const auto raw = CreateFileW(path.c_str(), access, sharing, nullptr, OPEN_EXISTING, flags, nullptr);
+    if (raw == INVALID_HANDLE_VALUE)
+        throw std::system_error(static_cast<int>(GetLastError()), std::system_category());
     Handle handle(raw);
     (void)file_information(handle.get(), directory);
     return handle;
@@ -200,7 +204,7 @@ void bind_installed_dlls(InstalledDirectory& directory, std::wstring_view mandat
         require(++entries <= 512);
         const auto extension = entry.path().extension().native();
         if (CompareStringOrdinal(extension.c_str(), -1, L".dll", -1, TRUE) != CSTR_EQUAL) continue;
-        auto library = open_path(L"\\\\?\\" + checked_path(entry.path().native()), false, true);
+        auto library = open_path(L"\\\\?\\" + checked_path(entry.path().native()), false, false);
         verify_installed_path(library.get());
         require(file_information(library.get(), false).NumberOfLinks == 1);
         directory.chain.push_back(std::move(library));
@@ -373,7 +377,7 @@ struct BoundFile::Impl {
         }
         require(!private_file || directories.size() > 1);
         absolute.append(plain.substr(start));
-        auto leaf = open_path(absolute, false, false);
+        auto leaf = open_path(absolute, false, private_file);
         if (private_file) {
             auto user = current_user();
             verify_private(directories.back().get(), user.data());

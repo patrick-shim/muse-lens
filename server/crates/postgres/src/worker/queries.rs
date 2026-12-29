@@ -1,6 +1,8 @@
 //! Explicit worker SQL assets; each capability binds its own typed parameters.
 pub(super) const REGISTRY_REGISTER_WORKER: &str =
     include_str!("../../sql/compact/worker/registry/register_worker.sql");
+pub(super) const REGISTRY_LET_GO: &str =
+    include_str!("../../sql/compact/worker/registry/let_go.sql");
 pub(super) const REGISTRY_ENABLED_ARCHIVE: &str =
     include_str!("../../sql/compact/worker/registry/enabled_archive.sql");
 pub(super) const REGISTRY_LOCK_ARCHIVE: &str =
@@ -15,6 +17,8 @@ pub(super) const SCANNER_OWNED_CANDIDATES: &str =
     include_str!("../../sql/compact/worker/scanner/owned_candidates.sql");
 pub(super) const SCANNER_CANDIDATE_MAPPING: &str =
     include_str!("../../sql/compact/worker/scanner/candidate_mapping.sql");
+pub(super) const QUEUE_CLOCK_SET_BACK: &str =
+    include_str!("../../sql/compact/worker/queue/clock_set_back.sql");
 pub(super) const QUEUE_RECOVER_TASKS: &str =
     include_str!("../../sql/compact/worker/queue/recover_tasks.sql");
 pub(super) const QUEUE_RESET_UPLOAD: &str =
@@ -152,6 +156,7 @@ pub(super) const JOBS_PENDING_POSTS: &str =
     include_str!("../../sql/compact/worker/jobs/pending_posts.sql");
 pub(super) const JOBS_FAIL_JOB: &str = include_str!("../../sql/compact/worker/jobs/fail_job.sql");
 pub(super) const JOBS_FAIL_SCAN: &str = include_str!("../../sql/compact/worker/jobs/fail_scan.sql");
+pub(super) const JOBS_END_RUNS: &str = include_str!("../../sql/compact/worker/jobs/end_runs.sql");
 pub(super) const JOBS_COMPLETE_POSTS: &str =
     include_str!("../../sql/compact/worker/jobs/complete_posts.sql");
 pub(super) const JOBS_COMPLETE_SCAN: &str =

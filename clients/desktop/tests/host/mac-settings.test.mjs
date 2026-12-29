@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { after, before, test as run } from 'node:test';
+import { after, before, test } from 'node:test';
 import { execFileSync } from 'node:child_process';
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -8,13 +8,25 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { build } from 'esbuild';
+import { files as plain } from './system.mjs';
 
-// The settings of the app before Electron are read by programs that only macOS has.
-const test = process.platform === 'darwin' ? run : run.skip;
+// The settings of the app before Electron are read by programs that only macOS has. Elsewhere
+// `plutil` is played below, so that the rest of this is tested on every computer.
+const mac = process.platform === 'darwin';
 const sourceRoot = fileURLToPath(new URL('../../', import.meta.url));
 const stubKey = `muselens-preferences-test-${randomUUID()}`;
-const keys = ['bootstrapPath', 'selectedServerProfile', 'workspaceLayout', 'theme', 'motion'];
-const tools = { fixture: '', missing: false, calls: [] };
+const keys = ['bootstrapPath', 'selectedServerProfile'];
+const tools = { fixture: '', missing: false, calls: [], plutil: mac ? undefined : played };
+/** What `plutil` answers to the three questions of the app about one of the fixtures here. */
+function played([ask, key, ...rest], input) {
+  if (ask === '-lint') return Buffer.alloc(0);
+  const top = String(input).replace(/<plist[^>]*><dict>/, '').replace(/<dict>.*?<\/dict>/gs, '<dictionary/>');
+  const [, tag, text] = new RegExp(`<key>${key}</key><(\\w+)/?>([^<]*)`).exec(top) ?? [];
+  if (!tag) throw Object.assign(new Error('No such key'), { status: 1 });
+  if (ask === '-type') return Buffer.from(`${/true|false/.test(tag) ? 'bool' : tag}\n`);
+  assert.deepEqual([ask, ...rest], ['-extract', 'raw', '-expect', tag, '-n', '-o', '-', '-']);
+  return Buffer.from(text.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&'));
+}
 let harness, Storage, files, earlierSettings;
 const xml = (value) =>
   String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -67,7 +79,7 @@ before(async () => {
             return readFileSync(tools.fixture);
           }
           if (command !== '/usr/bin/plutil') throw new Error('Unexpected preference tool');
-          return nativeExec(command, args, options);
+          return tools.plutil ? tools.plutil(args, options.input) : nativeExec(command, args, options);
         }
       `,
           }));
@@ -77,6 +89,8 @@ before(async () => {
   });
   assert.equal(compiled.warnings.length, 0);
   ({ Storage, files, earlierSettings } = await import(pathToFileURL(outfile).href));
+  // Windows has no owner and rights in the mode of a file, which the ones of the Mac look at.
+  if (process.platform === 'win32') files = plain;
 });
 
 after(async () => {
@@ -135,13 +149,10 @@ test('valid opaque data/date defaults preserve typed scalar preferences includin
         `<string>${xml(join(root, 'Enrollment & Preserve', 'bootstrap.toml'))}</string>`,
       ) +
       entry('humanAnalysisEnabled', '<false/>') +
-      entry('selectedServerProfile', '<string>fixture_profile</string>') +
-      entry('workspaceLayout', '<string>compact</string>') +
-      entry('theme', '<string>dark</string>') +
-      entry('motion', '<string>reduced</string>'),
+      entry('selectedServerProfile', '<string>fixture_profile</string>'),
   );
   try {
-    assert.throws(() =>
+    if (mac) assert.throws(() =>
       execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', f.originalPath], {
         stdio: ['ignore', 'ignore', 'ignore'],
       }),
@@ -149,9 +160,6 @@ test('valid opaque data/date defaults preserve typed scalar preferences includin
     const loaded = f.storage.load();
     assert.deepEqual(loaded.settings, {
       extensiveTracing: false,
-      theme: 'dark',
-      layout: 'compact',
-      motion: 'reduced',
     });
     assert.equal(loaded.selectedProfile, 'fixture_profile');
     assert.equal(loaded.bootstrap, join(f.root, 'Enrollment & Preserve', 'bootstrap.toml'));
@@ -175,11 +183,9 @@ test('missing top-level preference keys keep defaults without reading nested or 
     assert.deepEqual(f.storage.load(), {
       settings: {
         extensiveTracing: false,
-        theme: 'system',
-        layout: 'automatic',
-        motion: 'system',
       },
       selectedProfile: '',
+      everybody: false,
       bootstrap: f.storage.bootstrapDefault,
     });
     supportedToolsOnly();
@@ -197,7 +203,6 @@ test('protected host settings override legacy scalars and both original sources 
   const f = await fixture(
     entry('bootstrapPath', '<integer>42</integer>') +
       entry('humanAnalysisEnabled', '<false/>') +
-      entry('theme', '<string>dark</string>') +
       entry('selectedServerProfile', '<string>legacy_profile</string>'),
   );
   try {
@@ -206,9 +211,6 @@ test('protected host settings override legacy scalars and both original sources 
       JSON.stringify(
         {
           humanAnalysisEnabled: true,
-          theme: 'light',
-          workspaceLayout: 'desktop',
-          motion: 'system',
           selectedServerProfile: 'host_profile',
           bootstrapPath: bootstrap,
         },
@@ -220,11 +222,9 @@ test('protected host settings override legacy scalars and both original sources 
     assert.deepEqual(f.storage.load(), {
       settings: {
         extensiveTracing: false,
-        theme: 'light',
-        layout: 'desktop',
-        motion: 'system',
       },
       selectedProfile: 'host_profile',
+      everybody: false,
       bootstrap,
     });
     assert.deepEqual(await readFile(f.storage.preferencesPath), hostBytes);
@@ -238,20 +238,15 @@ test('protected host settings override legacy scalars and both original sources 
 test('legacy scalar types are checked without coercing false strings or invalid bootstrap values', async () => {
   const f = await fixture(
     entry('humanAnalysisEnabled', '<string>false</string>') +
-      entry('selectedServerProfile', '<data>AAECAw==</data>') +
-      entry('workspaceLayout', '<dict/>') +
-      entry('theme', '<true/>') +
-      entry('motion', '<date>2026-11-03T01:02:03Z</date>'),
+      entry('selectedServerProfile', '<data>AAECAw==</data>'),
   );
   try {
     assert.deepEqual(f.storage.load(), {
       settings: {
         extensiveTracing: false,
-        theme: 'system',
-        layout: 'automatic',
-        motion: 'system',
       },
       selectedProfile: '',
+      everybody: false,
       bootstrap: f.storage.bootstrapDefault,
     });
     supportedToolsOnly();
@@ -291,10 +286,7 @@ test('absent legacy domain and isolated storage retain ordinary first-launch def
 test('extensive tracing defaults off and persists without changing existing preferences', async () => {
   const f = await fixture(
     entry('humanAnalysisEnabled', '<false/>') +
-      entry('selectedServerProfile', '<string>fixture_profile</string>') +
-      entry('workspaceLayout', '<string>compact</string>') +
-      entry('theme', '<string>dark</string>') +
-      entry('motion', '<string>reduced</string>'),
+      entry('selectedServerProfile', '<string>fixture_profile</string>'),
   );
   try {
     const original = f.storage.load();

@@ -1,5 +1,6 @@
 use super::{mac::Mac, *};
 use crate::bootstrap::{ControlPlane, load, token};
+use crate::launchd::Launchd;
 use std::{
     cell::{Cell, RefCell},
     os::unix::fs::{DirBuilderExt, PermissionsExt, symlink},
@@ -138,9 +139,11 @@ impl Home {
         put(&beside(former, "-before-0.0.12").join("state"), "copy");
         put(&beside(former, " of somebody else").join("x"), "x");
         let mac = Mac {
-            library: home.join("Library"),
-            tools: Some(tools),
-            patience: Duration::from_millis(300),
+            launchd: Launchd {
+                library: home.join("Library"),
+                tools: Some(tools),
+                patience: Duration::from_millis(300),
+            },
             id: None,
         };
         let agent = home.join(format!("Library/LaunchAgents/{FORMER_CAPTIONS}.plist"));
@@ -171,7 +174,10 @@ impl Home {
         go(&self.folder, &self.mac)
     }
     fn agent(&self, label: &str) -> PathBuf {
-        self.mac.library.join(format!("LaunchAgents/{label}.plist"))
+        self.mac
+            .launchd
+            .library
+            .join(format!("LaunchAgents/{label}.plist"))
     }
     fn loaded(&self, label: &str) -> bool {
         self.state.join(format!("loaded.{label}")).exists()
@@ -359,7 +365,8 @@ fn a_caption_program_started_by_hand_is_not_disturbed() {
     assert!(look(&home.folder, &home.mac).due);
     assert_eq!(home.go().problem, Some(Problem::Captions));
     home.untouched();
-    drop(file);
+    // Closing is not enough: a program that another test starts right now has the file open, too.
+    file.unlock().unwrap();
     assert_eq!(home.go().problem, None);
     home.moved();
 }
@@ -535,7 +542,7 @@ fn a_program_of_the_owner_is_not_the_one_of_another_home() {
 fn traces_go_only_when_nobody_needs_them() {
     let mut home = Home::new();
     let key = |home: &Home, name| home.state.join(format!("key.{name}")).exists();
-    let library = home.mac.library.clone();
+    let library = home.mac.launchd.library.clone();
     let id = "kr.co.neostation.InstagramScrapper";
     for kept in ["Caches/", "HTTPStorages/", "WebKit/"] {
         put(&library.join(format!("{kept}{id}/x")), "x");
@@ -587,4 +594,40 @@ impl Home {
         let login = fs::read_to_string(self.folder.own.join(cookies)).unwrap();
         assert_eq!(login, "the login");
     }
+}
+
+#[test]
+fn the_caption_program_is_set_up_once_and_stays_off_when_the_owner_wants_that() {
+    let home = Home::new();
+    let launchd = &home.mac.launchd;
+    fs::remove_dir_all(launchd.library.join("LaunchAgents")).unwrap();
+    let program = home.folder.own.join("Captions/muselens-captions");
+    put(&program, "program");
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+    let keep = || launchd.set_up(CAPTIONS, &program, &["--follow"], Duration::from_secs(300));
+    keep().unwrap();
+    assert!(home.loaded(CAPTIONS));
+    let text = fs::read_to_string(home.agent(CAPTIONS)).unwrap();
+    for part in [
+        "/A &amp; B/",
+        "<string>--follow</string>",
+        "<integer>300</integer>",
+    ] {
+        assert!(text.contains(part), "{part}");
+    }
+    // What the owner changed in it stays.
+    put(&home.agent(CAPTIONS), &text.replace("300", "600"));
+    keep().unwrap();
+    assert!(
+        fs::read_to_string(home.agent(CAPTIONS))
+            .unwrap()
+            .contains("600")
+    );
+    fs::remove_file(home.state.join(format!("loaded.{CAPTIONS}"))).unwrap();
+    put(
+        &home.state.join("disabled"),
+        &format!("\t\"{CAPTIONS}\" => disabled\n"),
+    );
+    keep().unwrap();
+    assert!(!home.loaded(CAPTIONS));
 }

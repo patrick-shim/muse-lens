@@ -36,6 +36,13 @@ fn invalid() -> ApiError {
 
 /// One JSON object without duplicate or unknown keys.
 pub(super) async fn body<T: DeserializeOwned>(headers: &HeaderMap, body: Body) -> ApiResult<T> {
+    body_up_to(headers, body, BODY).await
+}
+pub(super) async fn body_up_to<T: DeserializeOwned>(
+    headers: &HeaderMap,
+    body: Body,
+    largest: usize,
+) -> ApiResult<T> {
     let json = headers
         .get(header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
@@ -44,7 +51,7 @@ pub(super) async fn body<T: DeserializeOwned>(headers: &HeaderMap, body: Body) -
     if !json {
         return Err(invalid());
     }
-    let bytes = to_bytes(body, BODY).await.map_err(|_| {
+    let bytes = to_bytes(body, largest).await.map_err(|_| {
         ApiError::from(HttpError::protocol(
             StatusCode::PAYLOAD_TOO_LARGE,
             "request_body_too_large",
@@ -103,7 +110,7 @@ impl Door for WebV1State {
     async fn changer(&self, headers: &HeaderMap) -> ApiResult<Changer> {
         let admin = changing(self, headers).await?;
         Ok(Changer {
-            who: Who::Session(admin.session_token),
+            who: Who::Session(admin.session),
             name: admin.username,
         })
     }
@@ -352,6 +359,12 @@ pub(super) async fn retry<D: Door>(
 ) -> ApiResult<Response> {
     let (who, input): (_, SkippedRetry) = asked(&door, request).await?;
     let change = who.change(input.request_id)?;
-    let outcome = door.directory().ask_again(change, id, &input.posts).await?;
+    let directory = door.directory();
+    let outcome = match (input.slide, input.larger, input.posts.as_slice()) {
+        (None, None, posts) => directory.ask_again(change, id, posts).await?,
+        (None, Some(photos), posts) => directory.want_larger(change, id, posts, &photos).await?,
+        (Some(slide), None, [post]) => directory.want_photo(change, id, post, slide).await?,
+        _ => return Err(invalid()),
+    };
     Ok(answer(outcome, false))
 }

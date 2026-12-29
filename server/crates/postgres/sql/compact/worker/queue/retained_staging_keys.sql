@@ -1,8 +1,10 @@
-SELECT uploads.staging_object_key
-  FROM (SELECT t.id AS id,t.job_id AS job_id,t.run_id AS run_id,t.client_id AS agent_id,t.profile_id AS profile_id,t.post_id AS post_id,t.asset_id AS asset_id,t.state AS state,(t.details->>'declared_byte_size')::bigint AS declared_byte_size,(t.details->>'declared_content_type')::text AS declared_content_type,(t.details->>'descriptor_sha256')::text AS descriptor_sha256,(t.details->>'staging_object_key')::text AS staging_object_key,(t.details->>'content_request_id')::uuid AS content_request_id,(t.details->>'content_request_sha256')::bytea AS content_request_sha256,(t.details->>'client_sha256')::text AS client_sha256,(t.details->>'byte_size')::bigint AS byte_size,(t.details->>'sha256')::text AS sha256,(t.details->>'sha512')::text AS sha512,(t.details->>'blake3')::text AS blake3,(t.details->>'detected_mime_type')::text AS detected_mime_type,(t.details->>'image_format')::text AS image_format,(t.details->>'pixel_width')::integer AS pixel_width,(t.details->>'pixel_height')::integer AS pixel_height,(t.details->>'display_width')::integer AS display_width,(t.details->>'display_height')::integer AS display_height,t.created_at AS created_at,t.started_at AS upload_started_at,(t.details->>'staged_at')::timestamptz AS staged_at,t.finished_at AS terminal_at,t.error_type AS last_error_type,t.error_message AS last_error_message FROM library.processing_tasks t WHERE t.kind='upload') AS uploads
-  JOIN (SELECT (current_fact.body->>'id')::uuid AS id,(current_fact.body->>'upload_id')::uuid AS upload_id,t.task_id AS task_id,(current_fact.body->>'storage_location_key')::text AS storage_location_key,(current_fact.body->>'state')::text AS state,(current_fact.body->>'relative_directory')::text AS relative_directory,(current_fact.body->>'filename')::text AS filename,(current_fact.body->>'byte_size')::bigint AS byte_size,(current_fact.body->>'sha256')::text AS sha256,(current_fact.body->>'sha512')::text AS sha512,(current_fact.body->>'blake3')::text AS blake3,t.occurred_at AS started_at,(current_fact.body->>'committed_at')::timestamptz AS committed_at,(current_fact.body->>'error_type')::text AS error_type,(current_fact.body->>'error_message')::text AS error_message FROM library.events t CROSS JOIN LATERAL (SELECT library.fact_detail('archive_publication',t.source_key) AS body) current_fact WHERE t.event_type='archive_publication') AS publications
-    ON publications.upload_id=uploads.id
- WHERE uploads.state='retained'
-   AND publications.state='committed'
-   AND uploads.staging_object_key=ANY($1::text[])
- ORDER BY uploads.staging_object_key
+-- Of these staged files, those whose photo is in the archive.
+SELECT upload.details->>'staging_object_key' AS staging_object_key
+  FROM library.processing_tasks upload
+ WHERE upload.kind='upload' AND upload.state='retained'
+   AND upload.details->>'staging_object_key'=ANY($1::text[])
+   AND EXISTS(SELECT FROM library.processing_tasks task
+               JOIN library.events e ON e.event_type='archive_publication' AND e.task_id=task.id
+              WHERE task.kind='publish' AND task.upload_id=upload.id
+                AND library.fact_detail('archive_publication',e.source_key)->>'state'='committed')
+ ORDER BY 1

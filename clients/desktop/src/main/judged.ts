@@ -3,14 +3,13 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { PhotoChoiceState } from '../../../../server/generated/web-v1';
-import type { ChoiceView, Judgement } from '../shared/view';
+import type { ChoiceView } from '../shared/view';
 
 const HOST = 'app://muselens/judged/';
 const MOST = 100;
 const EXAMPLES = 9;
-/** When, a count, the score in thousandths, and `out` for one that was not saved. Before
- * 0.00.14 that was not written, and the score of such a photo was always 0. */
-const FILE = /^\d{13}-\d{4}-(\d{4})(-out)?\.jpg$/;
+/** When, a count and the score in thousandths. 0.00.14 added `out` to some. */
+const FILE = /^\d{13}-\d{4}-(\d{4})(?:-out)?\.jpg$/;
 
 export class Judged {
   #files: string[] | undefined;
@@ -35,11 +34,11 @@ export class Judged {
     return this.#files;
   }
 
-  add(id: string, picture: Buffer | undefined, score: number, out = false) {
+  add(id: string, picture: Buffer | undefined, score: number) {
     if (id === this.#last || !picture) return;
     this.#last = id;
     const thousandths = String(Math.floor(Math.min(1, Math.max(0, score)) * 1000)).padStart(4, '0');
-    const name = `${Date.now()}-${String(++this.#made % 10_000).padStart(4, '0')}-${thousandths}${out ? '-out' : ''}.jpg`;
+    const name = `${Date.now()}-${String(++this.#made % 10_000).padStart(4, '0')}-${thousandths}.jpg`;
     try {
       mkdirSync(this.folder, { recursive: true });
       writeFileSync(join(this.folder, name), picture);
@@ -60,19 +59,10 @@ export class Judged {
     }
   }
 
-  /** Those that were not saved, so the server has them not. */
-  get dropped(): Judgement[] {
-    return this.#judgements(this.#all.filter((file) => FILE.exec(file)![2]));
-  }
-
-  #judgements(files: readonly string[]): Judgement[] {
-    return files.map((file) => ({ src: HOST + file, score: Number(FILE.exec(file)![1]) / 1000 }));
-  }
-
   /** What the choices mean for these photos. */
   view({ any_trace_from, person_from }: PhotoChoiceState): Pick<ChoiceView, 'examples' | 'judged'> {
     // Each choice asks for a little less than the one after it.
-    const photos = this.#judgements(this.#all).sort((a, b) => a.score - b.score);
+    const photos = this.#all.map((file) => ({ src: HOST + file, score: Number(FILE.exec(file)![1]) / 1000 })).sort((a, b) => a.score - b.score);
     const none = photos.filter((p) => p.score < any_trace_from);
     const unsure = photos.filter((p) => p.score >= any_trace_from && p.score < person_from);
     const sure = photos.filter((p) => p.score >= person_from);

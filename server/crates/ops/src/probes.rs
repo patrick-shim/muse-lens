@@ -3,7 +3,10 @@
 use std::{ffi::OsString, path::Path};
 
 use muselens_core::{Error, Result};
-use muselens_postgres::connection::{DatabaseRole, connect_pool, read_protected_text};
+use muselens_postgres::{
+    connection::{DatabaseRole, connect_pool, read_protected_text},
+    maintenance,
+};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, Postgres, Row, Transaction};
 
@@ -80,12 +83,6 @@ const COMPACT_TABLES: &[&str] = &[
     "settings",
     "storage_roots",
 ];
-const COMPACT_ACTIVE_WORK: &str = "SELECT
- EXISTS(SELECT FROM library.processing_tasks WHERE kind='caption' AND state='leased' AND lease_expires_at>transaction_timestamp()) AS caption_busy,
- (SELECT count(*) FROM library.job_runs WHERE state IN ('leased','running') AND lease_expires_at>transaction_timestamp()) AS client_leases,
- (SELECT count(*) FROM library.processing_tasks WHERE (kind='publish' AND state IN ('queued','leased','processing','publishing','retry_wait')) OR (kind='move' AND state='processing')) AS publication_tasks,
- (SELECT count(*) FROM library.processing_tasks WHERE kind='verify' AND state IN ('queued','processing','retry_wait')) AS verification_tasks,
- (SELECT count(*) FROM library.processing_tasks upload JOIN library.job_runs run ON run.id=upload.run_id WHERE upload.kind='upload' AND upload.state='uploading' AND run.state IN ('leased','running') AND run.lease_expires_at>transaction_timestamp()) AS active_uploads";
 fn validate_compact_work_inventory(tables: &[String], predecessor_present: bool) -> Result<()> {
     if predecessor_present
         || tables
@@ -127,13 +124,13 @@ pub async fn active_work_on(pool: &PgPool) -> Result<ActiveWork> {
     let predecessor_present: bool = sqlx::query_scalar("SELECT EXISTS(SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('instagram_control','instagram_ingest','media_catalog')) OR EXISTS(SELECT FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname IN ('instagram_control','instagram_ingest','media_catalog'))")
         .fetch_one(&mut *transaction).await.map_err(|_| Error::unavailable("Mixed-schema verification failed."))?;
     validate_compact_work_inventory(&tables, predecessor_present)?;
-    let row = sqlx::query(COMPACT_ACTIVE_WORK)
+    let row = sqlx::query(maintenance::RUNNING)
         .fetch_one(&mut *transaction)
         .await
         .map_err(|_| {
             Error::unavailable("Compact active-work verification failed; deployment is blocked.")
         })?;
-    if row.get::<bool, _>("caption_busy") {
+    if row.get::<i64, _>("captions") > 0 {
         return Err(Error::conflict("An active caption task blocks deployment."));
     }
     let result = ActiveWork {
@@ -158,6 +155,14 @@ pub async fn ensure_idle(settings: &DeploymentSettings) -> Result<ActiveWork> {
     Ok(result)
 }
 
+/// Whether the owner lets all work stand still. Then nothing begins by itself.
+pub async fn stands_still(settings: &DeploymentSettings) -> Result<bool> {
+    let pool = pool(settings, DatabaseRole::Runtime).await?;
+    let word = maintenance::standstill(&pool).await;
+    pool.close().await;
+    Ok(word?.is_some())
+}
+
 /// Validate the exact preprovisioned compact family without upgrading it.
 pub(crate) async fn verify_compact_identity(tx: &mut Transaction<'_, Postgres>) -> Result<()> {
     sqlx::query("SET LOCAL statement_timeout='30s'")
@@ -168,7 +173,7 @@ pub(crate) async fn verify_compact_identity(tx: &mut Transaction<'_, Postgres>) 
         .execute(&mut **tx)
         .await
         .map_err(|_| Error::unavailable("Compact identity setup failed."))?;
-    let dedicated: bool = sqlx::query_scalar("SELECT current_database()='muselens_db' AND current_setting('server_version_num')::int/10000=18 AND current_setting('server_encoding')='UTF8' AND NOT pg_is_in_recovery() AND NOT EXISTS(SELECT FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname NOT IN ('library','pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_%')")
+    let dedicated: bool = sqlx::query_scalar("SELECT current_setting('server_version_num')::int/10000=18 AND current_setting('server_encoding')='UTF8' AND NOT pg_is_in_recovery() AND NOT EXISTS(SELECT FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname NOT IN ('library','pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_%')")
         .fetch_one(&mut **tx).await.map_err(|_| Error::unavailable("Compact database identity could not be read."))?;
     let digest: String =
         sqlx::query_scalar(include_str!("../../postgres/sql/compact/identity.sql"))
@@ -190,7 +195,7 @@ pub(crate) async fn verify_compact_identity(tx: &mut Transaction<'_, Postgres>) 
     Ok(())
 }
 
-pub(crate) fn compact_digest() -> &'static str {
+pub fn compact_digest() -> &'static str {
     include_str!("../../postgres/sql/compact/identity.sha256").trim()
 }
 
@@ -431,11 +436,11 @@ mod tests {
     }
     #[test]
     fn compact_work_counts_are_kind_scoped_and_preserve_recoverable_work() {
-        assert!(COMPACT_ACTIVE_WORK.contains("kind='publish'"));
-        assert!(COMPACT_ACTIVE_WORK.contains("kind='verify'"));
-        assert!(COMPACT_ACTIVE_WORK.contains("upload.kind='upload'"));
-        assert!(COMPACT_ACTIVE_WORK.contains("'queued'"));
-        assert!(COMPACT_ACTIVE_WORK.contains("'retry_wait'"));
-        assert!(COMPACT_ACTIVE_WORK.contains("kind='caption' AND state='leased'"));
+        assert!(maintenance::RUNNING.contains("kind='publish'"));
+        assert!(maintenance::RUNNING.contains("kind='verify'"));
+        assert!(maintenance::RUNNING.contains("upload.kind='upload'"));
+        assert!(maintenance::RUNNING.contains("'queued'"));
+        assert!(maintenance::RUNNING.contains("'retry_wait'"));
+        assert!(maintenance::RUNNING.contains("kind='caption' AND state='leased'"));
     }
 }

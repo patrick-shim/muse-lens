@@ -8,13 +8,13 @@
 /* As many rows beside each other as fit, so that nothing in a row stands apart. */
 .manage-list .sui-rows {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 540px), 1fr));
-  gap: 10px 14px;
+  gap: var(--space-10) var(--space-14);
 }
 .manage-list .sui-row {
   grid-template-columns: 48px minmax(0, 1fr) auto;
-  gap: 4px 14px;
-  padding: 10px 16px;
-  border-radius: 18px;
+  gap: var(--space-4) var(--space-14);
+  padding: var(--space-10) var(--space-16);
+  border-radius: var(--radius-16);
   /* Rows far from view cost nothing. */
   content-visibility: auto;
   contain-intrinsic-size: auto 68px;
@@ -37,6 +37,9 @@
   grid-row: 2;
   text-align: left;
 }
+.manage-list .sui-row-state .sui-tag {
+  margin-right: var(--space-8);
+}
 .manage-list .sui-row-state .sui-progress {
   width: 100%;
 }
@@ -45,7 +48,7 @@
   grid-row: 1;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--space-14);
 }
 .manage-priority {
   position: relative;
@@ -67,14 +70,14 @@
   appearance: none;
   min-height: var(--target);
   width: 112px;
-  padding: 0 32px 0 14px;
+  padding: 0 var(--space-32) 0 var(--space-14);
   border: 0;
   border-radius: inherit;
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 14px;
-  font-weight: 650;
+  font-size: var(--size-14);
+  font-weight: var(--weight-strong);
   cursor: pointer;
 }
 .manage-priority option {
@@ -92,11 +95,47 @@
 }
 .manage-form {
   display: grid;
-  gap: 18px;
+  gap: var(--space-16);
 }
 .manage-label {
-  font-size: 13.5px;
-  font-weight: 700;
+  font-size: var(--size-14);
+  font-weight: var(--weight-bold);
+  color: var(--text-2);
+}
+.manage-skipped {
+  padding-top: var(--space-16);
+  border-top: 1px solid var(--line);
+}
+.manage-skipped > div:first-child,
+.manage-skipped li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+.manage-skipped h3 {
+  margin: 0;
+  font-size: var(--size-16);
+}
+.manage-skipped ul {
+  list-style: none;
+  margin: var(--space-8) 0;
+  padding: 0;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.manage-skipped li {
+  padding: var(--space-8) 0;
+}
+.manage-skipped li + li {
+  border-top: 1px solid var(--line);
+}
+.manage-skipped li > div {
+  display: grid;
+  min-width: 0;
+  font-size: var(--size-14);
+}
+.manage-skipped li span {
   color: var(--text-2);
 }
 /* Stays in view, so the answer to a change is seen from any row and covers none. */
@@ -108,10 +147,33 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 16px;
-  margin: -8px -24px;
-  padding: 8px 24px;
+  gap: var(--space-16);
+  margin: calc(-1 * var(--space-8)) calc(-1 * var(--space-24));
+  padding: var(--space-8) var(--space-24);
   background: var(--bg);
+}
+/* What is done with several of them, in the bar that stays in view. */
+.manage-tools {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-10);
+}
+.manage-tools > b {
+  margin-right: auto;
+}
+.manage-list .sui-row-open[role='checkbox']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.manage-list .sui-row:has([role='checkbox']) {
+  position: relative;
+}
+.manage-list .sui-row:has([role='checkbox']) .sui-button {
+  position: relative;
+  z-index: 1;
 }
 .manage-toast {
   display: flex;
@@ -120,15 +182,15 @@
 .manage-toast > div {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--space-14);
   min-width: 0;
   min-height: var(--target);
-  padding: 4px 16px;
+  padding: var(--space-4) var(--space-16);
   border-radius: var(--radius-control);
   background: var(--ink);
   color: var(--on-ink);
-  font-size: 14px;
-  font-weight: 650;
+  font-size: var(--size-14);
+  font-weight: var(--weight-strong);
 }
 .manage-toast > div[data-tone='bad'] {
   background: var(--bad-bg);
@@ -137,10 +199,10 @@
 .manage-toast button {
   flex: none;
   min-height: 36px;
-  padding: 0 4px;
+  padding: 0 var(--space-4);
   text-decoration: underline;
   text-underline-offset: 3px;
-  font-weight: 750;
+  font-weight: var(--weight-heavy);
 }
 @media (max-width: 900px) {
   /* The answer takes the place of the choice for a moment, and no row moves. */
@@ -165,14 +227,14 @@
 @media (max-width: 700px) {
   .manage-bar {
     top: 56px;
-    margin: -8px -14px;
-    padding: 8px 14px;
+    margin: calc(-1 * var(--space-8)) calc(-1 * var(--space-14));
+    padding: var(--space-8) var(--space-14);
   }
 }
 @media (max-width: 560px) {
   .manage-list .sui-row {
-    padding: 12px 14px;
-    contain-intrinsic-size: auto 118px;
+    padding: var(--space-12) var(--space-14);
+    contain-intrinsic-size: auto 124px;
   }
   .manage-list .sui-row-end {
     display: contents;
@@ -186,8 +248,11 @@
     grid-row: 2;
     justify-self: end;
   }
+  /* Beside the priority, which keeps its place at the end of the line. */
   .manage-list .sui-row-state {
     grid-column: 1 / -1;
-    grid-row: 3;
+    grid-row: 2;
+    align-self: center;
+    padding-right: 126px;
   }
 }

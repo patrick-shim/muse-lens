@@ -85,8 +85,6 @@
             <small class="job-detail">
               {% if blocker == "browser_reserved" %}
               A browser slot is still reserved for this job. Let the attempt settle, then refresh Jobs.
-              {% elif blocker == "awaiting_upload" %}
-              Original photo upload is pending. On the client that owns this run, resume it from Current or restore it from Saved before resuming.
               {% elif blocker == "unsettled_assets" %}
               Photo upload or receipt work is still unsettled. Let the owning client finish that work, then refresh Jobs.
               {% elif blocker == "unsettled_processing" %}

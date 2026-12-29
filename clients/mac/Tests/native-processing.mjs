@@ -7,14 +7,15 @@ import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
 
 // Isolated original files only; never production credentials, network or recovery.
-const project = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+// What both systems have in common.
+const shared = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'shared');
 const [binaryArgument, outputArgument, group = "inference", resourcesArgument] = process.argv.slice(2);
 assert(["inference","integrity","protocol"].includes(group));
 assert(binaryArgument && outputArgument, 'Provide processor and private owned output directory.');
 const binary = await realpath(binaryArgument), output = await realpath(outputArgument);
 const outputInfo = await lstat(output);
 assert(outputInfo.isDirectory() && outputInfo.uid === process.getuid() && (outputInfo.mode & 0o777) === 0o700);
-const resources = resourcesArgument ? await realpath(resourcesArgument) : join(project, 'Resources');
+const resources = resourcesArgument ? await realpath(resourcesArgument) : join(shared, 'Resources');
 const manifest = JSON.parse(await readFile(join(resources, 'native-processing.json'),'utf8'));
 const temporary = await mkdtemp(join(output, 'analysis-check.'));
 await chmod(temporary, 0o700);
@@ -120,7 +121,7 @@ try {
   assert(['onnx_cpu','onnx_cuda','onnx_coreml'].includes(readiness.provider)); assert.equal(readiness.model_manifest, policy.model_manifest_sha256);
   assert.equal(readiness.detector_version, policy.analyzer_version); assert.deepEqual(readiness.models,['ultralytics/yolo11n']);
   const blank = join(temporary, 'blank.png'), human = join(temporary, 'human.jpg'), original = blankPNG();
-  await writeFile(blank, original, { mode:0o600 }); await copyFile(join(project, 'Tests/Fixtures/person-nasa.jpg'), human); await chmod(human, 0o600);
+  await writeFile(blank, original, { mode:0o600 }); await copyFile(join(shared, 'Tests/Fixtures/person-nasa.jpg'), human); await chmod(human, 0o600);
   async function analyze(path, mime, overrides) {
     const args = await argumentsFor(path, mime, overrides); const reply = await worker.request('analyze_image', args);
     assert.equal(reply.ok, true); const result = JSON.parse(reply.result), evidence = result.analysis.evidence;
@@ -134,7 +135,7 @@ try {
   const providers = new Set();
   if(group==='inference') {
     const objects=join(temporary,'objects.jpg');
-    await copyFile(join(project,'Tests/Fixtures/object-fruits.jpg'),objects);await chmod(objects,0o600);
+    await copyFile(join(shared,'Tests/Fixtures/object-fruits.jpg'),objects);await chmod(objects,0o600);
     for(const device of ['auto','cpu']) {
       const selected=structuredClone(policy);selected.person_filter.device=device;
       const person=await analyze(human,'image/jpeg',{policy:selected});

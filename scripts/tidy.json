@@ -1,0 +1,212 @@
+{
+  "idle": {},
+  "lines": {
+    "code": 800,
+    "test": 1200,
+    "slack": 100
+  },
+  "large": {
+    "clients/desktop/tests/host/navigation-loading.test.mjs": 5400
+  },
+  "layers": [
+    {
+      "of": "server/crates/core/",
+      "may": []
+    },
+    {
+      "of": "server/crates/logs/",
+      "may": ["server/crates/core/"]
+    },
+    {
+      "of": "server/crates/contract-gen/",
+      "may": [
+        "server/crates/core/"
+      ]
+    },
+    {
+      "of": "server/crates/release/",
+      "may": [
+        "server/crates/core/"
+      ]
+    },
+    {
+      "of": "server/crates/postgres/",
+      "may": [
+        "server/crates/core/"
+      ]
+    },
+    {
+      "of": "server/crates/media/",
+      "may": [
+        "server/crates/core/",
+        "server/crates/logs/",
+        "server/crates/postgres/"
+      ]
+    },
+    {
+      "of": "server/crates/terminal/",
+      "may": []
+    },
+    {
+      "of": "server/crates/cli/",
+      "may": [
+        "server/crates/core/",
+        "server/crates/logs/",
+        "server/crates/terminal/"
+      ]
+    },
+    {
+      "of": "server/crates/http/",
+      "may": [
+        "server/crates/core/",
+        "server/crates/logs/",
+        "server/crates/postgres/",
+        "server/crates/media/",
+        "server/crates/release/",
+        "server/crates/cli/"
+      ]
+    },
+    {
+      "of": "server/crates/ops/",
+      "may": [
+        "server/crates/core/",
+        "server/crates/logs/",
+        "server/crates/postgres/",
+        "server/crates/media/",
+        "server/crates/release/",
+        "server/crates/terminal/"
+      ]
+    },
+    {
+      "of": "clients/desktop/src/shared/",
+      "may": [
+        "server/generated/",
+        "ui/src/words",
+        "ui/src/pace-words",
+        "ui/src/format",
+        "ui/src/icon-paths",
+        "ui/src/ticker"
+      ]
+    },
+    {
+      "of": "clients/desktop/src/host/",
+      "may": [
+        "clients/desktop/src/shared/",
+        "server/generated/",
+        "ui/src/words"
+      ]
+    },
+    {
+      "of": "clients/desktop/src/main/",
+      "may": [
+        "clients/desktop/src/shared/",
+        "clients/desktop/src/host/",
+        "server/generated/",
+        "ui/src/computer-names",
+        "ui/src/words"
+      ]
+    },
+    {
+      "of": "clients/desktop/src/renderer/",
+      "may": [
+        "clients/desktop/src/shared/",
+        "server/generated/",
+        "ui/"
+      ]
+    },
+    {
+      "of": "ui/src/",
+      "may": [
+        "server/generated/"
+      ]
+    },
+    {
+      "of": "server/web/src/",
+      "may": [
+        "server/generated/"
+      ]
+    }
+  ],
+  "fixed": [
+    {
+      "value": ":800[01]|:8080",
+      "in": ["server/Dockerfile", "server/crates/cli/src/server/client.rs", "server/scripts/unified-runtime.sh"],
+      "why": "Inside the container of the server. Other computers use MUSELENS_HTTP_PORT."
+    },
+    {
+      "value": ":11434|qwen4:35b-a3b",
+      "in": ["server/crates/core/src/app_settings.rs", "server/generated/app-settings.ts"],
+      "why": "The first values of two settings, in the one list of settings and what is generated from it."
+    },
+    {
+      "value": "(?:https?://)?127\\.0\\.0\\.1|0\\.0\\.0\\.0",
+      "why": "This computer itself and all its addresses, the same everywhere."
+    },
+    {
+      "value": "https?://[\\w.-]+\\.invalid|example\\.com|192\\.0\\.2\\.1",
+      "why": "Never an address, by its definition."
+    },
+    {
+      "value": "facebook\\.com|meta\\.com",
+      "why": "Where Instagram itself sends its owner to answer something, the same everywhere."
+    },
+    {
+      "value": "https?://(?:www\\.w3\\.org|www\\.apple\\.com|schemas\\.microsoft\\.com|json-schema\\.org)",
+      "why": "The name of a format."
+    },
+    {
+      "value": "https://(?:github\\.com|codeload\\.github\\.com|zlib\\.net)",
+      "in": [
+        "clients/mac/Scripts/",
+        "clients/windows/Scripts/",
+        "clients/shared/Resources/native-processing.json"
+      ],
+      "why": "Where a library comes from that is built in, with its checksum beside it."
+    },
+    {
+      "value": "(?:https://)?(?:[\\w-]+\\.)?(?:instagram|cdninstagram)\\.com|fbcdn\\.net",
+      "in": [
+        "server/crates/core/src/account-names.json",
+        "server/crates/core/src/profiles.rs",
+        "clients/desktop/src/host/instagram.ts",
+        "clients/engine/src/browser/address.rs",
+        "clients/engine/src/media/",
+        "clients/shared/Browser/probe/00-begin.js",
+        "server/operations/sql/changes/66ccfbf1ce11760a-44c18d5155f6241e.sql"
+      ],
+      "why": "The public address of Instagram. Leaves the code before 1.00.00: each language gets one place for it."
+    },
+    {
+      "value": "https://api\\.github\\.com",
+      "in": [
+        "server/crates/ops/src/update/github.rs"
+      ],
+      "why": "Where a new version comes from unless MUSELENS_RELEASES_ADDRESS names another place."
+    },
+    {
+      "value": "(?:fcm\\.googleapis|push\\.apple|push\\.services\\.mozilla|notify\\.windows)\\.com",
+      "in": [
+        "server/crates/http/src/push.rs"
+      ],
+      "why": "The makers of the browsers: a phone names one of them, and the server sends to no other place."
+    }
+  ],
+  "looks": {
+    "tokens": "ui/styles/tokens.css",
+    "of": ["ui/src/", "ui/styles/", "clients/desktop/src/", "server/web/src/"],
+    "copies": [
+      "clients/desktop/src/main/main-window.ts",
+      "clients/desktop/src/renderer/logo.ts",
+      "server/web/scripts/build.mjs"
+    ],
+    "parts": "ui/src/",
+    "own": {
+      "clients/desktop/src/renderer/OutlinedPhoto.tsx": ["img"],
+      "clients/desktop/src/renderer/Strip.tsx": ["input"],
+      "clients/desktop/src/renderer/Version.tsx": ["img"],
+      "server/web/src/cleanup/same.tsx": ["input"],
+      "server/web/src/cleanup/trash.tsx": ["input"],
+      "server/web/src/gallery/viewer.tsx": ["dialog"]
+    }
+  }
+}

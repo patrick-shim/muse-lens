@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Directory, search } from '../out/test/directory.mjs';
@@ -59,7 +60,7 @@ test('after a change the list is read again, and a reading from before it does n
     if (request.method === 'GET' && hold) await hold;
     return answer;
   };
-  const directory = new Directory(slow, (byOwner) => heard.push(byOwner));
+  const directory = new Directory(slow, (another) => heard.push(another));
   let release;
   hold = new Promise((done) => (release = done));
   const before = directory.request({ method: 'GET', path: '' });
@@ -90,6 +91,9 @@ test('refusals have a name that the screen has words for', async () => {
   const post = { method: 'POST', path: '/1/pause', body: { version: 1 } };
   assert.equal(await code(404, 'not_found', post), 'not_found');
   assert.equal(await code(409, 'profile_busy', post), 'profile_busy');
+  assert.equal(await code(422, 'invalid_request', post), 'invalid_request');
+  // An older server does not know the choice of one photo.
+  assert.equal(await code(422, 'invalid_request', { method: 'POST', path: '/1/skipped/retry', body: { posts: ['a'], slide: 1 } }), 'server_too_old');
 });
 
 test('skipped posts are asked from the server, and are not the list of profiles', async () => {
@@ -101,16 +105,8 @@ test('skipped posts are asked from the server, and are not the list of profiles'
 });
 
 test('the screen can ask for nothing but profiles', () => {
-  for (const good of [
-    { method: 'GET', path: '' },
-    { method: 'GET', path: `?${new URLSearchParams({ q: '하루 @a.b', state: 'on' })}` },
-    { method: 'POST', path: '', body: { username: 'demo_a', folder: '하루' } },
-    { method: 'POST', path: '/7/archive', body: { version: 1 } },
-    { method: 'PUT', path: '/7', body: { version: 1 } },
-    { method: 'GET', path: '/7/skipped' },
-    { method: 'GET', path: '/7/skipped?cursor=12' },
-    { method: 'POST', path: '/7/skipped/retry', body: { posts: [] } },
-  ])
+  // The engine reads the same list, so what the screen may ask for reaches the server.
+  for (const good of JSON.parse(readFileSync(new URL('fixtures/profile-requests.json', import.meta.url), 'utf8')))
     assert.deepEqual(parseProfileRequest(good), good);
   for (const bad of [
     null, [], {}, { method: 'DELETE', path: '/7' }, { method: 'GET', path: '/../agents' }, { method: 'GET', path: '', body: {} },
@@ -137,7 +133,9 @@ console.log('{"status":200,"body":{"id":7}}');
       bootstrap: '/b', method: 'POST', path: '/api/v1/profiles/7/pause', body: { version: 1 },
     });
     assert.equal((await askThrough(engine, () => null)(request)).body.code, 'app_not_connected');
-    assert.equal((await askThrough(join(folder, 'none'), () => '/b')(request)).status, 0);
+    assert.equal((await askThrough(join(folder, 'none'), () => '/b')(request)).body.code, 'engine_silent');
+    await writeFile(engine, 'process.exit(1);\n');
+    assert.deepEqual(await askThrough(engine, () => '/b')(request), { status: 0, body: { code: 'engine_silent' } });
   } finally {
     await rm(folder, { recursive: true, force: true });
   }

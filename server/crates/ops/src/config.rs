@@ -14,13 +14,12 @@ use muselens_core::{
     },
 };
 use muselens_postgres::connection::{DatabasePolicy, DatabaseRole, ProtectedDatabaseConfig};
+use muselens_release::Shelf;
 use url::Url;
 use uuid::Uuid;
 
 use crate::filesystem::read_private;
 
-pub const PROJECT_NAME: &str = "muselens";
-pub const SERVICES: [&str; 4] = ["apis", "profile-manager", "worker", "gateway"];
 const DEFAULT_RUST_IMAGE: &str = "rust:1.90.0-slim-trixie@sha256:7fa728f3678acf5980d5db70960cf8491aff9411976789086676bdf0c19db39e";
 const DEFAULT_RUNTIME_IMAGE: &str =
     "debian:trixie-slim@sha256:f6b08b09a05725f9431502d3b5714f5c4576e82c1a84fa1debe0c24a7e0c3ec4";
@@ -41,7 +40,10 @@ pub const ENVIRONMENT_KEYS: &[&str] = &[
     "MUSELENS_ADMIN_LOGIN_WINDOW_SECONDS",
     "MUSELENS_ADMIN_LOGIN_BLOCK_SECONDS",
     "MUSELENS_LEASE_SECONDS",
+    "MUSELENS_LOG_DRIVER",
+    "MUSELENS_LOGS_ARRIVE",
     "MUSELENS_LOG_LEVEL",
+    "MUSELENS_ENVIRONMENT",
     "MUSELENS_MAX_JSON_BYTES",
     "MUSELENS_MAX_UPLOAD_BYTES",
     "MUSELENS_HTTP_REQUEST_TIMEOUT_SECONDS",
@@ -73,6 +75,9 @@ pub const ENVIRONMENT_KEYS: &[&str] = &[
     "MUSELENS_SESSION_SECRET_FILE",
     "MUSELENS_TOKEN_DERIVATION_SECRET_FILE",
     "MUSELENS_BACKUP_DIR",
+    "MUSELENS_BACKUP_KEEP",
+    "MUSELENS_BACKUP_COPY_DIR",
+    "MUSELENS_BACKUP_COPY_KEEP",
     "MUSELENS_IMAGE_EVIDENCE_DIR",
     "MUSELENS_POSTGRES_CLIENT_IMAGE",
     "MUSELENS_POSTGRES_CLIENT_NETWORK",
@@ -84,6 +89,7 @@ pub const ENVIRONMENT_KEYS: &[&str] = &[
     "MUSELENS_RUST_IMAGE",
     "MUSELENS_RUNTIME_IMAGE",
     "MUSELENS_CADDY_IMAGE",
+    "MUSELENS_RELEASES_ADDRESS",
 ];
 
 pub struct DeploymentSettings {
@@ -107,8 +113,15 @@ pub struct DeploymentSettings {
     pub archive_path: PathBuf,
     pub archive_uuid: Uuid,
     pub backup_directory: PathBuf,
+    /// How many scheduled backups stay there.
+    pub backup_keep: usize,
+    /// Where each scheduled backup is copied to, if anywhere.
+    pub backup_copy_directory: Option<PathBuf>,
+    pub backup_copy_keep: usize,
     pub evidence_directory: PathBuf,
     pub wait_seconds: u64,
+    /// Where new versions come from.
+    pub releases_address: String,
     pub stop_timeout_seconds: u64,
 }
 
@@ -161,6 +174,13 @@ fn required_path(map: &BTreeMap<String, String>, key: &str) -> Result<PathBuf> {
     }
     Ok(path)
 }
+/// An empty value is one that was not given.
+fn optional_path(map: &BTreeMap<String, String>, key: &str) -> Result<Option<PathBuf>> {
+    match setting(map, key, "") {
+        "" => Ok(None),
+        _ => required_path(map, key).map(Some),
+    }
+}
 fn number(
     map: &BTreeMap<String, String>,
     key: &str,
@@ -184,6 +204,25 @@ fn number(
         ));
     }
     Ok(parsed)
+}
+
+/// The key of the repository goes there, so it has to be one plain https address.
+fn releases_address(values: &BTreeMap<String, String>) -> Result<String> {
+    let Some(address) = values.get("MUSELENS_RELEASES_ADDRESS") else {
+        return Ok(crate::update::releases_address());
+    };
+    let url = Url::parse(address).ok().filter(|url| {
+        url.scheme() == "https"
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.query().is_none()
+            && url.fragment().is_none()
+            && url.path().len() > 1
+            && !url.path().ends_with('/')
+            && url.as_str() == address
+    });
+    url.map(String::from)
+        .ok_or_else(|| Error::invalid("The address of the releases is invalid."))
 }
 
 fn client_network(values: &BTreeMap<String, String>) -> Result<String> {
@@ -315,6 +354,16 @@ fn validate_stop_grace_periods(
 }
 
 impl DeploymentSettings {
+    /// The folder where the host and the server meet, beside the settings of an installed
+    /// server.
+    pub fn updates(&self) -> Option<Shelf> {
+        let updates = self.environment_file.parent()?.parent()?.join("updates");
+        updates
+            .join("shared")
+            .is_dir()
+            .then(|| Shelf::new(&updates))
+    }
+
     pub fn load(project_root: &Path, environment_file: &Path) -> Result<Self> {
         let project_root = project_root
             .canonicalize()
@@ -375,7 +424,7 @@ impl DeploymentSettings {
             host: postgres_host.to_owned(),
             expected_ca_path: trusted_certificate(postgres_host).into(),
             port: number(&values, "MUSELENS_POSTGRES_PORT", 5432, 1, 65_535)? as u16,
-            database: setting(&values, "MUSELENS_POSTGRES_DATABASE", "media").to_owned(),
+            database: required_setting(&values, "MUSELENS_POSTGRES_DATABASE")?.to_owned(),
             ca_file,
             statement_timeout_ms: number(
                 &values,
@@ -398,6 +447,9 @@ impl DeploymentSettings {
         let staging_path = required_path(&values, "MUSELENS_STAGING_HOST_PATH")?;
         let archive_path = required_path(&values, "MUSELENS_ARCHIVE_HOST_PATH")?;
         let backup_directory = required_path(&values, "MUSELENS_BACKUP_DIR")?;
+        let backup_keep = number(&values, "MUSELENS_BACKUP_KEEP", 7, 1, 365)? as usize;
+        let backup_copy_directory = optional_path(&values, "MUSELENS_BACKUP_COPY_DIR")?;
+        let backup_copy_keep = number(&values, "MUSELENS_BACKUP_COPY_KEEP", 14, 1, 365)? as usize;
         let evidence_directory = required_path(&values, "MUSELENS_IMAGE_EVIDENCE_DIR")?;
         let postgres_client_image = setting(
             &values,
@@ -476,7 +528,11 @@ impl DeploymentSettings {
             archive_path,
             archive_uuid: worker.archive_uuid,
             backup_directory,
+            backup_keep,
+            backup_copy_directory,
+            backup_copy_keep,
             evidence_directory,
+            releases_address: releases_address(&values)?,
             wait_seconds: number(&values, "MUSELENS_DEPLOY_WAIT_SECONDS", 180, 30, 900)?,
             stop_timeout_seconds,
             values,
@@ -538,6 +594,35 @@ mod tests {
         ] {
             let error = parse_environment(payload).unwrap_err().to_string();
             assert!(!error.contains("private-marker"));
+        }
+    }
+
+    #[test]
+    fn releases_come_from_one_plain_https_address() {
+        let read = |address: &str| {
+            releases_address(&BTreeMap::from([(
+                "MUSELENS_RELEASES_ADDRESS".to_owned(),
+                address.to_owned(),
+            )]))
+        };
+        let own = releases_address(&BTreeMap::new()).unwrap();
+        assert!(own.ends_with(muselens_core::PRODUCT_REPOSITORY));
+        assert_eq!(read(&own).unwrap(), own);
+        let other = "https://git.example.com:8443/api/v3/repos/someone/photos";
+        assert_eq!(read(other).unwrap(), other);
+        for address in [
+            "",
+            "http://git.example.com/repos/someone/photos",
+            "https://git.example.com",
+            "https://git.example.com/repos/someone/photos/",
+            "https://git.example.com/repos/../photos",
+            "https://name:secret@git.example.com/repos/someone/photos",
+            "https://git.example.com/repos/someone/photos?token=secret",
+            "https://git.example.com/repos/someone/photos#part",
+            "someone/photos",
+        ] {
+            let problem = read(address).unwrap_err().to_string();
+            assert!(!problem.contains("secret"), "{address}");
         }
     }
 

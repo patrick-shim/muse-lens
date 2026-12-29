@@ -44,6 +44,8 @@ export class Pictures {
       const faces = this.#all();
       for (const old of this.#files(profile).slice(KEPT)) {
         rmSync(join(folder, old), { force: true });
+        const gone = FILE.exec(old)?.[1]?.slice(1);
+        if (gone && this.#named()[gone]?.endsWith(`/${old}`)) delete this.#named()[gone];
         if (faces[profile]?.endsWith(`/${old}`)) delete faces[profile];
       }
       faces[profile] ??= address;

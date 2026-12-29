@@ -12,6 +12,7 @@ import {
   Notice,
   Page,
   PageHead,
+  ProblemNotice,
   Panel,
   Pipeline,
   ProfileList,
@@ -92,8 +93,8 @@ function Collect() {
           { id: 'c', src: person(12), stage: 'nas', passed: true },
         ]}
         drops={[
-          { label: '사람 없는 사진', count: 71, detail: '저장하지 않음', stage: 'person' },
-          { label: '이미 있는 사진', count: 38, detail: '다시 저장하지 않음', stage: 'same' },
+          { label: '사람 없는 사진', count: 71, detail: '저장하지 않음', stage: 'person', why: '사람 없음' },
+          { label: '이미 있는 사진', count: 38, detail: '다시 저장하지 않음', stage: 'same', why: '이미 있음', known: true },
         ]}
       />
       <Button tone="quiet" icon="arrow-right" id="step" onClick={() => setStep(step + 1)}>
@@ -229,9 +230,7 @@ function Progress() {
       >
         {wait.doing}
       </Notice>
-      <Notice tone={nas.tone} title={nas.title}>
-        {nas.doing} {nas.youCan}
-      </Notice>
+      <ProblemNotice words={nas} />
       <Panel title="오늘">
         <div className="sui-stats">
           <Stat value={count(349)} label="저장한 사진" />

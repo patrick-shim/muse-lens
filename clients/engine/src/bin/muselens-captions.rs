@@ -1,4 +1,6 @@
 //! Owner-operated archive follower, separate from the browser and its journal.
+// It writes beside the app, so no window opens for it.
+#![cfg_attr(windows, windows_subsystem = "windows")]
 mod caption_routes;
 use caption_routes::{
     Book, Computers, Router,
@@ -15,9 +17,8 @@ use muselens_client_engine::{
     caption_server::CaptionServer,
     captions::{ARCHIVE_LOCAL, Failure, Provider, Recipe, Settings, Watch},
     former,
-    platform::{Directory, FileLock, NativeLock, PrivateDirectory},
+    platform::{Current, Directory, FileLock, NativeLock, Platform, PrivateDirectory},
 };
-use muselens_core::app_folder::AppFolder;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -186,7 +187,7 @@ async fn run() -> Result<bool> {
                 };
                 let test = config.infer(
                     token.as_deref(),
-                    include_bytes!("../../../mac/Tests/Fixtures/object-fruits.jpg"),
+                    include_bytes!("../../../shared/Tests/Fixtures/object-fruits.jpg"),
                     Recipe::Original,
                     None,
                 );
@@ -211,7 +212,7 @@ async fn run() -> Result<bool> {
         _ => return Err("mode".into()),
     };
     let home = home().ok_or("home")?;
-    let b = bootstrap::load(&home.join("data/client/bootstrap.toml"))?;
+    let b = bootstrap::load(&muselens_core::app_folder::connection(&home))?;
     let client = b.control_plane.agent_id;
     let dir = home.join("Captions");
     let book = Book::load(&dir)?;
@@ -273,10 +274,17 @@ fn home() -> Option<PathBuf> {
     #[cfg(feature = "soak")]
     return std::env::var_os("MUSELENS_APP_DATA").map(PathBuf::from);
     #[cfg(not(feature = "soak"))]
-    Some(AppFolder::of_this_computer()?.in_use().to_owned())
+    Some(
+        muselens_core::app_folder::AppFolder::of_this_computer()?
+            .in_use()
+            .to_owned(),
+    )
+}
+fn main() -> std::process::ExitCode {
+    muselens_client_engine::platform::with_room(work)
 }
 #[tokio::main(flavor = "current_thread")]
-async fn main() -> std::process::ExitCode {
+async fn work() -> std::process::ExitCode {
     loop {
         let began = Instant::now();
         let dir = home().map(|home| home.join("Captions"));
@@ -289,8 +297,7 @@ async fn main() -> std::process::ExitCode {
                 if let (Some(reason), Some(dir)) = (away, &dir) {
                     report::server(dir, Some(reason));
                 }
-                let code = away.map_or("pass_ended", |_| "no_server");
-                report::ended(code, &error.to_string());
+                report::ended(error.as_ref());
                 eprintln!("Caption pass interrupted: {error}");
                 // The app starts it again at once, but not while it still runs.
                 if std::env::args().nth(1).as_deref() == Some("--follow") {

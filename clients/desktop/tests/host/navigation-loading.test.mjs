@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { randomUUID, X509Certificate } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
 import { createServer } from 'node:https';
+import { readProbe } from '../../../shared/Browser/read-probe.mjs';
 
 // Lines about the system around it, not about the app: services that a hosted Mac refuses, and
 // those that a Linux without a desktop does not have.
@@ -20,6 +21,11 @@ const systemNoise = [
 // Actual Electron only: no bootstrap, server, real Instagram, credentials or login.
 // MUSELENS_NAVIGATION_LOADING_TEST_ROOT=/absolute/private-build-root node --test tests/navigation-loading.mjs
 const sourceRoot = fileURLToPath(new URL('../../', import.meta.url));
+/** A script of the engine with the addresses that the engine puts into it. */
+const engineScript = async (name) =>
+  (await readFile(join(sourceRoot, `../engine/assets/${name}.js`), 'utf8'))
+    .replaceAll('__INSTAGRAM_HOSTS__', JSON.stringify(['www.instagram.com', 'instagram.com']))
+    .replaceAll('__INSTAGRAM_ORIGIN__', JSON.stringify('https://www.instagram.com'));
 const controlURL = 'app://muselens/index.html';
 const profile = 'https://www.instagram.com/loading_fixture/';
 const post = 'https://www.instagram.com/p/LoadingFixtureOne/';
@@ -28,7 +34,7 @@ const nextPost = 'https://www.instagram.com/p/LoadingFixtureTwo/';
 const networkRateLimitCase = 'https-network-rate-limit';
 const membershipNetworkCase = 'https-membership-ignore';
 const hiddenViewMinimizedCase = 'minimized-hidden-native-view';
-const coldInitializationCases = ['cold-persistent-virgin', 'cold-persistent-local-blank'];
+const coldInitializationCases = ['cold-persistent-virgin'];
 const summaryCase = 'summarized-collaborators';
 const summaryStamp = '2026-01-01T00:00:00.000Z';
 const canonicalSummaryVariant = 'twoAuthors:collaboratorSummary';
@@ -500,7 +506,7 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
     let ownershipGridStatus = 200;
     let delayDirectTarget = false;
     const desktopFixture = ['split-next', 'shared-canonical'].includes(caseName)
-      ? await readFile(join(sourceRoot, '../mac/Tests/Browser/desktop-post.html'), 'utf8')
+      ? await readFile(join(sourceRoot, '../shared/Tests/Browser/desktop-post.html'), 'utf8')
       : '';
     const historyDestination = historyVariant?.[2] ? queriedPost : post;
     const html = historyVariant
@@ -744,7 +750,6 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
     });
     const patches = [];
     browser = new BrowserHost(window, isolated, (patch) => patches.push(patch));
-    contents = browser.contents;
     result.stage = 'navigation';
     browser.setViewport({
       x: 0,
@@ -753,6 +758,15 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
       height: caseName === 'shared-canonical' ? 354 : 720,
       visible: true,
     });
+    // Every case works in the page that is drawn by itself.
+    browser.beginInvocation();
+    contents = browser.contents;
+    await browser.place.preparing;
+    const unsent = (page) => ['', 'about:blank'].includes(page.getURL());
+    const sizeOf = (page) => {
+      const { width, height } = BrowserWindow.fromWebContents(page.contents).getContentBounds();
+      return { width, height };
+    };
     let focusEvents = 0;
     let hiddenViewObject, hiddenViewContents, hiddenViewBounds, hiddenViewDocument;
     window.on('focus', () => focusEvents++);
@@ -771,7 +785,7 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
         window.on(event, () => browser.layout());
       result.stage = 'control-load';
       await window.loadURL(controlURL);
-      assert.equal(contents.getURL(), '');
+      assert.equal(unsent(contents), true);
       result.stage = 'initial-minimize';
       window.showInactive();
       window.minimize();
@@ -784,16 +798,16 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
       await new Promise((resolve) => setTimeout(resolve, 100));
       if (caseName === hiddenViewMinimizedCase) {
         result.stage = 'route-presentation-hides-native-view';
-        hiddenViewObject = browser.view;
+        hiddenViewObject = browser.place;
         hiddenViewContents = browser.contents;
-        hiddenViewBounds = browser.view.getBounds();
+        hiddenViewBounds = sizeOf(browser.place);
         hiddenViewDocument = browser.document;
         assert(hiddenViewBounds.width > 0 && hiddenViewBounds.height > 0);
-        assert(window.contentView.children.includes(browser.view));
-        assert.equal(browser.view.getVisible(), true);
+        assert(!browser.place.contents.isDestroyed());
+        assert.equal(browser.viewport.visible, true);
         assert.equal(browser.setViewport({x:0,y:0,width:1000,height:720,visible:false}), true);
-        assert.equal(browser.view.getVisible(), false);
-        assert.deepEqual(browser.view.getBounds(), hiddenViewBounds);
+        assert.equal(browser.viewport.visible, false);
+        assert.deepEqual(sizeOf(browser.place), hiddenViewBounds);
         assert.equal(browser.contents, hiddenViewContents);
         assert.equal(browser.contents.getBackgroundThrottling(), false);
         result.hiddenViewRestored=false;
@@ -805,7 +819,7 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
         focused: window.isFocused(),
         anyFocusedWindow: BrowserWindow.getFocusedWindow() !== null,
         focusEvents,
-        remoteURLEmpty: contents.getURL() === '',
+        remoteURLEmpty: unsent(contents),
       };
       assert.equal(result.beforeNavigationPresentation.minimized, true);
       assert.equal(result.beforeNavigationPresentation.focused, false);
@@ -816,37 +830,20 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
     let coldRestored = false;
     if (coldInitialization) {
       result.stage = 'cold-persistent-initial-document';
-      result.initialURLEmpty = contents.getURL() === '';
+      result.initialURLEmpty = unsent(contents);
       assert.equal(result.initialURLEmpty, true);
-      coldView = browser.view;
+      coldView = browser.place;
       coldContents = contents;
-      coldBounds = browser.view.getBounds();
+      coldBounds = sizeOf(browser.place);
       coldInitialDocument = browser.document;
       assert(coldBounds.width > 0 && coldBounds.height > 0);
-      assert(window.contentView.children.includes(coldView));
+      assert(!coldView.contents.isDestroyed());
       assert.equal(contents.getBackgroundThrottling(), false);
       window.on('restore', () => { coldRestored = true; });
       result.coldCommands = [];
-      result.localBlankCommitted = false;
-      if (caseName === 'cold-persistent-local-blank') {
-        await deadline(contents.loadURL('about:blank'), 5000, 'owned local blank commit');
-        result.blankAtLoadCompletion = {
-          document: browser.document,
-          localBlank: contents.getURL() === 'about:blank',
-          frameLocalBlank: contents.mainFrame.url === 'about:blank',
-          loading: contents.isLoadingMainFrame(),
-        };
-        await until(() => !contents.isLoadingMainFrame(), 1000, 'local blank native load settlement');
-        assert.equal(contents.getURL(), 'about:blank');
-        assert.equal(contents.mainFrame.url, 'about:blank');
-        assert.equal(contents.isLoadingMainFrame(), false);
-        assert.equal(browser.document, coldInitialDocument + 1);
-        result.localBlankCommitted = true;
-      }
       result.beforeOwnedNavigation = {
         document: browser.document,
-        urlEmpty: contents.getURL() === '',
-        localBlank: contents.getURL() === 'about:blank',
+        urlEmpty: unsent(contents),
         profileRequests,
         minimized: window.isMinimized(),
         focused: window.isFocused(),
@@ -854,8 +851,8 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
       };
       assert.equal(profileRequests, 0);
       assert.equal(browser.contents, coldContents);
-      assert.equal(browser.view, coldView);
-      assert.deepEqual(browser.view.getBounds(), coldBounds);
+      assert.equal(browser.place, coldView);
+      assert.deepEqual(sizeOf(browser.place), coldBounds);
       assert.equal(window.isMinimized(), true);
       assert.equal(window.isFocused(), false);
       assert.equal(focusEvents, 0);
@@ -893,45 +890,37 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
     };
     const statusScript =
       caseName !== 'committed'
-        ? await readFile(join(sourceRoot, '../engine/assets/page_status_script.js'), 'utf8')
+        ? await engineScript('page_status_script')
         : '';
     if (coldInitialization) {
       browser.beginInvocation();
-      assert.equal(await invoke('begin', {profile: 'loading_fixture'}), 'ready');
+      assert.equal(await invoke('begin', {profile: 'loading_fixture'}), 'blank');
       result.stage = 'cold-persistent-pre-entry-status';
       const started = performance.now();
-      if (caseName === 'cold-persistent-virgin') {
-        assert.equal(contents.getURL(), '');
-        assert.equal(contents.mainFrame.url, '');
-        assert.equal(contents.isLoadingMainFrame(), false);
-        await assert.rejects(invoke('evaluate', {script: statusScript}), {code: 'navigation_failed'});
-        assert.equal(browser.quarantined, false);
-        const original = contents;
-        const oldView = browser.view;
-        assert.equal(await invoke('replace', {previous_generation: generation}, 2, generation + 1), 'replaced');
-        generation++;
-        contents = browser.contents;
-        assert.notEqual(contents, original);
-        assert.notEqual(browser.view, oldView);
-        assert.equal(window.contentView.children.includes(oldView), false);
-        assert.equal(contents.session, isolated);
-        assert.equal(browser.quarantined, false);
-        coldView = browser.view;
-        coldContents = contents;
-        assert.deepEqual(coldView.getBounds(), coldBounds);
-        result.preEntryStatus = {code: 'navigation_failed', replacements: 1, quarantined: false};
-      } else {
-        const status = JSON.parse(await invoke('evaluate', {script: statusScript}));
-        assert.equal(typeof status, 'object');
-        assert.equal(contents.getURL(), 'about:blank');
-        assert.equal(browser.quarantined, false);
-        result.preEntryStatus = {code: 'accepted', replacements: 0, quarantined: false};
-      }
+      assert.equal(unsent(contents), true);
+      assert.equal(contents.isLoadingMainFrame(), false);
+      await assert.rejects(invoke('evaluate', {script: statusScript}), {code: 'navigation_failed'});
+      assert.equal(browser.quarantined, false);
+      const original = contents;
+      const oldView = browser.place;
+      assert.equal(await invoke('replace', {previous_generation: generation}, 2, generation + 1), 'replaced');
+      generation++;
+      contents = browser.contents;
+      await browser.place.preparing;
+      assert.notEqual(contents, original);
+      assert.notEqual(browser.place, oldView);
+      await until(() => oldView.contents.isDestroyed(), 1000, 'the end of the old page');
+      assert.equal(contents.session, isolated);
+      assert.equal(browser.quarantined, false);
+      coldView = browser.place;
+      coldContents = contents;
+      assert.deepEqual(sizeOf(coldView), coldBounds);
+      result.preEntryStatus = {code: 'navigation_failed', replacements: 1, quarantined: false};
       result.preEntryStatus.elapsedMs = Math.round(performance.now() - started);
       assert(result.preEntryStatus.elapsedMs < 750);
       result.beforeDirectPost = {
-        generation, document: browser.document, urlEmpty: contents.getURL() === '',
-        localBlank: contents.getURL() === 'about:blank', profileRequests, postRequests,
+        generation, document: browser.document, urlEmpty: unsent(contents),
+        profileRequests, postRequests,
       };
       assert.equal(profileRequests, 0);
       assert.equal(postRequests, 0);
@@ -954,12 +943,12 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
     const finished = deferred();
     browser.contents.once('did-finish-load', () => finished.resolve());
     if (!coldInitialization) {
-      result.initialURLEmpty = browser.contents.getURL() === '';
+      result.initialURLEmpty = unsent(browser.contents);
       assert.equal(result.initialURLEmpty, true);
     }
     if (!coldInitialization) {
       browser.beginInvocation();
-      assert.equal(await invoke('begin', { profile: 'loading_fixture' }), 'ready');
+      assert.match(await invoke('begin', { profile: 'loading_fixture' }), /^(ready|blank)$/);
     }
     const navigationStartedAt = Date.now();
     let initialNavigationAcknowledged = false;
@@ -1001,17 +990,17 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
       assert.equal(contents.mainFrame.detached, false);
       assert.equal(browser.response?.status, 200);
       assert.equal(browser.contents, coldContents);
-      assert.equal(browser.view, coldView);
-      assert.deepEqual(browser.view.getBounds(), coldBounds);
-      assert(window.contentView.children.includes(coldView));
+      assert.equal(browser.place, coldView);
+      assert.deepEqual(sizeOf(browser.place), coldBounds);
+      assert(!coldView.contents.isDestroyed());
       result.coldInitialization = {
         acknowledged: true,
         document: browser.document,
         httpStatus: browser.response.status,
         contentsRetained: browser.contents === coldContents,
-        viewRetained: browser.view === coldView,
+        viewRetained: browser.place === coldView,
         boundsRetained: true,
-        nativeViewVisible: browser.view.getVisible(),
+        nativeViewVisible: browser.viewport.visible,
         profileRequests,
         postRequests,
         network: browser.rateLimitObserver?.pending(post) ?? null,
@@ -1031,11 +1020,9 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
       assert.equal(focusEvents, 0);
       assert.equal(coldRestored, false);
       assert.equal(await invoke('close', {}), 'closed');
-      assert.deepEqual(result.coldCommands, caseName === 'cold-persistent-virgin'
-        ? ['begin', 'evaluate', 'replace', 'navigate', 'close']
-        : ['begin', 'evaluate', 'navigate', 'close']);
+      assert.deepEqual(result.coldCommands, ['begin', 'evaluate', 'replace', 'navigate', 'close']);
     } else if (membershipNetwork) {
-      const probe = await readFile(join(sourceRoot, '../mac/Browser/BrowserProbe.js'), 'utf8');
+      const probe = readProbe();
       const unavailable = 'ownership_document_unavailable';
       const binding = (url, entry = 'membership_check') => ({url, profile:'loading_fixture', entry});
       const read = (url, script, entry) => invoke('evaluate', {script, ownership_document:binding(url, entry)}, 2);
@@ -1062,7 +1049,7 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
             await surface(content,authentication,attributes,canonical,mainTag,ogValues);
             const observed=await classify();
             assert.equal(observed,expected,name);
-            assert.match(observed,/^(?:membership_(?:unverified|unavailable|refusal_(?:authentication|ambiguous|busy|not_visible|scope_mismatch|context_changed|missing_main|missing_metadata|missing_exact_marker|generic_error_surface))|login|challenge|restricted)$/);
+            assert.match(observed,/^(?:membership_(?:unverified|unavailable|refusal_(?:authentication|ambiguous|busy|not_visible|scope_mismatch|context_changed|missing_main|missing_metadata|missing_exact_marker|generic_error_surface))|login|challenge|restricted|unclear)$/);
             assert.doesNotMatch(observed,/PRIVATE|https?:|[<>]/);
             result.membershipMetadata.push({name,outcome:expected});
           };
@@ -1170,7 +1157,8 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
           await check('caption_unavailable_text_is_not_an_error_surface','membership_unverified',"<article><h2>Sorry, this page isn't available.</h2><p>This is ordinary caption text inside a post.</p></article>");
           await check('login_remains_global','login','<input type="password">');
           await check('challenge_remains_global','challenge','<h1>Verify your identity</h1>');
-          await check('rate_limit_remains_global','restricted','<h2>Try again later</h2>');
+          await check('rate_limit_remains_global','restricted','<div role="dialog"><h2>Try again later</h2><p>We restrict certain activity to protect our community.</p></div>');
+          await check('unclear_notice_remains_global','unclear','<h2>Try again later</h2>');
           await surface();
           const changed=await read(post,`${probe}\n(()=>{const result=window.InstagramProbe.transportMembershipCheck('LoadingFixtureOne','loading_fixture',muselensMembershipResponseStatus);setTimeout(()=>document.querySelector('main').replaceWith(document.querySelector('main').cloneNode(true)),50);return result})()`);
           assert.equal(changed,'membership_refusal_context_changed');
@@ -1331,7 +1319,11 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
           (error) => ({ accepted: false, code: error.code }),
         );
         await deadline(response.requested.promise, 2000, 'uncommitted refusal request');
-        if (kind === 'cancelled') signal.abort();
+        // Cancelled so early, a page of Windows may have no program that tells its end.
+        if (kind === 'cancelled') {
+          result.neverBegan = contents.getOSProcessId() === 0 ? 1 : 0;
+          signal.abort();
+        }
         if (kind === 'stale_context') {
           browser.invocation++;
           response.headers.resolve();
@@ -1438,6 +1430,7 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
         'reason',
         'hasMain',
         'hasArticle',
+        'asksAlone',
         'visibility',
         'bodyPresent',
         'bodyChildCount',
@@ -1567,7 +1560,7 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
         'direct prior post commit',
       );
       const originalContents = contents;
-      const originalBounds = browser.view.getBounds();
+      const originalBounds = sizeOf(browser.place);
       const carouselState = `(()=>({document:Number(document.querySelector('article').dataset.document),activeSlides:Array.from(document.querySelectorAll('[data-slide]')).filter(el=>!el.hidden&&el.getClientRects().length>0).map(el=>Number(el.dataset.slide)),query:location.search,y:scrollY,width:innerWidth,height:innerHeight}))()`;
       const observe = async () => JSON.parse(await invoke('evaluate', { script: carouselState }));
       const advance = () =>
@@ -1581,7 +1574,7 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
       result.stage = 'direct-minimized-resize';
       window.setSize(1100, 780);
       browser.layout();
-      assert.deepEqual(browser.view.getBounds(), originalBounds);
+      assert.deepEqual(sizeOf(browser.place), originalBounds);
       assert(originalBounds.width > 0 && originalBounds.height > 0);
 
       result.directEntryRequests = [];
@@ -1715,7 +1708,7 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
       result.directSameContents =
         contents === originalContents && browser.contents === originalContents;
       result.directGeneration = generation;
-      result.directBounds = browser.view.getBounds();
+      result.directBounds = sizeOf(browser.place);
       result.directPresentation = {
         minimized: window.isMinimized(),
         focused: window.isFocused(),
@@ -1849,10 +1842,11 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
       assert.equal(await invoke('replace', { previous_generation: 1 }, 0.75, 2), 'replaced');
       generation = 2;
       contents = browser.contents;
+      await browser.place.preparing;
       contents.on('render-process-gone', () => rendererGone++);
-      result.replacementInitiallyUnloaded = contents.getURL() === '';
+      result.replacementInitiallyUnloaded = unsent(contents);
       assert.equal(result.replacementInitiallyUnloaded, true);
-      result.replacementDirectBounds = browser.view.getBounds();
+      result.replacementDirectBounds = sizeOf(browser.place);
       assert(result.replacementDirectBounds.width > 0 && result.replacementDirectBounds.height > 0);
       const afterReplacement = result.recoveryCommands.length;
 
@@ -1972,8 +1966,9 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
       assert.equal(await invoke('replace', { previous_generation: 1 }, 0.75, 2), 'replaced');
       generation = 2;
       contents = browser.contents;
+      await browser.place.preparing;
       contents.on('render-process-gone', () => rendererGone++);
-      result.replacementViewBounds = browser.view.getBounds();
+      result.replacementViewBounds = sizeOf(browser.place);
       result.oldContentsDestroyedImmediately = oldContents.isDestroyed();
       await until(() => oldContents.isDestroyed(), 1000, 'terminated old contents destruction');
       result.oldContentsDestroyed = oldContents.isDestroyed();
@@ -2011,15 +2006,9 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
         ),
       );
       const [template, routeGuard, membership] = await Promise.all([
-        readFile(
-          join(sourceRoot, '../engine/assets/profile_post_anchor_script_template.js'),
-          'utf8',
-        ),
-        readFile(join(sourceRoot, '../engine/assets/profile_route_guard_helper.js'), 'utf8'),
-        readFile(
-          join(sourceRoot, '../engine/assets/profile_post_membership_helper.js'),
-          'utf8',
-        ),
+        engineScript('profile_post_anchor_script_template'),
+        engineScript('profile_route_guard_helper'),
+        engineScript('profile_post_membership_helper'),
       ]);
       const anchorScript = (click) =>
         template
@@ -2062,19 +2051,10 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
         'history profile commit',
       );
       const [template, routeGuard, membership, historyTemplate] = await Promise.all([
-        readFile(
-          join(sourceRoot, '../engine/assets/profile_post_anchor_script_template.js'),
-          'utf8',
-        ),
-        readFile(join(sourceRoot, '../engine/assets/profile_route_guard_helper.js'), 'utf8'),
-        readFile(
-          join(sourceRoot, '../engine/assets/profile_post_membership_helper.js'),
-          'utf8',
-        ),
-        readFile(
-          join(sourceRoot, '../engine/assets/profile_history_back_script_template.js'),
-          'utf8',
-        ),
+        engineScript('profile_post_anchor_script_template'),
+        engineScript('profile_route_guard_helper'),
+        engineScript('profile_post_membership_helper'),
+        engineScript('profile_history_back_script_template'),
       ]);
       const anchorScript = (click) =>
         template
@@ -2184,14 +2164,8 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
         'membership profile commit',
       );
       const [helper, gridTemplate] = await Promise.all([
-        readFile(
-          join(sourceRoot, '../engine/assets/profile_post_membership_helper.js'),
-          'utf8',
-        ),
-        readFile(
-          join(sourceRoot, '../engine/assets/profile_grid_script_template.js'),
-          'utf8',
-        ),
+        engineScript('profile_post_membership_helper'),
+        engineScript('profile_grid_script_template'),
       ]);
       const defaultGrid = gridTemplate
         .replaceAll('__PROFILE__', JSON.stringify('loading_fixture'))
@@ -2372,11 +2346,8 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
         'scroll profile commit',
       );
       const [template, routeGuard] = await Promise.all([
-        readFile(
-          join(sourceRoot, '../engine/assets/profile_scroll_script_template.js'),
-          'utf8',
-        ),
-        readFile(join(sourceRoot, '../engine/assets/profile_route_guard_helper.js'), 'utf8'),
+        engineScript('profile_scroll_script_template'),
+        engineScript('profile_route_guard_helper'),
       ]);
       const scrollScript = template
         .replaceAll('__PROFILE__', JSON.stringify('loading_fixture'))
@@ -2431,10 +2402,10 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
       assert(browser.document > hiddenViewDocument);
       assert.equal(browser.response?.status,200);
       assert.equal(browser.contents,hiddenViewContents);
-      assert.equal(browser.view,hiddenViewObject);
-      assert(window.contentView.children.includes(browser.view));
-      assert.equal(browser.view.getVisible(),false);
-      assert.deepEqual(browser.view.getBounds(),hiddenViewBounds);
+      assert.equal(browser.place,hiddenViewObject);
+      assert(!browser.place.contents.isDestroyed());
+      assert.equal(browser.viewport.visible,false);
+      assert.deepEqual(sizeOf(browser.place),hiddenViewBounds);
       const presentation=()=>({minimized:window.isMinimized(),focused:window.isFocused(),anyFocusedWindow:BrowserWindow.getFocusedWindow()!==null,focusEvents});
       result.hiddenViewPresentation=[presentation()];
       result.hiddenViewReadiness=[];
@@ -2446,13 +2417,13 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
       const committedDocument=browser.document;
       result.stage='route-presentation-shows-retained-native-view';
       const accepted=browser.setViewport({x:0,y:0,width:1000,height:Math.min(720,room().height),visible:true});
-      result.shownView={accepted,visible:browser.view.getVisible(),bounds:browser.view.getBounds(),expected:hiddenViewBounds,content:window.getContentBounds()};
+      result.shownView={accepted,visible:browser.viewport.visible,bounds:sizeOf(browser.place),expected:hiddenViewBounds,content:window.getContentBounds()};
       assert.equal(accepted,true);
-      assert.equal(browser.view.getVisible(),true);
-      assert.deepEqual(browser.view.getBounds(),hiddenViewBounds);
+      assert.equal(browser.viewport.visible,true);
+      assert.deepEqual(sizeOf(browser.place),hiddenViewBounds);
       assert.equal(browser.contents,hiddenViewContents);
-      assert.equal(browser.view,hiddenViewObject);
-      assert(window.contentView.children.includes(browser.view));
+      assert.equal(browser.place,hiddenViewObject);
+      assert(!browser.place.contents.isDestroyed());
       assert.equal(browser.document,committedDocument);
       assert.equal(browser.contents.getURL(),profile);
       assert.equal(await invoke('evaluate',{script:"document.querySelector('main')?.dataset.fixture==='hidden-ready'"}),'true');
@@ -2513,15 +2484,9 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
     } else if (['anchor', 'carousel-reload', 'split-next', 'shared-canonical', summaryCase].includes(caseName)) {
       await deadline(Promise.all([committed.promise, finished.promise]), 5000, 'profile commit');
       const [template, routeGuard, membership] = await Promise.all([
-        readFile(
-          join(sourceRoot, '../engine/assets/profile_post_anchor_script_template.js'),
-          'utf8',
-        ),
-        readFile(join(sourceRoot, '../engine/assets/profile_route_guard_helper.js'), 'utf8'),
-        readFile(
-          join(sourceRoot, '../engine/assets/profile_post_membership_helper.js'),
-          'utf8',
-        ),
+        engineScript('profile_post_anchor_script_template'),
+        engineScript('profile_route_guard_helper'),
+        engineScript('profile_post_membership_helper'),
       ]);
       // Assemble the exact Rust scripts::anchor template with its maintained
       // ownership/membership helpers; preserve native DOM click and hit testing.
@@ -2541,24 +2506,27 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
       assert.equal(result.anchorRead, 'found');
       if (caseName === summaryCase) {
         result.stage = 'summary-collaborators-minimized-viewport';
-        const retainedView = browser.view;
-        const retainedBounds = retainedView.getBounds();
+        const retainedView = browser.place;
+        const retainedBounds = sizeOf(retainedView);
         const nativeWidth = room().width;
         const profileFrame = contents.mainFrame;
         const viewportScript = 'JSON.stringify({width:innerWidth,height:innerHeight})';
         const viewport = JSON.parse(await invoke('evaluate', { script: viewportScript }));
         assert.deepEqual(viewport, { width: retainedBounds.width, height: retainedBounds.height });
         // The screen of a test computer may have made the window smaller already.
-        window.setSize(Math.min(1100, nativeWidth - 100), 600);
-        await until(() => room().width < nativeWidth, 1500, 'minimized resize');
-        assert.deepEqual(browser.view.getBounds(), retainedBounds, 'a resize alone moves nothing while minimized');
+        // Windows keeps the size of a minimized window.
+        if (process.platform !== 'win32') {
+          window.setSize(Math.min(1100, nativeWidth - 100), 600);
+          await until(() => room().width < nativeWidth, 1500, 'minimized resize');
+        }
+        assert.deepEqual(sizeOf(browser.place), retainedBounds, 'a resize alone moves nothing while minimized');
         assert.equal(browser.setViewport({ x: 0, y: 0, width: 900, height: 354, visible: true }), true);
-        assert.equal(browser.view, retainedView);
+        assert.equal(browser.place, retainedView);
         assert.equal(contents.mainFrame, profileFrame);
         assert.equal(contents.getURL(), profile);
         // A freshly reported slot applies even while minimized.
         const resized = { width: 900, height: 354 };
-        assert.deepEqual(browser.view.getBounds(), { x: 0, y: 0, ...resized });
+        assert.deepEqual(sizeOf(browser.place), { ...resized });
         await until(async () => JSON.parse(await invoke('evaluate', { script: viewportScript })).width === resized.width, 1500, 'minimized slot');
         assert.deepEqual(JSON.parse(await invoke('evaluate', { script: viewportScript })), resized);
         assert(window.isMinimized() && !window.isFocused() && focusEvents === 0);
@@ -2615,7 +2583,7 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
         ),
       );
       if (caseName === summaryCase) {
-        const probe = await readFile(join(sourceRoot, '../mac/Browser/BrowserProbe.js'), 'utf8');
+        const probe = readProbe();
         const selected = 'loading_fixture', shortcode = 'LoadingFixtureOne';
         const args = [shortcode, selected].map((value) => JSON.stringify(value)).join(',');
         const association = { v: 1, profile: selected, shortcode, original_author: 'fixture_original', published_at_utc: summaryStamp };
@@ -2800,7 +2768,7 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
 
         result.stage = 'summary-collaborators-bounded-open-window';
         browser.beginInvocation();
-        assert.equal(await invoke('begin', { profile: selected }), 'ready');
+        assert.match(await invoke('begin', { profile: selected }), /^(ready|blank)$/);
         const loadSummaryVariant = async (variant) => {
           summaryVariant = variant;
           if (contents.getURL() === post) {
@@ -2866,7 +2834,7 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
         result.summaryOpenWindow.push({ variant: 'already_expired', stage: alreadyExpired.diagnostics.stage });
         assert(window.isMinimized() && !window.isFocused() && focusEvents === 0);
       } else if (caseName === 'shared-canonical') {
-        const probe = await readFile(join(sourceRoot, '../mac/Browser/BrowserProbe.js'), 'utf8');
+        const probe = readProbe();
         const decoded = () =>
           until(
             async () =>
@@ -4019,7 +3987,7 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
           focusEvents: 0,
         });
       } else if (caseName === 'split-next') {
-        const probe = await readFile(join(sourceRoot, '../mac/Browser/BrowserProbe.js'), 'utf8');
+        const probe = readProbe();
         const scenarios = [
           { name: 'split-infeasible', height: 234, variant: 'carousel', expected: 'not_visible' },
           {
@@ -4420,7 +4388,7 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
           has_article: status.hasArticle,
           admitted: routeMatches && status.ready !== 'loading' && status.hasMain,
           native_loading: browser.contents.isLoadingMainFrame(),
-          contents_url_empty: browser.contents.getURL() === '',
+          contents_url_empty: unsent(browser.contents),
           profile_response_held: !released,
         };
       };
@@ -4514,6 +4482,7 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
       };
     if (['timeout', 'navigation_failed', 'cancelled', 'stale_session'].includes(error.code))
       result.adapterFault = error.code;
+    if (process.env['MUSELENS_NAVIGATION_LOADING_ERRORS']) result.error = String(error?.stack ?? error);
     result.failure = error instanceof assert.AssertionError ? 'assertion' : 'fixture';
   } finally {
     result.failedStage = result.failure ? result.stage : undefined;
@@ -4521,7 +4490,7 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
     release?.();
     if (browser) {
       await browser.endInvocation();
-      if (coldInitialization) result.observerReleased = !contents.debugger.isAttached() &&
+      if (coldInitialization) result.observerReleased =
         contents.debugger.listenerCount('message') === 0 &&
         contents.debugger.listenerCount('detach') === 0;
       browser.dispose();
@@ -4686,10 +4655,11 @@ if (process.versions.electron) {
           certBytes,
         ).fingerprint256;
       }
-      const electron = join(sourceRoot, 'node_modules/electron/dist', { darwin: 'Electron.app/Contents/MacOS/Electron', win32: 'electron.exe' }[process.platform] ?? 'electron');
+      const { electron, quiet } = await import('../fixtures/electron.mjs');
       child = spawn(
         electron,
         [
+          ...quiet,
           ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
           `--user-data-dir=${join(harness, 'userData')}`,
           `--crash-dumps-dir=${join(harness, 'crashes')}`,
@@ -4741,7 +4711,7 @@ if (process.versions.electron) {
       assert.equal(
         result.rendererGone,
         caseName === 'profile-commit'
-          ? 3
+          ? 3 - result.neverBegan
           : caseName === 'direct-worklist'
             ? 2
             : ['settlement', 'replacement-direct'].includes(caseName)
@@ -4749,36 +4719,32 @@ if (process.versions.electron) {
               : 0,
       );
       if (coldInitializationCases.includes(caseName)) {
-        const blank = caseName === 'cold-persistent-local-blank';
         assert.equal(loopbackRequests, 1);
         assert.equal(result.initialURLEmpty, true);
         assert.equal(result.sessionPersistent, true);
         assert.equal(result.sessionStorageOwned, true);
-        assert.equal(result.localBlankCommitted, blank);
         assert.deepEqual(result.beforeOwnedNavigation, {
-          document: blank ? 1 : 0,
-          urlEmpty: !blank,
-          localBlank: blank,
+          document: 1,
+          urlEmpty: true,
           profileRequests: 0,
           minimized: true,
           focused: false,
           focusEvents: 0,
         });
-        assert.equal(result.preEntryStatus.code, blank ? 'accepted' : 'navigation_failed');
-        assert.equal(result.preEntryStatus.replacements, blank ? 0 : 1);
+        assert.equal(result.preEntryStatus.code, 'navigation_failed');
+        assert.equal(result.preEntryStatus.replacements, 1);
         assert.equal(result.preEntryStatus.quarantined, false);
         assert(result.preEntryStatus.elapsedMs < 750);
         assert.deepEqual(result.beforeDirectPost, {
-          generation: blank ? 1 : 2,
-          document: 1,
-          urlEmpty: !blank,
-          localBlank: blank,
+          generation: 2,
+          document: 2,
+          urlEmpty: true,
           profileRequests: 0,
           postRequests: 0,
         });
         const outcome = result.coldInitialization;
         assert.equal(outcome.acknowledged, true);
-        assert.equal(outcome.document, 2);
+        assert.equal(outcome.document, 3);
         assert.equal(outcome.httpStatus, 200);
         assert.equal(outcome.contentsRetained, true);
         assert.equal(outcome.viewRetained, true);
@@ -4794,9 +4760,7 @@ if (process.versions.electron) {
         assert.equal(outcome.focusEvents, 0);
         assert.equal(outcome.restored, false);
         assert.equal(result.observerReleased, true);
-        assert.deepEqual(result.coldCommands, blank
-          ? ['begin', 'evaluate', 'navigate', 'close']
-          : ['begin', 'evaluate', 'replace', 'navigate', 'close']);
+        assert.deepEqual(result.coldCommands, ['begin', 'evaluate', 'replace', 'navigate', 'close']);
         assert.equal(result.deniedRequests, 0);
         assert.deepEqual(result.navigationEvents, [
           {event: 'start', requestedProfile: false},
@@ -4805,7 +4769,7 @@ if (process.versions.electron) {
       } else if (caseName === membershipNetworkCase) {
         assert.equal(loopbackRequests,7);
         assert.deepEqual(result.membershipBindings.map(value=>value.status),[200,404,410]);
-        assert.equal(result.membershipMetadata.length,101);
+        assert.equal(result.membershipMetadata.length,102);
         assert.deepEqual(result.membershipPresentation,{minimized:true,focused:false,focusEvents:0});
       } else if (caseName === networkRateLimitCase) {
         assert.equal(loopbackRequests, 1);

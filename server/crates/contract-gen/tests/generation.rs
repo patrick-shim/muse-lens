@@ -1,7 +1,9 @@
 //! The generator on invented types, and the committed output of the real types.
 use std::{collections::BTreeMap, path::Path};
 
-use muselens_contract_gen::{Registry, check, committed, outdated_message, write};
+use muselens_contract_gen::{
+    Registry, check, check_pins, committed, outdated_message, write, write_pins,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -317,4 +319,22 @@ fn web_types_keep_to_what_the_generator_can_see() {
             assert!(!source.contains(hidden), "{} uses {hidden}", path.display());
         }
     }
+}
+
+#[test]
+fn the_contracts_written_by_hand_are_pinned_as_they_are() {
+    let server = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    check_pins(&server.join("contracts")).unwrap();
+
+    let folder = tempfile::tempdir().unwrap();
+    let place = |name: &str| folder.path().join(name);
+    std::fs::write(place("api.json"), "{}").unwrap();
+    let old = "{\n  \"files\": {\n    \"api.json\": \"00\"\n  },\n  \"version\": 1\n}\n";
+    std::fs::write(place("manifest.json"), old).unwrap();
+    assert!(check_pins(folder.path()).is_err());
+    write_pins(folder.path()).unwrap();
+    check_pins(folder.path()).unwrap();
+    let sum = "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a";
+    let now = std::fs::read_to_string(place("manifest.json")).unwrap();
+    assert_eq!(now, old.replace("00", sum));
 }

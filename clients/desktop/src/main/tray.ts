@@ -1,6 +1,6 @@
 import { Menu, nativeImage, nativeTheme, screen, Tray } from 'electron';
 import { iconPixels } from '../shared/icons';
-import { iconForm, menuEntries, sentence, type IconForm, type MenuAction } from '../shared/presentation';
+import { iconForm, menuEntries, plainSentence, type IconForm, type MenuAction } from '../shared/presentation';
 import { PRODUCT_NAME } from '../shared/release';
 import type { AppView } from '../shared/view';
 
@@ -78,7 +78,7 @@ export class TrayIcon {
       this.#form = form;
       this.#tray.setImage(image(form));
     }
-    this.#tray.setToolTip(`${PRODUCT_NAME} · ${sentence(this.#view)}`);
+    this.#tray.setToolTip(`${PRODUCT_NAME} · ${plainSentence(this.#view)}`);
     const entries = menuEntries(this.#view);
     const next = JSON.stringify(entries);
     // Setting the same menu again could close or reorder an open one.
@@ -86,9 +86,10 @@ export class TrayIcon {
     this.#menu = next;
     this.#tray.setContextMenu(
       Menu.buildFromTemplate(
-        entries.map(({ label, action }) =>
+        entries.flatMap(({ label, action, apart }) => [
+          ...(apart ? [{ type: 'separator' as const }] : []),
           action ? { label, click: () => this.act(action) } : { label, enabled: false },
-        ),
+        ]),
       ),
     );
   };

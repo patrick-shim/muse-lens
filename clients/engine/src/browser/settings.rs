@@ -32,9 +32,6 @@ pub struct Settings {
     pub max_scrolls: usize,
     pub max_slides: usize,
     pub idle_checks: usize,
-    pub restriction_action: String,
-    pub restriction_pause: f64,
-    pub restriction_max_pauses: u32,
     pub max_bytes: usize,
     pub content_types: Vec<String>,
 }
@@ -85,9 +82,6 @@ impl Settings {
             max_scrolls: i("limits", "max_scrolls")? as usize,
             max_slides: i("limits", "max_carousel_slides")? as usize,
             idle_checks: i("limits", "scan_idle_checks")? as usize,
-            restriction_action: t("restrictions", "action")?,
-            restriction_pause: n("restrictions", "pause_seconds")?,
-            restriction_max_pauses: i("restrictions", "max_pauses")? as u32,
             max_bytes: i("upload", "max_bytes")? as usize,
             content_types: d["upload"]["accepted_content_types"]
                 .as_array()
@@ -128,9 +122,6 @@ impl Settings {
             max_scrolls: 100,
             max_slides: 100,
             idle_checks: 3,
-            restriction_action: "stop".into(),
-            restriction_pause: 0.0,
-            restriction_max_pauses: 0,
             max_bytes: 50 * 1024 * 1024,
             content_types: vec!["image/jpeg".into()],
         }

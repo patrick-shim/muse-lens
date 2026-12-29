@@ -6,7 +6,8 @@ use crate::contracts::discovery::PostDeferRequestReason as Reason;
 pub enum Outlook {
     /// It may work the next time.
     Passing,
-    /// The profile does not show the post any more. Only the owner has it tried again.
+    /// The list does not show the post any more. It is looked for once more, and after that only
+    /// when the owner asks.
     Gone,
     /// The post was never proven to belong to the profile, so nothing is downloaded from it.
     Foreign,

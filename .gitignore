@@ -4,7 +4,7 @@
 Thumbs.db
 .idea/
 .native/
-node_modules/
+node_modules
 target/
 *.app/
 *.dmg
@@ -34,3 +34,6 @@ backups/
 /server/BUGS.md
 /server/RELEASE-MILESTONES.md
 /server/operations/QUALIFICATION.md
+
+# scripts/keep-code.sh puts these on the NAS, some with passwords in them.
+*.zip

@@ -19,18 +19,27 @@ pub(super) struct Watch {
     #[arg(long)]
     until_idle: bool,
     /// --until-idle로 기다릴 가장 긴 시간(초)
-    #[arg(long, default_value_t = 3600, requires = "until_idle")]
+    #[arg(
+        long,
+        value_name = "초",
+        default_value_t = 3600,
+        requires = "until_idle"
+    )]
     timeout: u64,
 }
 
-fn problem_label(kind: &Value) -> String {
+fn problem_label(problem: &Value) -> String {
+    let kind = &problem["kind"];
     serde_json::from_value(kind.clone()).map_or_else(
         |_| text(kind),
-        |kind| situations::problem(kind).label.to_owned(),
+        |kind| {
+            let label = situations::problem(kind).label;
+            label.replace("{count}", &text(&problem["count"]))
+        },
     )
 }
 
-fn rests(row: &Value) -> String {
+pub(super) fn rests(row: &Value) -> String {
     let reason = &row["waiting"]["reason"];
     serde_json::from_value(reason.clone()).map_or_else(
         |_| text(reason),
@@ -58,7 +67,7 @@ fn words(progress: &Value) -> String {
                 ("게시물", &posts),
                 ("저장", &|row| text(&row["photos_saved"])),
                 ("남음", &|row| text(&row["photos_left"])),
-                ("인물 없음", &|row| text(&row["photos_without_person"])),
+                ("사람 없음", &|row| text(&row["photos_without_person"])),
                 ("실패", &|row| text(&row["photos_failed"])),
             ],
             &rows("running"),
@@ -76,11 +85,15 @@ fn words(progress: &Value) -> String {
             &rows("waiting"),
         ),
     );
+    // An earlier server does not tell it.
+    if progress["health"].is_array() {
+        part("상태", show::health(&rows("health")));
+    }
     part(
         "문제",
         show::table(
             &[
-                ("종류", &|row| problem_label(&row["kind"])),
+                ("종류", &|row| problem_label(row)),
                 ("프로필", &|row| text(&row["username"])),
                 ("수", &|row| text(&row["count"])),
                 ("언제", &|row| text(&row["at"])),
@@ -94,6 +107,7 @@ fn words(progress: &Value) -> String {
             &[
                 ("이름", &|row| text(&row["name"])),
                 ("연결", &|row| text(&row["online"])),
+                ("클라이언트", &|row| text(&row["version"])),
                 ("마지막", &|row| text(&row["last_seen"])),
                 ("쉬는 이유", &rests),
                 ("언제까지", &|row| text(&row["waiting"]["until"])),
@@ -101,7 +115,19 @@ fn words(progress: &Value) -> String {
             &rows("computers"),
         ),
     );
-    part("오늘", show::facts(&progress["today"]));
+    let today = &progress["today"];
+    part(
+        "오늘",
+        show::named(
+            today,
+            &[
+                ("저장한 사진", "photos_saved"),
+                ("마친 프로필", "profiles_finished"),
+                ("사람 없는 사진", "photos_without_person"),
+                ("실패한 사진", "photos_failed"),
+            ],
+        ),
+    );
     lines
 }
 
@@ -201,11 +227,15 @@ mod tests {
                 {"username": "one", "reason": "archive_unavailable"},
                 {"username": "two", "reason": "reason_of_a_newer_server"},
             ],
-            "problems": [{"kind": "database_certificate", "count": 5}],
+            "problems": [
+                {"kind": "database_certificate", "count": 5},
+                {"kind": "database_certificate_ended", "count": 0},
+            ],
             "computers": [{"name": "mac", "waiting": {"reason": "rest"}}],
         }));
         assert!(said.contains("NAS 기다림"), "{said}");
         assert!(said.contains("reason_of_a_newer_server"), "{said}");
+        assert!(said.contains("DB 인증서 5일 남음"), "{said}");
         assert!(said.contains("DB 인증서 만료"), "{said}");
         assert!(said.contains("잠깐 쉬는 시간입니다"), "{said}");
     }

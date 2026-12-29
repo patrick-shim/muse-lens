@@ -1,12 +1,15 @@
 // Keeps what the screens show current: the event stream says that something changed, and
 // the page reads it again.
-import { useEffect, useRef, useState } from 'react';
-import { isProblem, useSpaced, type Problem } from 'muselens-ui';
-import type { Event as ServerEvent, Progress, ServerUpdate } from '../../generated/web-v1';
-import { get } from './api';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { isProblem, requestProblem, useSpaced, type Problem } from 'muselens-ui';
+import type { Event as ServerEvent, Maintenance, Progress, ServerUpdate, Session } from '../../generated/web-v1';
+import { change, get } from './api';
 
 /** Longest wait before the next try to connect. */
 const LONGEST_RETRY = 30_000;
+
+/** How often a page without a session looks whether there is one again. */
+const SIGNED_OUT = 5_000;
 
 export type Connection = 'connecting' | 'live' | 'lost' | 'signed_out';
 
@@ -15,6 +18,9 @@ export function useEvents(onChange: (kind: 'all' | ServerEvent['kind']) => void)
   const [connection, setConnection] = useState<Connection>('connecting');
   const handler = useRef(onChange);
   handler.current = onChange;
+  const renewing = useRef<() => unknown>(() => {});
+  /** Connects anew, where a stream is open or seems to be. */
+  const renew = useCallback(() => void renewing.current(), []);
   useEffect(() => {
     let source: EventSource | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
@@ -41,15 +47,22 @@ export function useEvents(onChange: (kind: 'all' | ServerEvent['kind']) => void)
         // The browser would retry by itself, but not after a refusal, and it never says why.
         close();
         setConnection('lost');
-        void get('/web/v1/session').then(
-          () => again(),
-          (error: unknown) => {
-            if (isProblem(error) && error.status === 401) setConnection('signed_out');
-            else again();
-          },
-        );
+        void why();
       };
     };
+    const why = () =>
+      get('/web/v1/session').then(
+        () => again(),
+        (error: unknown) => {
+          if (isProblem(error) && error.status === 401) {
+            setConnection('signed_out');
+            delay = 1_000;
+            // The owner may sign in again in another window.
+            clearTimeout(retry);
+            if (!ended && !document.hidden) retry = setTimeout(why, SIGNED_OUT);
+          } else again();
+        },
+      );
     const again = () => {
       if (ended || document.hidden) return;
       clearTimeout(retry);
@@ -65,6 +78,7 @@ export function useEvents(onChange: (kind: 'all' | ServerEvent['kind']) => void)
         connect();
       }
     };
+    renewing.current = () => source && !document.hidden && connect();
     document.addEventListener('visibilitychange', visibility);
     window.addEventListener('online', visibility);
     if (!document.hidden) connect();
@@ -75,7 +89,30 @@ export function useEvents(onChange: (kind: 'all' | ServerEvent['kind']) => void)
       close();
     };
   }, []);
-  return connection;
+  return { connection, renew };
+}
+
+/** How soon a reading that did not work is tried again. */
+const ASKED_AGAIN = 5_000;
+
+/**
+ * Tries again what could not be read. Without an event nothing else would ask for a minute. After
+ * signing in again in another window this one goes on as well.
+ */
+export function useRecovery({ failed, unreachable, renew, read }: { failed: boolean; unreachable: boolean; renew: () => void; read: (() => void)[] }) {
+  const reads = useRef(read);
+  reads.current = read;
+  useEffect(() => {
+    if (!failed) return;
+    const timer = setInterval(() => !document.hidden && reads.current.forEach((one) => one()), ASKED_AGAIN);
+    return () => clearInterval(timer);
+  }, [failed]);
+  // A stream may be dead without a word, as when a VPN was off for a while.
+  const wasAway = useRef(false);
+  useEffect(() => {
+    if (wasAway.current && !unreachable) renew();
+    wasAway.current = unreachable;
+  }, [unreachable, renew]);
 }
 
 export function useProgress() {
@@ -94,6 +131,37 @@ export function useProgress() {
   });
   useEffect(() => read(), [read]);
   return { progress, readAt, problem, read };
+}
+
+/** Who is signed in and what this address opens. Nothing of it changes while the page is open. */
+export function useSession(live: boolean) {
+  const [session, setSession] = useState<Session>();
+  useEffect(() => {
+    get<Session>('/web/v1/session').then(setSession, (error: unknown) => {
+      // The other readings already say that the server is away or the session over.
+      if (!isProblem(error)) throw error;
+    });
+  }, [live]);
+  return session;
+}
+
+export function useMaintenance() {
+  const [maintenance, setMaintenance] = useState<Maintenance>();
+  const read = useSpaced(async () => {
+    try {
+      setMaintenance(await get<Maintenance>('/web/v1/maintenance'));
+    } catch (error) {
+      if (!isProblem(error)) throw error;
+    }
+  });
+  useEffect(() => read(), [read]);
+  const moves = maintenance !== undefined && maintenance.state !== 'working';
+  useEffect(() => {
+    if (!moves) return;
+    const timer = setInterval(() => !document.hidden && read(), UPDATING);
+    return () => clearInterval(timer);
+  }, [moves, read]);
+  return { maintenance, read };
 }
 
 /** While something moves, and an update comes with no event, look this often. */
@@ -117,4 +185,49 @@ export function useUpdate() {
     return () => clearInterval(timer);
   }, [moves, read]);
   return { update, read };
+}
+
+/** Sends that everything stops or goes on, and says when that did not work. */
+export function useWish(done: () => void) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string>();
+  const send = async (stop: boolean) => {
+    setBusy(true);
+    setFailed(undefined);
+    try {
+      await change<Maintenance>('POST', '/web/v1/maintenance', { stop });
+    } catch (error) {
+      if (!isProblem(error)) throw error;
+      setFailed(requestProblem(error.code).title);
+    } finally {
+      setBusy(false);
+      done();
+    }
+  };
+  return { send, busy, failed };
+}
+
+/** Sends the answer and says when that did not work. */
+export function useAnswer(update: ServerUpdate, done: () => void) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string>();
+  // The answer is taken by the next pass of the updater, a moment later.
+  const [agreed, setAgreed] = useState<number>();
+  const build = update.next?.build;
+  const send = async () => {
+    if (build === undefined) return;
+    setBusy(true);
+    setFailed(undefined);
+    try {
+      await change<ServerUpdate>('POST', '/web/v1/update/agree', { build });
+      setAgreed(build);
+    } catch (error) {
+      if (!isProblem(error)) throw error;
+      setFailed(requestProblem(error.code).title);
+    } finally {
+      setBusy(false);
+      done();
+    }
+  };
+  return { send, busy, failed, agreed: agreed !== undefined && agreed === build };
 }

@@ -62,7 +62,7 @@ pub(crate) struct Screens {
     pub(crate) shared: Vec<Router>,
     /// Open at home only.
     pub(crate) home_only: Vec<Router>,
-    /// Database setup, which needs HTTPS and so works outside only until 1.00.00.
+    /// Database setup, which needs HTTPS.
     pub(crate) outside_only: Vec<Router>,
 }
 
@@ -126,6 +126,8 @@ mod tests {
     const EVERY_ROUTE: &str = "
 home outside GET /app
 home outside GET /app/assets/{name}
+home outside GET /app/phone.js
+home outside GET /app/phone.webmanifest
 home outside GET /app/profiles
 home outside GET /app/progress
 home outside GET /audit
@@ -171,8 +173,57 @@ home outside GET /web/v1/profiles/{id}/skipped
 home outside POST /web/v1/profiles/{id}/skipped/retry
 home outside GET /web/v1/progress
 home outside GET /web/v1/session
+home         GET /app/gallery
+home         GET /web/v1/photos
+home         GET /web/v1/photos/counts
+home         GET /web/v1/photos/folders
+home         GET /web/v1/photos/{id}
+home         GET /web/v1/photos/{id}/thumb/{size}
+home         GET /web/v1/photos/{id}/original
+home         PUT /web/v1/photos/{id}/caption
+home         PUT /web/v1/photos/{id}/caption/current
+home         GET /web/v1/captions/missing
+home         POST /web/v1/captions/length
+home         POST /web/v1/photos/{id}/caption/job
+home         POST /web/v1/photos/{id}/caption/job/cancel
+home         GET /app/cleanup
+home         GET /web/v1/duplicates/same
+home         GET /web/v1/duplicates/same/plan
+home         POST /web/v1/duplicates/same/keep-one
+home         POST /web/v1/duplicates/same/keep-all
+home         GET /web/v1/duplicates/similar
+home         POST /web/v1/duplicates/similar/dismiss
+home         GET /web/v1/trash
+home         POST /web/v1/trash
+home         POST /web/v1/trash/delete
+home         POST /web/v1/trash/restore
+home         GET /web/v1/archive-check
+home         POST /web/v1/archive-check/run
+home         POST /web/v1/archive-check/answer
+home         POST /web/v1/archive-check/schedule
+home         GET /web/v1/records-check
+home         GET /app/computers
+home         GET /web/v1/computers
+home         GET /web/v1/computers/installers/{file}
+home         POST /web/v1/computers/requests/{id}/accept
+home         POST /web/v1/computers/requests/{id}/decline
+home         POST /web/v1/computers/{id}/disconnect
+home         GET /web/v1/app-settings
+home         GET /web/v1/app-settings/history
+home         POST /web/v1/app-settings
+home         GET /web/v1/speed
+home         POST /web/v1/speed
+home         GET /app/settings
+home         GET /web/v1/photo-choice
+home         POST /web/v1/photo-choice
 home outside GET /web/v1/update
 home outside POST /web/v1/update/agree
+home outside GET /web/v1/maintenance
+home outside POST /web/v1/maintenance
+home outside GET /web/v1/phones
+home outside POST /web/v1/phones
+home outside POST /web/v1/phones/{id}/remove
+home outside POST /web/v1/phones/{id}/try
 ";
 
     #[test]
@@ -184,9 +235,24 @@ home outside POST /web/v1/update/agree
         ]
         .concat();
         let outside_only = crate::web::database::routes().served().to_vec();
+        let home_only = [
+            crate::web_v1::home_routes().served().to_vec(),
+            crate::web_v1::gallery_routes().served().to_vec(),
+            crate::web_v1::cleanup_routes().served().to_vec(),
+            crate::web_v1::archive_check_routes().served().to_vec(),
+            crate::web_v1::records_check_routes().served().to_vec(),
+            crate::web_v1::speed_routes().served().to_vec(),
+            crate::web_v1::computer_routes().served().to_vec(),
+        ]
+        .concat();
         let mut listed: Vec<String> = shared
             .iter()
             .map(|(method, path)| format!("home outside {method} {path}"))
+            .chain(
+                home_only
+                    .iter()
+                    .map(|(method, path)| format!("home         {method} {path}")),
+            )
             .chain(
                 outside_only
                     .iter()
@@ -207,16 +273,25 @@ home outside POST /web/v1/update/agree
         assert_eq!(listed, expected);
     }
 
-    /// Pages and their files, and two forms that `/web/v1` took the place of.
+    /// Pages and their files, and what `/web/v1` took the place of.
     const WITHOUT_COMMAND: &str = "
 GET /app
 GET /app/assets/{name}
+GET /app/cleanup
+GET /app/computers
+GET /app/gallery
+GET /app/phone.js
+GET /app/phone.webmanifest
 GET /app/profiles
 GET /app/progress
+GET /app/settings
+GET /clients
 GET /static/app.js
 GET /static/style.css
+POST /clients/{agent_id}/revoke
 POST /profiles
 POST /profiles/{profile_id}/archive
+POST /web/v1/phones
 ";
 
     /// The owner's rule since 0.00.13: what a screen can do, `muselens` can do. A new route

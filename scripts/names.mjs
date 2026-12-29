@@ -6,21 +6,22 @@ import { lstatSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 
-/** This version has none of the exceptions any more: delete those files and lines with it. */
-const LAST = [0, 0, 16];
+/** This version has none of the exceptions any more: delete those files and lines with it. It is
+    the first one of the Windows stage in ROADMAP.md: until then a PC can still have 0.00.10. */
+const LAST = [0, 0, 51];
 const OLD = /scrap+er|instagram_(runtime|migration|backup)\b/i;
 const EXCEPTIONS = [
   /^clients\/engine\/src\/former\//,
   /^clients\/desktop\/src\/main\/former(-app)?\.ts$/,
   /^clients\/desktop\/src\/host\/mac\/(caption-names|files)\.ts$/,
-  /^clients\/desktop\/tests\/(former|former-app|former-names|captions|data-copy|host\/mac-settings)\.test\.mjs$/,
+  /^clients\/desktop\/tests\/(former|former-app|former-names|captions|data-copy|update-key|host\/mac-settings)\.test\.mjs$/,
   /^clients\/desktop\/tests\/(moving|moving-windows|installed)\.mjs$/,
   /^clients\/windows\/Scripts\/MuseLens\.iss$/,
   /^server\/crates\/core\/src\/app_folder\.rs$/,
-  /^server\/crates\/http\/src\/(former|compact_http)\.rs$/,
+  /^server\/crates\/http\/src\/(former|web\/compact_http)\.rs$/,
   /^server\/operations\/sql\/changes\/[0-9a-f-]+\.sql$/,
   /^\.github\/workflows\/desktop\.yml$/,
-  /^scripts\/names\.mjs$/,
+  /^scripts\/(names\.mjs|update-key\.sh)$/,
 ];
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -30,7 +31,7 @@ try {
 } catch {
   // A copy without its history. The checkout it came from was looked at.
 }
-const { version } = JSON.parse(readFileSync(resolve(root, 'release.json'), 'utf8'));
+const { version } = JSON.parse(readFileSync(resolve(root, 'release.json'), 'utf8')).client;
 const parts = version.split('.').map(Number);
 const over = parts.map((part, at) => part - LAST[at]).find(Boolean) ?? 0;
 const wrong = files.filter((file) => {

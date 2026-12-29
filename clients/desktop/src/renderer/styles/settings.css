@@ -1,0 +1,146 @@
+/* Which photos are saved: the photos of before, and the line between them. */
+.settings-page > .sui-panel {
+  margin-top: var(--space-20);
+}
+/* What is said in one panel begins below what is said in the other. */
+.settings-page > .sui-panel,
+.settings-pair > .sui-panel {
+  padding: var(--space-20) var(--space-28);
+}
+.choice-head {
+  margin-top: var(--space-16);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-10) var(--space-20);
+}
+.choice-head .sui-segmented button {
+  padding: var(--space-4) var(--space-16);
+}
+.choice-head > b {
+  font-size: var(--size-18);
+}
+.choice-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin: var(--space-14) 0 0;
+}
+.choice-none {
+  padding: 60px 0 var(--space-40);
+  text-align: center;
+}
+.choice-row {
+  position: relative;
+  display: grid;
+  gap: var(--space-14);
+  margin-top: 54px;
+}
+.choice-row > img {
+  width: 100%;
+  height: 150px;
+  object-fit: cover;
+  object-position: 50% 15%;
+  border-radius: var(--radius-14);
+  transition:
+    filter var(--move),
+    opacity var(--move);
+}
+.choice-row > img[data-out] {
+  filter: grayscale(1);
+  opacity: 0.38;
+}
+.choice-row > i {
+  position: absolute;
+  inset: -14px auto -14px;
+  width: 5px;
+  margin-left: -2.5px;
+  border-radius: var(--radius-4);
+  background: var(--accent);
+}
+.choice-handle {
+  position: absolute;
+  top: 53px;
+  width: 44px;
+  height: 44px;
+  margin-left: calc(-1 * var(--space-20));
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: var(--size-18);
+  box-shadow: var(--shadow-knob);
+  cursor: ew-resize;
+  touch-action: none;
+}
+.choice-out,
+.choice-in {
+  position: absolute;
+  top: -40px;
+  font-weight: var(--weight-bold);
+  white-space: nowrap;
+}
+.choice-out {
+  color: var(--text-2);
+}
+.choice-in {
+  color: var(--ok);
+}
+.choice-scale {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  margin: var(--space-20) 0 var(--space-8);
+}
+.choice-scale i {
+  flex: 1;
+  height: 2px;
+  background: var(--line);
+}
+.settings-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+  gap: var(--space-20);
+  margin-top: var(--space-20);
+}
+.settings-pair .sui-panel-head {
+  margin-bottom: var(--space-4);
+}
+.settings-pair .sui-setting {
+  min-height: 52px;
+  padding: var(--space-6) 0;
+}
+.link-row {
+  width: 100%;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: 0;
+  text-align: left;
+}
+.link-row > span {
+  margin-left: auto;
+}
+.link-row > svg {
+  color: var(--text-3);
+}
+.link-row:hover > svg {
+  color: var(--text);
+}
+.choice .sui-segmented button {
+  min-height: 38px;
+}
+.choice-more + .choice-more {
+  margin-top: var(--space-12);
+}
+.choice-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-10) var(--space-20);
+  margin-top: var(--space-16);
+}

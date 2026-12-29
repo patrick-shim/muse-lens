@@ -1,0 +1,74 @@
+/* What is connected, and beside it how another one gets there. A new one is above both. */
+.cmp {
+  display: grid;
+  gap: var(--space-20);
+}
+.cmp-asking {
+  justify-self: start;
+  width: min(820px, 100%);
+}
+.cmp-asking {
+  outline: 3px solid var(--accent);
+}
+.cmp-asking > * + p {
+  margin-top: var(--space-12);
+}
+.cmp-digits {
+  font-size: var(--size-digits);
+  font-weight: var(--weight-bold);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.cmp-asking .cln-actions {
+  margin-top: var(--space-16);
+}
+.cmp-none {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+}
+.cmp-steps {
+  counter-reset: step;
+  display: grid;
+  gap: var(--space-16);
+}
+.cmp-steps li {
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: var(--space-12);
+  align-items: start;
+}
+.cmp-steps li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-weight: var(--weight-bold);
+  background: var(--surface-2);
+}
+.cmp-steps li > span {
+  padding-top: var(--space-4);
+}
+.cmp-address {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: var(--space-8);
+  padding: var(--space-10) var(--space-14);
+  border-radius: var(--radius-12);
+  font-size: var(--size-18);
+  font-weight: var(--weight-bold);
+  overflow-wrap: anywhere;
+  background: var(--surface-2);
+  /* One press chooses all of it. */
+  user-select: all;
+}
+.cmp-apps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin-top: var(--space-8);
+}

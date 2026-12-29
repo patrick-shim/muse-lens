@@ -1,4 +1,4 @@
--- Rules of core/src/caption_rules.rs. Whoever writes takes the caption lock of the photo
+-- Which caption a photo shows and which one a job may write. Whoever writes takes the caption lock of the photo
 -- first. A photo has one waiting or leased job. Finished jobs stay as history.
 CREATE FUNCTION library.caption_eligible(f bigint, client uuid) RETURNS boolean
  LANGUAGE sql STABLE SET search_path=pg_catalog AS $eligible$

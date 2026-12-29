@@ -39,7 +39,7 @@ use std::{
 pub const CAPTIONS: &str = "kr.co.neostation.MuseLens.captions";
 pub const FORMER_CAPTIONS: &str = "kr.co.neostation.InstagramScrapper.captions";
 /// The caption program in its folder, now and before.
-const PROGRAM: [&str; 2] = ["muselens-captions", "scrapper-captions"];
+pub(crate) const PROGRAM: [&str; 2] = ["muselens-captions", "scrapper-captions"];
 
 /// What only one system has.
 pub trait System {
@@ -137,15 +137,29 @@ fn beside(path: &Path, suffix: &str) -> PathBuf {
 fn holds_something(folder: &Path) -> bool {
     fs::read_dir(folder).is_ok_and(|mut inside| inside.next().is_some())
 }
+/// A lock that is given back at once. Closing the file is not enough: a program that starts at
+/// this moment holds a copy of it until it runs.
+struct Locked(File);
+impl Locked {
+    fn take(file: File) -> std::result::Result<Self, TryLockError> {
+        file.try_lock()?;
+        Ok(Self(file))
+    }
+}
+impl Drop for Locked {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
 /// Whether a program holds this lock. A lock that nobody ever made is free.
 fn held(lock: &Path) -> bool {
     let Ok(file) = OpenOptions::new().read(true).write(true).open(lock) else {
         return false;
     };
-    matches!(file.try_lock(), Err(TryLockError::WouldBlock))
+    matches!(Locked::take(file), Err(TryLockError::WouldBlock))
 }
 /// Hold the lock of the updater. Without its folder there is none to hold.
-fn still(updates: &Path) -> io::Result<Option<File>> {
+fn still(updates: &Path) -> io::Result<Option<Locked>> {
     if !updates.is_dir() {
         return Ok(None);
     }
@@ -154,8 +168,7 @@ fn still(updates: &Path) -> io::Result<Option<File>> {
         .truncate(false)
         .write(true)
         .open(Folder(updates.to_owned()).lock())?;
-    file.try_lock()?;
-    Ok(Some(file))
+    Ok(Some(Locked::take(file)?))
 }
 /// The locks of the engine.
 fn at_work(data: &Path) -> bool {
@@ -267,7 +280,7 @@ fn rename(from: &Path, to: &Path) -> io::Result<()> {
     // Windows refuses a folder that exists by itself. A program that has just ended can hold
     // its files for a moment.
     #[cfg(windows)]
-    crate::update::patiently(|| fs::rename(from, to))
+    crate::update::rename(from, to)
 }
 
 /// These files name another one with its whole path: the connection its key, and two settings

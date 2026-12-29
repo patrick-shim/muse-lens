@@ -1,8 +1,9 @@
 //! Protected PostgreSQL credentials and exact TLS/role policy shared by all runtimes.
 use muselens_core::{Error, Result};
 use rustix::fs::{Mode, OFlags};
+pub use sqlx::PgPool;
 use sqlx::{
-    ConnectOptions, PgPool, Row,
+    ConnectOptions, Row,
     postgres::{PgConnectOptions, PgPoolOptions, PgSslMode},
 };
 use std::{
@@ -59,6 +60,7 @@ pub enum DatabaseRole {
     Backup,
 }
 impl DatabaseRole {
+    pub const ALL: [Self; 3] = [Self::Runtime, Self::Schema, Self::Backup];
     pub fn name(self) -> &'static str {
         match self {
             Self::Runtime => "muselens_runtime",
@@ -165,6 +167,9 @@ impl ProtectedDatabaseConfig {
         }
         Ok(())
     }
+    pub(crate) fn password(&self) -> &str {
+        &self.fields["password"]
+    }
     pub fn role(&self) -> DatabaseRole {
         self.role
     }
@@ -227,16 +232,12 @@ impl ProtectedDatabaseConfig {
     }
 }
 
-pub async fn connect_pool(
-    config: &ProtectedDatabaseConfig,
-    maximum_connections: u32,
-) -> Result<PgPool> {
-    if config.policy.database != "muselens_db" {
-        return Err(Error::conflict("Database and server build do not match."));
-    }
-    if !(1..=64).contains(&maximum_connections) {
-        return Err(Error::invalid("The database connection bound is invalid."));
-    }
+/// What every session of MuseLens begins with. A page of the gallery reads a few hundred rows
+/// through many lookups, and PostgreSQL takes the guess of what that costs for a reason to
+/// compile the query first. With 330,000 photos that took longer than every query itself.
+pub const SESSION: [(&str, &str); 1] = [("jit", "off")];
+
+fn options(config: &ProtectedDatabaseConfig) -> Result<PgConnectOptions> {
     let mut options = PgConnectOptions::new()
         .host(&config.policy.host)
         .port(config.policy.port)
@@ -252,6 +253,7 @@ pub async fn connect_pool(
                 .map(String::as_str)
                 .unwrap_or("muselens-core"),
         )
+        .options(SESSION)
         .disable_statement_logging();
     if let Some(raw) = config.fields.get("options") {
         let mut settings = Vec::new();
@@ -279,6 +281,22 @@ pub async fn connect_pool(
             index += 1;
         }
         options = options.options(settings);
+    }
+    Ok(options)
+}
+
+pub async fn connect_pool(
+    config: &ProtectedDatabaseConfig,
+    maximum_connections: u32,
+) -> Result<PgPool> {
+    // The names of trial copies end so. A server and its backup never work on one of them.
+    if config.policy.database.ends_with("_dev") {
+        return Err(Error::conflict(
+            "MUSELENS_POSTGRES_DATABASE names a trial copy.",
+        ));
+    }
+    if !(1..=64).contains(&maximum_connections) {
+        return Err(Error::invalid("The database connection bound is invalid."));
     }
     let timeout = config
         .fields
@@ -331,7 +349,7 @@ pub async fn connect_pool(
                 Ok(())
             })
         })
-        .connect_with(options)
+        .connect_with(options(config)?)
         .await
         .map_err(super::database_error)?;
     let identity = sqlx::query("SELECT current_database() AS database,current_user AS role,ssl,rolsuper,rolcreaterole,rolcreatedb,rolreplication,rolbypassrls FROM pg_stat_ssl JOIN pg_roles ON rolname=current_user WHERE pid=pg_backend_pid()")

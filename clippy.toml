@@ -1,0 +1,2 @@
+# A function this long does several things: give each its own name.
+too-many-lines-threshold = 200

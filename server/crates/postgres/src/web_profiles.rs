@@ -1,27 +1,26 @@
 //! Profiles as `/web/v1` shows and changes them. A change, its audit and the stored answer
 //! of its request are one transaction.
+mod change;
+use self::change::{Begun, Shown, Work};
 use super::{
-    audit::{Actor, AuditEvent, record},
-    idempotency::{self, MutationIdentity, ReplayDecoration},
     profiles::{ProfileRepository, archive_in, create_in, update_in},
     reopened_posts,
 };
 use chrono::{DateTime, Utc};
 use muselens_core::{
-    Error, ErrorKind, Result, canonical,
-    contracts::web::{Profile, ProfilePage, ProfilePriority, ProfileState, SkippedPage},
+    Error, ErrorKind, Result,
+    contracts::web::{
+        LargerPhotos, Profile, ProfilePage, ProfilePriority, ProfileState, SkippedPage,
+    },
     control::{NewProfile, ProfileSettings},
     profiles::{normalize_folder, normalize_username},
-    security::hash_token,
     web_views::{
-        Caller, Change, ChangeOutcome, JobFacts, ProfileDirectory, ProfileFilter, composed,
-        profile_work,
+        Change, ChangeOutcome, JobFacts, ProfileDirectory, ProfileFilter, composed, profile_work,
     },
 };
-use serde_json::{Value, json};
+use serde_json::json;
 use sqlx::{PgConnection, Postgres, Row, Transaction, postgres::PgRow};
 use std::collections::BTreeSet;
-use uuid::Uuid;
 
 const PAGE: usize = 100;
 
@@ -101,11 +100,35 @@ fn profile(row: &PgRow, now: DateTime<Utc>) -> Result<Profile> {
 async fn read(connection: &mut PgConnection, ids: &[i64]) -> Result<Vec<Profile>> {
     let rows = sqlx::query(SELECT)
         .bind(ids)
-        .fetch_all(connection)
+        .fetch_all(&mut *connection)
         .await
         .map_err(super::database_error)?;
     let now = Utc::now();
-    rows.iter().map(|row| profile(row, now)).collect()
+    let mut profiles = rows
+        .iter()
+        .map(|row| profile(row, now))
+        .collect::<Result<Vec<_>>>()?;
+    let collected: Vec<i64> = profiles
+        .iter()
+        .filter(|one| one.work.as_ref().is_some_and(|work| work.waiting.is_none()))
+        .map(|one| one.id)
+        .collect();
+    // Most of the time nobody collects, and then nothing more is asked.
+    if collected.is_empty() {
+        return Ok(profiles);
+    }
+    for job in super::web_progress::running(connection, Some(&collected)).await? {
+        let work = profiles
+            .iter_mut()
+            .find(|one| one.id == job.profile_id)
+            .and_then(|one| one.work.as_mut());
+        if let Some(work) = work {
+            work.post = job.post;
+            work.posts = job.posts;
+            work.photos_saved = Some(job.photos_saved);
+        }
+    }
+    Ok(profiles)
 }
 
 async fn one(transaction: &mut Transaction<'_, Postgres>, id: i64) -> Result<Profile> {
@@ -124,171 +147,6 @@ fn parse_cursor(cursor: Option<&str>) -> Result<(i64, i64, i64)> {
         Some(&[priority, position, id]) => Ok((priority, position, id)),
         _ => Err(Error::invalid("The page cursor is invalid.")),
     }
-}
-
-fn actor<'a>(change: &Change<'a>) -> Actor<'a> {
-    Actor {
-        kind: match change.caller {
-            Caller::Session(_) => "admin",
-            Caller::App(_) => "agent",
-        },
-        id: change.actor,
-    }
-}
-
-enum Request<'t> {
-    Replay(ChangeOutcome),
-    New {
-        transaction: Transaction<'t, Postgres>,
-        caller: Uuid,
-        digest: Vec<u8>,
-    },
-}
-
-impl ProfileRepository {
-    /// Start a change: the earlier answer of this request, or a transaction to make it in.
-    async fn begin(
-        &self,
-        change: Change<'_>,
-        operation: &str,
-        content: Value,
-    ) -> Result<Request<'_>> {
-        let mut transaction = self.pool.begin().await.map_err(super::database_error)?;
-        let caller = match change.caller {
-            Caller::Session(token) => sqlx::query_scalar(
-                "SELECT id FROM library.clients WHERE kind='admin_session' AND token_sha256=$1
-                 AND revoked_at IS NULL AND expires_at>clock_timestamp()",
-            )
-            .bind(hash_token(token)),
-            Caller::App(id) => sqlx::query_scalar(
-                "SELECT id FROM library.clients WHERE kind='desktop' AND id=$1
-                 AND enabled AND revoked_at IS NULL",
-            )
-            .bind(id),
-        };
-        let caller: Uuid = caller
-            .fetch_optional(&mut *transaction)
-            .await
-            .map_err(super::database_error)?
-            .ok_or_else(|| Error::unauthorized("Sign in required."))?;
-        let digest = canonical::request_digest(operation, &content)?;
-        let identity = MutationIdentity {
-            agent_id: caller,
-            request_id: change.request_id,
-            operation,
-            request_sha256: &digest,
-        };
-        if let Some(replay) =
-            idempotency::load(&mut transaction, &identity, ReplayDecoration::Exact).await?
-        {
-            transaction.commit().await.map_err(super::database_error)?;
-            let profile = serde_json::from_value(replay.body)
-                .map_err(|_| Error::conflict("Stored idempotency response is invalid."))?;
-            return Ok(Request::Replay(ChangeOutcome::Done(Box::new(profile))));
-        }
-        Ok(Request::New {
-            transaction,
-            caller,
-            digest,
-        })
-    }
-
-    async fn finish(
-        mut transaction: Transaction<'_, Postgres>,
-        change: Change<'_>,
-        caller: Uuid,
-        operation: &str,
-        digest: &[u8],
-        id: i64,
-    ) -> Result<ChangeOutcome> {
-        let answer = one(&mut transaction, id).await?;
-        let identity = MutationIdentity {
-            agent_id: caller,
-            request_id: change.request_id,
-            operation,
-            request_sha256: digest,
-        };
-        idempotency::store(&mut transaction, &identity, 200, &answer).await?;
-        transaction.commit().await.map_err(super::database_error)?;
-        Ok(ChangeOutcome::Done(Box::new(answer)))
-    }
-}
-
-/// The settings of a profile that is locked for this change, if the page showed its
-/// present version.
-struct Present {
-    folder: String,
-    enabled: bool,
-    display_order: i64,
-    selection_weight: i64,
-    overrides: Value,
-    archived: bool,
-}
-
-/// Lock the profile table and compare the version the page showed.
-async fn present(
-    transaction: &mut Transaction<'_, Postgres>,
-    id: i64,
-    version: i64,
-) -> Result<std::result::Result<Present, ChangeOutcome>> {
-    sqlx::query(super::directory_sql::LOCK)
-        .execute(&mut **transaction)
-        .await
-        .map_err(super::database_error)?;
-    let row = sqlx::query(
-        "SELECT coalesce(download_folder_name,'') AS folder,enabled,row_version,
-         coalesce(display_order,1) AS display_order,coalesce(selection_weight,1) AS selection_weight,
-         overrides,archived_at FROM library.profiles
-         WHERE id=$1 AND settings_updated_at IS NOT NULL AND deleted_at IS NULL FOR UPDATE",
-    )
-    .bind(id)
-    .fetch_optional(&mut **transaction)
-    .await
-    .map_err(super::database_error)?
-    .ok_or_else(|| Error::not_found("The profile does not exist."))?;
-    if row.get::<i64, _>("row_version") != version {
-        return Ok(Err(ChangeOutcome::Changed(Box::new(
-            one(transaction, id).await?,
-        ))));
-    }
-    Ok(Ok(Present {
-        folder: row.get("folder"),
-        enabled: row.get("enabled"),
-        display_order: row.get::<i32, _>("display_order").into(),
-        selection_weight: row.get::<i32, _>("selection_weight").into(),
-        overrides: row.get("overrides"),
-        archived: row.get::<Option<DateTime<Utc>>, _>("archived_at").is_some(),
-    }))
-}
-
-fn archived() -> Error {
-    Error::new(
-        ErrorKind::Conflict,
-        "profile_archived",
-        "An archived profile cannot be changed.",
-    )
-}
-
-async fn noted(
-    transaction: &mut Transaction<'_, Postgres>,
-    change: &Change<'_>,
-    action: &str,
-    id: i64,
-    detail: Value,
-) -> Result<()> {
-    let actor = actor(change);
-    record(
-        transaction,
-        AuditEvent {
-            actor_type: actor.kind,
-            actor_id: actor.id,
-            action,
-            target_type: "profile",
-            target_id: Some(&id.to_string()),
-            detail,
-        },
-    )
-    .await
 }
 
 #[async_trait::async_trait]
@@ -316,14 +174,14 @@ impl ProfileDirectory for ProfileRepository {
             .map_err(super::database_error)?;
         let mut ids: Vec<i64> = sqlx::query_scalar(&format!(
             "SELECT p.id {MATCHING} AND {KEY}>($3::bigint,$4::bigint,$5::bigint)
-             ORDER BY {KEY} LIMIT {}",
-            PAGE + 1
+             ORDER BY {KEY} LIMIT $6"
         ))
         .bind(&search)
         .bind(state)
         .bind(priority)
         .bind(position)
         .bind(id)
+        .bind(PAGE as i64 + 1)
         .fetch_all(&mut *transaction)
         .await
         .map_err(super::database_error)?;
@@ -363,27 +221,22 @@ impl ProfileDirectory for ProfileRepository {
         let folder = normalize_folder(folder)?;
         let operation = "web.profile.create";
         let content = json!({"username":username,"folder":folder});
-        let (mut transaction, caller, digest) = match self.begin(change, operation, content).await?
-        {
-            Request::Replay(answer) => return Ok(answer),
-            Request::New {
-                transaction,
-                caller,
-                digest,
-            } => (transaction, caller, digest),
+        let mut work = match Work::begin(&self.pool, change, operation, content).await? {
+            Begun::Fresh(work) => work,
+            Begun::Answered(answer) => return Ok(answer),
         };
         let id = create_in(
-            &mut transaction,
+            &mut work.transaction,
             NewProfile {
                 username: &username,
                 folder: &folder,
                 enabled: true,
                 selection_weight: 1,
             },
-            actor(&change),
+            work.actor,
         )
         .await?;
-        Self::finish(transaction, change, caller, operation, &digest, id).await
+        work.finish(id).await
     }
 
     async fn update(
@@ -397,28 +250,20 @@ impl ProfileDirectory for ProfileRepository {
         let username = normalize_username(username)?;
         let operation = "web.profile.update";
         let content = json!({"id":id,"version":version,"username":username,"folder":folder});
-        let (mut transaction, caller, digest) = match self.begin(change, operation, content).await?
-        {
-            Request::Replay(answer) => return Ok(answer),
-            Request::New {
-                transaction,
-                caller,
-                digest,
-            } => (transaction, caller, digest),
+        let mut work = match Work::begin(&self.pool, change, operation, content).await? {
+            Begun::Fresh(work) => work,
+            Begun::Answered(answer) => return Ok(answer),
         };
-        let present = match present(&mut transaction, id, version).await? {
-            Ok(present) => present,
-            Err(changed) => return Ok(changed),
+        let present = match work.present(id, version).await? {
+            Shown::Same(present) => present.in_use()?,
+            Shown::Changed(profile) => return Ok(ChangeOutcome::Changed(profile)),
         };
-        if present.archived {
-            return Err(archived());
-        }
         let taken: bool = sqlx::query_scalar(
             "SELECT EXISTS(SELECT 1 FROM library.profiles WHERE lower(username)=$1 AND id<>$2)",
         )
         .bind(&username)
         .bind(id)
-        .fetch_one(&mut *transaction)
+        .fetch_one(&mut *work.transaction)
         .await
         .map_err(super::database_error)?;
         if taken {
@@ -435,7 +280,7 @@ impl ProfileDirectory for ProfileRepository {
             normalize_folder(folder)?
         };
         update_in(
-            &mut transaction,
+            &mut work.transaction,
             id,
             ProfileSettings {
                 username: &username,
@@ -446,10 +291,10 @@ impl ProfileDirectory for ProfileRepository {
                 overrides: &present.overrides,
                 row_version: version,
             },
-            actor(&change),
+            work.actor,
         )
         .await?;
-        Self::finish(transaction, change, caller, operation, &digest, id).await
+        work.finish(id).await
     }
 
     async fn set_on(
@@ -465,22 +310,14 @@ impl ProfileDirectory for ProfileRepository {
             "web.profile.pause"
         };
         let content = json!({"id":id,"version":version});
-        let (mut transaction, caller, digest) = match self.begin(change, operation, content).await?
-        {
-            Request::Replay(answer) => return Ok(answer),
-            Request::New {
-                transaction,
-                caller,
-                digest,
-            } => (transaction, caller, digest),
+        let mut work = match Work::begin(&self.pool, change, operation, content).await? {
+            Begun::Fresh(work) => work,
+            Begun::Answered(answer) => return Ok(answer),
         };
-        let present = match present(&mut transaction, id, version).await? {
-            Ok(present) => present,
-            Err(changed) => return Ok(changed),
+        let present = match work.present(id, version).await? {
+            Shown::Same(present) => present.in_use()?,
+            Shown::Changed(profile) => return Ok(ChangeOutcome::Changed(profile)),
         };
-        if present.archived {
-            return Err(archived());
-        }
         if present.enabled != on {
             sqlx::query(
                 "UPDATE library.profiles SET enabled=$2,row_version=row_version+1,updated_by=$3,
@@ -488,8 +325,8 @@ impl ProfileDirectory for ProfileRepository {
             )
             .bind(id)
             .bind(on)
-            .bind(change.actor)
-            .execute(&mut *transaction)
+            .bind(work.change.actor)
+            .execute(&mut *work.transaction)
             .await
             .map_err(super::database_error)?;
             let action = if on {
@@ -497,64 +334,54 @@ impl ProfileDirectory for ProfileRepository {
             } else {
                 "profile.pause"
             };
-            noted(&mut transaction, &change, action, id, json!({})).await?;
+            work.noted(action, id, json!({})).await?;
         }
-        Self::finish(transaction, change, caller, operation, &digest, id).await
+        work.finish(id).await
     }
 
     async fn archive(&self, change: Change<'_>, id: i64, version: i64) -> Result<ChangeOutcome> {
         let operation = "web.profile.archive";
         let content = json!({"id":id,"version":version});
-        let (mut transaction, caller, digest) = match self.begin(change, operation, content).await?
-        {
-            Request::Replay(answer) => return Ok(answer),
-            Request::New {
-                transaction,
-                caller,
-                digest,
-            } => (transaction, caller, digest),
+        let mut work = match Work::begin(&self.pool, change, operation, content).await? {
+            Begun::Fresh(work) => work,
+            Begun::Answered(answer) => return Ok(answer),
         };
         // The claim lock comes before the profile table, as for every other archiving.
         sqlx::query("SELECT pg_advisory_xact_lock($1)")
             .bind(super::jobs::BROWSER_LOCK)
-            .execute(&mut *transaction)
+            .execute(&mut *work.transaction)
             .await
             .map_err(super::database_error)?;
-        if let Err(changed) = present(&mut transaction, id, version).await? {
-            return Ok(changed);
+        if let Shown::Changed(profile) = work.present(id, version).await? {
+            return Ok(ChangeOutcome::Changed(profile));
         }
-        archive_in(&mut transaction, id, actor(&change)).await?;
-        Self::finish(transaction, change, caller, operation, &digest, id).await
+        archive_in(&mut work.transaction, id, work.actor).await?;
+        work.finish(id).await
     }
 
     async fn restore(&self, change: Change<'_>, id: i64, version: i64) -> Result<ChangeOutcome> {
         let operation = "web.profile.restore";
         let content = json!({"id":id,"version":version});
-        let (mut transaction, caller, digest) = match self.begin(change, operation, content).await?
-        {
-            Request::Replay(answer) => return Ok(answer),
-            Request::New {
-                transaction,
-                caller,
-                digest,
-            } => (transaction, caller, digest),
+        let mut work = match Work::begin(&self.pool, change, operation, content).await? {
+            Begun::Fresh(work) => work,
+            Begun::Answered(answer) => return Ok(answer),
         };
-        let present = match present(&mut transaction, id, version).await? {
-            Ok(present) => present,
-            Err(changed) => return Ok(changed),
+        let present = match work.present(id, version).await? {
+            Shown::Same(present) => present,
+            Shown::Changed(profile) => return Ok(ChangeOutcome::Changed(profile)),
         };
         if present.archived {
             // Its own values may have stopped fitting while it was away.
-            super::configurations::fits_active(&mut transaction, &present.overrides).await?;
+            super::configurations::fits_active(&mut work.transaction, &present.overrides).await?;
             sqlx::query(super::directory_sql::UNARCHIVE)
                 .bind(id)
-                .bind(change.actor)
-                .execute(&mut *transaction)
+                .bind(work.change.actor)
+                .execute(&mut *work.transaction)
                 .await
                 .map_err(super::database_error)?;
-            noted(&mut transaction, &change, "profile.restore", id, json!({})).await?;
+            work.noted("profile.restore", id, json!({})).await?;
         }
-        Self::finish(transaction, change, caller, operation, &digest, id).await
+        work.finish(id).await
     }
 
     async fn prioritize(
@@ -566,34 +393,26 @@ impl ProfileDirectory for ProfileRepository {
     ) -> Result<ChangeOutcome> {
         let operation = "web.profile.priority";
         let content = json!({"id":id,"version":version,"priority":priority});
-        let (mut transaction, caller, digest) = match self.begin(change, operation, content).await?
-        {
-            Request::Replay(answer) => return Ok(answer),
-            Request::New {
-                transaction,
-                caller,
-                digest,
-            } => (transaction, caller, digest),
+        let mut work = match Work::begin(&self.pool, change, operation, content).await? {
+            Begun::Fresh(work) => work,
+            Begun::Answered(answer) => return Ok(answer),
         };
-        let present = match present(&mut transaction, id, version).await? {
-            Ok(present) => present,
-            Err(changed) => return Ok(changed),
+        let present = match work.present(id, version).await? {
+            Shown::Same(present) => present.in_use()?,
+            Shown::Changed(profile) => return Ok(ChangeOutcome::Changed(profile)),
         };
-        if present.archived {
-            return Err(archived());
-        }
         if ProfilePriority::from_weight(present.selection_weight) != priority {
             sqlx::query(super::directory_sql::PRIORITIZE)
                 .bind(id)
                 .bind(priority.weight() as i32)
-                .bind(change.actor)
-                .execute(&mut *transaction)
+                .bind(work.change.actor)
+                .execute(&mut *work.transaction)
                 .await
                 .map_err(super::database_error)?;
             let detail = json!({"priority":priority});
-            noted(&mut transaction, &change, "profile.priority", id, detail).await?;
+            work.noted("profile.priority", id, detail).await?;
         }
-        Self::finish(transaction, change, caller, operation, &digest, id).await
+        work.finish(id).await
     }
 
     async fn skipped(&self, id: i64, cursor: Option<&str>) -> Result<SkippedPage> {
@@ -620,21 +439,13 @@ impl ProfileDirectory for ProfileRepository {
         let operation = "web.profile.ask_again";
         let posts: BTreeSet<&str> = posts.iter().map(String::as_str).collect();
         let content = json!({"id":id,"posts":posts});
-        let (mut transaction, caller, digest) = match self.begin(change, operation, content).await?
-        {
-            Request::Replay(answer) => return Ok(answer),
-            Request::New {
-                transaction,
-                caller,
-                digest,
-            } => (transaction, caller, digest),
+        let mut work = match Work::begin(&self.pool, change, operation, content).await? {
+            Begun::Fresh(work) => work,
+            Begun::Answered(answer) => return Ok(answer),
         };
-        let profile = one(&mut transaction, id).await?;
-        if profile.state == ProfileState::Archived {
-            return Err(archived());
-        }
+        work.in_use(id).await?;
         let posts: Vec<&str> = posts.into_iter().collect();
-        let asked = reopened_posts::ask(&mut transaction, id, &posts, &change).await?;
+        let asked = reopened_posts::ask(&mut work.transaction, id, &posts, &work.change).await?;
         let known = usize::try_from(asked).is_ok_and(|asked| asked == posts.len());
         if !posts.is_empty() && !known {
             return Err(Error::new(
@@ -644,7 +455,69 @@ impl ProfileDirectory for ProfileRepository {
             ));
         }
         let detail = json!({"posts":asked});
-        noted(&mut transaction, &change, "profile.ask_again", id, detail).await?;
-        Self::finish(transaction, change, caller, operation, &digest, id).await
+        work.noted("profile.ask_again", id, detail).await?;
+        work.finish(id).await
+    }
+
+    async fn want_larger(
+        &self,
+        change: Change<'_>,
+        id: i64,
+        posts: &[String],
+        photos: &LargerPhotos,
+    ) -> Result<ChangeOutcome> {
+        let operation = "web.profile.want_larger";
+        let content = json!({"id":id,"posts":posts,"photos":photos});
+        let mut work = match Work::begin(&self.pool, change, operation, content).await? {
+            Begun::Fresh(work) => work,
+            Begun::Answered(answer) => return Ok(answer),
+        };
+        work.in_use(id).await?;
+        let wanted =
+            reopened_posts::enlarge(&mut work.transaction, id, posts, photos, &work.change).await?;
+        if wanted == 0 {
+            return Err(Error::new(
+                ErrorKind::Conflict,
+                "no_smaller_photo",
+                "No photo that was collected since then is narrower and still to be asked for.",
+            ));
+        }
+        let detail =
+            json!({"photos":wanted,"narrower_than":photos.narrower_than,"since":photos.since});
+        tracing::info!(
+            event = "larger_photos_wanted",
+            profile_id = id,
+            photos = wanted,
+            narrower_than = photos.narrower_than,
+            "Larger files of photos are wanted"
+        );
+        work.noted("profile.want_larger", id, detail).await?;
+        work.finish(id).await
+    }
+
+    async fn want_photo(
+        &self,
+        change: Change<'_>,
+        id: i64,
+        post: &str,
+        slide: u32,
+    ) -> Result<ChangeOutcome> {
+        let operation = "web.profile.want_photo";
+        let content = json!({"id":id,"post":post,"slide":slide});
+        let mut work = match Work::begin(&self.pool, change, operation, content).await? {
+            Begun::Fresh(work) => work,
+            Begun::Answered(answer) => return Ok(answer),
+        };
+        work.in_use(id).await?;
+        if !reopened_posts::want(&mut work.transaction, id, post, slide, &work.change).await? {
+            return Err(Error::new(
+                ErrorKind::Conflict,
+                "photo_not_dropped",
+                "This photo was not dropped, or its post is outside the dates that are collected.",
+            ));
+        }
+        let detail = json!({"post":post,"slide":slide});
+        work.noted("profile.want_photo", id, detail).await?;
+        work.finish(id).await
     }
 }

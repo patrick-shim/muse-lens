@@ -81,13 +81,13 @@ tell({ type: 'found', all: 4 }, { type: 'photo', id: 7, score: 0.2, file: '7.jpg
   );
   const backend = new EngineBackend({
     trial,
-    judged: { dropped: [{ src: 'app://muselens/judged/x.jpg', score: 0.1 }], view: () => ({ examples: [], judged: { all: 0, any_trace: 0, person: 0 } }) },
+    dropped: { count: 1, photos: [{ src: 'app://muselens/dropped/x.jpg', score: 0.1 }] },
     askLibrary: async ({ path }) => (path === '/captions' ? { status: 404 } : { status: 200, body: { choice: 'any_trace', any_trace_from: 0.291, person_from: 0.4 } }),
   });
   t.after(() => backend.close());
   const state = {
     connection: { phase: 'ready', server: 'http://127.0.0.1:1', bootstrapSelected: true, message: '' }, profiles: [], selectedProfile: '', mode: 'one',
-    recovery: { current: null, saved: [], canSave: false }, preferences: { theme: 'system' }, activity: [], browser: { address: '' }, run: { phase: 'idle', startedAt: null, progress: null, message: '' },
+    recovery: { current: null, saved: [], canSave: false }, preferences: { extensiveTracing: false }, activity: [], browser: { address: '' }, run: { phase: 'idle', startedAt: null, progress: null, message: '' },
   };
   backend.host = { setHandsOn() {}, controller: { busy: false, enrolled: null, state } };
   backend.publish(state);
@@ -139,7 +139,7 @@ test('a trial that began before the server answered is told, too', async (t) => 
   t.after(() => backend.close());
   const state = {
     connection: { phase: 'ready', server: 'http://127.0.0.1:1', bootstrapSelected: true, message: '' }, profiles: [], selectedProfile: '', mode: 'one',
-    recovery: { current: null, saved: [], canSave: false }, preferences: { theme: 'system' }, activity: [], browser: { address: '' }, run: { phase: 'idle', startedAt: null, progress: null, message: '' },
+    recovery: { current: null, saved: [], canSave: false }, preferences: { extensiveTracing: false }, activity: [], browser: { address: '' }, run: { phase: 'idle', startedAt: null, progress: null, message: '' },
   };
   backend.host = { setHandsOn() {}, controller: { busy: false, enrolled: '/b', state } };
   backend.publish(state);

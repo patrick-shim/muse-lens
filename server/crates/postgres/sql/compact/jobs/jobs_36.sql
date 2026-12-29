@@ -42,7 +42,7 @@ WHERE states.job_id = $1
                             AND NOT (
                                 CASE WHEN receipts.id IS NOT NULL
                                     THEN receipts.state IN (
-                                        'verifying_existing', 'publishing', 'retained', 'filtered'
+                                        'publishing', 'retained', 'filtered'
                                     )
                                     ELSE assets.status IN ('saved', 'filtered')
                                 END

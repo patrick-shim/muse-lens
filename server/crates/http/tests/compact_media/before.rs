@@ -16,6 +16,23 @@ use uuid::Uuid;
 const PROFILE: &str = "download_fixture";
 const PUBLISHED: &str = "2026-10-01T00:00:00Z";
 
+#[path = "asked.rs"]
+mod asked;
+#[path = "by_hand.rs"]
+mod by_hand;
+#[path = "crowded.rs"]
+mod crowded;
+#[path = "damaged.rs"]
+mod damaged;
+#[path = "lost.rs"]
+mod lost;
+#[path = "searching.rs"]
+mod searching;
+#[path = "slides.rs"]
+mod slides;
+#[path = "spelling.rs"]
+mod spelling;
+
 struct Nas {
     h: Harness,
     client: Client,
@@ -35,6 +52,7 @@ impl Nas {
         for (name, versions) in [
             ("claim_readiness_contracts", json!([1])),
             ("post_skip_contracts", json!([1, 2])),
+            ("open_list_contracts", json!([1])),
         ] {
             client.capabilities[name] = versions;
         }
@@ -90,6 +108,23 @@ impl Nas {
             report: report.unwrap(),
         }
     }
+    /// The app let the job go and comes back to it later, so the folder is compared once more.
+    async fn goes_on(&self, job: &Job) -> Job {
+        self.call(job, "release", json!({"reason":"fixture"})).await;
+        sqlx::query("UPDATE library.processing_tasks SET finished_at=finished_at-interval '11 minutes' WHERE kind='archive_scan'")
+            .execute(&self.h.pool)
+            .await
+            .unwrap();
+        let campaign = Uuid::parse_str(job.claim["campaign_id"].as_str().unwrap()).unwrap();
+        assert_eq!(self.ask(campaign).await.unwrap_err(), "claim_processing");
+        assert!(self.checks.run(self.worker_id).await.unwrap());
+        let claim = self.ask(campaign).await.unwrap();
+        assert_eq!(claim["job_id"], job.claim["job_id"]);
+        Job {
+            claim,
+            report: Value::Null,
+        }
+    }
     async fn call(&self, job: &Job, path: &str, body: Value) -> Value {
         let mut request = lease(&job.claim);
         for (key, value) in body.as_object().unwrap() {
@@ -143,10 +178,21 @@ impl Nas {
         photo: &[u8],
         decision: AnalysisDecision,
     ) -> Ended {
+        self.h.inspect(&self.client, &job.claim, code).await;
+        let descriptor = Harness::descriptor(code, photo);
+        self.take(job, descriptor, photo, decision).await
+    }
+    async fn take(
+        &mut self,
+        job: &Job,
+        descriptor: Value,
+        photo: &[u8],
+        decision: AnalysisDecision,
+    ) -> Ended {
         let (h, client) = (&self.h, &self.client);
-        h.inspect(client, &job.claim, code).await;
-        let (receipt, descriptor, report) =
-            h.analyze(client, &job.claim, code, photo, decision).await;
+        let (receipt, descriptor, report) = h
+            .analyze_descriptor(client, &job.claim, descriptor, photo, decision)
+            .await;
         h.drain(&mut self.worker).await;
         let slide = Started {
             claim: job.claim.clone(),
@@ -254,9 +300,16 @@ impl Nas {
         found.next().cloned().unwrap_or_default()
     }
     async fn retry(&self, codes: &[&str]) -> StatusCode {
+        self.ask_for(json!({"posts":codes})).await
+    }
+    /// "Get this photo", which nobody was seen in.
+    async fn want(&self, code: &str, slide: u32) -> StatusCode {
+        self.ask_for(json!({"posts":[code],"slide":slide})).await
+    }
+    async fn ask_for(&self, mut body: Value) -> StatusCode {
         let id = self.profile_id().await;
         let path = format!("/api/v1/profiles/{id}/skipped/retry");
-        let body = json!({"request_id":Uuid::new_v4(),"posts":codes});
+        body["request_id"] = json!(Uuid::new_v4());
         let token = Some(self.client.token.as_str());
         let reply = self.h.api("POST", &path, token, None, Some(body)).await;
         reply.status
@@ -289,12 +342,13 @@ impl Nas {
 
 async fn skipped_posts_are_opened_again(nas: &mut Nas) {
     let job = nas.begin().await;
-    let posts = ["LOADS", "UNREAD", "CLOSED", "FOREIGN"];
+    let closed = ["CLOSED", "CLOSED1", "CLOSED2"];
+    let posts = [&["LOADS", "UNREAD", "FOREIGN"], &closed[..]].concat();
     nas.h.discover(&nas.client, &job.claim, &posts).await;
     nas.skip(&job, "LOADS", "download", "download_failed").await;
     nas.skip(&job, "UNREAD", "analysis", "analysis_failed")
         .await;
-    for code in ["CLOSED", "FOREIGN"] {
+    for code in closed.into_iter().chain(["FOREIGN"]) {
         nas.skip(&job, code, "navigation", "navigation_failed")
             .await;
     }
@@ -303,10 +357,22 @@ async fn skipped_posts_are_opened_again(nas: &mut Nas) {
         .execute(&nas.h.pool)
         .await
         .unwrap();
+    // The one of somebody else is none of them.
+    let recent = muselens_postgres::reopened_posts::RecentPosts::new(nas.h.pool.clone());
+    let (skipped, opened) = recent.skipped().await.unwrap();
+    assert!(skipped >= 3 && opened > skipped, "{skipped} of {opened}");
+    // The photos of this test are drawn small.
+    let (small, new) = recent.small().await.unwrap();
+    assert!(small > 0 && small == new, "{small} of {new}");
+    sqlx::query("UPDATE library.job_posts SET deferred_at=deferred_at-interval '2 days' WHERE deferred_at IS NOT NULL AND post_id=(SELECT id FROM library.posts WHERE shortcode='LOADS')")
+        .execute(&nas.h.pool)
+        .await
+        .unwrap();
+    assert_eq!(recent.skipped().await.unwrap(), (skipped - 1, opened - 1));
     for (code, next) in [
         ("LOADS", "next_run"),
         ("UNREAD", "next_run"),
-        ("CLOSED", "on_request"),
+        ("CLOSED", "next_run"),
         ("FOREIGN", "never"),
     ] {
         let post = nas.listed(code).await;
@@ -314,13 +380,32 @@ async fn skipped_posts_are_opened_again(nas: &mut Nas) {
     }
 
     // Five tries in a month, whatever the number of jobs that took over the skip.
-    for _ in 0..4 {
-        let work = nas.in_vain().await;
+    // The ones that the list did not show are looked for once more, two in one run.
+    let mut looked = BTreeSet::new();
+    for found in [2, 1, 0, 0] {
+        let job = nas.begin().await;
+        nas.h.discover(&nas.client, &job.claim, &["STAYS"]).await;
+        let (unlisted, work): (Vec<_>, Vec<_>) = nas
+            .work(&job)
+            .await
+            .into_iter()
+            .partition(|code| code.starts_with("CLOSED"));
+        for code in unlisted {
+            nas.skip(&job, &code, "navigation", "navigation_failed")
+                .await;
+            assert!(looked.insert(code));
+        }
+        for code in &work {
+            nas.skip(&job, code, "download", "download_failed").await;
+        }
+        nas.end(&job).await;
+        assert_eq!(job.report["reopened"].as_array().unwrap().len(), 2 + found);
         assert_eq!(
             work.iter().collect::<BTreeSet<_>>(),
             BTreeSet::from([&"LOADS".into(), &"UNREAD".into()])
         );
     }
+    assert_eq!(looked.iter().collect::<Vec<_>>(), closed);
     for _ in 0..2 {
         assert!(nas.in_vain().await.is_empty());
     }
@@ -329,7 +414,11 @@ async fn skipped_posts_are_opened_again(nas: &mut Nas) {
         (&post["next"], &post["tries"], &post["reason"]),
         (&json!("later"), &json!(5), &json!("download_failed"))
     );
-    assert_eq!(nas.listed("CLOSED").await["tries"], 1);
+    let post = nas.listed("CLOSED").await;
+    assert_eq!(
+        (&post["next"], &post["tries"]),
+        (&json!("on_request"), &json!(2))
+    );
 
     // One is there again, the other is given up after ten.
     nas.month_passes().await;
@@ -358,24 +447,126 @@ async fn skipped_posts_are_opened_again(nas: &mut Nas) {
         assert_eq!(nas.retry(&["LOADS", wrong]).await, StatusCode::CONFLICT);
     }
     assert!(nas.in_vain().await.is_empty());
-    assert_eq!(nas.retry(&["LOADS", "CLOSED"]).await, StatusCode::OK);
-    for code in ["LOADS", "CLOSED"] {
+    // All of them in one run then.
+    let asked = ["LOADS", "CLOSED", "CLOSED1", "CLOSED2"];
+    assert_eq!(nas.retry(&asked).await, StatusCode::OK);
+    for code in asked {
         let post = nas.listed(code).await;
         assert_eq!(
             (&post["next"], &post["tries"]),
             (&json!("next_run"), &json!(0))
         );
     }
-    let photos = [png([41, 0, 0, 255]), png([42, 0, 0, 255])];
-    let posts: Vec<(&str, &[u8])> = vec![("LOADS", &photos[0]), ("CLOSED", &photos[1])];
+    let photos = [1, 2, 3, 4].map(|blue| png([41, 0, blue, 255]));
+    let of_each = photos.iter().map(Vec::as_slice);
+    let posts: Vec<(&str, &[u8])> = asked.into_iter().zip(of_each).collect();
     let (_, work) = nas.collect(&posts).await;
-    assert_eq!(work.len(), 2, "{work:?}");
-    for code in ["LOADS", "CLOSED"] {
+    assert_eq!(work.len(), 4, "{work:?}");
+    for code in asked {
         assert_eq!(nas.listed(code).await, Value::Null);
     }
     // Without names: all that may be opened, which are none now.
     assert_eq!(nas.retry(&[]).await, StatusCode::OK);
     assert!(nas.in_vain().await.is_empty());
+}
+
+/// The person check saw nobody, and the owner says otherwise.
+async fn a_photo_that_the_owner_chose_is_saved(nas: &mut Nas) {
+    let photos = [png([60, 0, 0, 255]), png([61, 0, 0, 255])];
+    let job = nas.begin().await;
+    nas.h
+        .discover(&nas.client, &job.claim, &["CHOSEN", "TREES"])
+        .await;
+    for (code, photo) in ["CHOSEN", "TREES"].iter().zip(&photos) {
+        nas.download(&job, code, photo, NoHuman).await;
+    }
+    nas.end(&job).await;
+    assert!(nas.in_vain().await.is_empty());
+
+    for (code, slide) in [("CHOSEN", 2), ("CHOSEN", 0), ("STAYS", 1), ("NOTHING", 1)] {
+        assert_eq!(nas.want(code, slide).await, StatusCode::CONFLICT, "{code}");
+    }
+    let two = json!({"posts":["CHOSEN","TREES"],"slide":1});
+    assert!(nas.ask_for(two).await.is_client_error());
+    let dates = async |dates: Value| {
+        sqlx::query("UPDATE library.profiles SET overrides=$1 WHERE username=$2")
+            .bind(dates)
+            .bind(PROFILE)
+            .execute(&nas.h.pool)
+            .await
+            .unwrap();
+    };
+    dates(json!({"selection":{"date_from":"2026-10-02"}})).await;
+    assert_eq!(nas.want("CHOSEN", 1).await, StatusCode::CONFLICT);
+    dates(json!({})).await;
+    assert_eq!(nas.listed("CHOSEN").await, Value::Null);
+    assert!(nas.in_vain().await.is_empty());
+
+    assert_eq!(nas.want("CHOSEN", 1).await, StatusCode::OK);
+    // A try that fails counts as for any other post.
+    for tries in 0..2 {
+        let post = nas.listed("CHOSEN").await;
+        assert_eq!(
+            (&post["next"], &post["missing_photos"], &post["tries"]),
+            (&json!("next_run"), &json!(1), &json!(tries))
+        );
+        if tries == 0 {
+            assert_eq!(nas.in_vain().await, ["CHOSEN"]);
+        }
+    }
+    let job = nas.begin().await;
+    nas.h.discover(&nas.client, &job.claim, &["STAYS"]).await;
+    assert_eq!(nas.work(&job).await, ["CHOSEN"]);
+    let slide = &nas.resume(&job, "CHOSEN").await["slides"][0];
+    assert_eq!(slide["state"], "redeclare");
+    let ended = nas.download(&job, "CHOSEN", &photos[0], NoHuman).await;
+    assert!(ended.uploaded);
+    nas.end(&job).await;
+    assert_eq!(photos.each_ref().map(|photo| nas.h.copies(photo)), [1, 0]);
+    // One that is chosen after the job has passed it is left to the next job.
+    assert_eq!(nas.want("TREES", 1).await, StatusCode::OK);
+    let job = nas.begin().await;
+    nas.h.discover(&nas.client, &job.claim, &["STAYS"]).await;
+    assert_eq!(nas.work(&job).await, ["TREES"]);
+    sqlx::query("UPDATE library.job_posts SET job_state='accepted',carousel_complete=true,expected_assets=1,updated_at=clock_timestamp() WHERE job_id=$1::text::uuid AND job_state='actionable'")
+        .bind(job.claim["job_id"].as_str())
+        .execute(&nas.h.pool)
+        .await
+        .unwrap();
+    nas.end(&job).await;
+    let post = nas.listed("TREES").await;
+    assert_eq!(
+        (&post["next"], &post["tries"]),
+        (&json!("next_run"), &json!(1))
+    );
+    let job = nas.begin().await;
+    nas.h.discover(&nas.client, &job.claim, &["STAYS"]).await;
+    assert_eq!(nas.work(&job).await, ["TREES"]);
+    nas.download(&job, "TREES", &photos[1], NoHuman).await;
+    nas.end(&job).await;
+    assert_eq!(nas.h.copies(&photos[1]), 1);
+    // The caption program does not judge it either.
+    let id = nas.h.photo("CHOSEN").await;
+    let token = Some(nas.client.token.as_str());
+    let waiting = nas
+        .h
+        .api("GET", "/api/v1/captions/waiting", token, None, None)
+        .await;
+    let waiting = waiting.json();
+    let offer = waiting["photos"].as_array().unwrap().iter();
+    let offer = offer.clone().find(|offer| offer["photo"] == id);
+    assert_eq!(offer.unwrap()["person_checked"], true, "{waiting}");
+    // It is done, until the NAS loses it.
+    assert_eq!(nas.listed("CHOSEN").await, Value::Null);
+    assert_eq!(nas.want("CHOSEN", 1).await, StatusCode::CONFLICT);
+    assert!(nas.in_vain().await.is_empty());
+    std::fs::remove_file(nas.h.file(&nas.path_of("CHOSEN").await)).unwrap();
+    let job = nas.begin().await;
+    nas.h.discover(&nas.client, &job.claim, &["STAYS"]).await;
+    assert_eq!(nas.work(&job).await, ["CHOSEN"]);
+    nas.download(&job, "CHOSEN", &photos[0], NoHuman).await;
+    nas.end(&job).await;
+    assert_eq!(nas.h.copies(&photos[0]), 1);
 }
 
 /// What else can become of a post that is opened again.
@@ -478,18 +669,7 @@ async fn a_taken_post_is_finished(nas: &mut Nas) {
         .unwrap();
     nas.h.discover(&nas.client, &job.claim, &["STAYS"]).await;
     assert_eq!(nas.work(&job).await.len(), 2);
-    nas.call(&job, "release", json!({"reason":"fixture"})).await;
-    sqlx::query("UPDATE library.processing_tasks SET finished_at=finished_at-interval '11 minutes' WHERE kind='archive_scan'")
-        .execute(&nas.h.pool)
-        .await
-        .unwrap();
-    let campaign = Uuid::parse_str(job.claim["campaign_id"].as_str().unwrap()).unwrap();
-    assert_eq!(nas.ask(campaign).await.unwrap_err(), "claim_processing");
-    assert!(nas.checks.run(nas.worker_id).await.unwrap());
-    let job = Job {
-        claim: nas.ask(campaign).await.unwrap(),
-        report: Value::Null,
-    };
+    let job = nas.goes_on(&job).await;
     nas.h.discover(&nas.client, &job.claim, &["STAYS"]).await;
     assert_eq!(nas.work(&job).await, ["LEFT"]);
     nas.download(&job, "LEFT", &photos[1], Human).await;
@@ -557,6 +737,10 @@ async fn the_folder_and_the_database_agree(nas: &mut Nas) {
     let edited = photo(6);
     let place = path("REPLACED").await;
     std::fs::write(h.file(&place), &edited).unwrap();
+    // It was edited later. A folder on a NAS tells the time to the second.
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+    let file = std::fs::File::options().write(true).open(h.file(&place));
+    file.unwrap().set_modified(later).unwrap();
     let added = photo(7);
     h.write("Photos/사진 한 장.png", &added);
     let (job, work) = nas.collect(&posts).await;
@@ -771,6 +955,13 @@ async fn a_missing_photo_is_tried_once(nas: &mut Nas) {
     nas.call(&job, "posts/GONE/skip", skip).await;
     nas.end(&job).await;
     assert_eq!(nas.h.copies(&nobody) + nas.h.copies(&gone), 0);
+    // The list may have stopped too early, so it is looked for once more.
+    let job = nas.begin().await;
+    nas.h.discover(&nas.client, &job.claim, &["STAYS"]).await;
+    assert_eq!(nas.work(&job).await, ["GONE"]);
+    nas.skip(&job, "GONE", "navigation", "navigation_failed")
+        .await;
+    nas.end(&job).await;
     for _ in 0..2 {
         let (job, work) = nas.collect(&[]).await;
         assert!(work.is_empty(), "{work:?}");
@@ -834,65 +1025,6 @@ async fn unsettled_files_wait(nas: &mut Nas) {
     assert_eq!(nas.state("Photos/just now too.png").await, ["retained"]);
 }
 
-/// Without enough time for the whole NAS nobody knows that a photo is nowhere.
-async fn an_unfinished_search_finds_nothing_missing(nas: &mut Nas) {
-    let photo = png([26, 0, 0, 255]);
-    let posts: Vec<(&str, &[u8])> = vec![("SEARCHED", &photo)];
-    nas.collect(&posts).await;
-    let path = nas.path_of("SEARCHED").await;
-    std::fs::remove_file(nas.h.file(&path)).unwrap();
-    let patient = nas.checks.clone();
-    nas.checks = patient.clone().searching_for(Duration::ZERO);
-    let (job, work) = nas.collect(&posts).await;
-    assert_eq!(job.report["searched"], false);
-    assert!(work.is_empty(), "{work:?}");
-    assert_eq!(nas.state(&path).await, ["retained"]);
-    nas.checks = patient;
-    // Neither does a folder elsewhere that cannot be read. The collection still starts.
-    let closed = nas.h.file("Closed");
-    nas.h.write("Closed/unknown.png", &png([28, 0, 0, 255]));
-    let rights = |path: &std::path::Path, mode| {
-        std::fs::set_permissions(path, Permissions::from_mode(mode)).unwrap()
-    };
-    // The second one shows its names, but not its files.
-    for mode in [0o000, 0o600] {
-        rights(&closed, mode);
-        if std::fs::metadata(closed.join("unknown.png")).is_err() {
-            let (job, work) = nas.collect(&posts).await;
-            assert_eq!(job.report["searched"], false);
-            assert!(work.is_empty(), "{work:?}");
-        } else {
-            println!("The superuser reads everything, so a closed folder was not tried");
-        }
-    }
-    rights(&closed, 0o755);
-    std::fs::remove_file(closed.join("unknown.png")).unwrap();
-    // A photo of this profile is in such a folder. That is not a NAS that went away.
-    let friends = nas.h.file("Friends");
-    rights(&friends, 0o000);
-    if std::fs::read_dir(&friends).is_err() {
-        let campaign = Uuid::new_v4();
-        assert_eq!(nas.ask(campaign).await.unwrap_err(), "claim_processing");
-        assert!(nas.checks.run(nas.worker_id).await.unwrap());
-        let refused = nas.ask(campaign).await.unwrap_err();
-        assert_eq!(refused, "claim_archive_unavailable");
-        let error: String = sqlx::query_scalar("SELECT error_type FROM library.processing_tasks WHERE kind='archive_scan' ORDER BY created_at DESC LIMIT 1")
-            .fetch_one(&nas.h.pool)
-            .await
-            .unwrap();
-        assert_eq!(error, "archive_folder_unreadable");
-        sqlx::query("UPDATE library.jobs SET state='cancelled',finished_at=clock_timestamp() WHERE state='queued'")
-            .execute(&nas.h.pool)
-            .await
-            .unwrap();
-    }
-    rights(&friends, 0o755);
-    let (job, work) = nas.collect(&posts).await;
-    assert_eq!(job.report["missing"], 1);
-    assert_eq!(work, ["SEARCHED"]);
-    nas.h.holds(&path, &photo);
-}
-
 /// The owner started a full pass: what Instagram did not have is tried once more.
 async fn a_full_pass_tries_again(nas: &mut Nas) {
     sqlx::query("UPDATE library.job_posts SET created_at=created_at-interval '2 days'")
@@ -930,6 +1062,7 @@ async fn a_full_pass_tries_again(nas: &mut Nas) {
     assert!(work.iter().any(|code| skipped.contains(code)));
     let slide = &nas.resume(&job, &work[0]).await["slides"][0];
     assert_eq!(slide["state"], "redeclare");
+    nas.cancel(&job).await;
 }
 
 /// The owner chose another folder after the check, or asked for a full pass.
@@ -977,97 +1110,6 @@ async fn a_post_that_always_fails_is_left_alone(nas: &mut Nas) {
     assert!(work.is_empty(), "{work:?}");
 }
 
-async fn thousands_of_missing_photos_wait_behind_new_posts(nas: &mut Nas) {
-    for number in 0..30 {
-        nas.missing_post(&format!("OLD{number:02}"), number).await;
-    }
-    let new = png([30, 0, 0, 255]);
-    let limit = async |limit: Value| {
-        sqlx::query("UPDATE library.profiles SET overrides=$1 WHERE username=$2")
-            .bind(limit)
-            .bind(PROFILE)
-            .execute(&nas.h.pool)
-            .await
-            .unwrap();
-    };
-    // One new post. Those that are opened again do not use this up.
-    limit(json!({"run":{"post_limit":1}})).await;
-    let job = nas.begin().await;
-    limit(json!({})).await;
-    assert_eq!(job.report["reopened"].as_array().unwrap().len(), 20);
-    let seen = nas
-        .h
-        .discover(&nas.client, &job.claim, &["NEW", "OLD29", "STAYS"])
-        .await;
-    // The app knows this word for a post that it need not scroll for.
-    let old = seen["accepted"].as_array().unwrap().iter();
-    let old = old.filter(|post| post["shortcode"] == "OLD29");
-    let words: Vec<_> = old.map(|post| &post["disposition"]).collect();
-    assert_eq!(words, ["known_terminal"]);
-    let work = nas.work(&job).await;
-    assert_eq!(work[0], "NEW");
-    assert_eq!(work.len(), 21, "{work:?}");
-    nas.download(&job, "NEW", &new, Human).await;
-    for code in &work[1..11] {
-        let skip = json!({"stage":"navigation","reason":"navigation_failed","attempts":1});
-        nas.call(&job, &format!("posts/{code}/skip"), skip).await;
-    }
-    // Those that failed for now stay, as every other post.
-    for code in &work[11..] {
-        let later = json!({"stage":"navigation","reason":"navigation_failed"});
-        nas.call(&job, &format!("posts/{code}/defer"), later).await;
-    }
-    let worklist = nas.worklist(&job).await;
-    // An app stops the job when this number, here STAYS, changes during a run.
-    assert_eq!(worklist["history_terminal_count"], 1);
-    let reason = json!({"reason":"deferred_acquisition_errors"});
-    nas.call(&job, "release", reason).await;
-    // The same job goes on with them and is not checked again so soon.
-    let campaign = Uuid::parse_str(job.claim["campaign_id"].as_str().unwrap()).unwrap();
-    let job = Job {
-        claim: nas.ask(campaign).await.unwrap(),
-        report: Value::Null,
-    };
-    nas.h.discover(&nas.client, &job.claim, &["NEW"]).await;
-    let mut next = nas.work(&job).await;
-    next.retain(|code| code != "NEW");
-    assert_eq!(next, work[11..]);
-    // The analysis of this one failed for now, after its photo was declared.
-    let (first, rest) = next.split_first().unwrap();
-    let number: u8 = first.trim_start_matches("OLD").parse().unwrap();
-    let photo = png([200, 0, number, 255]);
-    nas.h.inspect(&nas.client, &job.claim, first).await;
-    nas.h.declare(&nas.client, &job.claim, first, &photo).await;
-    let later = json!({"stage":"analysis","reason":"analysis_failed"});
-    nas.call(&job, &format!("posts/{first}/defer"), later).await;
-    for code in rest {
-        let skip = json!({"stage":"navigation","reason":"navigation_failed","attempts":1});
-        nas.call(&job, &format!("posts/{code}/skip"), skip).await;
-    }
-    let reason = json!({"reason":"deferred_acquisition_errors"});
-    nas.call(&job, "release", reason).await;
-    let job = Job {
-        claim: nas.ask(campaign).await.unwrap(),
-        report: Value::Null,
-    };
-    nas.h.discover(&nas.client, &job.claim, &["NEW"]).await;
-    nas.download(&job, first, &photo, Human).await;
-    nas.end(&job).await;
-    assert_eq!(nas.h.copies(&photo), 1);
-    // The limit of a day is for all profiles together.
-    sqlx::query(
-        "INSERT INTO library.job_posts(job_id,post_id,scan_id,discovery_position,discovery_disposition,frontier_member,job_state,carousel_complete,created_at,updated_at,membership_state)
-         SELECT j.id,p.id,1,0,'missing_photo',false,'discovered',false,now(),now(),'verified' FROM library.jobs j CROSS JOIN library.posts p
-         ON CONFLICT DO NOTHING",
-    )
-    .execute(&nas.h.pool)
-    .await
-    .unwrap();
-    let (job, work) = nas.collect(&[]).await;
-    assert_eq!(job.report["reopened"], json!([]));
-    assert!(work.is_empty());
-}
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "Requires explicit disconnected compact media fixture socket"]
 async fn the_nas_is_checked_before_a_collection() {
@@ -1078,13 +1120,46 @@ async fn the_nas_is_checked_before_a_collection() {
     a_missing_photo_is_tried_once(&mut nas).await;
     photos_that_were_missing_before_come_back(&mut nas).await;
     unsettled_files_wait(&mut nas).await;
-    an_unfinished_search_finds_nothing_missing(&mut nas).await;
+    searching::an_unfinished_search_finds_nothing_missing(&mut nas).await;
+    searching::photos_that_went_away_one_after_another_all_come_back(&mut nas).await;
     a_check_counts_for_what_it_checked(&mut nas).await;
+    damaged::the_owner_hears_of_a_damaged_photo(&mut nas).await;
+    spelling::the_folder_keeps_the_spelling_of_the_nas(&mut nas).await;
     skipped_posts_are_opened_again(&mut nas).await;
+    a_photo_that_the_owner_chose_is_saved(&mut nas).await;
     no_post_is_opened_without_end(&mut nas).await;
     a_missing_photo_is_tried_again(&mut nas).await;
     a_taken_post_is_finished(&mut nas).await;
     a_post_that_always_fails_is_left_alone(&mut nas).await;
-    thousands_of_missing_photos_wait_behind_new_posts(&mut nas).await;
+    // The next one invents posts in the jobs before it.
+    nas.h.keeps_its_promises("after all checks").await;
+    crowded::thousands_of_missing_photos_wait_behind_new_posts(&mut nas).await;
     a_full_pass_tries_again(&mut nas).await;
+    asked::what_the_owner_asks_for_comes_at_once(&mut nas).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "Requires explicit disconnected compact media fixture socket"]
+async fn the_owner_changes_the_nas_by_hand() {
+    let mut nas = Nas::new().await;
+    let seeds = std::env::var("MUSELENS_TEST_SEEDS").map_or(6, |seeds| seeds.parse().unwrap());
+    for seed in 1..=seeds {
+        by_hand::whatever_the_owner_does_the_database_follows(&mut nas, seed).await;
+        nas.h.keeps_its_promises(&format!("seed {seed}")).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "Requires explicit disconnected compact media fixture socket"]
+async fn a_changed_post_keeps_its_photos() {
+    let mut nas = Nas::new().await;
+    slides::changed_posts_keep_their_photos(&mut nas).await;
+    slides::a_photo_lost_while_the_job_waited(&mut nas).await;
+    slides::a_slow_archive_is_seen(&mut nas).await;
+    slides::small_photos_are_taken_larger(&mut nas).await;
+    slides::a_photo_stored_twice_stays_thrown_away(&mut nas).await;
+    slides::a_photo_left_its_post_before_it_came(&mut nas).await;
+    lost::a_photo_that_is_back_is_not_taken(&mut nas).await;
+    lost::a_job_takes_again_what_it_stored_itself(&mut nas).await;
+    nas.h.keeps_its_promises("after all changes").await;
 }

@@ -51,6 +51,13 @@ fn bounded_integer(value: &Value, range: &Value) -> bool {
             && range[1].as_i64().is_some_and(|max| n <= max)
     })
 }
+/// Where a message broke its contract: names of fields, never what stood in them.
+fn is_place(value: &str) -> bool {
+    (1..=120).contains(&value.len())
+        && value
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"_.:".contains(&c))
+}
 fn context_valid(value: &Value, spec: &Value) -> bool {
     value.as_object().is_some_and(|fields| {
         fields.iter().all(|(key, value)| {
@@ -108,6 +115,9 @@ fn encode(
             }
             if let Some(range) = spec["facts"]["integers"].get(key) {
                 return bounded_integer(value, range);
+            }
+            if member(&spec["facts"]["places"], key) {
+                return value.as_str().is_some_and(is_place);
             }
             spec["facts"]["enums"]
                 .get(key)
@@ -245,7 +255,7 @@ pub fn kind(kind: crate::error::Kind) -> &'static str {
     match kind {
         Kind::Bootstrap | Kind::DiskFull | Kind::ConnectionCode => "bootstrap",
         Kind::Protocol => "protocol",
-        Kind::Transport | Kind::Service => "processing",
+        Kind::Transport | Kind::Service | Kind::StorageAway => "processing",
         Kind::Authentication => "authentication",
         Kind::Conflict => "conflict",
         Kind::Busy => "unknown",
@@ -257,13 +267,16 @@ pub fn kind(kind: crate::error::Kind) -> &'static str {
         Kind::Navigation | Kind::NetworkAway => "navigation",
         Kind::EmptyDocument => "empty_document",
         Kind::Grid => "grid",
+        Kind::ProfilePrivate => "profile_private",
+        Kind::ProfileGone => "profile_gone",
+        Kind::ProfileReplaced => "profile_replaced",
         Kind::Publication => "publication",
         Kind::Media => "media",
         Kind::PostFailureCeiling => "post_failure_ceiling",
         Kind::IncompleteWork => "incomplete_work",
         Kind::Download => "download",
         Kind::Validation => "validation",
-        Kind::Login => "login",
+        Kind::Login | Kind::OtherLogin => "login",
         Kind::Restriction => "restriction",
         Kind::RateLimited => "rate_limited",
         _ => "unknown",

@@ -7,13 +7,13 @@
 
 .sui-button {
   min-height: var(--target);
-  padding: 0 18px;
+  padding: 0 var(--space-16);
   border-radius: var(--radius-control);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  font-weight: 700;
+  gap: var(--space-8);
+  font-weight: var(--weight-bold);
   white-space: nowrap;
   background: var(--surface);
   box-shadow: inset 0 0 0 1.5px var(--line);
@@ -39,7 +39,7 @@
   background: transparent;
   box-shadow: none;
   color: var(--text-2);
-  padding: 0 10px;
+  padding: 0 var(--space-10);
 }
 .sui-button[data-tone='danger'] {
   background: transparent;
@@ -49,6 +49,13 @@
 .sui-button[data-icon-only] {
   width: var(--target);
   padding: 0;
+}
+
+a.sui-button {
+  text-decoration: none;
+}
+a.sui-button[data-tone='plain'] {
+  color: var(--text);
 }
 
 /* The target is as tall as a button, the drawing keeps its size. */
@@ -64,8 +71,8 @@
 .sui-switch span {
   width: 42px;
   height: 25px;
-  border-radius: 13px;
-  padding: 3px;
+  border-radius: var(--radius-12);
+  padding: var(--space-4);
   background: var(--switch-off);
   transition: background-color var(--fast);
 }
@@ -75,8 +82,8 @@
   width: 19px;
   height: 19px;
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 3px #0004;
+  background: var(--knob);
+  box-shadow: var(--shadow-switch);
   transition: transform var(--fast) var(--ease);
 }
 .sui-switch[aria-checked='true'] span {
@@ -90,7 +97,7 @@
   display: inline-flex;
   flex-wrap: wrap;
   gap: 2px;
-  padding: 4px;
+  padding: var(--space-4);
   border-radius: var(--radius-control);
   background: var(--surface-2);
   max-width: 100%;
@@ -98,16 +105,16 @@
 .sui-segmented button {
   flex: 1 1 auto;
   min-height: calc(var(--target) - 8px);
-  padding: 4px 16px;
-  border-radius: 9px;
-  font-weight: 600;
+  padding: var(--space-4) var(--space-16);
+  border-radius: var(--radius-8);
+  font-weight: var(--weight-medium);
   color: var(--text-2);
   transition: background-color var(--fast);
 }
 .sui-segmented button[aria-checked='true'] {
   background: var(--raised);
   color: var(--text);
-  box-shadow: 0 1px 4px #2a2c5024;
+  box-shadow: var(--shadow-raised);
 }
 @media (pointer: coarse), (max-width: 700px) {
   .sui-segmented button {
@@ -117,19 +124,19 @@
 
 .sui-field {
   display: grid;
-  gap: 6px;
+  gap: var(--space-6);
 }
 .sui-field > label {
-  font-size: 13.5px;
-  font-weight: 700;
+  font-size: var(--size-14);
+  font-weight: var(--weight-bold);
   color: var(--text-2);
 }
 .sui-input {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   min-height: calc(var(--target) + 8px);
-  padding: 0 16px;
+  padding: 0 var(--space-16);
   border-radius: var(--radius-control);
   background: var(--surface-2);
 }
@@ -153,17 +160,42 @@
   outline: 0;
   background: transparent;
   /* 16 px keeps a phone from zooming in. */
-  font-size: 16px;
+  font-size: var(--size-16);
 }
 .sui-input input::placeholder {
   color: var(--text-3);
 }
 .sui-field-note {
-  font-size: 13px;
+  font-size: var(--size-13);
   color: var(--text-3);
 }
 .sui-field-note[data-invalid] {
   color: var(--bad);
+}
+
+.sui-textarea {
+  width: 100%;
+  padding: var(--space-14) var(--space-16);
+  resize: vertical;
+  border: 2px solid var(--line);
+  border-radius: var(--radius-14);
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+.sui-select {
+  min-height: 38px;
+  padding: 0 var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-10);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.sui-select-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
 }
 
 /* A line the owner drags: how slow is too slow. */
@@ -177,7 +209,7 @@
   inset: 50% 0 auto;
   height: 4px;
   margin-top: -2px;
-  border-radius: 2px;
+  border-radius: var(--radius-2);
   background: var(--line);
 }
 .sui-line-thumb {
@@ -185,16 +217,16 @@
   top: 0;
   height: var(--target);
   min-width: var(--target);
-  padding: 0 14px;
+  padding: 0 var(--space-14);
   translate: calc(var(--at) * -1%) 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: var(--space-8);
   border-radius: var(--radius-control);
   background: var(--mark);
-  color: #fff;
-  font-weight: 700;
+  color: var(--on-mark);
+  font-weight: var(--weight-bold);
   white-space: nowrap;
   cursor: ew-resize;
   left: calc(var(--at) * 1%);

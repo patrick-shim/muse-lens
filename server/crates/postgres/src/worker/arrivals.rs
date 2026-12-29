@@ -299,7 +299,7 @@ impl Settlement {
             Ok(_) => attempt.commit().await.map_err(database_error),
             Err(error) if error.kind == muselens_core::ErrorKind::Conflict => {
                 attempt.rollback().await.map_err(database_error)?;
-                tracing::warn!(place=place.id,code=%error.code,stage="standard_name","The photo keeps its name");
+                tracing::warn!(event="photo_keeps_its_name",place_id=place.id,error_type=%error.code,stage="standard_name","The photo keeps its name");
                 Ok(())
             }
             Err(error) => Err(error),
@@ -438,8 +438,8 @@ pub(super) async fn destination(
 }
 async fn moving(db: &mut PgConnection, place: Option<i64>) -> Result<bool> {
     sqlx::query_scalar(
-        "SELECT EXISTS(SELECT FROM library.processing_tasks WHERE kind='move'
-          AND state IN ('waiting','processing') AND (details->>'location_id')::bigint=$1)",
+        "SELECT EXISTS(SELECT FROM library.processing_tasks
+          WHERE library.moving_place(kind,state,details)=$1)",
     )
     .bind(place)
     .fetch_one(db)

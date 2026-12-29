@@ -1,5 +1,6 @@
 UPDATE library.processing_tasks AS t SET state=$1,
-    not_before=clock_timestamp()+interval '30 seconds',
+    not_before=clock_timestamp()+CASE WHEN $7 THEN interval '30 seconds' ELSE interval '0' END,
+    attempt_number=t.attempt_number-CASE WHEN $6 THEN 0 ELSE 1 END,
     worker_id=NULL,
     lease_token_sha256=NULL,
     lease_expires_at=NULL,

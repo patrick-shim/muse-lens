@@ -1,0 +1,309 @@
+//! Ignored, explicitly socket-gated. A computer asks to be connected, the owner accepts it,
+//! and its key opens the server from then on. A computer with a key of before stays connected.
+use muselens_core::{
+    ErrorKind,
+    connecting::{ComputerDesk, ConnectionDesk, ConnectionKey, machine_hash, six_digits},
+    contracts::{
+        agents::{EnrollmentRequest, EnrollmentRequestOsName},
+        computers::{ConnectedComputer, ConnectionAsk, ConnectionState},
+    },
+    control::{AgentAdministration, Agents, AuthenticationMode},
+};
+use muselens_postgres::{
+    agents::{AgentAdministrationRepository, AgentRepository},
+    compact_connections::Connections,
+};
+use serde_json::json;
+use sqlx::{
+    PgPool,
+    postgres::{PgConnectOptions, PgPoolOptions, PgSslMode},
+};
+use uuid::Uuid;
+
+async fn fixture() -> PgPool {
+    let socket = std::env::var_os("MUSELENS_COMPACT_FIXTURE_SOCKET")
+        .expect("Explicit disposable socket is required for this ignored test");
+    let options = PgConnectOptions::new()
+        .socket(&socket)
+        .port(5432)
+        .username("muselens_runtime")
+        .database("muselens_review")
+        .ssl_mode(PgSslMode::Disable);
+    PgPoolOptions::new()
+        .max_connections(4)
+        .connect_with(options)
+        .await
+        .unwrap()
+}
+/// A computer that asks, with the key it keeps.
+struct Asking {
+    request: Uuid,
+    key: ConnectionKey,
+    asked: ConnectionAsk,
+}
+fn asking(name: &str, number: u8) -> Asking {
+    let (request, key) = (Uuid::new_v4(), ConnectionKey::new([number; 32]));
+    let asked = ConnectionAsk {
+        request_id: request,
+        key_sha256: hex::encode(key.hash()),
+        name: name.into(),
+        os_name: "macos".into(),
+        app_version: "1".into(),
+        protocol_version: 1,
+        capabilities: json!({}),
+    };
+    Asking {
+        request,
+        key,
+        asked,
+    }
+}
+
+#[tokio::test]
+#[ignore = "Requires explicit disconnected PostgreSQL 18 compact fixture socket"]
+async fn a_computer_asks_and_is_connected_once_the_owner_accepted() {
+    use ConnectionState::*;
+    let pool = fixture().await;
+    let desk = Connections::new(pool.clone());
+    let agents = AgentRepository::new(pool.clone(), 1, vec![7; 32]).unwrap();
+    let owner = AgentAdministrationRepository::new(pool.clone());
+    let opens = async |agent: Uuid, token: &str| {
+        let tried = agents.authenticate_agent(agent, token, AuthenticationMode::RecordUse);
+        match tried.await {
+            Ok(known) => known.id == agent,
+            Err(error) => {
+                assert_eq!(error.kind, ErrorKind::Unauthorized);
+                false
+            }
+        }
+    };
+    let state = async |of: &Asking| {
+        let reply = desk.state(of.request, &of.key.hash()).await.unwrap();
+        (reply.state, reply.agent_id)
+    };
+
+    // This is how the computers came that are connected today.
+    let code = owner
+        .create_enrollment_code("owner", None, 5)
+        .await
+        .unwrap();
+    let with_code = EnrollmentRequest {
+        enrollment_code: code,
+        // The way of before knows such names only.
+        name: "Living room".into(),
+        os_name: EnrollmentRequestOsName::Macos,
+        app_version: "1".into(),
+        protocol_version: 1,
+        capabilities: json!({}),
+    };
+    let before = agents
+        .enroll_agent(&with_code, Uuid::new_v4())
+        .await
+        .unwrap();
+    assert!(before.agent_token.starts_with("iga1."));
+    assert!(opens(before.agent_id, &before.agent_token).await);
+
+    let one = asking("living room\u{202e}", 1);
+    for _ in 0..2 {
+        assert_eq!(desk.ask(&one.asked).await.unwrap().state, Waiting);
+    }
+    // Whoever has another key does not hear anything of it.
+    assert_eq!(
+        desk.state(one.request, &[9; 32]).await.unwrap().state,
+        Expired
+    );
+    let (waiting, _) = desk.computers().await.unwrap();
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(waiting[0].digits, six_digits(one.request, &one.key.hash()));
+    assert_eq!(waiting[0].name, "living room");
+    assert_eq!(waiting[0].known.as_ref().unwrap().id, before.agent_id);
+    // Not before the owner answered.
+    let key = one.key.credential(one.request);
+    assert!(!opens(before.agent_id, &key).await);
+    assert!(!opens(one.request, &key).await);
+
+    // Another computer of the same name. The one of before stays connected.
+    let added = desk.accept(one.request, None, "owner").await.unwrap();
+    assert_eq!(
+        desk.accept(one.request, None, "owner").await.unwrap(),
+        added
+    );
+    assert_eq!(state(&one).await, (Accepted, Some(added)));
+    assert_ne!(added, before.agent_id);
+    assert!(opens(added, &key).await && opens(before.agent_id, &before.agent_token).await);
+    assert!(!opens(before.agent_id, &key).await);
+    let ended = desk.decline(one.request, "owner").await.unwrap_err();
+    assert_eq!(ended.code, "connection_request_ended");
+    let named = async |id: Uuid| -> Option<ConnectedComputer> {
+        let (_, computers) = desk.computers().await.unwrap();
+        computers.into_iter().find(|computer| computer.id == id)
+    };
+    assert_eq!(named(added).await.unwrap().name, "living room 2");
+
+    // The computer of before comes back without its files. Only its new key counts then.
+    owner
+        .revoke_agent(before.agent_id, Default::default(), "owner")
+        .await
+        .unwrap();
+    assert!(!opens(before.agent_id, &before.agent_token).await);
+    assert!(!named(before.agent_id).await.unwrap().connected);
+    let two = asking("Living room", 2);
+    desk.ask(&two.asked).await.unwrap();
+    let nobody = desk.accept(two.request, Some(Uuid::nil()), "owner").await;
+    assert_eq!(nobody.unwrap_err().kind, ErrorKind::NotFound);
+    let same = desk
+        .accept(two.request, Some(before.agent_id), "owner")
+        .await
+        .unwrap();
+    assert_eq!(same, before.agent_id);
+    assert!(named(same).await.unwrap().connected);
+    assert!(opens(same, &two.key.credential(two.request)).await);
+    assert!(!opens(same, &before.agent_token).await);
+    // Disconnecting ends the key at once, and its request opens nothing any more.
+    owner
+        .revoke_agent(same, Default::default(), "owner")
+        .await
+        .unwrap();
+    assert!(!opens(same, &two.key.credential(two.request)).await);
+    assert_eq!(state(&two).await, (Refused, None));
+
+    let three = asking("거실 PC", 3);
+    desk.ask(&three.asked).await.unwrap();
+    desk.decline(three.request, "owner").await.unwrap();
+    assert_eq!(state(&three).await, (Declined, None));
+    assert_eq!(desk.ask(&three.asked).await.unwrap().state, Declined);
+    assert!(desk.accept(three.request, None, "owner").await.is_err());
+
+    // The computer gives up. Nobody can accept it any more, and one that was accepted stays.
+    let four = asking("PC", 4);
+    desk.ask(&four.asked).await.unwrap();
+    let wrong = desk.withdraw(four.request, &three.key.hash()).await;
+    assert_eq!(wrong.unwrap().state, Expired);
+    assert_eq!(state(&four).await, (Waiting, None));
+    let gone = desk.withdraw(four.request, &four.key.hash()).await.unwrap();
+    assert_eq!(gone.state, Expired);
+    assert!(desk.computers().await.unwrap().0.is_empty());
+    assert!(desk.accept(four.request, None, "owner").await.is_err());
+    let late = desk.withdraw(one.request, &one.key.hash()).await.unwrap();
+    assert_eq!((late.state, late.agent_id), (Accepted, Some(added)));
+    assert!(opens(added, &key).await);
+
+    // Five wait at once. One that nobody answered makes room for the next.
+    let many: Vec<_> = (10..16).map(|number| asking("PC", number)).collect();
+    for (number, one) in many.iter().enumerate() {
+        let expected = if number < 5 { Waiting } else { Full };
+        assert_eq!(desk.ask(&one.asked).await.unwrap().state, expected);
+    }
+    sqlx::query("UPDATE library.clients SET expires_at=clock_timestamp() WHERE id=$1")
+        .bind(many[0].request)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(state(&many[0]).await, (Expired, None));
+    assert!(desk.accept(many[0].request, None, "owner").await.is_err());
+    assert_eq!(desk.ask(&many[5].asked).await.unwrap().state, Waiting);
+    for one in &many[1..] {
+        desk.decline(one.request, "owner").await.unwrap();
+    }
+    assert!(desk.computers().await.unwrap().0.is_empty());
+    let told: Vec<String> = sqlx::query_scalar(
+        "SELECT detail->>'action' FROM library.events WHERE event_type='audit' AND detail->>'action' IN('agent.accept','agent.decline') ORDER BY id LIMIT 3",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(told, ["agent.accept", "agent.accept", "agent.accept"]);
+    pool.close().await;
+}
+
+#[tokio::test]
+#[ignore = "Requires explicit disconnected PostgreSQL 18 compact fixture socket"]
+async fn a_machine_that_was_wiped_goes_on_as_the_computer_that_it_was() {
+    let pool = fixture().await;
+    let desk = Connections::new(pool.clone());
+    let owner = AgentAdministrationRepository::new(pool.clone());
+    let machine =
+        |number: u128| json!({"machine": machine_hash(&Uuid::from_u128(number).to_string())});
+    let connects = async |name: &str, key: u8, number: u128, same: Option<Uuid>| {
+        let mut one = asking(name, key);
+        one.asked.capabilities = machine(number);
+        desk.ask(&one.asked).await.unwrap();
+        let (waiting, _) = desk.computers().await.unwrap();
+        let waiting = waiting.into_iter().find(|asks| asks.request == one.request);
+        let known = waiting.unwrap().known;
+        (
+            desk.accept(one.request, same, "owner").await.unwrap(),
+            known,
+            one.request,
+        )
+    };
+    let ago = async |minutes: i32| {
+        sqlx::query(
+            "UPDATE library.clients SET last_seen_at=clock_timestamp()-make_interval(mins=>$1)
+             WHERE kind IN ('desktop','credential')",
+        )
+        .bind(minutes)
+        .execute(&pool)
+        .await
+        .unwrap();
+    };
+    let named = async |id: Uuid| {
+        let (_, computers) = desk.computers().await.unwrap();
+        let mut one = computers.into_iter().filter(|computer| computer.id == id);
+        one.next().unwrap()
+    };
+    let count = async || desk.computers().await.unwrap().1.len();
+
+    let (mac, known, first) = connects("Wiped", 41, 7_001, None).await;
+    assert!(known.is_none());
+    // Its new system gave it another name, and nobody has to say that it is the same.
+    ago(30).await;
+    let all = count().await;
+    let (again, known, second) = connects("Fresh", 42, 7_001, None).await;
+    assert_eq!((again, known.unwrap().same_machine), (mac, true));
+    assert_eq!(
+        (count().await, named(mac).await.name.as_str()),
+        (all, "Fresh")
+    );
+    // Only the new key opens anything.
+    let revoked: Vec<bool> = sqlx::query_scalar(
+        "SELECT revoked_at IS NOT NULL FROM library.clients WHERE id IN ($1,$2) ORDER BY id=$2",
+    )
+    .bind(first)
+    .bind(second)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(revoked, [true, false]);
+    // A press that comes twice does not end what goes on by now.
+    assert_eq!(desk.accept(second, None, "owner").await.unwrap(), mac);
+    assert!(named(mac).await.connected);
+
+    // It runs, so this is a copy of a virtual machine and another computer.
+    sqlx::query("UPDATE library.clients SET last_seen_at=clock_timestamp() WHERE id=$1")
+        .bind(second)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (copy, known, _) = connects("Copy", 43, 7_001, None).await;
+    assert_ne!(copy, mac);
+    assert!(known.is_none());
+
+    // One that was disconnected before is known as well.
+    owner
+        .revoke_agent(mac, Default::default(), "owner")
+        .await
+        .unwrap();
+    owner
+        .revoke_agent(copy, Default::default(), "owner")
+        .await
+        .unwrap();
+    ago(30).await;
+    let (back, ..) = connects("Fresh", 44, 7_001, None).await;
+    assert!(back == mac || back == copy);
+
+    // Another machine takes the place of one that was sold, also under its own name.
+    let (new, known, _) = connects("Bought", 45, 7_002, Some(back)).await;
+    assert_eq!((new, known.is_none()), (back, true));
+    assert_eq!(named(back).await.name, "Bought");
+}

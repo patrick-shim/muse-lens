@@ -1,4 +1,4 @@
-SELECT TRUE AS dedicated,receipts.*,tasks.id AS task_id,tasks.attempt_number,tasks.fence_generation,
+SELECT receipts.*,tasks.id AS task_id,tasks.attempt_number,tasks.fence_generation,
                           jobs.profile_id,jobs.profile_snapshot,jobs.storage_location_key,
                           runs.resolved_config,assets.slide_index,assets.stable_key,
                           assets.source_host,assets.source_path,assets.source_url_sha256,
@@ -27,8 +27,13 @@ SELECT TRUE AS dedicated,receipts.*,tasks.id AS task_id,tasks.attempt_number,tas
                             AND (other.byte_size,other.sha256,other.sha512,other.blake3)
                                  =(receipts.byte_size,receipts.sha256,receipts.sha512,receipts.blake3)
                             AND other.state IN ('verifying_existing','awaiting_upload','publishing')
-                            AND (other.state='publishing'
-                              OR (other.state='awaiting_upload' AND EXISTS (
+                            -- Bytes that came whole are being stored. Others are on their way only
+                            -- while their run lives.
+                            AND ((other.state='publishing' AND EXISTS (
+                                  SELECT FROM library.processing_tasks upload
+                                  WHERE upload.kind='upload' AND upload.id=other.upload_id
+                                    AND upload.details->>'staged_at' IS NOT NULL))
+                              OR (other.state IN ('awaiting_upload','publishing') AND EXISTS (
                                   SELECT FROM (SELECT t.id AS id,t.job_id AS job_id,t.attempt_number AS attempt_number,t.agent_id AS agent_id,t.browser_name AS browser_name,t.resolved_config AS resolved_config,t.resolved_config_sha256 AS resolved_config_sha256,t.storage_snapshot AS storage_snapshot,t.state AS state,t.fence_generation AS fence_generation,t.lease_token_sha256 AS lease_token_sha256,t.lease_expires_at AS lease_expires_at,t.progress AS progress,t.started_at AS started_at,t.last_heartbeat_at AS last_heartbeat_at,t.finished_at AS finished_at,t.error_type AS error_type,t.error_message AS error_message,t.browser_slot AS browser_slot FROM library.job_runs t WHERE TRUE) AS owner
                                   WHERE owner.id=other.last_run_id AND owner.job_id=other.job_id
                                     AND owner.state IN ('leased','running')

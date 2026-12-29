@@ -1,0 +1,93 @@
+/* The first way to a server, and the number that is compared there. */
+.link-state {
+  display: grid;
+  justify-items: end;
+  gap: 1px;
+  padding: var(--space-4) var(--space-10);
+  border-radius: var(--radius-10);
+}
+.link-state:hover {
+  background: var(--surface-2);
+}
+.enroll {
+  display: grid;
+  gap: var(--space-14);
+}
+/* On the screen there is room for both fields in one line, in the dialog there is not. */
+.settings-page > .sui-panel > form.enroll {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-14) var(--space-20);
+  align-items: start;
+}
+.settings-page > .sui-panel > form.enroll > :not(.sui-field) {
+  grid-column: 1 / -1;
+}
+.enroll-end {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-10);
+}
+.enroll-end [data-tone='danger'] {
+  margin-right: auto;
+  padding-left: 0;
+}
+.enroll > [type='submit'] {
+  justify-self: start;
+}
+.enroll-digits {
+  font-size: var(--size-44);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--track-caps);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  padding: var(--space-16);
+  border-radius: var(--radius-14);
+  background: var(--surface-2);
+}
+
+/* What to do before the first photo. */
+.first-steps {
+  list-style: none;
+  padding: 0;
+  margin: var(--space-20) 0 0;
+  display: grid;
+  gap: var(--space-12);
+}
+.first-steps li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  padding: var(--space-16) var(--space-20);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-14);
+  background: var(--surface);
+  color: var(--text-2);
+}
+.first-steps li > span {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface-2);
+  font-weight: var(--weight-bold);
+}
+.first-steps li > div {
+  flex: 1;
+}
+.first-steps b {
+  display: block;
+  color: var(--text);
+}
+.first-steps [data-state='now'] {
+  border-color: var(--accent);
+}
+.first-steps [data-state='now'] > span {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.first-steps [data-state='done'] > span {
+  background: var(--ok-bg);
+  color: var(--ok);
+}

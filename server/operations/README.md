@@ -1,16 +1,26 @@
 # Server operations
 
-Run on the Linux Docker host from the deployment folder, `~/projects/muselens` of the operator account.
-Host tools include Docker Compose v2/BuildKit, bash,
-openssl, curl, ss, mountpoint and stty; exported binaries need matching architecture/
-glibc. Qualification/source publication does not activate services.
+For the Linux Docker host of the server, as the operator account. It needs Docker with Compose v2
+and BuildKit, bash, curl, python3, unzip and systemd, and rsync when a Mac sends a checkout. The
+programs come with the server. Nothing else has to be built or installed.
 
-## Archive reconciliation
+| What | How |
+|---|---|
+| Put a server of a checkout into use, or go back | [`scripts/try-server.sh`](#a-server-that-is-not-published-yet) |
+| Published versions | go in [by themselves](#automatic-updates) |
+| Backups | [every night](#backups), with [a copy](#copies-on-another-disk) on the NAS |
+| The database is lost | [`muselens-ops restore`](#a-database-that-is-lost) |
+| The computer is lost | [`muselens-ops install`](#a-server-computer-that-is-lost) |
+| The code and the settings of what ran | [zips on the NAS](#the-code-of-what-runs) |
 
-The historical reconciliation was completed before the sixteen-table
-switch. Do not run predecessor mutation tools on this library. For physical
-checks use the installed operator's `verify-job-locations` with exact job
-identity. Report changed or missing originals and preserve history.
+Below, `muselens-ops …` stands for the program of the release that is in use, with its settings:
+
+```sh
+unified/bin/muselens-ops --project-root unified/current --environment-file unified/settings/operator.env …
+```
+
+`--help` lists its commands. The most useful ones that change nothing: `validate-config`, `check-idle`,
+`backup --verify FILE`, `backup-copies` and `verify-job-locations --job-id ID`.
 
 ## Local archive captions
 
@@ -48,13 +58,12 @@ one goes on. An answer that was lost is said again, which means the same.
 
 ### Installing the caption worker on the Mac
 
-The app only wakes an installed worker (`launchctl kickstart`); the first install is by hand.
+`muselens app captions setup`, or the button on the screen of the captions, does all of it: it looks
+for the Ollama of this Mac and its models that can see, asks the server for its archive, writes
+`config.json` (0600) and the worker into `~/Library/Application Support/MuseLens/Captions`, and
+gives the worker to launchd. `captions save 0 --address … --model …` begins with another computer.
+If one step fails nothing is left, so it can be tried again.
 
-- Build in `clients/engine`:
-  `cargo +1.90.0 build --locked --release --target aarch64-apple-darwin --bin muselens-captions`.
-- Ad hoc sign it and put it in `~/Library/Application Support/MuseLens/Captions`
-  (mode 0700), with `clients/mac/Tests/Fixtures/OpenCV.LICENSE` beside it.
-  Keep a private `config.json` (0600) there with the archive UUID, model and digest. No API key.
 - The login agent `kr.co.neostation.MuseLens.captions`
   (`~/Library/LaunchAgents/<label>.plist`) runs `muselens-captions --follow` at login and
   every five minutes, without overlapping itself.
@@ -86,31 +95,15 @@ authoritative.
 The local status table counts this worker's observations, including interrupted
 attempts. Do not change receipts or fabricate captions to close any difference.
 
-## Active unified installation
+## Settings of the home
 
 Facts about the home are settings without a default. Before a server from 0.00.13 on is
 installed, `operator.env` must name `MUSELENS_BIND_ADDRESS`, `MUSELENS_ADMIN_FQDN`,
-`MUSELENS_ADMIN_USERNAME`, `MUSELENS_TRUSTED_EDGE_ADDRESS`, `MUSELENS_POSTGRES_HOST` and
-`MUSELENS_POSTGRES_ADDRESS`. A missing one stops every operator command, the daily backup
+`MUSELENS_ADMIN_USERNAME`, `MUSELENS_TRUSTED_EDGE_ADDRESS`, `MUSELENS_POSTGRES_HOST`,
+`MUSELENS_POSTGRES_ADDRESS` and `MUSELENS_POSTGRES_DATABASE`, which is the `dbname` of the DSN
+files and stands in `server.env` too. A missing one stops every operator command, the daily backup
 too, with its name. `MUSELENS_POSTGRES_HOST` is also the name in the certificate path of
 the DSN files, `/run/trust/<host>.crt`.
-
-From the deployment folder use the installed release, `unified/current`.
-The running image is pinned in the operator qualification ledger. Compose
-uses a private release environment. The native operator uses a separate
-protected settings file. Original client and administration endpoints remain.
-
-```sh
-release="$PWD/unified/current"
-docker compose --env-file "$PWD/unified/settings/server.env" \
-  --env-file "$release/release.env" -f "$release/compose.unified.yaml" ps
-"$release/bin/muselens-ops" --project-root "$release" \
-  --environment-file "$PWD/unified/settings/operator.env" check-idle
-```
-
-The only running release is the unified backend. No predecessor deployment
-is available. Use the approved deployment procedure below. A recovery must
-account for all writes after the last verified backup.
 
 ## Database setup and activation
 
@@ -126,10 +119,10 @@ the unified container under the idle procedure before normal use.
    checking the same destination. Verify-full TLS uses the installed CA.
    Review the displayed active and pending targets separately.
 2. For a new installation, provision the PostgreSQL 18 UTF8 database
-   `muselens_db` and the existing dedicated roles and grants first.
+   named by `MUSELENS_POSTGRES_DATABASE` and the existing dedicated roles and grants first.
    A verified empty target offers a second review. Re-enter the credentials
    and supply the migration password for this action only. Initialization
-   checks vacancy again in the transaction, installs the 18 tables and views,
+   checks vacancy again in the transaction, installs the tables and views,
    verifies catalog and access, and refuses existing objects. No automatic
    data transfer. Never use this step to move an existing installation.
 3. Save only a verified destination. Mount a private directory owned by the
@@ -180,57 +173,98 @@ Worker retry applies only to explicit transient failures; permanent validation/
 conflict/invariant failures stop closed. Logs expose correlation UUID, matched route,
 status and latency, never raw requests, credentials or statements.
 
-## Command map
-
-Build once when operator source changes; choose only checks invalidated by the change.
-
-```sh
-./scripts/build-operations.sh
-./bin/muselens-ops --help
-```
-
-| Command/wrapper | Effect |
-|---|---|
-| `scripts/verify-contracts.sh` | Verify pinned wire checksums |
-| `check-idle` | Check leases and accepted work with the active native operator |
-| `observe-profile` | Read bounded campaign facts |
-| `verify-job-locations` | Verify a specific job's receipts and archived bytes |
-| `backup` | Create a recovery set, or verify an explicitly named dump |
-
-Source checks run from the canonical build inputs.
-Use the release Compose file for service inspection.
-
 ## Command line
 
 `muselens` is in the server image and does what the screens of the server do. Nothing has to
 be installed; it reads the administrator password from the secret of the container.
 
 ```sh
+docker exec CONTAINER muselens server report                              # everything at once, first when something is wrong
 docker exec -it CONTAINER muselens server overview
 docker exec CONTAINER muselens server --json status --watch
 docker exec CONTAINER muselens server logs --follow --level warn
+docker exec CONTAINER muselens server logs --job JOB                      # one job, its number is in `server jobs list`
 docker exec CONTAINER muselens server profiles pause ACCOUNT
 docker exec CONTAINER muselens server profiles skipped ACCOUNT            # and when each is tried again
 docker exec CONTAINER muselens server profiles retry ACCOUNT --post CODE  # in the next runs
+docker exec CONTAINER muselens server database verify                     # reads only, see PROMISES.md
 docker exec CONTAINER muselens licenses
 ```
 
-`muselens server --help` lists the rest. What cannot be taken back asks for `--yes`. From
+`muselens server --help` lists the rest, and `muselens completions bash` writes what Tab needs. What cannot be taken back asks for `--yes`. From
 another computer name the server with `--address` and the password with `--password-file`.
 The rule behind it and the exits are in `AGENTS.md`, "Command line and logs".
-
-Records of the services lie in `MUSELENS_LOGS_DIR`, and go to `docker logs` as before.
 
 `muselens licenses` prints the licenses of the software that comes with the image.
 `muselens-notices` collects them from the dependencies when the image is built.
 
+## Logs
+
+Everything the services and the apps say goes to the standard output of the container. What the
+services say also lies in `MUSELENS_LOGS_DIR`, where `muselens server logs` and the report read
+it; what an app sent is never there. Once the lines are known to arrive in the central log
+(`MUSELENS_LOGS_ARRIVE` below), only warnings, errors and the 200 lines before an error stay here,
+and the same goes for the computers with the app.
+
+One JSON object per line, never longer than 7 KB, with `timestamp`, `level`, `service`,
+`environment`, `version`, `event` and `message`, and where they fit `trace_id` (the job, from the
+list of a profile to its last photo), `request_id`, `duration_ms`, `status_code` and `error_type`.
+A line about a photo has its number, `photo`. The caption program of a computer knows no more, so
+the server adds the `trace_id` of the last job that brought the photo: one number leads from the
+list of a profile to the caption of its last photo. What else a line may have stands in `crates/logs/src/fields.rs`; everything else is left out. Only
+the few lines with which Caddy starts have a form of their own.
+
+`MUSELENS_LOG_DRIVER` in `.env` says where Docker takes them, from the next `up` of the container
+on. `local` keeps the last 100 MB and hands nothing on. `journald` gives them to the journal of the
+host with the tag `muselens-server`:
+
+```sh
+docker logs --since 10m CONTAINER                              # works as before
+journalctl CONTAINER_TAG=muselens-server --since -1h -o cat    # also of containers that are gone
+```
+
+From there the rsyslog of the host sends them to the collector, with the tag as APP-NAME. Only
+rsyslog knows the address, so another collector is a change of this file and of nothing here. Its
+number is below 50, so that it comes before `50-default.conf`:
+
+```
+# /etc/rsyslog.d/40-central.conf
+action(type="omfwd" target="192.168.0.10" port="514" protocol="tcp" TCP_Framing="octet-counted"
+       template="RSYSLOG_SyslogProtocol23Format"
+       queue.type="LinkedList" queue.filename="central" queue.maxDiskSpace="1g"
+       queue.saveOnShutdown="on" action.resumeRetryCount="-1")
+```
+
+```
+# /etc/rsyslog.d/45-muselens.conf: they were sent, and do not fill the log of the host as well
+if $programname startswith "muselens-" then stop
+```
+
+With the first file at a number above 45, nothing of MuseLens reaches the collector. A file that
+sends under another number goes away, or everything is sent twice. `rsyslogd -N1` reads the files
+without using them.
+
+- The daily backup and the updater of the host say the same kind of lines, with `service`
+  `muselens-updater`. `SyslogIdentifier=muselens-updater` in their units makes it the APP-NAME;
+  units that were installed before 0.00.26 get it by hand.
+- rsyslog cuts a message after 8 KB unless `maxMessageSize` says otherwise. Lines of MuseLens fit.
+- The journal takes 10,000 lines in 30 seconds or more from all containers together
+  (`RateLimitBurst`) and says how many it left out.
+- Neither a journal that hangs nor a collector that is away stops the server: Docker keeps 8 MB
+  and drops what is more, rsyslog keeps 1 GB on the disk. `docker stop` waits while the journal hangs.
+- `bash scripts/try-log-road.sh IMAGE` sends two lines the same way, one as long as they get,
+  without touching the server. Run it before the first switch and after a change of rsyslog.
+- `MUSELENS_LOGS_ARRIVE=yes` says that somebody saw the lines at the collector: those of the road
+  test and then those of the server itself, by `APP-NAME muselens-server`. The server cannot see
+  that. It counts only together with `journald`. The apps hear it with every answer to their lines,
+  and keep everything again as soon as an answer fails or says no.
+- Is the collector away for longer than its queue on the disk lasts, set it back to `no`.
+- The way back is `MUSELENS_LOG_DRIVER=local`. Then everything stays here again.
+
 ## Read-only observation
 
 ```sh
-release="$PWD/unified/current"
-"$release/bin/muselens-ops" --project-root "$release" \
-  --environment-file "$PWD/unified/settings/operator.env" \
-  observe-profile --profile "$profile" --campaign-id "$campaign_id"
+muselens-ops … observe-profile --profile "$profile" --campaign-id "$campaign_id"
 ```
 
 Omitting campaign-id yields profile-only facts, not the latest campaign.
@@ -260,43 +294,15 @@ not unique downloads. Database and later filesystem checks are separate proof ph
 An empty candidate set proves the sentinel, not cross-snapshot inode continuity.
 Observation does not preflight, deploy, repair data or reconstruct client DOM/recovery.
 
-## Supported idle transitions
-
-Reconcile ambiguous client mutations first.
-
-- `muselens-ops upgrade-processing-configuration --expected-revision-id <id>`:
-  plan configuration 3→4/person-only activation; explicit `--apply` serializes idle
-  validation and preserves historical job snapshots.
-- `muselens-ops save-uncertain-photos --expected-revision-id <id>`: plan configuration
-  4→5, which also saves photos from the lower value on, as uncertain. The value is the one
-  the owner chose, 0.291, unless `--lower-value` gives another. `--apply` needs idle work
-  and activates a copy of the active configuration with only that value added. First update
-  every app. New work for an app that does not know two values is refused. The
-  command is refused when a profile has its own upper value at or below the lower one. To go back, activate the
-  earlier revision on `/configuration`. Jobs keep the values they started with.
-
-## Deployment and backup
-
-Build from clean NAS inputs on a compatible Linux build host. The package holds the image
-and the operators of one release.
+## The package of a server
 
 ```sh
-./scripts/package-server.sh "${build:?}" "/tmp/server-$build.tar"   # also the programs of the operator
+./scripts/package-server.sh /tmp/server.tar   # from a checkout, or from a zip of the code
 ```
 
-The version, build and commit of the source are in the labels of the image, in `/healthz` and
-in `--version` of the programs.
-
-Record the immutable image ID. Check idle, archive identity, protected
-configuration and a verified recovery point. Hold the deployment lock,
-quiesce consumers and recheck idle before changing any runtime artifact.
-Run only the reviewed image through `compose.unified.yaml` with
-`up -d --no-build --pull never`. Verify its exact running identity, worker,
-readiness, client and administration access. Never roll a writer back to
-an earlier database. Preserve all newer receipts and captions on recovery.
-
-Create `updates/shared` and `updates/answers` beside the Compose file first. They are
-empty folders of the container's user; the server shows and agrees to updates through them.
+It holds the image, its Compose file, the programs of the operator, the units and the changes of the
+database. `muselens-ops install` and the automatic updates put it in. The version, the build and the
+commit of the source are in the labels of the image, in `/healthz` and in `--version` of the programs.
 
 ## Automatic updates
 
@@ -304,8 +310,12 @@ One release is published by running the workflow
 [Publish a release](../../.github/workflows/release.yml) on `main`. It signs the files that
 [Build a release](../../.github/workflows/build.yml) made and tested when that commit came to
 `main`, and waits for them if that still goes on. For Windows too, run Build a release on
-`main` with `windows` first and publish with `windows`. Everything after that
-goes by itself. `muselens-update.timer` starts `muselens-ops update` every three minutes on
+`main` with `windows` first and publish with `windows`. When Windows is ready only later,
+[Add Windows to a release](../../.github/workflows/windows.yml) builds, tests and adds the setup
+to the release that is out; its other files and its signed list do not change, so that setup is
+installed by hand.
+
+Everything after a publication goes by itself. `muselens-update.timer` starts `muselens-ops update` every three minutes on
 this host. A pass finds the newest release, checks its signature, size and digest, asks the
 server to give out no new work, waits until nothing runs, makes a scheduled backup and
 replaces the container. If the new server does not become healthy, the release before it
@@ -324,44 +334,32 @@ unified/
   current -> releases/<build>
   bin -> current/bin
   updates/shared             the state for the server and the packages for the apps (read-only there)
+  updates/shared/backed-up   when the newest whole backup was made, which the server watches. Empty
+                             before the first one, and not there with a program that notes none
+  updates/shared/backup-copied  the same for the newest backup with a copy in the second folder.
+                             Not there without a second folder
   updates/answers            the owner's answer (the only folder that the container writes)
   updates/memory.json        what the updater has to remember, with updates/inbox and updates/work
 ```
 
 The container gets neither Docker access nor the GitHub key. Two releases stay on disk.
 
-Set it up once, on a server that runs a release with this program:
+New versions come from the repository that `release.json` names. `MUSELENS_RELEASES_ADDRESS` in
+`operator.env` names another one, as its API address: `https://…/repos/<owner>/<name>`. A program
+from before this setting refuses the file, so take the line out before going back to one.
+
+`muselens-ops install` makes these folders. The key and the units are installed once:
 
 ```sh
 cd "$deployment"   # the folder that holds unified/
-ops="$source/bin/muselens-ops"   # from scripts/build-operations.sh, or the one of a newer server package
-"$ops" --version   # 0.00.13 or later. The release that runs may be older
-"$ops" update-adopt --home "$PWD/unified" --present "$release" --version 0.00.12 --build 161   # what runs: see /healthz
 install -m 600 /dev/stdin unified/settings/github-token   # only for a private repository: paste the key, then Ctrl+D
 zone=Asia/Seoul   # of the people who use it. The clock of a server is often UTC
 for unit in muselens-update.service muselens-update.timer muselens-update.path muselens-backup.service muselens-backup.timer; do
-  sed "s|@HOME@|$PWD/unified|g; s|@OPERATOR@|$(id -un)|g; s|@ZONE@|$zone|g" "$source/operations/systemd/$unit" |
+  sed "s|@HOME@|$PWD/unified|g; s|@OPERATOR@|$(id -un)|g; s|@ZONE@|$zone|g" "unified/current/systemd/$unit" |
     sudo tee "/etc/systemd/system/$unit" >/dev/null
 done
 sudo systemctl daemon-reload
 sudo systemctl enable --now muselens-update.timer muselens-update.path muselens-backup.timer
-```
-
-The daily backup (`muselens-backup.service` and `.timer`) is installed in the same way.
-
-`update-adopt` changes nothing that runs. The first pass after it starts the server once more
-when nothing is at work, so that the server knows the updater. `update-adopt` moves the present release under `releases/`
-by copying it and keeps the old `bin` as `bin-before-updates`.
-
-It also copies the files that `.env` and `settings/operator.env` name inside the present
-release, and its `database-settings`, to `unified/settings`, and changes both settings to the
-new places. It stops before it changes anything when a setting names another folder in there.
-The daily backup has to run from `unified/current`, as installed above. After the first update
-nothing needs the old folder. Delete it, and `bin-before-updates`, when these find nothing:
-
-```sh
-grep -rlF "$release" unified/settings unified/current/ /etc/systemd/system/muselens-*
-docker inspect muselens-backend-1 | grep -F "$release"
 ```
 
 - See what it does: `journalctl -u muselens-update` and `unified/updates/shared/status.json`.
@@ -373,7 +371,7 @@ docker inspect muselens-backend-1 | grep -F "$release"
 New work is held back for an hour at most, then for four hours only a moment without any
 work is used.
 
-`"asks_below": 164` in `release.json` makes apps before build 164 wait for the owner's click.
+`"asks_below": 164` under `client` in `release.json` makes apps before build 164 wait for the owner's click.
 Use it when the system will ask the owner something after the update, for example because the
 identifier of the Mac app changes. Without an answer the new version would not reach the
 server and the app would go back. Leave the number in for later releases.
@@ -385,9 +383,53 @@ The publishing key is a secret of the GitHub environment `release`, which only `
 and never a secret of the whole repository. Its public half is in
 `crates/release/src/signature.rs`.
 
+### Old answers
+
+The server keeps its answer to every change that an app asked for, so that a request that comes
+twice is not done twice. After 30 days no app asks again. `muselens-ops old-answers` counts the
+older ones and changes nothing. To delete exactly those, make a backup, wait until nothing runs
+and give back what it printed: `muselens-ops old-answers --until MOMENT --expected NUMBER`. With
+another number nothing is deleted. It takes only these rows, in one transaction, and leaves a
+record of it. The account of the server may not delete them.
+
+### A server that is not published yet
+
+`bash scripts/try-server.sh ACCOUNT@SERVER` on the Mac sends the checkout to the server, builds it
+there and replaces the container when nothing runs. A last backup older than 26 hours is followed
+by a new one first, whatever server runs, and nothing is replaced when it fails. It says which. `... build` only builds,
+and touches nothing that runs. `... back` starts the published release again, `... back now`
+without waiting for work. The updater keeps running and does not know of it: `current` and its
+memory stay at the published release, apps are offered that one, and the next published release
+replaces the trial. A checkout with another database schema is refused, unless the owner agreed and
+the command is `... database`: then the server stops for a backup that is kept and for the change,
+and `bin/muselens-ops` of `current` becomes the one of the checkout, because the daily backup
+refuses a database that it does not know. A failure and `... back` undo all of it. When the
+next version is published and does not work, the updater goes back to the published release and
+its database. When the screens of the
+server were changed, build `server/web` first. The trial is in `unified/trial`.
+
+### The code of what runs
+
+Each time `scripts/try-server.sh` or `scripts/try-mac.sh` has put a new server or app into use,
+`scripts/keep-code.sh` keeps its commit as `muselens-server_VERSION_DAY_COMMIT.zip` or
+`muselens-client_...zip` in the folders `server` and `client` of `MUSELENS_CODE_BACKUP_DIR`. Set that in
+`settings/server.env` only, as `muselens-ops` refuses a setting that it does not know, and make
+the folder yourself, then once on the server `bash scripts/keep-code.sh mark`: a folder without the mark
+counts as a NAS that is away. Unpacked, the zip builds
+without git, and `COMMIT` in it tells the commit. The zip of a server leaves the apps out.
+
+Beside each server lies `..._secrets.zip` with the folder `settings` and every file that the settings
+name, with whole paths: `unzip -d /` puts them back, and `unzip -z` tells who owned them. It has the
+passwords in it, so the folder has to be closed to everybody else. It goes from the server straight
+to the NAS and never into the repository, which `node scripts/tidy.mjs` watches.
+
+When the NAS is away the server and the app run all the same, the script says so, and
+`bash scripts/keep-code.sh waiting` brings it later. Nothing there is ever deleted.
+
 ### The publishing key
 
-It is in two places: the keychain of the owner's Mac (`muselens-update-key`) and the GitHub
+It is in two places: the keychain of the owner's Mac (`muselens-update-key`, or
+still its name from before MuseLens; `scripts/update-key.sh` finds both) and the GitHub
 secret `MUSELENS_UPDATE_KEY`. `release.yml` needs only the secret, so releases go on without
 the Mac. GitHub never shows a secret again. When the key of the Mac is lost, change to a new
 one while GitHub still has the old one, in this order:
@@ -405,42 +447,143 @@ When both copies are lost, no installed program accepts a new release. Then make
 install the server and the apps by hand once. When somebody else may have the key, delete the
 secret and do the same at once: a release signed with it would still be accepted.
 
-Backups use one exported snapshot, custom-format pg_dump, restore-list inspection,
-checksum/fsync and immutable manifest. Exact 0600 partial-file inode is preserved.
+## Backups
+
+Each is a dump of one moment with its SHA-256 and a manifest, which comes last: without it a set is
+not whole. `backup --verify` reads a set again and lets PostgreSQL list what is in it.
 `backup` makes a set that nothing removes. `backup --scheduled`, which the daily
 timer runs, names its set `<database>-scheduled-...` and, only after that set is
-verified, keeps the newest seven verified sets of that name. Manual sets, sets
-made before a change, subdirectories and other files are never touched. A
+verified, keeps the newest verified sets of that name, `MUSELENS_BACKUP_KEEP` or seven.
+`backup --before-change`, which `scripts/try-server.sh database` and the updater run right before
+they change the database, names its set `<database>-before-change-...`. Those, manual sets, subdirectories and other files are never touched. A
 scheduled set that is incomplete, altered or from another endpoint is neither
 counted nor removed; the run reports how many there are. Each run first removes what a killed run
 left: unfinished scheduled dumps and its private working folder. What it cannot remove is reported
-and never stops a backup. Verification does not
-restore; restore needs a separate reviewed recovery action. On activation failure,
-retain required verified evidence/backup and inspect status; never bypass gates.
+and never stops a backup. 
+### Copies on another disk
 
+A backup on the disk of the server is lost with it. `MUSELENS_BACKUP_COPY_DIR` names a folder on
+another disk, such as a share of the NAS. `backup --scheduled` then copies every scheduled set, and
+every one from before a change, that is not there yet, reads the copy again from the disk, compares its SHA-256, and gives it its name only
+then, the manifest last. After that the newest `MUSELENS_BACKUP_COPY_KEEP` sets of each of the two
+kinds stay, or fourteen: changes of the database never take the place of a night.
 
+```sh
+muselens-ops … backup-copies --mark     # once, when the share is connected
+muselens-ops … backup-copies --now      # copy what is missing
+muselens-ops … backup-copies            # what is there, and what waits or is wrong
+muselens-ops … backup-copies --verify   # read every copy again
+```
 
-## Isolated qualification and cleanup
+- Nothing is written into a folder without the mark, or on another kind of disk than when it was
+  marked. A share that is not connected leaves an empty folder of the own disk. `--mark` refuses a
+  folder on the disk of the first one.
+- The folder must be apart from the photos, the staging folder and the first backup folder. Only the
+  sets of these two kinds in it are counted and removed. Files with other names stay, also those copied by
+  hand, and nothing beside the folder is read.
+- A copy that fails changes neither the backup nor its exit code. The run says
+  `backup_not_copied`, the next run copies everything that is missing, and the server tells the
+  owner when two nights in a row had none. One run copies for at most an hour.
+- No change of the database waits for a copy. `try-server.sh` starts it once the new server runs, and
+  what it missed, also after the updater, is copied by the next night. A backup is made beside a copy
+  that is still going on; what is too old is then removed by the next one.
+- To use a copy, put its three files (`.dump`, `.sha256`, `.manifest.json`) back into
+  `MUSELENS_BACKUP_DIR` with mode 0600, owned by the operator account.
+- A program from before these settings refuses the file. Take the lines out before going back to one.
 
-For the active database use the modes of `tests/compact-library.sh`.
-Ordinary tests need no database or production credentials. The gateway target
-(`--features native-operator-tests --test gateway_contract`) additionally uses
-`MUSELENS_TEST_PROJECT_ROOT`, `MUSELENS_TEST_GATEWAY_IMAGE` and
-`MUSELENS_TEST_EVIDENCE_DIR`. The explicit `qualification` Docker target retains
-full lint, test and doc gates for changes that invalidate them; do not rerun all
-gates for narrow fixes. Synthetic checks do not prove logged-in acquisition.
+### A database that is lost
 
-Retain maintained source, required assets, licenses and user data. Never blanket-prune
-shared caches or Docker, and never relocate hidden clutter.
+Only when PostgreSQL itself lost the database. While it is there, never restore over it: its records
+are newer than every backup.
 
-## Archive and library agreement
+The new PostgreSQL is version 18 with TLS on. Its certificate names `MUSELENS_POSTGRES_HOST`, and
+`MUSELENS_POSTGRES_CA_FILE` is the CA of that certificate. When the address is another one, change it
+in the settings and in the three DSN files. Stop the server, then:
 
-`muselens-sync-library` ships in the worker image. It needs the archive mounted
-read-only, a private writable cache file and the runtime role through the
-standard `PG*` variables.
+```sh
+muselens-ops … restore --backup "$MUSELENS_BACKUP_DIR/<newest>.dump" --password-file -        # looks, changes nothing
+muselens-ops … restore --backup "$MUSELENS_BACKUP_DIR/<newest>.dump" --password-file - --yes
+```
 
-1. `preview ARCHIVE CACHE` reads new and changed photos and prints the counts
-   and a preview token. It writes only the cache.
-2. Review the counts. `apply ARCHIVE CACHE PREVIEW` writes exactly that plan
-   and reuses the cache. It refuses a changed archive or a running job.
-3. `captions SNAPSHOT SHA256` imports a closed SQLite caption snapshot.
+`--password-file -` reads the password of the superuser `postgres` from the keyboard or a pipe, and
+`--administrator` names another superuser. The command checks the set, makes the accounts
+and the database that are missing with the passwords of the DSN files, brings the tables in one
+transaction, gives each account its rights and proves them. It never touches a database that
+has anything in it. A run that was cut leaves an empty database, so do the same again. The program
+must be of a release with the same database version as the backup, and says so when it is not. The code of
+every server that ran is [on the NAS](#the-code-of-what-runs).
+
+`pg_restore` by hand is not enough: the rights to the database itself are not in a backup, and the
+server then stops at its start with `Unexpected runtime role permissions.`
+
+Then start the server and compare: `muselens server database verify` reads whether the records agree
+with each other, and `muselens server archive check --preview` what the NAS has that they do not.
+
+### A server computer that is lost
+
+The photos are on the NAS and the records in PostgreSQL. The computer of the server held neither,
+only its settings, the first copies of the backups, and photos that it had not stored yet, which it asks
+for again.
+
+First see what is lost, because the two ways differ in one step:
+
+| Lost | The database |
+|---|---|
+| only the computer of the server | is there and newer than every backup. Leave it alone and never restore over it |
+| PostgreSQL too | restore the newest backup, step 4 |
+
+1. Make sure that the old computer is off and stays off. Two servers must never work on the same
+   database and NAS.
+2. On the new computer install what is named at the top of this page, make the operator account and connect the shares of the NAS where they were: the photos, the second folder of the backups, and
+   the folder of `MUSELENS_CODE_BACKUP_DIR`.
+3. Put the settings back. The newest `muselens-server_..._secrets.zip` holds every file with its
+   whole path, and `unzip -z` prints the rights and the owner of each. Without that zip make new secrets with `init-secrets`
+   and a `.env` from [env.example](../env.example); then every app has to be connected again.
+
+   ```sh
+   unzip -z muselens-server_..._secrets.zip
+   sudo unzip muselens-server_..._secrets.zip -d /
+   sudo chown -R "$(id -un):$(id -gn)" "$home"      # the unified folder, and the other folders that the list names
+   chmod 700 "$home" "$home/settings"
+   ```
+
+   When the new computer has another address, change `MUSELENS_BIND_ADDRESS` in both files of
+   `settings`, and the address that the apps and the proxy use. When the account has another number, change
+   `MUSELENS_CONTAINER_UID` and `MUSELENS_CONTAINER_GID` in both.
+4. Get the package of the server that ran last. Its code is in the zip beside the secrets. Unpacked:
+   `bash server/scripts/package-server.sh server.tar`, about ten minutes and 5 GB. Or take `server.tar` of that published release.
+   `mkdir package && tar -xf server.tar -C package` gives the program, `package/bin/muselens-ops`.
+   Only when PostgreSQL was lost too, use it now for [the database](#a-database-that-is-lost).
+5. Install the server. Without `--yes` it only looks: at the settings, the NAS and the schema of the database.
+
+   ```sh
+   package/bin/muselens-ops install --home "$home" --package server.tar
+   package/bin/muselens-ops install --home "$home" --package server.tar --yes
+   ```
+
+   It makes the folders that are missing, starts the server and waits for its answer. When it was
+   cut off, do the same again.
+6. Install the units as under [Automatic updates](#automatic-updates), from
+   `$home/current/systemd`, and look at `backup-copies`: the mark of the second folder is still there.
+7. Compare: `muselens server database verify`, then `muselens server archive check --preview`. After a restored
+   database the NAS has photos that the records do not know. The check says how many, and without `--preview` it takes them in.
+
+The apps go on by themselves once the server answers under its old address. With the old secrets nobody has to
+connect again.
+
+## Tests that are run by hand
+
+`bash ../scripts/check-server.sh` runs all others. This one asks the gateway from real addresses whom it
+believes. Run it after a change of the `Caddyfile`:
+
+```sh
+docker build --target gateway --tag muselens-core-gateway:test .
+MUSELENS_TEST_PROJECT_ROOT=$PWD MUSELENS_TEST_GATEWAY_IMAGE=muselens-core-gateway:test MUSELENS_TEST_EVIDENCE_DIR=$(mktemp -d) \
+  cargo test --locked -p muselens-ops --features native-operator-tests --test gateway_contract
+```
+
+## The library before the scanner
+
+`muselens server archive check` compares the NAS with the records. The older `muselens-sync-library` in the image of the
+server did that before and goes in a later version. Only its `captions SNAPSHOT SHA256`, which takes in captions from a
+closed SQLite file, has nothing in its place.

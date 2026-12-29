@@ -1,0 +1,14 @@
+/* Two groups beside each other where there is room. */
+.set-panel {
+  padding: var(--space-20) var(--space-28);
+}
+.set-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+  gap: var(--space-20) var(--space-40);
+  margin-top: var(--space-14);
+}
+.set-groups h3 {
+  font-size: var(--size-16);
+  font-weight: var(--weight-bold);
+}

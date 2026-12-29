@@ -71,7 +71,7 @@ impl NativePipe {
             crate::trace::TraceSink::inherited(),
         ))
     }
-    #[cfg(unix)]
+    #[cfg(all(test, unix))]
     pub fn from_descriptors(
         input: std::os::fd::OwnedFd,
         output: std::os::fd::OwnedFd,
@@ -160,10 +160,11 @@ impl NativePipe {
             || config
                 .agent_name
                 .as_ref()
-                .is_some_and(|v| v.is_empty() || v.len() > 128)
-            || config.enrollment_code.as_ref().is_some_and(|v| {
-                !(32..=256).contains(&v.len()) || !v.bytes().all(|c| (33..=126).contains(&c))
-            })
+                .is_some_and(|v| v.is_empty() || v.len() > 256)
+            || config
+                .enrollment_code
+                .as_ref()
+                .is_some_and(|v| !(1..=1024).contains(&v.len()) || v.chars().any(char::is_control))
         {
             return Err(self.failed());
         }
@@ -278,6 +279,8 @@ impl NativePipe {
                 "timeout" | "command_timeout" => Kind::PipeTimeout,
                 "cancelled" => Kind::Stopped,
                 "navigation_failed" => Kind::Navigation,
+                // Sent on to a page that is not of Instagram, such as a check of the account.
+                "other_site" => Kind::Restriction,
                 _ => Kind::Pipe,
             }));
         }
@@ -294,7 +297,7 @@ impl NativePipe {
     ) -> Result<()> {
         if message.len() > 512
             || message.chars().any(|c| c.is_control())
-            || regex::Regex::new(r"(?i)https?://|iga1\.|bearer\s|cookie\s*[=:]")
+            || regex::Regex::new(r"(?i)https?://|iga[12]\.|bearer\s|cookie\s*[=:]")
                 .map_err(crate::error::protocol)?
                 .is_match(message)
         {
@@ -327,8 +330,29 @@ impl NativePipe {
             .write_frame(&photo.frame(), Instant::now() + Duration::from_secs(5))
             .await;
     }
-    pub async fn show_pause(&self, reason: crate::shown::Pause, length: Duration) {
-        let frame = json!({"v":1,"type":"pause","reason":reason.as_str(),"seconds":length.as_secs_f64().ceil() as u64});
+    /// See [`crate::alive`].
+    pub(crate) async fn alive(&self) {
+        let _ = self
+            .write_frame(
+                &json!({"v":1,"type":"alive"}),
+                Instant::now() + Duration::from_secs(5),
+            )
+            .await;
+    }
+    /// The number that the owner compares with the one on the server.
+    pub(crate) async fn connecting(&self, digits: &str) -> Result<()> {
+        self.write_frame(
+            &json!({"v":1,"type":"connecting","digits":digits}),
+            Instant::now() + Duration::from_secs(5),
+        )
+        .await
+    }
+    /// `list`: it is the list of the profile that rests, which has limits of its own.
+    pub async fn show_pause(&self, reason: crate::shown::Pause, list: bool, length: Duration) {
+        let mut frame = json!({"v":1,"type":"pause","reason":reason.as_str(),"seconds":length.as_secs_f64().ceil() as u64});
+        if list {
+            frame["list"] = json!(true);
+        }
         let _ = self
             .write_frame(&frame, Instant::now() + Duration::from_secs(5))
             .await;
@@ -350,6 +374,7 @@ impl NativePipe {
                     | "claim_not_due"
                     | "claim_paused"
                     | "server_unreachable"
+                    | "own_run_ending"
                     | SERVER_UPDATING
             )
         }) {
@@ -408,6 +433,17 @@ impl NativePipe {
         *progress = Some(next);
         Ok(())
     }
+    /// See [`crate::progress::Snapshot::posts`].
+    pub async fn posts(&self) -> Option<(u64, u64)> {
+        self.progress.lock().await.as_ref()?.snapshot().posts()
+    }
+    /// See [`crate::progress::Snapshot::read_nothing_of`].
+    pub async fn read_nothing_of(&self, posts: u64) -> bool {
+        let progress = self.progress.lock().await;
+        progress
+            .as_ref()
+            .is_some_and(|progress| progress.snapshot().read_nothing_of(posts))
+    }
     pub async fn progress(&self, update: Update<'_>) -> Result<()> {
         let mut state = self.progress.lock().await;
         let Some(progress) = state.as_mut() else {
@@ -427,399 +463,19 @@ impl NativePipe {
         &self,
         stands: Option<Situation>,
         message: &str,
+        misfit: Option<&str>,
         summary: &BTreeMap<String, u64>,
     ) -> Result<()> {
         let mut frame = json!({"v":1,"type":"result","ok":stands.is_none(),"message":message,"summary":summary});
         if let Some(situation) = stands {
             frame["situation"] = situation.name().into();
         }
+        if let Some(place) = misfit {
+            frame["misfit"] = place.into();
+        }
         self.write_frame(&frame, Instant::now() + Duration::from_secs(5))
             .await
     }
 }
 #[cfg(all(test, unix))]
-mod tests {
-    use super::*;
-    use rustix::io::dup;
-    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-    fn duplex() -> (Arc<NativePipe>, tokio::net::UnixStream) {
-        let (engine, native) = std::os::unix::net::UnixStream::pair().unwrap();
-        native.set_nonblocking(true).unwrap();
-        let output = dup(&engine).unwrap();
-        let engine = NativePipe::from_descriptors(engine.into(), output).unwrap();
-        (engine, tokio::net::UnixStream::from_std(native).unwrap())
-    }
-    async fn read(reader: &mut BufReader<tokio::net::UnixStream>) -> Value {
-        let mut text = String::new();
-        reader.read_line(&mut text).await.unwrap();
-        serde_json::from_str(&text).unwrap()
-    }
-    async fn reply(reader: &mut BufReader<tokio::net::UnixStream>, frame: &Value, value: &str) {
-        let bytes=serde_json::to_vec(&json!({"v":1,"type":"response","id":frame["id"],"generation":frame["generation"],"ok":true,"result":value})).unwrap();
-        reader.get_mut().write_all(&bytes).await.unwrap();
-        reader.get_mut().write_all(b"\n").await.unwrap();
-    }
-    #[tokio::test]
-    async fn download_configuration_and_browser_protocol_reject_removed_capabilities() {
-        for removed_field in [false, true] {
-            let (pipe, mut native) = duplex();
-            let mut frame = json!({"v":1,"type":"config","agent_name":"download_fixture"});
-            if removed_field {
-                frame["post_likes"] = Value::Null;
-            }
-            let mut bytes = serde_json::to_vec(&frame).unwrap();
-            bytes.push(b'\n');
-            let (sent, result) = tokio::join!(native.write_all(&bytes), pipe.configuration());
-            sent.unwrap();
-            if removed_field {
-                assert_eq!(result.err().unwrap().kind, Kind::Pipe);
-            } else {
-                let configuration = result.unwrap();
-                assert_eq!(
-                    configuration.agent_name.as_deref(),
-                    Some("download_fixture")
-                );
-                assert!(configuration.enrollment_code.is_none());
-            }
-        }
-
-        let (pipe, native) = duplex();
-        let peer = tokio::spawn(async move {
-            let mut reader = BufReader::new(native);
-            let request = read(&mut reader).await;
-            assert_eq!(request["op"], "begin");
-            assert_eq!(request["args"]["profile"], "download_fixture");
-            reply(&mut reader, &request, "ready").await;
-            request
-        });
-        let generation = pipe.next_generation();
-        assert_eq!(
-            pipe.request(generation, "post_like_permission", json!({}), 0.1)
-                .await
-                .unwrap_err()
-                .kind,
-            Kind::Pipe
-        );
-        assert_eq!(pipe.next_id.load(Ordering::SeqCst), 0);
-        assert_eq!(
-            pipe.request(
-                generation,
-                "begin",
-                json!({"profile":"download_fixture"}),
-                1.0
-            )
-            .await
-            .unwrap(),
-            "ready"
-        );
-        assert_eq!(peer.await.unwrap()["id"], 1);
-    }
-    #[tokio::test]
-    async fn pinned_folder_survives_progress_updates_and_invalid_folder_is_omitted() {
-        let (pipe, native) = duplex();
-        let mut reader = BufReader::new(native);
-        pipe.begin_progress("fixture_profile", Some("뷰티 사진"))
-            .await
-            .unwrap();
-        let initial = read(&mut reader).await;
-        assert_eq!(initial["snapshot"]["folder"], "뷰티 사진");
-        pipe.progress(Update::Phase(crate::progress::Phase::Posts))
-            .await
-            .unwrap();
-        let posts = read(&mut reader).await;
-        assert_eq!(posts["snapshot"]["folder"], "뷰티 사진");
-
-        for unavailable in [
-            Some("/Volumes/private"),
-            Some("  사진"),
-            Some("e\u{301}"),
-            None,
-        ] {
-            pipe.begin_progress("other_profile", unavailable)
-                .await
-                .unwrap();
-            let reset = read(&mut reader).await;
-            assert_eq!(reset["snapshot"]["profile"], "other_profile");
-            assert!(reset["snapshot"].get("folder").is_none());
-        }
-    }
-    #[tokio::test]
-    async fn only_outbound_profiles_admit_large_frames() {
-        let (pipe, native) = duplex();
-        let mut reader = BufReader::new(native);
-        let folder = "가".repeat(85);
-        assert_eq!(folder.len(), 255);
-        let profiles: Vec<_> = (1..=10_000)
-            .map(|i| {
-                json!({"id":i,"username":format!("fixture_profile_name__{i:08}"),"folder":folder})
-            })
-            .collect();
-        let (sent, frame) = tokio::join!(
-            pipe.profiles(
-                json!(profiles),
-                Value::Null,
-                json!([]),
-                false,
-                CooldownReadiness::Blocked,
-            ),
-            async {
-                let mut line = String::new();
-                timeout_at(
-                    Instant::now() + Duration::from_secs(6),
-                    reader.read_line(&mut line),
-                )
-                .await
-                .unwrap()
-                .unwrap();
-                line
-            }
-        );
-        sent.unwrap();
-        assert!(frame.len() > MAX_FRAME && frame.len() <= MAX_PROFILES_FRAME);
-        let frame = serde_json::from_str::<Value>(&frame).unwrap();
-        assert_eq!(frame["profiles"].as_array().unwrap().len(), 10_000);
-        assert_eq!(frame["profiles"][9_999]["folder"], folder);
-
-        let (pipe, _native) = duplex();
-        let oversized = json!({"v":1,"type":"result","message":"a".repeat(MAX_FRAME)});
-        assert_eq!(
-            pipe.write_frame(&oversized, Instant::now() + Duration::from_secs(1))
-                .await
-                .unwrap_err()
-                .kind,
-            Kind::Pipe
-        );
-        let (pipe, _native) = duplex();
-        let oversized = json!({"v":1,"type":"profiles","profiles":"a".repeat(MAX_PROFILES_FRAME)});
-        assert_eq!(
-            pipe.write_frame(&oversized, Instant::now() + Duration::from_secs(1))
-                .await
-                .unwrap_err()
-                .kind,
-            Kind::Pipe
-        );
-        let (pipe, mut native) = duplex();
-        let input = "a".repeat(MAX_FRAME);
-        let (sent, rejected) =
-            tokio::join!(native.write_all(input.as_bytes()), pipe.configuration());
-        sent.unwrap();
-        assert_eq!(rejected.err().unwrap().kind, Kind::Pipe);
-    }
-    #[tokio::test]
-    async fn analysis_operational_failures_preserve_cancellation_and_protocol_guards() {
-        for (op, code, corruption, expected) in [
-            ("analyze_image", "processing_failed", 0, Kind::Analysis),
-            ("analyze_image", "timeout", 0, Kind::Analysis),
-            ("analyze_image", "command_timeout", 0, Kind::Analysis),
-            ("analyze_image", "cancelled", 0, Kind::Stopped),
-            ("processing_readiness", "processing_failed", 0, Kind::Pipe),
-            ("analyze_image", "processing_failed", 1, Kind::Pipe),
-            ("analyze_image", "processing_failed", 2, Kind::Pipe),
-        ] {
-            let (engine, native) = duplex();
-            let peer = tokio::spawn(async move {
-                let mut reader = BufReader::new(native);
-                let request = read(&mut reader).await;
-                let mut frame = json!({"v":1,"type":"response","id":request["id"],"generation":0,"ok":false,"code":code});
-                if corruption == 1 {
-                    frame["id"] = json!(999);
-                }
-                if corruption == 2 {
-                    frame["unexpected"] = json!(true);
-                }
-                let mut bytes = serde_json::to_vec(&frame).unwrap();
-                bytes.push(b'\n');
-                reader.get_mut().write_all(&bytes).await.unwrap();
-            });
-            assert_eq!(
-                engine
-                    .request(0, op, json!({}), 1.0)
-                    .await
-                    .unwrap_err()
-                    .kind,
-                expected
-            );
-            if corruption != 0 {
-                assert!(engine.broken.load(Ordering::SeqCst));
-            }
-            peer.await.unwrap();
-        }
-    }
-    #[tokio::test]
-    async fn analysis_deadline_retains_late_response_fencing() {
-        let (engine, native) = duplex();
-        let peer = tokio::spawn(async move {
-            let mut reader = BufReader::new(native);
-            let first = read(&mut reader).await;
-            tokio::time::sleep(Duration::from_millis(150)).await;
-            reply(&mut reader, &first, "late-analysis").await;
-            let next = read(&mut reader).await;
-            reply(&mut reader, &next, "current-readiness").await;
-        });
-        assert_eq!(
-            engine
-                .request(0, "analyze_image", json!({}), 0.1)
-                .await
-                .unwrap_err()
-                .kind,
-            Kind::Analysis
-        );
-        assert_eq!(
-            crate::browser::workflow::recoverable(&Error::new(Kind::Analysis)),
-            Some(("analysis", "analysis_failed"))
-        );
-        assert_eq!(
-            engine
-                .request(0, "processing_readiness", json!({}), 1.0)
-                .await
-                .unwrap(),
-            "current-readiness"
-        );
-        peer.await.unwrap();
-    }
-    #[tokio::test]
-    async fn trace_request_join_matches_the_real_primary_request_without_exporting_args() {
-        let (primary, native) = std::os::unix::net::UnixStream::pair().unwrap();
-        native.set_nonblocking(true).unwrap();
-        let (diagnostic, trace_reader) = std::os::unix::net::UnixStream::pair().unwrap();
-        trace_reader.set_nonblocking(true).unwrap();
-        let sink = crate::trace::TraceSink::from_descriptor(diagnostic.into()).unwrap();
-        let output = dup(&primary).unwrap();
-        let pipe = NativePipe::over(
-            transport::Transport::descriptors(primary.into(), output).unwrap(),
-            Some(sink),
-        );
-        let identity = uuid::Uuid::new_v4();
-        pipe.trace_context(
-            json!({"campaign_id":identity,"job_id":identity,"run_id":identity,"profile":"fixture"}),
-        );
-        pipe.trace_post("FixtureOne", Some(3));
-        let peer = tokio::spawn(async move {
-            let mut reader = BufReader::new(tokio::net::UnixStream::from_std(native).unwrap());
-            let request = read(&mut reader).await;
-            assert_eq!(request["args"]["script"], "PRIVATE_SCRIPT_CANARY");
-            reply(&mut reader, &request, "primary_result").await;
-            request
-        });
-        assert_eq!(
-            pipe.request(
-                2,
-                "evaluate",
-                json!({"script":"PRIVATE_SCRIPT_CANARY"}),
-                1.0
-            )
-            .await
-            .unwrap(),
-            "primary_result"
-        );
-        let request = peer.await.unwrap();
-        let mut reader = BufReader::new(tokio::net::UnixStream::from_std(trace_reader).unwrap());
-        let diagnostic = tokio::time::timeout(Duration::from_secs(1), read(&mut reader))
-            .await
-            .unwrap();
-        assert_eq!(diagnostic["type"], "trace");
-        assert_eq!(diagnostic["context"]["request_id"], request["id"]);
-        assert_eq!(diagnostic["context"]["generation"], request["generation"]);
-        assert_eq!(diagnostic["context"]["run_id"], identity.to_string());
-        assert_eq!(diagnostic["context"]["shortcode"], "FixtureOne");
-        assert_eq!(diagnostic["context"]["slide"], 3);
-        assert_eq!(diagnostic["facts"]["operation"], "evaluate");
-        assert_eq!(diagnostic["facts"]["phase"], "request");
-        assert_eq!(diagnostic["facts"]["budget_ms"], 1000);
-        let bytes = serde_json::to_string(&diagnostic).unwrap();
-        assert!(
-            !bytes.contains("PRIVATE")
-                && !bytes.contains("script")
-                && !bytes.contains("primary_result")
-        );
-    }
-    #[tokio::test]
-    async fn known_late_ack_cannot_satisfy_next_request() {
-        let (engine, native) = duplex();
-        let native = tokio::spawn(async move {
-            let mut reader = BufReader::new(native);
-            let first = read(&mut reader).await;
-            tokio::time::sleep(Duration::from_millis(150)).await;
-            reply(&mut reader, &first, "late").await;
-            let next = read(&mut reader).await;
-            reply(&mut reader, &next, "current").await;
-        });
-        assert_eq!(
-            engine
-                .request(1, "evaluate", json!({"script":"first"}), 0.1)
-                .await
-                .unwrap_err()
-                .kind,
-            Kind::PipeTimeout
-        );
-        assert_eq!(
-            engine
-                .request(1, "evaluate", json!({"script":"second"}), 1.0)
-                .await
-                .unwrap(),
-            "current"
-        );
-        native.await.unwrap();
-    }
-    #[tokio::test]
-    async fn malformed_known_late_identity_is_refused() {
-        let (engine, native) = duplex();
-        let native = tokio::spawn(async move {
-            let mut reader = BufReader::new(native);
-            let first = read(&mut reader).await;
-            tokio::time::sleep(Duration::from_millis(150)).await;
-            let bytes = serde_json::to_vec(
-                &json!({"v":0,"type":"invalid","id":first["id"],"generation":first["generation"]}),
-            )
-            .unwrap();
-            reader.get_mut().write_all(&bytes).await.unwrap();
-            reader.get_mut().write_all(b"\n").await.unwrap();
-        });
-        assert_eq!(
-            engine
-                .request(1, "evaluate", json!({"script":"first"}), 0.1)
-                .await
-                .unwrap_err()
-                .kind,
-            Kind::PipeTimeout
-        );
-        assert_eq!(
-            engine
-                .request(1, "evaluate", json!({"script":"second"}), 1.0)
-                .await
-                .unwrap_err()
-                .kind,
-            Kind::Pipe
-        );
-        native.await.unwrap();
-    }
-    #[tokio::test]
-    async fn partial_frame_timeout_poisoning_prevents_another_mutation() {
-        let (engine, _native) = duplex();
-        let error = engine
-            .request(1, "evaluate", json!({"script":"x".repeat(800000)}), 0.1)
-            .await
-            .unwrap_err();
-        assert_eq!(error.kind, Kind::Pipe);
-        assert_eq!(
-            engine
-                .request(1, "close", json!({}), 0.1)
-                .await
-                .unwrap_err()
-                .kind,
-            Kind::Pipe
-        );
-    }
-    #[tokio::test]
-    async fn diagnostics_refuse_secret_shaped_text() {
-        let (engine, _native) = duplex();
-        for text in [
-            "download https://signed.example/?secret",
-            "Authorization Bearer test",
-            "cookie=private",
-            "iga1.private",
-        ] {
-            assert!(engine.event(text, false).await.is_err());
-        }
-    }
-}
+mod tests;

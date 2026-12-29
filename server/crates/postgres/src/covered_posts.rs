@@ -12,6 +12,23 @@ use uuid::Uuid;
 /// The longest list in a claim. An app that gets a shorter list only scrolls further.
 const CLAIM_POSTS: usize = 10_000;
 
+/// So many posts of before are never all deleted, and the answer stays small.
+const KNOWN_POSTS: i64 = 200;
+
+/// Posts by which an app sees that the name of the profile did not go to somebody else. A list
+/// that never closed covers none of them, and the covered ones may be deleted by now.
+pub(crate) async fn known_posts(
+    connection: &mut PgConnection,
+    profile_id: i64,
+) -> Result<Vec<String>> {
+    sqlx::query_scalar(include_str!("../sql/compact/discovery/known_posts.sql"))
+        .bind(profile_id)
+        .bind(KNOWN_POSTS)
+        .fetch_all(connection)
+        .await
+        .map_err(super::database_error)
+}
+
 /// Recorded with the claim of an app that uses the covered posts.
 pub(crate) async fn negotiated(
     connection: &mut PgConnection,

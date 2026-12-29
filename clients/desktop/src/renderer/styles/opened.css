@@ -1,0 +1,51 @@
+/* It lies beside the page of Instagram, which is drawn above everything here. */
+.below > .opened {
+  flex-direction: row;
+  gap: var(--space-20);
+  padding: var(--space-14);
+  animation: sui-appear var(--brief) var(--ease);
+}
+.opened > .sui-photo {
+  height: 100%;
+  max-width: 46%;
+  border-radius: var(--radius-14);
+}
+.opened > div {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.opened-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+}
+.opened-head > :last-child {
+  margin-left: auto;
+}
+.opened > div > p {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  margin: 2px 0 var(--space-10);
+  font-size: var(--size-16);
+  line-height: 1.6;
+}
+.opened .sui-facts {
+  margin-bottom: var(--space-12);
+}
+.opened .sui-picks {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 46px));
+  gap: var(--space-6);
+  padding: var(--space-4);
+}
+.opened .sui-picks button {
+  height: 54px;
+  border-radius: var(--radius-8);
+}
+.opened .sui-picks button[aria-current] {
+  outline-width: 2.5px;
+  outline-offset: 0;
+}

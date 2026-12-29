@@ -2,8 +2,10 @@
 export const programNames = {
   engine: 'muselens-engine',
   processor: 'muselens-processor',
-  /** Writes captions beside the app. Only macOS has it so far. */
+  /** Writes captions beside the app. */
   captions: 'muselens-captions',
+  /** The command line. */
+  command: 'muselens',
 } as const;
 export type ProgramName = keyof typeof programNames;
 

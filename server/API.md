@@ -44,6 +44,16 @@ here changes a photo, its place, a post or a job of the browser.
   after verified work. Send `scan.restart_checkpoint: true` only on the first
   batch of the first fresh pass when refreshing a retained checkpoint. Without
   a checkpoint, use ordinary discovery. Legacy claims omit the new field.
+- Claim capability `open_list_contracts: [1]` enables `open_list_contract: 1` for the
+  claimed run and needs `resume_discovery_contracts`. The app also continues a list that it
+  had not read to the end: `resume_discovery` then has the state `refresh` with
+  `reached_end: false` and no passes, except for a full rescan. The worklist gives its
+  verified posts, which may be opened, saved, skipped and sealed at once. Its unresolved
+  posts wait for the end of the list. The list itself stays open, covers no post and cannot
+  complete the job until a fresh pass, which begins with `scan.restart_checkpoint: true`,
+  reads it from the top. Other clients get no checkpoint of such a list, as before.
+  The same run may also read the worklist and work on verified posts between two batches of
+  a pass, and then go on with the next batch.
 - Claim capability `ownership_skip_contracts: [1]` enables
   `ownership_skip_contract: 1` for the claimed run. Use `ownership_skips: true`
   in worklist requests for the exact skip count and rows. A true-only
@@ -74,6 +84,9 @@ here changes a photo, its place, a post or a job of the browser.
   The original registered scope and accepted data stay intact. Supporting later
   runs inherit the exact ignore before acquisition or history promotion. Clients
   without version 2 refuse the incompatible profile/job before acquiring a lease.
+  The defer route also takes `membership/membership_unverified`, which older apps
+  send for a verified post that opens as somebody else's. It is kept as
+  `navigation/navigation_failed`.
 - Claim capability `covered_posts_contracts: [1]` enables the optional
   `covered_posts` list for the claimed run: the shortcodes seen by any scan of the
   profile whose coverage closed, newest first, at most 10,000. A skipped post is
@@ -86,11 +99,23 @@ here changes a photo, its place, a post or a job of the browser.
   function. For these runs `head_sync.bootstrap_status` is `ready` only while no
   complete pass is owed. Any other value asks for a pass to the end of the profile:
   none closed yet, the start of the date range moved back, or a requested full
-  rescan did not close. An interrupted or limited pass leaves it owed. Other clients
-  omit the capability and keep the anchors and the former check.
+  rescan did not close. An interrupted or limited pass leaves it owed. It is never
+  `ready` for a client that omits the capability: such a client reads the whole
+  list. `head_sync.anchors` is always empty.
+- Claim capability `known_posts_contracts: [1]` enables the optional `known_posts` list: at
+  most 200 shortcodes of the profile, newest first, whether or not a scan of them closed.
+  It may be empty. A post is listed when a photo of it is stored, or when a scan verified it as a member of the
+  profile and no job found it to be somebody else's or could not open it. The list only
+  serves to see that the name of the profile did not go to somebody else: a profile that
+  shows none of these posts is asked about before anything of it is sent or saved. It says
+  nothing about where a scan may stop.
 - Send the home address as `Host` (for example `192.168.0.10:8081`) and JSON as `application/json` except for upload
   content. Unknown JSON fields and duplicate object keys are rejected.
-- The screen shows a connection code such as `http://192.168.0.10:8081#igenroll1.…`: the
+- A computer is connected with the server's home address alone: `POST /api/v1/connections`
+  (`ConnectionAsk`, answered by `ConnectionReply`), asked again until the owner has accepted
+  the six digits that both show, or the request ended. The key that the request was made with
+  is then its agent token (`iga2.…`).
+- Instead, the server makes a connection code such as `http://192.168.0.10:8081#igenroll1.…`: the
   home address, then the one-time secret. The app connects to that address, keeps it in its
   private enrollment file and sends only the secret.
 - Enrollment presents a one-time `enrollment_code`. Every subsequent client
@@ -109,7 +134,8 @@ here changes a photo, its place, a post or a job of the browser.
 - JSON bodies and media bodies are bounded independently by
   `MUSELENS_MAX_JSON_BYTES` and `MUSELENS_MAX_UPLOAD_BYTES`. Application and
   gateway limits use the same configuration.
-- Responses include `X-Request-Id`. API failures are JSON objects of the form
+- Responses include `X-Request-Id`: the UUID that the request carried in the same header, or a
+  new one. The server logs it as `request_id`, and the app beside what failed. API failures are JSON objects of the form
   `{"code":"bounded_machine_code","message":"bounded safe message"}`. A
   `401` response includes `WWW-Authenticate: Bearer`.
 - The compact server gives work only to apps that share the pace of their Instagram login:
@@ -130,19 +156,27 @@ here changes a photo, its place, a post or a job of the browser.
   the same job keep all of them.
 - `/healthz` proves the process is running. `/readyz` additionally proves its
   dependencies are ready. `/healthz` also tells the version, build and commit (null when the
-  build was not told one) of the running program. Neither endpoint is an API compatibility contract.
+  build was not told one) of the running program, the version of its `database` (its schema) and
+  its `contract`, `{"number", "accepts_from"}`. Versions are only shown to people. Whether an app
+  and a server fit is decided by the contract alone: each number has to be at least what the
+  other side accepts. An app tells its own in the `capabilities` of a claim. When it is too old,
+  the claim returns 409 `client_update_required` and the app goes on getting its update. See
+  `VERSIONS.md`.
 
 ## Shared pace
 
-All computers that are signed in to one Instagram account share its limits, its rest and
-its wait after a 429. The server decides with the clock of its database. The limits are at
+All computers share one set of limits, one rest and one wait after a 429, whichever account
+of the owner each of them is signed in with: Instagram may see that they belong together. Up
+to build 203 each account had its own. The server decides with the clock of its database. The limits are at
 the top of `crates/core/src/pace.rs`. This only reduces the load on Instagram. It never
 imitates a person, changes the login or passes a check screen.
 
 - `login` is the number of the signed-in account, never its name. The server stores only
-  an HMAC of it, made with the token secret. With a new secret every login is a new one,
-  and its counts and waits are lost.
-- Ask with `wants: "action"` before each page and each scroll for more. Ask with
+  an HMAC of it, made with the token secret, beside a copy of the counts for an earlier
+  server.
+- Ask with `wants: "action"` before each post, and with `wants: "list"` before each profile
+  and each scroll for more. They have limits of their own. A server up to 0.00.14 refuses
+  `list` with `422`; ask it for an `action` instead. Ask with
   `wants: "photos"` when only slides or photos of the open page follow after a rest. Photos
   are not counted, but no wait allows them. `wants: "nothing"` only reports.
 - A refusal is a `200` with `granted: false` and `wait`. Ask again after `wait.seconds`,
@@ -203,11 +237,11 @@ the home network only.
 
 `GET /api/v1/profiles/{id}/skipped` lists the posts of a profile without all of their photos
 on the NAS, those found last first: those that a run skipped and no run finished since, and finished
-ones with a missing photo. Pass `next_cursor` as `cursor` for more. The browser asks the same
+ones with a missing photo or one that the owner chose or wants larger. Pass `next_cursor` as `cursor` for more. The browser asks the same
 at `/web/v1/profiles/{id}/skipped`.
 
 - `reason` is that of the last skip, `missing_photos` the number of known photos that are not
-  on the NAS, and `tries` how often the post was opened in vain since the photo was lost or
+  on the NAS or wanted larger, and `tries` how often the post was opened in vain since the photo was lost or
   the owner asked again. A run that only inherits a skip is no try.
 - `next` says when the post is opened again:
 
@@ -225,13 +259,28 @@ These posts are opened by the next runs within the same limits. A code that is n
 list, is `never` or is `outside_dates` gives 409 `post_not_skipped`, and nothing is changed. The answer is the
 profile.
 
+With one post and `slide`, its place in the post from 1, the same route is for one photo that
+was not saved because nobody was seen in it. The next runs open its post first, within the same
+limits, and save the photo whatever the person check says. A photo that was saved and is on the
+NAS, that is not known, or whose post is outside the dates gives 409 `photo_not_dropped`.
+
+With `larger` it is for photos that the app saved too small: `{"narrower_than": 1440, "since":
+"2026-12-26T00:00:00+09:00"}`, of the `posts` or of all finished ones. Their posts are opened by
+the next runs within the same limits. A photo takes the place of the saved one only when it is
+wider, and the old file stays on the NAS. A photo that the owner brought or edited is left alone,
+and with `[]` every photo is asked for once. Nothing to ask for gives 409 `no_smaller_photo`. A
+post leaves the list when a run took what there was, also when nothing was wider.
+
 ## Routes
 
-All routes except enrollment require the agent bearer token.
+All routes except enrollment and `/api/v1/connections` require the agent bearer token.
 
 | Method | Path | Idempotent | Purpose |
 |---|---|---:|---|
 | `POST` | `/api/v1/agents/enroll` | Yes | Exchange a one-time enrollment code for an agent identity and token. |
+| `POST` | `/api/v1/connections` | Yes | A computer asks to be connected, knowing only the address: its own request ID, the SHA-256 of a key that it keeps, and its name. The owner accepts it on the server. Five wait at once, each for ten minutes. |
+| `GET` | `/api/v1/connections/{id}` | No | What the owner answered, for the bearer token `iga2.{id}.{key}`: `waiting`, `accepted` with `agent_id`, `declined`, `expired`, `full` or `refused`. Once accepted the same token is the key of the computer, sent with its `X-Agent-ID`. |
+| `DELETE` | `/api/v1/connections/{id}` | Yes | The computer asks no longer, with the same token. Answers like the GET: `expired` once it is gone, or `accepted` when the owner was first. |
 | `GET` | `/api/v1/agents/{agent_id}/status` | No | Validate agent connectivity and protocol version. |
 | `GET` | `/api/v1/agents/{agent_id}/profiles` | No | Page through eligible profiles with optional configured folder labels. |
 | `GET` | `/api/v1/profiles` | No | Page through the managed profiles as the server's own screens show them. |
@@ -250,12 +299,22 @@ All routes except enrollment require the agent bearer token.
 | `POST` | `/api/v1/photos/{id}/caption/claim` | Yes | Claim such a photo for a model, for six minutes. `ticket` is null when another computer has it. |
 | `POST` | `/api/v1/photos/{id}/caption/finish` | Yes | Say what became of the claim: a caption, nobody in the photo, or a reason. The same answer comes when it is said again. |
 | `GET` | `/api/v1/photo-choice` | No | Whether photos with an uncertain person are saved too, and from which score. |
+| `GET` | `/api/v1/settings` | No | The settings of the computer that asks: `computer` and, by name, `value` and `from` (`computer`, `all` or `default`). `muselens_core::app_settings` lists them. |
+| `PUT` | `/api/v1/settings` | Yes | Change them for this computer only: by name a `value`, or `null` to follow the value for all computers, and a `request_id` that stays the same when the app repeats a change without an answer. The answer is what then holds, with `refused` for names or values that this server does not know. With `first: true`, sent once by a computer that is newly connected, a value counts only where nothing was ever set for this computer. |
+| `GET` | `/api/v1/chosen` | No | The profiles that each computer collects from by itself, in up to `sets` sets with a rhythm of their own: `mine` of the computer that asks (`own` is the first of them, for apps that know only one), and `others`, each with its number (`set`), the rhythm, the day of the next turn (`due_at`, by the clock of the server) and what is `left` of a turn that came. `picked`: what the other computers collect from now because their owner picked it there, and `silent` when nothing was heard of it for two hours. Each set tells when its computer was heard of last (`last_seen`), whether that was three days ago (`silent`), and whether the set can be taken over (`away`). The rules are in `muselens_core::chosen`. |
+| `PUT` | `/api/v1/chosen` | Yes | All of one set of this computer from now on: `set` (from 1 to `sets`, left out the first one), `profiles` (at most `most`, by their numbers; none ends the set), `every` (`week`, `two_weeks`, `month`) and `take` for those that move here from another set, of whichever computer, or that another computer collects from now. The others that are elsewhere stay there and come back in `elsewhere` with the name of the computer, `own` and `set`; without `set` they are collected there now. |
+| `POST` | `/api/v1/chosen/left` | Yes | `set` of another `computer` that is `away` (its app has not run for ten minutes, or it was removed): with `take` it goes on at this computer under the lowest free number, with its rhythm and what is left of its turn, otherwise it ends. Refused with `computer_there` when that app runs, and with `sets_full` when this computer has no number free. |
+| `POST` | `/api/v1/chosen/passed` | Yes | `profile` cannot be collected from in the turn of `due_at`, so the turn does not wait for it. |
+| `PUT` | `/api/v1/chosen/now` | Yes | `profiles` that this computer still has to collect from because its owner picked them, all of them each time. With `begin` they are picked just now: when another computer has one of them in a set or collects from it, nothing is changed and `elsewhere` tells which. The other computers see them in `picked` until none is left, or for three days after they were said last. |
+| `GET` | `/api/v1/speed` | No | How fast is collected (`slow`, `normal`, `fast`), what each speed means, what was opened lately, `counted` with what fills the limit of a day now (`since` a time when the owner let it begin anew), and the owner's `hours`: `on`, `windows` in minutes of the day in Korea, `free_until` while they are set aside, `day_free_until` while the posts of 24 hours are not limited, and `opens_at` only while they rest. |
+| `PUT` | `/api/v1/speed` | Yes | Change one or more of `speed`, `hours` (`on`, and `windows` to change them), `free` (`"once"`, `"end"` or `{"until": time}`) `day` (`"end"` or `{"until": time}` within 24 hours) and `count` (`"anew"`: the posts and lists of a day are counted from nothing; the limits of an hour, a wait after a 429 and a lowered limit stay) for all computers, from their next question about the pace on. What is left out stays. |
 | `GET` | `/api/v1/photos/sample` | No | Numbers of up to `count` (1 to 3000) kept photos at random. A quarter, when there are enough, are ones in which a person was doubtful. |
 | `GET` | `/api/v1/photos/{id}/file` | No | The bytes of a kept photo of at most 20 MB, checked against its hashes. |
 | `PUT` | `/api/v1/photo-choice` | Yes | Change that for all computers, also while one collects. `any_trace_from` draws another line for `any_trace`, from 0.01 to below `person_from` in steps of 0.001. Work that has begun keeps its choice, and every job that begins later takes the new one. `409` when a profile has a value of its own that does not fit. |
 | `GET` | `/api/v1/updates` | No | Whether the server waits to replace itself, and the signed release that apps may install. |
 | `GET` | `/api/v1/updates/{build}/{file}` | No | A package of that release, or its rest with `Range: bytes=N-`. |
 | `POST` | `/api/v1/idempotency/reconcile` | No | Look up the committed result for an operation, request UUID, and request digest. |
+| `POST` | `/api/v1/logs` | No | Hand over up to 1,000 log lines, at most 256 KB together and 7 KB each. The answer says how many were `accepted` and `refused`; a wrong line is refused alone. The server writes them to its own log, with numbers for the names of profiles and posts, and keeps none in the database. `429` and `503` say with `Retry-After` when to come again. A line without an answer may be sent twice and has the same `line_id` then. |
 | `POST` | `/api/v1/pace/ask` | Report only | Ask for one action on Instagram. |
 | `POST` | `/api/v1/pace/slow-down` | Yes | Report that Instagram answered with 429. |
 | `POST` | `/api/v1/pace/go-on` | Yes | The owner goes on after the last automatic resume. |
@@ -297,7 +356,7 @@ payload is `{"shown":1000,"found":940,"last_shortcode":"..."}`. It counts only w
 pass of its job closed, because a job can still be interrupted afterwards. A later closed
 full pass without the event ended without the gap.
 
-The router in `crates/http/src/api.rs` is the executable route source. Its adjacent
+The router in `crates/http/src/api.rs` is the executable route source; the handlers are in the files beside it. Its adjacent
 route catalog is a maintained documentation checklist, and the generated schemas
 define the payload contract. A change to any of them is a protocol-contract change,
 not an undocumented handler addition.

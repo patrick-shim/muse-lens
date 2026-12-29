@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -16,11 +16,14 @@ function fixture(t, source = 'current probe\n') {
     rmSync(directory, { recursive: true });
     assert.equal(existsSync(directory), false);
   });
-  const sourcePath = join(directory, 'source.js');
-  writeFileSync(sourcePath, source, { mode: 0o600 });
+  const parts = join(directory, 'parts');
+  mkdirSync(parts, { mode: 0o700 });
+  // Written backwards, because only their names say the order.
+  writeFileSync(join(parts, '2.js'), source.slice(4), { mode: 0o600 });
+  writeFileSync(join(parts, '1.js'), source.slice(0, 4), { mode: 0o600 });
   return {
     engine: join(directory, 'synthetic-engine'),
-    source: sourcePath,
+    source: parts,
     digest: createHash('sha256').update(source).digest('hex'),
   };
 }
@@ -61,7 +64,7 @@ test('package probe binding refuses a stale embedded engine', async (t) => {
 
 test('package probe binding refuses a missing source before execution', async (t) => {
   const input = fixture(t);
-  rmSync(input.source);
+  rmSync(input.source, { recursive: true });
   await assert.rejects(
     verifyBrowserProbeBinding({ ...input, execute: () => assert.fail('not started') }),
     /^Error: Browser probe source is unavailable\.$/,

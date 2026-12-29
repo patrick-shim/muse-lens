@@ -4,7 +4,7 @@ SELECT states.post_id FROM library.job_posts states
              JOIN (SELECT p.*,p.carousel_complete::integer AS source_carousel_flag FROM library.posts p) posts ON posts.id=states.post_id
              JOIN library.jobs jobs ON jobs.id=states.job_id AND jobs.profile_id=posts.profile_id
              WHERE states.job_id=$1 AND sessions.run_id=$2 AND posts.shortcode=$3
-               AND sessions.browser_sealed_at IS NULL AND (sessions.reached_end OR sessions.discovery_closed)
+               AND sessions.browser_sealed_at IS NULL
                AND ((NOT $4::boolean AND states.membership_state='verified')
                     OR ($4::boolean AND states.membership_state='unresolved' AND sessions.reached_end
                         AND NOT sessions.coverage_incomplete

@@ -1,5 +1,6 @@
 import { isAbsolute, normalize } from 'node:path';
 import type { Situation } from '../../../../ui/src/words';
+import { HOST, isPostAddress, profileAddress } from './instagram';
 import type { ProcessingStatus, Profile, Progress, Recovery } from './contracts';
 
 export class ClientFault extends Error {
@@ -12,6 +13,7 @@ export class ClientFault extends Error {
       | 'timeout'
       | 'navigation_failed'
       | 'post_route_refused'
+      | 'other_site'
       | 'account_switch_failed'
       | 'processing_failed'
       | 'stale_session'
@@ -110,7 +112,8 @@ export function traceEnvelope(value: unknown): TraceInput {
       !(
         typeof item === 'boolean' ||
         (typeof item === 'number' && Number.isSafeInteger(item)) ||
-        (typeof item === 'string' && /^[a-z0-9_.-]{1,64}$/.test(item))
+        (typeof item === 'string' && /^[a-z0-9_.-]{1,64}$/.test(item)) ||
+        (key === 'misfit' && isPlace(item))
       )
     )
       throw new ClientFault('protocol');
@@ -307,8 +310,8 @@ export function ownershipDocument(value: unknown): {
       entry !== 'profile_grid' &&
       entry !== 'membership_check') ||
     (entry === 'profile_grid'
-      ? url !== `https://www.instagram.com/${profile}/`
-      : !/^https:\/\/www\.instagram\.com\/p\/[A-Za-z0-9_-]{1,64}\/$/.test(url))
+      ? url !== profileAddress(profile)
+      : !isPostAddress(url))
   )
     throw new ClientFault('protocol');
   return { url, profile, entry };
@@ -321,8 +324,13 @@ export interface Result {
   message: string;
   /** Why the work was not completed, for the owner. */
   situation?: Situation;
+  /** Where a message of the server or to it broke its contract. For the log. */
+  misfit?: string;
   summary: Record<string, number>;
 }
+/** The names of the fields that lead to it, never what stood in them. */
+export const isPlace = (value: unknown): value is string =>
+  typeof value === 'string' && /^[A-Za-z0-9_.:]{1,120}$/.test(value);
 const cooldownReadiness = [
   'ready',
   'pending_processing',
@@ -388,7 +396,7 @@ export function request(
     const u = new URL(safeText(a['url'], 4096));
     if (
       u.protocol !== 'https:' ||
-      u.hostname !== 'www.instagram.com' ||
+      u.hostname !== HOST ||
       u.username ||
       u.password ||
       u.port ||
@@ -652,7 +660,7 @@ export function catalog(frame: Record<string, unknown>): Catalog {
     (current === null ||
       current.job_id === null ||
       (readiness === 'temporarily_unverified'
-        ? current.disposition !== 'needs_attention' || frame['can_save_current']
+        ? current.disposition !== 'needs_attention'
         : current.disposition !== 'resumable'))
   )
     throw new ClientFault('protocol', `${readiness} does not fit the present run`);

@@ -1,7 +1,7 @@
 //! Windows: the setup program of the first installation replaces the app, and a copy of the
 //! folder is the way back.
 use super::{
-    install::{Machine, Problem, Step, beside, patiently},
+    install::{Machine, Problem, Step, beside, patiently, rename},
     remove,
 };
 use std::{
@@ -50,7 +50,7 @@ impl Setup {
 }
 
 /// A program of the system. Never one of the same name from another folder.
-fn system(name: &str) -> Command {
+pub(crate) fn system(name: &str) -> Command {
     let root = env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
     let mut command = Command::new(Path::new(&root).join("System32").join(name));
     command
@@ -60,7 +60,7 @@ fn system(name: &str) -> Command {
         .stderr(Stdio::null());
     command
 }
-fn done(command: &mut Command) -> io::Result<()> {
+pub(crate) fn done(command: &mut Command) -> io::Result<()> {
     let status = command.status()?;
     status
         .success()
@@ -94,15 +94,18 @@ impl Machine for Setup {
             let note = self.work.join(file);
             done(system("reg.exe").args(["export", key]).arg(note).arg("/y"))?;
         }
-        Ok(fs::rename(partial, &self.kept)?)
+        Ok(rename(&partial, &self.kept)?)
     }
     fn replace(&self, package: &Path, _build: i64) -> Step {
         for _ in 0..12 {
-            let status = Command::new(package)
-                .args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .status()?;
+            // A virus scanner looks at a program before it may start.
+            let status = patiently(|| {
+                Command::new(package)
+                    .args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .status()
+            })?;
             match status.code() {
                 Some(0) => return Ok(()),
                 // Its last processes end a little after the app.
@@ -141,11 +144,11 @@ impl Machine for Setup {
         let aside = beside(&self.app, ".not-used");
         remove(&aside)?;
         if self.app.exists() {
-            patiently(|| fs::rename(&self.app, &aside))?;
+            rename(&self.app, &aside)?;
         }
-        if let Err(error) = patiently(|| fs::rename(&self.kept, &self.app)) {
+        if let Err(error) = rename(&self.kept, &self.app) {
             if aside.exists() {
-                fs::rename(&aside, &self.app)?;
+                rename(&aside, &self.app)?;
             }
             return Err(error.into());
         }
@@ -191,5 +194,72 @@ impl Machine for Setup {
             }
             sleep(Duration::from_millis(500));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{fs::OpenOptions, os::windows::fs::OpenOptionsExt, thread, time::Instant};
+
+    const HELD: Duration = Duration::from_secs(1);
+
+    /// Another program has the file open for a second and shares it with nobody.
+    fn hold(file: &Path) -> thread::JoinHandle<()> {
+        let held = OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(file)
+            .unwrap();
+        thread::spawn(move || {
+            sleep(HELD);
+            drop(held);
+        })
+    }
+
+    #[test]
+    fn a_setup_that_is_still_looked_at_is_waited_for() {
+        let folder = tempfile::tempdir().unwrap();
+        // It ends well at once without anything to read.
+        let package = folder.path().join("setup.exe");
+        let root = env::var_os("SystemRoot").unwrap();
+        fs::copy(Path::new(&root).join("System32").join("cmd.exe"), &package).unwrap();
+        let begun = Instant::now();
+        let scanner = hold(&package);
+        let refused = Command::new(&package).status().unwrap_err();
+        assert_eq!(refused.raw_os_error(), Some(32));
+        let setup = Setup::broken(&folder.path().join("app"), folder.path());
+        assert!(setup.replace(&package, 1).is_ok());
+        assert!(begun.elapsed() >= HELD);
+        scanner.join().unwrap();
+    }
+
+    #[test]
+    fn names_and_files_that_are_held_are_waited_for() {
+        let folder = tempfile::tempdir().unwrap();
+        let [from, to] = ["package.partial", "package"].map(|name| folder.path().join(name));
+        fs::write(&from, "the new app").unwrap();
+        let scanner = hold(&from);
+        assert!(fs::rename(&from, &to).is_err());
+        rename(&from, &to).unwrap();
+        scanner.join().unwrap();
+
+        let scanner = hold(&to);
+        assert!(fs::remove_file(&to).is_err());
+        remove(&to).unwrap();
+        assert!(!to.exists());
+        scanner.join().unwrap();
+    }
+
+    #[test]
+    fn a_folder_with_an_open_file_is_waited_for() {
+        let folder = tempfile::tempdir().unwrap();
+        let [from, to] = ["app.partial", "app"].map(|name| folder.path().join(name));
+        fs::create_dir(&from).unwrap();
+        fs::write(from.join("part"), "a part").unwrap();
+        let scanner = hold(&from.join("part"));
+        rename(&from, &to).unwrap();
+        assert!(to.join("part").exists());
+        scanner.join().unwrap();
     }
 }

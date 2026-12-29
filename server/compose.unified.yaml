@@ -18,12 +18,14 @@ services:
     cpus: 6.0
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=256m,mode=1777
+    # "journald" gives it to the journal of the host, which hands it on. "local" keeps the last
+    # 100 MB with Docker. The container never waits for either. operations/README.md, "Logs".
     logging:
-      driver: json-file
-      options: {max-size: "10m", max-file: "5"}
+      driver: ${MUSELENS_LOG_DRIVER:-local}
+      options: {tag: muselens-server, mode: non-blocking, max-buffer-size: 8m}
     environment:
       MUSELENS_DATABASE_DSN_FILE: /run/secrets/postgres_runtime_dsn
-      MUSELENS_POSTGRES_DATABASE: muselens_db
+      MUSELENS_POSTGRES_DATABASE: ${MUSELENS_POSTGRES_DATABASE:?set MUSELENS_POSTGRES_DATABASE}
       MUSELENS_POSTGRES_HOST: ${MUSELENS_POSTGRES_HOST}
       MUSELENS_POSTGRES_PORT: ${MUSELENS_POSTGRES_PORT:-5432}
       MUSELENS_POSTGRES_CA_FILE: /run/trust/${MUSELENS_POSTGRES_HOST}.crt
@@ -34,6 +36,8 @@ services:
       MUSELENS_STAGING_ROOT: /var/lib/muselens/staging
       # Beside the staged photos: a folder that every installed server already keeps.
       MUSELENS_LOGS_DIR: /var/lib/muselens/staging/logs
+      MUSELENS_THUMBNAILS_DIR: /var/lib/muselens/staging/thumbnails
+      MUSELENS_THUMBNAILS_MAX_GB: ${MUSELENS_THUMBNAILS_MAX_GB:-20}
       MUSELENS_UPDATES_DIR: /var/lib/muselens/updates
       MUSELENS_ARCHIVE_ROOT: /archive
       MUSELENS_ARCHIVE_UUID: ${MUSELENS_ARCHIVE_UUID:?Archive ID required}
@@ -61,6 +65,11 @@ services:
       MUSELENS_WORKER_MAX_ATTEMPTS: ${MUSELENS_WORKER_MAX_ATTEMPTS:-3}
       MUSELENS_WORKER_BINDING_CHECK_SECONDS: ${MUSELENS_WORKER_BINDING_CHECK_SECONDS:-60}
       MUSELENS_WORKER_RETRY_MAX_SECONDS: ${MUSELENS_WORKER_RETRY_MAX_SECONDS:-60}
+      # Who reads the logs of more than one server tells them apart by it.
+      MUSELENS_ENVIRONMENT: ${MUSELENS_ENVIRONMENT:-production}
+      # Only when somebody saw lines of this server at the collector do they stay there alone.
+      MUSELENS_LOG_DRIVER: ${MUSELENS_LOG_DRIVER:-local}
+      MUSELENS_LOGS_ARRIVE: ${MUSELENS_LOGS_ARRIVE:-no}
       MUSELENS_LOG_LEVEL: ${MUSELENS_LOG_LEVEL:-info}
     secrets: [postgres_runtime_dsn, admin_password, session_secret, token_derivation_secret]
     volumes:

@@ -14,9 +14,10 @@ use muselens_core::{
     },
     control::{AuthenticatedAgent, MutationReply},
     processing::validate_capabilities,
+    refusals::Refusal,
 };
 use serde_json::{Value, json};
-use sqlx::{PgPool, Row};
+use sqlx::{PgPool, Postgres, Row, Transaction, postgres::PgRow};
 use uuid::Uuid;
 
 pub(crate) async fn upgrade(
@@ -58,11 +59,12 @@ pub(crate) async fn upgrade(
     .fetch_optional(&mut *tx)
     .await
     .map_err(super::database_error)?
-    .ok_or_else(|| Error::not_found("Campaign does not exist."))?;
+    .ok_or_else(|| Error::refused(Refusal::RunUnknown, "Campaign does not exist."))?;
     if campaign.get::<Uuid, _>("agent_id") != agent.id
         || campaign.get::<String, _>("state") != "open"
     {
-        return Err(Error::conflict(
+        return Err(Error::refused(
+            Refusal::RunOver,
             "Upgrade requires the owning agent and open campaign.",
         ));
     }
@@ -80,13 +82,18 @@ pub(crate) async fn upgrade(
     .fetch_all(&mut *tx)
     .await
     .map_err(super::database_error)?;
-    if jobs.is_empty()
-        || jobs
-            .iter()
-            .any(|job| job.get::<String, _>("state") != "queued")
-        || !jobs.iter().any(|job| job.get::<Uuid, _>("id") == job_id)
+    if !jobs.iter().any(|job| job.get::<Uuid, _>("id") == job_id) {
+        return Err(Error::refused(
+            Refusal::JobOver,
+            "The job to upgrade ended already.",
+        ));
+    }
+    if jobs
+        .iter()
+        .any(|job| job.get::<String, _>("state") != "queued")
     {
-        return Err(Error::conflict(
+        return Err(Error::refused(
+            Refusal::JobInUse,
             "Upgrade requires unfinished idle queued jobs.",
         ));
     }
@@ -99,34 +106,12 @@ pub(crate) async fn upgrade(
     .await
     .map_err(super::database_error)?;
     if busy {
-        return Err(Error::conflict(
+        return Err(Error::refused(
+            Refusal::JobUnsettled,
             "Upgrade requires all prior receipts, uploads and worker tasks to settle.",
         ));
     }
-    let prior = sqlx::query(include_str!(
-        "../sql/compact/jobs/processing_upgrade_04.sql"
-    ))
-    .bind(job_id)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(super::database_error)?
-    .ok_or_else(|| Error::conflict("Upgrade requires the preserved prior run."))?;
-    if prior.get::<Uuid, _>("id") != request.previous_run_id
-        || prior.get::<Uuid, _>("agent_id") != agent.id
-    {
-        return Err(Error::conflict(
-            "Upgrade differs from the preserved prior run.",
-        ));
-    }
-    let prior_policy =
-        ValidatedConfiguration::new(prior.get("resolved_config"))?.analysis_policy()?;
-    if prior_policy.contract_version != 1
-        || prior_policy.model_manifest_sha256 != request.previous_model_manifest_sha256
-    {
-        return Err(Error::conflict(
-            "Upgrade differs from the historical model identity.",
-        ));
-    }
+    let prior = prior_run(&mut tx, job_id, agent.id, request).await?;
     let actor = agent.id.to_string();
     let mut response = None;
     for job in jobs {
@@ -137,7 +122,8 @@ pub(crate) async fn upgrade(
         if old_policy.contract_version != 1
             || old_policy.model_manifest_sha256 != request.previous_model_manifest_sha256
         {
-            return Err(Error::conflict(
+            return Err(Error::refused(
+                Refusal::JobDiffers,
                 "Campaign identities differ from the requested processing upgrade.",
             ));
         }
@@ -145,7 +131,10 @@ pub(crate) async fn upgrade(
         let policy = next.analysis_policy()?;
         policy.validate_supported()?;
         if policy.model_manifest_sha256 != request.model_manifest_sha256 {
-            return Err(Error::conflict("Requested person model is not approved."));
+            return Err(Error::refused(
+                Refusal::ModelUnapproved,
+                "Requested person model is not approved.",
+            ));
         }
         validate_capabilities(&request.capabilities, &policy)?;
         let old_hash = canonical::sha256(old.as_value())?;
@@ -173,7 +162,8 @@ pub(crate) async fn upgrade(
             ConfigurationSnapshot::decode(next.agent_envelope(revision, Some(&browser))?)?;
         if id == job_id {
             if old_hash != prior.get::<String, _>("resolved_config_sha256") {
-                return Err(Error::conflict(
+                return Err(Error::refused(
+                    Refusal::JobDiffers,
                     "Job configuration differs from the preserved run.",
                 ));
             }
@@ -205,9 +195,48 @@ pub(crate) async fn upgrade(
         .map_err(super::database_error)?;
         record(&mut tx,AuditEvent{actor_type:"agent",actor_id:&actor,action:"job.processing_upgrade",target_type:"job",target_id:Some(&id.to_string()),detail:json!({"campaign_id":request.campaign_id,"previous_resolved_configuration_sha256":old_hash,"resolved_configuration_sha256":next_hash,"configuration_sha256":projection.sha256,"previous_policy_sha256":old_policy.policy_sha256,"policy_sha256":policy.policy_sha256,"previous_model_manifest_sha256":old_policy.model_manifest_sha256,"model_manifest_sha256":policy.model_manifest_sha256,"configuration_revision_id":revision,"previous_browser":prior.get::<String,_>("browser_name"),"browser":browser})}).await?;
     }
-    let response = response.ok_or_else(|| Error::conflict("Preserved job was not upgraded."))?;
-    response.validate()?;
-    idempotency::store(&mut tx, &identity, 200, &response).await?;
-    tx.commit().await.map_err(super::database_error)?;
-    Ok(MutationReply::Fresh(response))
+    let response = response
+        .ok_or_else(|| Error::refused(Refusal::JobDiffers, "Preserved job was not upgraded."))?;
+    idempotency::accept(tx, &identity, response).await
+}
+
+/// The run that the app remembers, as the server recorded it.
+async fn prior_run(
+    transaction: &mut Transaction<'_, Postgres>,
+    job_id: Uuid,
+    agent_id: Uuid,
+    request: &ProcessingUpgradeRequest,
+) -> Result<PgRow> {
+    let prior = sqlx::query(include_str!(
+        "../sql/compact/jobs/processing_upgrade_04.sql"
+    ))
+    .bind(job_id)
+    .fetch_optional(&mut **transaction)
+    .await
+    .map_err(super::database_error)?
+    .ok_or_else(|| {
+        Error::refused(
+            Refusal::JobDiffers,
+            "Upgrade requires the preserved prior run.",
+        )
+    })?;
+    if prior.get::<Uuid, _>("id") != request.previous_run_id
+        || prior.get::<Uuid, _>("agent_id") != agent_id
+    {
+        return Err(Error::refused(
+            Refusal::JobDiffers,
+            "Upgrade differs from the preserved prior run.",
+        ));
+    }
+    let prior_policy =
+        ValidatedConfiguration::new(prior.get("resolved_config"))?.analysis_policy()?;
+    if prior_policy.contract_version != 1
+        || prior_policy.model_manifest_sha256 != request.previous_model_manifest_sha256
+    {
+        return Err(Error::refused(
+            Refusal::JobDiffers,
+            "Upgrade differs from the historical model identity.",
+        ));
+    }
+    Ok(prior)
 }

@@ -1,18 +1,24 @@
 //! `muselens-contract-gen` writes the generated files, `--check` only compares them.
 use std::{path::Path, process::ExitCode};
 
-use muselens_contract_gen::{check, committed, outdated_message, write};
+use muselens_contract_gen::{
+    check, check_pins, committed, outdated_message, spoken, write, write_pins,
+};
 
 fn run(checking: bool) -> Result<(), String> {
-    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generated");
+    let server = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let (directory, contracts) = (server.join("generated"), server.join("contracts"));
     let files = committed()?;
     if checking {
         let outdated = check(&directory, &files).map_err(|error| error.to_string())?;
         if !outdated.is_empty() {
             return Err(outdated_message(&outdated));
         }
+        check_pins(&contracts)?;
     } else {
         write(&directory, &files).map_err(|error| error.to_string())?;
+        write_pins(&contracts)?;
+        spoken::remember()?;
     }
     Ok(())
 }

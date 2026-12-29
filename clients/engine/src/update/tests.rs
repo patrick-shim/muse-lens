@@ -35,6 +35,8 @@ fn release_that_asks(folder: &Path, build: i64, asks_below: i64) -> Release {
         notes: vec!["새 기능".into()],
         asks_below,
         database: "4".repeat(64),
+        contract: Default::default(),
+        server: None,
         packages: vec![Package::describe(Target::MacArm64, &file).unwrap()],
     })
     .unwrap();
@@ -306,6 +308,14 @@ impl Computer {
     fn log(&self) -> Vec<String> {
         self.fake.log.take()
     }
+}
+
+#[test]
+fn a_file_that_another_program_holds_is_waited_for() {
+    let code = std::io::Error::from_raw_os_error;
+    assert!(held(&code(32)) && held(&code(33)));
+    assert!(held(&std::io::ErrorKind::PermissionDenied.into()));
+    assert!(!held(&std::io::ErrorKind::NotFound.into()));
 }
 
 #[test]

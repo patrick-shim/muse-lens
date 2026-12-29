@@ -1,6 +1,6 @@
-import { ICONS } from './icon-paths';
+import { ICONS, type IconName } from './icon-paths';
 
-export type IconName = keyof typeof ICONS;
+export type { IconName };
 
 /** A drawing next to words. It is silent for screen readers, the words say it. */
 export function Icon({ name }: { name: IconName }) {

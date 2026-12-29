@@ -1,5 +1,8 @@
 //! Existing-file receipt tasks use independent leases and receipt-first locking.
+mod claiming;
+mod invalidation;
 use super::{
+    Blame,
     jobs::JobFinalizer,
     queries,
     rows::{self, AttemptIdentity},
@@ -9,7 +12,7 @@ use crate::{
     database_error,
 };
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use chrono::Utc;
 use muselens_core::media::KnownPlace;
 use muselens_core::{
     Error, Result,
@@ -24,6 +27,8 @@ use muselens_core::{
 use serde_json::{Value, json};
 use sqlx::{PgConnection, PgPool, Row, postgres::PgRow};
 use uuid::Uuid;
+
+pub(super) use invalidation::catalog_file_failed;
 
 async fn verification_path(
     connection: &mut PgConnection,
@@ -45,16 +50,12 @@ async fn abandon_declaration(
     scope: &MediaWorkScope,
     receipt: &PgRow,
 ) -> Result<()> {
-    if receipt.get::<bool, _>("dedicated")
-        && let Some(upload) = receipt.get::<Option<Uuid>, _>("upload_id")
+    if let Some(upload) = receipt.get::<Option<Uuid>, _>("upload_id")
+        && !crate::uploads::close_unused(connection, upload, scope.job_id, scope.asset_id).await?
     {
-        let closed = sqlx::query("UPDATE library.processing_tasks SET state='abandoned' WHERE kind='upload' AND id=$1 AND job_id=$2 AND asset_id=$3 AND state='declared' AND details->>'content_request_id' IS NULL AND started_at IS NULL AND details->>'staged_at' IS NULL AND details->>'byte_size' IS NULL")
-            .bind(upload).bind(scope.job_id).bind(scope.asset_id).execute(connection).await.map_err(database_error)?;
-        if closed.rows_affected() != 1 {
-            return Err(Error::conflict(
-                "Upload ownership changed during verification.",
-            ));
-        }
+        return Err(Error::conflict(
+            "Upload ownership changed during verification.",
+        ));
     }
     Ok(())
 }
@@ -95,209 +96,6 @@ impl ReceiptVerificationStore {
             .await
             .map_err(database_error)?;
         Ok(())
-    }
-    pub(super) async fn reconcile_expired(&self, connection: &mut PgConnection) -> Result<u64> {
-        let rows = sqlx::query(queries::RECEIPTS_EXPIRED_RECEIPTS)
-            .fetch_all(&mut *connection)
-            .await
-            .map_err(database_error)?;
-        let mut recovered = 0;
-        for row in rows {
-            let task_id: Uuid = row.try_get("task_id").map_err(database_error)?;
-            let task = sqlx::query(queries::RECEIPTS_EXPIRED_TASK)
-                .bind(task_id)
-                .fetch_optional(&mut *connection)
-                .await
-                .map_err(database_error)?;
-            let Some(task) = task else {
-                continue;
-            };
-            let exhausted = i64::from(
-                task.try_get::<i32, _>("attempt_number")
-                    .map_err(database_error)?,
-            ) >= i64::from(self.max_attempts);
-            sqlx::query(queries::RECEIPTS_RECOVER_TASK)
-                .bind(if exhausted { "failed" } else { "queued" })
-                .bind(exhausted)
-                .bind(task_id)
-                .execute(&mut *connection)
-                .await
-                .map_err(database_error)?;
-            if exhausted {
-                sqlx::query(queries::RECEIPTS_EXHAUST_RECEIPT)
-                    .bind(row.try_get::<Uuid, _>("id").map_err(database_error)?)
-                    .execute(&mut *connection)
-                    .await
-                    .map_err(database_error)?;
-            }
-            recovered += 1;
-        }
-        Ok(recovered)
-    }
-    pub async fn claim(&self, worker_id: Uuid) -> Result<Option<ArchiveVerificationClaim>> {
-        let mut transaction = self.pool.begin().await.map_err(database_error)?;
-        let claim = self
-            .claim_transaction(transaction.as_mut(), worker_id)
-            .await?;
-        transaction.commit().await.map_err(database_error)?;
-        Ok(claim)
-    }
-    async fn claim_transaction(
-        &self,
-        connection: &mut PgConnection,
-        worker_id: Uuid,
-    ) -> Result<Option<ArchiveVerificationClaim>> {
-        sqlx::query(queries::RECEIPTS_CLAIM_LOCK)
-            .bind(1_144_711_905_i64)
-            .execute(&mut *connection)
-            .await
-            .map_err(database_error)?;
-        self.reconcile_expired(connection).await?;
-        let receipt = sqlx::query(queries::RECEIPTS_CLAIM_RECEIPT)
-            .bind(self.archive_uuid)
-            .bind(self.archive_uuid)
-            .fetch_optional(&mut *connection)
-            .await
-            .map_err(database_error)?;
-        let Some(row) = receipt else {
-            return Ok(None);
-        };
-        let task_id: Uuid = row.try_get("task_id").map_err(database_error)?;
-        let task = sqlx::query(queries::RECEIPTS_LOCKED_CLAIM_TASK)
-            .bind(task_id)
-            .fetch_optional(&mut *connection)
-            .await
-            .map_err(database_error)?;
-        let Some(task) = task else {
-            return Ok(None);
-        };
-        let receipt_id: Uuid = row.try_get("id").map_err(database_error)?;
-        let attempt = task
-            .try_get::<i32, _>("attempt_number")
-            .map_err(database_error)?
-            .checked_add(1)
-            .ok_or_else(|| Error::conflict("Receipt attempt count overflowed."))?;
-        if i64::from(attempt) > i64::from(self.max_attempts) {
-            sqlx::query(queries::RECEIPTS_EXHAUST_TASK)
-                .bind(task_id)
-                .execute(&mut *connection)
-                .await
-                .map_err(database_error)?;
-            sqlx::query(queries::RECEIPTS_EXHAUST_CLAIM_RECEIPT)
-                .bind(receipt_id)
-                .execute(&mut *connection)
-                .await
-                .map_err(database_error)?;
-            return Ok(None);
-        }
-        let fence = task
-            .try_get::<i64, _>("fence_generation")
-            .map_err(database_error)?
-            .checked_add(1)
-            .ok_or_else(|| Error::conflict("Receipt fence count overflowed."))?;
-        let token = random_token(32);
-        sqlx::query(queries::RECEIPTS_LEASE_TASK)
-            .bind(worker_id)
-            .bind(attempt)
-            .bind(fence)
-            .bind(hash_token(&token))
-            .bind(f64::from(self.lease_seconds))
-            .bind(task_id)
-            .execute(&mut *connection)
-            .await
-            .map_err(database_error)?;
-        sqlx::query(queries::RECEIPTS_TOUCH_WORKER)
-            .bind(worker_id)
-            .execute(&mut *connection)
-            .await
-            .map_err(database_error)?;
-        let descriptor: Value = row.try_get("descriptor").map_err(database_error)?;
-        let report =
-            serde_json::from_value(row.try_get("accepted_report").map_err(database_error)?)
-                .map_err(|_| Error::conflict("Stored accepted report is invalid."))?;
-        let mut scope = rows::scope(
-            &row,
-            AttemptIdentity {
-                task_id,
-                receipt_id,
-                worker_id,
-                fence,
-                token,
-                report,
-                mime: descriptor["declared_content_type"]
-                    .as_str()
-                    .ok_or_else(|| Error::conflict("Stored receipt MIME is missing."))?
-                    .into(),
-                observed: row.try_get("created_at").map_err(database_error)?,
-            },
-        )?;
-        let pending_archive_proof = rows::pending_archive_proof(&task)?;
-        let mut alternative_folders = Vec::new();
-        if row
-            .try_get::<bool, _>("dedicated")
-            .map_err(database_error)?
-        {
-            if let Some(proof) = pending_archive_proof.as_ref() {
-                // A pre-migration proof has no separate binding and belongs to
-                // its original job folder. Never rediscover a retry by hash.
-                if let Some((root, directory, filename)) =
-                    verification_path(connection, receipt_id).await?
-                {
-                    if root != scope.archive_uuid || filename != proof.filename {
-                        return Err(Error::conflict(
-                            "Stored verification path differs from its proof.",
-                        ));
-                    }
-                    scope.folder = directory;
-                }
-            } else {
-                let identity = &scope.byte_identity;
-                // Keep the complete authorization set on the claim so a heartbeat
-                // can validate a pending proof even if it is on a later page.
-                let mut after = String::new();
-                loop {
-                    let directories = sqlx::query_scalar::<_, String>(include_str!(
-                        "../../sql/compact/worker/receipts/verification_directory.sql"
-                    ))
-                    .bind(&scope.storage_location_key)
-                    .bind(identity.byte_size as i64)
-                    .bind(&identity.sha256)
-                    .bind(&identity.sha512)
-                    .bind(&identity.blake3)
-                    .bind(&scope.folder)
-                    .bind(&after)
-                    .fetch_all(&mut *connection)
-                    .await
-                    .map_err(database_error)?;
-                    let full = directories.len() == 32;
-                    for folder in directories {
-                        if folder <= after {
-                            return Err(Error::conflict("Archive folder cursor did not advance."));
-                        }
-                        after.clone_from(&folder);
-                        if folder != scope.folder && searchable(&folder) {
-                            alternative_folders.push(folder);
-                        }
-                    }
-                    if !full {
-                        break;
-                    }
-                }
-                if super::arrivals::known_places(connection, &scope)
-                    .await?
-                    .iter()
-                    .any(|place| place.folder.is_empty())
-                {
-                    // It lies in the archive itself.
-                    alternative_folders.push(String::new());
-                }
-            }
-        }
-        Ok(Some(ArchiveVerificationClaim {
-            scope,
-            alternative_folders,
-            pending_archive_proof,
-        }))
     }
     async fn locked_claim(
         connection: &mut PgConnection,
@@ -353,15 +151,13 @@ impl ReceiptVerificationStore {
                 "Archive verification worker fence is stale.",
             ));
         }
-        let expiry: Option<DateTime<Utc>> =
-            task.try_get("lease_expires_at").map_err(database_error)?;
         if active
             && (task.try_get::<String, _>("state").map_err(database_error)? != "processing"
                 || receipt
                     .try_get::<String, _>("state")
                     .map_err(database_error)?
                     != "verifying_existing"
-                || expiry.is_none_or(|v| v <= Utc::now()))
+                || !rows::lease_live(&task)?)
         {
             return Err(Error::lease(
                 "worker_lease_lost",
@@ -380,10 +176,7 @@ impl ReceiptVerificationStore {
                 "Accepted report changed during archive verification.",
             ));
         }
-        if receipt
-            .try_get::<bool, _>("dedicated")
-            .map_err(database_error)?
-            && let Some(proof) = rows::pending_archive_proof(&task)?
+        if let Some(proof) = rows::pending_archive_proof(&task)?
             && let Some((root, directory, filename)) =
                 verification_path(connection, scope.receipt_id).await?
             && (root != scope.archive_uuid
@@ -412,15 +205,17 @@ impl ReceiptVerificationStore {
         claim: &ArchiveVerificationClaim,
         error: &Error,
         retryable: bool,
+        blame: Blame,
     ) -> Result<String> {
         let scope = &claim.scope;
         let mut transaction = self.pool.begin().await.map_err(database_error)?;
         let (_, task) = Self::locked_claim(transaction.as_mut(), claim, true).await?;
         let retry = retryable
-            && i64::from(
-                task.try_get::<i32, _>("attempt_number")
-                    .map_err(database_error)?,
-            ) < i64::from(self.max_attempts);
+            && (!blame.costs_a_try()
+                || i64::from(
+                    task.try_get::<i32, _>("attempt_number")
+                        .map_err(database_error)?,
+                ) < i64::from(self.max_attempts));
         let state = if retry {
             "retry_wait"
         } else if retryable {
@@ -441,6 +236,8 @@ impl ReceiptVerificationStore {
             .bind(&error.code)
             .bind("Archive verification failed; retry policy was applied.")
             .bind(scope.task_id)
+            .bind(blame.costs_a_try())
+            .bind(blame.waits())
             .execute(transaction.as_mut())
             .await
             .map_err(database_error)?;
@@ -458,197 +255,6 @@ impl ReceiptVerificationStore {
         transaction.commit().await.map_err(database_error)?;
         Ok(state.into())
     }
-    pub(super) async fn invalidate_receipt(
-        connection: &mut PgConnection,
-        receipt: &PgRow,
-        scope: &MediaWorkScope,
-        error_type: &str,
-        evidence: &Value,
-        invalidate_history: bool,
-    ) -> Result<()> {
-        let now = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, false);
-        let message = "Archive file failed independent live verification.";
-        let asset_id: i64 = receipt.try_get("asset_id").map_err(database_error)?;
-        let receipt_id: Uuid = receipt.try_get("id").map_err(database_error)?;
-        let job_id: Uuid = receipt.try_get("job_id").map_err(database_error)?;
-        let mut catalog_id: Option<i64> = None;
-        if invalidate_history
-            && let Some(version_id) = receipt
-                .try_get::<Option<i64>, _>("verified_file_version_id")
-                .map_err(database_error)?
-            && let Some(version) = sqlx::query(queries::RECEIPTS_BOUND_VERSION)
-                .bind(version_id)
-                .bind(asset_id)
-                .fetch_optional(&mut *connection)
-                .await
-                .map_err(database_error)?
-        {
-            catalog_id = version
-                .try_get("catalog_file_instance_id")
-                .map_err(database_error)?;
-        }
-        if invalidate_history
-            && catalog_id.is_none()
-            && let Some(filename) = evidence["filename"].as_str().filter(|v| !v.is_empty())
-        {
-            let identity = rows::identity(receipt)?;
-            if let Some(file) = sqlx::query(queries::RECEIPTS_CATALOG_BINDING)
-                .bind(&scope.storage_location_key)
-                .bind(&scope.folder)
-                .bind(filename)
-                .bind(identity.byte_size as i64)
-                .bind(&identity.sha256)
-                .bind(&identity.sha512)
-                .bind(&identity.blake3)
-                .fetch_optional(&mut *connection)
-                .await
-                .map_err(database_error)?
-            {
-                catalog_id = Some(
-                    file.try_get("catalog_file_instance_id")
-                        .map_err(database_error)?,
-                );
-            }
-        }
-        if let Some(id) = catalog_id {
-            sqlx::query(queries::RECEIPTS_FAIL_SHARED_JOBS)
-                .bind(error_type)
-                .bind(message)
-                .bind(id)
-                .execute(&mut *connection)
-                .await
-                .map_err(database_error)?;
-            sqlx::query(queries::RECEIPTS_FAIL_SHARED_SCANS)
-                .bind(&now)
-                .bind(error_type)
-                .bind(message)
-                .bind(id)
-                .execute(&mut *connection)
-                .await
-                .map_err(database_error)?;
-            sqlx::query(queries::RECEIPTS_QUARANTINE_TASK)
-                .bind(error_type)
-                .bind(message)
-                .bind(id)
-                .execute(&mut *connection)
-                .await
-                .map_err(database_error)?;
-            sqlx::query(queries::RECEIPTS_QUARANTINE_RECEIPT)
-                .bind(error_type)
-                .bind(message)
-                .bind(id)
-                .execute(&mut *connection)
-                .await
-                .map_err(database_error)?;
-            sqlx::query(queries::RECEIPTS_ERROR_ASSET)
-                .bind(error_type)
-                .bind(message)
-                .bind(&now)
-                .bind(id)
-                .execute(&mut *connection)
-                .await
-                .map_err(database_error)?;
-            sqlx::query(queries::RECEIPTS_ERROR_ATTEMPTS)
-                .bind(id)
-                .execute(&mut *connection)
-                .await
-                .map_err(database_error)?;
-            sqlx::query(queries::RECEIPTS_ERROR_PUBLICATIONS)
-                .bind(id)
-                .execute(&mut *connection)
-                .await
-                .map_err(database_error)?;
-            sqlx::query(queries::RECEIPTS_MISSING_VERSION)
-                .bind(&now)
-                .bind(id)
-                .execute(&mut *connection)
-                .await
-                .map_err(database_error)?;
-            catalog_file_failed(
-                connection,
-                queries::RECEIPTS_MISSING_CATALOG_FILE,
-                &now,
-                Some(id),
-                evidence,
-            )
-            .await?;
-        }
-        sqlx::query(queries::RECEIPTS_QUARANTINE_BOUND_RECEIPTS)
-            .bind(error_type)
-            .bind(message)
-            .bind(receipt_id)
-            .execute(&mut *connection)
-            .await
-            .map_err(database_error)?;
-        sqlx::query(queries::RECEIPTS_QUARANTINE_BOUND_TASKS)
-            .bind(error_type)
-            .bind(message)
-            .bind(receipt_id)
-            .execute(&mut *connection)
-            .await
-            .map_err(database_error)?;
-        if invalidate_history {
-            sqlx::query(queries::RECEIPTS_ERROR_BOUND_ASSETS)
-                .bind(error_type)
-                .bind(message)
-                .bind(&now)
-                .bind(asset_id)
-                .execute(&mut *connection)
-                .await
-                .map_err(database_error)?;
-        }
-        let mut evidence = evidence.clone();
-        let object = evidence
-            .as_object_mut()
-            .ok_or_else(|| Error::conflict("Integrity evidence must be an object."))?;
-        object.insert("verification_result".into(), json!("failed"));
-        object.insert("error_type".into(), json!(error_type));
-        Self::record_verification_event(connection, receipt, "archive_file", evidence).await?;
-        sqlx::query(queries::RECEIPTS_FAIL_JOB)
-            .bind(error_type)
-            .bind(message)
-            .bind(job_id)
-            .execute(&mut *connection)
-            .await
-            .map_err(database_error)?;
-        sqlx::query(queries::RECEIPTS_FAIL_SCAN)
-            .bind(&now)
-            .bind(error_type)
-            .bind(message)
-            .bind(job_id)
-            .execute(&mut *connection)
-            .await
-            .map_err(database_error)?;
-        Ok(())
-    }
-    pub(super) async fn invalidate_upload_receipts(
-        connection: &mut PgConnection,
-        claim: &PublicationClaim,
-        error_type: &str,
-        evidence: &Value,
-        catalog_id: Option<i64>,
-        invalidate_history: bool,
-    ) -> Result<()> {
-        let rows = sqlx::query(queries::RECEIPTS_AFFECTED_RECEIPTS)
-            .bind(claim.upload_id)
-            .bind(catalog_id)
-            .bind(catalog_id)
-            .fetch_all(&mut *connection)
-            .await
-            .map_err(database_error)?;
-        for row in rows {
-            Self::invalidate_receipt(
-                connection,
-                &row,
-                &claim.scope,
-                error_type,
-                evidence,
-                invalidate_history,
-            )
-            .await?;
-        }
-        Ok(())
-    }
 }
 #[async_trait]
 impl ReceiptVerificationRepository for ReceiptVerificationStore {
@@ -659,20 +265,15 @@ impl ReceiptVerificationRepository for ReceiptVerificationStore {
     ) -> Result<()> {
         let scope = &claim.scope;
         let mut transaction = self.pool.begin().await.map_err(database_error)?;
-        let (receipt, task) = Self::locked_claim(transaction.as_mut(), claim, true).await?;
+        let (_, task) = Self::locked_claim(transaction.as_mut(), claim, true).await?;
         if let Some(proof) =
             rows::recordable_proof(&task, published, scope.byte_identity.byte_size, true)?
         {
-            if receipt
-                .try_get::<bool, _>("dedicated")
-                .map_err(database_error)?
-            {
-                let bound = sqlx::query("UPDATE library.receipts SET archive_uuid=$2,relative_directory=$3,filename=$4 WHERE kind='asset' AND id=$1 AND (archive_uuid IS NULL OR (archive_uuid,relative_directory,filename)=($2,$3,$4))")
-                    .bind(scope.receipt_id).bind(scope.archive_uuid).bind(&scope.folder).bind(&published.filename)
-                    .execute(transaction.as_mut()).await.map_err(database_error)?;
-                if bound.rows_affected() != 1 {
-                    return Err(Error::conflict("Verification path ownership changed."));
-                }
+            let bound = sqlx::query("UPDATE library.receipts SET archive_uuid=$2,relative_directory=$3,filename=$4 WHERE kind='asset' AND id=$1 AND (archive_uuid IS NULL OR (archive_uuid,relative_directory,filename)=($2,$3,$4))")
+                .bind(scope.receipt_id).bind(scope.archive_uuid).bind(&scope.folder).bind(&published.filename)
+                .execute(transaction.as_mut()).await.map_err(database_error)?;
+            if bound.rows_affected() != 1 {
+                return Err(Error::conflict("Verification path ownership changed."));
             }
             sqlx::query(queries::RECEIPTS_RECORD_ARCHIVE_PROOF)
                 .bind(proof)
@@ -681,6 +282,23 @@ impl ReceiptVerificationRepository for ReceiptVerificationStore {
                 .await
                 .map_err(database_error)?;
         }
+        transaction.commit().await.map_err(database_error)
+    }
+    async fn forget_archive_proof(&self, claim: &ArchiveVerificationClaim) -> Result<()> {
+        let scope = &claim.scope;
+        let mut transaction = self.pool.begin().await.map_err(database_error)?;
+        Self::locked_claim(transaction.as_mut(), claim, true).await?;
+        sqlx::query("UPDATE library.receipts SET archive_uuid=NULL,relative_directory=NULL,filename=NULL WHERE kind='asset' AND id=$1")
+            .bind(scope.receipt_id)
+            .execute(transaction.as_mut())
+            .await
+            .map_err(database_error)?;
+        sqlx::query(queries::RECEIPTS_RECORD_ARCHIVE_PROOF)
+            .bind(None::<Value>)
+            .bind(scope.task_id)
+            .execute(transaction.as_mut())
+            .await
+            .map_err(database_error)?;
         transaction.commit().await.map_err(database_error)
     }
     async fn complete_candidate_verification(
@@ -715,8 +333,7 @@ impl ReceiptVerificationRepository for ReceiptVerificationStore {
             &task,
             evidence.as_deref().map(PublicationEvidence::published),
         )?;
-        if receipt.get::<bool, _>("dedicated")
-            && evidence.is_some()
+        if evidence.is_some()
             && let Some((_, directory, _)) =
                 verification_path(transaction.as_mut(), scope.receipt_id).await?
             && directory != scope.folder
@@ -742,6 +359,7 @@ impl ReceiptVerificationRepository for ReceiptVerificationStore {
         }
         let now = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, false);
         let mut version = None;
+        let mut kept = None;
         let mut filename = None;
         let settlement = {
             let found = evidence
@@ -792,6 +410,7 @@ impl ReceiptVerificationRepository for ReceiptVerificationStore {
                 &publication,
             )
             .await?;
+            kept = Some(catalog.media_object_id);
             super::arrivals::record_similarity(transaction.as_mut(), catalog.media_object_id, view)
                 .await?;
             version = Some(
@@ -843,6 +462,9 @@ impl ReceiptVerificationRepository for ReceiptVerificationStore {
             tokio::task::block_in_place(|| proof.verify())?;
         }
         transaction.commit().await.map_err(database_error)?;
+        if let Some(photo) = kept {
+            super::say_kept(scope, photo);
+        }
         Ok(state)
     }
     async fn compensate_integrity(
@@ -865,12 +487,7 @@ impl ReceiptVerificationRepository for ReceiptVerificationStore {
                 "Archive verification can no longer be compensated.",
             ));
         }
-        if task_state == "processing"
-            && task
-                .try_get::<Option<DateTime<Utc>>, _>("lease_expires_at")
-                .map_err(database_error)?
-                .is_none_or(|expiry| expiry <= Utc::now())
-        {
+        if task_state == "processing" && !rows::lease_live(&task)? {
             return Err(Error::lease(
                 "worker_lease_lost",
                 "Archive verification lease expired before integrity compensation.",
@@ -893,26 +510,4 @@ impl ReceiptVerificationRepository for ReceiptVerificationStore {
         JobFinalizer::close_completed_history(transaction.as_mut(), claim.scope.job_id).await?;
         transaction.commit().await.map_err(database_error)
     }
-}
-
-/// A file that is certainly gone is absent for the first time. Any other failed check says
-/// only that its bytes must be read again.
-pub(super) async fn catalog_file_failed(
-    connection: &mut PgConnection,
-    absent_query: &'static str,
-    now: &str,
-    catalog_id: Option<i64>,
-    evidence: &Value,
-) -> Result<()> {
-    let query = if evidence["absent"] != true {
-        sqlx::query(queries::RECEIPTS_UNVERIFIED_CATALOG_FILE)
-    } else {
-        sqlx::query(absent_query).bind(now)
-    };
-    query
-        .bind(catalog_id)
-        .execute(connection)
-        .await
-        .map_err(database_error)?;
-    Ok(())
 }

@@ -1,7 +1,7 @@
 //! Bounded retention for the sets the daily schedule made, run only after a new one is verified.
 //!
 //! Only dumps named `<database>-scheduled-<time>-<uuid>.dump` and their two sidecars are ever
-//! considered. Manual and pre-change backups, directories and every other entry are left
+//! considered. Manual backups and those from before a change, directories and every other entry are left
 //! alone. A scheduled set that cannot be proven whole is neither counted nor removed.
 
 use std::{
@@ -17,23 +17,21 @@ use rustix::fs::{AtFlags, Dir, Mode, OFlags};
 use uuid::Uuid;
 
 use super::{
-    BackupManifest, COMPACT_EPOCH, MAX_BACKUP_BYTES, VerifiedBackup, checksum_file,
-    manifest_payload, manifest_version,
+    BackupManifest, COMPACT_EPOCH, MANIFEST_VERSION, MAX_BACKUP_BYTES, VerifiedBackup,
+    checksum_file, manifest_payload,
 };
 use crate::filesystem::Directory;
 
 const MANIFEST_LIMIT: u64 = 1_048_576;
-/// Scheduled sets kept once a new one has been verified (about one week of dailies).
-const RETAINED_SETS: usize = 7;
 
-struct BoundFile {
+pub(super) struct BoundFile {
     name: String,
-    descriptor: File,
+    pub(super) descriptor: File,
     metadata: Metadata,
 }
 
 impl BoundFile {
-    fn open(directory: &Directory, name: String) -> Result<Self> {
+    pub(super) fn open(directory: &Directory, name: String) -> Result<Self> {
         let descriptor = File::from(
             rustix::fs::openat(
                 directory.descriptor(),
@@ -72,7 +70,7 @@ impl BoundFile {
         })
     }
 
-    fn verify(&self, directory: &Directory) -> Result<()> {
+    pub(super) fn verify(&self, directory: &Directory) -> Result<()> {
         let current = Self::open(directory, self.name.clone())?;
         let before = &self.metadata;
         let after = &current.metadata;
@@ -100,7 +98,7 @@ impl BoundFile {
         Ok(())
     }
 
-    fn read_small(&self, directory: &Directory) -> Result<Vec<u8>> {
+    pub(super) fn read_small(&self, directory: &Directory) -> Result<Vec<u8>> {
         if self.metadata.len() > MANIFEST_LIMIT {
             return Err(Error::invalid(
                 "The backup retention metadata is oversized.",
@@ -121,7 +119,7 @@ impl BoundFile {
     }
 }
 
-fn names(directory: &Directory) -> Result<BTreeSet<String>> {
+pub(super) fn names(directory: &Directory) -> Result<BTreeSet<String>> {
     let entries = Dir::read_from(directory.descriptor())
         .map_err(|_| Error::unavailable("The backup directory cannot be enumerated."))?;
     let mut names = BTreeSet::new();
@@ -139,22 +137,48 @@ fn names(directory: &Directory) -> Result<BTreeSet<String>> {
     Ok(names)
 }
 
-fn scheduled_prefix(database: &str) -> String {
-    format!("{database}-scheduled-")
+/// The sets that a program made by itself. Each kind is counted on its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Kind {
+    Scheduled,
+    BeforeChange,
+}
+impl Kind {
+    pub(super) const ALL: [Self; 2] = [Self::Scheduled, Self::BeforeChange];
+    fn prefix(self, database: &str) -> String {
+        match self {
+            Self::Scheduled => format!("{database}-scheduled-"),
+            Self::BeforeChange => format!("{database}-before-change-"),
+        }
+    }
+    pub(super) fn name(self, database: &str, created_at: DateTime<Utc>) -> String {
+        format!(
+            "{}{}-{}.dump",
+            self.prefix(database),
+            created_at.format("%Y%m%dT%H%M%SZ"),
+            Uuid::new_v4()
+        )
+    }
+    pub(super) fn of(name: &str, database: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|kind| is_dump(name, &kind.prefix(database)))
+    }
 }
 
-pub(super) fn scheduled_name(database: &str, created_at: DateTime<Utc>) -> String {
-    format!(
-        "{}{}-{}.dump",
-        scheduled_prefix(database),
-        created_at.format("%Y%m%dT%H%M%SZ"),
-        Uuid::new_v4()
-    )
+/// The dump that a file of a set belongs to.
+pub(super) fn set_of(name: &str) -> &str {
+    name.strip_suffix(".manifest.json")
+        .or_else(|| name.strip_suffix(".sha256"))
+        .unwrap_or(name)
 }
 
 fn is_scheduled_dump(name: &str, database: &str) -> bool {
+    Kind::of(name, database) == Some(Kind::Scheduled)
+}
+fn is_dump(name: &str, prefix: &str) -> bool {
     let Some((timestamp, identity)) = name
-        .strip_prefix(&scheduled_prefix(database))
+        .strip_prefix(prefix)
         .and_then(|tail| tail.strip_suffix(".dump"))
         .and_then(|tail| tail.split_once('-'))
     else {
@@ -170,7 +194,7 @@ fn is_scheduled_dump(name: &str, database: &str) -> bool {
 fn same_family(manifest: &BackupManifest, newest: &BackupManifest) -> bool {
     let identity = &manifest.database_state;
     let expected = &newest.database_state;
-    if manifest.format_version != manifest_version()
+    if manifest.format_version != MANIFEST_VERSION
         || identity.database != expected.database
         || identity.server_address != expected.server_address
         || identity.server_port != expected.server_port
@@ -248,7 +272,7 @@ struct Plan {
 }
 
 impl Plan {
-    fn prepare(directory: &Directory, verified: &VerifiedBackup) -> Result<Self> {
+    fn prepare(directory: &Directory, verified: &VerifiedBackup, count: usize) -> Result<Self> {
         directory.verify_binding()?;
         let database = &verified.manifest.database_state.database;
         let newest = verified
@@ -264,10 +288,7 @@ impl Plan {
         }
         let mut bases = BTreeSet::new();
         for name in names(directory)? {
-            let base = name
-                .strip_suffix(".manifest.json")
-                .or_else(|| name.strip_suffix(".sha256"))
-                .unwrap_or(&name);
+            let base = set_of(&name);
             if is_scheduled_dump(base, database) {
                 bases.insert(base.to_owned());
             }
@@ -289,7 +310,7 @@ impl Plan {
                 .cmp(&left.created_at)
                 .then_with(|| left.name.cmp(&right.name))
         });
-        let remove = older.split_off(older.len().min(RETAINED_SETS - 1));
+        let remove = older.split_off(older.len().min(count.saturating_sub(1)));
         keep.append(&mut older);
         Ok(Self {
             keep,
@@ -343,7 +364,7 @@ pub(super) fn remove_interrupted(directory: &Directory, database: &str) -> usize
 fn remove_leftover(directory: &Directory, database: &str, name: &str) -> Result<()> {
     if name
         .strip_suffix(".partial")
-        .is_some_and(|base| is_scheduled_dump(base, database))
+        .is_some_and(|base| Kind::of(base, database).is_some())
     {
         let partial = File::from(open_entry(directory.descriptor(), name)?);
         if !owned_regular_file(&partial) {
@@ -393,15 +414,20 @@ fn unlink(parent: &File, name: &str, flags: AtFlags) -> Result<()> {
         .map_err(|_| Error::unavailable("An interrupted backup entry could not be removed."))
 }
 
-/// Returns how many scheduled sets were left in place because they could not be proven whole.
-pub(super) fn retain_newest(directory: &Directory, verified: &VerifiedBackup) -> Result<usize> {
-    Plan::prepare(directory, verified)?.remove_superseded(directory)
+/// Keeps the newest `count`. Returns how many scheduled sets were left in place because they
+/// could not be proven whole.
+pub(super) fn retain_newest(
+    directory: &Directory,
+    verified: &VerifiedBackup,
+    count: usize,
+) -> Result<usize> {
+    Plan::prepare(directory, verified, count)?.remove_superseded(directory)
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::LedgerRecord;
-    use super::super::{DatabaseState, SchemaIdentity, manifest_baseline};
+    use super::super::{DatabaseState, SchemaIdentity, compact_baseline};
     use super::*;
     use chrono::Duration;
     use sha2::{Digest, Sha256};
@@ -409,6 +435,8 @@ mod tests {
         os::unix::fs::{PermissionsExt, symlink},
         path::Path,
     };
+
+    const RETAINED_SETS: usize = 7;
 
     fn database() -> &'static str {
         "muselens_db"
@@ -430,11 +458,11 @@ mod tests {
         let digest = hex::encode(Sha256::digest(payload.as_bytes()));
         let epoch = COMPACT_EPOCH;
         let manifest = BackupManifest {
-            format_version: manifest_version(),
+            format_version: MANIFEST_VERSION,
             created_at,
             backup_file: name.clone(),
             backup_sha256: digest.clone(),
-            expected_baseline: manifest_baseline(),
+            expected_baseline: compact_baseline(),
             database_state: DatabaseState {
                 database: database().into(),
                 server_address: "192.0.2.1".into(),
@@ -444,7 +472,7 @@ mod tests {
                     epoch: epoch.into(),
                     baseline_version: 1,
                 }),
-                migration_ledger: vec![manifest_baseline()],
+                migration_ledger: vec![compact_baseline()],
             },
         };
         let path = directory.publish(&name, payload.as_bytes()).unwrap();
@@ -467,7 +495,7 @@ mod tests {
         let created_at = Utc::now() - Duration::seconds(seconds_ago);
         write_set(
             directory,
-            scheduled_name(database(), created_at),
+            Kind::Scheduled.name(database(), created_at),
             created_at,
         )
     }
@@ -513,7 +541,10 @@ mod tests {
         let sets: Vec<VerifiedBackup> = (0..RETAINED_SETS as i64 + 3)
             .map(|step| seed(&directory, step * 10))
             .collect();
-        assert_eq!(retain_newest(&directory, &sets[0]).unwrap(), 0);
+        assert_eq!(
+            retain_newest(&directory, &sets[0], RETAINED_SETS).unwrap(),
+            0
+        );
         for (index, set) in sets.iter().enumerate() {
             assert_eq!(complete(set), index < RETAINED_SETS, "set {index}");
         }
@@ -526,7 +557,10 @@ mod tests {
         let first = seed(&directory, 20);
         let second = seed(&directory, 10);
         let newest = seed(&directory, 0);
-        assert_eq!(retain_newest(&directory, &newest).unwrap(), 0);
+        assert_eq!(
+            retain_newest(&directory, &newest, RETAINED_SETS).unwrap(),
+            0
+        );
         assert!(complete(&first) && complete(&second) && complete(&newest));
         assert_eq!(names(&directory).unwrap().len(), 9);
     }
@@ -551,7 +585,10 @@ mod tests {
         // A copy of a scheduled set placed below the directory is not ours to prune either.
         let nested = seed(&before_change, 300_000);
         let sets = full(&directory);
-        assert_eq!(retain_newest(&directory, &sets[0]).unwrap(), 0);
+        assert_eq!(
+            retain_newest(&directory, &sets[0], RETAINED_SETS).unwrap(),
+            0
+        );
         assert!(!sets[RETAINED_SETS].path.exists());
         assert!(manual.iter().all(complete));
         assert!(complete(&guarded) && complete(&nested));
@@ -564,7 +601,7 @@ mod tests {
         let (_temporary, directory) = directory();
         let sets = full(&directory);
         let manual = seed_manual(&directory, 0);
-        assert!(retain_newest(&directory, &manual).is_err());
+        assert!(retain_newest(&directory, &manual, RETAINED_SETS).is_err());
         assert!(sets.iter().all(complete));
     }
 
@@ -591,7 +628,11 @@ mod tests {
                         .unwrap()
                 }
             }
-            assert_eq!(retain_newest(&directory, &sets[0]).unwrap(), 1, "{kind}");
+            assert_eq!(
+                retain_newest(&directory, &sets[0], RETAINED_SETS).unwrap(),
+                1,
+                "{kind}"
+            );
             assert!(damaged.path.exists(), "{kind}");
             // Seven proven sets stay; only the eighth proven one goes.
             assert!(sets[..RETAINED_SETS].iter().all(complete), "{kind}");
@@ -604,7 +645,7 @@ mod tests {
         let (_temporary, directory) = directory();
         let sets = full(&directory);
         std::fs::write(&sets[0].path, b"tampered-owned-backup").unwrap();
-        assert!(retain_newest(&directory, &sets[0]).is_err());
+        assert!(retain_newest(&directory, &sets[0], RETAINED_SETS).is_err());
         assert!(sets.iter().all(complete));
     }
 
@@ -615,7 +656,7 @@ mod tests {
         let ahead: Vec<VerifiedBackup> = (1..=RETAINED_SETS as i64)
             .map(|step| seed(&directory, -step * 10))
             .collect();
-        retain_newest(&directory, &newest).unwrap();
+        retain_newest(&directory, &newest, RETAINED_SETS).unwrap();
         assert!(complete(&newest));
         assert_eq!(names(&directory).unwrap().len(), RETAINED_SETS * 3);
         assert!(!ahead[0].path.exists());
@@ -635,7 +676,10 @@ mod tests {
                 manifest.database_state.migration_ledger = vec![earlier];
             });
         }
-        assert_eq!(retain_newest(&directory, &sets[0]).unwrap(), 0);
+        assert_eq!(
+            retain_newest(&directory, &sets[0], RETAINED_SETS).unwrap(),
+            0
+        );
         assert!(sets[..RETAINED_SETS].iter().all(complete));
         assert!(!sets[RETAINED_SETS].path.exists());
     }
@@ -645,7 +689,7 @@ mod tests {
         let (temporary, directory) = directory();
         let sets = full(&directory);
         let oldest = &sets[RETAINED_SETS];
-        let plan = Plan::prepare(&directory, &sets[0]).unwrap();
+        let plan = Plan::prepare(&directory, &sets[0], RETAINED_SETS).unwrap();
         std::fs::rename(&oldest.path, temporary.path().join("moved-original")).unwrap();
         directory
             .publish(
@@ -661,7 +705,7 @@ mod tests {
     fn only_the_remains_of_interrupted_runs_are_removed() {
         let (_temporary, directory) = directory();
         let kept = seed(&directory, 0);
-        let scheduled = format!("{}.partial", scheduled_name(database(), Utc::now()));
+        let scheduled = format!("{}.partial", Kind::Scheduled.name(database(), Utc::now()));
         let manual = format!(
             "{}-20261031T000000Z-{}.dump.partial",
             database(),
@@ -692,7 +736,7 @@ mod tests {
         let (temporary, directory) = directory();
         let outside = temporary.path().join("outside");
         std::fs::write(&outside, b"keep").unwrap();
-        let linked = format!("{}.partial", scheduled_name(database(), Utc::now()));
+        let linked = format!("{}.partial", Kind::Scheduled.name(database(), Utc::now()));
         symlink(&outside, directory.path().join(&linked)).unwrap();
         let nested = format!(".operation-{}", Uuid::new_v4());
         Directory::open(&directory.path().join(&nested), true, true).unwrap();
@@ -704,7 +748,7 @@ mod tests {
             std::fs::Permissions::from_mode(0o755),
         )
         .unwrap();
-        let clearable = format!("{}.partial", scheduled_name(database(), Utc::now()));
+        let clearable = format!("{}.partial", Kind::Scheduled.name(database(), Utc::now()));
         directory.publish(&clearable, b"half a dump").unwrap();
         assert_eq!(remove_interrupted(&directory, database()), 3);
         assert!(!directory.path().join(&clearable).exists());

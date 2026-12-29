@@ -6,12 +6,14 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { _electron } from 'playwright';
+import { launch } from './fixtures/electron.mjs';
+import { FIRST_STEPS } from './fixtures/first-screen.mjs';
 
 if (process.platform === 'win32') throw new Error('The home of this test has the folders of a Mac');
-const root = fileURLToPath(new URL('..', import.meta.url));
+// Without the \ at its end, which on Windows would hide the quote that Playwright puts behind it.
+const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const home = await mkdtemp(join(process.env.MUSELENS_TEST_BASE ?? homedir(), '.muselens-test-'));
 const support = join(home, 'Library', 'Application Support');
 const former = join(support, 'InstagramScrapper');
@@ -31,6 +33,8 @@ if (!helpers) {
     `#!/bin/sh
 former='${former}'; own='${own}'
 case "$*" in
+  'app-folder check'*) echo '{"data":"","refused":null}' ;;
+  'app-folder forget'*) echo '[]' ;;
   app-folder)
     if [ -e "$former-updates/trial.json" ]; then echo "{\\"data\\":\\"$former\\",\\"due\\":false,\\"waits\\":\\"update\\",\\"both\\":false}"
     elif [ -d "$former" ]; then echo "{\\"data\\":\\"$former\\",\\"due\\":true,\\"moves\\":true,\\"both\\":false}"
@@ -47,13 +51,13 @@ esac
 }
 const { MUSELENS_DATA: _, ...rest } = process.env;
 async function start(check) {
-  const app = await _electron.launch({
-    args: [...(process.platform === 'linux' ? ['--no-sandbox'] : []), root],
-    env: { ...rest, HOME: home, MUSELENS_TRIES_MOVING: '1', MUSELENS_HELPERS: helpers, MUSELENS_RESOURCES: join(root, '..', 'mac', 'Resources') },
+  const app = await launch({
+    args: [...(process.platform === 'linux' ? ['--no-sandbox'] : []), root, '--hidden'],
+    env: { ...rest, HOME: home, MUSELENS_TRIES_MOVING: '1', MUSELENS_HELPERS: helpers, MUSELENS_RESOURCES: join(root, '..', 'shared', 'Resources') },
   });
   try {
     const page = await app.firstWindow();
-    await page.getByText('아직 서버에 연결하지 않았습니다').waitFor();
+    await page.locator(FIRST_STEPS).waitFor();
     await check(app, page);
     await app.evaluate(({ app }) => app.quit()).catch(() => {});
   } finally {
@@ -82,6 +86,7 @@ await rm(trial);
 await start(async (app, page) => {
   await page.getByText(said).waitFor();
   assert.equal(await cookie(app), 'made-up');
+  assert.equal(JSON.parse(readFileSync(join(own, 'Chromium', 'settings.json'), 'utf8')).settings.theme.value, 'dark');
 });
 assert.ok(codes(own).some(({ code, from, to }) => code === 'folder_moved' && from === former && to === own));
 const left = () => readdirSync(support).filter((name) => /scrapper/i.test(name));

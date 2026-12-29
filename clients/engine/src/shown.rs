@@ -141,6 +141,12 @@ pub async fn small_picture(original: Arc<Vec<u8>>) -> Option<String> {
     use base64::{Engine, engine::general_purpose::STANDARD};
     Some(STANDARD.encode(picture_within(original, SIDE).await?))
 }
+/// Read from the first bytes only.
+pub(crate) fn width_of(original: &[u8]) -> Option<u32> {
+    let reader = image::ImageReader::new(Cursor::new(original));
+    let (width, _) = reader.with_guessed_format().ok()?.into_dimensions().ok()?;
+    Some(width)
+}
 /// A JPEG with neither side longer than `side`.
 pub(crate) async fn picture_within(original: Arc<Vec<u8>>, side: u32) -> Option<Vec<u8>> {
     tokio::task::spawn_blocking(move || draw(&original, side))
@@ -209,6 +215,8 @@ mod tests {
         image::DynamicImage::new_rgb8(1440, 1800)
             .write_to(&mut Cursor::new(&mut original), image::ImageFormat::Png)
             .unwrap();
+        assert_eq!(width_of(&original), Some(1440));
+        assert_eq!(width_of(b"no picture"), None);
         let small = small_picture(Arc::new(original)).await.unwrap();
         let small = image::load_from_memory(&STANDARD.decode(small).unwrap()).unwrap();
         assert_eq!((small.width(), small.height()), (384, 480));

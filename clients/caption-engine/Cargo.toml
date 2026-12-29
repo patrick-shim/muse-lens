@@ -1,6 +1,6 @@
 [package]
 name = "muselens-caption-engine"
-version = "0.0.14"
+version = "0.0.45"
 edition = "2024"
 rust-version = "1.90"
 publish = false
@@ -29,3 +29,4 @@ unused_must_use = "deny"
 
 [lints.clippy]
 all = "warn"
+too_many_lines = "warn"

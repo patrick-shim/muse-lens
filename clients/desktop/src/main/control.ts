@@ -10,7 +10,7 @@ import { createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LOWEST } from '../shared/line';
-import type { AppView, Screen } from '../shared/view';
+import type { AppView, MachineReading, Screen } from '../shared/view';
 import { parseCommand, parseProfileRequest } from './commands';
 import type { Requests } from './requests';
 
@@ -18,7 +18,7 @@ const REQUEST_BYTES = 64 * 1024;
 const REQUEST_TIME = 10_000;
 /** The system takes no longer name for a socket. */
 const NAME_BYTES = 100;
-const SCREENS: readonly string[] = ['collect', 'captions', 'profiles', 'history', 'settings'] satisfies Screen[];
+const SCREENS: readonly string[] = ['collect', 'captions', 'profiles', 'health', 'history', 'settings'] satisfies Screen[];
 
 export type ControlNeeds = {
   /** The private folder of the app. */
@@ -28,8 +28,14 @@ export type ControlNeeds = {
   view(): AppView;
   /** The photos to draw the line by, and what another line would save of them. */
   trial(from?: number): object;
+  /** The photos that were not saved lately because nobody was seen in them. */
+  dropped(): object;
+  machine(): Promise<MachineReading | undefined>;
   subscribe(listener: (view: AppView) => void): () => void;
   open(screen?: Screen): void;
+  /** Whether the window is open, and how long it stays so without use. */
+  window(): { open: boolean; seconds_left?: number };
+  putAway(): void;
   quit(): void;
 };
 
@@ -144,7 +150,10 @@ export class Control {
         return this.#watch(socket);
       case 'command': {
         const command = parseCommand(request['command']);
-        if (!command) return unknown();
+        if (!command) {
+          requests.unknown(request['command'], 'cli');
+          return unknown();
+        }
         if (command.type === 'switch-account') {
           // The window that asks would stand where nobody looks.
           if (request['confirmed'] !== true) return reply({ ok: false, code: 'confirmation_needed' });
@@ -161,12 +170,23 @@ export class Control {
         if (from !== undefined && !(typeof from === 'number' && from >= LOWEST && from <= 1)) return unknown();
         return reply({ ok: true, ...this.#needs.trial(from) });
       }
+      case 'dropped':
+        return reply({ ok: true, ...this.#needs.dropped() });
+      case 'machine': {
+        const reading = await this.#needs.machine();
+        return reply(reading ? { ok: true, reading } : { ok: false, code: 'failed' });
+      }
       case 'open': {
         const screen = request['screen'];
         if (screen !== undefined && !SCREENS.includes(screen as string)) return unknown();
         open(screen as Screen | undefined);
         return reply({ ok: true });
       }
+      case 'minimize':
+        this.#needs.putAway();
+        return reply({ ok: true });
+      case 'window':
+        return reply({ ok: true, window: this.#needs.window() });
       case 'quit':
         // The connection stays until the program has ended, so the other side knows when.
         socket.write('{"ok":true}\n');

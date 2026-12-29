@@ -9,4 +9,6 @@ UPDATE library.post_photos SET
  response_metadata=response_metadata||(d-ARRAY['status','detection_result','detector_name','detector_version',
  'detection_config_version','downloaded_at','completed_at','last_verified_at','updated_at','catalog_media_object_id',
  'catalog_source_record_id','catalog_media_source_link_id','catalog_file_instance_id','asset_id','source_host','source_path','source_url_sha256'])
+ ||jsonb_strip_nulls(jsonb_build_object('app_version',(SELECT c.app_version FROM library.receipts r
+  JOIN library.clients c ON c.id=r.agent_id WHERE r.kind='asset' AND r.asset_id=$2 ORDER BY r.created_at DESC LIMIT 1)))
  FROM (SELECT $1::jsonb) AS src(d) WHERE id=$2

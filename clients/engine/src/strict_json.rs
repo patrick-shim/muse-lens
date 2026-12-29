@@ -157,6 +157,15 @@ pub fn parse(bytes: &[u8], maximum: usize) -> Result<Value> {
     }
     Ok(value)
 }
+/// The one request on stdin of a command, if it is one and not longer than this.
+pub fn asked<T: serde::de::DeserializeOwned>(maximum: usize) -> Option<T> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    let mut input = std::io::stdin().take(maximum as u64 + 1);
+    input.read_to_end(&mut bytes).ok()?;
+    serde_json::from_value(parse(&bytes, maximum).ok()?).ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

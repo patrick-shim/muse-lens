@@ -1,15 +1,16 @@
 //! The words of `muselens_core::situations` for the screens.
 use muselens_core::{
-    contracts::web::{PaceReason, ProblemKind, WaitReason},
+    contracts::web::{HealthPart, PaceReason, ProblemKind, WaitReason},
     situations::{
-        CLAIM_WAITS, Folder, News, Refusal, Situation, Trial, Words, pace_wait, problem, waiting,
+        CLAIM_WAITS, Folder, NEXT_TRIES, News, Refusal, Situation, Skip, Start, Trial, Unread,
+        Unwritten, Words, next_try, pace_wait, part_name, problem, told_after, waiting,
     },
 };
 use serde_json::{Map, Value, json};
 
 use crate::typescript::HEADER;
 
-const TYPES: &str = r#"import type { PaceReason, ProblemKind, WaitReason } from './web-v1';
+const TYPES: &str = r#"import type { HealthPart, NextTry, PaceReason, ProblemKind, WaitReason } from './web-v1';
 
 export type Words = {
   tone: 'ok' | 'warn' | 'bad';
@@ -18,6 +19,8 @@ export type Words = {
   doing: string;
   /** Left out when there is nothing for the owner to do. */
   youCan?: string;
+  /** The same for Windows, where the owner does something else there. */
+  onWindows?: string;
 };
 "#;
 
@@ -40,17 +43,45 @@ const PACES: [PaceReason; 4] = [
     PaceReason::Stopped,
 ];
 
-const PROBLEMS: [ProblemKind; 4] = [
+const PROBLEMS: [ProblemKind; 21] = [
     ProblemKind::FailedJob,
     ProblemKind::FailedPhotos,
     ProblemKind::Archive,
     ProblemKind::DatabaseCertificate,
+    ProblemKind::DatabaseCertificateEnded,
+    ProblemKind::DatabaseFull,
+    ProblemKind::DatabaseReadOnly,
+    ProblemKind::KeptNames,
+    ProblemKind::BackupOverdue,
+    ProblemKind::BackupCopyOverdue,
+    ProblemKind::ServerDiskFull,
+    ProblemKind::ArchiveFull,
+    ProblemKind::WorkStuck,
+    ProblemKind::SkippedPosts,
+    ProblemKind::DamagedPhotos,
+    ProblemKind::MissingFiles,
+    ProblemKind::DamagedFiles,
+    ProblemKind::SmallPhotos,
+    ProblemKind::ArchiveSlow,
+    ProblemKind::ArchiveCheckFailed,
+    ProblemKind::ChosenLate,
+];
+
+const PARTS: [HealthPart; 5] = [
+    HealthPart::Server,
+    HealthPart::Database,
+    HealthPart::Archive,
+    HealthPart::Backup,
+    HealthPart::Captions,
 ];
 
 fn said(words: Words) -> Value {
     let mut said = json!({"tone": words.tone.name(), "title": words.title, "doing": words.doing});
     if let Some(can) = words.you_can {
         said["youCan"] = can.into();
+    }
+    if let Some(can) = words.on_windows {
+        said["onWindows"] = can.into();
     }
     said
 }
@@ -103,8 +134,18 @@ pub fn file() -> Result<String, String> {
         |each| each.name().into(),
         |each| said(each.words()),
     )?;
+    let starts = list(
+        Start::ALL,
+        |each| each.name().into(),
+        |each| said(each.words()),
+    )?;
     let trials = list(
         Trial::ALL,
+        |each| each.name().into(),
+        |each| said(each.words()),
+    )?;
+    let unread = list(
+        Unread::ALL,
         |each| each.name().into(),
         |each| said(each.words()),
     )?;
@@ -126,19 +167,46 @@ pub fn file() -> Result<String, String> {
             json!({"tone": line.tone.name(), "text": line.text})
         },
     )?;
+    let skips = list(
+        Skip::ALL,
+        |each| each.name().into(),
+        |each| each.line().text.into(),
+    )?;
+    let unwritten = list(
+        Unwritten::ALL,
+        |each| each.name().into(),
+        |each| each.line().text.into(),
+    )?;
+    let tries = list(
+        &NEXT_TRIES,
+        |next| json!(next),
+        |next| next_try(next).into(),
+    )?;
     let problems = list(
         &PROBLEMS,
         |kind| json!(kind),
         |kind| {
             let said = problem(kind);
-            json!({"title": said.title, "text": said.text})
+            json!({"title": said.title, "text": said.text, "tone": said.tone.name(), "toldAfter": said.told_after})
         },
+    )?;
+    let parts = list(&PARTS, |part| json!(part), |part| part_name(part).into())?;
+    let told: Vec<_> = Situation::ALL
+        .iter()
+        .filter_map(|each| Some((each, told_after(*each)?)))
+        .collect();
+    let told = list(
+        &told,
+        |(each, _)| each.name().into(),
+        |(_, minutes)| minutes.into(),
     )?;
     let folder_names = Folder::ALL
         .iter()
         .map(|each| format!("'{}'", each.name()))
         .collect::<Vec<_>>()
         .join(" | ");
+    let most = muselens_core::chosen::MOST;
+    let sets = muselens_core::chosen::SETS;
     Ok(format!(
         "{HEADER}{TYPES}
 /** Why work waits or stands still. */
@@ -152,8 +220,14 @@ export const REFUSALS: Record<string, Words> & {{ unknown: Words }} = {refusals}
 /** What became of the app's folder under the name of the earlier app. */
 export const FOLDERS: Record<{folder_names}, Words> = {folders};
 
+/** Why the app does not start at all. */
+export const STARTS: Record<string, Words> = {starts};
+
 /** Why a trial of the line for doubtful photos ended early. `failed` is for every other name. */
 export const TRIALS: Record<string, Words> & {{ failed: Words }} = {trials};
+
+/** Which file of the app could not be read as it started, and what it started from. */
+export const UNREAD: Record<string, Words> = {unread};
 
 /** A waiting job, when the time it goes on is known (`timed`) and when not (`open`). */
 export const WAITS: Record<WaitReason, Record<'timed' | 'open', {{ label: string; situation: Situation }}>> = {waits};
@@ -168,8 +242,34 @@ export const CLAIM_WAITS = {claims} as const satisfies Record<string, Situation>
 export const NEWS = {news} as const;
 export type News = keyof typeof NEWS;
 
-/** A problem of the server. `{{who}}` is the profile and `{{count}}` the number. */
-export const PROBLEMS: Record<ProblemKind, {{ title: string; text: string }}> = {problems};
+/** So many profiles can be chosen at once, now or for one set. */
+export const MOST_CHOSEN = {most};
+/** So many sets of them can one computer have, each with a rhythm of its own. */
+export const MOST_SETS = {sets};
+
+/**
+ * A problem of the server. `{{who}}` is the profile and `{{count}}` the number. The owner is
+ * notified once it has lasted `toldAfter` minutes, or never.
+ */
+export const PROBLEMS: Record<
+  ProblemKind,
+  {{ title: string; text: string; tone: Words['tone']; toldAfter: number | null }}
+> = {problems};
+
+/** Why a post could not be collected with all of its photos. */
+export const SKIPS: Record<string, string> = {skips};
+
+/** Why no caption came of a photo. `format` is for every other name that begins so, `unknown` for the rest. */
+export const UNWRITTEN: Record<string, string> & {{ format: string; unknown: string }} = {unwritten};
+
+/** When such a post is opened again. */
+export const NEXT_TRIES: Record<NextTry, string> = {tries};
+
+/** What the parts of the server are called. */
+export const PARTS: Record<HealthPart, string> = {parts};
+
+/** The same for a situation. One that is not here is never notified of. */
+export const TOLD_AFTER: Partial<Record<Situation, number>> = {told};
 ",
         names.concat()
     ))

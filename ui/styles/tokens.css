@@ -1,4 +1,6 @@
-/* Colors of UI mockups v1. The device decides until data-theme says otherwise. */
+/* How everything looks: every color, size, space, corner, shadow and time stands here, and the other
+   styles name it. `scripts/tidy.mjs` refuses a value of its own in them. The colors are those of UI
+   mockups v1. The device decides between light and dark until data-theme says otherwise. */
 :root {
   --bg: #eef0f8;
   --surface: #ffffff;
@@ -18,6 +20,8 @@
   --bad-bg: #ffe4e9;
   --select: #e9e6ff;
   --on-select: #4a2fd0;
+  --other: #d9f1f6;
+  --on-other: #0a5a6e;
   --accent: #7a4dff;
   --switch-on: #4a2fd0;
   --switch-off: #7f829f;
@@ -25,15 +29,176 @@
   --name: linear-gradient(95deg, #5b35e6, #c81d8c 70%, #e0455a);
   --shadow: 0 1px 2px #2a2c5012, 0 10px 30px #2a2c5012;
   /* Only for what is in progress right now. */
-  --live: linear-gradient(90deg, #3b4bff, #9a27f0 38%, #ff2b92 70%, #ff9a3d);
+  --live-1: #3b4bff;
+  --live-2: #9a27f0;
+  --live-3: #ff2b92;
+  --live-4: #ff9a3d;
+  --live: linear-gradient(90deg, var(--live-1), var(--live-2) 38%, var(--live-3) 70%, var(--live-4));
   --font: 'Wanted Sans Variable', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
   --radius-panel: 20px;
   --radius-control: 12px;
   --target: 42px;
+  --at-once: 0s;
   --fast: 140ms;
   --move: 420ms;
   --ease: cubic-bezier(0.22, 0.8, 0.26, 1);
   color-scheme: light;
+}
+
+/* In a large window the small letters are one step larger. */
+@media (min-width: 1500px) and (min-height: 860px) {
+  :root:root {
+    --size-12: 13px;
+    --size-13: 14px;
+    --size-14: 15px;
+    --size-15: 16px;
+    --size-16: 17px;
+  }
+}
+
+/* Steps. Each has the number it was drawn with as its name and can have another value. */
+:root {
+  --size-12: 12px;
+  --size-13: 13px;
+  --size-14: 14px;
+  --size-15: 15px;
+  --size-16: 16px;
+  --size-18: 18px;
+  --size-20: 20px;
+  --size-22: 22px;
+  --size-26: 26px;
+  --size-30: 30px;
+  --size-34: 34px;
+  --size-44: 44px;
+  /* The number to compare, as large as the window lets it be. */
+  --size-digits: clamp(44px, 9vw, 72px);
+
+  --weight-text: 500;
+  --weight-medium: 600;
+  --weight-strong: 650;
+  --weight-bold: 700;
+  --weight-heavy: 750;
+  --weight-black: 800;
+
+  --track-display: -0.035em;
+  --track-title: -0.03em;
+  --track-heading: -0.02em;
+  --track-text: -0.01em;
+  --track-wide: 0.02em;
+  --track-caps: 0.08em;
+
+  --space-4: 4px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-10: 10px;
+  --space-12: 12px;
+  --space-14: 14px;
+  --space-16: 16px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --space-28: 28px;
+  --space-32: 32px;
+  --space-40: 40px;
+
+  --radius-2: 2px;
+  --radius-4: 4px;
+  --radius-6: 6px;
+  --radius-8: 8px;
+  --radius-10: 10px;
+  --radius-12: 12px;
+  --radius-14: 14px;
+  --radius-16: 16px;
+  --radius-round: 999px;
+}
+
+/* On photos and what is dark or light in every theme. */
+:root {
+  --on-photo: #fff;
+  --on-paper: #191a33;
+  --plate: #191a33e6;
+  --plate-small: #191a33e0;
+  --writing: linear-gradient(90deg, #5b35e6, #c81d8c);
+  --scan: linear-gradient(#fff0, #ffffff6b);
+  --paused: #f08a3c;
+  --knob: #fff;
+  --on-mark: #fff;
+  --veil: #0a0b1c80;
+  /* The way of a photo: one that comes, why one bursts, and the lines of a caption. */
+  --on-ahead: #747796;
+  --why: #4d5070;
+  --why-known: #5b35e6;
+  --on-why: #fff;
+  --ring-known: #8f6bff;
+  --sheet: #fffffff0;
+  --on-sheet: #5a5d80;
+  /* White on each of these is at least 4.5 to 1. */
+  --on-face: #fff;
+  --face-0: linear-gradient(135deg, #4a55ff, #7a35e8);
+  --face-1: linear-gradient(135deg, #8a2be0, #c81d8c);
+  --face-2: linear-gradient(135deg, #d6186f, #c23a2b);
+  --face-3: linear-gradient(135deg, #b8441a, #9a5a00);
+  --face-4: linear-gradient(135deg, #0a7a57, #0b6f86);
+  --face-5: linear-gradient(135deg, #1a6fc4, #3f4fd8);
+  /* Around one large photo it is dark. */
+  --room: #101122;
+  --room-empty: #1e2040;
+  --room-hover: #ffffff1f;
+  --room-text: #f3f3fc;
+  --room-text-2: #b9bbd9;
+  --room-text-3: #9ea0c4;
+  /* The band of readings, which is drawn: ticker.tsx reads them. */
+  --sign: #111328;
+  --sign-ok: #9be7ff;
+  --sign-warn: #ffc061;
+  --sign-hot: #ff6b80;
+  --sign-label: #a3a9d6;
+  --sign-off: #ffffff14;
+  --sign-line: #ffffff24;
+  --sign-name-1: #b0a2ff;
+  --sign-name-2: #ff86c1;
+  --sign-name-3: #ffab90;
+
+  --shadow-window: 0 20px 60px #0a0b1c40;
+  --shadow-dialog: 0 20px 60px #0a0b1c66;
+  --shadow-photo: 0 8px 18px #20104040;
+  --shadow-card: 0 8px 20px #20104038;
+  --shadow-gate: 0 4px 14px #20104040;
+  --shadow-knob: 0 6px 18px #4a2fd066;
+  --shadow-raised: 0 1px 4px #2a2c5024;
+  --shadow-switch: 0 1px 3px #0004;
+  --shadow-stack: -5px -5px 0 -1px var(--surface), -6px -6px 0 0 var(--line);
+  --shadow-edge: 0 0 0 1px #0a0b1c1f, inset 0 0 0 1px #0a0b1c1f;
+}
+
+/* Motion: --fast and --move for nearly everything, and what has a time of its own. */
+:root {
+  --brief: 200ms;
+  --swap: 260ms;
+  --turn-time: 320ms;
+  --arrive: 520ms;
+  --fade: 0.5s;
+  --vanish: 0.6s;
+  --blink: 0.7s;
+  --shimmer: 0.9s;
+  --pulse: 1.2s;
+  --sweep: 1.4s;
+  --scan-time: 1.5s;
+  --turning: 1.6s;
+  /* A photo on its way. It bursts once it has fallen, and why comes when it is gone. */
+  --travel: 1.5s;
+  --settle: 0.7s;
+  --lean: 0.9s;
+  --rise-time: 0.95s;
+  --fall-times: 0.9s, 0.55s, 0.55s, 0.5s, 0.3s;
+  --fall-delays: 0s, 0.5s, 0.5s, 0.5s, 0.5s;
+  --burst: 1.55s;
+  --burst-wait: 1.05s;
+  --why-time: 2.1s;
+  --why-wait: 1.95s;
+  --ring-time: 0.7s;
+  --ease-travel: cubic-bezier(0.45, 0.1, 0.3, 1);
+  --ease-fall: cubic-bezier(0.5, 0, 0.8, 0.6);
+  --ease-burst: cubic-bezier(0.1, 0.75, 0.35, 1);
 }
 
 :root[data-theme='dark'] {
@@ -55,6 +220,8 @@
   --bad-bg: #4a2140;
   --select: #3a3378;
   --on-select: #d3caff;
+  --other: #12414d;
+  --on-other: #a5e6f5;
   --name: linear-gradient(95deg, #a393ff, #ff6fb5 70%, #ff9a7a);
   --switch-on: #7a63ff;
   --switch-off: #7376a3;
@@ -83,6 +250,8 @@
     --bad-bg: #4a2140;
     --select: #3a3378;
     --on-select: #d3caff;
+    --other: #12414d;
+    --on-other: #a5e6f5;
     --name: linear-gradient(95deg, #a393ff, #ff6fb5 70%, #ff9a7a);
     --switch-on: #7a63ff;
     --switch-off: #7376a3;

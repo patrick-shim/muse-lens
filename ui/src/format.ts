@@ -32,6 +32,13 @@ const two = (value: number) => String(value).padStart(2, '0');
 
 export const date = (when: Date) =>
   `${when.getFullYear()}년 ${when.getMonth() + 1}월 ${when.getDate()}일`;
+/** A day in little room. An earlier year is told without the day. */
+export function shortDate(when: Date, now = new Date()) {
+  const days = daysBetween(when, now);
+  if (days === 0) return '오늘';
+  if (days === 1) return '어제';
+  return when.getFullYear() === now.getFullYear() ? `${when.getMonth() + 1}월 ${when.getDate()}일` : `${when.getFullYear()}년 ${when.getMonth() + 1}월`;
+}
 
 /** A time that is coming: `07:20`, `내일 07:20`, `1월 3일 07:20`. */
 export function until(when: Date, now = new Date()) {
@@ -52,4 +59,10 @@ export function ago(when: Date, now = new Date()) {
   if (days === 1) return '어제';
   if (days < 7) return `${days}일 전`;
   return date(when);
+}
+
+/** The size of a file as one reads it, never as zero. */
+export function fileSize(bytes: number) {
+  if (bytes < 1_000_000) return `${count(Math.max(1, Math.round(bytes / 1000)))}KB`;
+  return bytes < 1_000_000_000 ? `${(bytes / 1_000_000).toFixed(1)}MB` : `${(bytes / 1_000_000_000).toFixed(1)}GB`;
 }

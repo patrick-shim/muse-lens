@@ -4,7 +4,7 @@
     const parsed = new URL(location.href);
     const route = parsed.pathname.match(/^\/(?:p|reel|tv)\/([A-Za-z0-9_-]+)\/?$/);
     if (parsed.protocol !== 'https:' ||
-        !['www.instagram.com', 'instagram.com'].includes(parsed.hostname) ||
+        !__INSTAGRAM_HOSTS__.includes(parsed.hostname) ||
         (parsed.port !== '' && parsed.port !== '443') ||
         parsed.username || parsed.password || !route ||
         route[1] !== expectedShortcode) return 'wrong_page';

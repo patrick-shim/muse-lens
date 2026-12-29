@@ -20,6 +20,7 @@ pub enum Disposition {
     Resumable,
     RetryableFailed,
     Cancelled,
+    /// The server could not be asked.
     NeedsAttention,
 }
 
@@ -33,10 +34,19 @@ pub struct Selection {
 
 pub struct Projection {
     pub recovery: Option<Selection>,
-    pub can_save_current: bool,
     pub cooldown_readiness: CooldownReadiness,
-    /// The server ended this work and nothing of it is still on its way.
-    pub ended: bool,
+    pub over: Option<Over>,
+}
+
+/// Why work that is kept here never goes on.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Over {
+    /// It is done, or the server ended it, and nothing of it is still on its way. What a request
+    /// that was cut off came to changes nothing about that any more.
+    Ended,
+    /// The server has no such job for this computer, as after its database went back to an
+    /// older backup. An unsettled receipt of that job can never be settled either.
+    Unknown,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -57,7 +67,6 @@ pub(crate) fn cooldown_target<'a>(
     let profile = campaign.profile_username.as_deref();
     let job = campaign.job.as_ref()?;
     if campaign.exhausted
-        || !state.records.is_empty()
         || campaign.processing_model_manifest != model_manifest
         || job.resolution_intent.is_some()
     {
@@ -72,8 +81,10 @@ pub(crate) fn cooldown_target<'a>(
     ))
 }
 
-/// The server ends a job when its profile was switched off or removed. A run of all
-/// profiles goes on with the next one.
+/// The work on one profile ended: the server ends it when the profile was switched off or
+/// removed, and the app when it cannot go on there. A run of all profiles stopped then and told
+/// why. When it is taken up again it goes on with the next one, and the next run looks at this
+/// profile anew. It would otherwise stop at the same place for ever.
 pub(crate) fn skipped(
     selected: Option<&str>,
     job: &crate::journal::ActiveJob,
@@ -82,7 +93,7 @@ pub(crate) fn skipped(
     selected.is_none()
         && job.resolution_intent.is_none()
         && status.terminal
-        && status.state.as_str() == "cancelled"
+        && matches!(status.state.as_str(), "cancelled" | "failed")
 }
 
 pub(crate) fn transient_status_read(error: &Error) -> bool {
@@ -96,6 +107,9 @@ pub(crate) fn cooldown_status(
 ) -> CooldownReadiness {
     if skipped(selected, job, status) {
         CooldownReadiness::Ready
+    } else if matches!(status.state.as_str(), "leased" | "running") {
+        // The word that this run ended was lost. The server ends it by itself in a moment.
+        CooldownReadiness::PendingProcessing
     } else if status.state.as_str() != "queued" || status.terminal {
         CooldownReadiness::Blocked
     } else if status.processing.pending != 0 {
@@ -113,7 +127,6 @@ pub(crate) fn unavailable(state: &State, temporary: bool) -> Projection {
             job_id: campaign.job.as_ref().map(|job| job.job_id),
             disposition: Disposition::NeedsAttention,
         }),
-        can_save_current: false,
         cooldown_readiness: if temporary
             && cooldown_target(state, APPROVED_MODEL_MANIFEST).is_some()
         {
@@ -121,7 +134,14 @@ pub(crate) fn unavailable(state: &State, temporary: bool) -> Projection {
         } else {
             CooldownReadiness::Blocked
         },
-        ended: false,
+        over: None,
+    }
+}
+
+fn unknown(state: &State) -> Projection {
+    Projection {
+        over: Some(Over::Unknown),
+        ..unavailable(state, false)
     }
 }
 
@@ -137,7 +157,8 @@ pub async fn job_status(
             if error.kind == Kind::Protocol {
                 let mut unknown = Error::new(Kind::RecoveryStatus);
                 unknown.status = error.status;
-                unknown
+                unknown.code.clone_from(&error.code);
+                unknown.because_of(&error)
             } else {
                 error
             }
@@ -161,7 +182,6 @@ pub fn retry_target(state: &State, expected: RetryIdentity) -> Result<&str> {
         || job.job_id != expected.job_id
         || campaign.exhausted
         || job.resolution_intent.is_some()
-        || !state.records.is_empty()
     {
         return Err(Error::new(Kind::RetryRefused));
     }
@@ -179,9 +199,7 @@ pub fn authorize_retry(
     retry_target(state, expected)?;
     if status.campaign_id != expected.campaign_id
         || status.job_id != expected.job_id
-        || !status.terminal
-        || status.state.as_str() != "failed"
-        || status.processing.pending != 0
+        || !status.may_begin_again()
     {
         return Err(Error::new(Kind::RetryRefused));
     }
@@ -192,101 +210,63 @@ pub async fn selection(api: &ApiClient, state: &State) -> Result<Projection> {
     let Some(campaign) = &state.campaign else {
         return Ok(Projection {
             recovery: None,
-            can_save_current: false,
             cooldown_readiness: CooldownReadiness::Blocked,
-            ended: false,
+            over: None,
         });
     };
-    let mut can_save_current = !campaign.exhausted && state.records.is_empty();
     let mut selection = Selection {
         profile_username: campaign.profile_username.clone(),
         campaign_id: campaign.campaign_id,
         job_id: campaign.job.as_ref().map(|job| job.job_id),
         disposition: Disposition::Resumable,
     };
-    // Resume owns the existing read-only receipt reconciliation, never Retry.
-    if !state.records.is_empty() {
-        return Ok(Projection {
-            recovery: Some(selection),
-            can_save_current: false,
-            cooldown_readiness: CooldownReadiness::Blocked,
-            ended: false,
-        });
-    }
+    // Resume asks the server first what became of the requests that were cut off.
+    let unsettled = !state.records.is_empty();
     let mut cooldown_readiness = CooldownReadiness::Blocked;
-    let mut ended = false;
+    // Stopped between its last answer and its end.
+    let mut over = campaign.exhausted.then_some(Over::Ended);
     if let Some(job) = &campaign.job {
         let status = match job_status(api, campaign.campaign_id, job.job_id).await {
             Ok(status) => status,
+            Err(error) if error.is_not_found() => return Ok(unknown(state)),
             Err(error) if transient_status_read(&error) => return Ok(unavailable(state, true)),
+            Err(_) if unsettled => {
+                return Ok(Projection {
+                    recovery: Some(selection),
+                    cooldown_readiness,
+                    over,
+                });
+            }
+            // It is only shown here, and takes no other profile away.
+            Err(error) if error.is_unread() => return Ok(unavailable(state, false)),
             Err(error) => return Err(error),
         };
         if cooldown_target(state, APPROVED_MODEL_MANIFEST).is_some() {
             cooldown_readiness =
                 cooldown_status(campaign.profile_username.as_deref(), job, &status);
         }
-        can_save_current &= !matches!(status.state.as_str(), "leased" | "running");
-        selection.disposition = if status.state.as_str() == "paused"
-            || (!status.terminal
-                && job.resolution_intent.is_some()
-                && status.state.as_str() != "processing")
-        {
-            Disposition::NeedsAttention
-        } else if skipped(campaign.profile_username.as_deref(), job, &status) {
+        let identity = RetryIdentity {
+            campaign_id: campaign.campaign_id,
+            job_id: job.job_id,
+        };
+        selection.disposition = if skipped(campaign.profile_username.as_deref(), job, &status) {
             Disposition::Resumable
         } else if status.terminal && status.state.as_str() == "cancelled" {
-            ended = status.processing.pending == 0;
+            over = (status.processing.pending == 0).then_some(Over::Ended);
             Disposition::Cancelled
-        } else if status.terminal && status.state.as_str() == "failed" {
-            if job.resolution_intent.as_deref() == Some("park_profile") {
-                Disposition::Resumable
-            } else if authorize_retry(
-                state,
-                &status,
-                RetryIdentity {
-                    campaign_id: campaign.campaign_id,
-                    job_id: job.job_id,
-                },
-            )
-            .is_ok()
-            {
-                Disposition::RetryableFailed
-            } else {
-                Disposition::NeedsAttention
-            }
+        } else if authorize_retry(state, &status, identity).is_ok() {
+            Disposition::RetryableFailed
         } else {
+            // Going on finds a way for all others, if need be with a new run, or says why not: the
+            // owner may have paused it on the server.
             Disposition::Resumable
         };
     }
     Ok(Projection {
         recovery: Some(selection),
-        can_save_current,
         cooldown_readiness,
-        ended,
+        over,
     })
-}
-
-/// A move never executes/reconciles network mutations. Uncertain receipts or
-/// an authoritative live browser run must first settle through normal Resume.
-pub async fn authorize_transition(
-    api: &ApiClient,
-    state: &State,
-    expected: crate::saved_runs::Identity,
-) -> Result<()> {
-    if !expected.matches(state) || !state.records.is_empty() {
-        return Err(Error::new(Kind::SavedRunRefused));
-    }
-    if let Some(job) = state
-        .campaign
-        .as_ref()
-        .and_then(|campaign| campaign.job.as_ref())
-    {
-        let status = job_status(api, expected.campaign_id, job.job_id).await?;
-        if matches!(status.state.as_str(), "leased" | "running") {
-            return Err(Error::new(Kind::SavedRunRefused));
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -361,7 +341,7 @@ mod tests {
                 CooldownReadiness::TemporarilyUnverified,
                 Disposition::NeedsAttention,
             ),
-            (CooldownReadiness::Blocked, Disposition::NeedsAttention),
+            (CooldownReadiness::Blocked, Disposition::Resumable),
         ] {
             let projection = selection(&peer.client, &saved).await.unwrap();
             assert_eq!(projection.cooldown_readiness, readiness);
@@ -445,17 +425,18 @@ mod tests {
         for (kind, pending, park, targeted, expected_disposition) in [
             ("succeeded", 0, false, false, Disposition::Resumable),
             ("queued", 0, false, true, Disposition::Resumable),
-            ("paused", 0, false, true, Disposition::NeedsAttention),
-            ("paused", 0, true, true, Disposition::NeedsAttention),
-            ("queued", 0, true, true, Disposition::NeedsAttention),
-            ("leased", 0, true, true, Disposition::NeedsAttention),
-            ("running", 0, true, true, Disposition::NeedsAttention),
+            ("paused", 0, false, true, Disposition::Resumable),
+            ("paused", 0, true, true, Disposition::Resumable),
+            ("queued", 0, true, true, Disposition::Resumable),
+            ("leased", 0, true, true, Disposition::Resumable),
+            ("running", 0, true, true, Disposition::Resumable),
             ("processing", 1, true, true, Disposition::Resumable),
             ("failed", 0, true, false, Disposition::Resumable),
             ("cancelled", 0, false, true, Disposition::Cancelled),
             ("cancelled", 1, false, false, Disposition::Resumable),
-            ("failed", 1, false, true, Disposition::NeedsAttention),
-            ("failed", 0, false, false, Disposition::NeedsAttention),
+            ("failed", 1, false, true, Disposition::Resumable),
+            ("failed", 0, false, false, Disposition::Resumable),
+            ("failed", 1, false, false, Disposition::Resumable),
         ] {
             let (mut saved, expected) = saved();
             let campaign = saved.campaign.as_mut().unwrap();
@@ -483,41 +464,8 @@ mod tests {
         }
     }
     #[tokio::test]
-    async fn pending_receipts_keep_reconciliation_and_unavailable_status_never_enables_retry() {
-        let (mut saved, expected) = saved();
-        saved.records.push(Record {
-            request_id: Uuid::new_v4(),
-            run_identity: saved
-                .campaign
-                .as_ref()
-                .unwrap()
-                .job
-                .as_ref()
-                .unwrap()
-                .run_id,
-            operation: "post.resume".into(),
-            request_sha256: "b".repeat(64),
-            created_at: "2026-01-01T00:00:00Z".into(),
-            response_binding: None,
-        });
-        saved
-            .campaign
-            .as_mut()
-            .unwrap()
-            .job
-            .as_mut()
-            .unwrap()
-            .resolution_intent = Some("park_profile".into());
-        let peer = Peer::start(vec![], Uuid::new_v4()).await;
-        let projection = selection(&peer.client, &saved).await.unwrap();
-        assert_eq!(
-            projection.recovery.unwrap().disposition,
-            Disposition::Resumable
-        );
-        assert_eq!(projection.cooldown_readiness, CooldownReadiness::Blocked);
-        assert!(peer.finish().await.is_empty());
-        assert!(retry_target(&saved, expected).is_err());
-        saved.records.clear();
+    async fn unavailable_status_never_enables_retry() {
+        let (saved, _) = saved();
         let peer = Peer::start(
             vec![Reply::Json(
                 503,
@@ -535,6 +483,35 @@ mod tests {
                 .disposition,
             Disposition::NeedsAttention
         );
+        peer.finish().await;
+    }
+    /// It is only shown, and the other profiles have to be shown as well.
+    #[tokio::test]
+    async fn a_status_that_cannot_be_read_takes_only_its_own_run_away() {
+        let (saved, expected) = saved();
+        let mut unread = status(expected, "failed", 0);
+        unread["processing"]["total"] = json!(-1);
+        let peer = Peer::start(
+            vec![Reply::Json(200, unread.clone()), Reply::Json(200, unread)],
+            Uuid::new_v4(),
+        )
+        .await;
+        let projection = selection(&peer.client, &saved).await.unwrap();
+        let kept = projection.recovery.unwrap().disposition;
+        assert_eq!(kept, Disposition::NeedsAttention);
+        assert_eq!(projection.over, None);
+        // Where the status decides, the error says what it is.
+        let error = job_status(&peer.client, expected.campaign_id, expected.job_id)
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(error.kind, Kind::RecoveryStatus);
+        assert_eq!(
+            error.misfit(),
+            Some("JobFinalStatusResponse.processing.total:minimum")
+        );
+        let told = muselens_core::situations::Situation::ServerUnread;
+        assert_eq!(error.situation(), told);
         peer.finish().await;
     }
     #[tokio::test]
@@ -573,91 +550,69 @@ mod tests {
         let pending = JobFinalStatusResponse::decode(status(expected, "failed", 1)).unwrap();
         assert!(authorize_retry(&saved, &pending, expected).is_err());
     }
-
     #[tokio::test]
-    async fn moving_checks_server_lease_without_changing_recovery_disposition() {
-        for kind in [
-            "leased",
-            "running",
-            "queued",
-            "paused",
-            "processing",
-            "failed",
-            "succeeded",
-            "cancelled",
+    async fn a_request_that_was_cut_off_stands_in_nobodys_way() {
+        for (kind, pending, disposition, over) in [
+            ("leased", 0, Disposition::Resumable, None),
+            ("running", 0, Disposition::Resumable, None),
+            ("queued", 0, Disposition::Resumable, None),
+            ("paused", 0, Disposition::Resumable, None),
+            ("processing", 1, Disposition::Resumable, None),
+            ("succeeded", 0, Disposition::Resumable, None),
+            ("failed", 0, Disposition::RetryableFailed, None),
+            ("failed", 1, Disposition::Resumable, None),
+            ("cancelled", 0, Disposition::Cancelled, Some(Over::Ended)),
+            ("cancelled", 1, Disposition::Cancelled, None),
+            ("away", 0, Disposition::NeedsAttention, None),
         ] {
-            let (saved, expected) = saved();
-            let pending = u64::from(kind == "processing");
-            let peer = Peer::start(
-                vec![
-                    Reply::Json(200, status(expected, kind, pending)),
-                    Reply::Json(200, status(expected, kind, pending)),
-                ],
-                Uuid::new_v4(),
-            )
-            .await;
-            let projection = selection(&peer.client, &saved).await.unwrap();
-            let allowed = !matches!(kind, "leased" | "running");
-            assert_eq!(projection.can_save_current, allowed);
-            assert_eq!(
-                authorize_transition(
-                    &peer.client,
-                    &saved,
-                    crate::saved_runs::Identity {
-                        campaign_id: expected.campaign_id,
-                        job_id: Some(expected.job_id)
-                    }
+            // The run that rested goes on by itself, whatever its end cut off.
+            let readiness = match kind {
+                "leased" | "running" => CooldownReadiness::PendingProcessing,
+                "queued" => CooldownReadiness::Ready,
+                "away" => CooldownReadiness::TemporarilyUnverified,
+                _ => CooldownReadiness::Blocked,
+            };
+            let (mut saved, expected) = saved();
+            saved.campaign.as_mut().unwrap().processing_model_manifest =
+                APPROVED_MODEL_MANIFEST.into();
+            saved.records.push(Record {
+                request_id: Uuid::new_v4(),
+                run_identity: Uuid::new_v4(),
+                operation: "post.resume".into(),
+                request_sha256: "b".repeat(64),
+                created_at: "2026-01-01T00:00:00Z".into(),
+                response_binding: None,
+            });
+            let reply = if kind == "away" {
+                Reply::Json(
+                    503,
+                    json!({"code":"service_unavailable","message":"Fixture outage."}),
                 )
-                .await
-                .is_ok(),
-                allowed
+            } else {
+                Reply::Json(200, status(expected, kind, pending))
+            };
+            let peer = Peer::start(vec![reply], Uuid::new_v4()).await;
+            let projection = selection(&peer.client, &saved).await.unwrap();
+            assert_eq!(
+                projection.recovery.unwrap().disposition,
+                disposition,
+                "{kind}"
             );
-            let requests = peer.finish().await;
-            assert_eq!(requests.len(), 2);
-            assert!(requests.iter().all(|request| request.authenticated
-                && request.idempotency.is_none()
-                && request.body.is_null()
-                && request.path.ends_with("/status")));
+            assert_eq!(projection.over, over, "{kind}");
+            assert_eq!(projection.cooldown_readiness, readiness, "{kind}");
+            peer.finish().await;
         }
     }
+    /// The app ended between the last answer of the server and the end of the run.
     #[tokio::test]
-    async fn move_refuses_stale_optional_job_and_unsettled_receipts_without_http() {
-        let (mut saved, expected) = saved();
+    async fn a_finished_run_is_not_kept() {
+        let (mut saved, _) = saved();
+        let campaign = saved.campaign.as_mut().unwrap();
+        campaign.exhausted = true;
+        campaign.job = None;
         let peer = Peer::start(vec![], Uuid::new_v4()).await;
-        assert!(
-            authorize_transition(
-                &peer.client,
-                &saved,
-                crate::saved_runs::Identity {
-                    campaign_id: expected.campaign_id,
-                    job_id: None
-                }
-            )
-            .await
-            .is_err()
-        );
-        saved.records.push(Record {
-            request_id: Uuid::new_v4(),
-            run_identity: Uuid::new_v4(),
-            operation: "job.claim".into(),
-            request_sha256: "b".repeat(64),
-            created_at: "2026-01-01T00:00:00Z".into(),
-            response_binding: None,
-        });
         let projection = selection(&peer.client, &saved).await.unwrap();
-        assert!(!projection.can_save_current);
-        assert!(
-            authorize_transition(
-                &peer.client,
-                &saved,
-                crate::saved_runs::Identity {
-                    campaign_id: expected.campaign_id,
-                    job_id: Some(expected.job_id)
-                }
-            )
-            .await
-            .is_err()
-        );
+        assert_eq!(projection.over, Some(Over::Ended));
         assert!(peer.finish().await.is_empty());
     }
 }

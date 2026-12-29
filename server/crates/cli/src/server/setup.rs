@@ -1,11 +1,16 @@
-//! Configuration, computers, storage, updates and the records of the server.
+//! Configuration, storage, updates and the records of the server.
 use super::{client::Server, routes};
 use crate::{
     outcome::{Done, Exit, Failure, Out, agreed},
     show::{self, text},
 };
+use muselens_terminal::{Consent, Pages, Wait};
 use serde_json::{Value, json};
-use std::{io::Read, path::PathBuf};
+use std::{
+    io::Read,
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 use uuid::Uuid;
 
 const NOTHING: [(&str, &str); 0] = [];
@@ -31,11 +36,15 @@ pub(super) enum Config {
     Create {
         /// JSON 문서. -이면 표준 입력
         file: PathBuf,
+        /// 무엇을 왜 바꾸었는지
         #[arg(long, default_value = "")]
         note: String,
     },
     /// 이 판을 쓰기. 이미 받은 작업은 그대로입니다
-    Activate { revision: i64 },
+    Activate {
+        /// 판의 번호
+        revision: i64,
+    },
 }
 
 fn revisions_table(revisions: &[Value]) -> String {
@@ -90,7 +99,12 @@ pub(super) async fn config(server: &Server, command: Config, out: &Out) -> Done 
             } else {
                 std::fs::read_to_string(&file).map(|text| document = text)
             };
-            read.map_err(|error| Failure::usage(format!("문서를 읽지 못했습니다: {error}")))?;
+            read.map_err(|error| {
+                Failure::usage(format!(
+                    "문서를 읽지 못했습니다: {}",
+                    crate::show::why(&error)
+                ))
+            })?;
             server
                 .to(routes::CONFIGURATION_CREATE)
                 .form([("document", document), ("note", note)])
@@ -120,86 +134,6 @@ pub(super) async fn config(server: &Server, command: Config, out: &Out) -> Done 
 }
 
 #[derive(clap::Subcommand)]
-pub(super) enum Computers {
-    /// 연결된 컴퓨터
-    List,
-    /// 새 컴퓨터를 연결할 일회용 코드 만들기
-    Code {
-        #[arg(long, default_value = "")]
-        label: String,
-        #[arg(long, default_value_t = 15, value_parser = clap::value_parser!(u32).range(1..=1440))]
-        minutes: u32,
-    },
-    /// 연결 끊기. 다시 쓰려면 새 코드로 연결합니다
-    Revoke {
-        /// 이름이나 번호
-        computer: String,
-        #[arg(long)]
-        yes: bool,
-    },
-}
-
-pub(super) async fn computers(server: &Server, command: Computers, out: &Out) -> Done {
-    if let Computers::Code { label, minutes } = command {
-        let facts = server
-            .to(routes::COMPUTER_CODE)
-            .form([("label", label), ("lifetime_minutes", minutes.to_string())])
-            .done()
-            .await?;
-        out.tell(&json!({"code": facts["code"], "minutes": minutes}), || {
-            text(&facts["code"])
-        });
-        return Ok(());
-    }
-    let mut facts = server.to(routes::COMPUTERS).done().await?;
-    let computers = rows(&mut facts, "agents");
-    match command {
-        Computers::Revoke { computer, yes } => {
-            let known: Vec<_> = computers
-                .iter()
-                .filter(|row| row["enabled"] == true)
-                .filter(|row| row["name"] == computer.as_str() || row["id"] == computer.as_str())
-                .collect();
-            let [known] = known[..] else {
-                return Err(Failure::new(
-                    Exit::Refused,
-                    "unknown_computer",
-                    format!("연결된 컴퓨터 가운데 {computer}이(가) 없거나 여럿입니다."),
-                ));
-            };
-            agreed(
-                yes,
-                format!("{}의 연결을 끊습니다.", text(&known["name"])),
-                json!({"computer": known}),
-            )?;
-            server
-                .to(routes::COMPUTER_REVOKE)
-                .id(known["id"].as_str().unwrap_or_default())
-                .form(NOTHING)
-                .done()
-                .await?;
-            out.tell(&json!({"revoked": known["id"]}), || {
-                format!("{}의 연결을 끊었습니다.", text(&known["name"]))
-            });
-        }
-        _ => out.tell(&json!({"computers": computers}), || {
-            show::table(
-                &[
-                    ("이름", &|row| text(&row["name"])),
-                    ("번호", &|row| text(&row["id"])),
-                    ("시스템", &|row| text(&row["os_name"])),
-                    ("앱", &|row| text(&row["app_version"])),
-                    ("연결됨", &|row| text(&row["enabled"])),
-                    ("마지막", &|row| text(&row["last_seen_at"])),
-                ],
-                &computers,
-            )
-        }),
-    }
-    Ok(())
-}
-
-#[derive(clap::Subcommand)]
 pub(super) enum Storage {
     /// 저장소와 확인 상태
     Show,
@@ -208,15 +142,19 @@ pub(super) enum Storage {
         /// storage show의 locations에 있는 location_key
         #[arg(long)]
         location: String,
+        /// 저장소의 고유 번호
         #[arg(long)]
         uuid: Uuid,
         /// 등록만 하고 쓰지 않기
         #[arg(long)]
         disabled: bool,
+        /// 이 저장소를 읽는 스캐너의 고유 번호
         #[arg(long)]
         scanner_source: Option<Uuid>,
+        /// 그 스캐너에서 이 저장소가 시작하는 폴더
         #[arg(long, default_value = "")]
         scanner_prefix: String,
+        /// 스캐너와의 연결 지우기
         #[arg(long)]
         clear_scanner: bool,
     },
@@ -256,13 +194,77 @@ pub(super) async fn storage(server: &Server, command: Storage, out: &Out) -> Don
 }
 
 #[derive(clap::Subcommand)]
+pub(super) enum Maintenance {
+    /// 지금 멈춰 있는지와 남은 일
+    Show,
+    /// 새 일을 시작하지 않고, 하던 저장을 마칩니다. 백업과 업데이트도 기다립니다
+    Stop(Wait),
+    /// NAS에 쓸 수 있는지 확인한 뒤 모든 일을 이어서 합니다
+    Start(Wait),
+}
+
+pub(super) async fn maintenance(server: &Server, command: Maintenance, out: &Out) -> Done {
+    let (wait, stop) = match command {
+        Maintenance::Show => {
+            let facts = server.to(routes::MAINTENANCE).done().await?;
+            out.tell(&facts, || standing(&facts));
+            return Ok(());
+        }
+        Maintenance::Stop(wait) => (wait, true),
+        Maintenance::Start(wait) => (wait, false),
+    };
+    let mut facts = server
+        .to(routes::MAINTENANCE_CHANGE)
+        .json(json!({"request_id": Uuid::new_v4(), "stop": stop}))
+        .done()
+        .await?;
+    let wanted = if stop { "stopped" } else { "working" };
+    let until = Instant::now() + wait.time();
+    while facts["state"] != wanted && Instant::now() < until {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        facts = server.to(routes::MAINTENANCE).done().await?;
+    }
+    out.tell(&facts, || standing(&facts));
+    if wait.wait && facts["state"] != wanted {
+        return Err(Failure::new(
+            Exit::Late,
+            "not_yet",
+            "아직 끝나지 않았습니다. 하던 일은 저절로 이어집니다.",
+        ));
+    }
+    Ok(())
+}
+
+/// Whether the server works or is stopped for some care, in a sentence.
+pub(super) fn state(facts: &Value) -> &'static str {
+    match facts["state"].as_str() {
+        Some("working") => "일하고 있습니다.",
+        Some("stopping") => "멈추는 중입니다. 하던 저장을 마치고 있습니다.",
+        Some("stopped") => "모두 멈췄습니다. 이제 NAS나 컴퓨터를 꺼도 됩니다.",
+        _ => "다시 시작하는 중입니다. NAS에 쓸 수 있으면 일을 이어서 합니다.",
+    }
+}
+
+fn standing(facts: &Value) -> String {
+    let left = show::table(
+        &[
+            ("수집하는 컴퓨터", &|row| text(&row["computers"])),
+            ("저장할 사진", &|row| text(&row["photos"])),
+            ("쓰는 캡션", &|row| text(&row["captions"])),
+        ],
+        &[facts["left"].clone()],
+    );
+    format!("{}\n{left}", state(facts))
+}
+
+#[derive(clap::Subcommand)]
 pub(super) enum Update {
     /// 지금 버전과 다음 버전
     Show,
     /// 다음 버전으로 바꾸는 데 동의하거나, 안 된 것을 다시 하기
     Agree {
-        #[arg(long)]
-        yes: bool,
+        #[command(flatten)]
+        yes: Consent,
     },
 }
 
@@ -298,10 +300,10 @@ pub(super) async fn update(server: &Server, command: Update, out: &Out) -> Done 
 pub(super) async fn photos(
     server: &Server,
     mut before: Option<u64>,
-    pages: u32,
+    pages: Pages,
     out: &Out,
 ) -> Done {
-    for _ in 0..pages {
+    for _ in pages.each() {
         let query = before.map(|id| format!("?before={id}")).unwrap_or_default();
         let mut facts = server.to(routes::PHOTOS).query(&query).done().await?;
         let mut page = facts["page"].take();

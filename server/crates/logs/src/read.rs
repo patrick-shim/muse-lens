@@ -8,6 +8,7 @@ use std::{
     io::{self, BufRead, BufReader, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
 };
+use uuid::Uuid;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Level {
@@ -48,9 +49,21 @@ impl Entry {
             time: value["timestamp"].as_str()?.parse().ok()?,
             level: value["level"].as_str()?.parse().ok()?,
             source: source.to_owned(),
-            fields: value.get("fields")?.clone(),
+            fields: fields(value)?,
         })
     }
+}
+
+/// An app keeps them apart. In a line of the server they stand beside what every line has.
+fn fields(mut line: Value) -> Option<Value> {
+    if let Some(fields) = line.get_mut("fields") {
+        return Some(fields.take());
+    }
+    let all = line.as_object_mut()?;
+    for known in ["timestamp", "level", "service", "environment", "version"] {
+        all.remove(known);
+    }
+    Some(line)
 }
 
 /// Which lines to show.
@@ -59,6 +72,8 @@ pub struct Query {
     pub since: Option<DateTime<Utc>>,
     pub level: Level,
     pub source: Option<String>,
+    /// What belongs to this collection job.
+    pub job: Option<Uuid>,
     /// Text that the fields contain.
     pub text: Option<String>,
     /// Only the last ones.
@@ -69,6 +84,10 @@ impl Query {
     fn wants(&self, entry: &Entry) -> bool {
         entry.level >= self.level
             && self.since.is_none_or(|since| entry.time >= since)
+            && self.job.is_none_or(|job| {
+                let own = entry.fields["trace_id"].as_str();
+                own.is_some_and(|own| Uuid::parse_str(own) == Ok(job))
+            })
             && self
                 .text
                 .as_ref()
@@ -233,6 +252,7 @@ mod tests {
             since: None,
             level: Level::Info,
             source: None,
+            job: None,
             text: None,
             last: 100,
         }
@@ -277,6 +297,19 @@ mod tests {
         assert_eq!(show(Query { source, ..query() }), "bd");
         let text = Some("\"c\"".to_owned());
         assert_eq!(show(Query { text, ..query() }), "c");
+        let job = Uuid::from_u128(7);
+        let of_job = json!({"timestamp":"2026-12-27T00:00:06Z","level":"INFO","event":"f","code":"f","trace_id":job});
+        write("ended.jsonl", format!("{of_job}\n"));
+        let (job, none) = (Some(job), Some(Uuid::nil()));
+        assert_eq!(show(Query { job, ..query() }), "f");
+        assert_eq!(
+            show(Query {
+                job: none,
+                ..query()
+            }),
+            ""
+        );
+        fs::remove_file(folder.path().join("ended.jsonl")).unwrap();
         let since = Some("2026-12-27T00:00:03Z".parse().unwrap());
         assert_eq!(show(Query { since, ..query() }), "cd");
         assert_eq!(read(&folder.path().join("none"), &query()).unwrap(), []);

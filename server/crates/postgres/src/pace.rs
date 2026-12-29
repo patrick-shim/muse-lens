@@ -1,33 +1,75 @@
-//! One row for each Instagram login, named by a digest that needs the server's secret. Its
-//! lock puts the questions of all computers in order, and the database has the only clock.
-//! A lost secret or row makes the login a new one, which starts slower.
+//! One record for all Instagram logins of the owner. Its lock puts the questions of all
+//! computers in order, and the database has the only clock.
+//!
+//! Up to build 203 each login was counted by itself, in a row named by a digest that needs the
+//! server's secret. Such rows stay as copies, so that a server of before, if the owner goes back
+//! to it, is no less strict. What it counted there is added when this one runs again.
 use muselens_core::{
-    Error, Result,
+    Error, ErrorKind, Result,
     contracts::pace::{PaceAnswer, PaceAskRequest, PaceGoOnRequest, PaceSlowDownRequest},
     control,
-    pace::{Allowance, LoginPace, Report, Wait, Wanted},
+    hours::Hours,
+    pace::{Allowance, Counted, Limited, LoginPace, Logins, Report, Speed, Wait, Wanted},
     security::derive_login_name,
 };
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sqlx::{PgPool, Postgres, Transaction};
+use sqlx::{PgConnection, PgExecutor, PgPool};
 use std::collections::BTreeMap;
 use uuid::Uuid;
 
-const FIND: &str =
-    "SELECT document FROM library.settings WHERE category='pace' AND name=$1 AND active FOR UPDATE";
-const CREATE: &str = "INSERT INTO library.settings(category,name,revision_no,schema_version,document,created_by,created_at,active)
- VALUES('pace',$1,1,1,$2,'pace',clock_timestamp(),true) ON CONFLICT DO NOTHING";
-const SAVE: &str =
-    "UPDATE library.settings SET document=$2 WHERE category='pace' AND name=$1 AND active";
+/// For the time of one question.
+const LOCK: &str = "SELECT pg_advisory_xact_lock(hashtextextended('pace',4))";
+const FIND: &str = "SELECT document FROM library.settings WHERE category='pace_together' AND name='all' AND active";
+const SAVE: &str = "INSERT INTO library.settings(category,name,revision_no,schema_version,document,created_by,created_at,active)
+ VALUES('pace_together','all',1,1,$1,'pace',clock_timestamp(),true)
+ ON CONFLICT(category,name,revision_no) DO UPDATE SET document=EXCLUDED.document";
+/// Every login with its lists, which an earlier server keeps in a record of their own, when one
+/// of them is not a copy of the record of all. The clock may have been set back since, so only
+/// what is written there can tell. The copies beside it hold a wait that the other one may not
+/// know.
+const APART: &str = "WITH logins AS (SELECT p.id,p.name,p.document,l.document AS lists,
+  $1::jsonb IS NULL OR p.document IS DISTINCT FROM $1 OR l.document IS DISTINCT FROM $2 AS differs
+  FROM library.settings p
+  LEFT JOIN library.settings l ON l.category='pace_lists' AND l.name=p.name AND l.active
+  WHERE p.category='pace' AND p.active)
+ SELECT name,document,lists FROM logins WHERE EXISTS(SELECT FROM logins WHERE differs) ORDER BY id";
+const COPY: &str = "WITH pace AS (INSERT INTO library.settings(category,name,revision_no,schema_version,document,created_by,created_at,active)
+  SELECT 'pace',name,1,1,$2,'pace',clock_timestamp(),true FROM (SELECT $1::text AS name
+   UNION SELECT name FROM library.settings WHERE category='pace' AND active) logins
+  ON CONFLICT(category,name,revision_no) DO UPDATE SET document=EXCLUDED.document RETURNING name)
+ INSERT INTO library.settings(category,name,revision_no,schema_version,document,created_by,created_at,active)
+ SELECT 'pace_lists',name,1,1,$3,'pace',clock_timestamp(),true FROM pace
+ ON CONFLICT(category,name,revision_no) DO UPDATE SET document=EXCLUDED.document";
+/// When posts were opened in the last day. The library does not know by which login, and one
+/// that was opened and then put off may be here twice.
+const POSTS_OPENED: &str = "SELECT floor(extract(epoch FROM at))::bigint FROM library.job_posts
+ CROSS JOIN LATERAL (VALUES(inspected_at),(deferred_at)) t(at) WHERE at>clock_timestamp()-interval '25 hours'";
+const SPEED: &str =
+    "SELECT document FROM library.settings WHERE category='speed' AND name='collection' AND active";
+const HOURS: &str =
+    "SELECT document FROM library.settings WHERE category='speed' AND name='hours' AND active";
+/// Whether this computer is at a profile that it collects from by itself.
+const FOR_CHOSEN: &str =
+    "SELECT EXISTS(SELECT FROM library.job_runs r JOIN library.jobs j ON j.id=r.job_id
+  JOIN library.campaigns c ON c.id=j.campaign_id AND c.profile_username IS NOT NULL
+  JOIN library.settings s ON s.category='chosen' AND s.name='plans' AND s.active
+ WHERE r.agent_id=$1 AND r.state IN ('leased','running')
+  AND EXISTS(SELECT FROM jsonb_path_query(s.document->($1::uuid::text),'$.**.profiles') one
+   WHERE one @> to_jsonb(j.profile_id)))";
+/// Since when the posts of a day are counted, after the owner let them begin anew.
+const COUNTED: &str =
+    "SELECT document FROM library.settings WHERE category='speed' AND name='counted' AND active";
+const SAVE_SPEED: &str = "INSERT INTO library.settings(category,name,revision_no,schema_version,document,created_by,created_at,activated_at,activated_by,active)
+ VALUES('speed',$3,1,1,$1,$2,clock_timestamp(),clock_timestamp(),$2,true)
+ ON CONFLICT(category,name,revision_no) DO UPDATE SET document=EXCLUDED.document,
+ activated_at=EXCLUDED.activated_at,activated_by=EXCLUDED.activated_by";
 /// Asked after the lock was won, so no later question has an earlier time.
 const NOW: &str = "SELECT floor(extract(epoch FROM clock_timestamp()))::bigint";
 
-fn compact() -> Result<()> {
-    Ok(())
-}
 fn read(document: Value) -> Result<LoginPace> {
     serde_json::from_value::<LoginPace>(document)
-        .map_err(|_| Error::conflict("The stored pace of this login is invalid."))?
+        .map_err(|_| Error::broken("The stored pace of this login is invalid."))?
         .checked()
 }
 
@@ -43,41 +85,63 @@ impl PaceRepository {
         }
         Ok(Self { pool, key })
     }
+    /// `decide` gets what this login may still say about a round from before it was joined with
+    /// the others, and takes it when that was said.
     async fn change(
         &self,
         login: &str,
+        agent_id: Uuid,
         wanted: Wanted,
-        decide: impl FnOnce(&mut LoginPace, i64) -> Allowance,
+        decide: impl FnOnce(&mut LoginPace, i64, &mut Option<Before>) -> Allowance,
     ) -> Result<PaceAnswer> {
-        compact()?;
         let name = derive_login_name(&self.key, login);
         let mut transaction = self.pool.begin().await.map_err(super::database_error)?;
-        sqlx::query("SET LOCAL lock_timeout='5s'")
+        for sql in ["SET LOCAL lock_timeout='5s'", LOCK] {
+            sqlx::query(sql)
+                .execute(&mut *transaction)
+                .await
+                .map_err(super::database_error)?;
+        }
+        let now = clock(&mut *transaction).await?;
+        let speed = speed(&mut *transaction).await?;
+        let hours = hours(&mut *transaction).await?;
+        let counted = counted_from(&mut *transaction).await?;
+        let mut kept = kept(&mut transaction, now).await?;
+        if kept.joined > 0 {
+            tracing::info!(
+                event = "paces_joined",
+                count = kept.joined,
+                "Logins that were counted apart are counted together"
+            );
+        }
+        let asks_for_chosen: bool = sqlx::query_scalar(FOR_CHOSEN)
+            .bind(agent_id)
+            .fetch_one(&mut *transaction)
+            .await
+            .map_err(super::database_error)?;
+        let mut before = kept.rounds.remove(&name);
+        let mut pace = kept
+            .pace
+            .with(speed, hours, kept.lists)
+            .with_chosen(kept.chosen, asks_for_chosen, now)
+            .counted_from(counted);
+        let allowance = decide(&mut pace, now, &mut before);
+        if let Some(before) = before {
+            kept.rounds.insert(name.clone(), before);
+        }
+        let lists = written(pace.lists())?;
+        sqlx::query(COPY)
+            .bind(&name)
+            .bind(written(&pace)?)
+            .bind(lists)
             .execute(&mut *transaction)
             .await
             .map_err(super::database_error)?;
-        let stored = match find(&mut transaction, &name).await? {
-            Some(stored) => stored,
-            None => {
-                let new = LoginPace::new(now(&mut transaction).await?);
-                sqlx::query(CREATE)
-                    .bind(&name)
-                    .bind(written(&new)?)
-                    .execute(&mut *transaction)
-                    .await
-                    .map_err(super::database_error)?;
-                // Another computer may have been first.
-                find(&mut transaction, &name)
-                    .await?
-                    .ok_or_else(|| Error::unavailable("The pace of this login is unavailable."))?
-            }
-        };
-        let mut pace = read(stored)?;
-        let now = now(&mut transaction).await?;
-        let allowance = decide(&mut pace, now);
+        kept.lists = pace.lists().clone();
+        kept.chosen = pace.of_chosen().clone();
+        kept.pace = pace;
         sqlx::query(SAVE)
-            .bind(&name)
-            .bind(written(&pace)?)
+            .bind(written(&kept)?)
             .execute(&mut *transaction)
             .await
             .map_err(super::database_error)?;
@@ -85,21 +149,229 @@ impl PaceRepository {
         Ok(PaceAnswer::new(allowance, wanted, now))
     }
 }
-fn written(pace: &LoginPace) -> Result<Value> {
+
+/// What is stored under the lock.
+#[derive(Serialize, Deserialize)]
+struct Kept {
+    pace: LoginPace,
+    lists: Counted,
+    /// The posts of `pace` that were opened for chosen profiles.
+    #[serde(default)]
+    chosen: Counted,
+    /// Of each login whose round was a lower one when it was joined with the others.
+    #[serde(default)]
+    rounds: BTreeMap<String, Before>,
+    /// So many logins were counted apart until now.
+    #[serde(skip)]
+    joined: usize,
+}
+/// Its app names a round from `own` up to `joined` only for a 429 that it met before it could
+/// hear of the new count. The first one counts.
+#[derive(Clone, Copy, Serialize, Deserialize)]
+struct Before {
+    own: i64,
+    joined: i64,
+}
+/// The pace now, also before anything was asked since the logins were counted apart.
+async fn kept(db: &mut PgConnection, now: i64) -> Result<Kept> {
+    let bad = || Error::broken("The stored pace is invalid.");
+    let stored: Option<Value> = sqlx::query_scalar(FIND)
+        .fetch_optional(&mut *db)
+        .await
+        .map_err(super::database_error)?;
+    let apart: Vec<(String, Value, Option<Value>)> = sqlx::query_as(APART)
+        .bind(stored.as_ref().map(|stored| &stored["pace"]))
+        .bind(stored.as_ref().map(|stored| &stored["lists"]))
+        .fetch_all(&mut *db)
+        .await
+        .map_err(super::database_error)?;
+    let kept: Option<Kept> = stored
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(|_| bad())?;
+    let mut own = Vec::new();
+    let mut others = Vec::new();
+    for (name, document, lists) in apart {
+        let pace = read(document)?;
+        if pace.is_old(now) {
+            continue;
+        }
+        own.push((name, pace.round()));
+        // Without the record this login was last used with a server up to 0.00.14.
+        let mixed = lists.is_none();
+        let pace = pace.with(Speed::default(), Hours::off(), read_lists(lists)?);
+        others.push(if mixed {
+            let opened = sqlx::query_scalar(POSTS_OPENED)
+                .fetch_all(&mut *db)
+                .await
+                .map_err(super::database_error)?;
+            pace.with_lists_apart(opened)
+        } else {
+            pace
+        });
+    }
+    let joined = others.len();
+    let (base, chosen, mut rounds) = match kept {
+        Some(Kept {
+            pace,
+            lists,
+            chosen,
+            rounds,
+            ..
+        }) => {
+            let pace = pace.checked()?;
+            (
+                Some(pace.with(Speed::default(), Hours::off(), lists)),
+                chosen,
+                rounds,
+            )
+        }
+        None => (None, Counted::new(), BTreeMap::new()),
+    };
+    let pace = LoginPace::together(base, others, now).unwrap_or_else(|| LoginPace::new(now));
+    for (name, own) in own.into_iter().filter(|(_, own)| *own < pace.round()) {
+        let joined = pace.round();
+        let known = rounds.entry(name).or_insert(Before { own, joined });
+        *known = Before {
+            own: own.min(known.own),
+            joined,
+        };
+    }
+    Ok(Kept {
+        lists: pace.lists().clone(),
+        pace,
+        chosen,
+        rounds,
+        joined,
+    })
+}
+fn written(pace: &impl serde::Serialize) -> Result<Value> {
     serde_json::to_value(pace).map_err(|_| Error::internal("The pace could not be encoded."))
 }
-async fn find(transaction: &mut Transaction<'_, Postgres>, name: &str) -> Result<Option<Value>> {
-    sqlx::query_scalar(FIND)
-        .bind(name)
-        .fetch_optional(&mut **transaction)
+fn read_lists(document: Option<Value>) -> Result<Counted> {
+    document.map_or_else(
+        || Ok(Counted::new()),
+        |document| {
+            serde_json::from_value::<Counted>(document)
+                .ok()
+                .filter(|lists| lists.iter().all(|(_, count)| *count > 0))
+                .ok_or_else(|| Error::broken("The stored pace of this login is invalid."))
+        },
+    )
+}
+/// The owner's choice, or the one that allows 500 posts in a day.
+pub(crate) async fn speed(from: impl PgExecutor<'_>) -> Result<Speed> {
+    let stored: Option<Value> = sqlx::query_scalar(SPEED)
+        .fetch_optional(from)
+        .await
+        .map_err(super::database_error)?;
+    // Only a newer server knows more of them.
+    let named = |name: &str| {
+        let document = stored.as_ref()?;
+        serde_json::from_value::<Speed>(document[name].clone()).ok()
+    };
+    Ok(named("stage")
+        .or_else(|| named("speed").map(Speed::from_before))
+        .unwrap_or_default())
+}
+pub(crate) async fn save_speed(pool: &PgPool, speed: Speed, actor: &str) -> Result<()> {
+    sqlx::query(SAVE_SPEED)
+        .bind(serde_json::json!({ "stage": speed, "speed": speed.for_before() }))
+        .bind(actor)
+        .bind("collection")
+        .execute(pool)
+        .await
+        .map_err(super::database_error)?;
+    tracing::info!(event="speed_chosen",detail=?speed,stage="speed","The owner chose how fast to collect");
+    Ok(())
+}
+/// The owner's hours. They do not count before the owner turned them on.
+pub(crate) async fn hours(from: impl PgExecutor<'_>) -> Result<Hours> {
+    let stored: Option<Value> = sqlx::query_scalar(HOURS)
+        .fetch_optional(from)
+        .await
+        .map_err(super::database_error)?;
+    Ok(stored
+        .and_then(|document| {
+            serde_json::from_value::<Hours>(document)
+                .ok()?
+                .checked()
+                .ok()
+        })
+        .unwrap_or_else(Hours::off))
+}
+pub(crate) async fn save_hours(to: impl PgExecutor<'_>, hours: &Hours, actor: &str) -> Result<()> {
+    sqlx::query(SAVE_SPEED)
+        .bind(written(hours)?)
+        .bind(actor)
+        .bind("hours")
+        .execute(to)
+        .await
+        .map_err(super::database_error)?;
+    tracing::info!(event="hours_chosen",detail=?hours,stage="speed","The owner chose in which hours to collect");
+    Ok(())
+}
+async fn counted_from(from: impl PgExecutor<'_>) -> Result<Option<i64>> {
+    let stored: Option<Value> = sqlx::query_scalar(COUNTED)
+        .fetch_optional(from)
+        .await
+        .map_err(super::database_error)?;
+    Ok(stored.and_then(|document| document["from"].as_i64()))
+}
+/// The day begins anew. The counts of an hour, a wait and the slow factor stay as they are.
+pub(crate) async fn count_anew(pool: &PgPool, actor: &str) -> Result<()> {
+    sqlx::query(SAVE_SPEED)
+        .bind(serde_json::json!({ "from": clock(pool).await? }))
+        .bind(actor)
+        .bind("counted")
+        .execute(pool)
+        .await
+        .map_err(super::database_error)?;
+    tracing::info!(
+        event = "count_anew",
+        stage = "speed",
+        "The owner let the posts of a day be counted anew"
+    );
+    Ok(())
+}
+/// Seconds of the database's clock.
+pub(crate) async fn clock(from: impl PgExecutor<'_>) -> Result<i64> {
+    sqlx::query_scalar(NOW)
+        .fetch_one(from)
         .await
         .map_err(super::database_error)
 }
-async fn now(transaction: &mut Transaction<'_, Postgres>) -> Result<i64> {
-    sqlx::query_scalar(NOW)
-        .fetch_one(&mut **transaction)
-        .await
-        .map_err(super::database_error)
+/// What is left of a number for a whole day while Instagram is asked more gently.
+pub(crate) async fn lowered(db: &mut PgConnection, whole: i64) -> Result<i64> {
+    let (speed, hours) = (speed(&mut *db).await?, hours(&mut *db).await?);
+    let now = clock(&mut *db).await?;
+    let logins = logins(db, speed, hours, now).await?;
+    Ok(logins
+        .lowered
+        .map_or(whole, |lowered| lowered.share(whole, speed)))
+}
+/// For whoever only looks. A record that cannot be read gives no permit, but it must not hide
+/// everything else on the screen.
+async fn shown(db: &mut PgConnection, now: i64) -> Result<Option<Kept>> {
+    match kept(db, now).await {
+        Err(error) if error.kind == ErrorKind::Conflict => Ok(None),
+        kept => kept.map(Some),
+    }
+}
+/// What the logins did in the last day, and what holds for them.
+pub(crate) async fn logins(
+    db: &mut PgConnection,
+    speed: Speed,
+    hours: Hours,
+    now: i64,
+) -> Result<Logins> {
+    let kept = shown(db, now).await?;
+    let counted = counted_from(&mut *db).await?;
+    let pace = kept.map(|kept| {
+        let pace = kept.pace.with(speed, hours, kept.lists);
+        pace.counted_from(counted)
+    });
+    Ok(Logins::new(pace, now))
 }
 
 #[async_trait::async_trait]
@@ -117,7 +389,7 @@ impl control::Pace for PaceRepository {
             progress: request.progress_since_round,
         };
         let asked = (agent_id, request_id);
-        self.change(&request.login, request.wants, |pace, now| {
+        self.change(&request.login, agent_id, request.wants, |pace, now, _| {
             pace.ask(now, asked, request.wants, request.gentler, report)
         })
         .await
@@ -129,10 +401,17 @@ impl control::Pace for PaceRepository {
         request: &PaceSlowDownRequest,
     ) -> Result<PaceAnswer> {
         let asked = (agent_id, request_id);
-        self.change(&request.login, Wanted::Nothing, |pace, now| {
-            let retry_after = request.retry_after_seconds;
-            pace.slow_down(now, asked, request.round, retry_after, request.progress)
-        })
+        self.change(
+            &request.login,
+            agent_id,
+            Wanted::Nothing,
+            |pace, now, before| {
+                let retry_after = request.retry_after_seconds;
+                let told = |b: &mut Before| (b.own..b.joined).contains(&request.round);
+                let round = before.take_if(told).map_or(request.round, |_| pace.round());
+                pace.slow_down(now, asked, round, retry_after, request.progress)
+            },
+        )
         .await
     }
     async fn go_on(
@@ -142,7 +421,7 @@ impl control::Pace for PaceRepository {
         request: &PaceGoOnRequest,
     ) -> Result<PaceAnswer> {
         let asked = (agent_id, request_id);
-        self.change(&request.login, Wanted::Nothing, |pace, now| {
+        self.change(&request.login, agent_id, Wanted::Nothing, |pace, now, _| {
             pace.go_on(now, asked, request.round)
         })
         .await
@@ -151,31 +430,19 @@ impl control::Pace for PaceRepository {
 
 /// For the progress screen: the computers that wait for the pace now, with the reason. Times
 /// are seconds of the database's clock.
-pub async fn waiting_computers(pool: &PgPool) -> Result<Vec<(Uuid, Wait)>> {
-    compact()?;
-    let now: i64 = sqlx::query_scalar(NOW)
-        .fetch_one(pool)
-        .await
-        .map_err(super::database_error)?;
-    let stored: Vec<Value> = sqlx::query_scalar(
-        "SELECT document FROM library.settings WHERE category='pace' AND active ORDER BY id",
-    )
-    .fetch_all(pool)
-    .await
-    .map_err(super::database_error)?;
-    // One computer may be in the records of several logins. Its newest question counts.
-    let mut newest = BTreeMap::new();
-    for document in stored {
-        // A record that cannot be read gives no permit. Here it must not hide the others.
-        let Ok(pace) = read(document) else { continue };
-        for (computer, asked_at, wait) in pace.asked(now) {
-            if newest.get(&computer).is_none_or(|(at, _)| *at < asked_at) {
-                newest.insert(computer, (asked_at, wait));
-            }
-        }
-    }
-    Ok(newest
-        .into_iter()
-        .filter_map(|(computer, (_, wait))| Some((computer, wait?)))
+pub async fn waiting_computers(pool: &PgPool) -> Result<Vec<(Uuid, (Wait, Option<Limited>))>> {
+    let mut db = pool.acquire().await.map_err(super::database_error)?;
+    let now = clock(&mut *db).await?;
+    let (speed, hours) = (speed(&mut *db).await?, hours(&mut *db).await?);
+    let Some(kept) = shown(&mut db, now).await? else {
+        return Ok(Vec::new());
+    };
+    let pace = kept.pace.with(speed, hours, Counted::new());
+    Ok(pace
+        .asked(now)
+        .filter_map(|(computer, _, wait)| {
+            let wait = wait?;
+            Some((computer, (wait, pace.limited(&wait, now))))
+        })
         .collect())
 }

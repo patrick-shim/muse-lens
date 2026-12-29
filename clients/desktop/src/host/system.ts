@@ -1,5 +1,6 @@
 // What macOS and Windows do in their own way. The host asks for it here, and everything else
 // in this folder is the same program on both. `mac/` and `windows/` hold the two answers.
+import type { Chosen } from './chosen';
 import type { CaptionCommand, CaptionState, CommandReply } from './contracts';
 import type { ProgramName } from './programs';
 import type { Storage } from './storage';
@@ -48,10 +49,10 @@ export interface HostSystem {
   begin(helpers: string): void;
   /** Settings that a version before Electron left somewhere else. */
   earlierSettings(): Record<string, unknown>;
-  /** A request about caption computers that only this system knows, checked, or nothing. */
+  /** A request about caption computers, checked, or nothing. */
   captionCommand(value: Record<string, unknown>): CaptionCommand | undefined;
-  /** Writes what it knows into `state` and calls `changed`. `trial` is the folder of a test. */
-  captionDesk(needs: { storage: Storage; engine: string; state: CaptionState; changed(): void; trial: boolean }): CaptionDesk;
-  /** The program beside the app that writes captions, where there is one. */
+  /** Writes what it knows into `state` and calls `changed`. */
+  captionDesk(needs: { storage: Storage; engine: string; state: CaptionState; changed(): void; chosen(): Chosen }): CaptionDesk;
+  /** The program beside the app that writes captions. A test of the host has none. */
   captionProgram?(storage: Storage, helpers: string): CaptionProgram;
 }

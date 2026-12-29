@@ -1,0 +1,127 @@
+/* The screens with a question at the top. */
+.captions-page,
+.settings-page {
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: var(--space-28) var(--space-32) var(--space-40);
+}
+@media (max-width: 1000px) {
+  .captions-page,
+  .settings-page,
+  .sui-page {
+    padding: var(--space-20) var(--space-20) var(--space-28);
+  }
+}
+.captions-page > .sui-notice {
+  margin-top: var(--space-20);
+}
+.captions-page > .sui-panel:has(> .sui-empty) {
+  margin-top: var(--space-24);
+}
+.captions-page .sui-empty > p {
+  max-width: 34em;
+}
+.captions-page .sui-select-line {
+  margin-top: var(--space-8);
+}
+.caption-first {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-10);
+  margin-top: var(--space-14);
+}
+.captions-page > .sui-choices {
+  margin-top: var(--space-20);
+}
+.captions-page > .speeds {
+  position: relative;
+  margin-top: var(--space-20);
+  padding: 58px var(--space-32) var(--space-20);
+}
+.speeds > p {
+  position: absolute;
+  top: 22px;
+  left: 34px;
+}
+.speeds .sui-speed-state .sui-button {
+  width: 34px;
+  min-height: 34px;
+  margin-right: calc(-1 * var(--space-8));
+}
+.promise {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  margin-top: var(--space-20);
+  font-size: var(--size-16);
+}
+.promise > span {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-8);
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.captions-page > .written {
+  display: grid;
+  grid-template-columns: 366px minmax(0, 1fr);
+  margin-top: var(--space-20);
+  padding: var(--space-20) var(--space-32);
+}
+.written .sui-facts {
+  margin-top: var(--space-12);
+}
+.written ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: var(--space-16) var(--space-28);
+}
+.written li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-14);
+  min-width: 0;
+}
+.written li > :is(.sui-photo, .sui-photo-none) {
+  flex: none;
+  width: 54px;
+  height: 70px;
+  border-radius: var(--radius-10);
+  background: var(--surface-2);
+}
+.written .sui-photo-none .sui-icon {
+  width: 24px;
+  height: 24px;
+}
+.written li p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  line-height: 1.4;
+}
+.written div > .sui-button {
+  margin-top: var(--space-14);
+}
+.written li > :last-child:not(div) {
+  margin-left: auto;
+}
+.written li span {
+  font-size: var(--size-13);
+  color: var(--text-3);
+}
+@media (max-width: 1000px) {
+  .captions-page > .written {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-16);
+  }
+}
+.speeds > .sui-button {
+  position: absolute;
+  top: 12px;
+  right: 26px;
+}

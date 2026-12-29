@@ -1,4 +1,5 @@
 import type { WebContents } from 'electron';
+import { RefusalWords } from './refusal';
 
 export type RateLimitResponse = {
   source: 'network' | 'cache' | 'service_worker' | 'unknown';
@@ -58,11 +59,19 @@ export class NavigationRateLimitObserver {
   private owned = false;
   private enableReady = false;
   private readonly debugger: WebContents['debugger'];
+  private readonly words: RefusalWords;
 
-  constructor(private readonly contents: WebContents) {
+  /** `shared` when the page keeps its line for itself, which then stays. */
+  constructor(
+    private readonly contents: WebContents,
+    private readonly shared = false,
+    said: (words: string) => void = () => {},
+  ) {
     this.debugger = contents.debugger;
-    if (this.debugger.isAttached()) return;
-    this.debugger.attach('1.3');
+    this.words = new RefusalWords(this.debugger, said);
+    if (this.debugger.isAttached()) {
+      if (!shared) return;
+    } else this.debugger.attach('1.3');
     this.owned = true;
     this.debugger.on('detach', this.detached);
     this.debugger.on('message', this.message);
@@ -148,7 +157,10 @@ export class NavigationRateLimitObserver {
     if (!this.owned) return;
     this.detached();
     try {
-      if (this.debugger.isAttached()) this.debugger.detach();
+      if (!this.debugger.isAttached()) return;
+      if (!this.shared) return this.debugger.detach();
+      for (const part of ['Network', 'Page'])
+        void this.debugger.sendCommand(`${part}.disable`).catch(() => undefined);
     } catch {
       /* The browser may already have torn down the target. */
     }
@@ -183,6 +195,7 @@ export class NavigationRateLimitObserver {
     parameters: unknown,
     sessionId?: string,
   ): void => {
+    if (!sessionId) this.words.heard(method, parameters);
     const observed = this.watching;
     if (!observed || observed.ambiguous || sessionId) return;
     const params = fields(parameters);

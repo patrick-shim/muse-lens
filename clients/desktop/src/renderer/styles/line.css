@@ -1,0 +1,74 @@
+/* The line between the photos of the owner. */
+.line-page > .sui-panel,
+.line-page > .sui-notice {
+  margin-top: var(--space-20);
+}
+.line-page > .sui-button {
+  display: flex;
+  margin: var(--space-16) auto;
+}
+.line-tools,
+.line-counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12) var(--space-20);
+}
+.line-tools > .sui-button,
+.line-counts > .sui-button {
+  margin-left: auto;
+}
+.sui-progress + .line-tools {
+  margin-top: var(--space-14);
+}
+.line-tools + p {
+  margin: var(--space-14) 0 0;
+}
+/* It stays in sight while the photos are looked through. */
+.line-page > .line-choice {
+  position: sticky;
+  /* Under the bar of the window. */
+  top: 70px;
+  z-index: 1;
+  padding: var(--space-14) var(--space-24) var(--space-16);
+}
+.line-choice .choice-scale {
+  justify-content: space-between;
+  margin: 2px 0 var(--space-10);
+}
+.line-counts {
+  gap: var(--space-12) 44px;
+}
+.line-notes {
+  margin: var(--space-14) var(--space-4) 0;
+}
+.dropped-of {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dropped-of + span {
+  flex: none;
+  margin-left: var(--space-8);
+}
+.line-here {
+  display: flex;
+  align-items: center;
+  gap: var(--space-14);
+  margin: var(--space-24) 0 var(--space-4);
+  font-weight: var(--weight-bold);
+  color: var(--accent);
+}
+.line-here::before,
+.line-here::after {
+  content: '';
+  flex: 1;
+  height: 4px;
+  border-radius: var(--radius-2);
+  background: var(--accent);
+}
+.line-large {
+  max-height: 70vh;
+  margin: auto;
+}

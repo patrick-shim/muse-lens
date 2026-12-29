@@ -32,6 +32,27 @@ const result = await build({
   logLevel: 'warning',
 });
 
+// The pictures of the home screen, under names that change with what they show.
+const pictures = {};
+for (const size of [180, 192, 512]) {
+  const content = await readFile(at(`src/phone/icon-${size}.png`));
+  const name = `phone-${size}-${createHash('sha256').update(content).digest('hex').slice(0, 8).toUpperCase()}.png`;
+  await writeFile(`${out}/assets/${name}`, content);
+  pictures[size] = name;
+}
+// The program behind the notifications keeps its address, where a browser asks for a newer one.
+const worker = await build({
+  absWorkingDir: at('.'),
+  entryPoints: ['src/phone/worker/worker.ts'],
+  bundle: true,
+  minify: true,
+  format: 'iife',
+  target: ['safari16', 'chrome110'],
+  write: false,
+  logLevel: 'warning',
+});
+await writeFile(`${out}/phone.js`, worker.outputFiles[0].text.replace('__ICON__', pictures[192]));
+
 const names = (await readdir(`${out}/assets`)).sort();
 const one = (pattern) => {
   const found = names.filter((name) => pattern.test(name));
@@ -39,6 +60,21 @@ const one = (pattern) => {
   return found[0];
 };
 const product = JSON.parse(await readFile(new URL('../../../release.json', import.meta.url), 'utf8'));
+const picture = (size) => ({ src: `/app/assets/${pictures[size]}`, sizes: `${size}x${size}`, type: 'image/png', purpose: 'any maskable' });
+const manifest = {
+  name: product.name,
+  short_name: product.name,
+  lang: 'ko',
+  id: '/app/progress',
+  start_url: '/app/progress',
+  // Signing in is outside of /app.
+  scope: '/',
+  display: 'standalone',
+  background_color: '#1e2040',
+  theme_color: '#1e2040',
+  icons: [picture(192), picture(512)],
+};
+await writeFile(`${out}/phone.webmanifest`, `${JSON.stringify(manifest, null, 2)}\n`);
 const html = `<!doctype html>
 <html lang="ko">
 <head>
@@ -48,6 +84,8 @@ const html = `<!doctype html>
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1e2040">
 <title>${product.name}</title>
 <link rel="icon" href="/app/assets/${one(/^icon-.*\.svg$/)}">
+<link rel="apple-touch-icon" href="/app/assets/${pictures[180]}">
+<link rel="manifest" href="/app/phone.webmanifest">
 <link rel="stylesheet" href="/app/assets/${one(/^app-.*\.css$/)}">
 <script src="/app/assets/${one(/^app-.*\.js$/)}" defer></script>
 </head>
@@ -59,7 +97,7 @@ const html = `<!doctype html>
 `;
 await writeFile(`${out}/index.html`, html);
 
-const types = { js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2' };
+const types = { js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', woff2: 'font/woff2' };
 const rows = names.map((name) => {
   const type = types[name.split('.').pop()];
   if (!type) throw new Error(`No content type for ${name}`);

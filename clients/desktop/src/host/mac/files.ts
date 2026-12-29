@@ -112,9 +112,6 @@ export const files: PrivateFiles = { directory, check, read, write };
 const legacyPreferenceTypes = {
   bootstrapPath: 'string',
   selectedServerProfile: 'string',
-  workspaceLayout: 'string',
-  theme: 'string',
-  motion: 'string',
 } as const;
 
 /** UserDefaults may contain opaque data and dates outside our scalar settings. */

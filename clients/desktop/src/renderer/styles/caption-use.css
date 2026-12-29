@@ -1,0 +1,69 @@
+/* Which model writes the captions, in the head of the collect screen. */
+.caption-use {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  max-width: min(360px, 100%);
+  margin: calc(-1 * var(--space-8)) 0;
+  padding: var(--space-4) var(--space-14);
+  border-radius: var(--radius-12);
+  text-align: left;
+}
+.caption-use:hover {
+  background: var(--surface);
+}
+.caption-use > .sui-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--text-3);
+}
+.caption-use > span {
+  display: grid;
+  min-width: 0;
+}
+.caption-use b,
+.caption-use small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.caption-use b {
+  font-size: var(--size-14);
+}
+.caption-use i {
+  font-style: normal;
+  font-weight: var(--weight-text);
+  color: var(--text-2);
+}
+.caption-use small {
+  font-size: var(--size-13);
+  color: var(--warn);
+}
+.collect .sui-head-actions {
+  align-items: center;
+}
+/* One line of its own, so the name of the profile and the buttons keep their places. */
+@media (max-width: 1240px) {
+  .collect > .sui-head {
+    flex-wrap: wrap;
+  }
+  .collect .sui-head-actions {
+    display: contents;
+  }
+  .caption-use {
+    order: 1;
+    flex: 1 1 100%;
+    max-width: none;
+    margin: calc(-1 * var(--space-4)) 0;
+    padding: 2px var(--space-8);
+  }
+  .caption-use > span {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-4) var(--space-14);
+  }
+  .caption-use .sui-status {
+    flex: none;
+  }
+}

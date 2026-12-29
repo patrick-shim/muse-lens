@@ -1,0 +1,391 @@
+/* Rows of photos of one height. Each takes the width of its shape, and what is left of a
+   row is shared by those shapes, so the edges are straight without counting anything. */
+.gal-grid {
+  --row: 300px;
+  --beside: 14px;
+  --below: 18px;
+}
+/* Some rows of the grid. Those that are far away are not drawn. The edge leaves room for the
+   line around a photo that has the focus. */
+.gal-rows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--below) var(--beside);
+  margin: calc(-1 * var(--space-6));
+  padding: var(--space-6);
+  content-visibility: auto;
+}
+.gal-rows + .gal-rows {
+  margin-top: calc(var(--below) - var(--space-12));
+}
+.gal-rows:last-child::after {
+  content: '';
+  flex: 1000 1 0;
+}
+.gal-tile {
+  flex: var(--shape) 1 calc(var(--shape) * var(--row));
+  min-width: 0;
+  max-width: calc(var(--shape) * var(--row) * 2.6);
+}
+.gal-picture {
+  position: relative;
+  aspect-ratio: var(--shape);
+}
+.gal-picture .sui-photo {
+  transition: transform var(--move) var(--ease);
+}
+.gal-quick {
+  position: absolute !important;
+  right: 10px;
+  bottom: 10px;
+  opacity: 0;
+  transition: opacity var(--fast);
+}
+@media (hover: hover) {
+  .gal-picture:hover .sui-photo {
+    transform: scale(1.03);
+  }
+  .gal-picture:hover .gal-quick {
+    opacity: 1;
+  }
+}
+.gal-quick:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .gal-quick {
+    display: none !important;
+  }
+}
+.gal-tile > p {
+  margin-top: var(--space-8);
+  font-size: var(--size-14);
+  line-height: 1.45;
+  color: var(--text-2);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.gal-tile > p[data-none],
+.gal-caption[data-none] {
+  color: var(--warn);
+}
+.gal-switch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  font-weight: var(--weight-strong);
+}
+.gal-views {
+  display: flex;
+  gap: var(--space-8);
+  overflow-x: auto;
+  /* Room for the focus ring. */
+  margin: calc(-1 * var(--space-6));
+  padding: var(--space-6);
+  scrollbar-width: none;
+}
+.gal-views > button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: var(--target);
+  padding: var(--space-4) var(--space-16);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text-2);
+  font-weight: var(--weight-strong);
+  max-width: 320px;
+  white-space: nowrap;
+}
+.gal-views > .gal-folder {
+  color: var(--text);
+}
+.gal-views > button[aria-pressed='true'] {
+  background: var(--select);
+  color: var(--on-select);
+}
+.gal-views span {
+  font-size: var(--size-13);
+  opacity: 0.8;
+}
+.gal-fresh {
+  position: sticky;
+  top: 84px;
+  z-index: 2;
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: var(--target);
+  padding: var(--space-4) var(--space-20);
+  border-radius: var(--radius-round);
+  background: var(--ink);
+  color: var(--on-ink);
+  font-weight: var(--weight-bold);
+  box-shadow: var(--shadow);
+}
+
+/* One photo over the page. The side of the photo is dark in both themes. */
+.gal-viewer {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--text);
+  background: var(--surface);
+}
+.gal-viewer[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(340px, 34vw, 500px);
+}
+.gal-stage {
+  --text: var(--room-text);
+  --text-3: var(--room-text-3);
+  color: var(--text);
+  background: var(--room);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+}
+.gal-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-16);
+  padding: var(--space-14) var(--space-20);
+  font-weight: var(--weight-strong);
+}
+.gal-bar button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: var(--target);
+  padding: var(--space-4) var(--space-12) var(--space-4) var(--space-4);
+  text-align: left;
+}
+.gal-bar span {
+  flex: none;
+  color: var(--room-text-2);
+}
+/* Up and down scrolls the page, sideways goes to the next photo. */
+.gal-large {
+  touch-action: pan-y pinch-zoom;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-12);
+  min-height: 0;
+}
+.gal-large .sui-button {
+  color: inherit;
+  background: none;
+}
+.gal-large .sui-button:hover:not(:disabled) {
+  background: var(--room-hover);
+}
+.gal-large .sui-photo {
+  justify-self: center;
+  max-height: 100%;
+  min-height: 0;
+  border-radius: var(--radius-16);
+  background: var(--room-empty) center / cover;
+}
+.gal-strip {
+  display: flex;
+  gap: var(--space-8);
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: var(--space-16) var(--space-20) var(--space-20);
+}
+/* In the middle while there is room, and never cut off at the left when there is none. */
+.gal-strip li:first-child {
+  margin-left: auto;
+}
+.gal-strip li:last-child {
+  margin-right: auto;
+}
+.gal-strip button {
+  width: 54px;
+  height: 66px;
+  border-radius: var(--radius-10);
+  background: var(--room-empty);
+}
+.gal-side {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-24) var(--space-28) var(--space-40);
+  display: grid;
+  align-content: start;
+  gap: var(--space-28);
+}
+.gal-side > *,
+.gal-captions > * {
+  min-width: 0;
+}
+.gal-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+}
+.gal-who > div {
+  flex: 1 1 160px;
+  min-width: 0;
+  display: grid;
+  justify-items: start;
+}
+.gal-who b {
+  font-size: var(--size-18);
+}
+.gal-captions {
+  display: grid;
+  gap: var(--space-12);
+}
+.gal-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+}
+.gal-written {
+  margin-left: auto;
+  color: var(--text-3);
+  font-size: var(--size-14);
+}
+.gal-caption,
+.gal-offered p,
+.gal-earlier p {
+  white-space: pre-wrap;
+  user-select: text;
+}
+.gal-caption {
+  padding: var(--space-16) var(--space-16);
+  border-radius: var(--radius-14);
+  background: var(--surface-2);
+}
+.gal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-10);
+}
+.gal-edit {
+  display: grid;
+  gap: var(--space-10);
+}
+.gal-length {
+  margin: 0;
+}
+.gal-length[data-long] {
+  color: var(--warn);
+}
+.gal-request {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  padding: var(--space-8) var(--space-8) var(--space-8) var(--space-16);
+  min-height: 56px;
+  border-radius: var(--radius-14);
+  background: var(--select);
+  color: var(--on-select);
+}
+.gal-request span {
+  flex: 1;
+}
+.gal-offered {
+  display: grid;
+  gap: var(--space-12);
+  padding: var(--space-16) var(--space-16);
+  border-radius: var(--radius-16);
+  border: 2px solid var(--accent);
+}
+.gal-offered h3 {
+  font-size: var(--size-16);
+}
+.gal-offered mark {
+  color: var(--on-select);
+  background: var(--select);
+  border-radius: var(--radius-6);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.gal-earlier summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: var(--target);
+  cursor: pointer;
+  font-weight: var(--weight-strong);
+  color: var(--text-2);
+}
+.gal-earlier li {
+  display: grid;
+  gap: var(--space-8);
+  justify-items: start;
+  padding: var(--space-14) 0;
+  border-top: 1px solid var(--line);
+}
+.gal-earlier li > .gal-line {
+  width: 100%;
+}
+.gal-facts {
+  margin: var(--space-14) 0 var(--space-16);
+}
+.gal-posts {
+  display: grid;
+  gap: var(--space-6);
+}
+.gal-posts a {
+  color: inherit;
+}
+.gal-other {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: var(--weight-strong);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.gal-other :is(.sui-photo, .sui-photo-none) {
+  width: 44px;
+  height: 55px;
+  min-height: 0;
+  border-radius: var(--radius-8);
+}
+.gal-facts dd b {
+  display: block;
+  font-weight: var(--weight-strong);
+}
+@media (max-width: 860px) {
+  .gal-grid {
+    --row: 168px;
+    --beside: 8px;
+    --below: 12px;
+  }
+  .gal-viewer[open] {
+    display: block;
+    overflow: auto;
+  }
+  .gal-stage {
+    height: 66dvh;
+  }
+  .gal-side {
+    overflow: visible;
+    padding: var(--space-20) var(--space-16) calc(var(--space-40) + env(safe-area-inset-bottom));
+  }
+  .gal-large {
+    padding: 0 2px;
+  }
+}

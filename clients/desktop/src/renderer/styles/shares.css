@@ -1,0 +1,85 @@
+/* Which computer has which profiles: a block for each computer, a chip for each profile. */
+.shares {
+  display: grid;
+  gap: var(--space-20);
+}
+.shares > section + section {
+  padding-top: var(--space-20);
+  border-top: 1px solid var(--line);
+}
+.shares h3 {
+  display: flex;
+  gap: var(--space-8);
+  margin: 0;
+}
+.share {
+  margin-top: var(--space-12);
+}
+.share-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-12);
+  font-variant-numeric: tabular-nums;
+}
+.share-head .share-do {
+  margin: 0 0 0 auto;
+}
+.shares p {
+  margin: var(--space-10) 0 0;
+}
+.share ul,
+.share-order {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin: var(--space-8) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.share li,
+.share-order li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-round);
+  background: var(--surface-2);
+}
+.share li small {
+  font-size: var(--size-13);
+  color: var(--text-3);
+}
+.share li[data-state='now'] {
+  border-color: var(--accent);
+}
+.share li[data-state='now'] small {
+  font-weight: var(--weight-strong);
+  color: var(--text);
+}
+.share li[data-state='done'] {
+  color: var(--text-3);
+}
+.share-do {
+  display: flex;
+  gap: var(--space-8);
+  margin-top: var(--space-10);
+}
+.share li .sui-button,
+.share-order .sui-button {
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-round);
+}
+.share li .share-twice {
+  padding: 0 var(--space-8);
+  font-size: var(--size-13);
+  color: var(--warn);
+  background: var(--warn-bg);
+  border-color: transparent;
+}
+.share-order {
+  flex-basis: 100%;
+}

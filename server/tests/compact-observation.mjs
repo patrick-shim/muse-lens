@@ -63,7 +63,7 @@ UPDATE library.receipts SET analysis=jsonb_build_object('run_id',${job},'report'
   assertion('person_uploads',`uploads=1 AND uploaded_bytes=42 AND ineligible_uploads=${wrong}`,args.person_uploads,`version ${version} ${decision} ${error}`);
 }
 // What the archive caption channel says about the person check of the only photo.
-const offer=readFileSync('crates/postgres/sql/compact/caption_offers.sql','utf8').trim().replace('$1','9000000000000').replace('$2',archive).replace('$3',job);
+const offer=readFileSync('crates/postgres/sql/compact/caption_offers.sql','utf8').trim().replaceAll('$1','9000000000000').replace('$2',archive).replace('$3',job);
 function checked(expected,label){console.log(`DO $$ BEGIN IF (SELECT count(*)=1 AND bool_and(person_checked IS NOT DISTINCT FROM ${expected}) FROM (${offer}) got) IS DISTINCT FROM TRUE THEN RAISE EXCEPTION 'Caption offer: ${label}'; END IF; END $$;`);}
 function kept(decision){return `UPDATE library.receipts SET state='retained',verified_file_version_id=101,verification_origin='archive_file',terminal_at=clock_timestamp(),
  analysis=jsonb_build_object('run_id',${job},'report',jsonb_build_object('analysis',jsonb_build_object('decision','${decision}','had_error',false))) WHERE id=md5('asset')::uuid;`;}

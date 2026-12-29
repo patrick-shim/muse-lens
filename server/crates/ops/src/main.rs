@@ -1,57 +1,77 @@
 //! Native operations entrypoint. Failures never echo parser or child diagnostics.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use clap::{Parser, Subcommand};
-use muselens_core::Result;
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
+use muselens_core::{Error, ErrorKind, Result};
 use muselens_ops::{backup, config::DeploymentSettings, contracts, observation, probes, secrets};
+use muselens_terminal::{
+    Consent, korean,
+    outcome::{Done, Exit, Failure, Out, agreed, wants_json},
+};
+use serde_json::json;
 
 #[derive(Parser)]
 #[command(
     name = "muselens-ops",
-    version = muselens_core::PRODUCT_LINE.as_str(),
-    about = "Verified operations for MuseLens Server Core"
+    version = muselens_core::SERVER_LINE.as_str(),
+    about = "서버를 설치하고 돌보는 사람의 명령. 규칙은 COMMANDS.md에 있습니다"
 )]
 struct Arguments {
+    /// 답을 한 줄에 JSON 하나로
+    #[arg(long, global = true)]
+    json: bool,
+    /// 서버 릴리스가 있는 폴더
     #[arg(long, global = true, default_value = ".")]
     project_root: PathBuf,
+    /// 운영자 설정 파일. 적지 않으면 그 폴더의 .env
     #[arg(long, global = true)]
     environment_file: Option<PathBuf>,
     #[command(subcommand)]
     command: Operation,
 }
 
+impl Arguments {
+    fn read(written: &[std::ffi::OsString]) -> std::result::Result<Self, clap::Error> {
+        let matches = korean::spoken(Self::command()).try_get_matches_from(written)?;
+        Self::from_arg_matches(&matches)
+    }
+}
+
 #[derive(Subcommand)]
 enum Operation {
-    /// Privately create new credentials; existing credentials are never overwritten.
+    /// 새 비밀번호 파일 만들기. 있는 것은 덮어쓰지 않습니다
     InitSecrets {
+        /// 비밀번호 파일을 둘 새 폴더
         #[arg(long)]
         directory: PathBuf,
+        /// DB 서버의 주소
         #[arg(long)]
         database_host: String,
+        /// DB 서버의 포트
         #[arg(long, default_value_t = 5432)]
         database_port: u16,
-        #[arg(long, default_value = "media")]
+        /// DB의 이름
+        #[arg(long)]
         database_name: String,
-        /// Logical CA path declared inside each DSN; no physical CA file is read.
-        /// The path that compose.unified.yaml mounts for this host when omitted.
+        /// 연결에 적을 CA 파일의 경로. 파일을 읽지는 않습니다. 적지 않으면
+        /// compose.unified.yaml이 이 서버에 붙이는 경로
         #[arg(long)]
         database_ca_path: Option<PathBuf>,
     },
-    /// Verify the exact language-neutral contract source snapshot.
+    /// 앱과 서버의 약속(contract) 파일이 이 버전의 것인지 확인하기
     VerifyContracts,
-    /// Set up automatic updates for a server that was installed by hand. It copies the
-    /// present release and its settings into the update folder and touches nothing else.
-    UpdateAdopt {
+    /// 새 컴퓨터에 이 버전의 서버를 처음 설치하고 켜기. 설정과 비밀번호 파일을 먼저 제자리에
+    /// 두고, NAS와 DB를 연결해 두세요
+    Install {
+        /// 서버를 둘 폴더. 그 안에 settings가 있어야 합니다
         #[arg(long)]
         home: PathBuf,
-        /// Folder of the release that runs now.
+        /// 이 프로그램이 들어 있던 서버 묶음(server.tar)
         #[arg(long)]
-        present: PathBuf,
-        #[arg(long)]
-        version: String,
-        #[arg(long)]
-        build: i64,
+        package: PathBuf,
+        #[command(flatten)]
+        yes: Consent,
     },
     #[command(flatten)]
     Configured(ConfiguredOperation),
@@ -59,165 +79,336 @@ enum Operation {
 
 #[derive(Subcommand)]
 enum ConfiguredOperation {
-    /// Review or activate the audited current configuration without rewriting old jobs.
-    UpgradeProcessingConfiguration {
-        #[arg(long)]
-        expected_revision_id: i64,
-        #[arg(long)]
-        apply: bool,
-    },
-    /// Review or start saving uncertain photos too; the values are the ones the owner chose.
-    SaveUncertainPhotos {
-        #[arg(long)]
-        expected_revision_id: i64,
-        /// Photos from this value on are saved as uncertain.
-        #[arg(long, default_value_t = muselens_core::configuration::OWNER_UNCERTAIN_THRESHOLD)]
-        lower_value: f64,
-        #[arg(long)]
-        apply: bool,
-    },
-    /// Create a verified full snapshot backup or verify a dump and its sibling evidence.
+    /// 전체 백업을 만들고 확인하기. --verify면 있는 백업 확인하기
     Backup {
-        /// Existing .dump path; the matching native manifest and checksum are read automatically.
+        /// 확인할 .dump 파일. 곁에 있는 목록과 검사값을 함께 읽습니다
         #[arg(long)]
         verify: Option<PathBuf>,
-        /// The daily run: after verifying, keep the newest seven sets this run type made.
+        /// 매일의 백업: 확인한 뒤 매일의 백업 가운데 새것만 남깁니다(MUSELENS_BACKUP_KEEP,
+        /// 적지 않으면 일곱 벌). 두 번째 폴더가 있으면 거기에도 복사합니다
         #[arg(long, conflicts_with = "verify")]
         scheduled: bool,
+        /// DB를 바꾸기 직전의 백업: 지우지 않고, 다음 복사 때 두 번째 폴더에도 갑니다
+        #[arg(long, conflicts_with_all = ["verify", "scheduled"])]
+        before_change: bool,
     },
-    /// Validate literal operator configuration and protected credential separation.
+    /// 백업에서 잃어버린 DB를 다시 만들기. 빈 DB에만 하고, 없는 계정과 DB는 만듭니다
+    Restore {
+        /// 백업 폴더에 있는 .dump 파일. 곁에 있는 목록과 검사값을 함께 읽습니다
+        #[arg(long)]
+        backup: PathBuf,
+        /// PostgreSQL을 관리하는 계정의 이름
+        #[arg(long, default_value = "postgres")]
+        administrator: String,
+        /// 그 계정의 비밀번호가 든 파일. -면 표준 입력에서 한 줄을 읽습니다
+        #[arg(long)]
+        password_file: PathBuf,
+        #[command(flatten)]
+        yes: Consent,
+    },
+    /// 두 번째 폴더(MUSELENS_BACKUP_COPY_DIR)에 있는, 매일의 백업과 DB를 바꾸기 직전 백업의 복사본 보기
+    BackupCopies {
+        /// 연결된 폴더가 맞다고 처음 한 번 표시하기. 표시가 없는 폴더에는 쓰지 않습니다
+        #[arg(long, group = "act")]
+        mark: bool,
+        /// 아직 복사하지 않은 백업을 지금 복사하기
+        #[arg(long, group = "act")]
+        now: bool,
+        /// 복사본을 모두 다시 읽어 검사값과 비교하기
+        #[arg(long, group = "act")]
+        verify: bool,
+    },
+    /// 30일이 지난 요청의 답을 세거나 지우기. 사진과 다른 기록은 그대로입니다. 먼저 백업하세요
+    OldAnswers {
+        /// 앞서 세었을 때 나온 시각. 적지 않으면 세기만 합니다
+        #[arg(long, requires = "expected")]
+        until: Option<chrono::DateTime<chrono::Utc>>,
+        /// 앞서 세었을 때 나온 수. 그사이 달라졌으면 지우지 않습니다
+        #[arg(long, requires = "until")]
+        expected: Option<i64>,
+    },
+    /// 설정 파일과 비밀번호 파일이 바른지 확인하기
     ValidateConfig,
-    /// Check retained receipts in one job. Report counts and fail on any exception.
+    /// 한 작업이 저장한 사진이 모두 제자리에 있는지 확인하기
     VerifyJobLocations {
+        /// 작업의 번호
         #[arg(long)]
         job_id: uuid::Uuid,
     },
-    /// Observe a production profile and optional campaign without changing data or storage.
+    /// 프로필 하나와 그 수집을 읽기만 해서 살펴보기
     ObserveProfile {
+        /// 프로필 이름
         #[arg(long)]
         profile: String,
+        /// 수집의 번호
         #[arg(long)]
         campaign_id: Option<uuid::Uuid>,
-        /// Independently verify retained archive bytes against all three database hashes.
+        /// 저장된 파일을 다시 읽어 DB의 해시 셋과 비교하기
         #[arg(long)]
         verify_archive: bool,
     },
-    /// Refuse deployment while client leases or accepted worker tasks remain.
+    /// 하고 있는 일이 없는지 확인하기. 있으면 1로 끝납니다
     CheckIdle,
-    /// One pass of the automatic update: look for a release, fetch, check and install it.
+    /// 자동 업데이트를 한 번: 새 릴리스를 찾아 받고, 확인하고, 설치하기
     Update {
-        /// The folder with `releases`, `settings`, `updates` and the link `current`.
+        /// releases, settings, updates와 current가 있는 폴더
         #[arg(long)]
         home: PathBuf,
-        /// Private file with the read-only access key of the repository.
+        /// 저장소를 읽기만 하는 열쇠가 든 파일
         #[arg(long)]
         token_file: PathBuf,
     },
 }
 
-async fn idle_configurations(
-    settings: &DeploymentSettings,
-) -> Result<(
-    sqlx::PgPool,
-    muselens_postgres::configurations::ConfigurationRepository,
-)> {
-    probes::ensure_idle(settings).await?;
-    let pool = probes::pool(
-        settings,
-        muselens_postgres::connection::DatabaseRole::Runtime,
-    )
-    .await?;
-    muselens_postgres::schema::verify(&pool).await?;
-    let configurations =
-        muselens_postgres::configurations::ConfigurationRepository::new(pool.clone());
-    Ok((pool, configurations))
+/// What it does goes to the journal of the host as the server's own lines do. The answer to a
+/// person stays on standard output.
+fn start_logs(settings: &DeploymentSettings) -> Result<()> {
+    let environment = settings.values.get("MUSELENS_ENVIRONMENT");
+    // The settings of a server that is in use say nothing else, as compose does.
+    let environment = environment.map_or("production", String::as_str);
+    let origin = muselens_logs::Origin::of("muselens-updater", Some(environment));
+    muselens_logs::start_to(origin, "info", Box::new(std::io::stderr()), None, false)
+        .map_err(|_| Error::internal("The log could not be opened."))
 }
-fn print_change(
-    result: &muselens_postgres::configurations::ProcessingConfigurationUpgrade,
-) -> Result<()> {
-    println!(
-        "{}",
-        serde_json::to_string(result).map_err(|_| muselens_core::Error::internal(
-            "Processing upgrade result cannot be encoded."
-        ))?
-    );
+/// What a library found, as facts and as the line that a person sees.
+fn encoded(found: &impl serde::Serialize) -> Result<(serde_json::Value, String)> {
+    let failed = |_| Error::internal("Encoding failed.");
+    let facts = serde_json::to_value(found).map_err(failed)?;
+    Ok((facts, serde_json::to_string(found).map_err(failed)?))
+}
+/// The same with the name of the result, as COMMANDS.md asks for.
+fn named(out: &Out, result: &str, found: &impl serde::Serialize) -> Result<()> {
+    let (mut facts, line) = encoded(found)?;
+    facts["result"] = result.into();
+    out.tell(&facts, || format!("{result} {line}"));
     Ok(())
 }
-async fn configured(settings: DeploymentSettings, operation: ConfiguredOperation) -> Result<()> {
+fn tell_damaged(sets: &[String]) {
+    if !sets.is_empty() {
+        tracing::warn!(
+            event = "backup_sets_damaged",
+            damaged = sets.len(),
+            "Scheduled sets are damaged here and were not copied"
+        );
+    }
+}
+fn report(out: &Out, found: &impl serde::Serialize) -> Result<()> {
+    let (facts, line) = encoded(found)?;
+    out.tell(&facts, || line);
+    Ok(())
+}
+impl ConfiguredOperation {
+    /// The host starts these by its clock, and nobody sees what they answer.
+    fn runs_alone(&self) -> bool {
+        matches!(
+            self,
+            Self::Backup { .. } | Self::BackupCopies { .. } | Self::Update { .. }
+        )
+    }
+}
+/// The exit of a command tells the kind of its failure. COMMANDS.md has the list.
+fn failure(error: Error) -> Failure {
+    let exit = match error.kind {
+        ErrorKind::Invalid => Exit::Usage,
+        ErrorKind::Unavailable => Exit::Away,
+        _ => Exit::Refused,
+    };
+    Failure::new(exit, error.code, error.message)
+}
+async fn configured(
+    settings: DeploymentSettings,
+    operation: ConfiguredOperation,
+    out: &Out,
+) -> Done {
+    let ConfiguredOperation::Restore {
+        backup,
+        administrator,
+        password_file,
+        yes,
+    } = operation
+    else {
+        return work(settings, operation, out).await.map_err(failure);
+    };
+    let password = administrator_password(&password_file).map_err(failure)?;
+    let administrator = muselens_postgres::provisioning::Administrator::new(
+        &settings.postgres_policy,
+        &administrator,
+        &password,
+    );
+    restore(&settings, &backup, &administrator, yes, out).await
+}
+/// From a protected file, or as one line that is typed or piped in.
+fn administrator_password(file: &Path) -> Result<String> {
+    if file != Path::new("-") {
+        return muselens_postgres::connection::read_protected_text(file, 1, 4096);
+    }
+    let mut line = String::new();
+    std::io::stdin()
+        .read_line(&mut line)
+        .map_err(|_| Error::invalid("The password could not be read."))?;
+    let password = line.trim_end_matches(['\r', '\n']);
+    if password.is_empty() {
+        return Err(Error::invalid("The password is empty."));
+    }
+    Ok(password.to_owned())
+}
+async fn restore(
+    settings: &DeploymentSettings,
+    set: &Path,
+    administrator: &muselens_postgres::provisioning::Administrator,
+    yes: Consent,
+    out: &Out,
+) -> Done {
+    use backup::restoring;
+    let plan = restoring::plan(settings, set, administrator)
+        .await
+        .map_err(failure)?;
+    let (facts, _) = encoded(&plan).map_err(failure)?;
+    agreed(
+        yes,
+        format!(
+            "{}의 빈 DB {}에 {}의 백업을 되돌립니다. 만들 계정은 {}개입니다. 그 뒤에 저장한 기록은 백업에 없으므로 NAS와 다시 맞추어야 합니다.",
+            plan.server,
+            plan.database,
+            plan.made_at.format("%Y-%m-%d %H:%M UTC"),
+            plan.accounts_to_make.len(),
+        ),
+        facts,
+    )?;
+    let restored = restoring::restore(settings, set, administrator)
+        .await
+        .map_err(failure)?;
+    named(out, "database-restored", &restored).map_err(failure)
+}
+async fn work(
+    settings: DeploymentSettings,
+    operation: ConfiguredOperation,
+    out: &Out,
+) -> Result<()> {
     match operation {
-        ConfiguredOperation::UpgradeProcessingConfiguration {
-            expected_revision_id,
-            apply,
+        // `configured` asks for consent with what it found, and does it.
+        ConfiguredOperation::Restore { .. } => {}
+        ConfiguredOperation::Backup {
+            verify,
+            scheduled,
+            before_change,
         } => {
-            if !apply {
-                println!(
-                    "Processing configuration upgrade plan: require idle work and the exact active revision; create person-only configuration 4 and audited current profile overrides; preserve all historical jobs and reports. No change applied."
-                );
-            } else {
-                let (pool, configurations) = idle_configurations(&settings).await?;
-                let result = configurations
-                    .upgrade_person_configuration(expected_revision_id, "native-operator")
-                    .await?;
-                pool.close().await;
-                print_change(&result)?;
-            }
-        }
-        ConfiguredOperation::SaveUncertainPhotos {
-            expected_revision_id,
-            lower_value,
-            apply,
-        } => {
-            if !apply {
-                println!(
-                    "Plan: require idle work and the exact active revision {expected_revision_id}; create and activate the same configuration with version 5, which also saves photos with a value of at least {lower_value} as uncertain. Existing jobs keep their settings. To go back, activate revision {expected_revision_id} again. No change applied."
-                );
-            } else {
-                let (pool, configurations) = idle_configurations(&settings).await?;
-                let result = configurations
-                    .save_uncertain_photos(expected_revision_id, "native-operator", lower_value)
-                    .await?;
-                pool.close().await;
-                print_change(&result)?;
-            }
-        }
-        ConfiguredOperation::Backup { verify, scheduled } => {
+            let mut copied = None;
             let path = if let Some(path) = verify {
                 backup::verify(&settings, &path).await?
             } else if scheduled {
+                if probes::stands_still(&settings).await? {
+                    out.tell(&json!({"result": "backup-later"}), || {
+                        "backup-later The owner stopped all work.".into()
+                    });
+                    return Ok(());
+                }
                 let made = backup::create_scheduled(&settings).await?;
                 if made.unverified_sets > 0 {
-                    eprintln!(
-                        "backup-retention-review: {} older scheduled sets could not be verified and were kept.",
-                        made.unverified_sets
+                    tracing::warn!(
+                        event = "backup_sets_unverified",
+                        count = made.unverified_sets,
+                        "Older scheduled sets could not be verified and were kept"
                     );
                 }
                 if made.uncleared_leftovers > 0 {
-                    eprintln!(
-                        "backup-leftover-review: {} remains of interrupted runs could not be removed.",
-                        made.uncleared_leftovers
+                    tracing::warn!(
+                        event = "backup_leftovers_kept",
+                        count = made.uncleared_leftovers,
+                        "Remains of interrupted runs could not be removed"
                     );
                 }
+                if !made.noted {
+                    tracing::warn!(
+                        event = "backup_not_noted",
+                        "The server cannot see when this backup was made"
+                    );
+                }
+                // Its own step after the backup is whole and noted: it may take long or fail.
+                if settings.backup_copy_directory.is_some() {
+                    let copy = backup::copies::carry(&settings).await;
+                    copied = Some(copy.is_ok());
+                    match copy {
+                        Ok(done) => tell_damaged(&done.damaged),
+                        Err(error) => {
+                            tracing::warn!(event="backup_not_copied",error_type=%error.code,detail=%error.message,"The backup is only in the first folder")
+                        }
+                    }
+                } else {
+                    backup::copies::none_expected(&settings);
+                }
                 made.path
+            } else if before_change {
+                backup::create_before_change(&settings).await?
             } else {
                 backup::create(&settings).await?
             };
-            println!("backup-ok {}", path.display());
+            tracing::info!(
+                event = "backup_made",
+                copied,
+                "The backup is whole and checked"
+            );
+            let mut facts = json!({"result": "backup-ok", "path": path});
+            if let Some(copied) = copied {
+                facts["copied"] = copied.into();
+            }
+            out.tell(&facts, || format!("backup-ok {}", path.display()));
+        }
+        ConfiguredOperation::BackupCopies { mark, now, verify } => {
+            let copies = backup::copies::Copies::of(&settings)?;
+            if mark {
+                let kind = copies.mark().await?;
+                out.tell(
+                    &json!({"result": "backup-copies-marked", "kind": kind}),
+                    || format!("backup-copies-marked {kind}"),
+                );
+            } else if now {
+                let done = backup::copies::carry(&settings).await?;
+                tell_damaged(&done.damaged);
+                named(out, "backup-copies-ok", &done)?;
+            } else if verify {
+                let read = copies.read().await?;
+                named(out, "backup-copies-read", &read)?;
+                if !read.damaged.is_empty() {
+                    return Err(Error::conflict("Some copies are damaged."));
+                }
+            } else {
+                named(out, "backup-copies", &copies.state().await?)?;
+            }
+        }
+        ConfiguredOperation::OldAnswers { until, expected } => {
+            let role = muselens_postgres::connection::DatabaseRole::Schema;
+            let pool = probes::pool(&settings, role).await?;
+            probes::verify_compact_role_on(&pool, role).await?;
+            let (word, found) = match (until, expected) {
+                (Some(until), Some(expected)) => {
+                    probes::ensure_idle(&settings).await?;
+                    let found =
+                        muselens_postgres::old_answers::delete(&pool, until, expected).await?;
+                    ("old-answers-deleted", found)
+                }
+                _ => {
+                    let found = muselens_postgres::old_answers::count(&pool, None).await?;
+                    ("old-answers", found)
+                }
+            };
+            pool.close().await;
+            let (facts, line) = encoded(&found)?;
+            out.tell(&json!({"result": word, "found": facts}), || {
+                format!("{word} {line}")
+            });
         }
         ConfiguredOperation::ValidateConfig => {
             probes::validate_secret_material(&settings)?;
-            println!("configuration-ok");
+            out.tell(&json!({"result": "configuration-ok"}), || {
+                "configuration-ok".into()
+            });
         }
         ConfiguredOperation::VerifyJobLocations { job_id } => {
-            let report = observation::verify_job_locations(&settings, job_id).await?;
-            println!(
-                "{}",
-                serde_json::to_string(&report)
-                    .map_err(|_| muselens_core::Error::internal("Encoding failed."))?
-            );
-            if report.retained != report.catalog_verified || report.changed_paths != 0 {
-                return Err(muselens_core::Error::conflict(
-                    "Some retained locations require review.",
-                ));
+            let found = observation::verify_job_locations(&settings, job_id).await?;
+            report(out, &found)?;
+            if found.retained != found.catalog_verified || found.changed_paths != 0 {
+                return Err(Error::conflict("Some retained locations require review."));
             }
         }
         ConfiguredOperation::ObserveProfile {
@@ -225,22 +416,19 @@ async fn configured(settings: DeploymentSettings, operation: ConfiguredOperation
             campaign_id,
             verify_archive,
         } => {
-            let report =
+            let found =
                 observation::observe_profile(&settings, &profile, campaign_id, verify_archive)
                     .await?;
-            let encoded = serde_json::to_string(&report).map_err(|_| {
-                muselens_core::Error::internal("The profile observation could not be encoded.")
-            })?;
-            println!("{encoded}");
+            report(out, &found)?;
         }
         ConfiguredOperation::CheckIdle => {
             probes::ensure_idle(&settings).await?;
-            println!("active-work|0|0|0|0");
+            out.tell(&json!({"result": "idle"}), || "active-work|0|0|0|0".into());
         }
         ConfiguredOperation::Update { home, token_file } => {
             use muselens_ops::update;
             let releases = update::GitHub {
-                address: update::GITHUB_ADDRESS.to_owned(),
+                address: settings.releases_address.clone(),
                 token_file,
                 work: home.join("updates/work"),
             };
@@ -250,9 +438,8 @@ async fn configured(settings: DeploymentSettings, operation: ConfiguredOperation
             };
             update::Updater {
                 home,
-                keys: muselens_release::TrustedKeys::built_in().map_err(|_| {
-                    muselens_core::Error::internal("The built-in update keys are unusable.")
-                })?,
+                keys: muselens_release::TrustedKeys::built_in()
+                    .map_err(|_| Error::internal("The built-in update keys are unusable."))?,
                 releases: &releases,
                 host: &host,
                 patience: update::Patience::default(),
@@ -264,7 +451,48 @@ async fn configured(settings: DeploymentSettings, operation: ConfiguredOperation
     Ok(())
 }
 
-async fn run(arguments: Arguments) -> Result<()> {
+async fn install(home: &Path, package: &Path, yes: Consent, out: &Out) -> Done {
+    use muselens_ops::update;
+    let absent = |_| failure(Error::invalid("The folder or the package is not there."));
+    let home = home.canonicalize().map_err(absent)?;
+    let package = package.canonicalize().map_err(absent)?;
+    let settings = update::settings_of(&home).map_err(failure)?;
+    probes::validate_secret_material(&settings).map_err(failure)?;
+    let host = update::DockerHost {
+        home: home.clone(),
+        settings: &settings,
+    };
+    let build = muselens_core::SERVER_BUILD;
+    let installation = update::Installation {
+        home: &home,
+        package: &package,
+        installed: update::Installed {
+            version: muselens_core::SERVER_VERSION.into(),
+            build,
+        },
+        database: probes::compact_digest(),
+        host: &host,
+    };
+    let missing = installation.look().await.map_err(failure)?;
+    agreed(
+        yes,
+        format!(
+            "{}에 서버 {}(빌드 {build})을 설치하고 켭니다. 새로 만들 폴더는 {}개입니다. 같은 DB와 NAS를 쓰는 다른 서버가 켜져 있으면 안 됩니다. 옛 컴퓨터가 정말 꺼져 있는지 먼저 확인하세요.",
+            home.display(),
+            muselens_core::SERVER_VERSION,
+            missing.len(),
+        ),
+        json!({"home": home, "build": build, "folders_to_make": missing}),
+    )?;
+    installation.run().await.map_err(failure)?;
+    out.tell(
+        &json!({"result": "server-installed", "build": build}),
+        || format!("server-installed build {build}"),
+    );
+    Ok(())
+}
+
+async fn run(arguments: Arguments, out: &Out) -> Done {
     match arguments.command {
         Operation::InitSecrets {
             directory,
@@ -281,34 +509,22 @@ async fn run(arguments: Arguments) -> Result<()> {
                 database_port,
                 database_name,
                 database_ca_path,
-            )?;
-            secrets::initialize(&directory, &policy)?;
-            println!("secret-initialization-ok");
+            )
+            .map_err(failure)?;
+            secrets::initialize(&directory, &policy).map_err(failure)?;
+            out.tell(&json!({"result": "secret-initialization-ok"}), || {
+                "secret-initialization-ok".into()
+            });
             Ok(())
         }
         Operation::VerifyContracts => {
-            let count = contracts::verify(&arguments.project_root)?;
-            println!("contracts-ok {count}");
+            let count = contracts::verify(&arguments.project_root).map_err(failure)?;
+            out.tell(&json!({"result": "contracts-ok", "count": count}), || {
+                format!("contracts-ok {count}")
+            });
             Ok(())
         }
-        Operation::UpdateAdopt {
-            home,
-            present,
-            version,
-            build,
-        } => {
-            let updater = std::env::current_exe().map_err(|_| {
-                muselens_core::Error::unavailable("This program cannot be found on the disk.")
-            })?;
-            muselens_ops::update::adopt(
-                &home,
-                &present,
-                &updater,
-                muselens_ops::update::Installed { version, build },
-            )?;
-            println!("update-adopted build {build}");
-            Ok(())
-        }
+        Operation::Install { home, package, yes } => install(&home, &package, yes, out).await,
         Operation::Configured(operation) => {
             let environment_file = arguments
                 .environment_file
@@ -317,47 +533,62 @@ async fn run(arguments: Arguments) -> Result<()> {
                 environment_file
             } else {
                 std::env::current_dir()
-                    .map_err(|_| {
-                        muselens_core::Error::invalid("The current directory is unavailable.")
-                    })?
+                    .map_err(|_| failure(Error::invalid("The current directory is unavailable.")))?
                     .join(environment_file)
             };
-            configured(
-                DeploymentSettings::load(&arguments.project_root, &environment_file)?,
-                operation,
-            )
-            .await
+            let settings = DeploymentSettings::load(&arguments.project_root, &environment_file)
+                .map_err(failure)?;
+            if operation.runs_alone() {
+                start_logs(&settings).map_err(failure)?;
+            }
+            configured(settings, operation, out).await
         }
     }
 }
 
 #[tokio::main]
-async fn main() {
-    let arguments = match Arguments::try_parse() {
+async fn main() -> std::process::ExitCode {
+    let out = Out::to(Box::new(std::io::stdout()));
+    let written: Vec<_> = std::env::args_os().collect();
+    let arguments = match Arguments::read(&written) {
         Ok(arguments) => arguments,
-        Err(error)
-            if matches!(
-                error.kind(),
-                clap::error::ErrorKind::DisplayHelp | clap::error::ErrorKind::DisplayVersion
-            ) =>
-        {
+        Err(error) if !error.use_stderr() => {
             let _ = error.print();
-            return;
+            return Exit::Ok.into();
         }
+        // What was written may hold a secret, so it is never repeated.
         Err(_) => {
-            eprintln!("invalid_request: The operator command arguments are invalid.");
-            std::process::exit(2);
+            out.as_json(wants_json(&written));
+            out.fail(&Failure::usage(
+                "The operator command arguments are invalid. Add --help to see them.",
+            ));
+            return Exit::Usage.into();
         }
     };
-    if let Err(error) = run(arguments).await {
-        eprintln!("{}: {}", error.code, error.message);
-        std::process::exit(1);
+    out.as_json(arguments.json);
+    let ended = run(arguments, &out).await;
+    if let Err(failure) = &ended {
+        tracing::error!(event="command_failed",error_type=%failure.code,"The command did not do what it should");
+    }
+    muselens_logs::finish();
+    match ended {
+        Ok(()) => Exit::Ok.into(),
+        Err(failure) => {
+            out.fail(&failure);
+            failure.exit.into()
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_commands_keep_the_rules_of_commands_md() {
+        let commands = <Arguments as clap::CommandFactory>::command();
+        assert_eq!(muselens_terminal::rules::broken(&commands), [""; 0]);
+    }
 
     #[test]
     fn scheduled_backup_is_a_creation_and_never_a_verification() {
@@ -368,7 +599,8 @@ mod tests {
                 .command,
             Operation::Configured(ConfiguredOperation::Backup {
                 verify: None,
-                scheduled: true
+                scheduled: true,
+                before_change: false
             })
         ));
         assert!(matches!(

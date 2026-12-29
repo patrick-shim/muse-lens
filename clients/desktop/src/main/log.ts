@@ -1,7 +1,7 @@
 // What the app did, when and how it ended: one JSON object per line, as the server writes its
 // own log, so `muselens app logs` reads both alike. Nothing secret comes here: a connection
 // code, a key and the address of a caption computer are never written.
-import { appendFileSync, chmodSync, closeSync, mkdirSync, openSync, readSync, renameSync, rmSync, statSync } from 'node:fs';
+import { appendFileSync, chmodSync, closeSync, mkdirSync, openSync, readSync, renameSync, rmSync, statSync, truncateSync } from 'node:fs';
 import { join } from 'node:path';
 import type { HostState } from '../host/types';
 import type { AppView } from '../shared/view';
@@ -13,8 +13,15 @@ const KEEP = 30 * 24 * 60 * 60 * 1000;
 /** One file holds no longer time, so a quiet app forgets, too. */
 const FILE_TIME = KEEP / (OLDER_FILES + 1);
 
+/** How many of the details that only the central log gets come here, too, when something goes wrong. */
+const BEFORE_ERROR = 200;
+/** What happens all the time. The rest is rare, and tells when the app began, changed and ended. */
+const DETAILS = new Set(['activity', 'notified', 'request', 'run_changed', 'run_progress', 'window_put_away']);
+
 export type Level = 'DEBUG' | 'INFO' | 'WARN' | 'ERROR';
 export type Fields = { code: string } & Record<string, string | number | boolean | null | undefined>;
+
+type Line = { timestamp: string; level: Level; fields: Fields };
 
 export class Log {
   readonly #folder: string;
@@ -23,6 +30,15 @@ export class Log {
   #size: number | undefined;
   /** The time of its first line. */
   #begun = 0;
+  /** Lines that could not be written since the last one that was. */
+  #lost: { lines: number; since: string } | undefined;
+  /** The job that the engine is at, or was at last in this run: the same number as in the lines of the server. */
+  job: string | undefined;
+  /** Hears every line, also one that could not be written. */
+  also: ((line: Line) => void) | undefined;
+  /** Whether the central log gets lines like this. Then its details are not written here as well. */
+  elsewhere: (level: Level) => boolean = () => false;
+  #details: Line[] = [];
 
   constructor(folder: string, limit = FILE_BYTES) {
     this.#folder = folder;
@@ -30,21 +46,49 @@ export class Log {
   }
 
   write(level: Level, fields: Fields) {
-    const line = Buffer.from(JSON.stringify({ timestamp: new Date().toISOString(), level, fields }) + '\n');
+    const line: Line = { timestamp: new Date().toISOString(), level, fields };
+    this.also?.(line);
+    const elsewhere = this.elsewhere(level);
+    if ((level === 'INFO' || level === 'DEBUG') && DETAILS.has(fields.code) && elsewhere) {
+      this.#details.push(line);
+      if (this.#details.length > BEFORE_ERROR) this.#details.shift();
+      return;
+    }
+    // Once the way there is cut, nobody knows which of the last ones arrived.
+    const before = level === 'ERROR' || !elsewhere ? this.#details.splice(0) : [];
+    for (const each of [...before, line]) this.#write(each);
+  }
+
+  #write(line: Line) {
     try {
-      this.#size ??= this.#begin();
-      if (this.#size > 0 && (this.#size + line.length > this.#limit || Date.now() - this.#begun > FILE_TIME)) {
-        this.#makeRoom();
-        this.#size = 0;
-      }
-      if (this.#size === 0) this.#begun = Date.now();
-      appendFileSync(this.#file(0), line, { mode: 0o600 });
-      this.#size += line.length;
+      if (this.#lost) this.#add({ timestamp: line.timestamp, level: 'WARN', fields: { code: 'log_lines_lost', ...this.#lost } });
+      this.#lost = undefined;
+      this.#add(line);
     } catch (error: unknown) {
-      // A full disk passes. The work goes on without a log.
+      // A full disk passes. The work goes on without a log, which says later how much is missing.
       this.#size = undefined;
+      this.#lost ??= { lines: 0, since: new Date().toISOString() };
+      this.#lost.lines++;
       process.stderr.write(`The log cannot be written: ${String(error)}\n`);
     }
+  }
+
+  #add(told: Line) {
+    const line = Buffer.from(JSON.stringify(told) + '\n');
+    this.#size ??= this.#begin();
+    if (this.#size > 0 && (this.#size + line.length > this.#limit || Date.now() - this.#begun > FILE_TIME)) {
+      this.#makeRoom();
+      this.#size = 0;
+    }
+    if (this.#size === 0) this.#begun = Date.now();
+    try {
+      appendFileSync(this.#file(0), line, { mode: 0o600 });
+    } catch (error: unknown) {
+      // The disk was full in the middle of the line.
+      if (statSync(this.#file(0), { throwIfNoEntry: false })) truncateSync(this.#file(0), this.#size);
+      throw error;
+    }
+    this.#size += line.length;
   }
 
   #file(older: number) {
@@ -88,15 +132,17 @@ export function hostInto(log: Log) {
   let last = 0;
   let ended = '';
   return ({ activity, run }: HostState) => {
+    if (run.phase === 'starting') log.job = undefined;
+    if (['idle', 'starting', 'working', 'stopping'].includes(run.phase)) ended = '';
+    const during = run.phase !== 'idle' && !ended;
     for (const { id, level, message } of activity) {
       if (id <= last) continue;
       last = id;
-      log.write(LEVELS[level], { code: 'activity', message });
+      log.write(LEVELS[level], { code: 'activity', trace_id: during ? log.job : undefined, message });
     }
-    if (['idle', 'starting', 'working', 'stopping'].includes(run.phase)) ended = '';
-    else if (ended !== `${run.phase} ${run.message}`) {
+    if (!['idle', 'starting', 'working', 'stopping'].includes(run.phase) && ended !== `${run.phase} ${run.message}`) {
       ended = `${run.phase} ${run.message}`;
-      log.write(run.phase === 'completed' ? 'INFO' : 'WARN', { code: 'run_ended', phase: run.phase, situation: run.situation, message: run.message });
+      log.write(run.phase === 'completed' ? 'INFO' : 'WARN', { code: 'run_ended', trace_id: log.job, phase: run.phase, situation: run.situation, misfit: run.misfit, message: run.message });
     }
   };
 }
@@ -112,7 +158,7 @@ export function runInto(log: Log) {
       situation: run.situation,
       connection_problem: engine.trouble,
       profile: run.profile,
-      photos: choice?.work,
+      choice: choice?.work,
       posts_done: run.postsDone,
       posts_total: run.postsTotal,
       until: run.until === undefined ? undefined : new Date(run.until).toISOString(),
@@ -125,6 +171,7 @@ export function runInto(log: Log) {
     const calm = !changed || (run.state !== 'needs_you' && !fields.connection_problem && !run.situation);
     log.write(calm ? 'INFO' : 'WARN', {
       code: changed ? 'run_changed' : 'run_progress',
+      trace_id: log.job,
       ...fields,
       saved: counts?.saved ?? saved,
       kept: counts?.kept,

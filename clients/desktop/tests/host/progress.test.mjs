@@ -9,7 +9,7 @@ import { build } from 'esbuild';
 
 const sourceRoot = fileURLToPath(new URL('../../', import.meta.url));
 const require = createRequire(import.meta.url);
-let harness, parseProgress, parseCatalog, emptyState, runDetail, isClaimWait, keepsAwake, claimWaitMessage;
+let harness, parseProgress, parseCatalog, emptyState, isClaimWait, keepsAwake, claimWaitMessage;
 before(async () => {
   const parent = process.env['MUSELENS_PROGRESS_TEST_ROOT'] ?? homedir();
   if (process.env['MUSELENS_PROGRESS_TEST_ROOT'])
@@ -22,7 +22,7 @@ before(async () => {
       contents: `
         export { progress as parseProgress, catalog as parseCatalog } from './src/host/protocol.ts';
         export { emptyState } from './src/host/contracts.ts';
-        export { runDetail, isClaimWait, keepsAwake, claimWaitMessage } from './src/host/run-presentation.ts';
+        export { isClaimWait, keepsAwake, claimWaitMessage } from './src/host/run-presentation.ts';
       `,
       resolveDir: sourceRoot,
       sourcefile: 'progress-entry.ts',
@@ -36,7 +36,7 @@ before(async () => {
     logLevel: 'silent',
   });
   assert.equal(compiled.warnings.length, 0);
-  ({ parseProgress, parseCatalog, emptyState, runDetail, isClaimWait, keepsAwake, claimWaitMessage } =
+  ({ parseProgress, parseCatalog, emptyState, isClaimWait, keepsAwake, claimWaitMessage } =
     require(outfile));
 });
 after(async () => {
@@ -124,7 +124,6 @@ test('the native claim wait remains distinct from processing progress and operat
   state.run.claimWait = 'browser_busy';
   state.run.message = claimWaitMessage;
   assert.equal(isClaimWait(state.run), true);
-  assert.equal(runDetail(state.run), 'Waiting for profile access');
   state.run.progress = parseProgress(snapshot());
   assert.equal(isClaimWait(state.run), true);
   state.run.phase = 'stopping';
@@ -147,12 +146,11 @@ test('the computer may sleep while a run only waits', () => {
   assert.equal(keepsAwake(run), false);
 });
 
-test('open coverage never states a final denominator', () => {
+test('progress is read without changing the state', () => {
   const state = emptyState();
   state.run.phase = 'working';
   state.run.progress = parseProgress(snapshot());
   const original = structuredClone(state);
-  assert.equal(runDetail(state.run), '3 processed · 5 registered · 1 unresolved');
   assert.deepEqual(state, original);
 
   state.run.progress = parseProgress(
@@ -164,7 +162,6 @@ test('open coverage never states a final denominator', () => {
     }),
   );
   state.run.phase = 'completed';
-  assert.equal(runDetail(state.run), '5/5 posts');
 });
 
 test('catalog and progress accept only canonical bounded folder components', () => {
@@ -219,7 +216,6 @@ test('completed ownership skips have exact identities and preserve pending guard
   const state = emptyState();
   state.run.phase = 'completed';
   state.run.progress = parseProgress(closed);
-  assert.equal(runDetail(state.run), '5/5 posts · 2 ownership skips');
   for (const invalid of [
     { ownership_skipped: ['First', 'First'] },
     { ownership_skipped: ['First', 'https://bad'] },
@@ -244,7 +240,6 @@ test('acquisition skips finish remaining scope with readable reasons and strict 
   const state = emptyState();
   state.run.phase = 'completed';
   state.run.progress = parseProgress(closed);
-  assert.equal(runDetail(state.run), '5/5 posts · 3 skipped');
   for (const invalid of [
     { acquisition_skipped_count: 3 },
     { acquisition_skipped: [skipped[0], skipped[0]] },
@@ -271,7 +266,6 @@ test('large skip reports keep full totals while displaying the bounded reason li
     history_terminal: 2, posts_processed: 0,
     acquisition_skipped_count: 503, acquisition_skipped: visible,
   }));
-  assert.equal(runDetail(state.run), '505/505 posts · 503 skipped');
   assert.throws(() => parseProgress({ ...state.run.progress, acquisition_skipped: visible.slice(1) }), (e) => e.code === 'protocol');
 });
 
@@ -287,7 +281,6 @@ test('membership ignores retain original scope and readable reasons with strict 
     history_terminal: 403, posts_processed: 2, coverage_closed: true, unresolved_count: 0,
     acquisition_skipped_count: 28, acquisition_skipped: skips,
   }));
-  assert.equal(runDetail(state.run), '433/433 posts · 28 skipped');
   for (const invalid of [
     { ...skips[0], reason: 'media_unavailable' },
     { ...skips[0], stage: 'media' },

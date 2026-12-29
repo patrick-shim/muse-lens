@@ -104,10 +104,10 @@ if ((Test-Path -LiteralPath $outputPath) -or !(Test-Path -LiteralPath $outputPar
 }
 $client = Split-Path -LiteralPath $PSScriptRoot
 $release = Get-Content -LiteralPath (Join-Path $client '../../release.json') -Raw | ConvertFrom-Json
-if ($release.build -isnot [long] -or $release.build -lt 1 -or $release.build -gt 65535) { throw 'The build number has to fit into an installer version.' }
-if ($release.version -cnotmatch '^[0-9]+\.[0-9]{2}\.[0-9]{2}$') { throw 'The version has another form.' }
-$build = [int]$release.build
-$productVersion = $release.version
+if ($release.client.build -isnot [long] -or $release.client.build -lt 1 -or $release.client.build -gt 65535) { throw 'The build number has to fit into an installer version.' }
+if ($release.client.version -cnotmatch '^[0-9]+\.[0-9]{2}\.[0-9]{2}$') { throw 'The version has another form.' }
+$build = [int]$release.client.build
+$productVersion = $release.client.version
 if ($env:GITHUB_ACTIONS -eq 'true') {
     if ($env:GITHUB_SHA -cnotmatch '^[0-9a-f]{40}$' -or ($Revision -and $Revision -cne $env:GITHUB_SHA)) {
         throw 'GitHub source revision is missing or mismatched.'
@@ -118,6 +118,8 @@ $stage = Join-Path $outputParent ("sw-" + [guid]::NewGuid().ToString("N").Substr
 $target = if ($Architecture -eq 'arm64') { 'aarch64-pc-windows-msvc' } else { 'x86_64-pc-windows-msvc' }
 $flags = & node (Join-Path $client '../../scripts/build-paths.mjs') flags $stage
 if ($LASTEXITCODE -or !$flags) { throw 'The compiler flags are missing.' }
+# Our programs bring the C runtime in themselves: the one that writes captions leaves this folder.
+$flags += "$([char]0x1f)-Ctarget-feature=+crt-static"
 $environment = @{
     CARGO_TARGET_DIR = (Join-Path $stage 'cargo')
     CARGO_ENCODED_RUSTFLAGS = $flags
@@ -153,7 +155,7 @@ try {
         Invoke-Checked cargo @('+1.90.0', 'test', '--manifest-path', (Join-Path $native 'Cargo.toml'),
             '--locked', '--target', $target, '--test', 'native_pipe', '--test', 'old_journals')
         Invoke-Checked cargo @('+1.90.0', 'test', '--manifest-path', (Join-Path $native 'Cargo.toml'),
-            '--locked', '--target', $target, '--lib', 'platform::windows::tests::windows_')
+            '--locked', '--target', $target, '--lib', 'platform::windows::')
         Invoke-Checked cargo @('+1.90.0', 'test', '--manifest-path', (Join-Path $client '../caption-engine/Cargo.toml'),
             '--locked', '--target', $target)
     }
@@ -204,7 +206,8 @@ try {
     $qualifiedProvider = $null
     if ($SigningThumbprint) {
         foreach ($file in @('MuseLens.exe', 'resources/helpers/muselens-engine.exe',
-                'resources/helpers/muselens-processor.exe', 'resources/helpers/muselens.exe')) {
+                'resources/helpers/muselens-processor.exe', 'resources/helpers/muselens-captions.exe',
+                'resources/helpers/muselens.exe')) {
             $executable = Join-Path $bundle $file
             Invoke-Checked signtool @('sign', '/fd', 'SHA256', '/sha1', $SigningThumbprint, $executable)
             Invoke-Checked signtool @('verify', '/pa', $executable)

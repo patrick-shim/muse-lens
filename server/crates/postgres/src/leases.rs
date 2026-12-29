@@ -1,7 +1,7 @@
 //! Same-transaction lease locking and ordered identity/fence/state checks.
-use chrono::{DateTime, Utc};
 use muselens_core::{
     Error, Result,
+    refusals::Refusal,
     security::{hash_token, verify_constant_time},
 };
 use sqlx::{Postgres, Row, Transaction};
@@ -12,7 +12,6 @@ pub(crate) struct LockedLease {
     pub(crate) agent_id: Uuid,
     pub(crate) fence_generation: i64,
     pub(crate) state: String,
-    pub(crate) lease_expires_at: DateTime<Utc>,
     pub(crate) cancel_requested: bool,
 }
 pub(crate) struct LeaseIdentity<'a> {
@@ -32,44 +31,53 @@ pub(crate) async fn lock(
         .fetch_optional(&mut **transaction)
         .await
         .map_err(super::database_error)?
-        .ok_or_else(|| Error::lease("lease_lost", "Job lease does not exist."))?;
+        .ok_or_else(|| Error::refused(Refusal::LeaseLost, "Job lease does not exist."))?;
     let lease = LockedLease {
         job_id: row.get("job_id"),
         agent_id: row.get("agent_id"),
         fence_generation: row.get("fence_generation"),
         state: row.get("state"),
-        lease_expires_at: row.get("lease_expires_at"),
         cancel_requested: row.get("cancel_requested"),
     };
     if lease.job_id != identity.job_id {
-        return Err(Error::lease(
-            "lease_lost",
+        return Err(Error::refused(
+            Refusal::LeaseLost,
             "Job lease belongs to another job.",
         ));
     }
     if lease.agent_id != identity.agent_id {
-        return Err(Error::lease(
-            "wrong_lease_owner",
+        return Err(Error::refused(
+            Refusal::LeaseOfAnother,
             "Job lease belongs to another client.",
         ));
     }
     if lease.fence_generation != identity.fence_generation {
-        return Err(Error::lease("stale_fence", "Job lease fence is stale."));
+        return Err(Error::refused(
+            Refusal::LeaseRenewed,
+            "Job lease fence is stale.",
+        ));
     }
     if !verify_constant_time(
         &row.get::<Vec<u8>, _>("lease_token_sha256"),
         &hash_token(identity.lease_token),
     ) {
-        return Err(Error::lease("stale_lease", "Job lease token is stale."));
+        return Err(Error::refused(
+            Refusal::LeaseTokenOld,
+            "Job lease token is stale.",
+        ));
     }
     if allow_terminal.contains(&lease.state.as_str()) {
         return Ok(lease);
     }
     if !["leased", "running"].contains(&lease.state.as_str()) {
-        return Err(Error::lease("lease_lost", "Job lease is no longer active."));
+        return Err(Error::refused(
+            Refusal::LeaseLost,
+            "Job lease is no longer active.",
+        ));
     }
-    if lease.lease_expires_at <= Utc::now() {
-        return Err(Error::lease("expired_lease", "Job lease expired."));
+    // PostgreSQL gave the lease until a time on its clock, so its clock says when that is.
+    if !row.get::<bool, _>("lease_live") {
+        return Err(Error::refused(Refusal::LeaseExpired, "Job lease expired."));
     }
     Ok(lease)
 }
@@ -84,8 +92,8 @@ pub(crate) async fn lock_writable(
 ) -> Result<LockedLease> {
     let lease = lock(transaction, identity, allow_terminal).await?;
     if lease.cancel_requested {
-        return Err(Error::lease(
-            "cancelled_job",
+        return Err(Error::refused(
+            Refusal::JobCancelled,
             "The job was cancelled; fresh browser work is no longer accepted.",
         ));
     }

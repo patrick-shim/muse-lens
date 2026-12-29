@@ -1,14 +1,17 @@
 //! What the connected apps show and set for the whole library.
 use super::{
     configurations::ConfigurationRepository,
+    pace,
     web_progress::{TODAY, count},
 };
+use crate::part_facts::WITHOUT_CAPTION;
 use muselens_core::{
     Error, Result,
     configuration::OWNER_UNCERTAIN_THRESHOLD,
     configuration::ValidatedConfiguration,
     contracts::web::{
-        CaptionCounts, PhotoChoice, PhotoChoiceChange, PhotoChoiceState, PhotoSample,
+        CaptionCounts, CountChange, HoursState, PhotoChoice, PhotoChoiceChange, PhotoChoiceState,
+        PhotoSample, SpeedChange, SpeedState,
     },
     control::Configurations,
     media::ByteIdentity,
@@ -106,15 +109,8 @@ fn state(configuration: &ValidatedConfiguration, line: f64) -> Result<PhotoChoic
 #[async_trait::async_trait]
 impl LibraryOverview for LibraryRepository {
     async fn caption_counts(&self) -> Result<CaptionCounts> {
-        // The same photos that `caption_offers.sql` hands out, of every folder.
         let row = sqlx::query(&format!(
-            "SELECT
-             (SELECT count(*) FROM library.photos m WHERE m.current_caption_id IS NULL
-                AND (m.person_result IS NULL OR m.person_result IN ('human','uncertain'))
-                AND m.hash_completeness='complete_triple_hash'
-                AND EXISTS(SELECT FROM library.photo_locations i WHERE i.file_id=m.id
-                  AND i.state IN ('retained','conflicting') AND i.absent_at IS NULL AND i.deleted_at IS NULL
-                  AND i.verified_at IS NOT NULL)) AS waiting,
+            "SELECT (SELECT count(*) FROM {WITHOUT_CAPTION}) AS waiting,
              (SELECT count(*) FROM library.captions WHERE origin='model' AND created_at>={TODAY}) AS written"
         ))
         .fetch_one(&self.pool)
@@ -153,6 +149,40 @@ impl LibraryOverview for LibraryRepository {
             PhotoChoice::Person => configurations.save_sure_photos(id, actor).await?,
         };
         self.photo_choice().await
+    }
+
+    async fn speed(&self) -> Result<SpeedState> {
+        let mut db = self.pool.acquire().await.map_err(super::database_error)?;
+        let now = pace::clock(&mut *db).await?;
+        let speed = pace::speed(&mut *db).await?;
+        let hours = pace::hours(&mut *db).await?;
+        let logins = pace::logins(&mut db, speed, hours.clone(), now).await?;
+        Ok(SpeedState::new(speed, HoursState::new(hours, now), logins))
+    }
+
+    async fn change_speed(&self, change: &SpeedChange, actor: &str) -> Result<SpeedState> {
+        // Two computers may change different parts of the hours at the same moment.
+        let mut transaction = self.pool.begin().await.map_err(super::database_error)?;
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('muselens.hours',0))")
+            .execute(&mut *transaction)
+            .await
+            .map_err(super::database_error)?;
+        let before = pace::hours(&mut *transaction).await?;
+        let now = pace::clock(&mut *transaction).await?;
+        // A repeated request finds its work done.
+        if let Some(hours) = change.hours_after(before, now)? {
+            pace::save_hours(&mut *transaction, &hours, actor).await?;
+        }
+        transaction.commit().await.map_err(super::database_error)?;
+        if let Some(speed) = change.speed
+            && pace::speed(&self.pool).await? != speed
+        {
+            pace::save_speed(&self.pool, speed, actor).await?;
+        }
+        if change.count == Some(CountChange::Anew) {
+            pace::count_anew(&self.pool, actor).await?;
+        }
+        self.speed().await
     }
 
     async fn photo_sample(&self, archive: Uuid, count: u16) -> Result<PhotoSample> {

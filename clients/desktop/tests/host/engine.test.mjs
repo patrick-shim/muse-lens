@@ -84,6 +84,8 @@ async function fixture(
       observer.event?.(level, message, ...told);
     },
     claimWait: (reason) => observer.claimWait?.(reason),
+    pause: (news) => observer.pause?.(news),
+    ...(observer.silence ? { silence: observer.silence } : {}),
     ...(observer.paceFacts ? { paceFacts: observer.paceFacts } : {}),
     progress: (value) => {
       progress.push(value);
@@ -134,6 +136,49 @@ test(
     }
   },
 );
+
+test('an engine that hangs is ended, and one that waits is not', { timeout: 20_000 }, async () => {
+  const run = async (engine, observer = {}) => {
+    const f = await fixture(`input.once('line',()=>{${engine}});`, undefined, { silence: 600, ...observer });
+    try {
+      return { ...(await f.host.run('run', f.bootstrap)), events: f.events };
+    } finally {
+      await f.close();
+    }
+  };
+  const hung = await run(`send({v:1,type:'event',level:'info',message:'Begun.'});setInterval(()=>{},1000);`);
+  assert.equal(hung.result.situation, 'engine_ended');
+  assert.equal(hung.stopped, false);
+  assert.equal(hung.transportValid, true);
+  assert.match(hung.events.at(-1).message, /said nothing for minutes/);
+
+  const signs = await run(`setInterval(()=>send({v:1,type:'alive'}),100);setTimeout(()=>finish(${JSON.stringify(result)}),1500);`);
+  assert.equal(signs.result.ok, true);
+
+  // What the engine asked for takes this long, and it has nothing to say meanwhile.
+  const waits = await run(
+    `send({v:1,type:'request',id:1,generation:0,op:'pace_facts',args:{},timeout:30});input.once('line',()=>finish(${JSON.stringify(result)}));`,
+    { paceFacts: () => delay(1500, '{}') },
+  );
+  assert.equal(waits.result.ok, true);
+});
+
+test('a rest says whether it is from the list', { timeout: 20_000 }, async () => {
+  const told = async (more) => {
+    const pauses = [];
+    const pause = { v: 1, type: 'pause', reason: 'limit', seconds: 1210, ...more };
+    const f = await fixture(`input.once('line',()=>{send(${JSON.stringify(pause)});finish(${JSON.stringify(result)});});`, undefined, { pause: (news) => pauses.push(news) });
+    try {
+      return { pauses, valid: (await f.host.run('run', f.bootstrap)).transportValid };
+    } finally {
+      await f.close();
+    }
+  };
+  const rest = { reason: 'limit', seconds: 1210 };
+  assert.deepEqual(await told({}), { pauses: [rest], valid: true });
+  assert.deepEqual(await told({ list: true }), { pauses: [{ ...rest, list: true }], valid: true });
+  assert.deepEqual(await told({ list: 'posts' }), { pauses: [], valid: false });
+});
 
 test(
   'engine rejects duplicate keys, post-result frames, trailing bytes and bad exit',
@@ -734,6 +779,46 @@ test('ordinary campaign config preserves photo progress without extra capabiliti
   }
 });
 
+test('a failed photo check leaves its reason and the format of the photo in the log', async () => {
+  const ask = {
+    v: 1,
+    type: 'request',
+    id: 1,
+    generation: 0,
+    op: 'analyze_image',
+    args: {
+      path: join(tmpdir(), 'photo'),
+      declared_mime: 'image/webp',
+      expected_sha256: 'a'.repeat(64),
+      expected_byte_size: 1,
+      policy: {},
+    },
+    timeout: 5,
+  };
+  for (const [more, valid, words] of [
+    [`,reason:'file_error_32'`, true, 'reason=file_error_32'],
+    ['', true, 'reason=none given'],
+    [`,reason:'C:/a folder'`, false, null],
+  ]) {
+    const f = await fixture(
+      `let first=true;input.on('line',line=>{if(first){first=false;send(${JSON.stringify(ask)});return;}
+finish({v:1,type:'result',ok:false,message:JSON.parse(line).code,summary:{}},1);});`,
+      `input.on('line',line=>send({v:1,type:'response',id:JSON.parse(line).id,generation:0,ok:false,code:'processing_failed'${more}}));input.on('close',()=>process.exit(0));`,
+    );
+    try {
+      const outcome = await f.host.run('run', f.bootstrap);
+      assert.equal(outcome.transportValid, valid, more);
+      const told = f.events.filter((event) => event.message.startsWith('Photo check failed'));
+      assert.deepEqual(
+        told.map((event) => event.message),
+        valid ? [`Photo check failed: code=processing_failed; ${words}; format=image/webp.`] : [],
+      );
+    } finally {
+      await f.close();
+    }
+  }
+});
+
 test('only a run and the first check get the pace facts of the browser', async () => {
   const ask = { v: 1, type: 'request', id: 1, generation: 0, op: 'pace_facts', args: {}, timeout: 5 };
   const body = (question) =>
@@ -828,6 +913,9 @@ test('an end and an event reach the app only with known names', { timeout: 20_00
   const end = (situation) => `finish(${JSON.stringify({ ...result, ok: false, situation })},1);`;
   assert.equal((await run(end('disk_full'))).result.situation, 'disk_full');
   assert.equal((await run(end('some_new_name'))).transportValid, false);
+  const unread = (misfit) => run(`finish(${JSON.stringify({ ...result, ok: false, situation: 'server_unread', misfit })},1);`);
+  assert.equal((await unread('JobStatusResponse.state:enum')).result.misfit, 'JobStatusResponse.state:enum');
+  assert.equal((await unread('what stood there')).transportValid, false);
   const event = (more) => `send(${JSON.stringify({ v: 1, type: 'event', level: 'info', message: 'm', ...more })});finish(${JSON.stringify(result)});`;
   assert.deepEqual((await run(event({ news: 'photo_sent', count: 2 }))).told, [['info', 'm', { news: 'photo_sent', count: 2 }]]);
   assert.equal((await run(event({ news: 'some_new_name' }))).transportValid, false);

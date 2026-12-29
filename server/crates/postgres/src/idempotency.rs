@@ -1,12 +1,13 @@
 //! Exact immutable mutation receipts, borrowed from the caller's transaction.
 #[path = "compact/idempotency.rs"]
 mod compact;
-use muselens_core::control::ReplayResponse;
-use muselens_core::{Error, Result, security::verify_constant_time};
+use muselens_core::contracts::Validate;
+use muselens_core::control::{MutationReply, ReplayResponse};
+use muselens_core::{Error, Result, refusals::Refusal, security::verify_constant_time};
 use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use sqlx::{Postgres, Row, Transaction};
+use sqlx::{PgPool, Postgres, Row, Transaction};
 use uuid::Uuid;
 
 pub(crate) struct MutationIdentity<'a> {
@@ -21,6 +22,67 @@ pub(crate) enum ReplayDecoration {
     Duplicate,
     Replayed,
 }
+
+/// A change that an app asked for: still to make, or made before and answered the same way.
+pub(crate) enum Mutation {
+    Fresh(Transaction<'static, Postgres>),
+    Replayed(ReplayResponse),
+}
+/// Every change starts here: the request is locked and its earlier answer looked up before
+/// anything else is.
+pub(crate) async fn begin(
+    pool: &PgPool,
+    identity: &MutationIdentity<'_>,
+    decoration: ReplayDecoration,
+) -> Result<Mutation> {
+    let mut transaction = pool.begin().await.map_err(super::database_error)?;
+    let Some(replay) = load(&mut transaction, identity, decoration).await? else {
+        return Ok(Mutation::Fresh(transaction));
+    };
+    transaction.commit().await.map_err(super::database_error)?;
+    Ok(Mutation::Replayed(replay))
+}
+/// And ends here: the answer is kept in the transaction of the change, never without it.
+pub(crate) async fn accept<T: Validate>(
+    transaction: Transaction<'_, Postgres>,
+    identity: &MutationIdentity<'_>,
+    response: T,
+) -> Result<MutationReply<T>> {
+    accept_checked(transaction, identity, response, T::validate).await
+}
+/// For an answer that has its check elsewhere.
+pub(crate) async fn accept_checked<T: Serialize>(
+    mut transaction: Transaction<'_, Postgres>,
+    identity: &MutationIdentity<'_>,
+    response: T,
+    check: fn(&T) -> Result<()>,
+) -> Result<MutationReply<T>> {
+    // A post can be left out alone. The rest of the profile goes on without it.
+    let why = match identity.operation {
+        "post.inspect" | "post.resume" => Refusal::PostClosed,
+        _ => Refusal::RecordBroken,
+    };
+    fits(check(&response), why)?;
+    store(&mut transaction, identity, 200, &response).await?;
+    transaction.commit().await.map_err(super::database_error)?;
+    Ok(MutationReply::Fresh(response))
+}
+
+/// An app refuses an answer that breaks the contract, and would get the same one for as long as it
+/// is kept. So nothing of the change stays. The same question would soon end the same way, so it is
+/// no failure of the server that the app waits for, but a refusal with which it goes on elsewhere.
+pub(crate) fn fits<T>(checked: Result<T>, why: Refusal) -> Result<T> {
+    checked.map_err(|error| {
+        let misfit = error.misfit().map(|misfit| misfit.place.as_str());
+        tracing::error!(
+            event = "answer_breaks_contract",
+            misfit,
+            "An answer breaks the contract and is not given"
+        );
+        Error::refused(why, "The answer breaks its contract.")
+    })
+}
+
 pub(crate) async fn load(
     transaction: &mut Transaction<'_, Postgres>,
     identity: &MutationIdentity<'_>,
@@ -38,21 +100,23 @@ pub(crate) async fn load(
         &row.get::<Vec<u8>, _>("request_sha256"),
         identity.request_sha256,
     ) {
-        return Err(Error::conflict(
+        return Err(Error::refused(
+            Refusal::AnswerDiffers,
             "Idempotency key was reused with another request.",
         ));
     }
     let mut response: Value = row.get("response_body");
     let object = response
         .as_object_mut()
-        .ok_or_else(|| Error::conflict("Stored idempotency response is invalid."))?;
+        .ok_or_else(|| Error::broken("Stored idempotency response is invalid."))?;
     if object
         .remove("operation")
         .and_then(|v| v.as_str().map(str::to_owned))
         .as_deref()
         != Some(identity.operation)
     {
-        return Err(Error::conflict(
+        return Err(Error::refused(
+            Refusal::AnswerDiffers,
             "Idempotency receipt belongs to another operation.",
         ));
     }
@@ -66,7 +130,7 @@ pub(crate) async fn load(
         }
     }
     let status = u16::try_from(row.get::<i32, _>("response_status"))
-        .map_err(|_| Error::conflict("Stored response status is invalid."))?;
+        .map_err(|_| Error::broken("Stored response status is invalid."))?;
     Ok(Some(ReplayResponse {
         body: response,
         status,

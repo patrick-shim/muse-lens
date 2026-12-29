@@ -31,9 +31,13 @@ fn invalid_arguments_do_not_echo_controlled_values() {
         assert!(output.stdout.is_empty());
         assert_eq!(
             String::from_utf8(output.stderr).unwrap(),
-            "invalid_request: The operator command arguments are invalid.\n"
+            "The operator command arguments are invalid. Add --help to see them. (usage)\n"
         );
     }
+    let output = binary().args(["--json", &marker]).output().unwrap();
+    let told: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(told["error"]["code"], "usage");
+    assert!(!told.to_string().contains(&marker));
 }
 
 #[test]
@@ -86,6 +90,7 @@ fn invalid_bootstrap_policy_is_refused_before_creating_a_directory() {
         .args(["init-secrets", "--directory"])
         .arg(&directory)
         .args(["--database-host", "postgres"])
+        .args(["--database-name", "muselens_fixture_test"])
         .args(["--database-ca-path", "relative-private-marker"])
         .output()
         .unwrap();
@@ -94,6 +99,6 @@ fn invalid_bootstrap_policy_is_refused_before_creating_a_directory() {
     assert!(!directory.exists());
     assert_eq!(
         output.stderr,
-        b"invalid_request: The secret initialization database policy is invalid.\n"
+        b"The secret initialization database policy is invalid. (invalid_request)\n"
     );
 }

@@ -1,0 +1,80 @@
+{
+  "browser": {
+    "provider": "auto"
+  },
+  "browsing": {
+    "carousel_delay_seconds": 2,
+    "navigation_delay_seconds": 2,
+    "post_delay_seconds": 3,
+    "rhythm": "steady",
+    "scroll_delay_seconds": 0.8,
+    "speed": 1,
+    "variation_fraction": 0.2
+  },
+  "config_version": 4,
+  "incremental_sync": {
+    "anchor_quorum": 6,
+    "anchor_window": 36,
+    "known_tail": 12,
+    "minimum_links": 24,
+    "stability_checks": 1
+  },
+  "limits": {
+    "max_carousel_slides": 100,
+    "max_scrolls": 1200,
+    "progress_every_scrolls": 4,
+    "scan_idle_checks": 8
+  },
+  "logging": {
+    "level": "INFO"
+  },
+  "person_filter": {
+    "confidence_threshold": 0.4,
+    "device": "auto",
+    "max_decode_pixels": 80000000
+  },
+  "processing": {
+    "execution_contract": "client_analysis_v1"
+  },
+  "publication": {
+    "calendar_timezone": "Asia/Seoul"
+  },
+  "restrictions": {
+    "action": "stop",
+    "max_pauses": 1,
+    "pause_seconds": 300
+  },
+  "retries": {
+    "backoff_seconds": 2,
+    "download": 2,
+    "max_backoff_seconds": 30,
+    "max_consecutive_post_failures": 3,
+    "media": 1,
+    "navigation": 1
+  },
+  "run": {
+    "post_limit": 0,
+    "rescan": false,
+    "scan_post_limit": 0
+  },
+  "selection": {
+    "date_from": null,
+    "date_to": null
+  },
+  "timeouts": {
+    "automation_seconds": 30,
+    "download_seconds": 30,
+    "media_seconds": 20,
+    "navigation_seconds": 45,
+    "poll_seconds": 1
+  },
+  "upload": {
+    "accepted_content_types": [
+      "image/jpeg",
+      "image/png",
+      "image/webp"
+    ],
+    "max_bytes": 52428800,
+    "max_in_flight": 1
+  }
+}

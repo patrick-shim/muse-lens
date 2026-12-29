@@ -36,10 +36,7 @@ fn within_host_root(path: &Path) -> bool {
 fn allowed_file(name: &OsStr, op: &str) -> bool {
     match name.to_str() {
         Some(
-            "preferences.json"
-            | "desktop-state.json"
-            | "caption-destinations.json"
-            | "last-browser-failure.json",
+            "preferences.json" | "desktop-state.json" | "config.json" | "last-browser-failure.json",
         ) => matches!(op, "read" | "write"),
         Some(
             "events-0.ndjson" | "events-1.ndjson" | "events-2.ndjson" | "events-3.ndjson"
@@ -129,7 +126,7 @@ mod tests {
         for name in [
             "preferences.json",
             "desktop-state.json",
-            "caption-destinations.json",
+            "config.json",
             "last-browser-failure.json",
         ] {
             assert!(allowed_file(OsStr::new(name), "read"), "{name}");

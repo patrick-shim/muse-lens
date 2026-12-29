@@ -5,8 +5,7 @@ use sqlx::{Executor, PgPool, Postgres, Transaction};
 const VACANT: &str = include_str!("../sql/compact/setup/vacant.sql");
 const IDENTITY: &str = include_str!("../sql/compact/identity.sql");
 const DIGEST: &str = include_str!("../sql/compact/identity.sha256");
-const CONNECTION: &str = "SELECT current_database()='muselens_db'
- AND current_setting('server_version_num')::int/10000=18
+const CONNECTION: &str = "SELECT current_setting('server_version_num')::int/10000=18
  AND current_setting('server_encoding')='UTF8' AND NOT pg_is_in_recovery()
  AND session_user=current_user
  AND current_user IN ('muselens_runtime','muselens_migration')
@@ -135,8 +134,8 @@ pub async fn initialize(pool: &PgPool) -> Result<()> {
         .bind(DIGEST.trim()).execute(&mut *tx).await.map_err(super::database_error)?;
     sqlx::query("INSERT INTO library.settings(id,category,name,revision_no,document,created_by,created_at,active)
  VALUES(-4,'deployment','product',1,jsonb_build_object('version',$1::text,'build',$2::bigint),'migration',transaction_timestamp(),true)")
-        .bind(muselens_core::PRODUCT_VERSION)
-        .bind(muselens_core::PRODUCT_BUILD)
+        .bind(muselens_core::SERVER_VERSION)
+        .bind(muselens_core::SERVER_BUILD)
         .execute(&mut *tx)
         .await
         .map_err(super::database_error)?;
@@ -315,8 +314,8 @@ mod tests {
             AND (SELECT count(*) FROM library.storage_roots)=1
             AND EXISTS(SELECT FROM library.storage_roots WHERE location_key='archive' AND NOT enabled AND archive_uuid IS NULL)")
             .bind(DIGEST.trim())
-            .bind(muselens_core::PRODUCT_VERSION)
-            .bind(muselens_core::PRODUCT_BUILD)
+            .bind(muselens_core::SERVER_VERSION)
+            .bind(muselens_core::SERVER_BUILD)
             .fetch_one(&mut *snapshot).await.unwrap();
         assert!(
             seeds,

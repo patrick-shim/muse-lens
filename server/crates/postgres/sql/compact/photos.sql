@@ -6,7 +6,7 @@ BEGIN
  PERFORM pg_advisory_xact_lock(hashtextextended('caption/'||least(one,other),2));
  PERFORM pg_advisory_xact_lock(hashtextextended('caption/'||greatest(one,other),2));
 END $$;
--- Give a photo the captions of the one it replaces, as core/src/caption_rules.rs says.
+-- Give a photo the captions of the one it replaces.
 -- The caller holds the locks of lock_captions.
 CREATE FUNCTION library.carry_caption(newer bigint, older bigint) RETURNS void LANGUAGE plpgsql
 SET search_path=pg_catalog AS $$

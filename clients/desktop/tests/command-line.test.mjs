@@ -1,7 +1,7 @@
 // Whatever the screens can ask for, `muselens app` can ask for, too. A new request, screen or
 // door without a command fails here. See "명령줄과 기록" in AGENTS.md.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -27,9 +27,10 @@ test('every screen can be opened by a command', () => {
 });
 
 test('the screens have no other door to the app than those the command line has, too', () => {
-  const doors = [...read('../src/main/main.ts').matchAll(/ipcMain\s*\.\s*\w+\(\s*([^,]+),/g)].map((found) => found[1]);
-  // `trial` is `muselens app photo-trial show`. `viewport` only says where the page of Instagram is drawn.
-  assert.deepEqual(doors.sort(), ["'muselens:command'", "'muselens:profiles'", "'muselens:trial'", "'muselens:view'", "'muselens:viewport'"]);
+  const main = readdirSync(new URL('../src/main', import.meta.url)).filter((name) => /\.c?ts$/.test(name));
+  const doors = [...main.map((name) => read(`../src/main/${name}`)).join('\n').matchAll(/ipcMain\s*\.\s*\w+\(\s*([^,]+),/g)].map((found) => found[1]);
+  // `trial` is `muselens app photo-trial show`, `dropped` is `muselens app dropped`. `viewport` only says where the page of Instagram is drawn.
+  assert.deepEqual(doors.sort(), ["'muselens:command'", "'muselens:dropped'", "'muselens:profiles'", "'muselens:trial'", "'muselens:view'", "'muselens:viewport'"]);
 });
 
 test('everything in the menu has a command', () => {

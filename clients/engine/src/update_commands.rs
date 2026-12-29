@@ -7,7 +7,7 @@ use muselens_client_engine::{
         Folder, Install, Installed, Machine, Offer, Patience, install as replace, look as fetch,
     },
 };
-use muselens_core::PRODUCT_BUILD;
+use muselens_core::CLIENT_BUILD;
 use muselens_release::{Refused, Target, TrustedKeys};
 use serde::Serialize;
 use std::{
@@ -51,7 +51,8 @@ pub fn look(mut arguments: impl Iterator<Item = OsString>) -> i32 {
             Err(error) => Answer::Failed {
                 problem: match error.kind {
                     Kind::Transport | Kind::Service => "server",
-                    Kind::Bootstrap | Kind::DiskFull => "disk",
+                    Kind::DiskFull => "no_space",
+                    Kind::Bootstrap => "disk",
                     Kind::Validation => "not_genuine",
                     _ => "other",
                 },
@@ -68,7 +69,7 @@ fn tell(answer: &Answer) -> io::Result<()> {
 async fn search(path: PathBuf, folder: Folder, keys: &TrustedKeys) -> Result<Option<Offer>> {
     let api = ApiClient::enrolled(&bootstrap::load(&path)?)?;
     let target = Target::of_this_app();
-    fetch(&api, &folder, keys, PRODUCT_BUILD, target, |version| {
+    fetch(&api, &folder, keys, CLIENT_BUILD, target, |version| {
         let _ = tell(&Answer::Fetching { version });
     })
     .await

@@ -2,7 +2,7 @@
 //! and which photos are saved. It comes in with the key of its computer. An app never opens
 //! the archive itself: a photo of it goes out here, after the server has checked its bytes.
 //! The computers that write captions get their work here too.
-use super::{ApiResult, profiles::body};
+use super::{ApiError, ApiResult, profiles::body};
 use crate::{api::authenticated, updates::Updates};
 use axum::{
     Json, Router,
@@ -16,10 +16,13 @@ use muselens_core::{
     contracts::captions::{
         CaptionClaimWish, CaptionClaimed, CaptionFinish, CaptionFinished, CaptionOffers,
     },
-    contracts::web::{CaptionCounts, PhotoChoiceChange, PhotoChoiceState, PhotoSample},
+    contracts::web::{
+        CaptionCounts, PhotoChoiceChange, PhotoChoiceState, PhotoSample, ServerHealth, SpeedChange,
+        SpeedState,
+    },
     control::{Agents, AuthenticationMode},
     media::ByteIdentity,
-    web_views::{CaptionWork, LibraryOverview},
+    web_views::{CaptionWork, HealthReader, LibraryOverview},
 };
 use muselens_media::storage::FilesystemArchive;
 use serde::Deserialize;
@@ -44,7 +47,7 @@ impl Originals {
             turns: Arc::new(Semaphore::new(READS)),
         }
     }
-    async fn read(
+    pub(super) async fn read(
         &self,
         identity: ByteIdentity,
         places: Vec<(String, String)>,
@@ -62,7 +65,11 @@ impl Originals {
                 }
             }
             Err(if away {
-                Error::unavailable("The photo archive cannot be read now.")
+                Error::new(
+                    ErrorKind::Unavailable,
+                    "photos_unavailable",
+                    "The photo archive cannot be read now.",
+                )
             } else {
                 Error::new(
                     ErrorKind::NotFound,
@@ -81,6 +88,8 @@ pub struct AppLibrary {
     pub agents: Arc<dyn Agents>,
     pub library: Arc<dyn LibraryOverview>,
     pub captions: Arc<dyn CaptionWork>,
+    /// How the server itself does.
+    pub health: Arc<dyn HealthReader>,
     pub updates: Updates,
     /// `None`: this process has no archive.
     pub originals: Option<Originals>,
@@ -93,9 +102,10 @@ impl AppLibrary {
         Ok(agent.id)
     }
     /// No caption begins shortly before the server replaces itself. One that has begun may end.
-    fn admits_captions(&self) -> muselens_core::Result<()> {
+    async fn admits_captions(&self) -> muselens_core::Result<()> {
         self.updates
             .admits_captions()
+            .await?
             .then_some(())
             .ok_or_else(|| Error::unavailable("The server is about to be updated."))
     }
@@ -109,14 +119,29 @@ impl AppLibrary {
 /// Open at home only like all of `/api/v1`.
 pub fn library_router(state: AppLibrary) -> Router {
     Router::new()
+        .route("/api/v1/health", get(health))
         .route("/api/v1/captions", get(captions))
         .route("/api/v1/captions/waiting", get(waiting))
         .route("/api/v1/photos/{id}/caption/claim", post(claim))
         .route("/api/v1/photos/{id}/caption/finish", post(finish))
         .route("/api/v1/photo-choice", get(choice).put(choose))
+        .route("/api/v1/speed", get(speed).put(change_speed))
         .route("/api/v1/photos/sample", get(sample))
         .route("/api/v1/photos/{id}/file", get(file))
         .with_state(state)
+}
+
+async fn health(
+    State(app): State<AppLibrary>,
+    headers: HeaderMap,
+) -> ApiResult<Json<ServerHealth>> {
+    let told = async {
+        app.computer(&headers, AuthenticationMode::ReadOnly).await?;
+        Ok(Json(app.health.health().await?))
+    };
+    // Both read nothing but the database. Everywhere else an outage has one code, as the
+    // apps that are installed know no other.
+    told.await.map_err(ApiError::of_the_database)
 }
 
 async fn captions(
@@ -144,7 +169,7 @@ async fn waiting(
 ) -> ApiResult<Json<CaptionOffers>> {
     let computer = app.computer(&headers, AuthenticationMode::ReadOnly).await?;
     let Query(query) = query.map_err(|_| Error::invalid("The page of photos is not known."))?;
-    app.admits_captions()?;
+    app.admits_captions().await?;
     let archive = app.originals()?.files.archive_uuid;
     let photos = app
         .captions
@@ -169,7 +194,7 @@ async fn claim(
     let Path(photo) = id.map_err(|_| missing())?;
     let writer: CaptionClaimWish = body(&parts.headers, content).await?;
     writer.validate()?;
-    app.admits_captions()?;
+    app.admits_captions().await?;
     let ticket = app.captions.claim(computer, photo, &writer).await?;
     Ok(Json(CaptionClaimed { ticket }))
 }
@@ -214,6 +239,36 @@ async fn choose(
             .choose_photos(&change, &actor.to_string())
             .await?,
     ))
+}
+
+async fn speed(State(app): State<AppLibrary>, headers: HeaderMap) -> ApiResult<Json<SpeedState>> {
+    app.computer(&headers, AuthenticationMode::ReadOnly).await?;
+    Ok(Json(app.library.speed().await?))
+}
+
+async fn change_speed(
+    State(app): State<AppLibrary>,
+    request: Request,
+) -> ApiResult<Json<SpeedState>> {
+    let (parts, content) = request.into_parts();
+    let actor = app
+        .computer(&parts.headers, AuthenticationMode::RecordUse)
+        .await?;
+    let change: SpeedChange = body(&parts.headers, content).await?;
+    changes(&change)?;
+    Ok(Json(
+        app.library
+            .change_speed(&change, &actor.to_string())
+            .await?,
+    ))
+}
+
+/// Somebody who asks for nothing made a mistake.
+pub(super) fn changes(change: &SpeedChange) -> muselens_core::Result<()> {
+    if *change == SpeedChange::default() {
+        return Err(Error::invalid("The change is empty."));
+    }
+    Ok(())
 }
 
 #[derive(Deserialize)]

@@ -2,35 +2,21 @@
 // release, and lets a copy of the engine replace the app at a moment that disturbs nobody.
 // What a release is, whether it is genuine and the replacing itself is all in the engine.
 import { type ChildProcess, execFile, spawn } from 'node:child_process';
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import type { Socket } from 'node:net';
 import { join } from 'node:path';
-import type { UpdateView } from '../shared/view';
+import type { UpdateEnd, UpdateView } from '../shared/view';
+import { ended, type Last, note, type Problem, read, UpdateHistory, WHY } from './update-history';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const LOOK_EVERY = 10 * MINUTE;
+const HOUR = 60 * MINUTE;
 const TRIES = 3;
 
 type Look = 'none' | 'latest' | 'off' | 'failed';
 /** `asks`: the system will ask the owner something afterwards, so the owner has to be there. */
 type Offer = { build: number; version: string; notes: string[]; asks: boolean };
-type Problem =
-  | 'not_genuine' | 'no_space' | 'not_allowed' | 'not_installed' | 'did_not_start' | 'no_server' | 'closed' | 'cannot_move';
-/** How the last update ended, written by the engine. */
-export type Last = { build: number; version: string; problem: Problem | null; at: string; failures: number };
-
-const WHY: Record<Problem, string> = {
-  not_genuine: '받은 파일이 게시된 것과 달랐습니다.',
-  no_space: '디스크에 빈 공간이 모자랐습니다.',
-  not_allowed: '컴퓨터가 앱을 바꾸는 것을 막았습니다. Mac에서는 시스템 설정의 개인정보 보호 및 보안에서 앱 관리를 허용해 주세요.',
-  not_installed: '새 버전을 설치하지 못했습니다.',
-  did_not_start: '새 버전이 열리지 않았습니다.',
-  no_server: '새 버전이 서버에 닿지 못했습니다.',
-  closed: '확인이 끝나기 전에 새 버전이 닫혔습니다.',
-  cannot_move: '앱이 응용 프로그램 폴더에 있어야 스스로 바꿀 수 있습니다.',
-};
-
 export type Needs = {
   /** The engine beside the app, the installed app and its data folder. */
   engine: string;
@@ -48,23 +34,34 @@ export type Needs = {
   visible(): boolean;
   /** A version is here that only the owner's click installs. */
   asks(version: string): void;
+  /** The version could not be put in place, and only the owner can change that. */
+  gaveUp(version: string, why: string): void;
+  log(level: 'INFO' | 'WARN', fields: { code: string } & Record<string, string | number | undefined>): void;
   quit(): void;
   changed(): void;
   now?(): number;
 };
 
 type Answer = { state?: string; problem?: string } & Partial<Offer>;
+/** Trying again by itself changes nothing about these. */
+const FOR_OWNER: readonly Problem[] = ['no_space', 'not_allowed'];
+/** What the system said when not even the attempt could begin. */
+function reason(error: unknown): Problem {
+  switch ((error as NodeJS.ErrnoException | undefined)?.code) {
+    case 'ENOSPC':
+    case 'EDQUOT':
+      return 'no_space';
+    case 'EACCES':
+    case 'EPERM':
+    case 'EROFS':
+      return 'not_allowed';
+    default:
+      return 'not_installed';
+  }
+}
 function parsed(line: string | undefined): Answer | undefined {
   try {
     return JSON.parse(line ?? '') as Answer;
-  } catch {
-    return undefined;
-  }
-}
-
-function read<T>(path: string): T | undefined {
-  try {
-    return JSON.parse(readFileSync(path, 'utf8')) as T;
   } catch {
     return undefined;
   }
@@ -74,8 +71,10 @@ export class Updater {
   readonly #needs: Needs;
   readonly #folder: string;
   readonly #helper: string;
+  readonly #history: UpdateHistory;
   #offer: Offer | undefined;
-  #cannotMove = false;
+  /** Why the last attempt did not even begin, and from when another one may. */
+  #cannot: { why: Problem; until: number } | undefined;
   /** The build that the owner clicked. The click counts for no other one. */
   #wanted: number | undefined;
   #installing = false;
@@ -83,16 +82,22 @@ export class Updater {
   #nextLook = 0;
   /** What the last look said. */
   #looked: Look = 'none';
+  /** Why it failed, and what the log knows already. */
+  #trouble: string | undefined;
+  #logged: string | undefined;
   /** The release whose bytes are on their way. */
   #fetching: string | undefined;
   #looking: ChildProcess | undefined;
   #timer: ReturnType<typeof setInterval> | undefined;
   /** This start is the trial of a new version, until the server answered. */
   #trial = false;
+  /** The owner asked whether there is a new version, and that is being looked up. */
+  #asked = false;
 
   constructor(needs: Needs) {
     this.#needs = needs;
     this.#folder = `${needs.data}-updates`;
+    this.#history = new UpdateHistory(this.#file('ends.json'));
     this.#helper = join(this.#folder, process.platform === 'win32' ? 'muselens-update.exe' : 'muselens-update');
   }
 
@@ -107,6 +112,8 @@ export class Updater {
 
   start(every = MINUTE / 2, first = MINUTE) {
     this.#nextLook = this.#now() + first;
+    const last = this.#last();
+    if (last) this.#history.add(last, this.#needs.build);
     this.#timer = setInterval(() => {
       // Whatever goes wrong here is no reason to disturb the owner.
       try {
@@ -140,7 +147,30 @@ export class Updater {
     this.consider();
   }
 
+  /** The owner does not want to wait for the next look. Returns whether one is under way. */
+  check(): boolean {
+    if (!this.#needs.enrolled() || this.#closed || existsSync(this.#file('trial.json'))) return false;
+    this.#asked = true;
+    this.look();
+    this.#asked = !!this.#looking;
+    this.#needs.changed();
+    return this.#asked;
+  }
+
+  /** How the last updates ended, the newest first. */
+  get ended(): readonly UpdateEnd[] {
+    return this.#history.list;
+  }
+  /** What the owner should read when this version runs again in place of a new one. */
+  returned(): string | undefined {
+    const last = this.#last();
+    if (!last?.problem) return undefined;
+    const { title, text } = ended(last);
+    return `${title}. ${text}`;
+  }
+
   tick() {
+    this.#tellEnd();
     if (this.#closed || existsSync(this.#file('trial.json'))) return;
     if (this.#now() >= this.#nextLook) this.look();
     this.consider();
@@ -161,6 +191,7 @@ export class Updater {
       { windowsHide: true, maxBuffer: 1024 * 1024 },
       (error, output) => {
         this.#looking = undefined;
+        this.#asked = false;
         this.#fetching = undefined;
         if (this.#closed) return;
         this.answered(error ? undefined : output);
@@ -181,15 +212,16 @@ export class Updater {
   answered(output: string | undefined) {
     // The last line counts. One before it tells of a release that is being fetched.
     const answer = parsed(output?.trim().split('\n').at(-1)) ?? {};
+    this.#trouble = answer.problem;
     this.#looked = answer.state === 'none' ? 'latest' : answer.state === 'off' ? 'off' : 'failed';
     if (answer.state === 'ready' && answer.build && answer.version)
       this.#offer = { build: answer.build, version: answer.version, notes: answer.notes ?? [], asks: !!answer.asks };
     else if (answer.state === 'none' || answer.state === 'off') this.#offer = undefined;
     else {
-      console.error('No answer about updates', output);
       // The same file would be fetched again and again.
       if (answer.problem === 'not_genuine') this.#nextLook = this.#now() + 6 * 60 * MINUTE;
     }
+    this.#logLook(answer);
     this.#needs.changed();
     this.#tell();
     this.consider();
@@ -203,9 +235,30 @@ export class Updater {
     this.#needs.asks(offer.version);
   }
 
+  /** The same news every ten minutes would fill the log. */
+  #logLook({ state = 'failed', version, build, problem }: Answer) {
+    const news = [state, build, problem].join(' ');
+    if (news === this.#logged) return;
+    this.#logged = news;
+    this.#needs.log(state === 'failed' ? 'WARN' : 'INFO', { code: 'update_looked', state, version, build, problem: state === 'failed' ? (problem ?? 'no_answer') : undefined });
+  }
+
+  /** How an update ended is known when the version that stays runs again. Once for each end. */
+  #tellEnd() {
+    const last = this.#last();
+    if (!last) return;
+    this.#history.add(last, this.#needs.build);
+    if (read<string>(this.#file('told')) === last.at) return;
+    this.#note('told', JSON.stringify(last.at));
+    const { version, build, problem, failures } = last;
+    this.#needs.log(problem ? 'WARN' : 'INFO', { code: 'update_ended', version, build, problem: problem ?? undefined, failures });
+    if (problem && problem !== 'closed' && (failures >= TRIES || FOR_OWNER.includes(problem))) this.#needs.gaveUp(version, WHY[problem]);
+  }
+
   /** Install now, if there is something and the moment is good. */
   consider() {
-    if (!this.#offer || this.#installing || this.#closed || this.#cannotMove) return;
+    if (!this.#offer || this.#installing || this.#closed) return;
+    if (this.#cannot && (this.#cannot.why === 'cannot_move' || (this.#now() < this.#cannot.until && this.#wanted !== this.#offer.build))) return;
     if (this.#wanted !== this.#offer.build && (this.#offer.asks || this.#held() || this.#needs.inUse())) return;
     const work = this.#needs.work();
     if (work === 'run') this.#needs.makeWay();
@@ -214,34 +267,55 @@ export class Updater {
   }
 
   view(): UpdateView | undefined {
+    if (this.#trial)
+      return {
+        state: 'installing', now: false, look: false, title: '새 버전이 잘 되는지 보는 중입니다',
+        text: '서버에 닿으면 끝납니다. 몇 분 안에 닿지 않거나 지금 앱을 끝내시면 앞 버전으로 돌아갑니다.',
+      };
     const offer = this.#offer;
     if (!offer) return this.#nothingNew();
     const notes = offer.notes.length ? ` 바뀐 점: ${offer.notes.join(', ')}` : '';
     const { version } = offer;
-    if (this.#installing || this.#wanted === offer.build)
-      return { state: 'installing', version, title: `${version} 버전으로 바꾸는 중입니다`, now: false, text: '끝나면 앱이 저절로 다시 열립니다.' };
-    const last = this.#failed();
-    const why = this.#cannotMove ? WHY.cannot_move : last && `${WHY[last.problem ?? 'not_installed']} 지금 버전은 그대로 잘 동작합니다.`;
-    if (why) {
-      const next = this.#cannotMove ? '' : offer.asks ? ' 다시 누르시면 한 번 더 해 봅니다.' : last && last.failures < TRIES ? ' 하루쯤 뒤에 다시 해 봅니다.' : ' 더는 스스로 해 보지 않습니다.';
-      return { state: 'failed', version, title: `${version} 버전으로 바꾸지 못했습니다`, now: !this.#cannotMove, text: `${why}${next}` };
+    const look = false;
+    if (this.#installing || this.#wanted === offer.build) {
+      const work = this.#installing ? 'none' : this.#needs.work();
+      const text = { none: '', run: '하던 수집을 잠깐 멈추고 바꿉니다. ', captions: '쓰고 있는 캡션이 끝나면 바꿉니다. ' }[work];
+      return { state: 'installing', version, title: `${version} 버전으로 바꾸는 중입니다`, now: false, look, text: `${text}끝나면 앱이 저절로 다시 열립니다.` };
     }
-    return { state: 'ready', version, title: `${version} 버전이 나왔습니다`, now: true, text: `${offer.asks ? '이번 버전은 누르셔야 바뀝니다.' : '컴퓨터를 쓰지 않을 때 스스로 바꿉니다.'}${notes}` };
+    const last = this.#failed();
+    const cannot = this.#cannot;
+    const why = cannot ? `${WHY[cannot.why]}${cannot.why === 'cannot_move' ? '' : ' 지금 버전은 그대로 잘 동작합니다.'}` : last && `${WHY[last.problem ?? 'not_installed']} 지금 버전은 그대로 잘 동작합니다.`;
+    if (why) {
+      const next = cannot ? (cannot.why === 'cannot_move' ? '' : ' 한 시간 뒤에 다시 해 봅니다.') : offer.asks ? ' 다시 누르시면 한 번 더 해 봅니다.' : last && last.failures < TRIES ? ' 하루쯤 뒤에 다시 해 봅니다.' : ' 더는 스스로 해 보지 않습니다.';
+      return { state: 'failed', version, title: `${version} 버전으로 바꾸지 못했습니다`, now: cannot?.why !== 'cannot_move', look, text: `${why}${next}` };
+    }
+    return { state: 'ready', version, title: `${version} 버전이 나왔습니다`, now: true, look, text: `${offer.asks ? '이번 버전은 누르셔야 바뀝니다.' : '컴퓨터를 쓰지 않을 때 스스로 바꿉니다.'} 잘 안 되면 지금 버전으로 저절로 돌아옵니다.${notes}` };
   }
 
   #nothingNew(): UpdateView | undefined {
     if (this.#fetching)
-      return { state: 'fetching', version: this.#fetching, title: `${this.#fetching} 버전을 받는 중입니다`, text: '받는 동안에도 하던 일은 계속합니다.', now: false };
+      return { state: 'fetching', version: this.#fetching, title: `${this.#fetching} 버전을 받는 중입니다`, text: '받는 동안에도 하던 일은 계속합니다.', now: false, look: false };
     if (!this.#needs.enrolled()) return undefined;
+    if (this.#asked) return { state: 'unknown', title: '새 버전이 있는지 확인하는 중입니다', text: '하던 일은 계속합니다.', now: false, look: false };
+    const look = !this.#looking;
     switch (this.#looked) {
       case 'latest':
-        return { state: 'latest', title: '최신 버전입니다', text: '새 버전이 나오면 컴퓨터를 쓰지 않을 때 저절로 바뀝니다.', now: false };
+        return { state: 'latest', title: '최신 버전입니다', text: '새 버전이 나오면 컴퓨터를 쓰지 않을 때 저절로 바뀝니다.', now: false, look };
       case 'off':
-        return { state: 'unknown', title: '스스로 바뀌지 않는 앱입니다', text: '새 버전은 직접 설치해야 합니다.', now: false };
+        return { state: 'unknown', title: '스스로 바뀌지 않는 앱입니다', text: '새 버전은 직접 설치해야 합니다.', now: false, look: false };
       case 'failed':
-        return { state: 'unknown', title: '새 버전을 확인하지 못했습니다', text: '10분 안에 다시 확인합니다.', now: false };
-      case 'none':
-        return { state: 'unknown', title: '새 버전이 있는지 곧 확인합니다', text: '앱을 켜고 1분 뒤에 처음 확인합니다.', now: false };
+        if (this.#trouble === 'no_space')
+          return { state: 'unknown', title: '새 버전을 받지 못했습니다', text: '디스크에 빈 공간이 모자랍니다. 공간을 비우시면 10분 안에 다시 받습니다.', now: false, look };
+        return { state: 'unknown', title: '새 버전을 확인하지 못했습니다', text: '10분 안에 다시 확인합니다.', now: false, look };
+      case 'none': {
+        const last = this.#last();
+        // Until the first look nobody knows whether that version is still the one to have.
+        if (last?.problem && last.problem !== 'closed' && last.build !== this.#needs.build) {
+          const { title, text } = ended(last);
+          return { state: 'failed', title, text: `${text} 지금 버전은 그대로 잘 동작합니다. 새 버전이 있는지 곧 다시 확인합니다.`, now: false, look };
+        }
+        return { state: 'unknown', title: '새 버전이 있는지 곧 확인합니다', text: '앱을 켜고 1분 뒤에 처음 확인합니다.', now: false, look };
+      }
     }
   }
 
@@ -252,17 +326,14 @@ export class Updater {
     return join(this.#folder, name);
   }
   #note(name: string, text: string) {
-    try {
-      const partial = this.#file(`${name}.partial`);
-      writeFileSync(partial, text);
-      renameSync(partial, this.#file(name));
-    } catch (error: unknown) {
-      console.error(error);
-    }
+    note(this.#file(name), text);
+  }
+  #last(): Last | undefined {
+    return read<Last>(this.#file('last.json'));
   }
   /** The last update to the offered release did not work. */
   #failed(): Last | undefined {
-    const last = read<Last>(this.#file('last.json'));
+    const last = this.#last();
     // 0 stands for a package that could not even be read.
     const same = last && (last.build === this.#offer?.build || last.build === 0);
     return same && last.problem && last.problem !== 'closed' ? last : undefined;
@@ -302,24 +373,29 @@ export class Updater {
   #install() {
     this.#installing = true;
     this.#needs.changed();
-    const failed = (error: unknown) => {
-      console.error(error);
+    const failed = (why: Problem, error?: unknown) => {
+      if (error) console.error(error);
+      this.#needs.log('WARN', { code: 'update_not_begun', version: this.#offer?.version, build: this.#offer?.build, problem: why });
       this.#installing = false;
       this.#wanted = undefined;
-      this.#cannotMove = true;
+      this.#cannot = { why, until: this.#now() + HOUR };
       this.#needs.changed();
     };
     try {
       const helper = this.#start(this.#needs.visible() ? [] : ['--hidden']);
-      helper.once('error', failed);
-      helper.once('exit', failed);
+      this.#cannot = undefined;
+      const refused = () => failed('cannot_move');
+      helper.once('error', (error) => failed(reason(error), error));
+      // It says why it cannot work in its own log, and that is only ever the place of the app.
+      helper.once('exit', refused);
       // It is ready, and goes on when this program has ended.
       helper.stdout?.once('data', () => {
-        helper.off('exit', failed);
+        helper.off('exit', refused);
+        this.#needs.log('INFO', { code: 'update_begins', version: this.#offer?.version, build: this.#offer?.build });
         this.#needs.quit();
       });
     } catch (error: unknown) {
-      failed(error);
+      failed(reason(error), error);
     }
   }
 }

@@ -17,6 +17,7 @@ use uuid::Uuid;
 pub const MAX_SAVED_RUNS: usize = 256;
 const CURRENT: &str = "protocol-outbox.json";
 const SAVED: &str = "saved-runs";
+const ASIDE: &str = "retry-recovery";
 const MAX_BYTES: u64 = 1_048_576;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -79,6 +80,13 @@ impl OwnedRuns {
             path: path.to_owned(),
         })
     }
+    /// See [`set_damaged_aside`]. Without an owner there is nothing yet.
+    pub fn set_damaged_aside(&self) -> Result<usize> {
+        match self._owner {
+            Some(_) => set_damaged_aside(&self.path),
+            None => Ok(0),
+        }
+    }
     pub fn snapshot(&self) -> Result<Snapshot> {
         let current = match self.current_file()? {
             Some(checkpoint) => checkpoint.state,
@@ -91,6 +99,8 @@ impl OwnedRuns {
                 return Err(Error::new(Kind::SavedRunLimit));
             }
             names.sort();
+            // The file manager of a computer leaves hidden files of its own.
+            names.retain(|name| !hidden(name));
             for name in names {
                 let id = filename_identity(&name)?;
                 let checkpoint = Checkpoint::read(&directory, &name)?;
@@ -113,8 +123,14 @@ impl OwnedRuns {
         self.root.private()?;
         Ok(Snapshot { current, saved })
     }
-    /// Authorization used this exact snapshot while the global owner remained
-    /// held. Re-read and bind its bytes/inode before the no-clobber move.
+    /// Puts the work of one profile aside, so that another one can be chosen at any moment. A
+    /// request that a stop cut off goes with it: its record stays in the file, and is settled with
+    /// the server when the work goes on, exactly as if it had never been moved. Nothing is asked
+    /// or told here. A server that still counts the browser of this work as running lets the next
+    /// work wait until that lease ends.
+    ///
+    /// `authorized` was read while the global owner remained held. Re-read and bind its
+    /// bytes/inode before the no-clobber move.
     pub fn save(&self, expected: Identity, authorized: &State) -> Result<()> {
         self.save_with(expected, authorized, |_| Ok(()))
     }
@@ -125,15 +141,7 @@ impl OwnedRuns {
         fault: impl FnMut(MoveStage) -> Result<()>,
     ) -> Result<()> {
         let checkpoint = self.current_file()?.ok_or_else(refused)?;
-        if !expected.matches(&checkpoint.state)
-            || &checkpoint.state != authorized
-            || !settled(&checkpoint.state)
-            || checkpoint
-                .state
-                .campaign
-                .as_ref()
-                .is_none_or(|campaign| campaign.exhausted)
-        {
+        if !expected.matches(&checkpoint.state) || &checkpoint.state != authorized {
             return Err(refused());
         }
         let snapshot = self.snapshot()?;
@@ -162,15 +170,12 @@ impl OwnedRuns {
         let directory = self.saved_directory(false)?.ok_or_else(refused)?;
         let name = format!("{}.json", expected.campaign_id);
         let checkpoint = Checkpoint::read(&directory, OsStr::new(&name))?;
-        if !expected.matches(&checkpoint.state)
-            || &checkpoint.state != authorized
-            || !settled(&checkpoint.state)
-        {
+        if !expected.matches(&checkpoint.state) || &checkpoint.state != authorized {
             return Err(refused());
         }
         self.snapshot()?;
-        // Existing Journal::finish only reclaims an empty or exhausted, settled
-        // current checkpoint. No unfinished campaign can be overwritten.
+        // Only an empty or a finished checkpoint makes room. No unfinished campaign can be
+        // overwritten.
         if let Some(current) = self.current_file()? {
             if !reclaimable(&current.state) {
                 return Err(refused());
@@ -188,13 +193,12 @@ impl OwnedRuns {
             fault,
         )
     }
-    /// Forgets work that the server has ended for good. The caller read that from the server
-    /// for exactly this state. Work with an unsettled receipt always stays.
+    /// Forgets work that never goes on. The caller read that from the server for exactly this
+    /// state.
     pub fn discard(&self, ended: &State) -> Result<()> {
         let id = ended
             .campaign
             .as_ref()
-            .filter(|_| settled(ended))
             .map(|campaign| campaign.campaign_id)
             .ok_or_else(refused)?;
         let remove = |directory: &Directory, name: &OsStr| -> Result<bool> {
@@ -237,6 +241,72 @@ impl OwnedRuns {
         Ok(Some(directory))
     }
 }
+/// A power cut can leave a file that is empty or cut off. Nobody can go on with it, and it would
+/// stop every other run too, so it is kept in a folder beside them. The server still knows the
+/// work and gives it out again. Whatever can be read, also of a newer version, stays where it is.
+/// The caller holds the lock of the runs. Says how many files were set aside.
+pub fn set_damaged_aside(path: &Path) -> Result<usize> {
+    let root = Directory::open(path, false)?;
+    root.private()?;
+    let mut damaged = Vec::new();
+    if exists(&root, CURRENT)?
+        && let Some(file) = cut_off(&root, OsStr::new(CURRENT))?
+    {
+        damaged.push((Directory::open(path, false)?, CURRENT.into(), file));
+    }
+    if exists(&root, SAVED)? {
+        let saved = path.join(SAVED);
+        for name in Directory::open(&saved, false)?.entries(MAX_SAVED_RUNS + 1)? {
+            let directory = Directory::open(&saved, false)?;
+            if filename_identity(&name).is_ok()
+                && let Some(file) = cut_off(&directory, &name)?
+            {
+                damaged.push((directory, name, file));
+            }
+        }
+    }
+    if damaged.is_empty() {
+        return Ok(0);
+    }
+    let aside = Directory::open(&path.join(ASIDE), true)?;
+    aside.private()?;
+    root.sync()?;
+    for (directory, name, file) in &damaged {
+        let kept = format!("damaged-{}.json", Uuid::new_v4());
+        directory.rename_file(name, file, &aside, OsStr::new(&kept), false)?;
+        aside.sync()?;
+        directory.sync()?;
+    }
+    Ok(damaged.len())
+}
+/// The file, if what it holds is not even JSON.
+fn cut_off(directory: &Directory, name: &OsStr) -> Result<Option<File>> {
+    let mut file = directory.open_file(name, false, true)?;
+    let mut bytes = Vec::new();
+    Read::by_ref(&mut file)
+        .take(MAX_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(crate::error::filesystem)?;
+    let whole = bytes.len() as u64 > MAX_BYTES
+        || serde_json::from_slice::<serde::de::IgnoredAny>(&bytes).is_ok();
+    Ok((!whole).then_some(file))
+}
+/// The runs that are kept for later in the folder of the work, by the names of their files.
+pub fn kept_campaigns(path: &Path) -> Result<Vec<Uuid>> {
+    let root = Directory::open(path, false)?;
+    if !exists(&root, SAVED)? {
+        return Ok(Vec::new());
+    }
+    Directory::open(&path.join(SAVED), false)?
+        .entries(MAX_SAVED_RUNS + 1)?
+        .iter()
+        .filter(|name| !hidden(name))
+        .map(|name| filename_identity(name))
+        .collect()
+}
+fn hidden(name: &OsStr) -> bool {
+    name.as_encoded_bytes().starts_with(b".")
+}
 fn refused() -> Error {
     Error::new(Kind::SavedRunRefused)
 }
@@ -252,15 +322,11 @@ fn filename_identity(name: &OsStr) -> Result<Uuid> {
     }
     Ok(id)
 }
-pub fn settled(state: &State) -> bool {
-    state.records.is_empty()
-}
 pub fn reclaimable(state: &State) -> bool {
-    state.records.is_empty()
-        && state
-            .campaign
-            .as_ref()
-            .is_none_or(|campaign| campaign.exhausted && campaign.job.is_none())
+    state
+        .campaign
+        .as_ref()
+        .is_none_or(|campaign| campaign.exhausted && campaign.job.is_none())
 }
 struct Checkpoint {
     file: File,
@@ -350,7 +416,7 @@ mod tests {
     use super::*;
     use crate::{
         bootstrap,
-        journal::{ActiveJob, Campaign, Record},
+        journal::{ActiveJob, Campaign},
     };
     use std::os::unix::fs::MetadataExt;
     use std::{
@@ -424,7 +490,7 @@ mod tests {
         assert!(owner.snapshot().unwrap().saved.is_empty());
     }
     #[test]
-    fn only_the_exact_settled_work_is_forgotten() {
+    fn only_the_exact_work_is_forgotten() {
         let fixture = directory();
         let path = fixture.path().canonicalize().unwrap();
         let owner = OwnedRuns::acquire(&path).unwrap();
@@ -462,11 +528,11 @@ mod tests {
         assert_eq!(fs::read(path.join(CURRENT)).unwrap(), bytes);
     }
     #[test]
-    fn stale_identity_unresolved_receipts_and_exhaustion_never_move_current_work() {
+    fn a_stale_identity_never_moves_current_work() {
         let fixture = directory();
         let path = fixture.path().canonicalize().unwrap();
         let owner = OwnedRuns::acquire(&path).unwrap();
-        let mut original = state(true);
+        let original = state(true);
         let expected = identity(&original);
         let bytes = seed(&path, &original);
         for stale in [
@@ -486,29 +552,6 @@ mod tests {
             assert!(owner.save(stale, &original).is_err());
             assert_eq!(fs::read(path.join(CURRENT)).unwrap(), bytes);
         }
-        original.records.push(Record {
-            request_id: Uuid::new_v4(),
-            run_identity: original
-                .campaign
-                .as_ref()
-                .unwrap()
-                .job
-                .as_ref()
-                .unwrap()
-                .run_id,
-            operation: "post.resume".into(),
-            request_sha256: "b".repeat(64),
-            created_at: "2026-01-01T00:00:00Z".into(),
-            response_binding: None,
-        });
-        let pending = seed(&path, &original);
-        assert!(owner.save(expected, &original).is_err());
-        assert_eq!(fs::read(path.join(CURRENT)).unwrap(), pending);
-        original.records.clear();
-        original.campaign.as_mut().unwrap().job = None;
-        original.campaign.as_mut().unwrap().exhausted = true;
-        seed(&path, &original);
-        assert!(owner.save(identity(&original), &original).is_err());
     }
     #[test]
     fn run_lock_refuses_a_competing_owner_and_read_only_catalog_does_not_create_files() {
@@ -655,6 +698,40 @@ mod tests {
             matches!(owner.save(expected,&first),Err(error) if error.kind==Kind::SavedRunLimit)
         );
         assert_eq!(fs::read(path.join(CURRENT)).unwrap(), bytes);
+    }
+    #[test]
+    fn a_file_that_was_cut_off_stops_nothing_and_whatever_can_be_read_stays() {
+        let fixture = directory();
+        let path = fixture.path().canonicalize().unwrap();
+        let owner = OwnedRuns::acquire(&path).unwrap();
+        assert_eq!(owner.set_damaged_aside().unwrap(), 0);
+        let (good, cut) = (state(true), state(true));
+        for run in [&good, &cut] {
+            seed(&path, run);
+            owner.save(identity(run), run).unwrap();
+        }
+        let saved = |run| {
+            let name = format!("{}.json", identity(run).campaign_id);
+            path.join(SAVED).join(name)
+        };
+        let bytes = fs::read(saved(&cut)).unwrap();
+        bootstrap::atomic_private(&saved(&cut), &bytes[..bytes.len() / 2], true).unwrap();
+        bootstrap::atomic_private(&path.join(SAVED).join(".DS_Store"), b"finder", false).unwrap();
+        for damage in [&b""[..], &[0; 300], b"{\"version\":3,"] {
+            bootstrap::atomic_private(&path.join(CURRENT), damage, true).unwrap();
+            assert!(owner.snapshot().is_err());
+            assert!(owner.set_damaged_aside().unwrap() > 0);
+            let snapshot = owner.snapshot().unwrap();
+            assert!(snapshot.current.campaign.is_none());
+            assert!(snapshot.saved == [good.clone()]);
+        }
+        // Three times the current one, and one that was saved.
+        assert_eq!(fs::read_dir(path.join(ASIDE)).unwrap().count(), 4);
+        let newer = br#"{"version":4,"campaign":null,"records":[],"more":1}"#;
+        bootstrap::atomic_private(&path.join(CURRENT), newer, true).unwrap();
+        assert_eq!(owner.set_damaged_aside().unwrap(), 0);
+        assert!(owner.snapshot().is_err());
+        assert_eq!(fs::read(path.join(CURRENT)).unwrap(), newer);
     }
     #[test]
     fn restoring_after_empty_current_reclamation_failure_keeps_saved_checkpoint() {

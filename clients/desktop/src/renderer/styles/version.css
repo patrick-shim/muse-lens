@@ -1,0 +1,199 @@
+/* The version is quiet until there is something to say. */
+.version {
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--text-3);
+  font-size: var(--size-12);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--track-wide);
+  line-height: 1;
+  transition: color var(--fast);
+}
+/* The whole logo opens the card. */
+.version::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -7px -9px;
+  border-radius: var(--radius-12);
+  transition: background var(--fast);
+}
+.sui-brand:has(.version) {
+  anchor-name: --version;
+}
+.sui-brand:is(:hover, :has(:popover-open)) .version::after {
+  background: color-mix(in srgb, var(--text-3) 14%, transparent);
+}
+.version:focus-visible {
+  outline: none;
+}
+.version:focus-visible::after {
+  outline: 3px solid var(--accent);
+}
+.version:is([data-state='ready'], [data-state='fetching'], [data-state='installing']) {
+  color: var(--on-select);
+}
+.version[data-state='failed'] {
+  color: var(--warn);
+}
+.version i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--mark);
+}
+.version-card {
+  position: fixed;
+  inset: auto;
+  position-anchor: --version;
+  position-area: bottom span-right;
+  margin: var(--space-14) 0;
+  white-space: normal;
+  line-height: 1.5;
+  width: min(348px, calc(100vw - 24px));
+  max-height: calc(100vh - 84px);
+  overflow: auto;
+  padding: var(--space-20);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-window);
+  opacity: 0;
+  translate: 0 -8px;
+  transition: opacity var(--fast), translate var(--swap) var(--ease), display var(--swap) allow-discrete, overlay var(--swap) allow-discrete;
+}
+.version-card:popover-open {
+  opacity: 1;
+  translate: 0;
+}
+@starting-style {
+  .version-card:popover-open {
+    opacity: 0;
+    translate: 0 -8px;
+  }
+}
+/* A press on the bar closes the card, so the bar does not move the window meanwhile. */
+:root:has(.version-card:popover-open) .sui-appbar[data-window] {
+  -webkit-app-region: no-drag;
+}
+.version-facts {
+  word-break: keep-all;
+  display: grid;
+  gap: var(--space-16);
+}
+.version-facts header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-14);
+}
+.version-facts header img {
+  width: 52px;
+  height: 52px;
+}
+.version-facts header b {
+  display: block;
+  font-size: var(--size-30);
+  font-weight: var(--weight-black);
+  line-height: 1.1;
+  letter-spacing: var(--track-title);
+  font-variant-numeric: tabular-nums;
+}
+.version-facts header span,
+.version-state p {
+  color: var(--text-2);
+  font-size: var(--size-14);
+}
+.version-state {
+  display: flex;
+  gap: var(--space-12);
+  padding: var(--space-14);
+  border-radius: var(--radius-14);
+  background: var(--surface-2);
+}
+.version-state > span {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--select);
+  color: var(--on-select);
+}
+.version-state svg {
+  width: 17px;
+  height: 17px;
+}
+.version-state[data-state='latest'] > span {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.version-state[data-state='failed'] > span {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.version-state:is([data-state='fetching'], [data-state='installing']) svg {
+  animation: version-turn var(--turning) linear infinite;
+}
+@keyframes version-turn {
+  to {
+    rotate: 1turn;
+  }
+}
+.version-state p {
+  margin: 2px 0 0;
+  line-height: 1.5;
+}
+.version-state .sui-button {
+  margin-top: var(--space-12);
+}
+.version-notes h3 {
+  margin: 0 0 var(--space-8);
+  font-size: var(--size-14);
+  font-weight: var(--weight-bold);
+}
+.version-notes ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--space-8);
+  font-size: var(--size-14);
+  line-height: 1.45;
+}
+.version-notes small {
+  display: block;
+  color: var(--text-2);
+}
+.version-notes li {
+  position: relative;
+  padding-left: var(--space-16);
+}
+.version-notes li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 0.58em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.version-parts {
+  padding-top: var(--space-14);
+  border-top: 1px solid var(--line);
+}
+.version-parts dd span {
+  color: var(--text-2);
+  font-weight: var(--weight-text);
+}
+.version-line {
+  color: var(--text-2);
+  font-size: var(--size-12);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

@@ -1,5 +1,5 @@
 # One pass of the automatic update of the server. Installed once, together with the
-# folder layout that `muselens-ops update-adopt` makes. It runs as the operator account,
+# folder layout that `muselens-ops install` makes. It runs as the operator account,
 # which may use Docker. The server's container may not. operations/README.md says how the two
 # names in @ are filled in.
 [Unit]
@@ -10,6 +10,7 @@ After=network-online.target docker.service
 [Service]
 Type=oneshot
 User=@OPERATOR@
+SyslogIdentifier=muselens-updater
 ExecStart=@HOME@/current/bin/muselens-ops --project-root @HOME@/current --environment-file @HOME@/settings/operator.env update --home @HOME@ --token-file @HOME@/settings/github-token
 UMask=0077
 # Never cut off by a restart of this unit. A pass that dies is put right by the next one.

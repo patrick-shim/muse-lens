@@ -23,7 +23,7 @@ import { assertPrivate, engineOfScripts, files as privateFiles, programs } from 
 const { TraceLog } = await import('../../out/test/host/trace.mjs');
 const { TraceLines } = await import('../../out/test/host/protocol.mjs');
 const { EngineHost } = await engineOfScripts();
-const contractPath = fileURLToPath(new URL('../../../mac/Resources/trace-contract.json', import.meta.url));
+const contractPath = fileURLToPath(new URL('../../../shared/Resources/trace-contract.json', import.meta.url));
 const segment = 2 * 1024 * 1024;
 const limit = 16 * 1024 * 1024;
 const event = (level = 'info', facts = { operation: 'media', reason: 'normal' }) => ({
@@ -116,6 +116,7 @@ test(
         { ...event(), facts: { digest: 'PRIVATE_HASH_CANARY' } },
         { ...event(), context: { path: '/PRIVATE_PATH_CANARY' } },
         { ...event(), facts: { operation: 'unknown_operation' } },
+        { ...event(), facts: { misfit: 'PRIVATE VALUE CANARY' } },
         { ...event(), duration_ms: Infinity },
         accessor,
       ])
@@ -129,6 +130,7 @@ test(
           phase: 'publication',
           resolver_stage: 'preclose_article_moved',
           resolver_popup_code: 1,
+          misfit: 'JobWorklistResponse.posts.0.discovery_position:maximum',
         }),
         stage: 'navigation',
       };

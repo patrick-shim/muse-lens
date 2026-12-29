@@ -11,11 +11,16 @@ fn places(program: &Path) -> [PathBuf; 3] {
     let folder = program.parent().unwrap_or(Path::new("."));
     [
         // macOS: Contents/Helpers beside Contents/Resources.
-        folder.join("../Resources").join(FILE),
+        folder.join("..").join("Resources").join(FILE),
         // Windows: resources/helpers.
         folder.join("..").join(FILE),
         // Server image: /usr/local/bin.
-        folder.join("../share/doc/muselens").join(FILE),
+        folder
+            .join("..")
+            .join("share")
+            .join("doc")
+            .join("muselens")
+            .join(FILE),
     ]
 }
 

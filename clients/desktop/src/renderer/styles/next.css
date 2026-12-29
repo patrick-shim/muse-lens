@@ -1,0 +1,65 @@
+/* The other profiles, and in a wide window the newest photos. */
+.below > .next {
+  padding: var(--space-16) var(--space-20);
+}
+.next > p {
+  margin: var(--space-10) 0 0;
+}
+.next .sui-panel-head {
+  margin: 0;
+}
+.next .sui-panel-head .sui-button {
+  min-height: 34px;
+  font-size: var(--size-14);
+}
+.next > ul {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+.next > ul > li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-10) 0;
+}
+.next > ul > li > div {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+}
+.next li b,
+.next li div > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.next li .sui-button {
+  width: 34px;
+  min-height: 34px;
+  color: var(--text-3);
+}
+.next .sui-picker {
+  flex: 1;
+  margin-top: var(--space-6);
+}
+.next .sui-picker-list > button {
+  grid-template-columns: 44px minmax(0, 1fr) 20px;
+  min-height: 62px;
+}
+.next .sui-picker-list :is(.sui-avatar, .sui-picker-group) {
+  width: 44px !important;
+  height: 44px !important;
+}
+.latest .sui-tiles {
+  flex: 1;
+}
+/* A face is mostly in the upper part: a square cut from the middle takes the head off. */
+.latest .sui-tiles img {
+  object-position: 50% 15%;
+}
+.latest .sui-empty {
+  margin: auto;
+}

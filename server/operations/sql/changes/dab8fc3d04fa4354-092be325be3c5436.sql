@@ -7,7 +7,7 @@ SET LOCAL search_path=pg_catalog;
 SET LOCAL client_min_messages=warning;
 SET LOCAL statement_timeout='15min';
 SET LOCAL lock_timeout='5s';
-SELECT 1/((current_database()='muselens_db' OR (current_database()='muselens_db_dev' AND inet_server_addr() IS NULL))
+SELECT 1/((right(current_database(),4)<>'_dev' OR inet_server_addr() IS NULL)
  AND current_user='muselens_migration' AND session_user=current_user
  AND pg_try_advisory_xact_lock(1144711903::bigint)
  -- A move that began would look for the file under the former name.

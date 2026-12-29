@@ -13,5 +13,5 @@ WHERE sessions.job_id = $1
     AND prior.finished_at IS NOT NULL
     AND scans.status = 'interrupted'
     AND sessions.browser_sealed_at IS NULL
-    AND (sessions.reached_end OR sessions.discovery_closed)
+    AND (sessions.reached_end OR sessions.discovery_closed OR $4::boolean)
 FOR UPDATE OF sessions

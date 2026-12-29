@@ -15,6 +15,10 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::Timestamp;
+use crate::{
+    hours::{Hours, LONGEST_DAY_FREE, LONGEST_FREE, Window},
+    pace::{Logins, Lowered, Speed, Used},
+};
 
 impl JsonSchema for Timestamp {
     fn inline_schema() -> bool {
@@ -60,6 +64,9 @@ pub struct Event {
 pub struct Session {
     pub username: String,
     pub csrf_token: String,
+    /// Whether this address opens the gallery, as only the one at home does.
+    #[serde(default)]
+    pub gallery: bool,
 }
 
 /// Whether a profile takes part in collections.
@@ -137,6 +144,14 @@ pub struct ProfileWork {
     /// The computer that has, or last had, the job.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub computer: Option<String>,
+    /// How far a computer that is collecting got, as in `RunningJob`. An older
+    /// server does not say it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub post: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub posts: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photos_saved: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -260,6 +275,25 @@ pub struct SkippedRetry {
     /// The codes of the posts. Empty: every post of the list that may be opened, except those
     /// where the last try took everything there was.
     pub posts: Vec<String>,
+    /// With one post: only this photo of it, which was not saved because nobody was seen in
+    /// it. It is then saved whatever the person check says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slide: Option<u32>,
+    /// Instead: photos that were collected too small, of these posts or of all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub larger: Option<LargerPhotos>,
+}
+
+/// Photos that the app saved and that may be larger on Instagram. The next collections take a
+/// photo again when the page has it wider, and leave the file that is there. What the owner
+/// brought or edited is not among them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LargerPhotos {
+    /// In pixels.
+    pub narrower_than: u32,
+    /// Only what was collected from then on.
+    pub since: Timestamp,
 }
 
 /// The body of 409 `profile_changed`: the profile as it is now.
@@ -279,7 +313,7 @@ pub struct RunningJob {
     pub username: String,
     pub computer: String,
     pub started_at: Timestamp,
-    /// The post it is at and how many this run goes through, when the app said so.
+    /// The posts that are done and how many there are, when the app said so.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub post: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -312,8 +346,42 @@ pub enum ProblemKind {
     FailedPhotos,
     /// The photo archive is switched off or cannot be verified.
     Archive,
-    /// A certificate of the database connection ends at `at`, in `count` whole days.
+    /// A certificate of the database connection ends at `at`, in `count` whole days, and at least 1.
     DatabaseCertificate,
+    /// It ended at `at`.
+    DatabaseCertificateEnded,
+    /// The database is there, but its disk is full, so it takes no changes.
+    DatabaseFull,
+    /// The database is there and only lets itself be read.
+    DatabaseReadOnly,
+    /// Files whose name could not be changed. The photos are linked and safe.
+    KeptNames,
+    /// The last backup of the database was finished at `at`, and two after it were missed.
+    BackupOverdue,
+    /// A disk of the server has only `count` GB left.
+    ServerDiskFull,
+    /// The NAS with the photos has only `count` GB left.
+    ArchiveFull,
+    /// Photos wait to be saved since `at`, and none was saved in the last hour.
+    WorkStuck,
+    /// Many of the posts that were opened in the last day had to be skipped.
+    SkippedPosts,
+    /// Photos on the NAS that cannot be read any more, or have other bytes than were saved.
+    DamagedPhotos,
+    /// The check of the whole archive misses `count` files, and asks whether that is right.
+    MissingFiles,
+    /// The same as damaged photos, found by the check of the whole archive.
+    DamagedFiles,
+    /// Most of the photos of the last day are smaller than Instagram usually gives them.
+    SmallPhotos,
+    /// The archive answers, but each photo needs about `count` seconds to be stored.
+    ArchiveSlow,
+    /// The backups are made, but the newest one with a copy in the second place is old.
+    BackupCopyOverdue,
+    /// The check of the whole archive failed `count` times in a row, the last time at `at`.
+    ArchiveCheckFailed,
+    /// Profiles that a computer collects from by itself, and it did not come for days.
+    ChosenLate,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -324,6 +392,50 @@ pub struct Problem {
     pub count: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<Timestamp>,
+    /// Some of the files, below the folder of the photos.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum HealthPart {
+    /// The computer of the server and its disks.
+    Server,
+    Database,
+    /// The NAS and the program that saves photos on it.
+    Archive,
+    Backup,
+    /// The computers that write captions.
+    Captions,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum HealthTone {
+    Ok,
+    Warn,
+    Bad,
+}
+
+/// How one part of the server does.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PartHealth {
+    pub part: HealthPart,
+    pub tone: HealthTone,
+    /// In words for the owner, which come from the server, so that every screen says the same.
+    pub text: String,
+    /// When it was found so last, such as the last backup.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<Timestamp>,
+}
+
+/// `GET /api/v1/health`. Only for a server that reaches its database. Without that the answer
+/// is 503 `database_unavailable`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ServerHealth {
+    pub parts: Vec<PartHealth>,
+    pub problems: Vec<Problem>,
 }
 
 /// Counts since midnight in Korea.
@@ -342,6 +454,9 @@ pub struct Computer {
     pub online: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_seen: Option<Timestamp>,
+    /// The version of the app on it, as it told it last.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
     /// Set while the shared pace of its Instagram login makes it wait.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waiting: Option<ComputerWait>,
@@ -374,6 +489,9 @@ pub enum PaceReason {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ComputerWait {
     pub reason: PaceReason,
+    /// Which limit it is, if it is one of these.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<crate::pace::Limited>,
     /// Absent when only the owner ends the wait.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until: Option<Timestamp>,
@@ -387,6 +505,9 @@ pub struct Progress {
     pub waiting: Vec<WaitingJob>,
     pub waiting_total: u64,
     pub problems: Vec<Problem>,
+    /// How each part of the server does.
+    #[serde(default)]
+    pub health: Vec<PartHealth>,
     pub today: TodayCounts,
     pub computers: Vec<Computer>,
 }
@@ -428,6 +549,13 @@ pub struct PhotoChoiceChange {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub any_trace_from: Option<f64>,
 }
+/// `POST /web/v1/photo-choice`, as the administrator asks it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ChangePhotoChoice {
+    pub request_id: Uuid,
+    pub change: PhotoChoiceChange,
+}
 impl PhotoChoiceChange {
     /// Whether the line lies where the detector can tell photos apart.
     pub fn validate(&self, person_from: f64) -> crate::Result<()> {
@@ -442,6 +570,203 @@ impl PhotoChoiceChange {
         };
         fits.then_some(())
             .ok_or_else(|| crate::Error::invalid("The line for saved photos is out of range."))
+    }
+}
+
+/// One of the speeds that the owner can choose.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SpeedOffer {
+    pub speed: Speed,
+    /// About how long 100 posts take.
+    pub minutes_for_100_posts: u32,
+    pub posts_a_day: i64,
+}
+/// `GET /api/v1/speed`, and the answer to a change of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SpeedState {
+    pub speed: Speed,
+    pub offers: Vec<SpeedOffer>,
+    pub hours: HoursState,
+    /// What was opened on Instagram in the last 24 hours, if anything. Servers up to build 203
+    /// told it for each login.
+    pub used: Vec<Used>,
+    /// Only while the limits are lower than the chosen speed has them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lowered: Option<Lowered>,
+    /// When the next post may be opened, if not now. A list may be read before that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub posts_from: Option<Timestamp>,
+    /// What fills the limit of a day now. Servers up to build 203 do not tell it, and know no
+    /// [`SpeedChange::count`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub counted: Option<Counted>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Counted {
+    pub posts: i64,
+    pub lists: i64,
+    /// So many posts may be opened by the end of the hours that are open now.
+    pub most_posts: i64,
+    /// Only after the owner let the day begin anew, for 24 hours.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<Timestamp>,
+}
+/// The hours of the day in which the owner wants to collect, in the time of Korea.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct HoursState {
+    pub on: bool,
+    pub windows: Vec<Window>,
+    /// Until then the hours do not count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub free_until: Option<Timestamp>,
+    /// Until then the posts of 24 hours are not limited. Every other limit stays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub day_free_until: Option<Timestamp>,
+    /// Only while nothing is collected because of the hours.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opens_at: Option<Timestamp>,
+}
+impl HoursState {
+    pub fn new(hours: Hours, now: i64) -> Self {
+        let time = |at| chrono::DateTime::from_timestamp(at, 0).map(Timestamp::from);
+        let opens = Some(hours.opens(now)).filter(|at| *at > now);
+        let day_free_until = hours
+            .day_free_until
+            .filter(|_| !hours.day_counts(now))
+            .and_then(time);
+        Self {
+            on: hours.on,
+            windows: hours.windows,
+            free_until: hours.free_until.filter(|at| *at > now).and_then(time),
+            day_free_until,
+            opens_at: opens.and_then(time),
+        }
+    }
+}
+impl SpeedState {
+    pub fn new(speed: Speed, hours: HoursState, logins: Logins) -> Self {
+        let time = |at| chrono::DateTime::from_timestamp(at, 0).map(Timestamp::from);
+        let offers = Speed::ALL.map(|speed| SpeedOffer {
+            speed,
+            minutes_for_100_posts: speed.stage().minutes_for_100_posts,
+            posts_a_day: speed.posts_a_day(),
+        });
+        Self {
+            speed,
+            offers: offers.into(),
+            hours,
+            used: logins.used,
+            lowered: logins.lowered,
+            posts_from: logins.posts_from.and_then(time),
+            counted: Some(Counted {
+                posts: logins.counted.opened.posts,
+                lists: logins.counted.opened.lists,
+                most_posts: logins.counted.posts,
+                since: logins.counted.from.and_then(time),
+            }),
+        }
+    }
+}
+/// `PUT /api/v1/speed`. It holds for every computer from its next step on Instagram. What is
+/// left out stays.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SpeedChange {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed: Option<Speed>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hours: Option<HoursChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub free: Option<FreeChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub day: Option<DayChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<CountChange>,
+}
+/// `POST /web/v1/speed`, as the administrator asks it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ChangeSpeed {
+    pub request_id: Uuid,
+    pub change: SpeedChange,
+}
+/// What was counted for the limit of a day. A wait after a 429 and a lowered limit stay, and so
+/// do the limits of ten minutes and an hour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CountChange {
+    /// Begin at nothing now.
+    Anew,
+}
+/// Leave the posts of 24 hours unlimited for a time.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DayChange {
+    Until(Timestamp),
+    /// They are limited again.
+    End,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct HoursChange {
+    pub on: bool,
+    /// Left out, they stay as they are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub windows: Option<Vec<Window>>,
+}
+/// Set the hours aside for a time. The limits of the pace stay.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FreeChange {
+    /// Until the hours begin the next time.
+    Once,
+    Until(Timestamp),
+    /// The hours count again.
+    End,
+}
+impl SpeedChange {
+    /// The hours after this change, or none when it does not touch them.
+    pub fn hours_after(&self, before: Hours, now: i64) -> crate::Result<Option<Hours>> {
+        let mut hours = before.clone();
+        if let Some(HoursChange { on, windows }) = self.hours.clone() {
+            hours.on = on;
+            hours.windows = windows.unwrap_or(hours.windows);
+            hours = hours.checked()?;
+        }
+        match &self.free {
+            // Without a rest there is nothing to set aside.
+            Some(FreeChange::Once) => {
+                let opens = hours.opens(now);
+                if opens > now {
+                    hours.free_until = Some(opens);
+                }
+            }
+            Some(FreeChange::Until(until)) => {
+                let until = until.utc().timestamp();
+                if !(now + 1..=now + LONGEST_FREE).contains(&until) {
+                    return Err(crate::Error::invalid(
+                        "The hours can be set aside for at most two weeks from now.",
+                    ));
+                }
+                hours.free_until = Some(until);
+            }
+            Some(FreeChange::End) => hours.free_until = None,
+            None => {}
+        }
+        match &self.day {
+            Some(DayChange::Until(until)) => {
+                let until = until.utc().timestamp();
+                if !(now + 1..=now + LONGEST_DAY_FREE).contains(&until) {
+                    return Err(crate::Error::invalid(
+                        "The posts of 24 hours can be unlimited for at most one day from now.",
+                    ));
+                }
+                hours.day_free_until = Some(until);
+            }
+            Some(DayChange::End) => hours.day_free_until = None,
+            None => {}
+        }
+        Ok((hours != before).then_some(hours))
     }
 }
 

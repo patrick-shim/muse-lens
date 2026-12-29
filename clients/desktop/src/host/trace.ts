@@ -3,7 +3,7 @@ import { lstat, open, readdir, rename, unlink } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
 import { isAbsolute, join, parse, resolve, sep } from 'node:path';
 import type { TraceStatus } from './contracts';
-import { parseStrict, traceEnvelope, type TraceInput } from './protocol';
+import { isPlace, parseStrict, traceEnvelope, type TraceInput } from './protocol';
 import type { PrivateFiles } from './system';
 
 export type { TraceInput } from './protocol';
@@ -21,7 +21,7 @@ const buckets = {
 } as const;
 const names: string[] = Object.values(buckets).flat();
 type Rule =
-  | { kind: 'uuid' | 'profile' | 'shortcode' | 'boolean' }
+  | { kind: 'uuid' | 'profile' | 'shortcode' | 'boolean' | 'place' }
   | { kind: 'integer'; min: number; max: number }
   | { kind: 'enum'; values: Set<string> };
 interface Contract {
@@ -95,7 +95,7 @@ function contract(value: unknown): Contract {
   const context = record(source['context']),
     facts = record(source['facts']);
   exact(context, ['uuid', 'profile', 'shortcode', 'integers']);
-  exact(facts, ['booleans', 'integers', 'enums']);
+  exact(facts, ['booleans', 'integers', 'enums', 'places']);
   const result: Contract = {
     stages: new Set(words(source['stages'])),
     events: new Set(words(source['events'])),
@@ -109,6 +109,7 @@ function contract(value: unknown): Contract {
   addRules(result.facts, facts['booleans'], 'boolean');
   addRules(result.facts, facts['integers'], 'integer');
   addRules(result.facts, facts['enums'], 'enum');
+  addRules(result.facts, facts['places'], 'place');
   return result;
 }
 function matches(value: unknown, rule: Rule): boolean {
@@ -124,6 +125,8 @@ function matches(value: unknown, rule: Rule): boolean {
       );
     case 'enum':
       return typeof value === 'string' && rule.values.has(value);
+    case 'place':
+      return isPlace(value);
     case 'uuid':
       return (
         typeof value === 'string' &&

@@ -1,6 +1,7 @@
 // A system for the tests of the host: ordinary files and little programs in JavaScript, so
 // that the same tests run on macOS, Windows and Linux.
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -95,11 +96,30 @@ export const startsScripts = {
         };
         const by = (start) => (program, args, ...rest) =>
           script(program) ? start(process.execPath, [program, ...args], ...rest) : start(program, args, ...rest);
+        const kept = (start) => (...given) => {
+          const child = start(...given);
+          globalThis[Symbol.for('muselens.test.programs')].add(child);
+          return child;
+        };
         export const { spawnSync } = real;
-        export const [execFile, execFileSync, spawn] = [real.execFile, real.execFileSync, real.spawn].map(by);`,
+        export const execFileSync = by(real.execFileSync);
+        export const [execFile, spawn] = [real.execFile, real.spawn].map((start) => kept(by(start)));`,
     }));
   },
 };
+
+const started = (globalThis[Symbol.for('muselens.test.programs')] ??= new Set());
+/** Ends every program that was started so, and waits for it. Windows removes no folder that one of them uses. */
+export async function endPrograms() {
+  const running = [...started].filter(({ pid, exitCode, signalCode }) => pid && exitCode === null && signalCode === null);
+  started.clear();
+  await Promise.all(running.map((child) => {
+    child.ref();
+    const ended = once(child, 'exit');
+    child.kill('SIGKILL');
+    return ended;
+  }));
+}
 
 /** The host for engines that are scripts. */
 export const engineOfScripts = () => ofScripts('src/host/engine.ts');

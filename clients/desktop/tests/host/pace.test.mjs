@@ -1,247 +1,9 @@
 /** The shared pace in the browser and in the real controller. */
 import assert from 'node:assert/strict';
-import { after, before, test } from 'node:test';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { test } from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { EventEmitter } from 'node:events';
-import { build } from 'esbuild';
-import { desktop, system } from './system.mjs';
-
-const here = fileURLToPath(import.meta.url);
-const key = `muselens-pace-test-${randomUUID()}`;
-const minute = 60_000;
-const hour = 60 * minute;
-const job = {
-  profile_username: 'fixture_profile',
-  campaign_id: '11111111-1111-4111-8111-111111111111',
-  job_id: '22222222-2222-4222-8222-222222222222',
-  disposition: 'resumable',
-};
-const everyProfile = { ...job, profile_username: null };
-const stubs = {
-  electron: `
-    export const nativeTheme = { themeSource: 'system' };
-    export const powerMonitor = { on() {}, removeListener() {} };
-    export const safeStorage = { isEncryptionAvailable: () => false };
-    export const dialog = {}, shell = {};
-    export class WebContentsView {}`,
-  './engine': `
-    export class NativeProcessorHost {}
-    export class EngineHost {
-      busy = false;
-      constructor(options) { this.options = options; }
-      async run(mode, _bootstrap, input) {
-        this.busy = true;
-        try { return await globalThis[Symbol.for(${JSON.stringify(key)})].run(mode, input, this); }
-        finally { this.busy = false; }
-      }
-      async stop() { (globalThis[Symbol.for(${JSON.stringify(key)})].stops ??= []).push(this.options); }
-    }`,
-};
-// Whoever keeps the files, here they are only remembered.
-const kept = {
-  directory() {},
-  check() {},
-  read: (path) => JSON.parse(globalThis[Symbol.for(key)].files.get(path) ?? 'null'),
-  write: (path, value) => {
-    globalThis[Symbol.for(key)].files.set(path, JSON.stringify(value));
-  },
-};
-let directory, Controller, PaceFacts, paceWait, savedWait;
-
-before(async () => {
-  directory = await mkdtemp(join(tmpdir(), 'muselens-pace-test-'));
-  const outfile = join(directory, 'pace.mjs');
-  await build({
-    stdin: {
-      contents:
-        "export { Controller } from './src/host/controller.ts'; export * from './src/host/pace.ts';",
-      resolveDir: desktop,
-      loader: 'ts',
-    },
-    outfile,
-    bundle: true,
-    platform: 'node',
-    format: 'esm',
-    logLevel: 'silent',
-    plugins: [
-      {
-        name: 'pace-stubs',
-        setup(plugin) {
-          plugin.onResolve({ filter: /^(electron|\.\/engine)$/ }, (args) => ({
-            path: args.path,
-            namespace: 'pace-test',
-          }));
-          plugin.onLoad({ filter: /.*/, namespace: 'pace-test' }, (args) => ({
-            contents: stubs[args.path],
-            loader: 'js',
-          }));
-        },
-      },
-    ],
-  });
-  ({ Controller, PaceFacts, paceWait, savedWait } = await import(pathToFileURL(outfile).href));
-});
-after(async () => {
-  delete globalThis[Symbol.for(key)];
-  await rm(directory, { recursive: true });
-});
-
-/** Time that only the test moves. Short timers of the controller stay real. */
-function clock(t) {
-  let wall = Date.now();
-  let up = 0;
-  const timers = new Map();
-  const { setTimeout: schedule, clearTimeout: cancel } = globalThis;
-  t.mock.method(Date, 'now', () => wall);
-  t.mock.method(process, 'uptime', () => up / 1000);
-  t.mock.method(globalThis, 'setTimeout', (run, wait, ...args) => {
-    if (wait < 1_000) return schedule(run, wait, ...args);
-    const token = {};
-    timers.set(token, { at: up + wait, run: () => run(...args) });
-    return token;
-  });
-  t.mock.method(globalThis, 'clearTimeout', (token) => {
-    if (!timers.delete(token)) cancel(token);
-  });
-  const idle = () => new Promise((done) => schedule(done, 15));
-  return {
-    idle,
-    async advance(ms) {
-      for (const end = up + ms; ; ) {
-        const next = [...timers].sort((a, b) => a[1].at - b[1].at)[0];
-        const step = Math.min(end, Math.max(up, next?.[1].at ?? end)) - up;
-        up += step;
-        wall += step;
-        if (!next || next[1].at > up) break;
-        timers.delete(next[0]);
-        next[1].run();
-        await idle();
-      }
-    },
-    /** The wall clock goes on, the others do not. */
-    sleep(ms) {
-      wall += ms;
-    },
-    waits: () => timers.size,
-  };
-}
-
-const paused = (reason, seconds, more = {}) => ({
-  [reason]: 1,
-  ...(seconds === undefined ? {} : { pace_wait_seconds: seconds }),
-  ...more,
-});
-
-function app(t, { current = job, results = [], files = new Map() } = {}) {
-  const time = t.time ?? (t.time = clock(t));
-  const state = { files, current, results, calls: [], offline: false };
-  state.run = async (mode, input, host) => {
-    state.calls.push(mode === 'run' ? input : mode);
-    if (mode === 'profiles') {
-      const catalog = {
-        profiles: state.offline ? [] : [{ id: 1, username: 'fixture_profile' }],
-        recovery: state.current,
-        saved_runs: [],
-        can_save_current: !state.offline && state.current !== null,
-        cooldown_readiness: state.offline
-          ? 'temporarily_unverified'
-          : state.current?.disposition === 'resumable'
-            ? 'ready'
-            : 'blocked',
-      };
-      host.options.catalog(catalog);
-      return {
-        result: { ok: !state.offline, message: 'Catalog.', summary: {} },
-        catalog,
-        exitCode: state.offline ? 1 : 0,
-        transportValid: true,
-        stopped: false,
-      };
-    }
-    const next = state.results.shift();
-    if (next === undefined) throw new Error('No run was expected');
-    const { outcome = {}, ...summary } = next ?? {};
-    return {
-      result: { ok: next === null, message: 'The engine said so.', summary },
-      catalog: null,
-      exitCode: next === null ? 0 : 1,
-      transportValid: true,
-      stopped: false,
-      ...outcome,
-    };
-  };
-  globalThis[Symbol.for(key)] = state;
-  const contents = Object.assign(new EventEmitter(), {
-    isDestroyed: () => false,
-    isFocused: () => false,
-  });
-  const browser = {
-    contents,
-    quarantined: false,
-    rateLimitResponse: () => null,
-    beginInvocation() {},
-    async endInvocation() {},
-    async navigate() {},
-    async back() {},
-    paceFacts: async () => '{}',
-    lastSlowDown: null,
-  };
-  const window = Object.assign(new EventEmitter(), {
-    isMinimized: () => false,
-    isMaximized: () => false,
-    isFocused: () => false,
-    isDestroyed: () => false,
-  });
-  const storage = {
-    files: kept,
-    operations: '/operations',
-    load: () => ({
-      settings: { extensiveTracing: false, theme: 'system', layout: 'automatic', motion: 'system' },
-      selectedProfile: '',
-      bootstrap: here,
-    }),
-    save() {},
-  };
-  const controller = new Controller(
-    window,
-    browser,
-    { ...system, files: kept },
-    storage,
-    { engine: here, processor: here, resources: directory },
-    () => {},
-  );
-  const settle = async () => {
-    for (let quiet = 0; quiet < 3; quiet = controller.busy ? 0 : quiet + 1) await time.idle();
-  };
-  return {
-    controller,
-    state,
-    time,
-    contents,
-    settle,
-    kept: () => JSON.parse(files.get(join('/operations', 'desktop-state.json')) ?? '{}').wait,
-    runs: () => state.calls.filter((call) => typeof call === 'object'),
-    async open() {
-      await controller.initialize();
-      await settle();
-    },
-    async resume() {
-      const reply = await controller.execute({ type: 'resume' });
-      assert.equal(reply.ok, true, reply.message);
-      await settle();
-    },
-    left: () => Date.parse(controller.state.run.retryAt) - Date.now(),
-  };
-}
-const again = (current) => ({
-  campaignId: current.campaign_id,
-  ...(current.profile_username ? { profile: current.profile_username } : {}),
-  expectedJobId: current.job_id,
-});
+import { join } from 'node:path';
+import { PaceFacts, again, app, everyProfile, hour, job, minute, paceWait, paused, savedWait } from './pace-world.mjs';
 
 test('a wait of the server ends by itself for one and for all profiles', async (t) => {
   for (const current of [job, everyProfile])
@@ -262,6 +24,80 @@ test('a wait of the server ends by itself for one and for all profiles', async (
       assert.equal(a.kept(), null);
       await a.controller.close();
     }
+});
+
+test('a wait whose work another computer took over ends, and the owner can read why', async (t) => {
+  for (const taken of [null, { ...job, disposition: 'cancelled' }]) {
+    const a = app(t, { results: [paused('pace_rest', 1_234)] });
+    await a.open();
+    await a.resume();
+    assert.equal(a.left(), 1_234_000);
+    a.state.current = taken;
+    await a.time.advance(1_240_000);
+    await a.settle();
+    assert.equal(a.runs().length, 1);
+    assert.equal(a.controller.state.run.retryAt, undefined);
+    const told = a.controller.state.activity.filter(({ news }) => news === 'wait_taken');
+    assert.equal(told.length, 1);
+  }
+  // What only failed is no work of somebody else.
+  const a = app(t, { results: [paused('pace_rest', 1_234)] });
+  await a.open();
+  await a.resume();
+  a.state.current = { ...job, disposition: 'blocked' };
+  await a.time.advance(1_240_000);
+  await a.settle();
+  assert.ok(a.controller.state.activity.every(({ news }) => news !== 'wait_taken'));
+});
+
+test('a rest calls nobody: from the first word on it is a wait with its end', async (t) => {
+  const { viewFromState } = await import('../../out/test/engine-view.mjs');
+  const { Alarms } = await import('../../out/test/alarms.mjs');
+  /** What every change says, as `main.ts` would notify of it. */
+  const notified = (told) => {
+    const notices = [];
+    const alarms = new Alarms((notice) => notices.push(notice));
+    for (const state of told) alarms.look(viewFromState(state));
+    return notices;
+  };
+  /** Longer than the 35 ms in which changes are gathered. */
+  const shown = async ({ idle }) => {
+    for (let i = 0; i < 5; i++) await idle();
+  };
+  /** The engine takes its time, so what is told meanwhile reaches the screens. */
+  const slowly = ({ state, time }, first = () => {}) => {
+    const { run } = state;
+    state.told.length = 0;
+    state.run = async (...all) => {
+      first();
+      await shown(time);
+      return run(...all);
+    };
+  };
+  for (const [current, wait] of [
+    ...['pace_limit', 'pace_rest', 'app_update'].flatMap((reason) => [job, everyProfile].map((current) => [current, paused(reason, 900)])),
+    [job, paused('pace_slow_down', 8 * 3_600, { rate_limit_browser_response: 1 })],
+  ]) {
+    const a = app(t, { current, results: [wait] });
+    await a.open();
+    slowly(a);
+    await a.resume();
+    await shown(a.time);
+    assert.ok(a.state.told.some(({ run }) => run.phase === 'starting'));
+    assert.deepEqual(notified(a.state.told), []);
+    assert.ok(!a.state.told.some(({ run }) => run.phase === 'needs_attention'));
+    assert.equal(viewFromState(a.controller.state).run.state, 'waiting');
+    await a.controller.close();
+  }
+  // Work that cannot go on by itself after all still calls the owner, once.
+  const lost = app(t, { results: [paused('pace_rest', 900)] });
+  await lost.open();
+  slowly(lost, () => (lost.state.current = { ...job, disposition: 'needs_attention' }));
+  await lost.resume();
+  await shown(lost.time);
+  assert.equal(lost.controller.state.run.phase, 'needs_attention');
+  assert.equal(notified(lost.state.told).length, 1);
+  await lost.controller.close();
 });
 
 test('after a 429 the server decides the time and one profile goes on alone', async (t) => {
@@ -443,6 +279,38 @@ test('a long limit after a 429 is no mere pause', async (t) => {
   await all.controller.close();
 });
 
+test('a rest that began while the clock was a day ahead ends when it should, and says so', async (t) => {
+  for (const reason of ['pace_limit', 'pace_rest', 'pace_slow_down'])
+    for (const closed of [false, true]) {
+      const files = new Map();
+      const results = [paused(reason, 1_800, reason === 'pace_slow_down' ? { rate_limit_browser_response: 1 } : {}), null];
+      let a = app(t, { files, results });
+      a.time.sleep(26 * hour);
+      await a.open();
+      await a.resume();
+      await a.time.advance(10 * minute);
+      if (closed) {
+        await a.controller.close();
+        a.time.ends();
+        a.time.putBack(26 * hour);
+        a = app(t, { files, current: a.state.current, results: a.state.results });
+        await a.open();
+      } else {
+        a.time.putBack(26 * hour);
+        await a.time.advance(minute);
+      }
+      const left = closed ? 20 * minute : 19 * minute;
+      assert.ok(Math.abs(a.left() - left) < 1_000, `${reason}, ${closed}: ${a.left()}`);
+      await a.time.advance(left - minute);
+      assert.equal(a.state.results.length, 1, 'it went on too early');
+      await a.time.advance(2 * minute);
+      await a.settle();
+      assert.deepEqual(a.state.results, []);
+      await a.controller.close();
+      a.time.ends();
+    }
+});
+
 test('the computer may sleep during a wait', async (t) => {
   const a = app(t, { results: [paused('pace_slow_down', 8 * 3_600), null] });
   await a.open();
@@ -496,6 +364,12 @@ test('a 429 outside of a run is told to the server at once', async (t) => {
   await a.settle();
   assert.deepEqual(a.state.calls.slice(before + 3), ['profiles']);
   assert.equal(a.left(), left - 5_000);
+  // The words of the answer are for the owner, and tell the server nothing new.
+  a.controller.slowedDown('Please wait');
+  await a.time.advance(5_000);
+  assert.equal(a.state.calls.length, before + 4);
+  const refusal = { at: a.controller.state.refused.at, source: 'page', said: 'Please wait' };
+  assert.deepEqual(a.controller.state.refused, refusal);
   // And it is not forgotten when the app closes first.
   await a.controller.close();
   const reopened = app(t, { files: a.state.files, results: [null] });
@@ -503,11 +377,19 @@ test('a 429 outside of a run is told to the server at once', async (t) => {
     reopened.controller.browser.lastSlowDown,
     a.controller.browser.lastSlowDown,
   );
+  assert.deepEqual(reopened.controller.state.refused, refusal);
+  // An earlier version of the app kept only the time.
+  const file = join('/operations', 'desktop-state.json');
+  const { refused, ...earlier } = JSON.parse(a.state.files.get(file));
+  assert.deepEqual(refused, refusal);
   await reopened.open();
   await reopened.time.advance(2 * hour);
   await reopened.settle();
   assert.equal(reopened.runs().length, 1, 'one timer only');
   await reopened.controller.close();
+  const updated = app(t, { files: new Map([[file, JSON.stringify(earlier)]]), results: [null] });
+  assert.deepEqual(updated.controller.state.refused, { at: earlier.slowDown.at_ms, source: 'page' });
+  await updated.controller.close();
 });
 
 test('the browser counts only what the owner does and says who is signed in', async (t) => {
@@ -523,7 +405,7 @@ test('the browser counts only what the owner does and says who is signed in', as
   const start = await read();
   assert.deepEqual(
     { ...start, session: '' },
-    { v: 1, session: '', login: null, requests: 7, failed: 0, by_hand: 0, slow_down: null, unreachable: false },
+    { v: 1, session: '', login: null, requests: 7, failed: 0, by_hand: 0, slow_down: null, unreachable: false, page_lost: false },
   );
   const site = 'https://www.instagram.com';
   facts.page(`${site}/one/`, true);
@@ -607,6 +489,9 @@ test('pace facts and saved waits are closed', () => {
     message: 'Text',
   };
   assert.deepEqual(savedWait({ ...wait, more: 1 }), wait);
+  assert.deepEqual(savedWait({ ...wait, savedAt: 5 }), { ...wait, savedAt: 5 });
+  // Of an app before this one, or not to be read.
+  assert.deepEqual(savedWait({ ...wait, savedAt: 'x' }), wait);
   assert.deepEqual(savedWait({ ...wait, target: null }), { ...wait, target: null });
   for (const wrong of [
     null,
@@ -636,4 +521,40 @@ test('only a page without an answer means that there is no way to Instagram', as
   // A refusal is an answer.
   facts.answered({ ...page, statusCode: 429, responseHeaders: {} });
   assert.equal(await away(), false);
+});
+
+test('a page that did not get all it asked for is no word about its post', async () => {
+  const facts = new PaceFacts({ cookies: { get: async () => [] } }, () => {});
+  const lost = async () => JSON.parse(await facts.read(0)).page_lost;
+  const post = 'https://www.instagram.com/p/a/';
+  const photo = { url: 'https://scontent.cdninstagram.com/v/a.jpg', resourceType: 'image' };
+  facts.page(post, false);
+  // What the page itself gave up, what this app holds back, and statistics.
+  facts.unanswered({ ...photo, error: 'net::ERR_ABORTED' });
+  facts.unanswered({ ...photo, error: 'net::ERR_BLOCKED_BY_CLIENT' });
+  for (const resourceType of ['ping', 'xhr'])
+    facts.unanswered({ url: 'https://www.instagram.com/logging/', resourceType, error: 'net::ERR_NETWORK_CHANGED' });
+  // A filter keeps every page from this host for good, so it is no reason to try a post again.
+  for (const error of ['NAME_NOT_RESOLVED', 'CONNECTION_REFUSED', 'ADDRESS_UNREACHABLE', 'BLOCKED_BY_ADMINISTRATOR'])
+    facts.unanswered({ ...photo, error: `net::ERR_${error}` });
+  // That a photo is not there is an answer.
+  facts.answered({ ...photo, statusCode: 404, responseHeaders: {} });
+  facts.unanswered({ ...photo, error: 'net::ERR_BLOCKED_BY_ORB' });
+  assert.equal(await lost(), false);
+  facts.unanswered({ ...photo, error: 'net::ERR_NETWORK_CHANGED' });
+  assert.equal(await lost(), true);
+  // The same post, at another of its photos.
+  facts.page(`${post}?img_index=2`, false);
+  assert.equal(await lost(), true);
+  // The same post, opened again.
+  facts.page(post, false, true);
+  assert.equal(await lost(), false);
+  // This host has answered, so its name was not always unknown.
+  facts.unanswered({ ...photo, error: 'net::ERR_NAME_NOT_RESOLVED' });
+  assert.equal(await lost(), true);
+  // The next post has a page of its own.
+  facts.page('https://www.instagram.com/p/b/', false);
+  assert.equal(await lost(), false);
+  // The way to Instagram is not gone because of one photo.
+  assert.equal(JSON.parse(await facts.read(0)).unreachable, false);
 });

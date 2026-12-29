@@ -1,6 +1,6 @@
 // Requests about profiles, the same for the server pages and the app. How they travel is
 // the program's: `Send` is fetch with a session there and the engine with its key here.
-import type { ErrorBody, Profile, ProfilePage } from '../../server/generated/web-v1';
+import type { ErrorBody, Profile, ProfilePage, SkippedPage } from '../../server/generated/web-v1';
 
 /** A refused or failed request. `status` 0 means the server was not reached. */
 export class Problem extends Error {
@@ -23,7 +23,8 @@ export type Answer = { status: number; body?: unknown };
 /** The body of a good answer. Any other is thrown as a `Problem`. */
 export function accepted(answer: Answer): unknown {
   const { status, body } = answer;
-  if (status === 0) throw new Problem('network', 0, undefined, true);
+  // Without a code the server was not reached. Else the program of this computer failed.
+  if (status === 0) throw new Problem((body as Partial<ErrorBody> | null | undefined)?.code ?? 'network', 0, undefined, true);
   if (status >= 200 && status < 300 && typeof body === 'object' && body !== null) return body;
   const refusal = (body ?? undefined) as (Partial<ErrorBody> & { profile?: Profile }) | undefined;
   throw new Problem(
@@ -74,6 +75,8 @@ export function changer(send: Send) {
 
 export type ProfileRequests = {
   page(query: URLSearchParams): Promise<ProfilePage>;
+  /** The posts of a profile that are not on the NAS with all of their photos. */
+  skipped(profile: number, cursor?: string): Promise<SkippedPage>;
   /** `path` comes after the address of the profiles: empty, `/7` or `/7/pause`. */
   change(method: 'POST' | 'PUT', path: string, content: Record<string, unknown>): Promise<Profile>;
 };
@@ -84,5 +87,8 @@ export const profileRequests = (send: Send): ProfileRequests => ({
   async page(query) {
     const text = query.toString();
     return accepted(await send('GET', text ? `?${text}` : '')) as ProfilePage;
+  },
+  async skipped(profile, cursor) {
+    return accepted(await send('GET', `/${profile}/skipped${cursor ? `?cursor=${cursor}` : ''}`)) as SkippedPage;
   },
 });

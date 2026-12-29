@@ -160,6 +160,8 @@ async fn exact_compact_operator_roles_and_deployment_guards() {
         .unwrap();
     assert!(rejected, "External Scanner binding must be refused");
 
+    only_old_answers_go(&admin, &runtime, &migration).await;
+
     for (pool, role) in [
         (&runtime, DatabaseRole::Runtime),
         (&migration, DatabaseRole::Schema),
@@ -173,4 +175,93 @@ async fn exact_compact_operator_roles_and_deployment_guards() {
     migration.close().await;
     backup.close().await;
     admin.close().await;
+}
+
+/// Every table but the answers, row by row.
+async fn others(admin: &PgPool) -> Vec<(String, String)> {
+    let tables: Vec<String> = sqlx::query_scalar(
+        "SELECT tablename::text FROM pg_tables WHERE schemaname='library' ORDER BY 1",
+    )
+    .fetch_all(admin)
+    .await
+    .unwrap();
+    let mut found = Vec::new();
+    for table in tables {
+        let but = match table.as_str() {
+            "receipts" => "kind<>'replay'",
+            "events" => "event_type<>'old_answers_deleted'",
+            _ => "true",
+        };
+        let rows: String = sqlx::query_scalar(&format!(
+            "SELECT coalesce(string_agg(r::text,chr(10) ORDER BY r::text),'') FROM library.{table} r WHERE {but}"
+        ))
+        .fetch_one(admin)
+        .await
+        .unwrap();
+        found.push((table, rows));
+    }
+    found
+}
+async fn answers(admin: &PgPool) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT response_body->>'name' FROM library.receipts WHERE kind='replay' ORDER BY 1",
+    )
+    .fetch_all(admin)
+    .await
+    .unwrap()
+}
+
+async fn only_old_answers_go(admin: &PgPool, runtime: &PgPool, migration: &PgPool) {
+    use muselens_postgres::old_answers::{count, delete};
+    for statement in [
+        "INSERT INTO library.clients(id,kind,name,os_name,app_version,protocol_version,capabilities,enabled,created_at,last_seen_at)
+         VALUES(md5('answers')::uuid,'desktop','Fixture','linux','0','1','{}',true,now(),now())",
+        // Each on one side of a border. The clock of a server may have been wrong, too.
+        "INSERT INTO library.receipts(kind,agent_id,request_id,request_sha256,response_status,response_body,created_at,expires_at)
+         SELECT 'replay',md5('answers')::uuid,gen_random_uuid(),sha256(name::bytea),200,jsonb_build_object('name',name),now()-made,now()-ended
+           FROM (VALUES('old 1',interval '31 days',interval '1 day'),('old 2','65 days','35 days'),
+                       ('young','29 days','-1 day'),('new','0','-30 days'),
+                       ('ended early','3 days','1 day'),('ends late','40 days','-1 day')) v(name,made,ended)",
+        // The check of the library goes on from these, however old they are.
+        "INSERT INTO library.processing_tasks(kind,state,created_at,finished_at,details)
+         SELECT 'archive_scan',state,now()-interval '90 days',now()-interval '90 days','{\"listed\":1}'
+           FROM unnest(ARRAY['done','failed']) state",
+    ] {
+        sqlx::query(statement).execute(admin).await.unwrap();
+    }
+    let before = others(admin).await;
+    assert!(
+        before
+            .iter()
+            .any(|(table, rows)| table == "processing_tasks" && rows.contains("archive_scan"))
+    );
+    let all = answers(admin).await;
+    let found = count(migration, None).await.unwrap();
+    assert_eq!((found.old, found.kept), (2, 4));
+    assert_eq!(count(migration, Some(found.until)).await.unwrap(), found);
+
+    // Another count, a moment to come and the account of the server delete nothing.
+    let later = found.until + chrono::Duration::days(40);
+    assert!(delete(migration, found.until, 3).await.is_err());
+    assert!(delete(migration, later, 6).await.is_err());
+    assert!(delete(runtime, found.until, 2).await.is_err());
+    // Nor does one that something points to, with all others.
+    sqlx::query("INSERT INTO library.events(event_type,source_key,receipt_id,detail) SELECT 'fixture','answer',id,'{}' FROM library.receipts WHERE response_body->>'name'='old 1'")
+        .execute(admin).await.unwrap();
+    assert!(delete(migration, found.until, 2).await.is_err());
+    sqlx::raw_sql("ALTER TABLE library.events DISABLE TRIGGER protect_events; DELETE FROM library.events WHERE event_type='fixture'; ALTER TABLE library.events ENABLE TRIGGER protect_events")
+        .execute(admin).await.unwrap();
+    assert_eq!(answers(admin).await, all);
+    assert_eq!(others(admin).await, before);
+
+    assert_eq!(delete(migration, found.until, 2).await.unwrap(), found);
+    assert_eq!(
+        answers(admin).await,
+        ["ended early", "ends late", "new", "young"]
+    );
+    assert_eq!(others(admin).await, before);
+    let noted: i64 = sqlx::query_scalar("SELECT (detail->>'deleted')::bigint FROM library.events WHERE event_type='old_answers_deleted'")
+        .fetch_one(admin).await.unwrap();
+    assert_eq!(noted, 2);
+    assert_eq!(count(migration, None).await.unwrap().old, 0);
 }

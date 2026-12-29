@@ -71,7 +71,6 @@ async fn run() -> Result<()> {
     ) = serde_json::from_str(&receive()?)?;
     if client.is_nil()
         || settings.archive_uuid != archive
-        || settings.postgres_policy.database != "muselens_db"
         || revision != REVISION
         || !training::writer(&provider, &model)
     {

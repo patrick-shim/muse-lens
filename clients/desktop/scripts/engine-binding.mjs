@@ -1,17 +1,17 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { PROBE_PARTS, readProbe } from '../../shared/Browser/read-probe.mjs';
 
 // The engine embeds the probe of the Instagram page when it is compiled. An older engine
 // beside a new app would read the page with older rules, so a package is refused then.
 export async function verifyBrowserProbeBinding({
   engine,
-  source,
+  source = PROBE_PARTS,
   execute = execFileSync,
 }) {
   let sourceDigest;
   try {
-    sourceDigest = createHash('sha256').update(await readFile(source)).digest('hex');
+    sourceDigest = createHash('sha256').update(readProbe(source)).digest('hex');
   } catch {
     throw Error('Browser probe source is unavailable.');
   }

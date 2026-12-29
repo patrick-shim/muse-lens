@@ -7,7 +7,7 @@ use crate::{
     error::{Error, Kind},
     platform::{Current, Platform},
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use muselens_core::retry::{Backoff, doubled};
 use std::{
     cmp::Ordering,
@@ -26,11 +26,18 @@ const SAME_SLEEP: Duration = Duration::from_secs(60);
 const SETTLING: Duration = Duration::from_secs(5 * 60);
 /// Smaller differences between two clocks are their precision.
 const PRECISION: Duration = Duration::from_secs(1);
+/// An answer tells the time in whole seconds and was on its way. Less than this is no difference.
+const OFF: TimeDelta = TimeDelta::seconds(5);
 
-/// The wall clock, for times that the server counts too.
+/// The clock of the server, for times that it counts. The one of this computer can be minutes or
+/// a day off, and then every lease would seem to be over.
 pub(crate) fn now() -> DateTime<Utc> {
+    with(|clock| wall() + clock.off)
+}
+/// The clock of this computer.
+fn wall() -> DateTime<Utc> {
     #[cfg(test)]
-    return Utc::now() + testing::ahead();
+    return testing::now();
     #[cfg(not(test))]
     Utc::now()
 }
@@ -121,6 +128,10 @@ struct Clock {
     /// When the last sleep was noticed.
     woke: Option<DateTime<Utc>>,
     server: Server,
+    /// How far the clock of the server is ahead of the one here.
+    off: TimeDelta,
+    /// The owner knows of it.
+    told: bool,
 }
 impl Clock {
     const fn new() -> Self {
@@ -131,6 +142,8 @@ impl Clock {
             sleeps: 0,
             woke: None,
             server: Server::Settled,
+            off: TimeDelta::zero(),
+            told: true,
         }
     }
     fn instant(&mut self) -> Instant {
@@ -152,7 +165,7 @@ impl Clock {
         }
     }
     fn look(&mut self) {
-        let (instant, wall) = (self.instant(), now());
+        let (instant, wall) = (self.instant(), wall());
         if let Some((before, then)) = self.seen.replace((instant, wall))
             && let Ok(ran) = (wall - then).to_std()
             && ran >= instant.saturating_duration_since(before) + JUMP
@@ -162,7 +175,7 @@ impl Clock {
     }
     fn wake(&mut self) {
         self.sleeps += 1;
-        self.woke = Some(now());
+        self.woke = Some(wall());
         self.server = Server::Away;
     }
 }
@@ -213,14 +226,35 @@ pub(crate) fn signal(at: DateTime<Utc>) {
         }
     });
 }
-/// The server answered a request that was sent after this mark.
-pub(crate) fn answered(sent: Mark) {
+/// The server answered a request that was sent after this mark, at this time of its own.
+pub(crate) fn answered(sent: Mark, at: Option<DateTime<Utc>>) {
     with(|clock| {
         clock.look();
+        if let Some(at) = at {
+            let off = at + PRECISION - wall();
+            let before = std::mem::replace(
+                &mut clock.off,
+                if off.abs() < OFF {
+                    TimeDelta::zero()
+                } else {
+                    off
+                },
+            );
+            if (clock.off - before).abs() >= OFF {
+                clock.told = false;
+            }
+        }
         if matches!(clock.server, Server::Away) && Mark(clock.sleeps) == sent {
             clock.server = Server::Answered(clock.instant());
         }
     });
+}
+/// How many minutes the clock of this computer is wrong, once for each time that this changed.
+pub(crate) fn off() -> Option<u64> {
+    with(|clock| {
+        let minutes = clock.off.num_minutes().unsigned_abs();
+        (!std::mem::replace(&mut clock.told, true) && minutes > 0).then_some(minutes)
+    })
 }
 /// Awake again, but the server has not answered yet.
 pub(crate) fn away() -> bool {
@@ -276,18 +310,62 @@ pub(crate) fn retry_after(first: f64, longest: f64, before: u32) -> f64 {
 #[cfg(test)]
 pub(crate) mod testing {
     use super::*;
-    use std::cell::Cell;
+    use std::cell::{Cell, RefCell};
+    use tokio::task::JoinHandle;
     thread_local! {
         static AHEAD: Cell<Duration> = const { Cell::new(Duration::ZERO) };
+        static TELLS: Cell<bool> = const { Cell::new(false) };
         /// Set where the clock of tokio runs during sleep: since when, and how long it did.
         static RAN: Cell<Option<(time::Instant, Duration)>> = const { Cell::new(None) };
+        /// Since when the time of this test counts its turns, on both clocks.
+        static COUNTED: Cell<Option<(time::Instant, DateTime<Utc>)>> = const { Cell::new(None) };
+        static COUNTS: RefCell<Option<JoinHandle<()>>> = const { RefCell::new(None) };
     }
-    pub(crate) fn ahead() -> Duration {
-        AHEAD.get()
+    /// The clock of this computer is ahead, and the server tells its own time.
+    #[cfg(unix)]
+    pub(crate) fn set_wrong(time: Duration) {
+        AHEAD.set(time);
+        TELLS.set(true);
+    }
+    /// What the server says about the time with each answer.
+    pub(crate) fn told() -> Option<DateTime<Utc>> {
+        TELLS.get().then(|| now() - AHEAD.get())
+    }
+    pub(super) fn now() -> DateTime<Utc> {
+        COUNTED
+            .get()
+            .map_or_else(Utc::now, |(start, wall)| wall + start.elapsed())
+            + AHEAD.get()
     }
     pub(super) fn awake() -> Option<Duration> {
-        RAN.get()
-            .map(|(start, slept)| start.elapsed().saturating_sub(slept))
+        match (RAN.get(), COUNTED.get()) {
+            (Some((start, slept)), _) => Some(start.elapsed().saturating_sub(slept)),
+            (None, Some((start, _))) => Some(start.elapsed()),
+            (None, None) => None,
+        }
+    }
+    /// From now on time goes by with the work of this test and not with the computer: a little
+    /// each time that everything ready had its turn and every pipe and connection was looked at.
+    /// So a limit of milliseconds holds on a busy computer too, and waiting costs next to nothing.
+    ///
+    /// The paused clock of tokio alone would jump to the next limit while an answer is still
+    /// on its way through a pipe.
+    #[cfg(unix)]
+    pub(crate) fn count_turns() {
+        const TURN: Duration = Duration::from_micros(50);
+        COUNTS.with_borrow_mut(|counts| {
+            // It ends with the runtime of its test.
+            if counts.as_ref().is_some_and(|task| !task.is_finished()) {
+                return;
+            }
+            time::pause();
+            COUNTED.set(Some((time::Instant::now(), Utc::now())));
+            *counts = Some(tokio::spawn(async {
+                loop {
+                    time::advance(TURN).await;
+                }
+            }));
+        });
     }
     /// macOS and Linux: only the wall clock goes on.
     pub(crate) fn sleep(time: Duration) {
@@ -316,6 +394,21 @@ mod tests {
         Duration::from_secs(36_000),
     ];
 
+    #[test]
+    fn the_time_of_the_server_counts_where_the_clock_here_is_wrong() {
+        let wrong = |now: DateTime<Utc>| (now - Utc::now()).abs() > TimeDelta::seconds(3);
+        let day = TimeDelta::days(1);
+        for off in [day, -day, TimeDelta::minutes(3)] {
+            answered(mark(), Some(Utc::now() + off));
+            assert!(!wrong(now() - off), "{off}");
+            assert!(super::off().is_some() && super::off().is_none());
+        }
+        // It was put right. A second is no difference, and nothing of this is a sleep.
+        answered(mark(), Some(Utc::now() - PRECISION * 2));
+        assert_eq!(with(|clock| clock.off), TimeDelta::zero());
+        assert_eq!(super::off(), None);
+        assert!(!recent());
+    }
     #[test]
     fn a_wall_clock_that_ran_thirty_seconds_further_is_a_sleep() {
         let before = mark();
@@ -377,11 +470,11 @@ mod tests {
         let sent = mark();
         testing::sleep(JUMPS[1]);
         // An answer to a question from before the sleep says nothing about the network now.
-        answered(sent);
+        answered(sent, None);
         assert!(away());
         time::advance(SETTLING * 10).await;
         assert!(recent());
-        answered(mark());
+        answered(mark(), None);
         assert!(!away() && recent());
         let during = mark();
         assert!(explains(during, &Error::new(Kind::Transport)));

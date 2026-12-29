@@ -8,13 +8,13 @@ mod bundle;
 mod fetch;
 mod install;
 #[cfg(windows)]
-mod setup;
+pub(crate) mod setup;
 
 #[cfg(unix)]
 pub use bundle::Bundle as Installed;
 pub use fetch::{Offer, look};
 #[cfg(windows)]
-pub(crate) use install::patiently;
+pub(crate) use install::rename;
 pub use install::{Install, Last, Machine, Patience, Problem, install, recover};
 #[cfg(windows)]
 pub use setup::Setup as Installed;
@@ -70,11 +70,11 @@ fn write(path: &Path, value: &impl Serialize) -> io::Result<()> {
 }
 /// Also when it is not there.
 fn remove(path: &Path) -> io::Result<()> {
-    let result = match fs::symlink_metadata(path) {
+    let result = install::patiently(|| match fs::symlink_metadata(path) {
         Ok(kind) if kind.is_dir() => fs::remove_dir_all(path),
         Ok(_) => fs::remove_file(path),
         Err(error) => Err(error),
-    };
+    });
     match result {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         result => result,

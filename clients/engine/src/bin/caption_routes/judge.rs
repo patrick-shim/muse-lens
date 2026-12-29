@@ -53,9 +53,12 @@ impl Judge for PersonGate {
         let mime = muselens_client_engine::captions::image_mime(bytes).ok_or("format")?;
         bootstrap::atomic_private(&self.scratch, bytes, false)?;
         let judged = async {
+            while Current::app_changes() {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
             Detector::start(
-                &self.contents.join("Helpers/muselens-processor"),
-                &self.contents.join("Resources/processing"),
+                &self.contents.join(Current::PROCESSOR),
+                &self.contents.join(Current::PROCESSING),
             )?
             .judge(&self.scratch, mime, identity, &self.policy)
             .await
@@ -85,8 +88,8 @@ mod tests {
         std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
         let gate = PersonGate::new(dir.path(), 0.291).unwrap();
         assert!(PersonGate::new(dir.path(), 0.291).is_err());
-        let person = include_bytes!("../../../../mac/Tests/Fixtures/person-nasa.jpg");
-        let object = include_bytes!("../../../../mac/Tests/Fixtures/object-fruits.jpg");
+        let person = include_bytes!("../../../../shared/Tests/Fixtures/person-nasa.jpg");
+        let object = include_bytes!("../../../../shared/Tests/Fixtures/object-fruits.jpg");
         let positive = hash_bytes(person).unwrap();
         assert!(gate.judge(person, &positive).await.unwrap().person);
         let nobody = gate

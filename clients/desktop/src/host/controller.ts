@@ -1,296 +1,81 @@
-import { dialog, nativeTheme, powerMonitor, shell } from 'electron';
-import type { BrowserWindow, InputEvent } from 'electron';
-import { existsSync, readFileSync } from 'node:fs';
+/**
+ * The app's host: it owns the state, the engine and the browser, and does what the owner asks
+ * one after the other. What waits, is kept, recorded or shown is in `controller/`.
+ */
+import type { News, Situation } from '../../../../ui/src/words';
+import { dialog, powerMonitor, shell } from 'electron';
+import type { BrowserWindow } from 'electron';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import {
   emptyState,
   type Activity,
-  type Command,
   type CommandReply,
   type DesktopState,
+  type Preferences,
   type Progress,
-  type TraceStatus,
 } from './contracts';
 import { BrowserHost, type BrowserCommandFailure } from './browser';
-import { paceWait, savedWait, slowDown, type PaceReason, type PaceWait, type SavedWait } from './pace';
-import { EngineHost, type EngineOptions, type Mode, type Outcome, type RunOptions } from './engine';
-import {
-  catalog,
-  ClientFault,
-  exact,
-  object,
-  progress,
-  safeText,
-  username,
-  uuid,
-  type Catalog,
-} from './protocol';
-import type { Situation } from '../../../../ui/src/words';
+import { EngineHost } from './engine';
+import type { Mode, RunOptions } from './engine/types';
+import { ClientFault, type Catalog } from './protocol';
+import { refused } from './refusal';
 import type { Storage } from './storage';
 import type { CaptionDesk, HostSystem } from './system';
+import { unchosen, type Chosen } from './chosen';
+import type { TraceInput } from './trace';
+import type { Chooses, Live, Traced } from './types';
 import {
   claimWaitMessages,
   claimWaitRecoveryGuidance,
+  isActive,
   isClaimWait,
 } from './run-presentation';
-import { TraceLog, type TraceInput } from './trace';
+import { failureSnapshot, failureWords } from './controller/browser-failure';
+import { command } from './controller/command';
+import { Diagnostics } from './controller/diagnostics';
+import { Endings, looks, nothing } from './controller/ending';
+import { KeptRun } from './controller/kept-run';
+import { idleRun, RecoveryView } from './controller/recovery';
+import { giveUpConnecting, lookForServer, serverAddress, waitsToConnect } from './controller/server-address';
+import {
+  automaticResumeCancelled,
+  Waiting,
+  type Cooldown,
+} from './controller/waiting';
+import { stands, wordsOf } from './controller/words';
 
-const active = (state: DesktopState): boolean =>
-  ['starting', 'working', 'stopping'].includes(state.run.phase);
-const restoredRecoveryPendingMessage = 'Preserved recovery; checking server availability';
-const cooldownHours = [8, 16, 24] as const;
-const maximumTimerDelay = 2_147_483_647;
-const cooldownIdleCheckMs = 30_000;
-const cooldownReadRetryMs = 15 * 60_000;
-const cooldownReadWindowMs = 8 * 60 * 60_000;
-/** Includes the names of the posts that a long run skipped. */
-const maximumDesktopState = 131_072;
-const paceCheckMs = 60_000;
+/** A run of all goes on without these profiles. */
+const PASSED: Partial<Record<News, Situation>> = {
+  private_passed: 'profile_private',
+  gone_passed: 'profile_gone',
+  whose_passed: 'profile_replaced',
+  list_passed: 'list_unread',
+};
+
 const slowDownReportMs = 2_000;
-/** The engine reached the server and could not read what it said. engine/src/error.rs */
-const UNREAD =
-  /did not satisfy the required client protocol|did not match its required identity or contract/;
-const cooldownElapsed = (): number => process.uptime() * 1000;
-const cooldownCancelled = 'Automatic resume cancelled. Your campaign and progress are preserved.';
-
-function recoveryGuidance(
-  current: NonNullable<Catalog['recovery']>,
-  canSave: boolean,
-  savedCount: number,
-): string {
-  const status =
-    current.disposition === 'resumable'
-      ? 'This run is preserved. Choose Resume to continue.'
-      : current.disposition === 'retryable_failed'
-        ? current.profile_username && current.job_id
-          ? 'This run failed. Choose Review retry to retry this profile.'
-          : 'This run failed and cannot be retried here.'
-        : current.disposition === 'cancelled'
-          ? 'This run was cancelled and cannot resume.'
-          : 'This preserved run is not ready to resume.';
-  const next = canSave
-    ? 'Choose Save for later, then select a profile and Start a new run.'
-    : savedCount === 256
-      ? 'Saved runs is full (256). Keep this checkpoint and review Saved runs before switching profiles.'
-      : 'Save for later is unavailable. Refresh status or check Activity before switching profiles.';
-  return `${status} ${next}`;
-}
-
-type RecoveryTarget = { campaignId: string; jobId: string };
-type Cooldown = {
-  dueAt: number;
-  dueElapsed: number;
-  readinessDeadline: number | null;
-  attempts: number;
-  campaignId: string | undefined;
-  /** None for a run over all profiles. */
-  profile: string | null;
-  /** What the server waits for. None when this app keeps the wait of a 429 alone. */
-  reason: PaceReason | null;
-  target: RecoveryTarget | null;
-  timer: ReturnType<typeof setTimeout> | null;
-  detachBrowser: (() => void) | null;
-  message: string;
-};
 type LaunchContext = { automatic: Cooldown } | { cooldown: Cooldown };
-type AutomaticPreclaim = { cooldown: Cooldown; browserRequested: boolean };
-
-function failedSummaryFlag(outcome: Outcome, flag: 'preclaim_wait'): boolean {
-  return (
-    outcome.transportValid &&
-    !outcome.stopped &&
-    outcome.exitCode === 1 &&
-    !outcome.result.ok &&
-    Object.keys(outcome.result.summary).length === 1 &&
-    outcome.result.summary[flag] === 1
-  );
-}
-
-const rateLimitFlags = [
-  'rate_limited',
-  'rate_limit_browser_response',
-  'rate_limit_page_notice',
-  'rate_limit_photo',
-  'rate_limit_server',
-] as const;
-type RateLimitFlag = (typeof rateLimitFlags)[number];
-
-function rateLimitResult(outcome: Outcome): RateLimitFlag | undefined {
-  if (!outcome.transportValid || outcome.stopped || outcome.exitCode !== 1 || outcome.result.ok)
-    return undefined;
-  const summary = paceWait(outcome.result.summary)?.rest ?? {};
-  return rateLimitFlags.find(
-    (flag) =>
-      summary[flag] === 1 &&
-      (Object.keys(summary).length === 1 ||
-        (flag === 'rate_limit_photo' &&
-          Object.keys(summary).length === 2 &&
-          validRetryTime(summary['retry_after_at_ms']))),
-  );
-}
-
-function paceResult(outcome: Outcome): PaceWait | null {
-  if (!outcome.transportValid || outcome.stopped || outcome.exitCode !== 1 || outcome.result.ok)
-    return null;
-  const found = paceWait(outcome.result.summary);
-  if (!found?.wait) return null;
-  if (Object.keys(found.rest).length === 0) return found.wait;
-  if (rateLimitResult(outcome) === undefined) return null;
-  // After a 429 no wait is a mere pause.
-  return isPause(found.wait.reason) ? { ...found.wait, reason: 'pace_slow_down' } : found.wait;
-}
-/** Nothing went wrong. The owner may use the browser meanwhile. */
-function isPause(reason: PaceReason | null): boolean {
-  return reason === 'pace_limit' || reason === 'pace_rest' || reason === 'app_update';
-}
-
-function validRetryTime(value: number | undefined): value is number {
-  return value !== undefined && Number.isSafeInteger(value) && value > 0 && value <= 8.64e15;
-}
-
-function restrictionEvidence(
-  flag: RateLimitFlag,
-  response: ReturnType<BrowserHost['rateLimitResponse']>,
-): string {
-  switch (flag) {
-    case 'rate_limit_browser_response':
-      if (response === null)
-        return 'The page reported HTTP 429. MuseLens could not verify the current request.';
-      if (response.source === 'network') return 'Instagram returned HTTP 429 over the network.';
-      if (response.source === 'cache') return 'Chromium reported a cached Instagram HTTP 429.';
-      if (response.source === 'service_worker')
-        return 'Chromium reported an Instagram HTTP 429 served by a service worker.';
-      return 'Chromium reported an Instagram HTTP 429. Response source unverified.';
-    case 'rate_limit_page_notice':
-      return 'Instagram displayed a rate-limit notice.';
-    case 'rate_limit_photo':
-      return 'The Instagram photo host returned HTTP 429.';
-    case 'rate_limit_server':
-      return 'The MuseLens server returned HTTP 429.';
-    case 'rate_limited':
-      return 'MuseLens detected a possible rate limit. Response source unverified.';
-  }
-}
-
-const messages: Record<string, string> = {
-  busy: 'Wait for the current operation to settle',
-  browser_quarantined:
-    'Restart MuseLens to restore the browser; your campaign and photos are preserved',
-  cancelled: 'Work stopped; recovery is preserved',
-  timeout: 'The operation exceeded its deadline; recovery is preserved',
-  configuration: 'Check the selected profile or connection configuration',
-  protocol: 'The client refused an invalid response; recovery is preserved',
-  navigation_failed: 'Instagram navigation did not complete; review the browser',
-  post_route_refused: 'Instagram opened a different route for this post',
-  account_switch_failed:
-    'MuseLens could not clear the Instagram sign-in. You can try switching again.',
-  unavailable: 'The required client component is unavailable',
-  stale_session: 'The browser document changed; recovery is preserved',
-  processing_failed: 'Local image processing could not complete',
-};
-
-function situationOf(error: unknown): Situation {
-  const code = error instanceof ClientFault ? error.code : '';
-  if (code === 'cancelled') return 'paused';
-  return code === 'processing_failed' ? 'detector_broken' : 'problem';
-}
-
-export function command(value: unknown, captions: HostSystem['captionCommand']): Command {
-  const c = object(value),
-    type = c['type'];
-  if (typeof type !== 'string') throw new ClientFault('protocol');
-  if (
-    [
-      'refresh-profiles',
-      'check-connection',
-      'start',
-      'resume',
-      'stop',
-      'save-current',
-      'switch-instagram-account',
-      'open-photo-library',
-    ].includes(type)
-  )
-    exact(c, ['type']);
-  else if (type === 'select-profile') {
-    exact(c, ['type', 'username']);
-    if (!username(c['username'])) throw new ClientFault('configuration');
-  } else if (type === 'set-mode') {
-    exact(c, ['type', 'mode']);
-    if (c['mode'] !== 'one' && c['mode'] !== 'all') throw new ClientFault('protocol');
-  } else if (type === 'retry') {
-    exact(c, ['type', 'campaignId', 'jobId']);
-    if (!uuid(c['campaignId']) || !uuid(c['jobId'])) throw new ClientFault('protocol');
-  } else if (type === 'restore') {
-    exact(c, ['type', 'campaignId']);
-    if (!uuid(c['campaignId'])) throw new ClientFault('protocol');
-  } else if (type === 'navigate') {
-    exact(c, ['type', 'address']);
-    safeText(c['address'], 4096);
-  } else if (type === 'preferences') {
-    exact(c, ['type', 'changes']);
-    const p = object(c['changes']);
-    if (
-      !Object.keys(p).length ||
-      Object.keys(p).some((k) => !['extensiveTracing', 'theme', 'layout', 'motion'].includes(k))
-    )
-      throw new ClientFault('protocol');
-    if (
-      (Object.hasOwn(p, 'extensiveTracing') && typeof p['extensiveTracing'] !== 'boolean') ||
-      (p['theme'] !== undefined && !['system', 'light', 'dark'].includes(String(p['theme']))) ||
-      (p['layout'] !== undefined &&
-        !['automatic', 'compact', 'desktop'].includes(String(p['layout']))) ||
-      (p['motion'] !== undefined && !['system', 'reduced'].includes(String(p['motion'])))
-    )
-      throw new ClientFault('protocol');
-    for (const k of ['theme', 'layout', 'motion'])
-      if (p[k] !== undefined && typeof p[k] !== 'string') throw new ClientFault('protocol');
-  } else if (type === 'enroll') {
-    exact(c, ['type', 'code', 'name']);
-    if (
-      typeof c['code'] !== 'string' ||
-      !/^[\x21-\x7e]{32,256}$/.test(c['code']) ||
-      typeof c['name'] !== 'string' ||
-      !/^[A-Za-z0-9][A-Za-z0-9._ -]{0,127}$/.test(c['name'])
-    )
-      throw new ClientFault('configuration');
-  } else {
-    const checked = captions(c);
-    if (!checked) throw new ClientFault('protocol');
-    return checked;
-  }
-  return c as unknown as Command;
-}
-
-
 export class Controller {
   readonly state = emptyState();
   readonly engine: EngineHost;
   readonly captions: CaptionDesk;
-  private readonly traces: TraceLog | null;
+  private readonly diagnostics: Diagnostics;
+  private readonly waiting: Waiting;
+  private readonly endings: Endings;
+  private readonly kept: KeptRun;
+  private readonly recovery = new RecoveryView(this.state);
   private readonly bootstrap: string;
   private task: Promise<void> | null = null;
   private manual: Promise<unknown> | null = null;
   private nativeDialogOpen = false;
   private nextEvent = 0;
   private emitTimer: ReturnType<typeof setTimeout> | null = null;
-  private persistTimer: ReturnType<typeof setTimeout> | null = null;
   private eventStage: Activity['stage'] = 'system';
   private invocation = '';
+  /** The run that was asked to pause for the next version. */
+  private makesWay = '';
   private closing = false;
-  private cooldown: Cooldown | null = null;
-  private automaticPreclaim: AutomaticPreclaim | null = null;
-  private cooldownEpoch = 0;
-  /** Of the last time the app was open, and for the next. */
-  private keptWait: SavedWait | null = null;
   private slowDownTimer: ReturnType<typeof setTimeout> | null = null;
-  private catalogRecoverySummary: {
-    run: DesktopState['run'];
-    phase: DesktopState['run']['phase'];
-    message: string;
-    updatedAt: string | null;
-  } | null = null;
   /** The computer woke. The network and other computers need a moment after it. */
   private readonly woke = (): void => {
     this.engine.woke();
@@ -307,30 +92,42 @@ export class Controller {
       resources: string;
     },
     private readonly publish: (state: DesktopState) => void,
-    live: Pick<EngineOptions, 'photo' | 'pause'> = {},
-    /** The folder of a test: it looks for nothing on this computer by itself. */
-    trial = false,
+    { trace, chosen = () => unchosen, ...live }: Partial<Live & Traced & Chooses> = {},
   ) {
     const loaded = storage.load();
     this.bootstrap = loaded.bootstrap;
     this.state.preferences = loaded.settings;
     this.state.selectedProfile = loaded.selectedProfile;
-    this.lookForServer();
-    nativeTheme.themeSource = loaded.settings.theme;
-    let traces: TraceLog | null = null;
-    try {
-      traces = new TraceLog(
-        join(storage.operations, 'tracing'),
-        system.files,
-        join(paths.resources, 'trace-contract.json'),
-        (status) => this.traceChanged(status),
-      );
-      this.traceChanged(traces.status());
-    } catch {
-      this.traceUnavailable();
-    }
-    this.traces = traces;
-    void this.configureTracing(loaded.settings.extensiveTracing);
+    if (loaded.everybody) this.state.mode = 'all';
+    lookForServer(this.state.connection, this.bootstrap);
+    const changed = (): void => {
+      if (!this.closing) this.emit();
+    };
+    this.diagnostics = new Diagnostics(
+      this.state,
+      system.files,
+      { operations: storage.operations, resources: paths.resources },
+      changed,
+      trace,
+    );
+    void this.diagnostics.configure(loaded.settings.extensiveTracing);
+    this.waiting = this.waits(chosen);
+    this.endings = new Endings({
+      state: this.state,
+      browser,
+      waiting: this.waiting,
+      bootstrap: this.bootstrap,
+      event: (level, message, context) => this.event(level, message, context),
+      message: (error) => this.message(error),
+    });
+    this.kept = new KeptRun(
+      this.state,
+      browser,
+      system.files,
+      storage.operations,
+      this.waiting,
+      () => this.emit(),
+    );
     this.engine = new EngineHost({
       enginePath: paths.engine,
       processorPath: paths.processor,
@@ -338,23 +135,16 @@ export class Controller {
       cwd: paths.resources,
       programs: system.programs,
       browser: async (request, signal) => {
-        const preclaim = this.automaticPreclaim;
-        if (preclaim) preclaim.browserRequested = true;
+        const attempt = this.waiting.browserAsked();
         const reply = await browser.handle(request, signal, (facts) => this.browserFailure(facts));
-        if (
-          preclaim &&
-          this.automaticPreclaim === preclaim &&
-          request.op === 'begin' &&
-          reply === 'ready'
-        )
-          this.releasePreclaim(preclaim.cooldown);
+        if (attempt && request.op === 'begin') this.waiting.browserBegan(attempt);
         return reply;
       },
       ...live,
       paceFacts: () => browser.paceFacts(),
       event: (level, message, news) => this.event(level, message, news),
       claimWait: (reason) => {
-        if (!active(this.state) || this.state.run.phase === 'stopping') return;
+        if (!isActive(this.state.run) || this.state.run.phase === 'stopping') return;
         if (reason === null) {
           delete this.state.run.claimWait;
           this.event('info', 'Server job claimed. Preparing the browser.', { news: 'begun' });
@@ -367,82 +157,47 @@ export class Controller {
         this.event('info', this.state.run.message, { stage: 'campaign', preserveRunMessage: true });
       },
       progress: (p) => this.progress(p),
+      connecting: (digits) => {
+        this.state.connection.digits = digits;
+        this.emit();
+      },
       processing: (snapshot) => {
         this.state.processing = snapshot;
         this.emit();
       },
       catalog: (c) => this.adoptCatalog(c),
-      trace: (frame) => {
-        if (!this.state.preferences.extensiveTracing) return;
-        try {
-          this.traces?.recordNative(frame);
-        } catch {
-          this.traceUnavailable();
-        }
-      },
+      trace: (frame) => this.diagnostics.native(frame),
     });
-    this.restorePresentation();
+    this.kept.restore();
     this.captions = system.captionDesk({
       storage,
       engine: paths.engine,
       state: this.state,
-      changed: () => {
-        if (!this.closing) this.emit();
-      },
-      trial,
+      changed,
+      chosen,
     });
     powerMonitor.on('resume', this.woke);
   }
-  private traceChanged(status: TraceStatus): void {
-    this.state.tracing = {
-      enabled: status.enabled,
-      state: status.state,
-      storedBytes: status.storedBytes,
-      limitBytes: status.limitBytes,
-      droppedEvents: status.droppedEvents,
-      writtenEvents: status.writtenEvents,
-    };
-    if (!this.closing) this.emit();
-  }
-  private traceUnavailable(): void {
-    if (
-      this.state.tracing.state === 'unavailable' &&
-      this.state.tracing.enabled === this.state.preferences.extensiveTracing
-    )
-      return;
-    this.traceChanged({
-      ...this.state.tracing,
-      enabled: this.state.preferences.extensiveTracing,
-      state: 'unavailable',
-    });
-  }
-  private async traceOperation(work: () => Promise<unknown>): Promise<boolean> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      await Promise.race([
-        work(),
-        new Promise<never>((_resolve, reject) => {
-          timer = setTimeout(() => reject(new Error('Diagnostic operation deadline')), 1500);
+  /** What the wait may know and do here. */
+  private waits(chosen: () => Chosen): Waiting {
+    const { state, browser, window } = this;
+    return new Waiting({
+      state,
+      browser,
+      window,
+      busy: () => this.busy,
+      closing: () => this.closing,
+      restHours: () => chosen().limit_rest_hours,
+      look: (cooldown) => this.launch('profiles', {}, { cooldown }),
+      resume: (cooldown) => this.start(true, cooldown),
+      stopForBrowser: () => void this.stopEngine('browser_used'),
+      tookAway: () =>
+        this.event('info', 'The waiting run ended on the server; another computer may have it.', {
+          news: 'wait_taken',
         }),
-      ]);
-      return true;
-    } catch {
-      this.traceUnavailable();
-      return false;
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
-  }
-  private async configureTracing(enabled: boolean): Promise<boolean> {
-    if (!this.traces) {
-      this.traceUnavailable();
-      return false;
-    }
-    const completed = await this.traceOperation(async () => {
-      await this.traces!.setEnabled(enabled);
-      this.traceChanged(this.traces!.status());
+      persist: () => this.kept.save(),
+      emit: () => this.emit(),
     });
-    return completed && this.state.tracing.state !== 'unavailable';
   }
   /** Who ended the work. The engine only learns that it has to stop, so it is told here, always. */
   private ending(reason: 'operator_requested' | 'browser_used' | 'app_closing' | 'app_update'): void {
@@ -465,12 +220,7 @@ export class Controller {
     return this.engine.stop();
   }
   trace(input: TraceInput): void {
-    if (!this.state.preferences.extensiveTracing) return;
-    try {
-      this.traces?.recordHost(input);
-    } catch {
-      this.traceUnavailable();
-    }
+    this.diagnostics.record(input);
   }
   /** Whether this computer finds the way to Instagram. */
   online(): Promise<boolean> {
@@ -482,41 +232,50 @@ export class Controller {
   async initialize(): Promise<void> {
     this.state.initialized = true;
     this.emit();
-    if (this.state.connection.bootstrapSelected) {
-      const cooldown = this.restoreWait();
+    this.state.connection.asksOn = waitsToConnect(this.bootstrap);
+    if (this.state.connection.asksOn) this.launch('enroll');
+    else if (this.state.connection.bootstrapSelected) {
+      const cooldown = this.waiting.restore();
       this.launch('profiles', {}, cooldown ? { cooldown } : undefined);
-    }
-    else {
+    } else {
       this.state.connection.phase = 'unknown';
       this.state.connection.message = 'Connect this computer in Settings';
       this.emit();
     }
   }
   /** A page answered with 429 outside of a run. The server should know before the next one. */
-  slowedDown(): void {
+  slowedDown(said?: string): void {
     if (this.closing) return;
+    const last = this.browser.lastSlowDown;
+    const at = said === undefined && last ? last.at_ms : Date.now();
+    const retry = said === undefined ? last?.retry_after_at_ms : undefined;
+    this.state.refused = refused(this.state.refused, { at, source: 'page', ...(said ? { said } : {}), ...(retry ? { retryAfterAt: retry } : {}) });
+    this.emit();
+    // The words tell nothing new to the server.
+    if (said !== undefined) return this.kept.saveSoon();
     // The engine finds it there later, also when the app is closed now.
-    this.schedulePersist();
+    this.kept.saveSoon();
     if (this.slowDownTimer) return;
     this.slowDownTimer = setTimeout(() => {
       this.slowDownTimer = null;
       // A run tells it with its own next question.
-      if (this.closing || active(this.state)) return;
+      if (this.closing || isActive(this.state.run)) return;
       if (this.busy) {
         this.slowedDown();
         return;
       }
       if (this.state.connection.phase !== 'ready') return;
       // During a wait it makes the wait longer and uses up no resume.
-      const cooldown = this.cooldown;
-      if (cooldown?.timer) clearTimeout(cooldown.timer);
-      if (cooldown) cooldown.timer = null;
+      const cooldown = this.waiting.hold();
       this.launch('profiles', {}, cooldown ? { cooldown } : undefined);
     }, slowDownReportMs);
   }
   browserChanged(patch: Partial<DesktopState['browser']>): void {
     Object.assign(this.state.browser, patch);
     this.emit();
+  }
+  browserNote(message: string): void {
+    this.event('info', message, { stage: 'browser', preserveRunMessage: true });
   }
   presentation(): void {
     this.browserChanged({
@@ -540,66 +299,9 @@ export class Controller {
   private retainNavigationFailure(facts: BrowserCommandFailure): void {
     if (facts.reason !== 'navigation_incomplete') return;
     try {
-      const flag = (value: unknown): boolean | null => (typeof value === 'boolean' ? value : null);
-      const number = (
-        value: unknown,
-        minimum = 0,
-        maximum = Number.MAX_SAFE_INTEGER,
-      ): number | null =>
-        typeof value === 'number' &&
-        Number.isSafeInteger(value) &&
-        value >= minimum &&
-        value <= maximum
-          ? value
-          : null;
-      const network = facts.network;
-      // Retain only the existing pre-fuse predicates, never the input object or error.
-      // Later load rejections must not replace this richer interruption snapshot.
       this.system.files.write(
         join(this.storage.operations, 'last-browser-failure.json'),
-        {
-          format: 1,
-          capturedAt: new Date().toISOString(),
-          reason: 'navigation_incomplete',
-          op: 'navigate',
-          requestId: number(facts.requestId, 1),
-          generation: number(facts.generation),
-          invocation: number(facts.invocation),
-          document: number(facts.document),
-          documentChanged: flag(facts.documentChanged),
-          contentsDestroyed: flag(facts.contentsDestroyed),
-          frameDestroyed: flag(facts.frameDestroyed),
-          frameDetached: flag(facts.frameDetached),
-          loading: flag(facts.loading),
-          nativeError: number(facts.nativeError, -2_147_483_648, 2_147_483_647),
-          navigationStarted: flag(facts.navigationStarted),
-          conflictingStart: flag(facts.conflictingStart),
-          commitObserved: flag(facts.commitObserved),
-          commitAdmitted: flag(facts.commitAdmitted),
-          loadSettled: flag(facts.loadSettled),
-          urlEmpty: flag(facts.urlEmpty),
-          requestedRouteMatch: flag(facts.requestedRouteMatch),
-          frameLive: flag(facts.frameLive),
-          frameUrlEmpty: flag(facts.frameUrlEmpty),
-          frameRequestedRouteMatch: flag(facts.frameRequestedRouteMatch),
-          httpStatus: number(facts.httpStatus, 100, 599),
-          requestedRouteKind: ['profile', 'post', 'other'].includes(facts.requestedRouteKind)
-            ? facts.requestedRouteKind
-            : null,
-          network:
-            network !== null && typeof network === 'object' && !Array.isArray(network)
-              ? {
-                  enableReady: flag(network.enableReady),
-                  enableReadyAtWatch: flag(network.enableReadyAtWatch),
-                  ambiguous: flag(network.ambiguous),
-                  requestObserved: flag(network.requestObserved),
-                  responseObserved: flag(network.responseObserved),
-                  extraInfoObserved: flag(network.extraInfoObserved),
-                  frameCommitObserved: flag(network.frameCommitObserved),
-                  loadingFailedObserved: flag(network.loadingFailedObserved),
-                }
-              : null,
-        },
+        failureSnapshot(facts),
         4096,
       );
     } catch {
@@ -611,34 +313,7 @@ export class Controller {
   }
   private browserFailure(facts: BrowserCommandFailure): void {
     this.retainNavigationFailure(facts);
-    const pending =
-      facts.reason === 'load_pending_at_stop'
-        ? `pending=true; url_empty=${facts.urlEmpty ?? 'unknown'}; requested_route_match=${facts.requestedRouteMatch ?? 'unknown'}; `
-        : '';
-    const navigation =
-      facts.reason === 'navigation_incomplete'
-        ? `navigation_started=${facts.navigationStarted}; conflicting_start=${facts.conflictingStart}; ` +
-          `commit_observed=${facts.commitObserved}; commit_admitted=${facts.commitAdmitted}; load_settled=${facts.loadSettled}; ` +
-          `url_empty=${facts.urlEmpty ?? 'unknown'}; requested_route_match=${facts.requestedRouteMatch ?? 'unknown'}; ` +
-          `frame_live=${facts.frameLive ?? 'unknown'}; frame_url_empty=${facts.frameUrlEmpty ?? 'unknown'}; ` +
-          `frame_requested_route_match=${facts.frameRequestedRouteMatch ?? 'unknown'}; http_status=${facts.httpStatus ?? 'unknown'}; ` +
-          `requested_route_kind=${facts.requestedRouteKind}; observer_enable_ready=${facts.network?.enableReady ?? 'unknown'}; ` +
-          `observer_ready_at_watch=${facts.network?.enableReadyAtWatch ?? 'unknown'}; observer_ambiguous=${facts.network?.ambiguous ?? 'unknown'}; ` +
-          `observed_document_request=${facts.network?.requestObserved ?? 'unknown'}; observed_document_response=${facts.network?.responseObserved ?? 'unknown'}; ` +
-          `observed_extra_info=${facts.network?.extraInfoObserved ?? 'unknown'}; observed_frame_commit=${facts.network?.frameCommitObserved ?? 'unknown'}; ` +
-          `observed_loading_failure=${facts.network?.loadingFailedObserved ?? 'unknown'}; `
-        : '';
-    const message =
-      `Browser failure: host_${facts.op}; reason=${facts.reason}; request=${facts.requestId}; ` +
-      `generation=${facts.generation}; invocation=${facts.invocation}; document=${facts.document}; ` +
-      `document_changed=${facts.documentChanged}; contents_destroyed=${facts.contentsDestroyed}; ` +
-      `frame_destroyed=${facts.frameDestroyed ?? 'unknown'}; frame_detached=${facts.frameDetached ?? 'unknown'}; ` +
-      `loading=${facts.loading ?? 'unknown'}; ${pending}${navigation}native_error=${facts.nativeError ?? 'unknown'}.`;
-    this.event('warning', message, { stage: 'browser', preserveRunMessage: true });
-  }
-  private stands(what: { situation?: Situation }, situation: Situation | undefined): void {
-    if (situation) what.situation = situation;
-    else delete what.situation;
+    this.event('warning', failureWords(facts), { stage: 'browser', preserveRunMessage: true });
   }
   private event(
     level: Activity['level'],
@@ -649,6 +324,10 @@ export class Controller {
   ): void {
     const { preserveRunMessage, stage = this.eventStage, ...told } = context;
     const now = new Date().toISOString();
+    const { run } = this.state;
+    const missed = told.news && PASSED[told.news];
+    const profile = missed && run.progress?.profile;
+    if (missed && profile) (run.passed ??= []).push({ name: profile, situation: missed });
     this.state.activity.push({
       id: ++this.nextEvent,
       at: now,
@@ -656,11 +335,12 @@ export class Controller {
       stage,
       message,
       ...told,
+      ...(profile ? { profile } : {}),
     });
     this.state.activity = this.state.activity.slice(-500);
-    if (active(this.state) && !isClaimWait(this.state.run) && !preserveRunMessage) {
+    if (isActive(this.state.run) && !isClaimWait(this.state.run) && !preserveRunMessage) {
       this.state.run.message = message;
-      this.stands(this.state.run, told.news === 'review_asked' ? 'check_screen' : undefined);
+      stands(this.state.run, told.news === 'review_asked' ? 'check_screen' : undefined);
       this.state.run.updatedAt = now;
     }
     this.emit();
@@ -680,74 +360,27 @@ export class Controller {
               ? 'verification'
               : 'campaign';
     this.emit();
-    this.schedulePersist();
+    this.kept.saveSoon();
   }
   private adoptCatalog(c: Catalog): void {
     const previous = this.state.recovery.current;
     this.state.profiles = [...c.profiles].sort((a, b) => a.username.localeCompare(b.username));
     this.state.recovery = { current: c.recovery, saved: c.saved_runs, canSave: c.can_save_current };
-    const cooldown = this.cooldown;
-    if (cooldown?.target) {
-      if (c.cooldown_readiness === 'blocked' || !this.matchesCooldown(c.recovery, cooldown))
-        this.clearCooldown(cooldownCancelled);
-      else if (c.cooldown_readiness === 'ready' && !this.expireReadiness(cooldown))
-        cooldown.readinessDeadline = null;
-    }
-    if (c.recovery) {
-      this.state.mode = c.recovery.profile_username === null ? 'all' : 'one';
-      if (c.recovery.profile_username) this.state.selectedProfile = c.recovery.profile_username;
-      const summary = this.catalogRecoverySummary;
-      const ownsSummary =
-        summary !== null &&
-        summary.run === this.state.run &&
-        summary.phase === this.state.run.phase &&
-        summary.message === this.state.run.message &&
-        summary.updatedAt === this.state.run.updatedAt;
-      if (
-        this.state.run.phase === 'idle' ||
-        (this.state.run.phase === 'paused' &&
-          this.state.run.message === restoredRecoveryPendingMessage) ||
-        ownsSummary
-      ) {
-        this.state.run.phase =
-          c.recovery.disposition === 'resumable' ? 'paused' : 'needs_attention';
-        this.state.run.message = recoveryGuidance(
-          c.recovery,
-          c.can_save_current,
-          c.saved_runs.length,
-        );
-        this.stands(
-          this.state.run,
-          c.recovery.disposition === 'cancelled' ? 'cancelled' : undefined,
-        );
-        this.catalogRecoverySummary = {
-          run: this.state.run,
-          phase: this.state.run.phase,
-          message: this.state.run.message,
-          updatedAt: this.state.run.updatedAt,
-        };
-      } else this.catalogRecoverySummary = null;
-    } else {
-      this.catalogRecoverySummary = null;
-      if (!this.state.profiles.some((p) => p.username === this.state.selectedProfile))
-        this.state.selectedProfile = '';
-      if (previous && !active(this.state) && this.state.run.phase !== 'completed')
-        this.state.run = {
-          phase: 'idle',
-          message: 'Choose a server profile to begin',
-          startedAt: null,
-          updatedAt: null,
-          progress: null,
-        };
-    }
+    this.waiting.saw(c);
+    const { mode, selectedProfile } = this.state;
+    this.recovery.show(c, previous);
+    // The work that the server keeps decides who is chosen, also for the next start of the app.
+    if (mode !== this.state.mode || selectedProfile !== this.state.selectedProfile)
+      this.savePreferences();
     this.emit();
-    this.schedulePersist();
+    this.kept.saveSoon();
   }
   private savePreferences(): void {
     try {
       this.storage.save({
         settings: this.state.preferences,
         selectedProfile: this.state.selectedProfile,
+        everybody: this.state.mode === 'all',
         bootstrap: this.bootstrap,
       });
       this.state.storageWarning = false;
@@ -756,387 +389,11 @@ export class Controller {
     }
     this.emit();
   }
-  private restorePresentation(): void {
-    try {
-      const input = this.system.files.read(join(this.storage.operations, 'desktop-state.json'), maximumDesktopState);
-      if (input === null) return;
-      const s = object(input);
-      if (s['format'] !== 1) return;
-      this.browser.lastSlowDown = slowDown(s['slowDown']);
-      const recovered = catalog({
-        v: 1,
-        type: 'profiles',
-        profiles: [],
-        recovery: s['current'],
-        saved_runs: s['saved'],
-        can_save_current: false,
-        cooldown_readiness: 'blocked',
-      });
-      this.state.recovery = {
-        current: recovered.recovery
-          ? { ...recovered.recovery, disposition: 'needs_attention' }
-          : null,
-        saved: recovered.saved_runs.map((r) => ({ ...r, disposition: 'needs_attention' })),
-        canSave: false,
-      };
-      if (recovered.recovery) {
-        this.state.mode = recovered.recovery.profile_username === null ? 'all' : 'one';
-        if (recovered.recovery.profile_username !== null)
-          this.state.selectedProfile = recovered.recovery.profile_username;
-        this.state.run.phase = 'paused';
-        this.state.run.message = restoredRecoveryPendingMessage;
-      }
-      const wait = savedWait(s['wait']);
-      // Closed before the first look at a new run, the next look finds its job.
-      if (
-        wait &&
-        (wait.target === null ||
-          (recovered.recovery?.campaign_id === wait.target.campaignId &&
-            recovered.recovery.job_id === wait.target.jobId &&
-            recovered.recovery.profile_username === wait.profile))
-      )
-        this.keptWait = wait;
-      if (
-        s['progress'] !== null &&
-        typeof s['progressCampaignId'] === 'string' &&
-        s['progressCampaignId'] === recovered.recovery?.campaign_id
-      ) {
-        this.state.run.progress = progress(s['progress']);
-      }
-    } catch {
-      this.state.storageWarning = true;
-    }
-  }
-  private schedulePersist(): void {
-    if (this.persistTimer) return;
-    this.persistTimer = setTimeout(() => {
-      this.persistTimer = null;
-      this.persist();
-    }, 1500);
-  }
-  private persist(): void {
-    try {
-      this.system.files.write(
-        join(this.storage.operations, 'desktop-state.json'),
-        {
-          format: 1,
-          timestamp: new Date().toISOString(),
-          current: this.state.recovery.current,
-          saved: this.state.recovery.saved,
-          progress: this.state.run.progress,
-          progressCampaignId: this.state.recovery.current?.campaign_id ?? null,
-          phase: this.state.run.phase,
-          wait: this.waitToKeep(),
-          slowDown: this.browser.lastSlowDown ?? null,
-        },
-        maximumDesktopState,
-      );
-      this.state.storageWarning = false;
-    } catch {
-      this.state.storageWarning = true;
-    }
-    this.emit();
-  }
-  /** Quit does not end a wait, unlike Stop and everything else that the owner does. */
-  private waitToKeep(): SavedWait | null {
-    const cooldown = this.cooldown ?? this.automaticPreclaim?.cooldown;
-    if (!cooldown) return this.keptWait;
-    const { dueAt, attempts, reason, profile, message, target } = cooldown;
-    return { dueAt, attempts, reason, profile, message, target };
-  }
-  private restoreWait(): Cooldown | null {
-    const wait = this.keptWait;
-    this.keptWait = null;
-    if (!wait) return null;
-    const cooldown: Cooldown = {
-      dueAt: wait.dueAt,
-      dueElapsed: cooldownElapsed() + Math.max(0, wait.dueAt - Date.now()),
-      readinessDeadline: null,
-      attempts: wait.attempts,
-      campaignId: wait.target?.campaignId,
-      profile: wait.profile,
-      reason: wait.reason,
-      target: wait.target,
-      timer: null,
-      detachBrowser: null,
-      message: wait.message,
-    };
-    return this.armCooldown(cooldown) ? cooldown : null;
-  }
-  private profileOf(input: RunOptions): string | null {
-    const current = this.state.recovery.current;
-    return input.profile ?? (input.expectedCampaignId ? (current?.profile_username ?? null) : null);
-  }
-  /** The server says how long. After a 429 only a run of one profile goes on by itself. */
-  private preparePaceWait(
-    input: RunOptions,
-    attempts: number,
-    wait: PaceWait,
-    message: string,
-  ): Cooldown | null {
-    if (wait.seconds === null) return null;
-    if (!isPause(wait.reason) && this.profileOf(input) === null) return null;
-    return this.scheduleResume(input, attempts, wait.reason, wait.seconds * 1000, message);
-  }
-  private prepareCooldown(
-    input: RunOptions,
-    attempts: number,
-    evidence: string,
-    retryAfterAt?: number,
-  ): Cooldown | null {
-    const hours = cooldownHours[attempts];
-    if (this.profileOf(input) === null || hours === undefined) return null;
-    const now = Date.now();
-    const minimumDueAt = now + hours * 60 * 60_000;
-    const reportedDueAt = validRetryTime(retryAfterAt) ? retryAfterAt : null;
-    const dueAt = Math.max(minimumDueAt, reportedDueAt ?? 0);
-    const reportedTime =
-      reportedDueAt === null
-        ? ''
-        : new Date(reportedDueAt).toLocaleString(undefined, {
-            dateStyle: 'medium',
-            timeStyle: 'short',
-          });
-    const message =
-      reportedDueAt === null
-        ? `${evidence} MuseLens applied its ${hours}-hour cooldown.`
-        : reportedDueAt > minimumDueAt
-          ? `${evidence} Retry-After requested a wait until ${reportedTime} and sets the resume time.`
-          : `${evidence} Retry-After requested a wait until ${reportedTime}. MuseLens's ${hours}-hour minimum sets the resume time.`;
-    return this.scheduleResume(input, attempts, null, dueAt - now, message);
-  }
-  private scheduleResume(
-    input: RunOptions,
-    attempts: number,
-    reason: PaceReason | null,
-    delay: number,
-    message: string,
-  ): Cooldown | null {
-    const current = this.state.recovery.current;
-    const profile = this.profileOf(input);
-    const knownJob =
-      input.expectedJobId ??
-      (input.campaignId &&
-      current?.campaign_id === input.campaignId &&
-      current.profile_username === profile
-        ? current.job_id
-        : null);
-    const cooldown: Cooldown = {
-      dueAt: Date.now() + delay,
-      dueElapsed: cooldownElapsed() + delay,
-      readinessDeadline: null,
-      attempts,
-      campaignId: input.campaignId,
-      profile,
-      reason,
-      target:
-        input.campaignId && knownJob ? { campaignId: input.campaignId, jobId: knownJob } : null,
-      timer: null,
-      detachBrowser: null,
-      message,
-    };
-    return this.armCooldown(cooldown) ? cooldown : null;
-  }
-  private armCooldown(cooldown: Cooldown): boolean {
-    if (this.cooldown || this.automaticPreclaim || !this.watchCooldownBrowser(cooldown))
-      return false;
-    this.cooldown = cooldown;
-    return true;
-  }
-  private watchCooldownBrowser(cooldown: Cooldown): boolean {
-    if (this.closing || this.browser.quarantined || this.window.isDestroyed()) return false;
-    const contents = this.browser.contents;
-    if (contents.isDestroyed()) return false;
-    const interrupt = (): void => {
-      // The browser is only used, and a pause has no reason to end the run for that.
-      if (isPause(cooldown.reason) && !contents.isDestroyed()) return;
-      if (this.cooldown === cooldown) this.clearCooldown(cooldownCancelled);
-      else if (this.automaticPreclaim?.cooldown === cooldown) {
-        this.clearCooldown(cooldownCancelled);
-        void this.stopEngine('browser_used');
-      }
-    };
-    const onInput = (_event: unknown, event: InputEvent): void => {
-      if (
-        ['keyDown', 'rawKeyDown', 'mouseDown', 'mouseWheel', 'gestureScrollBegin'].includes(
-          event.type,
-        )
-      )
-        interrupt();
-    };
-    contents.on('input-event', onInput);
-    contents.once('destroyed', interrupt);
-    cooldown.detachBrowser = () => {
-      contents.removeListener('input-event', onInput);
-      contents.removeListener('destroyed', interrupt);
-    };
-    return true;
-  }
-  private releasePreclaim(expected?: Cooldown): void {
-    const preclaim = this.automaticPreclaim;
-    if (!preclaim || (expected && expected !== preclaim.cooldown)) return;
-    this.automaticPreclaim = null;
-    preclaim.cooldown.detachBrowser?.();
-    preclaim.cooldown.detachBrowser = null;
-  }
-  private clearCooldown(message?: string): void {
-    this.cooldownEpoch++;
-    this.releasePreclaim();
-    const cooldown = this.cooldown;
-    if (!cooldown) return;
-    this.cooldown = null;
-    if (cooldown.timer !== null) clearTimeout(cooldown.timer);
-    cooldown.timer = null;
-    cooldown.detachBrowser?.();
-    cooldown.detachBrowser = null;
-    delete this.state.run.retryAt;
-    delete this.state.run.waitReason;
-    if (message) {
-      this.state.run.message = message;
-      this.stands(this.state.run, undefined);
-    }
-    // Over also for the next time the app opens.
-    this.persist();
-    this.emit();
-  }
-  private matchesCooldown(current: Catalog['recovery'], cooldown: Cooldown): boolean {
-    return (
-      current !== null &&
-      current.job_id !== null &&
-      current.profile_username === cooldown.profile &&
-      (cooldown.campaignId === undefined || cooldown.campaignId === current.campaign_id) &&
-      (!cooldown.target ||
-        (cooldown.target.campaignId === current.campaign_id &&
-          cooldown.target.jobId === current.job_id))
-    );
-  }
-  private expireReadiness(cooldown: Cooldown): boolean {
-    if (cooldown.readinessDeadline === null || cooldownElapsed() < cooldown.readinessDeadline)
-      return false;
-    this.state.run.phase = 'needs_attention';
-    this.clearCooldown(
-      'Automatic resume could not verify the preserved job. Check the connection or pending processing, then choose Resume.',
-    );
-    return true;
-  }
-  /** The monotonic clock may stand still during sleep. The server checks an early resume. */
-  private cooldownRemaining(cooldown: Cooldown): number {
-    const remaining = cooldown.dueElapsed - cooldownElapsed();
-    return cooldown.reason === null
-      ? remaining
-      : Math.min(remaining, cooldown.dueAt - Date.now());
-  }
-  private waitForCooldown(cooldown: Cooldown, delay: number): void {
-    if (this.expireReadiness(cooldown)) return;
-    const slices = cooldown.reason !== null && delay > paceCheckMs;
-    cooldown.timer = setTimeout(
-      () => {
-        cooldown.timer = null;
-        if (this.cooldown !== cooldown || this.closing) return;
-        if (slices) {
-          this.waitForCooldown(
-            cooldown,
-            cooldown.readinessDeadline === null
-              ? Math.max(this.cooldownRemaining(cooldown), 0)
-              : delay - paceCheckMs,
-          );
-          return;
-        }
-        if (this.browser.quarantined || this.window.isDestroyed()) {
-          this.clearCooldown(cooldownCancelled);
-          return;
-        }
-        if (this.expireReadiness(cooldown)) return;
-        if (this.busy || this.browserHasFocus()) {
-          this.waitForCooldown(cooldown, cooldownIdleCheckMs);
-          return;
-        }
-        this.launch('profiles', {}, { cooldown });
-      },
-      Math.min(
-        slices ? paceCheckMs : delay,
-        maximumTimerDelay,
-        cooldown.readinessDeadline === null
-          ? maximumTimerDelay
-          : cooldown.readinessDeadline - cooldownElapsed(),
-      ),
-    );
-  }
-  private browserHasFocus(): boolean {
-    const contents = this.browser.contents;
-    return this.window.isFocused() && !contents.isDestroyed() && contents.isFocused();
-  }
-  private verifyCooldown(cooldown: Cooldown, catalog: Catalog | null): void {
-    if (this.cooldown !== cooldown || this.closing) return;
-    const current = catalog?.recovery;
-    if (
-      !catalog ||
-      !current ||
-      !current.job_id ||
-      catalog.cooldown_readiness === 'blocked' ||
-      !this.matchesCooldown(current, cooldown)
-    ) {
-      this.clearCooldown(cooldownCancelled);
-      return;
-    }
-    // A temporary local projection only narrows the identity for later reads.
-    // An authenticated ready result is still mandatory at the deadline.
-    cooldown.target ??= { campaignId: current.campaign_id, jobId: current.job_id };
-    this.persist();
-    if (this.expireReadiness(cooldown)) return;
-    if (catalog.cooldown_readiness !== 'ready') {
-      this.waitForReadiness(cooldown);
-      return;
-    }
-    cooldown.readinessDeadline = null;
-    const remaining = this.cooldownRemaining(cooldown);
-    if (remaining > 0) {
-      this.showCooldown(cooldown, cooldown.message);
-      this.waitForCooldown(cooldown, remaining);
-      return;
-    }
-    if (this.window.isDestroyed() || this.browser.quarantined) {
-      this.clearCooldown(cooldownCancelled);
-      return;
-    }
-    if (this.browserHasFocus()) {
-      this.waitForCooldown(cooldown, cooldownIdleCheckMs);
-      return;
-    }
-    try {
-      this.start(true, cooldown);
-    } catch {
-      this.clearCooldown(cooldownCancelled);
-    }
-  }
-  private showCooldown(cooldown: Cooldown, message: string): void {
-    this.state.run.phase = 'paused';
-    this.state.run.message = message;
-    this.stands(this.state.run, undefined);
-    this.state.run.retryAt = new Date(cooldown.dueAt).toISOString();
-    if (cooldown.reason) this.state.run.waitReason = cooldown.reason;
-    else delete this.state.run.waitReason;
-    this.emit();
-  }
-  private waitForReadiness(cooldown: Cooldown): void {
-    cooldown.readinessDeadline ??=
-      Math.max(cooldown.dueElapsed, cooldownElapsed()) + cooldownReadWindowMs;
-    if (this.expireReadiness(cooldown)) return;
-    this.showCooldown(
-      cooldown,
-      `${cooldown.message} MuseLens is checking the preserved checkpoint before resuming.`,
-    );
-    const remaining = this.cooldownRemaining(cooldown);
-    this.waitForCooldown(
-      cooldown,
-      remaining > 0 ? Math.min(remaining, cooldownReadRetryMs) : cooldownReadRetryMs,
-    );
-  }
   private launch(mode: Mode, input: RunOptions = {}, context?: LaunchContext): void {
     if (this.busy) throw new ClientFault('busy');
     const running = mode === 'run' || mode === 'retry';
     const invocation = randomUUID();
-    const cooldownEpoch = this.cooldownEpoch;
+    const epoch = this.waiting.epoch;
     const automatic = context && 'automatic' in context ? context.automatic : null;
     const preservedRun = this.state.run;
     this.invocation = invocation;
@@ -1152,9 +409,13 @@ export class Controller {
         startedAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         progress: automatic ? preservedRun.progress : null,
+        // The same work goes on after a rest or a pause.
+        ...(input.campaignId && preservedRun.passed ? { passed: preservedRun.passed } : {}),
       };
     }
-    if (['profiles', 'check', 'enroll'].includes(mode)) {
+    delete this.state.connection.digits;
+    if (mode === 'enroll') delete this.state.connection.refusal;
+    if (looks.includes(mode)) {
       this.state.connection.phase = mode === 'enroll' ? 'enrolling' : 'checking';
       this.state.connection.message =
         mode === 'enroll' ? 'Enrolling this computer' : 'Checking server and recovery';
@@ -1166,189 +427,50 @@ export class Controller {
         : 'connection';
     this.emit();
     this.task = (async () => {
-      let refresh = false;
-      let pendingCooldown: Cooldown | null = null;
-      let verifiedCatalog: Catalog | null = null;
+      const after = nothing();
       try {
         if (running) this.captions.refresh();
         const outcome = await this.engine.run(mode, this.bootstrap, input);
         if (this.invocation !== invocation) return;
-        const limit = running ? rateLimitResult(outcome) : undefined;
-        const pace = running ? paceResult(outcome) : null;
-        if (running) {
-          const response =
-            limit === 'rate_limit_browser_response' ? this.browser.rateLimitResponse() : null;
-          await this.browser.endInvocation();
-          const preclaim = this.automaticPreclaim;
-          const beforeBrowserBegin =
-            preclaim !== null && preclaim.cooldown === automatic && !preclaim.browserRequested;
-          if (automatic) this.releasePreclaim(automatic);
-          this.state.run.phase = outcome.result.ok
-            ? 'completed'
-            : outcome.stopped
-              ? 'paused'
-              : 'needs_attention';
-          const blocker = this.state.run.claimWait;
-          this.state.run.message =
-            blocker && outcome.transportValid && !outcome.result.ok && !outcome.stopped
-              ? claimWaitMessages[blocker]
-              : outcome.result.message;
-          delete this.state.run.claimWait;
-          this.stands(this.state.run, outcome.result.situation);
-          this.state.run.updatedAt = new Date().toISOString();
-          refresh = true;
-          if (limit) {
-            const evidence = restrictionEvidence(limit, response);
-            this.state.run.message =
-              limit === 'rate_limit_server' || pace?.reason === 'pace_stopped'
-                ? `${evidence} ${outcome.result.message}`
-                : evidence;
-          }
-          if (pace) {
-            const attempts = automatic ? automatic.attempts : 0;
-            if (cooldownEpoch === this.cooldownEpoch)
-              pendingCooldown = this.preparePaceWait(
-                input,
-                attempts,
-                pace,
-                this.state.run.message,
-              );
-            if (!pendingCooldown && pace.seconds !== null)
-              this.state.run.message += ` Resume is possible after ${new Date(
-                Date.now() + pace.seconds * 1000,
-              ).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}.`;
-          } else if (
-            cooldownEpoch === this.cooldownEpoch &&
-            limit &&
-            limit !== 'rate_limit_server' &&
-            limit !== 'rate_limited'
-          ) {
-            const attempts = automatic ? automatic.attempts + 1 : 0;
-            const retryTime =
-              limit === 'rate_limit_photo'
-                ? outcome.result.summary['retry_after_at_ms']
-                : response?.source === 'network'
-                  ? response.retryAfterAt
-                  : undefined;
-            pendingCooldown = this.prepareCooldown(
-              input,
-              attempts,
-              this.state.run.message,
-              retryTime,
-            );
-            if (attempts >= cooldownHours.length) {
-              this.state.run.message += ' Automatic resume ended. Your progress is preserved.';
-              this.stands(this.state.run, 'gave_up');
-            }
-          } else if (
-            cooldownEpoch === this.cooldownEpoch &&
-            automatic &&
-            beforeBrowserBegin &&
-            failedSummaryFlag(outcome, 'preclaim_wait') &&
-            this.matchesCooldown(this.state.recovery.current, automatic) &&
-            this.armCooldown(automatic)
-          ) {
-            // Native has proved this attempt stopped before any claim or outbox mutation.
-            // Recheck the same attempt without retaining a listener during active work.
-            this.state.run = preservedRun;
-            refresh = false;
-            this.waitForReadiness(automatic);
-          }
-        } else if (['profiles', 'check', 'enroll'].includes(mode)) {
-          this.state.connection.phase = outcome.result.ok ? 'ready' : 'error';
-          this.state.connection.message = outcome.result.message;
-          this.stands(
-            this.state.connection,
-            !outcome.result.ok &&
-              !outcome.stopped &&
-              (!outcome.transportValid || UNREAD.test(outcome.result.message))
-              ? 'server_unread'
-              : outcome.result.situation,
-          );
-          this.lookForServer();
-          refresh = outcome.result.ok && (mode === 'enroll' || mode === 'check');
-          if (
-            mode === 'profiles' &&
-            outcome.transportValid &&
-            !outcome.stopped &&
-            ((outcome.exitCode === 0 && outcome.result.ok) ||
-              (outcome.exitCode === 1 &&
-                !outcome.result.ok &&
-                Object.keys(outcome.result.summary).length === 0 &&
-                outcome.catalog?.cooldown_readiness === 'temporarily_unverified'))
-          )
-            verifiedCatalog = outcome.catalog;
-        } else {
-          refresh = outcome.result.ok;
-          this.state.run.message = outcome.result.message;
-        }
-        if (limit || pace) {
-          const level = pace && isPause(pace.reason) ? 'info' : 'warning';
-          // Instagram asked for a break. It was to go on by itself, and does not.
-          const refused = limit ? limit !== 'rate_limit_server' : pace?.reason === 'pace_slow_down';
-          if (!pendingCooldown && refused && this.state.run.situation !== 'gave_up')
-            this.stands(this.state.run, 'rate_limit_stopped');
-          const situation = pendingCooldown
-            ? (outcome.result.situation ?? 'too_many_requests')
-            : this.state.run.situation;
-          this.event(level, pendingCooldown?.message ?? this.state.run.message, {
-            ...(situation ? { situation } : {}),
-            stage: limit === 'rate_limit_server' ? 'connection' : 'campaign',
-            preserveRunMessage: true,
-          });
-        } else {
-          this.event(
-            outcome.result.ok ? 'info' : outcome.stopped ? 'info' : 'warning',
-            outcome.result.message,
-            outcome.result.situation ? { situation: outcome.result.situation } : {},
-          );
-        }
+        if (running)
+          await this.endings.run(input, outcome, { automatic, epoch, preservedRun }, after);
+        else Object.assign(after, this.endings.look(mode, outcome));
       } catch (error: unknown) {
-        if (running) {
-          await this.browser.endInvocation();
-          this.state.run.phase = 'needs_attention';
-          this.state.run.message = this.message(error);
-          this.stands(this.state.run, situationOf(error));
-          this.state.run.updatedAt = new Date().toISOString();
-        } else if (['profiles', 'check', 'enroll'].includes(mode)) {
-          this.state.connection.phase = 'error';
-          this.state.connection.message = this.message(error);
-          this.stands(this.state.connection, situationOf(error));
-        }
-        this.event('error', this.message(error), { situation: situationOf(error) });
+        after.unanswered = true;
+        await this.endings.failed(mode, running, error);
       } finally {
-        if (automatic) this.releasePreclaim(automatic);
+        if (automatic) this.waiting.release(automatic);
         if (this.invocation === invocation) {
           this.task = null;
+          delete this.state.connection.digits;
+          delete this.state.connection.givingUp;
           this.emit();
-          this.persist();
+          this.kept.save();
           if (!this.closing) {
             if (context && 'cooldown' in context)
-              this.verifyCooldown(context.cooldown, verifiedCatalog);
-            else if (pendingCooldown && this.cooldown === pendingCooldown)
-              this.launch('profiles', {}, { cooldown: pendingCooldown });
-            else if (refresh) this.launch('profiles');
+              this.waiting.verify(context.cooldown, after);
+            else if (after.pending && this.waiting.current === after.pending)
+              this.launch('profiles', {}, { cooldown: after.pending });
+            else if (after.refresh) this.launch('profiles');
           }
         }
       }
     })();
   }
   private message(error: unknown): string {
-    if (error instanceof ClientFault && error.code === 'busy') {
+    return wordsOf(error, () => {
+      const { run } = this.state;
       if (this.manual !== null && !this.nativeDialogOpen)
         return 'Wait for the current browser operation to settle';
-      if (this.state.run.phase === 'stopping')
+      if (run.phase === 'stopping')
         return 'Wait for the current run to stop; recovery is preserved';
-      if (isClaimWait(this.state.run) && this.state.run.claimWait === 'browser_busy')
-        return `${claimWaitRecoveryGuidance} Open Manage queue to review server jobs.`;
-      if (isClaimWait(this.state.run))
-        return 'MuseLens is waiting for this job. Choose Stop run to leave its checkpoint paused.';
-      if (active(this.state))
-        return 'A campaign is running. Stop and preserve it before another action.';
-    }
-    return error instanceof ClientFault
-      ? (messages[error.code] ?? 'The operation could not complete; recovery is preserved')
-      : 'The operation could not complete; recovery is preserved';
+      if (isClaimWait(run))
+        return run.claimWait === 'browser_busy'
+          ? `${claimWaitRecoveryGuidance} Open Manage queue to review server jobs.`
+          : 'MuseLens is waiting for this job. Choose Stop run to leave its checkpoint paused.';
+      if (isActive(run)) return 'A campaign is running. Stop and preserve it before another action.';
+      return undefined;
+    });
   }
   private available(): void {
     if (this.busy) throw new ClientFault('busy');
@@ -1357,7 +479,7 @@ export class Controller {
   private connected(): void {
     if (this.state.connection.phase !== 'ready') throw new ClientFault('configuration');
   }
-  private start(resume: boolean, automatic?: Cooldown): void {
+  private start(resume: boolean, automatic?: Cooldown, sameProfile?: string): void {
     this.available();
     this.connected();
     const current = this.state.recovery.current;
@@ -1368,25 +490,14 @@ export class Controller {
       };
       if (current.profile_username) options.profile = current.profile_username;
       if (automatic) {
-        const target = automatic.target;
-        if (
-          this.cooldown !== automatic ||
-          !target ||
-          current.campaign_id !== target.campaignId ||
-          current.job_id !== target.jobId
-        )
-          throw new ClientFault('configuration');
-        options.expectedJobId = target.jobId;
-        this.clearCooldown();
-        if (!this.watchCooldownBrowser(automatic)) throw new ClientFault('unavailable');
-        this.automaticPreclaim = { cooldown: automatic, browserRequested: false };
+        options.expectedJobId = this.waiting.take(automatic);
         try {
           this.launch('run', options, { automatic });
         } catch (error: unknown) {
-          this.releasePreclaim(automatic);
+          this.waiting.release(automatic);
           throw error;
         }
-      } else this.launch('run', options);
+      } else this.launch('run', sameProfile ? { ...options, sameProfile } : options);
     } else {
       if (current) throw new ClientFault('configuration');
       const options: RunOptions = {};
@@ -1403,59 +514,24 @@ export class Controller {
     try {
       if (this.closing) throw new ClientFault('cancelled');
       const c = command(input, this.system.captionCommand);
-      if (c.type === 'stop') {
-        const waiting = this.cooldown !== null;
-        this.clearCooldown(cooldownCancelled);
-        // Looking at the profiles is nothing to stop, and it would seem to have failed.
-        const running = active(this.state) && this.engine.busy;
-        if (running) {
-          this.state.run.phase = 'stopping';
-          this.emit();
-          void this.stopEngine('operator_requested');
-        }
-        return {
-          ok: true,
-          message: waiting
-            ? cooldownCancelled
-            : running
-              ? 'Settling owned work; recovery is preserved'
-              : 'No campaign is running',
-        };
-      }
+      if (c.type === 'stop') return this.stopRun();
+      if (c.type === 'stop-enroll') return this.stopEnrolling();
       switch (c.type) {
         case 'auto-captions':
         case 'caption-status':
         case 'caption-choice':
-        case 'caption-routing':
-        case 'caption-recheck':
-        case 'caption-model':
           return await this.captions.execute(c);
       }
-      if (c.type === 'preferences') {
-        this.state.preferences = { ...this.state.preferences, ...c.changes };
-        nativeTheme.themeSource = this.state.preferences.theme;
-        this.savePreferences();
-        const tracingReady =
-          c.changes.extensiveTracing === undefined ||
-          (await this.configureTracing(c.changes.extensiveTracing));
-        return {
-          ok: !this.state.storageWarning && tracingReady,
-          message: this.state.storageWarning
-            ? 'Settings could not be saved'
-            : tracingReady
-              ? 'Settings saved'
-              : 'Settings saved; diagnostic capture is unavailable',
-        };
-      }
+      if (c.type === 'preferences') return await this.prefer(c.changes);
       if (c.type === 'open-photo-library') {
-        await shell.openExternal(new URL('/photos', this.server()).href);
+        await shell.openExternal(new URL('/app/gallery', serverAddress(this.bootstrap)).href);
         return { ok: true, message: 'Photo library opened. Sign in to Administration if prompted.' };
       }
-      if (c.type === 'resume' && this.cooldown)
+      if (c.type === 'resume' && this.waiting.current)
         return {
           ok: false,
           message:
-            this.cooldown.reason === null
+            this.waiting.current.reason === null
               ? 'Instagram cooldown is active. Wait or cancel automatic resume.'
               : 'The shared pace asks to wait. Wait or cancel automatic resume.',
         };
@@ -1465,132 +541,176 @@ export class Controller {
           this.launch('profiles');
           break;
         case 'check-connection':
-          this.launch('check');
+          this.check();
           break;
         case 'start':
           this.start(false);
           break;
         case 'resume':
-          this.start(true);
+          this.start(true, undefined, c.sameProfile);
           break;
-        case 'retry': {
-          this.connected();
-          const r = this.state.recovery.current;
-          if (
-            !r ||
-            r.campaign_id !== c.campaignId ||
-            r.job_id !== c.jobId ||
-            r.disposition !== 'retryable_failed' ||
-            r.profile_username === null
-          )
-            throw new ClientFault('configuration');
-          this.launch('retry', {
-            expectedCampaignId: r.campaign_id,
-            expectedJobId: c.jobId,
-          });
+        case 'retry':
+          this.retry(c.campaignId, c.jobId);
           break;
-        }
-        case 'save-current': {
-          const r = this.state.recovery.current;
-          if (!r || !this.state.recovery.canSave) throw new ClientFault('configuration');
-          this.clearCooldown(cooldownCancelled);
-          const o: RunOptions = { expectedCampaignId: r.campaign_id };
-          if (r.job_id) o.expectedJobId = r.job_id;
-          this.launch('save-run', o);
+        case 'save-current':
+          this.saveCurrent();
           break;
-        }
-        case 'restore': {
-          if (this.state.recovery.current) throw new ClientFault('configuration');
-          const r = this.state.recovery.saved.find((r) => r.campaign_id === c.campaignId);
-          if (!r) throw new ClientFault('configuration');
-          this.clearCooldown(cooldownCancelled);
-          this.state.run = {
-            phase: 'idle',
-            message: 'Restoring recovery; no download is starting',
-            startedAt: null,
-            updatedAt: null,
-            progress: null,
-          };
-          const o: RunOptions = { expectedCampaignId: r.campaign_id };
-          if (r.job_id) o.expectedJobId = r.job_id;
-          this.launch('restore-run', o);
+        case 'restore':
+          this.restore(c.campaignId);
           break;
-        }
-        case 'select-profile': {
-          if (
-            this.state.recovery.current ||
-            !this.state.profiles.some((p) => p.username === c.username)
-          )
-            throw new ClientFault('configuration');
-          if (this.state.selectedProfile !== c.username)
-            this.state.run = {
-              phase: 'idle',
-              message: 'Choose Start when ready',
-              startedAt: null,
-              updatedAt: null,
-              progress: null,
-            };
-          this.state.selectedProfile = c.username;
-          this.state.mode = 'one';
-          this.savePreferences();
-          this.emit();
+        case 'select-profile':
+          this.selectProfile(c.username);
           break;
-        }
         case 'set-mode':
           if (this.state.recovery.current) throw new ClientFault('configuration');
+          if (this.state.mode !== c.mode || this.state.run.phase === 'needs_attention') this.state.run = idleRun('Choose Start when ready');
           this.state.mode = c.mode;
-          this.emit();
+          this.savePreferences();
           break;
         case 'navigate':
           this.navigate(c.address);
           break;
-        case 'switch-instagram-account': {
-          if (active(this.state)) throw new ClientFault('busy');
-          if (this.cooldown)
-            return {
-              ok: false,
-              message: 'Cancel automatic resume before switching Instagram accounts.',
-            };
-          return await this.ownedManual(async () => {
-            this.nativeDialogOpen = !confirmed;
-            let response = 1;
-            try {
-              if (!confirmed) ({ response } = await dialog.showMessageBox(this.window, {
-                type: 'question',
-                title: '인스타그램 계정 바꾸기',
-                message: '지금 계정에서 로그아웃할까요?',
-                detail:
-                  '이어서 다른 계정으로 로그인할 수 있습니다. 서버 연결과 이어서 받을 작업은 그대로 있습니다.',
-                buttons: ['취소', '계정 바꾸기'],
-                defaultId: 0,
-                cancelId: 0,
-                noLink: true,
-              }));
-            } finally {
-              this.nativeDialogOpen = false;
-            }
-            if (this.closing) throw new ClientFault('cancelled');
-            if (response !== 1) return { ok: true, message: 'Account switch cancelled' };
-            this.emit();
-            await this.browser.switchInstagramAccount();
-            return { ok: true, message: 'Sign in to Instagram with the account you want to use' };
-          });
-        }
+        case 'switch-instagram-account':
+          return await this.switchAccount(confirmed);
         case 'enroll':
+          this.state.connection.asksOn = false;
           this.launch('enroll', { enrollmentCode: c.code, agentName: c.name });
           break;
       }
       return { ok: true, message: 'Accepted' };
     } catch (error: unknown) {
-      return { ok: false, message: this.message(error) };
+      return { ok: false, message: this.message(error), code: error instanceof ClientFault ? error.code : 'failed' };
     }
   }
-  private interruptWait(): void {
-    if (this.cooldown && isPause(this.cooldown.reason)) return;
-    this.clearCooldown(cooldownCancelled);
+  private stopRun(): CommandReply {
+    const waiting = this.waiting.current !== null;
+    this.waiting.cancel();
+    // Looking at the profiles is nothing to stop, and it would seem to have failed.
+    const running = isActive(this.state.run) && this.engine.busy;
+    if (running) {
+      this.state.run.phase = 'stopping';
+      this.emit();
+      void this.stopEngine('operator_requested');
+    }
+    return {
+      ok: true,
+      message: waiting
+        ? automaticResumeCancelled
+        : running
+          ? 'Settling owned work; recovery is preserved'
+          : 'No campaign is running',
+    };
+  }
+  /** A server that was away when the app opened may still wait for its owner to accept this computer. */
+  private check(): void {
+    const { connection } = this.state;
+    delete connection.refusal;
+    connection.asksOn &&= waitsToConnect(this.bootstrap);
+    this.launch(connection.asksOn ? 'enroll' : 'check');
+  }
+  private stopEnrolling(): CommandReply {
+    if (this.state.connection.phase !== 'enrolling' || !this.engine.busy)
+      return { ok: false, message: 'This computer is not being connected' };
+    giveUpConnecting(this.bootstrap);
+    this.state.connection.asksOn = false;
+    this.state.connection.givingUp = true;
+    this.emit();
+    void this.stopEngine('operator_requested');
+    return { ok: true, message: 'Accepted' };
+  }
+  private async prefer(changes: Partial<Preferences>): Promise<CommandReply> {
+    this.state.preferences = { ...this.state.preferences, ...changes };
+    this.savePreferences();
+    const tracingReady =
+      changes.extensiveTracing === undefined ||
+      (await this.diagnostics.configure(changes.extensiveTracing));
+    return {
+      ok: !this.state.storageWarning && tracingReady,
+      message: this.state.storageWarning
+        ? 'Settings could not be saved'
+        : tracingReady
+          ? 'Settings saved'
+          : 'Settings saved; diagnostic capture is unavailable',
+    };
+  }
+  private retry(campaignId: string, jobId: string): void {
+    this.connected();
+    const r = this.state.recovery.current;
+    if (
+      !r ||
+      r.campaign_id !== campaignId ||
+      r.job_id !== jobId ||
+      r.disposition !== 'retryable_failed' ||
+      r.profile_username === null
+    )
+      throw new ClientFault('configuration');
+    this.launch('retry', { expectedCampaignId: r.campaign_id, expectedJobId: jobId });
+  }
+  private saveCurrent(): void {
+    const r = this.state.recovery.current;
+    if (!r || !this.state.recovery.canSave) throw new ClientFault('configuration');
+    this.waiting.cancel();
+    this.launch('save-run', expected(r));
+  }
+  private restore(campaignId: string): void {
+    if (this.state.recovery.current) throw new ClientFault('configuration');
+    const r = this.state.recovery.saved.find((saved) => saved.campaign_id === campaignId);
+    if (!r) throw new ClientFault('configuration');
+    this.waiting.cancel();
+    this.state.run = idleRun('Restoring recovery; no download is starting');
+    this.launch('restore-run', expected(r));
+    // The owner chose whose work it is. That stays so, also if the server ended the work meanwhile.
+    this.state.mode = r.profile_username === null ? 'all' : 'one';
+    if (r.profile_username) this.state.selectedProfile = r.profile_username;
+    this.savePreferences();
+  }
+  private selectProfile(name: string): void {
+    const { state } = this;
+    if (state.recovery.current || !state.profiles.some((p) => p.username === name))
+      throw new ClientFault('configuration');
+    if (state.selectedProfile !== name || state.run.phase === 'needs_attention') state.run = idleRun('Choose Start when ready');
+    state.selectedProfile = name;
+    state.mode = 'one';
+    this.savePreferences();
+    this.emit();
+  }
+  private async switchAccount(confirmed: boolean): Promise<CommandReply> {
+    if (isActive(this.state.run)) throw new ClientFault('busy');
+    if (this.waiting.current)
+      return {
+        ok: false,
+        message: 'Cancel automatic resume before switching Instagram accounts.',
+      };
+    return this.ownedManual(async () => {
+      const agreed = confirmed || (await this.asksToSwitch());
+      if (this.closing) throw new ClientFault('cancelled');
+      if (!agreed) return { ok: true, message: 'Account switch cancelled' };
+      this.emit();
+      await this.browser.switchInstagramAccount();
+      return { ok: true, message: 'Sign in to Instagram with the account you want to use' };
+    });
+  }
+  private async asksToSwitch(): Promise<boolean> {
+    this.nativeDialogOpen = true;
+    try {
+      const { response } = await dialog.showMessageBox(this.window, {
+        type: 'question',
+        title: '인스타그램 계정 바꾸기',
+        message: '지금 계정에서 로그아웃할까요?',
+        detail:
+          '이어서 다른 계정으로 로그인할 수 있습니다. 서버 연결과 이어서 받을 작업은 그대로 있습니다.',
+        buttons: ['취소', '계정 바꾸기'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      });
+      return response === 1;
+    } finally {
+      this.nativeDialogOpen = false;
+    }
   }
   private navigate(address: string): void {
-    this.interruptWait();
+    this.waiting.interrupt();
     const task = this.browser.navigate(address);
     this.manual = task;
     void task
@@ -1607,7 +727,7 @@ export class Controller {
   private async ownedManual<T>(work: () => Promise<T>): Promise<T> {
     this.available();
     if (this.closing) throw new ClientFault('cancelled');
-    this.interruptWait();
+    this.waiting.interrupt();
     const task = work();
     this.manual = task;
     try {
@@ -1617,37 +737,19 @@ export class Controller {
       this.emit();
     }
   }
-  private lookForServer(): void {
-    const { connection } = this.state;
-    connection.bootstrapSelected = existsSync(this.bootstrap);
-    try {
-      connection.server = this.server().origin;
-    } catch {
-      connection.server = '';
-    }
-  }
-  /** The server that this computer is connected to, from the file the engine wrote then. */
-  private server(): URL {
-    const [, address] = /^\s*api_url\s*=\s*"([^"\\\x00-\x1f]{1,2048})"\s*$/m.exec(
-      existsSync(this.bootstrap) ? readFileSync(this.bootstrap, 'utf8') : '',
-    ) ?? [];
-    if (!address || !URL.canParse(address)) throw new ClientFault('configuration');
-    const url = new URL(address);
-    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
-      throw new ClientFault('configuration');
-    return url;
-  }
-  /** The next version of the app is ready. A run pauses after the post it is at. */
+  /** The next version of the app is ready. A run pauses after the post it is at. It is asked once,
+   * as the updater looks again with all news, and asking is news. */
   makeWay(): void {
+    if (this.makesWay === this.invocation || !this.engine.makeWay()) return;
+    this.makesWay = this.invocation;
     this.ending('app_update');
-    this.engine.makeWay();
   }
   /** What the updater shows the server, once this computer is connected. */
   get enrolled(): string | null {
     return this.state.connection.bootstrapSelected ? this.bootstrap : null;
   }
   async stop(): Promise<void> {
-    this.clearCooldown(cooldownCancelled);
+    this.waiting.cancel();
     await this.stopEngine('operator_requested');
     if (this.task) await this.task;
     if (this.manual) await this.manual;
@@ -1656,21 +758,24 @@ export class Controller {
     this.closing = true;
     powerMonitor.removeListener('resume', this.woke);
     this.captions.close();
-    this.keptWait = this.waitToKeep();
-    this.clearCooldown();
+    this.waiting.close();
     if (this.slowDownTimer) clearTimeout(this.slowDownTimer);
     await this.stopEngine('app_closing');
-    if (this.task) await this.task;
-    if (this.manual && !this.nativeDialogOpen) await this.manual;
-    if (this.persistTimer) {
-      clearTimeout(this.persistTimer);
-      this.persistTimer = null;
-    }
-    this.persist();
-    if (this.traces) await this.traceOperation(() => this.traces!.close());
+    if (this.manual && !this.nativeDialogOpen) this.browser.leave();
+    // However this work ended, what the run knows is kept.
+    await Promise.allSettled([this.task, this.nativeDialogOpen ? null : this.manual]);
+    this.kept.close();
+    await this.diagnostics.close();
     if (this.emitTimer) {
       clearTimeout(this.emitTimer);
       this.emitTimer = null;
     }
   }
+}
+
+/** The kept run that a mode is about, and no other. */
+function expected(run: { campaign_id: string; job_id: string | null }): RunOptions {
+  const options: RunOptions = { expectedCampaignId: run.campaign_id };
+  if (run.job_id) options.expectedJobId = run.job_id;
+  return options;
 }

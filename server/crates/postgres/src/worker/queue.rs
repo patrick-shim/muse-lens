@@ -1,12 +1,13 @@
 //! Publication tasks own their lease state and borrow one transaction per mutation.
 use super::{
+    Blame,
     jobs::JobFinalizer,
     queries,
     receipts::ReceiptVerificationStore,
     rows::{self, AttemptIdentity},
 };
 use crate::database_error;
-use chrono::{DateTime, Utc};
+use chrono::Utc;
 use muselens_core::{
     Error, Result,
     media::{
@@ -43,6 +44,14 @@ impl PublicationQueue {
             lease_seconds,
             max_attempts,
         }
+    }
+    /// Nothing waits for a time that only a wrong clock gave it. How many did.
+    pub async fn after_clock_set_back(&self) -> Result<i64> {
+        sqlx::query_scalar(queries::QUEUE_CLOCK_SET_BACK)
+            .bind(f64::from(self.lease_seconds))
+            .fetch_one(&self.pool)
+            .await
+            .map_err(database_error)
     }
     pub async fn reconcile(&self) -> Result<(u64, u64)> {
         let mut transaction = self.pool.begin().await.map_err(database_error)?;
@@ -291,8 +300,6 @@ impl PublicationQueue {
             })?;
         let owner: Option<Uuid> = task.try_get("worker_id").map_err(database_error)?;
         let token: Option<Vec<u8>> = task.try_get("lease_token_sha256").map_err(database_error)?;
-        let expiry: Option<DateTime<Utc>> =
-            task.try_get("lease_expires_at").map_err(database_error)?;
         let state: String = task.try_get("state").map_err(database_error)?;
         if owner != Some(scope.worker_id)
             || task
@@ -301,7 +308,7 @@ impl PublicationQueue {
                 != scope.fence_generation
             || token.is_none_or(|v| !verify_constant_time(&v, &hash_token(&scope.lease_token)))
             || !["processing", "publishing"].contains(&state.as_str())
-            || expiry.is_none_or(|v| v <= Utc::now())
+            || !rows::lease_live(&task)?
         {
             return Err(Error::lease(
                 "worker_lease_lost",
@@ -334,13 +341,19 @@ impl PublicationQueue {
             .map_err(database_error)?;
         transaction.commit().await.map_err(database_error)
     }
-    pub async fn defer(&self, claim: &PublicationClaim, error: &Error) -> Result<String> {
+    pub async fn defer(
+        &self,
+        claim: &PublicationClaim,
+        error: &Error,
+        blame: Blame,
+    ) -> Result<String> {
         let mut transaction = self.pool.begin().await.map_err(database_error)?;
         let task = Self::locked_claim(transaction.as_mut(), claim).await?;
-        let exhausted = i64::from(
-            task.try_get::<i32, _>("attempt_number")
-                .map_err(database_error)?,
-        ) >= i64::from(self.max_attempts);
+        let exhausted = blame.costs_a_try()
+            && i64::from(
+                task.try_get::<i32, _>("attempt_number")
+                    .map_err(database_error)?,
+            ) >= i64::from(self.max_attempts);
         let next = if exhausted { "failed" } else { "retry_wait" };
         sqlx::query(queries::QUEUE_DEFER_TASK)
             .bind(next)
@@ -348,6 +361,8 @@ impl PublicationQueue {
             .bind(&error.code)
             .bind("Publication failed; retry policy was applied.")
             .bind(claim.scope.task_id)
+            .bind(blame.costs_a_try())
+            .bind(blame.waits())
             .execute(transaction.as_mut())
             .await
             .map_err(database_error)?;
