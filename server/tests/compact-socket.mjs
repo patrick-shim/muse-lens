@@ -81,7 +81,7 @@ try {
     refill();
   }
   const suites = setup ? [
-    ['-p','muselens-postgres','--lib','compact_setup::tests::compact_setup_contract','--','--ignored','--exact'],
+    ['-p','muselens-postgres','--lib','base::setup::tests::compact_setup_contract','--','--ignored','--exact'],
   ] : process.argv[3] === '--media' ? [
     ['-p','muselens-http','--features','integration-tests','--test','compact_media','compact_media_publication_contract','--','--ignored','--exact'],
   ] : process.argv[3] === '--arrivals' ? [

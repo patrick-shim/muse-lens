@@ -122,7 +122,7 @@ async fn a_person_check_that_does_not_work_releases_the_job_and_keeps_the_checkp
 
 async fn release_preserves_checkpoint_across_restart_and_same_job_reclaim(kind: Kind) {
     let error = if kind == Kind::Validation {
-        Error::grid_route_refusal(crate::error::GridRouteRefusal::Scroll)
+        Error::grid_route_refusal(crate::base::error::GridRouteRefusal::Scroll)
     } else if kind == Kind::Analysis {
         Error::person_check_unavailable()
     } else {

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
-const { outputFiles } = await build({ entryPoints: [fileURLToPath(new URL('../src/renderer/OutlinedPhoto.tsx', import.meta.url))], bundle: true, write: false, format: 'esm', jsx: 'automatic', external: ['react', 'react/jsx-runtime'] });
+const { outputFiles } = await build({ entryPoints: [fileURLToPath(new URL('../src/renderer/collect/OutlinedPhoto.tsx', import.meta.url))], bundle: true, write: false, format: 'esm', jsx: 'automatic', external: ['react', 'react/jsx-runtime'] });
 const { writeFileSync, rmSync } = await import('node:fs');
 const file = new URL('../out/test/outlined.mjs', import.meta.url);
 writeFileSync(file, outputFiles[0].text);

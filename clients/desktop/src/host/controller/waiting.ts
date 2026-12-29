@@ -4,12 +4,12 @@
  * Stop or by using the browser.
  */
 import type { BrowserWindow, InputEvent } from 'electron';
-import type { BrowserHost } from '../browser';
-import type { DesktopState } from '../contracts';
+import type { BrowserHost } from '../browser/browser';
+import type { DesktopState } from '../base/contracts';
 import type { RunOptions } from '../engine/types';
-import type { PaceReason, PaceWait, SavedWait } from '../pace';
-import { ClientFault, type Catalog } from '../protocol';
-import { ticks } from '../ticks';
+import type { PaceReason, PaceWait, SavedWait } from '../instagram/pace';
+import { ClientFault, type Catalog } from '../base/protocol';
+import { ticks } from '../base/ticks';
 import type { After } from './ending';
 import { isPause, validRetryTime } from './outcome';
 import { stands } from './words';

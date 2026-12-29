@@ -1,10 +1,10 @@
-//! The words of `muselens_core::situations` for the screens.
+//! The words of `muselens_core::base::situations` for the screens.
 use muselens_core::{
-    contracts::web::{HealthPart, PaceReason, ProblemKind, WaitReason},
-    situations::{
+    base::situations::{
         CLAIM_WAITS, Folder, NEXT_TRIES, News, Refusal, Situation, Skip, Start, Trial, Unread,
         Unwritten, Words, next_try, pace_wait, part_name, problem, told_after, waiting,
     },
+    contracts::web::{HealthPart, PaceReason, ProblemKind, WaitReason},
 };
 use serde_json::{Map, Value, json};
 
@@ -205,8 +205,8 @@ pub fn file() -> Result<String, String> {
         .map(|each| format!("'{}'", each.name()))
         .collect::<Vec<_>>()
         .join(" | ");
-    let most = muselens_core::chosen::MOST;
-    let sets = muselens_core::chosen::SETS;
+    let most = muselens_core::collection::chosen::MOST;
+    let sets = muselens_core::collection::chosen::SETS;
     Ok(format!(
         "{HEADER}{TYPES}
 /** Why work waits or stands still. */

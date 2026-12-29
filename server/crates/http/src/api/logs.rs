@@ -3,7 +3,7 @@ use super::*;
 use axum::http::header::RETRY_AFTER;
 use muselens_core::{
     contracts::logs::{LogBatch, LogLine, LogValue, LogsTaken},
-    control::LogNaming,
+    services::control::LogNaming,
 };
 use std::{
     collections::{BTreeSet, HashMap},

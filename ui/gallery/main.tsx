@@ -83,7 +83,7 @@ function Collect() {
           { id: 'person', label: '사람 확인', icon: 'scan-face', count: 481 },
           { id: 'same', label: '중복 확인', icon: 'copy-check', count: 408 },
           { id: 'caption', label: '캡션 쓰기', icon: 'sparkles', count: 352 },
-          { id: 'nas', label: 'NAS에 저장', icon: 'hard-drive', count: 349 },
+          { id: 'nas', label: '저장', icon: 'hard-drive', count: 349 },
         ]}
         photos={[
           ...[0, 1, 2, 3, 4].map((n) => ({ id: `p${n}`, src: person(n + 2), stage: at(n) })),

@@ -3,11 +3,14 @@
 //! Run by tests/compact-library.sh --typed.
 use muselens_core::{
     ErrorKind,
-    chosen::{ChosenStore, Every, Leaves},
+    collection::chosen::{ChosenStore, Leaves},
+    contracts::chosen::Every,
     contracts::chosen::{Chosen, ChosenBefore, ChosenChange, ChosenLeft, ChosenNow, ChosenPassed},
-    control::AgentAdministration,
+    services::control::AgentAdministration,
 };
-use muselens_postgres::{agents::AgentAdministrationRepository, chosen::ChosenRepository};
+use muselens_postgres::{
+    collection::chosen::ChosenRepository, computers::agents::AgentAdministrationRepository,
+};
 use sqlx::{
     PgPool,
     postgres::{PgConnectOptions, PgPoolOptions, PgSslMode},

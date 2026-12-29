@@ -1,7 +1,7 @@
 // Runs the checks that the present change needs, and no other. On Linux, before a pull request.
 //   node scripts/check.mjs                      run what the change needs
 //   node scripts/check.mjs --preview            only say what would run, and why the rest would not
-//   node scripts/check.mjs --base REF           compared with REF instead of origin/main
+//   node scripts/check.mjs --base REF           compared with REF instead of the branch in release.json
 //   node scripts/check.mjs engine typed         only these, also when they passed before
 // Each check names the files that it reads. It is left out while those are the ones of the base, or
 // the ones that it passed with before, in any checkout of this repository on this computer.
@@ -98,7 +98,7 @@ async function main() {
   const wrong = (text) => { console.error(text); process.exit(2); };
   const usage = 'check.mjs [--preview] [--base REF] [CHECK ...]';
   const names = [];
-  let preview = false, base = 'origin/main';
+  let preview = false, base = `origin/${JSON.parse(readFileSync(join(root, 'release.json'), 'utf8')).branch}`;
   const args = process.argv.slice(2);
   while (args.length) {
     const word = args.shift();

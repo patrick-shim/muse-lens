@@ -2,9 +2,9 @@
 use super::App;
 use crate::{
     outcome::{Done, Exit, Failure},
-    show::{self, text},
+    shared::show::{self, text},
 };
-use muselens_core::situations::Situation;
+use muselens_core::base::situations::Situation;
 use serde_json::{Value, json};
 
 #[derive(clap::Subcommand)]

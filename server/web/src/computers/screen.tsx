@@ -20,8 +20,7 @@ import {
   until,
 } from 'muselens-ui';
 import type { Computers, ConnectedComputer, Installer, WaitingComputer } from '../../../generated/web-v1';
-import { Refused } from '../cleanup/parts';
-import { NotRead } from '../reading';
+import { NotRead, Refused } from '../base/reading';
 import type { ComputersNow } from './data';
 
 const SYSTEMS: Record<string, string> = { macos: 'Mac', windows: 'Windows' };

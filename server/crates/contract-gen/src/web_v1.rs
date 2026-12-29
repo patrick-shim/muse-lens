@@ -1,7 +1,7 @@
 //! Every wire type of `/web/v1`. A new type gets one line here: `request` for a body
 //! that a page sends, `response` for a body that the server sends. Types that a listed
 //! type contains are included by themselves.
-use muselens_core::app_settings::CaptionComputers;
+use muselens_core::computers::app_settings::CaptionComputers;
 use muselens_core::contracts::app_settings::{
     AppSettingHistory, AppSettings, AppSettingsChange, SettingsChange, SettingsOfComputers,
 };
@@ -34,7 +34,7 @@ use muselens_core::contracts::web::{
     ProfilePage, ProfilePriorityChange, ProfileUpdate, Progress, ServerHealth, Session,
     SkippedPage, SkippedRetry, SpeedChange, SpeedState,
 };
-use muselens_core::media::AssetReceiptSnapshot;
+use muselens_core::photos::media::AssetReceiptSnapshot;
 
 use crate::Registry;
 

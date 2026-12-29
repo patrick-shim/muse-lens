@@ -6,9 +6,9 @@ use super::{
 };
 use crate::{
     outcome::{Done, Exit, Failure, Out},
-    show::{self, text},
+    shared::show::{self, text},
 };
-use muselens_core::situations;
+use muselens_core::base::situations;
 use muselens_terminal::Pages;
 use serde_json::{Value, json};
 use std::path::PathBuf;

@@ -35,10 +35,9 @@ pub(crate) use speed::routes as speed_routes;
 
 use crate::{
     HttpError,
+    base::{routers::Routes, updates::Updates},
     phones::Phones,
-    routers::Routes,
     sign_in::{Addresses, Holder, SignIn},
-    updates::Updates,
 };
 use axum::{
     Json,
@@ -48,9 +47,9 @@ use axum::{
 };
 use muselens_core::{
     Error, ErrorKind,
-    app_settings::AppSettingsStore,
+    computers::app_settings::AppSettingsStore,
     contracts::web::{ErrorBody, Session},
-    web_views::{MaintenanceDesk, ProfileDirectory, ProgressReader},
+    services::web_views::{MaintenanceDesk, ProfileDirectory, ProgressReader},
 };
 use std::sync::Arc;
 use tokio::sync::{Semaphore, watch};

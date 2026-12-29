@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { Button, Dialog, Empty, Icon, Panel, Tag, count, fileSize, type IconName } from 'muselens-ui';
 import type { PhotoCopy, SamePhoto } from '../../../generated/web-v1';
 import { changes, useChange, type Pages } from './data';
-import { End, MoveProblem, Picture, Refused } from './parts';
+import { Refused } from '../base/reading';
+import { End, MoveProblem, Picture } from './parts';
 
 const AFTER: readonly { icon: IconName; title: string; text: string }[] = [
   { icon: 'images', title: '사진은 한 장만 남습니다', text: '캡션과 포스트 연결은 그대로입니다' },

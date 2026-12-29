@@ -1,6 +1,6 @@
 //! Uploads of the app, whole and checked before anything else sees them.
 use super::*;
-use muselens_core::refusals::Refusal;
+use muselens_core::base::refusals::Refusal;
 
 /// Prove the configured staging root exists and is usable without creating or changing files.
 pub fn verify_staging_root(path: &Path) -> Result<()> {

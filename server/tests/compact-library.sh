@@ -73,7 +73,7 @@ SQL
     exit 0
 fi
 if [[ ${1:-} == --markers ]]; then
-    markers=$(sed -n 's/^pub const COMPACT_MARKERS: \&str = "\(.*\)";/\1/p' crates/postgres/src/schema.rs)
+    markers=$(sed -n 's/^pub const COMPACT_MARKERS: \&str = "\(.*\)";/\1/p' crates/postgres/src/base/schema.rs)
     [[ -n $markers ]]
     # Both database generations use "library". No permanent objects needed.
     answer=$(run_sql -c "BEGIN; CREATE SCHEMA library; CREATE VIEW library.schema_versions AS SELECT 1 AS version;

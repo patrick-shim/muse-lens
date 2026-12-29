@@ -152,7 +152,7 @@ before(async () => {
   const outfile = join(harness, 'browser-failures.bundle.mjs');
   const compiled = await build({
     stdin: {
-      contents: "export { BrowserHost } from './src/host/browser.ts'; export { NavigationRateLimitObserver } from './src/host/rate-limit-response.ts';",
+      contents: "export { BrowserHost } from './src/host/browser/browser.ts'; export { NavigationRateLimitObserver } from './src/host/instagram/rate-limit-response.ts';",
       resolveDir: sourceRoot,
       sourcefile: 'browser-failures-test-entry.ts',
       loader: 'ts',

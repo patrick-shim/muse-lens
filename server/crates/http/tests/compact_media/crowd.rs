@@ -8,8 +8,8 @@ use super::{
 };
 use axum::{body::Body, http::StatusCode};
 use futures_util::future::join_all;
-use muselens_core::media::AnalysisDecision::Human;
-use muselens_media::{bytes::hash_bytes, worker::ArchiveWorker};
+use muselens_core::photos::media::AnalysisDecision::Human;
+use muselens_media::{base::bytes::hash_bytes, worker::ArchiveWorker};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,

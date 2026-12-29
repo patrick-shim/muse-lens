@@ -1,5 +1,5 @@
 // What the engine tells about the profiles and the work, as its own test wrote it down
-// (engine/src/runtime.rs), goes through the same door as in the app.
+// (engine/src/campaign/runtime.rs), goes through the same door as in the app.
 import assert from 'node:assert/strict';
 import { chmod, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

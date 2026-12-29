@@ -1,6 +1,6 @@
 /** Answers what the engine asks for: the browser, one photo to look at, or the totals of the pace. */
-import { AwakeLimit } from '../awake-limit';
-import { ClientFault, type Request } from '../protocol';
+import { AwakeLimit } from '../base/awake-limit';
+import { ClientFault, type Request } from '../base/protocol';
 import type { Invocation } from './invocation';
 import { MAX_FRAME, observe, write } from './pipe';
 import type { EngineOptions } from './types';

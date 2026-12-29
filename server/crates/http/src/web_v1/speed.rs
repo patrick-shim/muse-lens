@@ -1,7 +1,7 @@
 //! What holds for all computers, for the administrator: how fast and at which hours they collect,
 //! and which photos they save. Open at home only.
 use super::{ApiResult, WebV1State, cleanup::asked, library::changes, pages, signed_in};
-use crate::routers::Routes;
+use crate::base::routers::Routes;
 use axum::{
     Json,
     extract::{FromRef, Request, State},
@@ -9,7 +9,7 @@ use axum::{
 };
 use muselens_core::{
     contracts::web::{ChangePhotoChoice, ChangeSpeed, PhotoChoiceState, SpeedState},
-    web_views::LibraryOverview,
+    services::web_views::LibraryOverview,
 };
 use std::sync::Arc;
 

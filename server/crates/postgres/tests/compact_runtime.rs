@@ -1,23 +1,25 @@
 //! Ignored, explicitly socket-gated synthetic integration; no production transport.
 use muselens_core::{
-    configuration::{ValidatedConfiguration, default_configuration},
-    connecting::{ComputerDesk, ConnectionDesk, ConnectionKey},
+    computers::connecting::{ComputerDesk, ConnectionDesk, ConnectionKey},
     contracts::{Validate, agents::*, computers::ConnectionAsk, discovery::*, jobs::*},
-    control::*,
-    photo_catalog::PhotoCatalog,
+    photos::photo_catalog::PhotoCatalog,
+    services::control::*,
+    setup::configuration::{ValidatedConfiguration, default_configuration},
 };
 use muselens_postgres::{
-    administration::AdministrationReadRepository,
-    agents::{AgentAdministrationRepository, AgentRepository},
-    archives::ArchiveRegistryRepository,
-    compact_connections::Connections,
-    configurations::ConfigurationRepository,
-    connection::SESSION,
-    discovery::DiscoveryRepository,
-    jobs::{JobAdministrationRepository, JobRepository},
-    profiles::ProfileRepository,
-    schema::BrowserCapacity,
-    worker::registry::WorkerRegistry,
+    archive::archives::ArchiveRegistryRepository,
+    base::{connection::SESSION, schema::BrowserCapacity},
+    collection::{
+        discovery::DiscoveryRepository,
+        jobs::{JobAdministrationRepository, JobRepository},
+    },
+    computers::{
+        agents::{AgentAdministrationRepository, AgentRepository},
+        connections::Connections,
+    },
+    photos::worker::registry::WorkerRegistry,
+    profiles::{configurations::ConfigurationRepository, directory::ProfileRepository},
+    screens::administration::AdministrationReadRepository,
 };
 use serde_json::{Value, json};
 use sqlx::{

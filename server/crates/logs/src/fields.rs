@@ -1,7 +1,7 @@
 //! Which fields a line may have beside the seven that every line has. A field that is not here
 //! is left out, so a name or a folder that somebody logs by mistake never leaves the program.
 //! The name of an account, the code of a post, a file and a folder have no field: their numbers do.
-use muselens_core::security::for_report;
+use muselens_core::base::security::for_report;
 use serde_json::{Value, json};
 
 #[derive(Clone, Copy)]

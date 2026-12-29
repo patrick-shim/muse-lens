@@ -1,8 +1,8 @@
 /** What the app gives its engine and gets of it. */
-import type { News } from '../../../../../ui/src/words';
-import type { ClaimWaitReason, ProcessingStatus, Progress } from '../contracts';
-import type { Catalog, Request, Result, TraceInput } from '../protocol';
-import type { Programs } from '../system';
+import type { News } from '../../../../../ui/src/words/words';
+import type { ClaimWaitReason, ProcessingStatus, Progress } from '../base/contracts';
+import type { Catalog, Request, Result, TraceInput } from '../base/protocol';
+import type { Programs } from '../base/system';
 
 export const photoSteps = ['downloading', 'comparing', 'person', 'sending', 'sent', 'kept', 'no_person'] as const;
 export const pauseReasons = ['step', 'limit', 'rest', 'slow_down'] as const;

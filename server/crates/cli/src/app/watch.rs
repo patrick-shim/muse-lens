@@ -2,9 +2,9 @@
 use super::channel;
 use crate::{
     outcome::{Done, Exit, Failure, Out},
-    show::{self, text},
+    shared::show::{self, text},
 };
-use muselens_core::situations::{Situation, Unread, WHEN, Words};
+use muselens_core::base::situations::Unread;
 use serde_json::{Value, json};
 use std::{path::Path, time::Duration};
 
@@ -36,8 +36,8 @@ fn step(name: &Value) -> String {
         Some("download") => "사진을 내려받는 중",
         Some("compare") => "이미 있는 사진인지 확인하는 중",
         Some("person") => "사람이 있는지 확인하는 중",
-        Some("send") => "NAS에 저장하는 중",
-        Some("check") => "NAS에 잘 저장됐는지 확인하는 중",
+        Some("send") => "사진을 저장하는 중",
+        Some("check") => "잘 저장됐는지 확인하는 중",
         Some("stop") => "하던 사진까지 마무리하고 멈추는 중",
         _ => return text(name),
     }
@@ -50,7 +50,7 @@ fn photos(counts: &Value) -> String {
         ("downloaded", "내려받음"),
         ("noPerson", "사람 없음"),
         ("kept", "이미 있음"),
-        ("saved", "NAS에 저장"),
+        ("saved", "저장"),
         ("captioned", "캡션 씀"),
     ]
     .into_iter()
@@ -119,22 +119,6 @@ pub(super) fn refusal(refusal: &Value) -> Option<String> {
         } else {
             String::new()
         }
-    ))
-}
-
-/// The words of a situation. The name of a newer app is told as it is.
-pub(crate) fn why(name: &Value) -> Option<String> {
-    let name = name.as_str()?;
-    Some(Situation::named(name).map_or_else(
-        || name.to_owned(),
-        |situation| {
-            let words = situation.words();
-            let Words { title, doing, .. } = words;
-            let doing = doing.replace(WHEN, "때가 되면");
-            format!("{title}. {doing} {}", words.here().unwrap_or_default())
-                .trim_end()
-                .to_owned()
-        },
     ))
 }
 
@@ -237,7 +221,7 @@ pub(super) fn machine(reading: &Value) -> String {
 /// The server as the app knows it: each part, and below them what is wrong.
 pub(super) fn health(health: &Value) -> String {
     let list = |name: &str| health[name].as_array().cloned().unwrap_or_default();
-    let mut words = match why(&health["trouble"]) {
+    let mut words = match show::situation(&health["trouble"]) {
         Some(trouble) => format!("{trouble}\n"),
         None if list("parts").is_empty() => return "아직 서버의 상태를 모릅니다.".into(),
         None => String::new(),
@@ -305,7 +289,7 @@ pub(super) fn words(view: &Value) -> String {
             lines.push(format!("{name}: {value}"));
         }
     };
-    if let Some(why) = why(&run["situation"]) {
+    if let Some(why) = show::situation(&run["situation"]) {
         add("이유", why);
     }
     if let Some(site) = run["elsewhere"]["site"].as_str() {
@@ -382,7 +366,7 @@ pub(super) fn words(view: &Value) -> String {
         );
     }
     for missed in engine["missed"].as_array().into_iter().flatten() {
-        let why = why(&missed["situation"]).unwrap_or_default();
+        let why = show::situation(&missed["situation"]).unwrap_or_default();
         add(
             "받지 못한 프로필",
             format!("{}. {why}", text(&missed["name"])),
@@ -399,10 +383,10 @@ pub(super) fn words(view: &Value) -> String {
         add("캡션", words);
     }
     add("서버", connection(&engine["connection"]).0);
-    if let Some(trouble) = why(&engine["trouble"]) {
+    if let Some(trouble) = show::situation(&engine["trouble"]) {
         add("서버 문제", trouble);
     }
-    if let Some(mismatch) = why(&view["mismatch"]) {
+    if let Some(mismatch) = show::situation(&view["mismatch"]) {
         add("버전 문제", mismatch);
     }
     let worries = view["health"]["parts"].as_array().into_iter().flatten();
@@ -499,7 +483,8 @@ fn collected(view: &Value, asked: bool) -> Option<Done> {
         Some("idle" | "done") => Some(Ok(())),
         Some("paused") => stands(Exit::Refused, "paused", "일시정지되어 있습니다.".into()),
         Some("needs_you") => {
-            let why = why(&run["situation"]).unwrap_or_else(|| "앱을 확인해 주세요.".into());
+            let why =
+                show::situation(&run["situation"]).unwrap_or_else(|| "앱을 확인해 주세요.".into());
             stands(Exit::Owner, "needs_owner", why)
         }
         _ => None,
@@ -537,7 +522,7 @@ mod tests {
         }));
         for line in [
             "하는 일: 포스트 목록을 훑어보는 중",
-            "사진: 사람 없음 1, NAS에 저장 2",
+            "사진: 사람 없음 1, 저장 2",
             "서버: 연결됨",
         ] {
             assert!(told.contains(line), "{told}");

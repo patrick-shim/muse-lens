@@ -1,6 +1,6 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
-import type { Catalog, Result } from '../protocol';
-import type { Silence } from '../silence';
+import type { Catalog, Result } from '../base/protocol';
+import type { Silence } from '../base/silence';
 import type { Timer } from './pipe';
 import type { NativeProcessorHost } from './processor';
 import type { Mode, Outcome } from './types';

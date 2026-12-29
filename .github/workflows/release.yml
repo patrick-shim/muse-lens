@@ -8,11 +8,6 @@ name: Publish a release
 # to main. If that still goes on, this waits for it. If it failed, nothing is published.
 on:
   workflow_dispatch:
-    inputs:
-      windows:
-        description: Also for Windows. Run "Build a release" on main with windows first
-        type: boolean
-        default: false
 permissions:
   contents: read
 concurrency:
@@ -62,5 +57,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MUSELENS_UPDATE_KEY: ${{ secrets.MUSELENS_UPDATE_KEY }}
-          WITHOUT_WINDOWS: ${{ !inputs.windows && 'yes' || '' }}
         run: bash scripts/publish.sh publish "$RUNNER_TEMP/built"

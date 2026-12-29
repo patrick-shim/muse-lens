@@ -1,6 +1,6 @@
 //! Execute the delivered gateway in an isolated network namespace with real source addresses.
 
-use muselens_ops::process;
+use muselens_ops::base::process;
 use std::{ffi::OsString, os::unix::fs::PermissionsExt, path::PathBuf, time::Duration};
 use uuid::Uuid;
 
@@ -29,7 +29,7 @@ async fn docker(arguments: Vec<OsString>) -> Vec<u8> {
 }
 async fn retain_logs(
     gateway: &Gateway,
-    evidence: &muselens_ops::filesystem::Directory,
+    evidence: &muselens_ops::base::filesystem::Directory,
     id: &str,
     phase: &str,
 ) -> Vec<u8> {
@@ -147,7 +147,7 @@ async fn gateway_strips_untrusted_forwarding_and_requires_the_exact_public_edge(
         std::env::var_os("MUSELENS_TEST_EVIDENCE_DIR")
             .expect("A private qualification evidence directory is required"),
     );
-    let evidence = muselens_ops::filesystem::Directory::open(&evidence, true, true).unwrap();
+    let evidence = muselens_ops::base::filesystem::Directory::open(&evidence, true, true).unwrap();
     let mut build = process::arguments(&["build", "--quiet", "--tag", &gateway.image]);
     build.push(directory.path().as_os_str().to_owned());
     docker(build).await;

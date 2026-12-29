@@ -4,7 +4,7 @@ use crate::line::{Event, Origin};
 use chrono::{DateTime, SecondsFormat, Utc};
 use muselens_core::{
     contracts::logs::{LogLevel, LogLine, LogValue},
-    control::LogNames,
+    services::control::LogNames,
 };
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -157,7 +157,7 @@ impl<'a> Sender<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use muselens_core::control::LogProfile;
+    use muselens_core::services::control::LogProfile;
 
     fn names() -> LogNames {
         let profile = |id, username: &str, folder: &str| LogProfile {

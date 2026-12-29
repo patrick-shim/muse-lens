@@ -9,7 +9,7 @@ usage() { sed -n '2,/^set /{/^set /!p;}' "$0" >&2; exit 2; }
 output=$(realpath -m -- "$1")
 cd "$(dirname -- "$0")/.."
 # The programs look for the image under the build that they have themselves.
-build=$(sed -n 's/^pub const SERVER_BUILD: i64 = \([0-9]*\);$/\1/p' crates/core/src/product.rs)
+build=$(sed -n 's/^pub const SERVER_BUILD: i64 = \([0-9]*\);$/\1/p' crates/core/src/base/product.rs)
 [[ -n $build ]] || { echo 'The build of this server could not be read.' >&2; exit 1; }
 image=muselens-backend:build-$build
 package=$(mktemp -d)
@@ -19,7 +19,7 @@ mkdir "$package"/{bin,database,systemd}
 told=(--build-arg "MUSELENS_COMMIT=$(bash ../scripts/commit.sh)")
 build_with=("${told[@]}" --build-arg "MUSELENS_BUILD_JOBS=${MUSELENS_BUILD_JOBS:-2}")
 docker build --target unified "${build_with[@]}" --build-arg "MUSELENS_BUILD=$build" --build-arg "MUSELENS_MADE=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-    --build-arg "MUSELENS_VERSION=$(sed -n 's/^pub const SERVER_VERSION: &str = "\(.*\)";$/\1/p' crates/core/src/product.rs)" --tag "$image" .
+    --build-arg "MUSELENS_VERSION=$(sed -n 's/^pub const SERVER_VERSION: &str = "\(.*\)";$/\1/p' crates/core/src/base/product.rs)" --tag "$image" .
 docker build --target compact-operations "${build_with[@]}" --output "type=local,dest=$package/bin" .
 # The container has the same folders everywhere, so nothing in it names one of this computer.
 here=(-e "$(cd .. && pwd -P)/")

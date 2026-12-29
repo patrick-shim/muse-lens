@@ -34,7 +34,11 @@ impl Owner {
         files(&self.root, &self.root, &mut all);
         let sums = self.photos.iter();
         let sums: Vec<String> = sums
-            .map(|photo| muselens_media::bytes::hash_bytes(photo).unwrap().sha256)
+            .map(|photo| {
+                muselens_media::base::bytes::hash_bytes(photo)
+                    .unwrap()
+                    .sha256
+            })
             .collect();
         all.into_iter()
             .filter_map(|(path, sum)| Some((path, sums.iter().position(|known| *known == sum)?)))

@@ -11,10 +11,10 @@ import {
   type AutoChoice,
   type AutoTarget,
   type CaptionHome,
-} from '../contracts';
-import { modelName, type Chosen } from '../chosen';
-import { exact, object, uuid, ClientFault } from '../protocol';
-import type { PrivateFiles } from '../system';
+} from '../base/contracts';
+import { modelName, type Chosen } from '../base/chosen';
+import { exact, object, uuid, ClientFault } from '../base/protocol';
+import type { PrivateFiles } from '../base/system';
 
 /** The caption program of one data folder. */
 export interface CaptionPlace {

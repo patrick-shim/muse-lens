@@ -340,6 +340,6 @@ test('what moves without end is only moved, turned or faded', async () => {
 test('a narrow pipeline says the same counts as a list', async (t) => {
   const page = await open(t, 'collect', { viewport: PHONE });
   assert.equal(await page.locator('.sui-flow-photo').first().isVisible(), false);
-  for (const words of ['내려받기', '486장', 'NAS에 저장', '349장', '사람 없는 사진 71장'])
+  for (const words of ['내려받기', '486장', '저장', '349장', '사람 없는 사진 71장'])
     await page.getByText(words).first().waitFor();
 });

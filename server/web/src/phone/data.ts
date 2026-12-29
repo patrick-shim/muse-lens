@@ -2,8 +2,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { requestProblem } from 'muselens-ui';
 import type { Phone, Phones } from '../../../generated/web-v1';
-import { change, get, isProblem } from '../api';
-import { useAgain } from '../reading';
+import { change, get, isProblem } from '../base/api';
+import { useAgain } from '../base/reading';
 import { ability, ownId, ownName, subscribe, unsubscribe } from './browser';
 
 export function usePhones() {

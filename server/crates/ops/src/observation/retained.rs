@@ -224,7 +224,8 @@ pub(super) fn archive_candidates(
             increment(counts, "archive_excluded_non_photo_instances")?;
             continue;
         }
-        if !(1..=muselens_core::media::MAX_IMAGE_BYTES).contains(&stored.identity.byte_size) {
+        if !(1..=muselens_core::photos::media::MAX_IMAGE_BYTES).contains(&stored.identity.byte_size)
+        {
             increment(counts, "archive_excluded_out_of_bound_instances")?;
             continue;
         }

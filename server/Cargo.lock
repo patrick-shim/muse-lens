@@ -1616,7 +1616,7 @@ dependencies = [
 
 [[package]]
 name = "muselens-cli"
-version = "0.0.45"
+version = "0.0.46"
 dependencies = [
  "axum",
  "chrono",
@@ -1637,7 +1637,7 @@ dependencies = [
 
 [[package]]
 name = "muselens-contract-gen"
-version = "0.0.45"
+version = "0.0.46"
 dependencies = [
  "muselens-core",
  "schemars",
@@ -1650,7 +1650,7 @@ dependencies = [
 
 [[package]]
 name = "muselens-core"
-version = "0.0.45"
+version = "0.0.46"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -1676,7 +1676,7 @@ dependencies = [
 
 [[package]]
 name = "muselens-http"
-version = "0.0.45"
+version = "0.0.46"
 dependencies = [
  "async-trait",
  "axum",
@@ -1710,7 +1710,7 @@ dependencies = [
 
 [[package]]
 name = "muselens-logs"
-version = "0.0.45"
+version = "0.0.46"
 dependencies = [
  "chrono",
  "muselens-core",
@@ -1723,7 +1723,7 @@ dependencies = [
 
 [[package]]
 name = "muselens-media"
-version = "0.0.45"
+version = "0.0.46"
 dependencies = [
  "async-trait",
  "blake3",
@@ -1749,7 +1749,7 @@ dependencies = [
 
 [[package]]
 name = "muselens-ops"
-version = "0.0.45"
+version = "0.0.46"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1778,7 +1778,7 @@ dependencies = [
 
 [[package]]
 name = "muselens-postgres"
-version = "0.0.45"
+version = "0.0.46"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1800,7 +1800,7 @@ dependencies = [
 
 [[package]]
 name = "muselens-release"
-version = "0.0.45"
+version = "0.0.46"
 dependencies = [
  "clap",
  "ed25519-dalek",
@@ -1816,7 +1816,7 @@ dependencies = [
 
 [[package]]
 name = "muselens-terminal"
-version = "0.0.45"
+version = "0.0.46"
 dependencies = [
  "chrono",
  "clap",

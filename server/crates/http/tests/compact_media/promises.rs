@@ -2,8 +2,10 @@
 //! records that keep their promises.
 use super::support::{Client, Harness};
 use axum::http::StatusCode;
-use muselens_core::{contracts::records_check::RecordsCheck, records_check::RecordsReader as _};
-use muselens_postgres::promises::Records;
+use muselens_core::{
+    archive::records_check::RecordsReader as _, contracts::records_check::RecordsCheck,
+};
+use muselens_postgres::base::promises::Records;
 use serde_json::{Value, json};
 use std::sync::Mutex;
 use uuid::Uuid;

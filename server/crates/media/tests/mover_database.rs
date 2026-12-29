@@ -1,14 +1,16 @@
 //! Ignored, explicitly socket-gated. The archive writer with the real intents and a real
 //! folder, both disposable.
-use muselens_core::{cleanup::Cleanup, contracts::cleanup::DeleteForGood, limits::writer_retry};
+use muselens_core::{
+    archive::cleanup::Cleanup, base::limits::writer_retry, contracts::cleanup::DeleteForGood,
+};
 use muselens_media::{
-    bytes::hash_bytes,
+    base::bytes::hash_bytes,
     mover::{DatabaseJournal, Mover, Outcome, Problem},
     storage::FilesystemArchive,
 };
-use muselens_postgres::{
+use muselens_postgres::archive::{
     cleanup::CleanupRepository,
-    compact_moves::{ArchiveMoves, MoveRequest},
+    moves::{ArchiveMoves, MoveRequest},
 };
 use sqlx::{
     PgPool,

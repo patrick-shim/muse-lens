@@ -1,8 +1,8 @@
 //! What the archive and the database say, and the rule that reconciles them.
 //! Pure decisions only. No files, no SQL.
 use super::Result;
-use muselens_core::media::ByteIdentity;
-use muselens_media::perceptual;
+use muselens_core::photos::media::ByteIdentity;
+use muselens_media::pictures::perceptual;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -158,7 +158,7 @@ impl Plan {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use muselens_media::inventory::record;
+    use muselens_media::library::inventory::record;
     pub(crate) const SEEN: Seen = Seen {
         size: 4,
         mtime_ns: 1_000_000_000,

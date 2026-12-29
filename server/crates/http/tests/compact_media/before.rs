@@ -5,10 +5,10 @@ use super::{
     support::{Client, Harness, lease, png},
 };
 use axum::http::StatusCode;
-use muselens_core::control::{NewProfile, Profiles};
-use muselens_core::media::AnalysisDecision::{self, Human, NoHuman};
-use muselens_media::{checks::Checks, worker::ArchiveWorker};
-use muselens_postgres::jobs::JobRepository;
+use muselens_core::photos::media::AnalysisDecision::{self, Human, NoHuman};
+use muselens_core::services::control::{NewProfile, Profiles};
+use muselens_media::{library::checks::Checks, worker::ArchiveWorker};
+use muselens_postgres::collection::jobs::JobRepository;
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, fs::Permissions, os::unix::fs::PermissionsExt, time::Duration};
 use uuid::Uuid;
@@ -249,7 +249,7 @@ impl Nas {
     /// A finished post of this profile whose photo was missing before.
     async fn missing_post(&self, code: &str, number: u8) -> Vec<u8> {
         let photo = png([200, 0, number, 255]);
-        let bytes = muselens_media::bytes::hash_bytes(&photo).unwrap();
+        let bytes = muselens_media::base::bytes::hash_bytes(&photo).unwrap();
         sqlx::query(
             "WITH photo AS (INSERT INTO library.photos(byte_size,sha256,sha512,blake3,hash_completeness,created_at,first_observed_at)
               VALUES($1,$2,$3,$4,'complete_triple_hash','x','x') RETURNING id),
@@ -358,7 +358,8 @@ async fn skipped_posts_are_opened_again(nas: &mut Nas) {
         .await
         .unwrap();
     // The one of somebody else is none of them.
-    let recent = muselens_postgres::reopened_posts::RecentPosts::new(nas.h.pool.clone());
+    let recent =
+        muselens_postgres::collection::reopened_posts::RecentPosts::new(nas.h.pool.clone());
     let (skipped, opened) = recent.skipped().await.unwrap();
     assert!(skipped >= 3 && opened > skipped, "{skipped} of {opened}");
     // The photos of this test are drawn small.
@@ -845,7 +846,8 @@ async fn a_disconnected_nas_changes_nothing(nas: &mut Nas) {
 /// The second profile of a run is collected although the folder of the first one is no
 /// folder. The first one waits, and is collected once its folder can be read.
 async fn one_unreadable_folder_holds_up_no_other_profile(nas: &mut Nas) {
-    let profiles = muselens_postgres::profiles::ProfileRepository::new(nas.h.pool.clone());
+    let profiles =
+        muselens_postgres::profiles::directory::ProfileRepository::new(nas.h.pool.clone());
     for (username, folder) in [
         ("blocked_fixture", "Blocked"),
         ("blocked_too", "Closed too"),

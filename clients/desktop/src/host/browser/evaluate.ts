@@ -1,8 +1,8 @@
 /** Running a script of the engine in the page, or not at all when the page is another one. */
 import type { WebFrameMain } from 'electron';
-import { profileAddress } from '../instagram';
-import { isBlank } from '../pages';
-import { ClientFault, integer, ownershipDocument } from '../protocol';
+import { profileAddress } from '../instagram/instagram';
+import { isBlank } from './pages';
+import { ClientFault, integer, ownershipDocument } from '../base/protocol';
 import { liveFrame, normalized } from './facts';
 import type { Command, Held } from './held';
 

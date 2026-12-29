@@ -18,11 +18,7 @@ impl Runner {
             }
             // Two in a row, and it is not the profile that cannot be read.
             _ if error.is_list_unread() => self.passed_in_a_row == 0 && self.is_of_all(),
-            Kind::PostFailureCeiling
-                if !error.is_page_changed() && !error.is_person_check_unavailable() =>
-            {
-                self.passed_in_a_row == 0 && self.is_of_all()
-            }
+            _ if error.is_of_these_posts() => self.passed_in_a_row == 0 && self.is_of_all(),
             // Every other post was taken. The rest is looked at in the next run.
             Kind::IncompleteWork => self.passed_in_a_row < UNSEEN_IN_A_ROW && self.is_of_all(),
             _ => error.is_disagreement() && self.passed_in_a_row == 0 && self.is_of_all(),

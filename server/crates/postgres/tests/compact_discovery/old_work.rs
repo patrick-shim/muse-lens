@@ -5,7 +5,7 @@
 //! When `today_leaves_no_new_shape` fails, this version stores something in a new way. Add the
 //! new shape and keep the old ones: they are in the database.
 use super::*;
-use muselens_core::canonical;
+use muselens_core::base::canonical;
 
 /// The settings with which jobs were made. A file here never changes.
 const SETTINGS: [(u64, &str); 3] = [

@@ -15,7 +15,7 @@ import {
   count,
 } from 'muselens-ui';
 import type { GalleryView } from '../../../generated/web-v1';
-import { NotRead, useEnd } from '../reading';
+import { NotRead, useEnd } from '../base/reading';
 import { VIEWS, useFolders, useGallery, useShownCaptions } from './data';
 import { Grid } from './grid';
 import { usePlace } from './place';

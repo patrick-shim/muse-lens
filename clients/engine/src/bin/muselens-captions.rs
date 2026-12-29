@@ -3,21 +3,22 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 mod caption_routes;
 use caption_routes::{
-    Book, Computers, Router,
+    Computers, Router,
+    book::Book,
     desk::{self, ServerDesk},
     history::History,
     judge::PersonGate,
     pass::{Chosen, Pass, Writers},
     report::{self, Report, Retry},
 };
+use muselens_caption_engine::{ARCHIVE_LOCAL, Failure, Provider, Recipe, Settings, Watch};
 #[cfg(test)]
-use muselens_client_engine::media::hash_bytes;
+use muselens_client_engine::base::hash::hash_bytes;
 use muselens_client_engine::{
-    bootstrap,
-    caption_server::CaptionServer,
-    captions::{ARCHIVE_LOCAL, Failure, Provider, Recipe, Settings, Watch},
-    former,
+    app::bootstrap,
+    captions::caption_server::CaptionServer,
     platform::{Current, Directory, FileLock, NativeLock, Platform, PrivateDirectory},
+    upkeep::former,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -212,7 +213,7 @@ async fn run() -> Result<bool> {
         _ => return Err("mode".into()),
     };
     let home = home().ok_or("home")?;
-    let b = bootstrap::load(&muselens_core::app_folder::connection(&home))?;
+    let b = bootstrap::load(&muselens_core::computers::app_folder::connection(&home))?;
     let client = b.control_plane.agent_id;
     let dir = home.join("Captions");
     let book = Book::load(&dir)?;
@@ -275,7 +276,7 @@ fn home() -> Option<PathBuf> {
     return std::env::var_os("MUSELENS_APP_DATA").map(PathBuf::from);
     #[cfg(not(feature = "soak"))]
     Some(
-        muselens_core::app_folder::AppFolder::of_this_computer()?
+        muselens_core::computers::app_folder::AppFolder::of_this_computer()?
             .in_use()
             .to_owned(),
     )

@@ -1,7 +1,7 @@
 //! Files, permissions and locks that macOS and Linux share. Every step works on
 //! open descriptors, so an exchanged name or a symbolic link is refused.
 use super::{FileLock, PrivateDirectory, Stamp};
-use crate::error::{Error, Kind, Result};
+use crate::base::error::{Error, Kind, Result};
 use rustix::fs::{
     AtFlags, FlockOperation, Mode, OFlags, RenameFlags, flock, fstat, open, openat, renameat_with,
     statat,
@@ -65,7 +65,7 @@ impl PrivateDirectory for Directory {
         self.private()?;
         if create {
             rustix::fs::mkdirat(self.fd(), name, Mode::RUSR | Mode::WUSR | Mode::XUSR)
-                .map_err(crate::error::filesystem)?;
+                .map_err(crate::base::error::filesystem)?;
         }
         let fd = openat(
             self.fd(),
@@ -73,15 +73,15 @@ impl PrivateDirectory for Directory {
             OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
             Mode::empty(),
         )
-        .map_err(crate::error::filesystem)?;
-        let root = rustix::io::dup(&self.root).map_err(crate::error::filesystem)?;
+        .map_err(crate::base::error::filesystem)?;
+        let root = rustix::io::dup(&self.root).map_err(crate::base::error::filesystem)?;
         let mut nodes = self
             .nodes
             .iter()
             .map(|node| {
                 Ok(Node {
                     name: node.name.clone(),
-                    fd: rustix::io::dup(&node.fd).map_err(crate::error::filesystem)?,
+                    fd: rustix::io::dup(&node.fd).map_err(crate::base::error::filesystem)?,
                 })
             })
             .collect::<Result<Vec<_>>>()?;
@@ -96,8 +96,10 @@ impl PrivateDirectory for Directory {
     fn entries(&self, maximum: usize) -> Result<Vec<OsString>> {
         self.verify()?;
         let mut result = Vec::new();
-        for entry in rustix::fs::Dir::read_from(self.fd()).map_err(crate::error::filesystem)? {
-            let entry = entry.map_err(crate::error::filesystem)?;
+        for entry in
+            rustix::fs::Dir::read_from(self.fd()).map_err(crate::base::error::filesystem)?
+        {
+            let entry = entry.map_err(crate::base::error::filesystem)?;
             let name = OsStr::from_bytes(entry.file_name().to_bytes());
             if name == "." || name == ".." {
                 continue;
@@ -117,7 +119,7 @@ impl PrivateDirectory for Directory {
             OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
             Mode::empty(),
         )
-        .map_err(crate::error::filesystem)?;
+        .map_err(crate::base::error::filesystem)?;
         let mut result = Self {
             root,
             nodes: Vec::new(),
@@ -136,14 +138,14 @@ impl PrivateDirectory for Directory {
                 Ok(fd) => fd,
                 Err(error) if create && error == rustix::io::Errno::NOENT => {
                     rustix::fs::mkdirat(parent, name, Mode::RUSR | Mode::WUSR | Mode::XUSR)
-                        .map_err(crate::error::filesystem)?;
+                        .map_err(crate::base::error::filesystem)?;
                     openat(
                         parent,
                         name,
                         OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
                         Mode::empty(),
                     )
-                    .map_err(crate::error::filesystem)?
+                    .map_err(crate::base::error::filesystem)?
                 }
                 Err(_) => return Err(Error::new(Kind::Bootstrap)),
             };
@@ -159,8 +161,8 @@ impl PrivateDirectory for Directory {
         let mut parent = &self.root;
         for node in &self.nodes {
             let visible = statat(parent, &node.name, AtFlags::SYMLINK_NOFOLLOW)
-                .map_err(crate::error::filesystem)?;
-            let held = fstat(&node.fd).map_err(crate::error::filesystem)?;
+                .map_err(crate::base::error::filesystem)?;
+            let held = fstat(&node.fd).map_err(crate::base::error::filesystem)?;
             if visible.st_dev != held.st_dev
                 || visible.st_ino != held.st_ino
                 || visible.st_mode != held.st_mode
@@ -174,7 +176,7 @@ impl PrivateDirectory for Directory {
     }
     fn private(&self) -> Result<()> {
         self.verify()?;
-        let m = fstat(self.fd()).map_err(crate::error::filesystem)?;
+        let m = fstat(self.fd()).map_err(crate::base::error::filesystem)?;
         if m.st_uid != rustix::process::getuid().as_raw() || m.st_mode & 0o077 != 0 {
             return Err(Error::new(Kind::Bootstrap));
         }
@@ -199,11 +201,11 @@ impl PrivateDirectory for Directory {
                 },
             Mode::RUSR | Mode::WUSR,
         )
-        .map_err(crate::error::filesystem)?;
+        .map_err(crate::base::error::filesystem)?;
         let file = File::from(fd);
-        let m = file.metadata().map_err(crate::error::filesystem)?;
-        let visible =
-            statat(self.fd(), name, AtFlags::SYMLINK_NOFOLLOW).map_err(crate::error::filesystem)?;
+        let m = file.metadata().map_err(crate::base::error::filesystem)?;
+        let visible = statat(self.fd(), name, AtFlags::SYMLINK_NOFOLLOW)
+            .map_err(crate::base::error::filesystem)?;
         if !m.is_file()
             || m.nlink() != 1
             || visible.st_dev as u64 != m.dev()
@@ -220,8 +222,8 @@ impl PrivateDirectory for Directory {
         // Any file that is private to this user, also one with other owner bits.
         let _ = self.open_file(name, false, true)?;
         rustix::fs::unlinkat(self.fd(), name, AtFlags::empty())
-            .map_err(crate::error::filesystem)?;
-        rustix::fs::fsync(self.fd()).map_err(crate::error::filesystem)?;
+            .map_err(crate::base::error::filesystem)?;
+        rustix::fs::fsync(self.fd()).map_err(crate::base::error::filesystem)?;
         self.verify()
     }
     fn create_file(&self, name: &OsStr) -> Result<File> {
@@ -234,7 +236,7 @@ impl PrivateDirectory for Directory {
                 OFlags::RDWR | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
                 Mode::RUSR | Mode::WUSR,
             )
-            .map_err(crate::error::filesystem)?,
+            .map_err(crate::base::error::filesystem)?,
         );
         self.verify_file(name, &file, true)?;
         Ok(file)
@@ -246,9 +248,9 @@ impl PrivateDirectory for Directory {
         } else {
             self.verify()?;
         }
-        let held = file.metadata().map_err(crate::error::filesystem)?;
-        let visible =
-            statat(self.fd(), name, AtFlags::SYMLINK_NOFOLLOW).map_err(crate::error::filesystem)?;
+        let held = file.metadata().map_err(crate::base::error::filesystem)?;
+        let visible = statat(self.fd(), name, AtFlags::SYMLINK_NOFOLLOW)
+            .map_err(crate::base::error::filesystem)?;
         if !held.is_file()
             || held.nlink() != 1
             || held.dev() != visible.st_dev as u64
@@ -270,34 +272,38 @@ impl PrivateDirectory for Directory {
         match statat(self.fd(), name, AtFlags::SYMLINK_NOFOLLOW) {
             Ok(_) => Ok(true),
             Err(error) if error == rustix::io::Errno::NOENT => Ok(false),
-            Err(error) => Err(crate::error::filesystem(error)),
+            Err(error) => Err(crate::base::error::filesystem(error)),
         }
     }
     fn sync(&self) -> Result<()> {
         self.private()?;
-        rustix::fs::fsync(self.fd()).map_err(crate::error::filesystem)?;
+        rustix::fs::fsync(self.fd()).map_err(crate::base::error::filesystem)?;
         self.verify()
     }
     fn exact_private_directory(&self) -> Result<bool> {
         self.private()?;
-        Ok(fstat(self.fd()).map_err(crate::error::filesystem)?.st_mode & 0o777 == 0o700)
+        Ok(fstat(self.fd())
+            .map_err(crate::base::error::filesystem)?
+            .st_mode
+            & 0o777
+            == 0o700)
     }
     fn remove_file(&self, name: &OsStr, file: &File) -> Result<()> {
         self.verify_file(name, file, true)?;
         rustix::fs::unlinkat(self.fd(), name, AtFlags::empty())
-            .map_err(crate::error::filesystem)?;
+            .map_err(crate::base::error::filesystem)?;
         self.sync()
     }
     fn remove_directory(&self, name: &OsStr, directory: &Self) -> Result<()> {
         let visible = self.child(name, false)?;
         directory.private()?;
-        let expected = fstat(directory.fd()).map_err(crate::error::filesystem)?;
-        let actual = fstat(visible.fd()).map_err(crate::error::filesystem)?;
+        let expected = fstat(directory.fd()).map_err(crate::base::error::filesystem)?;
+        let actual = fstat(visible.fd()).map_err(crate::base::error::filesystem)?;
         if expected.st_dev != actual.st_dev || expected.st_ino != actual.st_ino {
             return Err(Error::new(Kind::Bootstrap));
         }
         rustix::fs::unlinkat(self.fd(), name, AtFlags::REMOVEDIR)
-            .map_err(crate::error::filesystem)?;
+            .map_err(crate::base::error::filesystem)?;
         self.sync()
     }
     fn rename_file(
@@ -323,7 +329,7 @@ impl PrivateDirectory for Directory {
                 RenameFlags::NOREPLACE,
             )
         }
-        .map_err(crate::error::filesystem)?;
+        .map_err(crate::base::error::filesystem)?;
         destination.verify_file(target, file, true)
     }
 }
@@ -331,7 +337,7 @@ impl PrivateDirectory for Directory {
 pub struct FileStamp(u64, u64, u64, i64, i64, i64, i64);
 impl Stamp for FileStamp {
     fn of(file: &File) -> Result<Self> {
-        let m = file.metadata().map_err(crate::error::filesystem)?;
+        let m = file.metadata().map_err(crate::base::error::filesystem)?;
         Ok(Self(
             m.dev(),
             m.ino(),
@@ -373,7 +379,7 @@ impl Drop for NativeLock {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bootstrap::{atomic_private, private_directory, read_regular};
+    use crate::app::bootstrap::{atomic_private, private_directory, read_regular};
     use std::os::unix::{
         ffi::OsStrExt,
         fs::{PermissionsExt, symlink},

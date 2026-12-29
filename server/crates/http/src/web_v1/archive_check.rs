@@ -1,15 +1,15 @@
 //! The check of the whole archive: when it runs, what it found, and the answer to its
 //! question. Open at home only, as the names of files are in it.
 use super::{ApiResult, WebV1State, cleanup::asked, signed_in};
-use crate::routers::Routes;
+use crate::base::routers::Routes;
 use axum::{
     Json,
     extract::{FromRef, Request, State},
     http::HeaderMap,
 };
 use muselens_core::{
+    archive::library_check::ArchiveCheckDesk,
     contracts::archive_check::{AnswerCheck, ArchiveCheck, ChangeCheckSchedule, RunCheck},
-    library_check::ArchiveCheckDesk,
 };
 use std::sync::Arc;
 

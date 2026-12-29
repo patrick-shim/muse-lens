@@ -1,8 +1,8 @@
 //! Runs the archive writer against an archive on which the owner, crashes and lost answers
 //! act between any two calls. Every file is followed by its entry number: the writer never
 //! copies, so a file is lost when its number has no name outside the working folder.
-use muselens_core::{Error, ErrorKind, Result, names::collision_key};
-use muselens_media::bytes::hash_bytes;
+use muselens_core::{Error, ErrorKind, Result, names::photo_names::collision_key};
+use muselens_media::base::bytes::hash_bytes;
 use muselens_media::mover::{
     ArchiveFiles, Checked, Closed, Entry, Expected, FilePath, Folder, IN_USE, Lease, Linked,
     MoveJournal, Mover, Order, Outcome, Slot, Source, WORK_FOLDER,

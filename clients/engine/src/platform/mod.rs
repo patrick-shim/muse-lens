@@ -3,7 +3,8 @@
 //!
 //! A system is one type that implements [`Platform`]. A new capability becomes a
 //! further trait and associated type here, with one implementation per system.
-use crate::error::{Error, Kind, Result};
+use crate::base::error::{Error, Kind, Result};
+use muselens_core::names::computer_names::shown_name;
 use std::{
     ffi::{OsStr, OsString},
     fs::File,
@@ -11,6 +12,8 @@ use std::{
     time::Duration,
 };
 
+#[cfg(unix)]
+pub mod launchd;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(unix)]
@@ -34,6 +37,14 @@ pub type NativeLock = <Current as Platform>::Lock;
 pub type Keys = <Current as Platform>::Keys;
 pub type Decoder = <Current as Platform>::Decoder;
 
+/// What the system calls this computer. The desktop app reports it.
+pub fn host_name() -> Option<String> {
+    std::env::var("MUSELENS_HOST_NAME")
+        .ok()
+        .map(|name| shown_name(&name))
+        .filter(|name| !name.is_empty())
+}
+
 pub trait Platform {
     type Directory: PrivateDirectory;
     type Lock: FileLock;
@@ -54,7 +65,8 @@ pub trait Platform {
         "known_posts_contracts",
         "open_list_contracts",
         "pace_contracts",
-        muselens_core::connecting::MACHINE,
+        muselens_core::computers::connecting::MACHINE,
+        muselens_core::computers::connecting::COMPUTER_NAME,
         muselens_core::contracts::updates::CAPABILITY,
     ];
     /// The native processor and its models, as they lie in the installed app.

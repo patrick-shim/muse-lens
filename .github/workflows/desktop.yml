@@ -14,16 +14,11 @@ on:
         type: boolean
         description: Also Windows on ARM, in the same setup
         default: false
-      setup_run:
-        type: string
-        description: Only check the Windows setup that this earlier run made (its number)
-        default: ''
   # From build.yml. release.yml signs and publishes the same files.
   workflow_call:
     inputs:
       platform: { type: string, default: both }
       arm64: { type: boolean, default: false }
-      setup_run: { type: string, default: '' }
 permissions:
   contents: read
   actions: read
@@ -32,7 +27,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   windows:
-    if: inputs.platform != 'mac' && !inputs.setup_run
+    if: inputs.platform != 'mac'
     strategy:
       fail-fast: false
       matrix:
@@ -181,7 +176,6 @@ jobs:
             cargo +1.90.0 test --locked --test update_installed -- --ignored --nocapture
           codesign --verify --deep --strict "$app"
           # Or every update would wait for the password of the computer.
-          ! security find-generic-password -s 'Scrapper Safe Storage'
           ! security find-generic-password -s 'MuseLens Safe Storage'
       # The other direction. An app that cannot be replaced by the next version leaves its owner
       # with it, so no such app may be published.
@@ -189,22 +183,20 @@ jobs:
         timeout-minutes: 12
         run: |
           set -euo pipefail
-          key=$(node clients/desktop/tests/next.mjs key "$RUNNER_TEMP/next.key")
-          trusted=server/crates/release/src/signature.rs
-          sed -i '' -E "s/^    &\[\"[0-9a-f]{64}\"\];$/    \&[\"$key\"];/" "$trusted"
-          grep -qF "$key" "$trusted"
+          node clients/desktop/tests/next.mjs key "$RUNNER_TEMP/next.key" server/crates/release/src/signature.rs
           export CARGO_TARGET_DIR=$HOME/muselens-build/cargo-test CARGO_INCREMENTAL=0
           (cd clients/engine && cargo +1.90.0 build --locked --bin muselens-engine)
-          node clients/desktop/tests/next.mjs "$app" "$CARGO_TARGET_DIR/debug/muselens-engine" "$RUNNER_TEMP/next.key"
+          node clients/desktop/tests/next.mjs make "$app" "$RUNNER_TEMP/next.dmg"
+          node clients/desktop/tests/next.mjs "$app" "$CARGO_TARGET_DIR/debug/muselens-engine" "$RUNNER_TEMP/next.key" "$RUNNER_TEMP/next.dmg"
+  # The same as `release-windows.ps1 -Mode update` on an own computer.
   installed:
     needs: installer
-    if: ${{ !cancelled() && (needs.installer.result == 'success' || inputs.setup_run) }}
     strategy:
       fail-fast: false
       matrix:
         runner: ${{ fromJSON(inputs.arm64 && '["windows-2025","windows-11-arm"]' || '["windows-2025"]') }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -215,71 +207,19 @@ jobs:
           package-manager-cache: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          pattern: Windows-Setup-*
-          merge-multiple: true
-          run-id: ${{ inputs.setup_run || github.run_id }}
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/setup
-      # The person has 0.00.10. Its login must live through the update, and through going back.
-      - name: Update from 0.00.10, start, remove and go back
+          path: ${{ runner.temp }}/built
+          pattern: '{x64,Windows-Setup-*}'
+      - name: Install, update, go back, change to the version after it, remove
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $app = Join-Path $env:LOCALAPPDATA 'Programs/MuseLens'
-          $data = Join-Path $env:LOCALAPPDATA 'MuseLens'
-          # The names before 0.00.13.
-          $formerApp = Join-Path $env:LOCALAPPDATA 'Programs/InstagramScrapper/Scrapper.exe'
-          $formerData = Join-Path $env:LOCALAPPDATA 'Neostation/Scrapper.Chromium'
-          $version = (Get-Content clients/desktop/package.json | ConvertFrom-Json).version
-          $new = (Get-Item "$env:RUNNER_TEMP/setup/*-Windows-Setup.exe").FullName
-          $old = "$env:RUNNER_TEMP/old/Scrapper-Windows-Setup.exe"
-          function Install($setup) {
-            $done = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
-            if ($done.ExitCode) { throw "Installation failed $($done.ExitCode)" }
-          }
-          function Check([string[]] $flags) {
-            $program = if ($flags -contains '--old') { $formerApp } else { "$app/MuseLens.exe" }
-            node clients/desktop/tests/installed.mjs $program @flags
-            if ($LASTEXITCODE) { throw "Check failed: $flags" }
-          }
-          function Uninstall {
-            $done = Start-Process "$app/unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
-            if ($done.ExitCode -or (Test-Path "$app/MuseLens.exe")) { throw 'Uninstall failed.' }
-          }
-          # A repository that began later does not have it. Then the new version updates itself.
-          $releases = gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name'
-          if ($LASTEXITCODE) { throw 'The releases could not be read.' }
-          $known = $releases -contains '0.00.10'
-          if ($known) {
-            gh release download 0.00.10 --repo $env:GITHUB_REPOSITORY --pattern Scrapper-Windows-Setup.exe --dir "$env:RUNNER_TEMP/old"
-            if ((Get-FileHash $old).Hash -ne 'e3cad0cf54dc7c08ba0b2ab3e32016986b9909162f7abb097e894f15228d8426') { throw 'Not the known 0.00.10' }
-            Install $old; Check '--old'
-            Install $new; Check '--signed-in'
-            if (Test-Path $formerData) { throw 'The data did not move.' }
-            Uninstall
-            if (!(Test-Path $data)) { throw 'Removing the app removed its data.' }
-            Remove-Item -Recurse -Force $data
-            New-Item -ItemType Directory -Force (Split-Path $formerData) | Out-Null
-            Move-Item "$data-before-$version" $formerData
-            Install $old; Check '--old','--signed-in'
-            # The new one again, for its updater.
-            Install $new
-          } else {
-            Install $new; Check
-            # The copy that this first start made is in the way of the updater's test.
-            Remove-Item -Recurse -Force "$data-before-$version"
-          }
-          # The updater of the app with this very setup: once it has to come back, once to stay.
+          $PSNativeCommandUseErrorActionPreference = $true
           rustup toolchain install 1.90.0 --profile minimal --no-self-update
-          $env:MUSELENS_UPDATE_APP = $app
-          $env:MUSELENS_UPDATE_PACKAGE = $new
-          Push-Location clients/engine
-          cargo +1.90.0 test --locked --test update_installed -- --ignored --nocapture
-          if ($LASTEXITCODE) { throw 'The update of the installed app failed.' }
-          Pop-Location
-          Add-Content $env:GITHUB_STEP_SUMMARY '- [x] The updater replaced the installed version, and brought it back when no server answered'
-          Uninstall
-          if ($known) { Add-Content $env:GITHUB_STEP_SUMMARY '- [x] Updated from 0.00.10 with its login, removed, and went back to 0.00.10' }
-          Get-FileHash $new | ForEach-Object { Add-Content $env:GITHUB_STEP_SUMMARY "SHA-256 $($_.Hash.ToLower())" }
+          $setup = Get-Item "$env:RUNNER_TEMP/built/Windows-Setup-*/*-Windows-Setup.exe"
+          # Updates name the x64 setup only, so on ARM there is no version after it.
+          $app = '${{ matrix.runner }}' -eq 'windows-2025' ? "$env:RUNNER_TEMP/built/x64/MuseLens-win32-x64" : ''
+          ./clients/windows/Scripts/Prepare-UpdateTest.ps1 -Setup $setup -App $app -OutputDirectory "$env:RUNNER_TEMP/test"
+          ./clients/windows/Scripts/Test-Update.ps1 "$env:RUNNER_TEMP/test"
+          Add-Content $env:GITHUB_STEP_SUMMARY '- [x] The updater replaced the installed app and brought it back when no server answered'
+          if ($app) { Add-Content $env:GITHUB_STEP_SUMMARY '- [x] The button brought the version after it' }
+          Add-Content $env:GITHUB_STEP_SUMMARY "SHA-256 $((Get-FileHash $setup).Hash.ToLower())"

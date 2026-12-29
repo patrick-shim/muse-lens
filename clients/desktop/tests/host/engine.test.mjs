@@ -7,7 +7,7 @@ import test from 'node:test';
 import { engineOfScripts, programs } from './system.mjs';
 
 const { EngineHost } = await engineOfScripts();
-const { AwakeLimit } = await import('../../out/test/host/awake-limit.mjs');
+const { AwakeLimit } = await import('../../out/test/host/base/awake-limit.mjs');
 // Windows ends a program at once with every signal, so only the word can be tested there.
 const signals = { skip: process.platform === 'win32' };
 const result = { v: 1, type: 'result', ok: true, message: 'Finished.', summary: {} };

@@ -1,7 +1,7 @@
 //! Starting the app without its window, and ending it.
 use super::{channel, watch};
 use crate::outcome::{Done, Exit, Failure, Out};
-use muselens_core::app_folder::refused;
+use muselens_core::computers::app_folder::refused;
 use serde_json::{Value, json};
 use std::{
     path::{Path, PathBuf},
@@ -165,7 +165,7 @@ pub(super) async fn start(
         .map_err(|error| {
             Failure::usage(format!(
                 "앱을 켜지 못했습니다: {}",
-                crate::show::why(&error)
+                crate::shared::show::why(&error)
             ))
         })?;
     let end = Instant::now() + Duration::from_secs(options.timeout);

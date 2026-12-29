@@ -42,12 +42,14 @@ function ordinal(label) {
 }
 const only = (what, ...keys) => assert.deepEqual(Object.keys(what).filter(key => !keys.includes(key)), [], 'release.json');
 const count = (value, name) => assert(Number.isSafeInteger(value) && value > 0 && value <= 65535, name);
-only(original, 'name', 'repository', 'stage', 'client', 'server', 'database');
+only(original, 'name', 'repository', 'branch', 'stage', 'client', 'server', 'database');
 only(original.client, 'version', 'build', 'contract', 'asks_below', 'notes');
 only(original.server, 'version', 'build', 'contract', 'notes');
 for (const part of PARTS) only(original[part].contract, 'number', 'accepts_from');
 only(original.database, 'version', 'schemas', 'sql');
 const release = structuredClone(original);
+// The branch that work goes to. check.mjs compares with it.
+assert.match(original.branch, /^[\w./-]+$/, 'branch');
 const {name, repository, client, server, database} = release;
 if (mode === '--stage') {
   assert(ordinal(args[0]) > ordinal(release.stage), `The stage is ${release.stage} already.`);
@@ -55,7 +57,7 @@ if (mode === '--stage') {
 }
 /** What each side is made of. What the versions themselves are written into is no change. */
 const SOURCES = {client: ['clients', 'ui'], server: ['server']};
-const NO_CHANGE = ['**/tests/**', '**/tests.rs', '**/*.test.mjs', '**/*.md', 'server/crates/core/src/product.rs',
+const NO_CHANGE = ['**/tests/**', '**/tests.rs', '**/*.test.mjs', '**/*.md', 'server/crates/core/src/base/product.rs',
   'clients/desktop/src/shared/release.ts', 'clients/mac/DesktopClient/scripts/version.mjs'];
 const git = (...told) => {
   const {status, stdout} = spawnSync('git', ['-C', root, ...told], {encoding: 'utf8', maxBuffer: 1 << 28});
@@ -119,9 +121,9 @@ let identity = read(IDENTITY).trim();
 /** The SQL that a database is made with, without its comments and line breaks: what the identity of
     a made database shows, and what it does not, which are the rights and the first rows. */
 function made() {
-  const setup = read('server/crates/postgres/src/compact_setup.rs');
-  const list = [...setup.match(/const DDL: &\[&str\] = &\[([^\]]*)\]/)[1].matchAll(/include_str!\("\.\.\/(.*?)"\)/g)];
-  assert(list.length > 5, 'compact_setup.rs');
+  const setup = read('server/crates/postgres/src/base/setup.rs');
+  const list = [...setup.match(/const DDL: &\[&str\] = &\[([^\]]*)\]/)[1].matchAll(/include_str!\("(?:\.\.\/)+(.*?)"\)/g)];
+  assert(list.length > 5, 'setup.rs');
   const plain = path => read(`server/crates/postgres/${path}`).replace(/--.*$/gm, '').replace(/\s+/g, ' ').trim();
   const rights = [];
   const structure = list.map(([, path]) => plain(path).replace(/\b(GRANT|REVOKE) [^;]*;/g, right => (rights.push(right), '')));
@@ -174,8 +176,8 @@ function replace(file, pattern, value, expected = 1) {
 }
 expect(file, JSON.stringify(release,null,2)+'\n');
 expect(IDENTITY, identity+'\n');
-expect('server/crates/core/src/product.rs', `// Generated from release.json by scripts/release.mjs. What the numbers mean: VERSIONS.md
-use crate::contract::Contract;
+expect('server/crates/core/src/base/product.rs', `// Generated from release.json by scripts/release.mjs. What the numbers mean: VERSIONS.md
+use crate::base::contract::Contract;
 
 pub const CLIENT_VERSION: &str = "${client.version}";
 pub const CLIENT_BUILD: i64 = ${client.build};
@@ -197,7 +199,7 @@ pub const PRODUCT_NAME: &str = "${name}";
 /// Where releases are published.
 pub const PRODUCT_REPOSITORY: &str = "${repository}";
 `);
-expect('ui/src/product.ts',
+expect('ui/src/base/product.ts',
   "// Generated from release.json by scripts/release.mjs.\nexport const PRODUCT_NAME = '"+name+"';\n");
 // The crates in `server` have its version, also where the client is built with them.
 const CLIENT_CRATES = ['muselens-caption-engine', 'muselens-client-engine'];

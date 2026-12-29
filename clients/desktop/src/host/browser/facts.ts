@@ -1,9 +1,9 @@
 /** What is known of a command to a page that did not end well. */
 import type { WebContents, WebFrameMain } from 'electron';
-import { sameRoute } from '../addresses';
-import { isBlank } from '../pages';
-import { ClientFault, type Request } from '../protocol';
-import type { NavigationNetworkObservation } from '../rate-limit-response';
+import { sameRoute } from './addresses';
+import { isBlank } from './pages';
+import { ClientFault, type Request } from '../base/protocol';
+import type { NavigationNetworkObservation } from '../instagram/rate-limit-response';
 
 export function normalized(value: unknown): string {
   if (value === null || value === undefined) return '';

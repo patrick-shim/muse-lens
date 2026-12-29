@@ -7,31 +7,32 @@ use axum::{
 use chrono::Utc;
 use muselens_core::{
     Error, Result,
-    configuration::{ValidatedConfiguration, default_configuration},
-    control::*,
-    media::*,
-    settings::{DatabaseProcessSettings, WorkerProcessSettings},
+    photos::media::*,
+    services::control::*,
+    setup::{
+        configuration::{ValidatedConfiguration, default_configuration},
+        settings::{DatabaseProcessSettings, WorkerProcessSettings},
+    },
 };
 use muselens_http::{
     api::{self, ApiState},
     web_v1,
 };
 use muselens_media::{
-    bytes::hash_bytes,
-    decoder::NativeImageInspector,
+    base::bytes::hash_bytes,
+    pictures::decoder::NativeImageInspector,
     storage::{FilesystemArchive, StagingStore},
     worker::ArchiveWorker,
 };
-use muselens_postgres::maintenance::MaintenanceRepository;
+use muselens_postgres::base::maintenance::MaintenanceRepository;
 use muselens_postgres::{
-    agents::{AgentAdministrationRepository, AgentRepository},
-    archives::ArchiveRegistryRepository,
-    caption_claims::CaptionRepository,
-    configurations::ConfigurationRepository,
-    jobs::JobRepository,
-    profiles::ProfileRepository,
-    schema::BrowserCapacity,
-    web_library::LibraryRepository,
+    archive::archives::ArchiveRegistryRepository,
+    base::schema::BrowserCapacity,
+    captions::caption_claims::CaptionRepository,
+    collection::jobs::JobRepository,
+    computers::agents::{AgentAdministrationRepository, AgentRepository},
+    profiles::{configurations::ConfigurationRepository, directory::ProfileRepository},
+    screens::library::LibraryRepository,
 };
 use serde_json::{Value, json};
 use sqlx::{
@@ -44,7 +45,7 @@ use uuid::Uuid;
 /// The checks of a server are tested where they are.
 struct NoHealth;
 #[async_trait::async_trait]
-impl muselens_core::web_views::HealthReader for NoHealth {
+impl muselens_core::services::web_views::HealthReader for NoHealth {
     async fn health(&self) -> Result<muselens_core::contracts::web::ServerHealth> {
         Err(Error::unavailable("Not here."))
     }
@@ -134,7 +135,9 @@ impl Harness {
             .expect("Disconnected fixture connection");
         let safe:bool=sqlx::query_scalar("SELECT current_database()='muselens_db' AND current_user='muselens_runtime' AND current_setting('listen_addresses')='' AND current_setting('server_version_num')::integer/10000=18 AND NOT rolsuper AND NOT rolcreatedb FROM pg_roles WHERE rolname=current_user").fetch_one(&pool).await.unwrap();
         assert!(safe);
-        muselens_postgres::schema::verify(&pool).await.unwrap();
+        muselens_postgres::base::schema::verify(&pool)
+            .await
+            .unwrap();
         let files = tempfile::tempdir().unwrap();
         let staging_root = files.path().join("staging");
         let archive_root = files.path().join("archive");
@@ -159,23 +162,29 @@ impl Harness {
                     .with_capacity(BrowserCapacity::Dedicated),
             )),
             pace: Arc::new(
-                muselens_postgres::pace::PaceRepository::new(pool.clone(), vec![42; 64]).unwrap(),
+                muselens_postgres::collection::pace::PaceRepository::new(
+                    pool.clone(),
+                    vec![42; 64],
+                )
+                .unwrap(),
             ),
-            discovery: Arc::new(muselens_postgres::discovery::DiscoveryRepository::new(
+            discovery: Arc::new(
+                muselens_postgres::collection::discovery::DiscoveryRepository::new(pool.clone()),
+            ),
+            posts: Arc::new(muselens_postgres::collection::posts::PostRepository::new(
                 pool.clone(),
             )),
-            posts: Arc::new(muselens_postgres::posts::PostRepository::new(pool.clone())),
-            uploads: Arc::new(muselens_postgres::uploads::UploadRepository::new(
+            uploads: Arc::new(muselens_postgres::photos::uploads::UploadRepository::new(
                 pool.clone(),
             )),
             receipts: Arc::new(
-                muselens_postgres::analysis_receipts::AnalysisReceiptRepository::new(
+                muselens_postgres::photos::analysis_receipts::AnalysisReceiptRepository::new(
                     pool.clone(),
                     1048576,
                 ),
             ),
             staging: Arc::new(StagingStore::new(staging_root.clone(), 1048576)),
-            updates: muselens_http::updates::Updates::default()
+            updates: muselens_http::base::updates::Updates::default()
                 .with_maintenance(Arc::new(MaintenanceRepository::new(pool.clone()))),
             protocol_version: 1,
             max_json_bytes: 65536,
@@ -201,7 +210,7 @@ impl Harness {
         });
         let logs = api::logs_router(api::LogsState::new(
             state.agents.clone(),
-            Arc::new(muselens_postgres::log_names::LogNameRepository::new(
+            Arc::new(muselens_postgres::base::log_names::LogNameRepository::new(
                 pool.clone(),
             )),
             false,

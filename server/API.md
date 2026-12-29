@@ -149,7 +149,7 @@ here changes a photo, its place, a post or a job of the browser.
   worklist again after the new posts, and Resume gives `redeclare` for the missing slides.
   So is a [skipped post](#skipped-posts). A post that a job took with every slide before it
   ended without success counts as finished and is not on a worklist again.
-  The limits are in `crates/core/src/limits.rs`.
+  The limits are in `crates/core/src/base/limits.rs`.
 - On the compact server a job begins when it is given out for the first time. Until then it
   only reserves its profile: it starts with the active configuration, the profile's
   settings and folder, and `scope.published_at_or_before` of that moment. Later claims of
@@ -168,7 +168,7 @@ here changes a photo, its place, a post or a job of the browser.
 All computers share one set of limits, one rest and one wait after a 429, whichever account
 of the owner each of them is signed in with: Instagram may see that they belong together. Up
 to build 203 each account had its own. The server decides with the clock of its database. The limits are at
-the top of `crates/core/src/pace.rs`. This only reduces the load on Instagram. It never
+the top of `crates/core/src/collection/pace.rs`. This only reduces the load on Instagram. It never
 imitates a person, changes the login or passes a check screen.
 
 - `login` is the number of the signed-in account, never its name. The server stores only

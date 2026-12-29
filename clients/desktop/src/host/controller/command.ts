@@ -1,7 +1,7 @@
 /** What a page or a command may ask of the host. Anything else is refused here. */
-import type { Command } from '../contracts';
-import { ClientFault, exact, object, safeText, username, uuid } from '../protocol';
-import type { HostSystem } from '../system';
+import type { Command } from '../base/contracts';
+import { ClientFault, exact, object, safeText, username, uuid } from '../base/protocol';
+import type { HostSystem } from '../base/system';
 
 export function command(value: unknown, captions: HostSystem['captionCommand']): Command {
   const c = object(value),

@@ -6,7 +6,7 @@ import { lstat, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { test } from 'node:test';
-import { Storage } from '../../out/test/host/storage.mjs';
+import { Storage } from '../../out/test/host/base/storage.mjs';
 import { files, filesThrough } from '../../out/test/host/windows/files.mjs';
 
 test('the settings and what the host remembers go through the engine and nothing else does', async () => {

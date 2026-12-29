@@ -2,8 +2,8 @@
 
 use std::{collections::BTreeSet, fs::File, io::Read, os::unix::fs::MetadataExt, path::Path};
 
-use muselens_core::{Error, Result, canonical, media::ByteIdentity, profiles};
-use muselens_media::bytes::hash_reader;
+use muselens_core::{Error, Result, base::canonical, names::profiles, photos::media::ByteIdentity};
+use muselens_media::base::bytes::hash_reader;
 use rustix::fs::{Mode, OFlags};
 use serde::Serialize;
 use serde_json::json;
@@ -417,7 +417,7 @@ mod tests {
                 file_instance_id: id,
                 relative_directory: "profile".into(),
                 filename,
-                identity: muselens_media::bytes::hash_bytes(payload).unwrap(),
+                identity: muselens_media::base::bytes::hash_bytes(payload).unwrap(),
             }
         }
     }

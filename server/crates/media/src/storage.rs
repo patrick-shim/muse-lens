@@ -1,6 +1,7 @@
 //! Descriptor-relative durable staging and no-overwrite archive publication.
 mod archive;
 mod descriptors;
+mod folders;
 mod mount;
 mod probe;
 mod publication;
@@ -8,19 +9,20 @@ mod room;
 mod root;
 mod staging;
 mod temporary;
+#[cfg(feature = "pictures")]
+pub mod thumbnails;
 
-use crate::{
-    bytes::{hash_bytes, hash_reader},
-    mover::{ArchiveFiles, Folder},
-};
+use crate::base::bytes::{hash_bytes, hash_reader};
 use muselens_core::{
     Error, Result,
-    archive_path::ArchivePath,
-    media::{
+    names::{
+        archive_path::ArchivePath,
+        profiles::{folder_identity, validate_folder_component},
+    },
+    photos::media::{
         ArchiveCandidate, ArchiveStorage, ArchiveVerificationRequest, ByteIdentity,
         MAX_IMAGE_BYTES, PublicationEvidence, PublicationRequest, PublishedFile, StagedPayload,
     },
-    profiles::{folder_identity, validate_folder_component},
 };
 use rustix::fs::{self as posix, Access, AtFlags, Mode, OFlags};
 use serde_json::{Value, json};
@@ -37,6 +39,8 @@ use uuid::Uuid;
 pub use archive::FilesystemArchive;
 pub(crate) use descriptors::FileState;
 use descriptors::*;
+pub(crate) use folders::*;
+pub use folders::{Entry, Folder, WORK_FOLDER};
 use mount::*;
 use publication::*;
 pub use room::room;

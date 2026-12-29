@@ -1,7 +1,8 @@
 // Exercise the exact candidate SQL against the existing disconnected fixture.
 import {readFileSync} from 'node:fs';
-const text=readFileSync('crates/postgres/src/directory_sql.rs','utf8');
-const statements=Object.fromEntries([...text.matchAll(/pub const (\w+): &str =\s*"([^"]+)";/g)]
+const text=['computers/admin_sessions/statements','screens/administration/statements','profiles/directory/statements','base/audit']
+  .map((file)=>readFileSync(`crates/postgres/src/${file}.rs`,'utf8')).join('\n');
+const statements=Object.fromEntries([...text.matchAll(/const (\w+): &str =\s*"([^"]+)";/g)]
   .map(([,name,sql])=>[name,sql]));
 const lines=['SET LOCAL search_path=pg_catalog,library;'];
 for(const [name,sql] of Object.entries(statements)){

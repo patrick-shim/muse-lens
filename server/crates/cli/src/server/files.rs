@@ -1,6 +1,6 @@
 //! What the server gives as a file, kept on this computer.
 use super::client::Request;
-use crate::{outcome::Failure, show};
+use crate::{outcome::Failure, shared::show};
 use std::{io::Write as _, path::Path};
 
 /// How many bytes were written. No other file is replaced unasked.

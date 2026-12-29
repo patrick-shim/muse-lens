@@ -1,9 +1,11 @@
 //! One look at the whole server, for whoever has to find a problem or has just replaced it.
 use super::{client::Server, routes, setup, watch};
 use crate::{
-    checks::{self, Check},
     outcome::{Done, Failure, Out},
-    show::{self, text},
+    shared::{
+        checks::{self, Check},
+        show::{self, text},
+    },
 };
 use serde_json::{Value, json};
 use std::path::Path;

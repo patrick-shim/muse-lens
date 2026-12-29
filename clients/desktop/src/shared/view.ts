@@ -1,7 +1,7 @@
 // What the screens, the tray and the notifications show, and what the owner can ask for.
 // `EngineBackend` produces this. The screens know nothing else.
 import type { Chosen, ChosenOfComputer, Every, HoursChange, HoursState, PartHealth, PhotoChoice, Problem, Profile, Speed, SpeedState } from '../../../../server/generated/web-v1';
-import type { Situation } from '../../../../ui/src/words';
+import type { Situation } from '../../../../ui/src/words/words';
 
 export type RunState = 'idle' | 'working' | 'paused' | 'waiting' | 'needs_you' | 'done';
 

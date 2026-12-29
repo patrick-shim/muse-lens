@@ -2,7 +2,7 @@
 // closed, and the two talk through small files in its folder.
 import { chmodSync, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { CaptionProgram, CaptionReport, GivenUp } from '../types';
+import type { CaptionProgram, CaptionReport, GivenUp } from '../base/types';
 
 /** The system starts a program again no sooner. */
 const AGAIN = 10_000;

@@ -1,9 +1,9 @@
 use muselens_core::{
     ErrorKind,
-    media::{ArchiveStorage, ArchiveVerificationRequest, PublicationRequest},
+    photos::media::{ArchiveStorage, ArchiveVerificationRequest, PublicationRequest},
 };
 use muselens_media::{
-    bytes::{hash_bytes, hash_reader},
+    base::bytes::{hash_bytes, hash_reader},
     storage::{FilesystemArchive, StagingStore, UploadPreparation},
 };
 use std::{

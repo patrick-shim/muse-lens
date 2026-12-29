@@ -1,7 +1,7 @@
 //! Explicit socket-only compact operator admission, on an owned disposable DB.
 
-use muselens_ops::probes::verify_compact_role_on;
-use muselens_postgres::connection::DatabaseRole;
+use muselens_ops::readiness::probes::verify_compact_role_on;
+use muselens_postgres::base::connection::DatabaseRole;
 use sqlx::{
     PgPool,
     postgres::{PgConnectOptions, PgPoolOptions, PgSslMode},
@@ -212,7 +212,7 @@ async fn answers(admin: &PgPool) -> Vec<String> {
 }
 
 async fn only_old_answers_go(admin: &PgPool, runtime: &PgPool, migration: &PgPool) {
-    use muselens_postgres::old_answers::{count, delete};
+    use muselens_postgres::base::old_answers::{count, delete};
     for statement in [
         "INSERT INTO library.clients(id,kind,name,os_name,app_version,protocol_version,capabilities,enabled,created_at,last_seen_at)
          VALUES(md5('answers')::uuid,'desktop','Fixture','linux','0','1','{}',true,now(),now())",

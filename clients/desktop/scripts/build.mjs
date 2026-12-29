@@ -77,7 +77,7 @@ for (const system of ['mac', 'windows']) {
 // The parts of the host on their own. They share one copy of what they have in common.
 await build({
   ...common,
-  entryPoints: ['addresses', 'awake-limit', 'browser-name', 'contracts', 'engine', 'instagram', 'protocol', 'storage', 'trace', 'captions/computers', 'captions/desk', 'captions/program', 'controller/recovery', 'mac/files', 'mac/system', 'windows/files', 'windows/system'].map((n) => at(`src/host/${n}.ts`)),
+  entryPoints: ['base/awake-limit', 'base/browser-name', 'base/contracts', 'base/protocol', 'base/storage', 'base/trace', 'browser/addresses', 'captions/computers', 'captions/desk', 'captions/program', 'controller/recovery', 'engine/engine', 'instagram/instagram', 'mac/files', 'mac/system', 'windows/files', 'windows/system'].map((n) => at(`src/host/${n}.ts`)),
   outdir: at('out/test/host'),
   outbase: at('src/host'),
   outExtension: { '.js': '.mjs' },
@@ -89,11 +89,18 @@ await build({
 // The pure modules on their own, for the tests.
 await build({
   ...common,
-  entryPoints: ['app-settings', 'captions', 'data-copy', 'directory', 'dropped', 'collections', 'commands', 'control', 'former', 'former-app', 'alarms', 'health', 'engine-view', 'engine-backend', 'judged', 'library', 'login-copy', 'login-watch', 'log', 'machine', 'no-network', 'outage', 'own', 'photo-trial', 'photos', 'pictures', 'presence', 'refusal', 'report', 'requests', 'room', 'schedule', 'screen-again', 'second-start', 'sign-in', 'start-refused', 'versions'].map((n) => at(`src/main/${n}.ts`)).concat(
+  entryPoints: [
+    'base/machine', 'base/own', 'base/report', 'base/room',
+    'captions/captions',
+    'collecting/by-schedule', 'collecting/engine-backend', 'collecting/engine-view', 'collecting/in-turn', 'collecting/login-watch', 'collecting/no-network', 'collecting/outage', 'collecting/refusal', 'collecting/refusals', 'collecting/schedule', 'collecting/sign-in',
+    'logs/log',
+    'photos/collections', 'photos/dropped', 'photos/judged', 'photos/photo-trial', 'photos/photos', 'photos/pictures',
+    'requests/commands', 'requests/control', 'requests/requests',
+    'server/app-settings', 'server/day-full', 'server/directory', 'server/health', 'server/library', 'server/versions',
+    'upkeep/data-copy', 'upkeep/former', 'upkeep/former-app', 'upkeep/login-copy', 'upkeep/second-start', 'upkeep/start-refused',
+    'window/alarms', 'window/presence', 'window/screen-again',
+  ].map((n) => at(`src/main/${n}.ts`)).concat(
     ['presentation', 'collecting', 'history', 'icons', 'line', 'ticker'].map((n) => at(`src/shared/${n}.ts`)),
-    at('src/main/backend/by-schedule.ts'),
-    at('src/main/backend/in-turn.ts'),
-    at('src/main/backend/refusals.ts'),
   ),
   outdir: at('out/test'),
   entryNames: '[name]',

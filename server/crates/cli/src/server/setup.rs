@@ -2,7 +2,7 @@
 use super::{client::Server, routes};
 use crate::{
     outcome::{Done, Exit, Failure, Out, agreed},
-    show::{self, text},
+    shared::show::{self, text},
 };
 use muselens_terminal::{Consent, Pages, Wait};
 use serde_json::{Value, json};
@@ -102,7 +102,7 @@ pub(super) async fn config(server: &Server, command: Config, out: &Out) -> Done 
             read.map_err(|error| {
                 Failure::usage(format!(
                     "문서를 읽지 못했습니다: {}",
-                    crate::show::why(&error)
+                    crate::shared::show::why(&error)
                 ))
             })?;
             server

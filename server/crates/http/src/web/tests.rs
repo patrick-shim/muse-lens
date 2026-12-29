@@ -6,12 +6,12 @@ use crate::sign_in::tests::{SessionProbe, sign_in};
 
 struct CatalogProbe;
 #[async_trait::async_trait]
-impl muselens_core::photo_catalog::PhotoCatalog for CatalogProbe {
+impl muselens_core::photos::photo_catalog::PhotoCatalog for CatalogProbe {
     async fn photo_page(
         &self,
         before: Option<i64>,
-    ) -> muselens_core::Result<muselens_core::photo_catalog::PhotoPage> {
-        use muselens_core::photo_catalog::PhotoPage;
+    ) -> muselens_core::Result<muselens_core::photos::photo_catalog::PhotoPage> {
+        use muselens_core::photos::photo_catalog::PhotoPage;
         assert!(matches!(before, None | Some(2)));
         let photos = (1..before.unwrap_or(52))
             .rev()

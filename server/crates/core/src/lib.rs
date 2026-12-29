@@ -1,50 +1,18 @@
 //! Validated contracts, pure domain decisions and application ports.
-pub mod app_folder;
-pub mod app_settings;
-pub mod archive_path;
-pub mod archive_plan;
-pub mod canonical;
-pub mod caption_rules;
-pub mod chores;
-pub mod chosen;
-pub mod cleanup;
-pub mod clip;
-pub mod configuration;
-pub mod connecting;
-pub mod contract;
+pub mod archive;
+pub mod base;
+pub mod captions;
+pub mod collection;
+pub mod computers;
 pub mod contracts;
-pub mod control;
-pub mod corrections;
-pub mod coverage;
-pub mod error;
-pub mod gallery;
-pub mod hours;
-mod identity;
-pub mod library_check;
-pub mod limits;
-pub mod lookalikes;
-pub mod media;
 pub mod names;
-pub mod pace;
-pub mod phone_alarms;
-pub mod photo_catalog;
-pub mod processing;
-mod product;
-pub use identity::{BOTH_LINE, PRODUCT_COMMIT, SERVER_LINE, SERVER_MADE};
-pub use product::{
+pub mod photos;
+pub mod services;
+pub mod setup;
+pub use base::error::{Error, ErrorKind, Result};
+pub use base::identity::{BOTH_LINE, PRODUCT_COMMIT, SERVER_LINE, SERVER_MADE};
+pub use base::misfit::Misfit;
+pub use base::product::{
     CLIENT_BUILD, CLIENT_CONTRACT, CLIENT_VERSION, DATABASE_VERSION, PRODUCT_NAME,
     PRODUCT_REPOSITORY, SERVER_BUILD, SERVER_CONTRACT, SERVER_VERSION,
 };
-pub mod profiles;
-pub mod records_check;
-pub mod refusals;
-pub mod reopened;
-pub mod retry;
-pub mod reuse;
-pub mod scheduling;
-pub mod security;
-pub mod settings;
-pub mod situations;
-pub mod training;
-pub mod web_views;
-pub use error::{Error, ErrorKind, Result};

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { browserName } from '../out/test/host/browser-name.mjs';
+import { browserName } from '../out/test/host/base/browser-name.mjs';
 
 test('the browser tells Instagram its system and its Chrome, and not the app or Electron', () => {
   for (const system of ['Macintosh; Intel Mac OS X 10_15_7', 'Windows NT 10.0; Win64; x64', 'X11; Linux x86_64'])

@@ -1,8 +1,8 @@
 //! Photos that the owner took out of the archive, and that a collection brings again.
 use super::{FOLDER, Uuid};
 use crate::support::{Client, Harness, png};
-use muselens_core::{cleanup::Cleanup, contracts::cleanup::DeleteForGood};
-use muselens_postgres::cleanup::CleanupRepository;
+use muselens_core::{archive::cleanup::Cleanup, contracts::cleanup::DeleteForGood};
+use muselens_postgres::archive::cleanup::CleanupRepository;
 
 /// One that is only in the trash is not on the NAS, and neither is one that the owner deleted
 /// for good. What was known about it stays, and so does the caption that the owner wrote.

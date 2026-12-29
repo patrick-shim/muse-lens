@@ -1,8 +1,9 @@
 /** One program beside the app, and the lines that go to it. */
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { isAbsolute, normalize } from 'node:path';
-import { ClientFault } from '../protocol';
-import type { Programs } from '../system';
+import { COMPUTER } from '../base/computer';
+import { ClientFault } from '../base/protocol';
+import type { Programs } from '../base/system';
 
 export type Timer = ReturnType<typeof setTimeout>;
 export const MAX_FRAME = 1_048_576;
@@ -15,7 +16,7 @@ export function path(value: string): string {
 export function start(programs: Programs, executable: string, args: string[], cwd: string): ChildProcessWithoutNullStreams {
   return spawn(executable, args, {
     cwd,
-    env: programs.environment(),
+    env: { ...programs.environment(), MUSELENS_HOST_NAME: COMPUTER },
     windowsHide: true,
     stdio: ['pipe', 'pipe', 'pipe'],
   });

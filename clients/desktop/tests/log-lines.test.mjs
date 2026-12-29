@@ -38,7 +38,7 @@ test('what only begins and what the page is asked all the time are details', () 
   assert.equal(frameLine(frame({ event: 'begin' }), 'engine', '1').level, 'debug');
   assert.equal(frameLine(frame({ stage: 'browser' }), 'app', '1').level, 'debug');
   assert.equal(frameLine(frame({ stage: 'browser', event: 'fail', level: 'warning' }), 'app', '1').level, 'warn');
-  assert.equal(panicLine('engine/src/pipe.rs:7', 'main', '1').stack_trace, 'engine/src/pipe.rs:7');
+  assert.equal(panicLine('engine/src/app/pipe.rs:7', 'main', '1').stack_trace, 'engine/src/app/pipe.rs:7');
 });
 
 test('a long line is cut between letters and says so', () => {

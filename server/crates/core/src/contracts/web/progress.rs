@@ -1,0 +1,138 @@
+//! What goes on now: jobs, computers, problems and how the server does.
+use crate::base::reasons::{HealthPart, PaceReason, ProblemKind, WaitReason};
+use crate::contracts::Timestamp;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+/// A job that a computer is collecting.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RunningJob {
+    pub job_id: Uuid,
+    pub profile_id: i64,
+    pub username: String,
+    pub computer: String,
+    pub started_at: Timestamp,
+    /// The posts that are done and how many there are, when the app said so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub post: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub posts: Option<u32>,
+    pub photos_saved: u64,
+    /// Photos already found that are not finished. More can still be found.
+    pub photos_left: u64,
+    pub photos_without_person: u64,
+    pub photos_failed: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WaitingJob {
+    pub job_id: Uuid,
+    pub profile_id: i64,
+    pub username: String,
+    pub reason: WaitReason,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<Timestamp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub computer: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Problem {
+    pub kind: ProblemKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub username: Option<String>,
+    pub count: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<Timestamp>,
+    /// Some of the files, below the folder of the photos.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum HealthTone {
+    Ok,
+    Warn,
+    Bad,
+}
+
+/// How one part of the server does.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PartHealth {
+    pub part: HealthPart,
+    pub tone: HealthTone,
+    /// In words for the owner, which come from the server, so that every screen says the same.
+    pub text: String,
+    /// When it was found so last, such as the last backup.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<Timestamp>,
+}
+
+/// `GET /api/v1/health`. Only for a server that reaches its database. Without that the answer
+/// is 503 `database_unavailable`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ServerHealth {
+    pub parts: Vec<PartHealth>,
+    pub problems: Vec<Problem>,
+}
+
+/// Counts since midnight in Korea.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TodayCounts {
+    pub photos_saved: u64,
+    pub photos_without_person: u64,
+    pub photos_failed: u64,
+    pub profiles_finished: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Computer {
+    pub name: String,
+    /// It asked the server within the last two minutes.
+    pub online: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_seen: Option<Timestamp>,
+    /// The version of the app on it, as it told it last.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// Set while the shared pace of its Instagram login makes it wait.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting: Option<ComputerWait>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ComputerWait {
+    pub reason: PaceReason,
+    /// Which limit it is, if it is one of these.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<crate::contracts::pace::Limited>,
+    /// Absent when only the owner ends the wait.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<Timestamp>,
+}
+
+/// `GET /web/v1/progress`. Holds no photo.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Progress {
+    pub running: Vec<RunningJob>,
+    /// The first waiting jobs.
+    pub waiting: Vec<WaitingJob>,
+    pub waiting_total: u64,
+    pub problems: Vec<Problem>,
+    /// How each part of the server does.
+    #[serde(default)]
+    pub health: Vec<PartHealth>,
+    pub today: TodayCounts,
+    pub computers: Vec<Computer>,
+}
+
+/// `GET /api/v1/captions`. Photos of the whole library.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CaptionCounts {
+    /// Photos on the NAS that still get a caption.
+    pub waiting: u64,
+    /// Written by a model since midnight in Korea.
+    pub written_today: u64,
+}

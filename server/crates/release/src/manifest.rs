@@ -1,6 +1,6 @@
 //! The signed description of one release.
 use crate::{Refused, Result, TrustedKeys};
-use muselens_core::contract::{Contract, behind};
+use muselens_core::base::contract::{Contract, behind};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{fs::File, io::Read, path::Path};

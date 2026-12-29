@@ -9,15 +9,16 @@ import { system } from './system.mjs';
 // The actual controller, bundled in memory. No app, files, browser or network.
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const require = createRequire(import.meta.url);
-let Controller, Waiting, emptyState;
+let ByOwner, Controller, Waiting, emptyState;
 const dialog = {};
 
 before(async () => {
   const compiled = await build({
     stdin: {
-      contents: `export { Controller } from './controller';
+      contents: `export { Controller } from './controller/controller';
         export { Waiting } from './controller/waiting';
-        export { emptyState } from './contracts';`,
+        export { ByOwner } from './controller/by-owner';
+        export { emptyState } from './base/contracts';`,
       resolveDir: join(root, 'src/host'),
       sourcefile: 'account-switch-entry.ts',
       loader: 'ts',
@@ -47,7 +48,7 @@ before(async () => {
   globalThis.operatorDialog = dialog;
   const module = { exports: {} };
   new Function('module', 'exports', 'require', compiled.outputFiles[0].text)(module, module.exports, require);
-  ({ Controller, Waiting, emptyState } = module.exports);
+  ({ ByOwner, Controller, Waiting, emptyState } = module.exports);
 });
 
 function deferred() {
@@ -65,17 +66,25 @@ function accountSwitchFixture() {
     state: emptyState(),
     closing: false,
     task: null,
-    manual: null,
     engine: { busy: false },
     browser: { quarantined: false },
-    emit() {},
-    window: host,
+    telling: { emit() {}, event() {}, close() {} },
     kept: { close() {} },
     diagnostics: { record() {}, close: async () => {} },
     system,
     captions: system.captionDesk(),
   });
   owner.waiting = new Waiting({ state: owner.state });
+  owner.byOwner = new ByOwner({
+    state: owner.state,
+    browser: owner.browser,
+    window: host,
+    waiting: owner.waiting,
+    telling: owner.telling,
+    closing: () => owner.closing,
+    available: () => owner.available(),
+    message: (error) => owner.message(error),
+  });
   owner.state.run.phase = 'paused';
   owner.state.connection.phase = 'ready';
   owner.state.recovery.current = { campaign_id: 'fixture-current' };
@@ -190,7 +199,8 @@ test('quitting gives up a page that still opens and keeps what the run knows', a
   };
   owner.kept.close = () => void order.push('kept');
   owner.diagnostics.close = async () => void order.push('diagnostics');
-  owner.manual = opening.promise;
+  owner.browser.navigate = () => opening.promise;
+  owner.byOwner.navigate('https://example.test/');
   await owner.close();
   assert.deepEqual(order, ['engine', 'leave', 'kept', 'diagnostics']);
 });

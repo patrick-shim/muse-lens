@@ -8,7 +8,7 @@ import { EngineBackend } from '../out/test/engine-backend.mjs';
 import { compare, keeping, stopAt, stops } from '../out/test/line.mjs';
 import { ofScripts } from './host/system.mjs';
 
-const { PhotoTrial } = await ofScripts('src/main/photo-trial.ts');
+const { PhotoTrial } = await ofScripts('src/main/photos/photo-trial.ts');
 
 // Scores as the detector gives them: single precision, highest first.
 const f = Math.fround;
@@ -100,11 +100,11 @@ tell({ type: 'found', all: 4 }, { type: 'photo', id: 7, score: 0.2, file: '7.jpg
   assert.deepEqual(JSON.parse(readFileSync(join(home, 'asked'), 'utf8')), { bootstrap: '/b', count: 4, processor: '/p', resources: '/r', folder });
   assert.deepEqual(backend.view().trial, { state: 'ended', all: 4, judged: 3, skipped: 1 });
   assert.deepEqual(ends, [{ photos: 4, judged: 3, skipped: 1, result: 'done' }]);
-  assert.deepEqual(backend.trial().map((p) => p.score), [0.9, 0.35, 0.2, 0.1]);
-  const { counts, photos } = backend.trialInNumbers(0.15);
+  assert.deepEqual(backend.review.trial().map((p) => p.score), [0.9, 0.35, 0.2, 0.1]);
+  const { counts, photos } = backend.review.trialInNumbers(0.15);
   assert.deepEqual(counts, { all: 4, now: 2, next: 3, added: 1, dropped: 0 });
   assert.deepEqual(photos.map((p) => p.photo), [8, 10, 7, null]);
-  const seven = backend.trial()[2].src;
+  const seven = backend.review.trial()[2].src;
   assert.equal(String(trial.read(seven)), 'small');
   for (const other of [seven.replace('/1/', '/2/'), 'app://muselens/trial/1/../asked', 'app://muselens/trial/1/8.jpg/']) assert.equal(trial.read(other), undefined);
   assert.equal((await backend.command({ type: 'photo-trial-stop' })).code, 'nothing_to_do');
@@ -146,5 +146,5 @@ test('a trial that began before the server answered is told, too', async (t) => 
   await backend.command({ type: 'photo-trial', count: 4 });
   await until(() => backend.view().trial?.state === 'ended');
   assert.deepEqual([backend.view().choice, backend.view().trial.why], [undefined, 'server_too_old']);
-  assert.equal(backend.trialInNumbers().trial.why, 'server_too_old');
+  assert.equal(backend.review.trialInNumbers().trial.why, 'server_too_old');
 });

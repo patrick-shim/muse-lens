@@ -77,7 +77,9 @@ pub async fn enroll(
     bootstrap::private_directory(parent, true)?;
     // What is wrong with the address is known at once, and the rest takes a while.
     let server = match code {
-        Some(address) if !address.contains('#') => Some(crate::server_address::typed(address)?),
+        Some(address) if !address.contains('#') => {
+            Some(crate::app::server_address::typed(address)?)
+        }
         _ => None,
     };
     let reached = async {
@@ -172,7 +174,7 @@ pub(super) fn keep(path: &Path, mut connection: Bootstrap) -> Result<()> {
     if let Ok(beside) = connection.control_plane.token_file.strip_prefix(folder) {
         connection.control_plane.token_file = beside.to_owned();
     }
-    let contents = toml::to_string(&connection).map_err(crate::error::protocol)?;
+    let contents = toml::to_string(&connection).map_err(crate::base::error::protocol)?;
     bootstrap::atomic_private(path, contents.as_bytes(), true)
 }
 /// The request of an earlier try. What cannot be read as one is none.
@@ -225,7 +227,7 @@ async fn introduce(
             EnrollmentRequest::decode(body.clone())?;
             bootstrap::atomic_private(
                 pending_path,
-                muselens_core::canonical::to_string(&pending)?.as_bytes(),
+                muselens_core::base::canonical::to_string(&pending)?.as_bytes(),
                 true,
             )?;
             (pending, body)

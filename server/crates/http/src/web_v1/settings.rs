@@ -9,11 +9,11 @@ use axum::{
 };
 use muselens_core::{
     Error,
-    app_settings::AppSettingsStore,
+    computers::app_settings::AppSettingsStore,
     contracts::app_settings::{
         AppSettingHistory, AppSettings, AppSettingsChange, SettingsChange, SettingsOfComputers,
     },
-    control::{Agents, AuthenticationMode},
+    services::control::{Agents, AuthenticationMode},
 };
 use serde::Deserialize;
 use std::sync::Arc;

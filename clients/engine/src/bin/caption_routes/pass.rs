@@ -5,11 +5,11 @@ use super::*;
 use desk::{Desk, HANDOVER, Taken};
 use history::{GivenUp, History, Took};
 use judge::Judge;
-use muselens_client_engine::captions::{
+use muselens_caption_engine::{
     Watch,
     ladder::{self, Next},
 };
-use muselens_core::{contracts::captions::CaptionEnd, training::Outcome};
+use muselens_core::{captions::training::Outcome, contracts::captions::CaptionEnd};
 use report::Report;
 
 /// So many failures of a computer in a row that say nothing about the photos.
@@ -189,7 +189,7 @@ impl<D: Desk, J: Judge, W: Writers> Pass<'_, '_, D, J, W> {
                     self.history
                         .came_to(&c.digest, recipe, id, "unconfirmed", (self.clock)())?;
                     self.history.sends(id)?;
-                    let clip_tokens = muselens_core::clip::tokens(&body);
+                    let clip_tokens = muselens_core::captions::clip::tokens(&body);
                     let words = body.split_whitespace().count();
                     let outcome = Outcome::Caption(body);
                     let ended = self.finish(c, &outcome).await?;

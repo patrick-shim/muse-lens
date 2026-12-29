@@ -1,6 +1,6 @@
 //! The worker hears at once that work waits for it, also after its connection was cut.
 use super::*;
-use muselens_postgres::bell::Bell;
+use muselens_postgres::base::bell::Bell;
 
 const SOON: Duration = Duration::from_secs(10);
 

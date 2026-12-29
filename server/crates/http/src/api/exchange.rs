@@ -1,8 +1,8 @@
 //! What every call shares: who asks, the key of a change, a checked body, the answer.
 use super::*;
-use muselens_core::connecting::parse_credential;
+use muselens_core::computers::connecting::parse_credential;
 use muselens_core::contracts::read_answer;
-use muselens_core::media::AssetReceiptSnapshot;
+use muselens_core::photos::media::AssetReceiptSnapshot;
 use serde::Serialize;
 
 /// `place`: which header or part of the request, for the log.

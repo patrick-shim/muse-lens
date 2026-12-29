@@ -4,7 +4,12 @@ use std::path::{Path, PathBuf};
 
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use muselens_core::{Error, ErrorKind, Result};
-use muselens_ops::{backup, config::DeploymentSettings, contracts, observation, probes, secrets};
+use muselens_ops::{
+    backup,
+    base::config::DeploymentSettings,
+    observation,
+    readiness::{contracts, probes, secrets},
+};
 use muselens_terminal::{
     Consent, korean,
     outcome::{Done, Exit, Failure, Out, agreed, wants_json},
@@ -230,7 +235,7 @@ async fn configured(
         return work(settings, operation, out).await.map_err(failure);
     };
     let password = administrator_password(&password_file).map_err(failure)?;
-    let administrator = muselens_postgres::provisioning::Administrator::new(
+    let administrator = muselens_postgres::base::provisioning::Administrator::new(
         &settings.postgres_policy,
         &administrator,
         &password,
@@ -240,7 +245,7 @@ async fn configured(
 /// From a protected file, or as one line that is typed or piped in.
 fn administrator_password(file: &Path) -> Result<String> {
     if file != Path::new("-") {
-        return muselens_postgres::connection::read_protected_text(file, 1, 4096);
+        return muselens_postgres::base::connection::read_protected_text(file, 1, 4096);
     }
     let mut line = String::new();
     std::io::stdin()
@@ -255,7 +260,7 @@ fn administrator_password(file: &Path) -> Result<String> {
 async fn restore(
     settings: &DeploymentSettings,
     set: &Path,
-    administrator: &muselens_postgres::provisioning::Administrator,
+    administrator: &muselens_postgres::base::provisioning::Administrator,
     yes: Consent,
     out: &Out,
 ) -> Done {
@@ -377,18 +382,19 @@ async fn work(
             }
         }
         ConfiguredOperation::OldAnswers { until, expected } => {
-            let role = muselens_postgres::connection::DatabaseRole::Schema;
+            let role = muselens_postgres::base::connection::DatabaseRole::Schema;
             let pool = probes::pool(&settings, role).await?;
             probes::verify_compact_role_on(&pool, role).await?;
             let (word, found) = match (until, expected) {
                 (Some(until), Some(expected)) => {
                     probes::ensure_idle(&settings).await?;
                     let found =
-                        muselens_postgres::old_answers::delete(&pool, until, expected).await?;
+                        muselens_postgres::base::old_answers::delete(&pool, until, expected)
+                            .await?;
                     ("old-answers-deleted", found)
                 }
                 _ => {
-                    let found = muselens_postgres::old_answers::count(&pool, None).await?;
+                    let found = muselens_postgres::base::old_answers::count(&pool, None).await?;
                     ("old-answers", found)
                 }
             };
@@ -502,7 +508,7 @@ async fn run(arguments: Arguments, out: &Out) -> Done {
             database_ca_path,
         } => {
             let database_ca_path = database_ca_path.unwrap_or_else(|| {
-                muselens_core::settings::trusted_certificate(&database_host).into()
+                muselens_core::setup::settings::trusted_certificate(&database_host).into()
             });
             let policy = secrets::InitializationPolicy::new(
                 database_host,

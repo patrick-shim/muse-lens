@@ -1,7 +1,10 @@
 //! Connecting this computer by the address of the server alone.
 use super::*;
-use crate::{campaign::connecting::ask_to_connect, lease::Cancellation, test_http::Observation};
-use muselens_core::connecting::parse_credential;
+use crate::{
+    campaign::connecting::ask_to_connect, test_http::Observation,
+    waiting::cancellation::Cancellation,
+};
+use muselens_core::computers::connecting::parse_credential;
 use std::sync::Mutex;
 
 /// What the server knows of the computers.

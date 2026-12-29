@@ -1,6 +1,6 @@
 //! Makes the database again from a set, on a PostgreSQL that lost it or never had it.
 use super::*;
-use muselens_postgres::provisioning::{self, Administrator, Ground};
+use muselens_postgres::base::provisioning::{self, Administrator, Ground};
 
 /// What a person agrees to before anything is made.
 #[derive(Serialize)]

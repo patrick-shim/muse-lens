@@ -17,7 +17,7 @@ import { hasRoom } from '../out/test/room.mjs';
 import { withoutNetwork } from '../out/test/no-network.mjs';
 import { Own } from '../out/test/own.mjs';
 import { Pictures } from '../out/test/pictures.mjs';
-import { SIGN_IN } from '../out/test/host/instagram.mjs';
+import { SIGN_IN } from '../out/test/host/instagram/instagram.mjs';
 import { SignIn } from '../out/test/sign-in.mjs';
 import { hoursNote, koreanTime, mainAction, speedNote, workChoice } from '../out/test/presentation.mjs';
 import { parseCommand } from '../out/test/commands.mjs';
@@ -1004,6 +1004,7 @@ test('work that goes on shows how far it was while its list is read again, also 
   };
   const first = opened(running({ scope_total: 212, discovered: 212, history_terminal: 20, posts_processed: 131 }, '2027-01-01T00:00:00Z'));
   assert.deepEqual([first.view().run.postsDone, first.view().run.postsTotal], [151, 212]);
+  for (const slide of [1, 2]) first.live.photo({ post: 'p', slide, step: 'sent', person: null, posted: null });
   first.close();
 
   // Put aside for another profile, its place in the list tells the same.
@@ -1013,6 +1014,9 @@ test('work that goes on shows how far it was while its list is read again, also 
 
   const again = opened(state({ recovery }));
   assert.deepEqual([again.view().run.state, again.view().run.postsDone, again.view().run.postsTotal], ['paused', 151, 212]);
+  // The engine counts the photos of each run from nothing.
+  again.publish(running({ scope_total: 212, saved: 0 }, '2027-01-02T00:00:00Z'));
+  assert.equal(again.view().saved, 2);
   const reads = { phase: 'discovery', scope_total: 12, discovered: 12, history_terminal: 12, posts_processed: 0 };
   const seen = (more) => {
     again.publish(running(more, '2027-01-01T01:00:00Z'));

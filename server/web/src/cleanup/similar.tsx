@@ -3,7 +3,8 @@
 import { Button, Empty, Icon, Panel, Tag, count, fileSize } from 'muselens-ui';
 import type { SimilarGroup, SimilarPhoto } from '../../../generated/web-v1';
 import { changes, useChange, type Pages } from './data';
-import { End, Picture, Refused } from './parts';
+import { Refused } from '../base/reading';
+import { End, Picture } from './parts';
 
 const pixels = (photo: SimilarPhoto) => (photo.width ?? 0) * (photo.height ?? 0);
 

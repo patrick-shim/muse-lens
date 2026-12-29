@@ -19,24 +19,21 @@ mod step;
 mod way_back;
 mod working_folder;
 
-#[cfg(feature = "decoders")]
-pub(crate) use files::{Opened, open_folder};
 pub use journal::DatabaseJournal;
 
 use muselens_core::{
     Error, ErrorKind, Result,
-    names::{Holder, NameUse, collision_key, numbered},
+    names::photo_names::{Holder, NameUse, collision_key, numbered},
 };
 use serde_json::{Value, json};
 use std::{collections::HashSet, path::Path, sync::Arc, sync::Mutex, time::Duration};
 use uuid::Uuid;
 
+pub use crate::storage::{Entry, Folder, WORK_FOLDER};
 pub use ports::*;
 use step::*;
 use way_back::*;
 
-/// Holds files only while they move. Nothing cleans it by age.
-pub const WORK_FOLDER: &str = ".muselens-work";
 /// Longer than reading one photo several times. Every step extends it.
 pub const LEASE: Duration = Duration::from_secs(5 * 60);
 /// Steps of one run. Only an archive that changes all the time needs more.
@@ -118,7 +115,7 @@ impl<F: ArchiveFiles, J: MoveJournal> Mover<F, J> {
     }
 
     /// Carries out one intent. After an error it stays open and the next call continues,
-    /// wait [`muselens_core::limits::writer_retry`] before. Without an intent, files that a
+    /// wait [`muselens_core::base::limits::writer_retry`] before. Without an intent, files that a
     /// late claim left behind go back. File operations block the thread, see [`Self::run`].
     pub async fn run_once(&self) -> Result<Outcome> {
         let Some(order) = self.journal.claim().await? else {

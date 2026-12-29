@@ -122,7 +122,7 @@ export async function endPrograms() {
 }
 
 /** The host for engines that are scripts. */
-export const engineOfScripts = () => ofScripts('src/host/engine.ts');
+export const engineOfScripts = () => ofScripts('src/host/engine/engine.ts');
 /** A module of the app, bundled here so that it can start scripts on every system. */
 export async function ofScripts(file) {
   const { build } = await import('esbuild');

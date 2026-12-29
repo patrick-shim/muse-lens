@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { copyBefore, finishPutBack } from '../out/test/data-copy.mjs';
+import { copyBefore, finishPutBack, forgetCopies } from '../out/test/data-copy.mjs';
 
 test('the first start of a version keeps the login and work that were there, once', (t) => {
   const base = mkdtempSync(join(tmpdir(), 'muselens-copy-'));
@@ -77,4 +77,46 @@ test('data that were being put back when the power went are not replaced by an e
   mkdirSync(copy);
   finishPutBack(data);
   assert.equal(existsSync(copy), true);
+});
+
+test('once a version works, only the copy that it made stays', async (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'muselens-one-copy-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const data = join(home, 'MuseLens');
+  const old = ['0.0.9', '0.0.44-trial', '0.0.44-former', '0.0.43.partial', '0.0.45'].map((of) => `MuseLens-before-${of}`);
+  const kept = [
+    'MuseLens',
+    'MuseLens-before-0.0.45-trial',
+    // Of a later app, before this one was installed again.
+    'MuseLens-before-0.0.46-trial',
+    'MuseLens-before-0.1.0',
+    // Made by the owner, or not of this app.
+    'MuseLens-before-holiday',
+    'MuseLens-tried',
+    'MuseLens-updates',
+    'Other-before-0.0.9',
+  ];
+  for (const name of [...old, ...kept]) {
+    mkdirSync(join(home, name));
+    writeFileSync(join(home, name, 'login'), name);
+  }
+  writeFileSync(join(home, 'MuseLens-before-0.0.8'), 'a file');
+  const all = readdirSync(home).sort();
+  const trial = join(home, 'MuseLens-updates', 'trial.json');
+
+  // The updater may still put a copy back.
+  writeFileSync(trial, '{}');
+  assert.deepEqual(await forgetCopies('0.0.45-trial', data), []);
+  rmSync(trial);
+  // Without a copy of its own, a version leaves the others alone.
+  assert.deepEqual(await forgetCopies('0.0.47', data), []);
+  // The data folder was gone when this version came: an older copy has the only login.
+  mkdirSync(join(home, 'MuseLens-before-0.0.47'));
+  assert.deepEqual(await forgetCopies('0.0.47', data), []);
+  rmSync(join(home, 'MuseLens-before-0.0.47'), { recursive: true });
+  assert.deepEqual(readdirSync(home).sort(), all);
+
+  assert.deepEqual((await forgetCopies('0.0.45-trial', data)).sort(), [...old].sort());
+  assert.deepEqual(readdirSync(home).sort(), [...kept, 'MuseLens-before-0.0.8'].sort());
+  assert.deepEqual(await forgetCopies('0.0.45-trial', data), []);
 });

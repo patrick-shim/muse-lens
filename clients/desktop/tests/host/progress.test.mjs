@@ -20,9 +20,9 @@ before(async () => {
   const compiled = await build({
     stdin: {
       contents: `
-        export { progress as parseProgress, catalog as parseCatalog } from './src/host/protocol.ts';
-        export { emptyState } from './src/host/contracts.ts';
-        export { isClaimWait, keepsAwake, claimWaitMessage } from './src/host/run-presentation.ts';
+        export { progress as parseProgress, catalog as parseCatalog } from './src/host/base/protocol.ts';
+        export { emptyState } from './src/host/base/contracts.ts';
+        export { isClaimWait, keepsAwake, claimWaitMessage } from './src/host/base/run-presentation.ts';
       `,
       resolveDir: sourceRoot,
       sourcefile: 'progress-entry.ts',

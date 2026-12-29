@@ -27,7 +27,7 @@ const MET = [
 ];
 const STATUS = { Invalid: 422, Unauthorized: 401, NotFound: 404, Conflict: 409, Unavailable: 503 };
 /** The table of the server itself. */
-const TABLE = new Map([...readFileSync(new URL('../../../server/crates/core/src/refusals.rs', import.meta.url), 'utf8')
+const TABLE = new Map([...readFileSync(new URL('../../../server/crates/core/src/base/refusals.rs', import.meta.url), 'utf8')
   .matchAll(/^ {4}\w+ = "(\w+)", (\w+) "(\w+)", (\w+);$/gm)]
   .map(([, reason, kind, code, does]) => [reason, { reason, code, status: STATUS[kind], does: does.replace(/(?!^)[A-Z]/g, (big) => `_${big}`).toLowerCase() }]));
 

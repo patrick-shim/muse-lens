@@ -1,8 +1,8 @@
 // Which addresses the app takes for a page of Instagram.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addressURL, canonicalRoute, instagramURL, publicAddress, sameRoute } from '../../out/test/host/addresses.mjs';
-import { isPostAddress, postAddress, profileAddress, signingIn } from '../../out/test/host/instagram.mjs';
+import { addressURL, canonicalRoute, instagramURL, publicAddress, sameRoute } from '../../out/test/host/browser/addresses.mjs';
+import { isPostAddress, postAddress, profileAddress, signingIn } from '../../out/test/host/instagram/instagram.mjs';
 
 test('only the pages of Instagram itself count', () => {
   for (const right of ['https://www.instagram.com/demo_haru/', 'https://instagram.com/p/Ab_1/?a=1']) assert.ok(instagramURL(right), right);

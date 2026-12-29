@@ -27,7 +27,7 @@ test('every screen can be opened by a command', () => {
 });
 
 test('the screens have no other door to the app than those the command line has, too', () => {
-  const main = readdirSync(new URL('../src/main', import.meta.url)).filter((name) => /\.c?ts$/.test(name));
+  const main = readdirSync(new URL('../src/main', import.meta.url), { recursive: true }).filter((name) => /\.c?ts$/.test(name));
   const doors = [...main.map((name) => read(`../src/main/${name}`)).join('\n').matchAll(/ipcMain\s*\.\s*\w+\(\s*([^,]+),/g)].map((found) => found[1]);
   // `trial` is `muselens app photo-trial show`, `dropped` is `muselens app dropped`. `viewport` only says where the page of Instagram is drawn.
   assert.deepEqual(doors.sort(), ["'muselens:command'", "'muselens:dropped'", "'muselens:profiles'", "'muselens:trial'", "'muselens:view'", "'muselens:viewport'"]);

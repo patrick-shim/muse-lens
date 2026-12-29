@@ -3,7 +3,7 @@
 //! the archive itself: a photo of it goes out here, after the server has checked its bytes.
 //! The computers that write captions get their work here too.
 use super::{ApiError, ApiResult, profiles::body};
-use crate::{api::authenticated, updates::Updates};
+use crate::{api::authenticated, base::updates::Updates};
 use axum::{
     Json, Router,
     extract::{Path, Query, Request, State, rejection::PathRejection, rejection::QueryRejection},
@@ -20,9 +20,11 @@ use muselens_core::{
         CaptionCounts, PhotoChoiceChange, PhotoChoiceState, PhotoSample, ServerHealth, SpeedChange,
         SpeedState,
     },
-    control::{Agents, AuthenticationMode},
-    media::ByteIdentity,
-    web_views::{CaptionWork, HealthReader, LibraryOverview},
+    photos::media::ByteIdentity,
+    services::{
+        control::{Agents, AuthenticationMode},
+        web_views::{CaptionWork, HealthReader, LibraryOverview},
+    },
 };
 use muselens_media::storage::FilesystemArchive;
 use serde::Deserialize;

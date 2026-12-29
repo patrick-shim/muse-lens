@@ -38,7 +38,8 @@ pub fn files(root: &Path, folder: &Path, found: &mut BTreeMap<String, String>) {
         if path.is_dir() {
             files(root, &path, found);
         } else if path.file_name().unwrap() != ".instagram-archive-id" {
-            let sum = muselens_media::bytes::hash_bytes(&std::fs::read(&path).unwrap()).unwrap();
+            let sum =
+                muselens_media::base::bytes::hash_bytes(&std::fs::read(&path).unwrap()).unwrap();
             let name = path.strip_prefix(root).unwrap().to_str().unwrap();
             found.insert(name.into(), sum.sha256);
         }

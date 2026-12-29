@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { endPrograms, ofScripts, SCRIPT } from './host/system.mjs';
 
-const { Updater } = await ofScripts('src/main/updater.ts');
+const { Updater } = await ofScripts('src/main/upkeep/updater.ts');
 
 
 const until = async (probe) => {

@@ -23,8 +23,8 @@ fn a_path_reads_the_same_with_either_separator() {
 }
 use super::*;
 use crate::{
-    bootstrap::{atomic_private, private_directory, read_regular},
-    journal::StateLock,
+    app::bootstrap::{atomic_private, private_directory, read_regular},
+    records::journal::StateLock,
 };
 
 #[test]
@@ -104,12 +104,12 @@ fn windows_private_locks_dpapi_and_export_keep_exclusive_ownership() {
     assert!(DataProtection::reveal(credential.to_vec()).is_err());
 
     // A connection from before 0.00.14 goes on, and is protected in the new way from then on.
-    let former = crate::former::FORMER_TOKEN_CONTEXT;
+    let former = FORMER_TOKEN_CONTEXT;
     let bytes = crypt(credential, former, true).unwrap();
     assert_eq!(DataProtection::reveal(bytes.clone()).unwrap(), credential);
     let key = state.join("agent.token");
     atomic_private(&key, &bytes, false).unwrap();
-    crate::former::protect_anew(&key);
+    crate::upkeep::former::protect_anew(&key);
     let anew = std::fs::read(&key).unwrap();
     assert!(crypt(&anew, former, false).is_err());
     assert_eq!(DataProtection::reveal(anew).unwrap(), credential);

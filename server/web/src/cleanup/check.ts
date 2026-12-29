@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { isProblem, useSpaced, type Problem } from 'muselens-ui';
 import type { ArchiveCheck, CheckSchedule } from '../../../generated/web-v1';
-import { change, get } from '../api';
+import { change, get } from '../base/api';
 
 const ADDRESS = '/web/v1/archive-check';
 /** No event tells of the check, so it is asked: often while one runs. */

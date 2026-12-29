@@ -13,7 +13,7 @@ use url::{Host, Url};
 
 use answers::*;
 
-pub const LORA_PROMPT: &str = muselens_core::training::PROMPT;
+pub const LORA_PROMPT: &str = muselens_core::captions::training::PROMPT;
 
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -51,10 +51,10 @@ pub type Watch<'a> = &'a mut (dyn FnMut(&str) + Send);
 const MOST_PIECES: usize = 1024 * 1024;
 
 /// Of settings from before each computer had its address in them.
-pub const ARCHIVE_LOCAL: &str = muselens_core::app_settings::OWN_OLLAMA;
+pub const ARCHIVE_LOCAL: &str = muselens_core::computers::app_settings::OWN_OLLAMA;
 impl Settings {
     pub fn training_recipe(&self) -> bool {
-        use muselens_core::training::{
+        use muselens_core::captions::training::{
             COMPACT_PROMPT, COMPACT_REVISION, PAIR_PROMPT, PAIR_REVISION, REVISION,
         };
         (self.prompt_revision == REVISION && self.prompt == LORA_PROMPT)
@@ -129,7 +129,7 @@ impl Settings {
                 let mut payload = json!({"model":self.model,"stream":false,"think":false,
                        "options":{"temperature":0.2,"num_predict":240},
                        "messages":[{"role":"user","content":self.prompt,"images":[encoded]}]});
-                if self.prompt_revision == muselens_core::training::PAIR_REVISION {
+                if self.prompt_revision == muselens_core::captions::training::PAIR_REVISION {
                     payload["format"] = json!({"type":"object","properties":{"subject":{"type":"string"},"setting":{"type":"string"}},"required":["subject","setting"],"additionalProperties":false});
                 }
                 payload
@@ -167,7 +167,7 @@ impl Settings {
         recipe: Recipe,
         watch: Option<Watch<'_>>,
     ) -> Result<(String, Option<u64>)> {
-        use muselens_core::training::{
+        use muselens_core::captions::training::{
             COMPACT_PROMPT, COMPACT_REVISION, PAIR_PROMPT, PAIR_REVISION, REVISION,
         };
         if recipe != Recipe::Original && provider != Provider::Ollama {

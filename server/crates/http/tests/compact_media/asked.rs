@@ -1,7 +1,7 @@
 //! Posts that the owner asked for by hand.
 use super::*;
 use chrono::Utc;
-use muselens_core::pace::{LoginPace, Report, Wanted};
+use muselens_core::collection::pace::{LoginPace, Report, Wanted};
 
 /// Each further run would read the list of the profile once more.
 pub(super) async fn what_the_owner_asks_for_comes_at_once(nas: &mut Nas) {

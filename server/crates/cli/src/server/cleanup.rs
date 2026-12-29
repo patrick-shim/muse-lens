@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{
     outcome::{Done, Exit, Failure, Out, agreed},
-    show::{self, text},
+    shared::show::{self, text},
 };
 use muselens_terminal::{Consent, Pages};
 use serde_json::{Value, json};

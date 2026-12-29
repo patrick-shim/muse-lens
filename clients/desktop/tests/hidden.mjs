@@ -20,7 +20,7 @@ const work = await mkdtemp(join(tmpdir(), 'muselens-hidden-'));
 try {
   const bundle = join(work, 'host.mjs');
   await build({
-    entryPoints: [join(root, 'src/host/browser.ts')],
+    entryPoints: [join(root, 'src/host/browser/browser.ts')],
     outfile: bundle,
     bundle: true,
     platform: 'node',

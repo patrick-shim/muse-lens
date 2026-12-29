@@ -3,7 +3,7 @@
 //! the runs and works on nothing now, so that run cannot be alive, and it is handed back exactly
 //! as by a stop. Whatever of it is still on its way is refused by the server from then on.
 use super::*;
-use crate::journal::LastRun;
+use crate::records::journal::LastRun;
 
 impl Runner {
     /// Whether the server let the last run go just now. If not, its time has to be waited for.

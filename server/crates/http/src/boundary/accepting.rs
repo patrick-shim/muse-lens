@@ -1,7 +1,7 @@
 //! What is refused before any page or call sees it: a foreign host, a body that is too large.
 use super::*;
-use crate::updates::Updates;
-use muselens_core::contract::{Behind, behind};
+use crate::base::updates::Updates;
+use muselens_core::base::contract::{Behind, behind};
 
 /// Largest body accepted from a caller who has shown no credential yet.
 pub(super) const BEFORE_SIGN_IN_BYTES: usize = 8 * 1024;

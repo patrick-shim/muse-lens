@@ -6,16 +6,17 @@ use axum::{
 };
 use muselens_core::{
     Error, Result,
+    base::security,
     contracts::{agents::*, discovery::*},
-    control::*,
-    media::AssetKind,
-    security,
+    photos::media::AssetKind,
+    services::control::*,
 };
 use muselens_http::api::{ApiState, router};
 use muselens_media::storage::StagingStore;
 use muselens_postgres::{
-    analysis_receipts::AnalysisReceiptRepository, discovery::DiscoveryRepository,
-    jobs::JobRepository, profiles::ProfileRepository, uploads::UploadRepository,
+    collection::{discovery::DiscoveryRepository, jobs::JobRepository},
+    photos::{analysis_receipts::AnalysisReceiptRepository, uploads::UploadRepository},
+    profiles::directory::ProfileRepository,
 };
 use serde_json::{Value, json};
 use std::{
@@ -168,7 +169,8 @@ impl Harness {
             profiles: Arc::new(ProfileRepository::new(pool.clone())),
             jobs: Arc::new(JobRepository::new(pool.clone(), 60, vec![7; 32]).unwrap()),
             pace: Arc::new(
-                muselens_postgres::pace::PaceRepository::new(pool.clone(), vec![7; 32]).unwrap(),
+                muselens_postgres::collection::pace::PaceRepository::new(pool.clone(), vec![7; 32])
+                    .unwrap(),
             ),
             discovery: Arc::new(DiscoveryRepository::new(pool.clone())),
             posts: probe.clone(),

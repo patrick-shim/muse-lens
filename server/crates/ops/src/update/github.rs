@@ -2,9 +2,9 @@
 //! can read this one repository and nothing else, and stays in a private file on the host.
 //! For a public repository there is no such file and none is needed.
 use super::{Published, Releases};
-use crate::{filesystem::read_private, process};
+use crate::base::{filesystem::read_private, process};
 use async_trait::async_trait;
-use muselens_core::{PRODUCT_REPOSITORY, contracts::updates::UpdateProblem};
+use muselens_core::contracts::updates::UpdateProblem;
 use muselens_release::{MANIFEST_FILE, Package, SIGNATURE_FILE, manifest::MANIFEST_BYTES};
 use serde::Deserialize;
 use std::{
@@ -13,11 +13,6 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
-
-/// Where the releases of this product are, unless the settings of the server name another place.
-pub fn address() -> String {
-    format!("https://api.github.com/repos/{PRODUCT_REPOSITORY}")
-}
 
 pub struct GitHub {
     /// The repository as the API of GitHub names it, without a `/` at the end.

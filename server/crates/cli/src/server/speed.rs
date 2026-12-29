@@ -3,9 +3,11 @@
 use super::{client::Server, routes};
 use crate::{
     app::photos,
-    hours::{self, HoursChange, in_order},
     outcome::{Done, Failure, Out},
-    speed,
+    shared::{
+        hours::{self, HoursChange, in_order},
+        speed,
+    },
 };
 use muselens_terminal::Consent;
 use serde_json::{Map, Value, json};

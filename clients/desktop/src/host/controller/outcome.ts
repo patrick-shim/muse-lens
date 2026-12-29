@@ -1,8 +1,8 @@
 /** What the end of the engine says about limits and waits. Nothing here changes anything. */
-import type { BrowserHost } from '../browser';
+import type { BrowserHost } from '../browser/browser';
 import type { Outcome } from '../engine/types';
-import type { Situation } from '../../../../../ui/src/words';
-import { paceWait, type PaceReason, type PaceWait } from '../pace';
+import type { Situation } from '../../../../../ui/src/words/words';
+import { paceWait, type PaceReason, type PaceWait } from '../instagram/pace';
 
 /** The engine stopped before it claimed a job or wrote anything. The same resume may be tried again. */
 export function endedBeforeClaim(outcome: Outcome): boolean {

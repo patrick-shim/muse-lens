@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 pub(super) fn check(name: &str, value: &Value) -> Result<()> {
     for field in ["capabilities", "progress", "summary", "payload"] {
         if let Some(object) = value.get(field) {
-            crate::security::reject_sensitive_json(object)?;
+            crate::base::security::reject_sensitive_json(object)?;
         }
     }
     match name {
@@ -40,7 +40,7 @@ fn contradiction() -> Error {
 }
 
 fn within(value: &Value, bytes: usize) -> Result<()> {
-    if crate::canonical::to_string(value)?.len() > bytes {
+    if crate::base::canonical::to_string(value)?.len() > bytes {
         return Err(contradiction());
     }
     Ok(())
@@ -56,7 +56,9 @@ fn distinct(values: &[Value], field: &str) -> bool {
 fn enrollment(value: &Value) -> Result<()> {
     let name = value["name"].as_str().ok_or_else(contradiction)?;
     // The server keeps what is readable of it, as of a computer that asks without a code.
-    if name.chars().any(char::is_control) || crate::connecting::shown_name(name).is_empty() {
+    if name.chars().any(char::is_control)
+        || crate::names::computer_names::shown_name(name).is_empty()
+    {
         return Err(contradiction());
     }
     if value["os_name"] != "macos"
@@ -126,7 +128,7 @@ fn profile_choice(value: &Value) -> Result<()> {
         return Err(contradiction());
     }
     if let Some(folder) = value.get("folder") {
-        crate::profiles::validate_profile_folder(folder.as_str().ok_or_else(contradiction)?)
+        crate::names::profiles::validate_profile_folder(folder.as_str().ok_or_else(contradiction)?)
             .map_err(|_| contradiction())?;
     }
     Ok(())
@@ -210,7 +212,7 @@ fn discovery_scan(value: &Value) -> Result<()> {
 }
 
 fn processing_upgrade(value: &Value) -> Result<()> {
-    let policy: crate::media::AnalysisPolicy =
+    let policy: crate::photos::media::AnalysisPolicy =
         serde_json::from_value(value["policy"].clone()).map_err(|_| contradiction())?;
     policy.validate_supported()?;
     if value["model_manifest_sha256"] != policy.model_manifest_sha256
@@ -302,17 +304,17 @@ fn upload(value: &Value) -> Result<()> {
 }
 
 fn preflight(value: &Value) -> Result<()> {
-    let descriptor: crate::media::AssetDescriptor =
+    let descriptor: crate::photos::media::AssetDescriptor =
         serde_json::from_value(value["descriptor"].clone()).map_err(|_| contradiction())?;
     descriptor.validate()?;
-    let identity: crate::media::ByteIdentity =
+    let identity: crate::photos::media::ByteIdentity =
         serde_json::from_value(value["byte_identity"].clone()).map_err(|_| contradiction())?;
     identity.validate()?;
     Ok(())
 }
 
 fn analysis(value: &Value) -> Result<()> {
-    let report: crate::media::ProcessingReport =
+    let report: crate::photos::media::ProcessingReport =
         serde_json::from_value(value["report"].clone()).map_err(|_| contradiction())?;
     report.validate()?;
     Ok(())

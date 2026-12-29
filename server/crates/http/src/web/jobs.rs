@@ -50,7 +50,7 @@ pub(super) fn parse_jobs_query(raw: Option<&str>) -> HttpResult<JobListQuery> {
     let pinned_username = fields
         .get("profile")
         .filter(|value| !value.trim().is_empty())
-        .map(|value| muselens_core::profiles::normalize_username(value))
+        .map(|value| muselens_core::names::profiles::normalize_username(value))
         .transpose()?;
     let position = match (fields.get("older"), fields.get("newer")) {
         (Some(cursor), None) => JobListPosition::Older(parse_jobs_cursor(cursor)?),

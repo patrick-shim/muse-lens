@@ -1,13 +1,13 @@
 //! What each part of the server looks like to its owner. The words are in `situations`.
 use chrono::{DateTime, Duration, Utc};
 use muselens_core::{
+    base::situations::{Shape, Tone, problem},
     contracts::{
         Timestamp,
         web::{HealthPart, HealthTone, PartHealth, Problem},
     },
-    situations::{Shape, Tone, problem},
 };
-use muselens_postgres::part_facts::PartFacts;
+use muselens_postgres::archive::part_facts::PartFacts;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Backup {

@@ -1,7 +1,7 @@
 //! The intents of the archive writer in the eighteen tables.
 use super::{Closed, Expected, FilePath, LEASE, Lease, MoveJournal, Order, Source};
 use muselens_core::{Error, Result};
-use muselens_postgres::compact_moves::{
+use muselens_postgres::archive::moves::{
     ArchiveMoves, ArchivePath, ClaimedMove, MoveReason, MoveSource, PhotoBytes,
 };
 use std::time::Duration;

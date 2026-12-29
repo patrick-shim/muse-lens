@@ -9,7 +9,7 @@ pub struct PendingReceiptObservation {
     pub slide_index: i32,
     pub post_state: Option<String>,
     pub post_sealed: Option<bool>,
-    pub receipt_state: muselens_core::media::ReceiptState,
+    pub receipt_state: muselens_core::photos::media::ReceiptState,
     pub created_run_id: Uuid,
     pub last_run_id: Uuid,
     pub report_present: bool,
@@ -111,7 +111,7 @@ fn pending_task(
     }))
 }
 fn pending_receipt(row: &sqlx::postgres::PgRow) -> Result<PendingReceiptObservation> {
-    use muselens_core::media::ReceiptState;
+    use muselens_core::photos::media::ReceiptState;
     let receipt_id: Uuid = row.try_get("receipt_id").map_err(database_failure)?;
     let asset_id: i64 = row.try_get("asset_id").map_err(database_failure)?;
     let post_id: i64 = row.try_get("post_id").map_err(database_failure)?;
@@ -123,7 +123,7 @@ fn pending_receipt(row: &sqlx::postgres::PgRow) -> Result<PendingReceiptObservat
         || last_run_id.is_nil()
         || asset_id <= 0
         || post_id <= 0
-        || !(1..=muselens_core::media::MAX_CAROUSEL_ASSETS as i32).contains(&slide_index)
+        || !(1..=muselens_core::photos::media::MAX_CAROUSEL_ASSETS as i32).contains(&slide_index)
     {
         return Err(metadata_failure());
     }

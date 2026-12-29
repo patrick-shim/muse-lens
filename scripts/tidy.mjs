@@ -8,7 +8,8 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { looks as unlike } from './looks.mjs';
-import { secrets } from './secrets.mjs';
+import { leaks } from './secrets.mjs';
+import { turnOn } from './guard.mjs';
 
 const TEXT = /\.(rs|sql|toml|ts|tsx|cts|mts|js|cjs|mjs|css|html|json|md|sh|ps1|ya?ml|service|timer|h|mm|cpp|cc|txt|py|plist|j2)$|(^|\/)(Dockerfile[^/]*|CMakeLists\.txt)$/;
 const GENERATED = /(^|\/)(dist|generated)\/|package-lock\.json$|\.schema\.json$/;
@@ -23,7 +24,7 @@ const CODE = /\.(rs|ts|tsx|cts|js|mjs|css|sh|mm)$/;
 const UNDER_TEST = /#\[cfg\([^\]]*\btest\b[^\]]*\)\]\s*(?:#\[[^\]]*\]\s*)*$/;
 
 /** Everything that is wrong in a repository, one line each. */
-export function untidy(root, { idle, large, lines, layers, fixed, looks }) {
+export function untidy(root, { idle, large, lines, layers, fixed, looks, tied = {}, order = {} }) {
   const names = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 }).split('\0');
   const files = new Map(
     names
@@ -37,7 +38,9 @@ export function untidy(root, { idle, large, lines, layers, fixed, looks }) {
         }
       }),
   );
-  const wrong = secrets(names, files);
+  const read = (file) => { try { return readFileSync(join(root, file)); } catch (error) { if (/ENOENT|EISDIR/.test(error.code)) return null; throw error; } };
+  const pictures = JSON.parse(read('scripts/pictures.json') ?? '{}');
+  const wrong = names.filter(Boolean).flatMap((name) => { const bytes = read(name); return bytes ? leaks(name, bytes, { pictures }) : []; });
   const found = new Set();
   const unused = (name, what) => {
     const known = [name, name.split(' ')[0]].find((one) => idle[one]);
@@ -137,15 +140,88 @@ export function untidy(root, { idle, large, lines, layers, fixed, looks }) {
       const reaches = file.endsWith('Cargo.toml')
         ? [...text.matchAll(/^muselens-([\w-]+)(?=\s*[.=])/gm)].map(([, name]) => `server/crates/${name}/`)
         : /\.(ts|tsx|cts)$/.test(file) && !TEST.test(file)
-          ? [...text.matchAll(/(?:from|import\(|import)\s*'(\.[^']+)'/g)].map(([, path]) => normalize(join(dirname(file), path)))
+          ? imported(file, text)
           : [];
       for (const target of reaches) if (!allowed.some((start) => target.startsWith(start) || `${target}/` === start)) wrong.push(`${file} reaches ${target}, which its layer may not`);
+    }
+  }
+
+  // ---- Parts that need each other ----
+  // Two parts that call each other are one part in two places: nobody can read, test or replace
+  // one of them alone. A part is a file or folder directly in `src/` of a crate.
+  const loose = new Set();
+  for (const crate of new Set([...files.keys()].flatMap((file) => /^(.*\/src)\/lib\.rs$/.exec(file)?.[1] ?? []))) {
+    for (const knot of knots(crate, plain)) {
+      const known = Object.keys(tied).find((one) => one === `${crate}: ${knot.join(' ')}`);
+      if (known) loose.add(known);
+      else wrong.push(`${crate}: ${knot.join(', ')} need each other: move what both need below them`);
+    }
+  }
+  for (const one of Object.keys(tied)) if (!loose.has(one)) wrong.push(`"${one}" is no knot any more: take it out of "tied"`);
+
+  // The parts of one crate or of a folder of the app, from the ground up: each may call only those before it.
+  for (const [crate, parts] of Object.entries(order)) {
+    for (const [file, text] of files) if (file.startsWith(`${crate}/`) && /\.(ts|tsx|cts)$/.test(file) && !TEST.test(file)) wrong.push(...upwards(file, text, `${crate}/`, parts));
+    for (const [name, called] of callsWithin(crate, plain)) {
+      const at = parts.indexOf(name);
+      if (at < 0) wrong.push(`${crate}/${name} has no place in the "order" of its crate`);
+      else for (const other of called) if (parts.indexOf(other) > at) wrong.push(`${crate}/${name} calls ${other}, which stands above it`);
     }
   }
 
   // ---- Looks ----
   if (looks) wrong.push(...unlike(files, looks));
   return wrong;
+}
+
+const imported = (file, text) => [...text.matchAll(/(?:from|import\(|import)\s*'(\.[^']+)'/g)].map(([, path]) => normalize(join(dirname(file), path)));
+
+/** What a file uses of the parts above its own. Files beside the parts put them together and may use all. */
+function upwards(file, text, of, parts) {
+  const partOf = (path) => (path.startsWith(of) ? path.slice(of.length).split('/') : undefined);
+  const [mine, ...inside] = partOf(file);
+  if (!inside.length) return [];
+  if (!parts.includes(mine)) return [`${file} has no place in the "order" of ${of}`];
+  return imported(file, text)
+    .filter((path) => {
+      const [part, ...rest] = partOf(path) ?? [mine];
+      return part !== mine && !(rest.length && parts.indexOf(part) >= 0 && parts.indexOf(part) < parts.indexOf(mine));
+    })
+    .map((path) => `${file} reaches ${path}, which stands above ${mine}`);
+}
+
+/** Which parts of a crate each of its parts calls. */
+function callsWithin(crate, plain) {
+  const part = (file) => file.slice(crate.length + 1).split('/')[0].replace(/\.rs$/, '');
+  const calls = new Map();
+  for (const file of plain.keys()) if (file.startsWith(`${crate}/`) && file.endsWith('.rs') && !['lib', 'main', 'bin'].includes(part(file))) calls.set(part(file), new Set());
+  for (const [file, text] of plain) {
+    const mine = file.startsWith(`${crate}/`) && file.endsWith('.rs') && !/tests?\.rs$|_tests\//.test(file) && calls.get(part(file));
+    if (!mine) continue;
+    // As many `super` as the file lies deep lead to the crate, too.
+    const deep = file.slice(crate.length + 1).replace(/(?:\/mod)?\.rs$/, '').split('/').length;
+    const top = `(?:\\bcrate|(?<!super::)\\bsuper(?:::super){${deep - 1}})::`;
+    const named = [...text.matchAll(new RegExp(`${top}(\\w+)`, 'g'))].map(([, name]) => name);
+    for (let [, list] of text.matchAll(new RegExp(`${top}\\{([^;]*)\\};`, 'g'))) {
+      for (let before; before !== list; ) [before, list] = [list, list.replace(/\{[^{}]*\}/g, '')];
+      named.push(...[...list.matchAll(/(?:^|,)\s*(\w+)/g)].map(([, name]) => name));
+    }
+    for (const name of named) if (calls.has(name) && name !== part(file)) mine.add(name);
+  }
+  return calls;
+}
+
+/** The parts of a crate that lead back to themselves, each group in one list. */
+function knots(crate, plain) {
+  const calls = callsWithin(crate, plain);
+  const reach = (from) => {
+    const seen = new Set();
+    for (const next = [from]; next.length; ) for (const name of calls.get(next.pop())) if (!seen.has(name)) next.push(name), seen.add(name);
+    return seen;
+  };
+  const reached = new Map([...calls.keys()].map((name) => [name, reach(name)]));
+  const groups = [...reached].filter(([name, seen]) => seen.has(name)).map(([name, seen]) => [...seen].filter((other) => reached.get(other).has(name)).sort());
+  return [...new Map(groups.map((group) => [group.join(' '), group])).values()];
 }
 
 const TEST_MODULE = /#\[cfg\((?:all\()?test[^\]]*\)\]\s*(?:pub(?:\([^)]*\))? )?mod \w+ \{\n/;
@@ -165,6 +241,7 @@ function withoutTests(file, text) {
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+  if (turnOn(root)) console.log('Turned on the hooks that keep secrets out of git: see scripts/guard.mjs');
   const wrong = untidy(root, JSON.parse(readFileSync(join(root, 'scripts/tidy.json'), 'utf8')));
   for (const line of wrong) console.error(line);
   console.log(wrong.length ? `${wrong.length} to tidy up` : 'Tidy');

@@ -17,8 +17,8 @@ import {
 import { execFileSync } from 'node:child_process';
 import { dirname, isAbsolute, join, parse, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { ClientFault, parseStrict } from '../protocol';
-import type { PrivateFiles } from '../system';
+import { ClientFault, parseStrict } from '../base/protocol';
+import type { PrivateFiles } from '../base/system';
 
 function directory(path: string, create = false): void {
   if (!isAbsolute(path) || resolve(path) !== path) throw new ClientFault('configuration');

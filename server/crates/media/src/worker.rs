@@ -5,39 +5,39 @@ mod moves;
 mod running;
 mod tasks;
 use crate::{
-    checks::Checks,
-    chores::AnyChore,
-    library_runs::LibraryRuns,
-    mover::{DatabaseJournal, Mover, Outcome},
-};
-use crate::{
-    decoder::NativeImageInspector,
-    resilience::{
+    base::resilience::{
         BindingCheckSchedule, LeaseRecoverySchedule, fenced_transition, lease_guarded, lease_lost,
         transient_worker_failure,
     },
+    library::watch::ArchiveWatch,
+    pictures::decoder::NativeImageInspector,
+    publishing::workflow::{ArchiveVerifier, PublicationService},
     storage::{FilesystemArchive, staged_ready_keys, verify_staging_root},
-    watch::ArchiveWatch,
-    workflow::{ArchiveVerifier, PublicationService},
 };
-use muselens_core::limits::writer_retry;
-use muselens_core::web_views::MaintenanceDesk;
+use crate::{
+    library::{checks::Checks, chores::AnyChore, library_runs::LibraryRuns},
+    mover::{DatabaseJournal, Mover, Outcome},
+};
+use muselens_core::base::limits::writer_retry;
+use muselens_core::services::web_views::MaintenanceDesk;
 use muselens_core::{
     Error, Result,
-    media::{
+    base::retry::Backoff,
+    photos::media::{
         ArchiveStorage, ArchiveVerificationClaim, ImageInspector, PublicationClaim, ReceiptState,
     },
-    retry::Backoff,
-    settings::WorkerProcessSettings,
+    setup::settings::WorkerProcessSettings,
 };
-use muselens_postgres::bell::Bell;
-use muselens_postgres::chosen::ChosenRepository;
-use muselens_postgres::compact_moves::ArchiveMoves;
-use muselens_postgres::maintenance::MaintenanceRepository;
+use muselens_postgres::archive::moves::ArchiveMoves;
+use muselens_postgres::base::bell::Bell;
+use muselens_postgres::base::maintenance::MaintenanceRepository;
+use muselens_postgres::collection::chosen::ChosenRepository;
 use muselens_postgres::{
-    connection::{DatabasePolicy, DatabaseRole, ProtectedDatabaseConfig, connect_pool},
-    schema,
-    worker::{
+    base::{
+        connection::{DatabasePolicy, DatabaseRole, ProtectedDatabaseConfig, connect_pool},
+        schema,
+    },
+    photos::worker::{
         Blame,
         jobs::JobFinalizer,
         publication::PublicationStore,

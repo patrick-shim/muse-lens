@@ -1,8 +1,7 @@
 //! Versioned wire objects validated against embedded local schemas and domain rules.
-use crate::{Error, Result};
-use chrono::{DateTime, FixedOffset, SecondsFormat, Timelike, Utc};
-use misfit::Misfit;
-use serde::{Deserialize, Deserializer, Serialize, Serializer, de::DeserializeOwned};
+pub use crate::base::timestamp::Timestamp;
+use crate::{Error, Result, base::misfit::Misfit};
+use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use std::{collections::BTreeMap, sync::LazyLock};
 
@@ -21,62 +20,20 @@ mod json;
 pub mod logs;
 pub mod maintenance;
 pub mod media;
-pub mod misfit;
 pub mod pace;
 pub mod phones;
 pub mod records_check;
 mod rules;
 pub mod updates;
 pub mod web;
+mod words;
+pub(crate) use words::words;
 
 pub use json::decode as decode_json_value;
 
 pub const MAX_JSON_BYTES: usize = 1_048_576;
 pub fn empty_object() -> Value {
     serde_json::json!({})
-}
-
-/// Aware, microsecond-precision protocol instant, preserving its explicit offset.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Timestamp(DateTime<FixedOffset>);
-impl Timestamp {
-    pub fn parse(value: &str) -> Result<Self> {
-        let parsed = DateTime::parse_from_rfc3339(value)
-            .map_err(|_| Error::invalid("Timestamp must be an aware ISO8601 value."))?;
-        let micros = parsed.nanosecond() / 1000 * 1000;
-        Ok(Self(parsed.with_nanosecond(micros).ok_or_else(|| {
-            Error::invalid("Timestamp precision is invalid.")
-        })?))
-    }
-    pub fn utc(&self) -> DateTime<Utc> {
-        self.0.with_timezone(&Utc)
-    }
-}
-impl std::fmt::Display for Timestamp {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let format = if self.0.nanosecond() == 0 {
-            SecondsFormat::Secs
-        } else {
-            SecondsFormat::Micros
-        };
-        f.write_str(&self.0.to_rfc3339_opts(format, true))
-    }
-}
-impl From<DateTime<Utc>> for Timestamp {
-    fn from(value: DateTime<Utc>) -> Self {
-        Self(value.fixed_offset())
-    }
-}
-impl Serialize for Timestamp {
-    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
-        serializer.serialize_str(&self.to_string())
-    }
-}
-impl<'de> Deserialize<'de> for Timestamp {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
-        let value = String::deserialize(deserializer)?;
-        Self::parse(&value).map_err(|_| serde::de::Error::custom("Invalid aware timestamp."))
-    }
 }
 
 static SCHEMAS: LazyLock<Result<BTreeMap<String, Value>>> = LazyLock::new(|| {
@@ -234,16 +191,17 @@ fn normalize_domain(name: &str, value: &mut Value) -> Result<()> {
     match name {
         "JobFailRequest" => {
             if let Some(message) = value["error_message"].as_str() {
-                value["error_message"] = Value::String(crate::security::redact_diagnostic(message));
+                value["error_message"] =
+                    Value::String(crate::base::security::redact_diagnostic(message));
             }
         }
         "AssetPreflightRequest" => {
-            let descriptor: crate::media::AssetDescriptor =
+            let descriptor: crate::photos::media::AssetDescriptor =
                 serde_json::from_value(value["descriptor"].clone())
                     .map_err(|_| Error::invalid("Invalid processing descriptor."))?;
             value["descriptor"] = serde_json::to_value(descriptor.normalized()?)
                 .map_err(|_| Error::internal("Processing descriptor could not be encoded."))?;
-            let identity: crate::media::ByteIdentity =
+            let identity: crate::photos::media::ByteIdentity =
                 serde_json::from_value(value["byte_identity"].clone())
                     .map_err(|_| Error::invalid("Invalid processing identity."))?;
             identity.validate()?;
@@ -251,7 +209,7 @@ fn normalize_domain(name: &str, value: &mut Value) -> Result<()> {
                 .map_err(|_| Error::internal("Processing identity could not be encoded."))?;
         }
         "AssetAnalysisRequest" => {
-            let report: crate::media::ProcessingReport =
+            let report: crate::photos::media::ProcessingReport =
                 serde_json::from_value(value["report"].clone())
                     .map_err(|_| Error::invalid("Invalid processing report."))?;
             report.validate()?;
@@ -294,7 +252,7 @@ pub trait Validate: Serialize + DeserializeOwned + Sized {
 }
 
 fn validate_shape(name: &str, value: &Value) -> Result<()> {
-    if crate::canonical::to_string(value)?.len() > MAX_JSON_BYTES {
+    if crate::base::canonical::to_string(value)?.len() > MAX_JSON_BYTES {
         return Err(
             Error::invalid("JSON document exceeds the protocol size limit.")
                 .at_misfit(format!("{name}:size"), is_answer(name)),

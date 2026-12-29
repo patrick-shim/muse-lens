@@ -10,19 +10,19 @@ use chrono::{DateTime, Utc};
 use disks::{Disks, GIGABYTE, rooms};
 use muselens_core::{
     Error, Result,
+    base::retry::Backoff,
     contracts::web::{Problem, ProblemKind, Progress, ServerHealth},
-    retry::Backoff,
-    web_views::{HealthReader, MaintenanceDesk, ProgressReader, WatchKind, Watermarks},
+    services::web_views::{HealthReader, MaintenanceDesk, ProgressReader, WatchKind, Watermarks},
 };
 use muselens_postgres::{
-    archive_checks::ArchiveChecks,
-    chosen::ChosenRepository,
-    compact_moves::ArchiveMoves,
-    connection::{DatabasePolicy, PgPool},
-    library_checks::LibraryChecks,
-    part_facts::PartFactsRepository,
-    reopened_posts::RecentPosts,
-    web_progress::ProgressRepository,
+    archive::{
+        library_checks::LibraryChecks, moves::ArchiveMoves, part_facts::PartFactsRepository,
+    },
+    base::connection::{DatabasePolicy, PgPool},
+    collection::{
+        archive_checks::ArchiveChecks, chosen::ChosenRepository, reopened_posts::RecentPosts,
+    },
+    screens::progress::ProgressRepository,
 };
 use muselens_release::Shelf;
 use parts::{Backup, Facts, parts};

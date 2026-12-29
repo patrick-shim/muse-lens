@@ -5,7 +5,7 @@ use super::{
     docker::{OPERATOR_SETTINGS, SERVER_SETTINGS, value},
     point_to, storage, unpack,
 };
-use crate::{config::DeploymentSettings, filesystem::read_private};
+use crate::base::{config::DeploymentSettings, filesystem::read_private};
 use muselens_core::{Error, Result};
 use std::{
     fs,

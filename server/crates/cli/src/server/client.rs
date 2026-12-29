@@ -2,7 +2,7 @@
 //! with the same checks as its screens.
 use super::routes::{self, Route};
 use crate::outcome::{Exit, Failure};
-use muselens_core::{
+use muselens_core::base::{
     security::{LOGIN_CSRF_COOKIE, SESSION_COOKIE},
     situations::Refusal,
 };
@@ -69,7 +69,7 @@ pub(super) fn secret(file: &PathBuf) -> Result<String, Failure> {
         Failure::usage(format!(
             "비밀번호 파일을 읽지 못했습니다: {}: {}",
             file.display(),
-            crate::show::why(&error)
+            crate::shared::show::why(&error)
         ))
     })?;
     Ok(text.trim().to_owned())
@@ -334,7 +334,7 @@ fn away(error: reqwest::Error) -> Failure {
     let mut cause = std::error::Error::source(&error);
     while let Some(next) = cause {
         why = match next.downcast_ref::<std::io::Error>() {
-            Some(error) => crate::show::why(error),
+            Some(error) => crate::shared::show::why(error),
             None => next.to_string(),
         };
         cause = next.source();

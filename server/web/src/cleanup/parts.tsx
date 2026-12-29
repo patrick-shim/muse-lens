@@ -1,18 +1,13 @@
 // What the three lists of the cleanup share.
-import { Icon, Photo, ProblemNotice, Skeleton, requestProblem, type Problem } from 'muselens-ui';
+import { Icon, Photo, Skeleton, requestProblem } from 'muselens-ui';
 import { photoPath } from '../gallery/data';
-import { NotRead, useEnd } from '../reading';
+import { NotRead, useEnd } from '../base/reading';
 import type { Pages } from './data';
 
 export const Picture = ({ photo, alt, large = false }: { photo: number; alt: string; large?: boolean }) => (
   <Photo loading="lazy" decoding="async" src={photoPath(photo, large ? '/thumb/1600' : '/thumb/400')} alt={alt} />
 );
 
-/** Why something was refused, in the words of the server. */
-export function Refused({ problem }: { problem: Problem | undefined }) {
-  const words = problem && requestProblem(problem.code);
-  return words && <ProblemNotice tone="warn" words={words} />;
-}
 /** Why the last move of one file did not happen, as one line below it. */
 export function MoveProblem({ code }: { code: string | null | undefined }) {
   return code ? (

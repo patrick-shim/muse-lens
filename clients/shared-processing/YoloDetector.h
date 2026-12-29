@@ -87,7 +87,10 @@ Seen see_people(const float* values, std::size_t count, const PreparedImage& ima
 // during inference; the model path is supplied once by the trusted host adapter.
 class YoloDetector final {
 public:
-    explicit YoloDetector(const std::filesystem::path& model, Device device = Device::Auto);
+    // CoreML translates the model for its chips. `translated` is a folder of this model alone that
+    // keeps the translation for the next start; without one it is made again each time.
+    explicit YoloDetector(const std::filesystem::path& model, Device device = Device::Auto,
+                          const std::filesystem::path& translated = {});
     ~YoloDetector();
     YoloDetector(const YoloDetector&) = delete;
     YoloDetector& operator=(const YoloDetector&) = delete;

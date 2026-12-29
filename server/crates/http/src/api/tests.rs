@@ -1,5 +1,5 @@
 use super::*;
-use muselens_media::bytes::hash_bytes;
+use muselens_media::base::bytes::hash_bytes;
 use std::os::unix::fs::PermissionsExt;
 
 #[test]
@@ -185,7 +185,7 @@ async fn cancelling_request_drops_the_single_blocking_writer() {
 
 #[test]
 fn an_answer_that_breaks_the_contract_is_an_error_in_the_log() {
-    let log = crate::test_log::LogLines::default();
+    let log = crate::base::test_log::LogLines::default();
     let _guard = tracing::subscriber::set_default(log.clone());
     // A test stops there. A server in use goes on.
     let stopped = |answer: &dyn Fn() -> Response| {

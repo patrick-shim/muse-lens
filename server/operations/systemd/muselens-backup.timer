@@ -1,10 +1,10 @@
-# Runs the backup every day at 03:20 in the time zone of the owner. Persistent=true runs a missed run
-# after the host was off at that time. Only one run can hold the backup directory lock.
+# Runs the backup every day at MUSELENS_BACKUP_TIME in the time zone of the owner. Persistent=true
+# runs a missed run after the host was off at that time. Only one run can hold the backup directory lock.
 [Unit]
 Description=Daily verified database backup timer
 
 [Timer]
-OnCalendar=*-*-* 03:20:00 @ZONE@
+OnCalendar=*-*-* @TIME@:00 @ZONE@
 Persistent=true
 Unit=muselens-backup.service
 

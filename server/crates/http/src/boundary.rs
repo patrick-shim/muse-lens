@@ -1,7 +1,7 @@
 //! Shared ingress boundary. Gateway establishes trusted forwarding; application uses exact Host.
 mod accepting;
 mod probes;
-use crate::{HttpError, HttpResult, routers::Routes};
+use crate::{HttpError, HttpResult, base::routers::Routes};
 use axum::{
     Json, Router,
     body::{Body, to_bytes},
@@ -12,9 +12,11 @@ use axum::{
 };
 use muselens_core::{
     Error,
-    contract::{self, Contract},
-    control::Readiness,
-    refusals::REASON,
+    base::{
+        contract::{self, Contract},
+        refusals::REASON,
+    },
+    services::control::Readiness,
 };
 use serde_json::json;
 use std::{collections::BTreeSet, sync::Arc, time::Duration};

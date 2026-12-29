@@ -1,19 +1,11 @@
 //! Strict agents contract records. JSON schema is authoritative for field bounds.
-use super::{Timestamp, Validate};
-use crate::Result;
+use super::{Timestamp, Validate, words};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum AgentConnectionStatusResponseAgentStatus {
-    #[serde(rename = "authenticated")]
-    Authenticated,
-}
-impl AgentConnectionStatusResponseAgentStatus {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Authenticated => "authenticated",
-        }
+words! {
+    pub enum AgentConnectionStatusResponseAgentStatus {
+        Authenticated = "authenticated",
     }
 }
 impl Default for AgentConnectionStatusResponseAgentStatus {
@@ -22,16 +14,9 @@ impl Default for AgentConnectionStatusResponseAgentStatus {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum AgentHeartbeatResponseAgentStatus {
-    #[serde(rename = "online")]
-    Online,
-}
-impl AgentHeartbeatResponseAgentStatus {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Online => "online",
-        }
+words! {
+    pub enum AgentHeartbeatResponseAgentStatus {
+        Online = "online",
     }
 }
 impl Default for AgentHeartbeatResponseAgentStatus {
@@ -40,19 +25,10 @@ impl Default for AgentHeartbeatResponseAgentStatus {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum EnrollmentRequestOsName {
-    #[serde(rename = "macos")]
-    Macos,
-    #[serde(rename = "windows")]
-    Windows,
-}
-impl EnrollmentRequestOsName {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Macos => "macos",
-            Self::Windows => "windows",
-        }
+words! {
+    pub enum EnrollmentRequestOsName {
+        Macos = "macos",
+        Windows = "windows",
     }
 }
 
@@ -187,35 +163,4 @@ pub struct IdempotencyReconcileResponse {
 }
 impl Validate for IdempotencyReconcileResponse {
     const NAME: &'static str = "IdempotencyReconcileResponse";
-}
-
-impl std::str::FromStr for AgentConnectionStatusResponseAgentStatus {
-    type Err = crate::Error;
-    fn from_str(value: &str) -> Result<Self> {
-        match value {
-            "authenticated" => Ok(Self::Authenticated),
-            _ => Err(crate::Error::invalid("Invalid contract enum value.")),
-        }
-    }
-}
-
-impl std::str::FromStr for AgentHeartbeatResponseAgentStatus {
-    type Err = crate::Error;
-    fn from_str(value: &str) -> Result<Self> {
-        match value {
-            "online" => Ok(Self::Online),
-            _ => Err(crate::Error::invalid("Invalid contract enum value.")),
-        }
-    }
-}
-
-impl std::str::FromStr for EnrollmentRequestOsName {
-    type Err = crate::Error;
-    fn from_str(value: &str) -> Result<Self> {
-        match value {
-            "macos" => Ok(Self::Macos),
-            "windows" => Ok(Self::Windows),
-            _ => Err(crate::Error::invalid("Invalid contract enum value.")),
-        }
-    }
 }

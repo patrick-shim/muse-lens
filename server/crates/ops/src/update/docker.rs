@@ -1,10 +1,14 @@
 //! The Docker host. The only place that changes what runs. It belongs to the operator
 //! account of the host: the server's own container has no access to Docker at all.
 use super::{Host, Installed};
-use crate::{backup, config::DeploymentSettings, probes, process};
+use crate::{
+    backup,
+    base::{config::DeploymentSettings, process},
+    readiness::probes,
+};
 use async_trait::async_trait;
 use muselens_core::{Error, ErrorKind, Result};
-use muselens_postgres::connection::DatabaseRole;
+use muselens_postgres::base::connection::DatabaseRole;
 use serde::Deserialize;
 use std::{
     ffi::{OsStr, OsString},
@@ -81,7 +85,7 @@ impl DockerHost<'_> {
         values: &[&str],
     ) -> Result<()> {
         let private =
-            crate::filesystem::Directory::open(&self.settings.backup_directory, true, false)?;
+            crate::base::filesystem::Directory::open(&self.settings.backup_directory, true, false)?;
         let temporary = probes::tempfile_directory(private.path())?;
         let service = temporary.join("change.conf");
         let result = async {
@@ -183,7 +187,7 @@ impl Host for DockerHost<'_> {
     async fn change_database(&self, script: &Path) -> Result<()> {
         // What a script exports stays with the backups.
         let exports = self.settings.backup_directory.join("database-changes");
-        crate::filesystem::Directory::open(&exports, true, false)?;
+        crate::base::filesystem::Directory::open(&exports, true, false)?;
         let export = format!("{}.jsonl", chrono::Utc::now().format("%Y%m%dT%H%M%S%3fZ"));
         self.run_script(
             DatabaseRole::Schema,

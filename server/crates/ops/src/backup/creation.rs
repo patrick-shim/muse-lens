@@ -1,5 +1,5 @@
 //! Makes a set: dump, check, publish, verify, then keep the newest scheduled ones.
-use super::{retention::Kind, *};
+use super::{names::Kind, *};
 
 /// Who asked for a set. Only the schedule's own sets are ever pruned.
 #[derive(Clone, Copy, PartialEq, Eq)]

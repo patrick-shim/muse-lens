@@ -3,12 +3,13 @@ import {readFileSync, readdirSync} from 'node:fs';
 const read = path => readFileSync(path,'utf8');
 const pg = 'crates/postgres/';
 let count = 0;
-for (const file of readdirSync(pg+'src/compact').filter(f=>f.endsWith('.rs')).sort()) {
-  const module=file.slice(0,-3);
-  const text=read(pg+'src/compact/'+file);
-  const statements=[...text.matchAll(/pub\(super\) const (\w+): &str =\s*"((?:[^"\\]|\\.)+)";/g)]
+const texts=readdirSync(pg+'src',{recursive:true}).filter(f=>f.endsWith('/statements.rs')).sort()
+  .map(file=>[file,file.split('/').at(-2),read(pg+'src/'+file)]);
+texts.push(['base/idempotency.rs','idempotency',read(pg+'src/base/idempotency.rs')]);
+for (const [file,module,text] of texts) {
+  const statements=[...text.matchAll(/\bconst (\w+): &str =\s*"((?:[^"\\]|\\.)+)";/g)]
     .map(([all,name,sql])=>[all,name,sql.replace(/\\(.)/g,'$1')]);
-  if (!statements.length || statements.length!==text.split('pub(super) const ').length-1)
+  if (!statements.length || statements.length!==text.split(/\bconst \w+: &str/).length-1)
     throw Error('Unrecognized SQL in '+file);
   for(const [,name,sql] of statements){
     console.log(sql.startsWith('LOCK TABLE') ? sql+';' : 'PREPARE '+module+'_'+name+' AS '+sql+';');

@@ -2,11 +2,11 @@
 use super::*;
 use crate::web_v1::{ArchiveCheckState, archive_check_routes};
 use muselens_core::{
+    archive::library_check::{ArchiveCheckDesk, another_question},
     contracts::{
         Timestamp,
         archive_check::{ArchiveCheck, CheckKind, CheckSchedule, FullCheck},
     },
-    library_check::{ArchiveCheckDesk, another_question},
 };
 
 #[derive(Default)]

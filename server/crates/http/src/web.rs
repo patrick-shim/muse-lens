@@ -1,5 +1,6 @@
 //! Server-rendered administration with database sessions and session-bound CSRF.
 pub(crate) mod database;
+mod database_service;
 mod form;
 mod jobs;
 mod login;
@@ -10,8 +11,9 @@ mod profiles;
 mod queue_cancel;
 mod session;
 use crate::{
-    HttpError, HttpResult, boundary,
-    routers::Routes,
+    HttpError, HttpResult,
+    base::routers::Routes,
+    boundary,
     sign_in::{
         Addresses, Attempt, FORM_SECONDS, Holder, LoginAdmission, LoginLimiter, SignIn, cookie,
         forbidden, retry_after_seconds,
@@ -30,10 +32,10 @@ use hmac::{Hmac, Mac};
 use minijinja::Environment;
 use muselens_core::{
     Error, ErrorKind,
-    configuration::{ValidatedConfiguration, default_configuration},
+    base::security::{self, LOGIN_CSRF_COOKIE, SESSION_COOKIE},
     contracts::decode_json_value,
-    control::*,
-    security::{self, LOGIN_CSRF_COOKIE, SESSION_COOKIE},
+    services::control::*,
+    setup::configuration::{ValidatedConfiguration, default_configuration},
 };
 use serde_json::{Value, json};
 use sha2::Sha256;
@@ -56,7 +58,7 @@ use session::*;
 
 #[derive(Clone)]
 pub struct WebState {
-    pub photos: Arc<dyn muselens_core::photo_catalog::PhotoCatalog>,
+    pub photos: Arc<dyn muselens_core::photos::photo_catalog::PhotoCatalog>,
     pub profiles: Arc<dyn Profiles>,
     pub configurations: Arc<dyn Configurations>,
     pub agents: Arc<dyn AgentAdministration>,

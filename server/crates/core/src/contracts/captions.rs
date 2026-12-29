@@ -1,7 +1,11 @@
 //! What a computer that writes captions and the server say to each other. The computer asks
 //! what waits, claims one photo after another for a model, reads its bytes as every photo of
 //! the library is read, and says what became of it.
-use crate::{Error, Result, media::ByteIdentity, training, training::Outcome};
+use crate::{
+    Error, Result,
+    captions::{training, training::Outcome},
+    photos::media::ByteIdentity,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;

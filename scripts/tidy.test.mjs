@@ -33,7 +33,7 @@ test('a secret does not get in, by its name or as a key in a text', (t) => {
     '.env may hold a secret: it must not be in the repository',
     'a/postgres_schema_dsn may hold a secret: it must not be in the repository',
     'a/x-server_0.00.25_2026-12-29_01234567_secrets.zip may hold a secret: it must not be in the repository',
-    'notes.md holds a key: take it out, and make a new one',
+    'notes.md:1 holds a private key: take it out, and make a new one if it was real',
     'settings/operator.env may hold a secret: it must not be in the repository',
   ]);
 });
@@ -114,6 +114,37 @@ test('a layer reaches only what it may', (t) => {
     'server/crates/core/Cargo.toml reaches server/crates/postgres/, which its layer may not',
     'app/main/a.ts reaches app/renderer/c, which its layer may not',
   ]);
+});
+
+test('a part of a folder uses only the parts below it, and the files beside the parts use all', (t) => {
+  const files = {
+    'app/main/start.ts': "import './high/a';\n",
+    'app/main/low/a.ts': "import './b';\nimport type { X } from '../high/a';\nimport '../start';\n",
+    'app/main/high/a.ts': "import '../low/a';\nimport '../../shared/a';\n",
+    'app/main/new/a.ts': 'const a = 1;\n',
+  };
+  assert.deepEqual(found(t, files, { order: { 'app/main': ['low', 'high'] } }).sort(), [
+    'app/main/low/a.ts reaches app/main/high/a, which stands above low',
+    'app/main/low/a.ts reaches app/main/start, which stands above low',
+    'app/main/new/a.ts has no place in the "order" of app/main/',
+  ]);
+});
+
+test('parts of a crate that need each other are named, and an old knot leaves the list', (t) => {
+  const files = {
+    'a/src/lib.rs': 'mod low;\nmod one;\nmod two;\n',
+    'a/src/low.rs': '// See [`crate::one`].\n#[cfg(test)]\nmod tests {\n    use crate::one::Y;\n}\n',
+    'a/src/one.rs': 'use crate::{\n    low::{self, X},\n    two::Z,\n};\n',
+    'a/src/two/deep.rs': 'fn z() { super::super::one::y(); crate::low::x() }\n',
+  };
+  assert.deepEqual(found(t, files), ['a/src: one, two need each other: move what both need below them']);
+  assert.deepEqual(found(t, files, { tied: { 'a/src: one two': '' } }), []);
+  assert.deepEqual(found(t, files, { tied: { 'a/src: one two': '', 'b/src: x y': '' } }), ['"b/src: x y" is no knot any more: take it out of "tied"']);
+});
+
+test('a part of a crate calls only those below it, and each has a place', (t) => {
+  const files = { 'a/src/lib.rs': '', 'a/src/low/mod.rs': 'use crate::high::X;\n', 'a/src/high/mod.rs': '', 'a/src/new.rs': 'use crate::low::Y;\n' };
+  assert.deepEqual(found(t, files, { order: { 'a/src': ['low', 'high'] } }), ['a/src/low calls high, which stands above it', 'a/src/new has no place in the "order" of its crate']);
 });
 
 test('an address, a folder or a name of one installation does not stay in the code', (t) => {

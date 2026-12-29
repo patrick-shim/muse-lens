@@ -1,4 +1,4 @@
-//! The local channel of the running app: `clients/desktop/src/main/control.ts`.
+//! The local channel of the running app: `clients/desktop/src/main/requests/control.ts`.
 use crate::outcome::{Exit, Failure};
 use serde_json::Value;
 use std::{path::Path, time::Duration};

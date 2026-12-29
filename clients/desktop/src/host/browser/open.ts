@@ -1,8 +1,8 @@
 /** Opening an address, until its own document is there. */
-import { canonicalRoute, instagramURL, sameRoute } from '../addresses';
-import { isPost } from '../instagram';
-import { ClientFault } from '../protocol';
-import type { NavigationNetworkObservation } from '../rate-limit-response';
+import { canonicalRoute, instagramURL, sameRoute } from './addresses';
+import { isPost } from '../instagram/instagram';
+import { ClientFault } from '../base/protocol';
+import type { NavigationNetworkObservation } from '../instagram/rate-limit-response';
 import { frameState, nativeBoolean, nativeLoadError, pageAddress } from './facts';
 import type { Command, Held } from './held';
 

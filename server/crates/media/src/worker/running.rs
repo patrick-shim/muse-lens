@@ -43,8 +43,8 @@ pub(super) async fn start_until_ready(
 pub async fn run(healthcheck: bool) -> Result<()> {
     let environment = worker_environment(std::env::vars_os())?;
     let settings = WorkerProcessSettings::from_map(&environment)?;
-    let logs = muselens_core::settings::logs_folder(&environment)?.filter(|_| !healthcheck);
-    let arrive = muselens_core::settings::logs_arrive(&environment);
+    let logs = muselens_core::setup::settings::logs_folder(&environment)?.filter(|_| !healthcheck);
+    let arrive = muselens_core::setup::settings::logs_arrive(&environment);
     muselens_logs::start(
         SERVICE,
         "worker",

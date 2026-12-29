@@ -1,11 +1,11 @@
 /** What the app still knows of its run and its wait after it was closed. */
 import { join } from 'node:path';
-import type { BrowserHost } from '../browser';
-import type { DesktopState } from '../contracts';
-import { savedWait, slowDown, type SavedWait } from '../pace';
-import { keptRefusal } from '../refusal';
-import { catalog, object, progress } from '../protocol';
-import type { PrivateFiles } from '../system';
+import type { BrowserHost } from '../browser/browser';
+import type { DesktopState } from '../base/contracts';
+import { savedWait, slowDown, type SavedWait } from '../instagram/pace';
+import { keptRefusal } from '../instagram/refusal';
+import { catalog, object, progress } from '../base/protocol';
+import type { PrivateFiles } from '../base/system';
 import { restoredRecoveryPendingMessage } from './words';
 
 /** Includes the names of the posts that a long run skipped. */

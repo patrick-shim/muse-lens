@@ -20,8 +20,8 @@ import { fileURLToPath } from 'node:url';
 import test, { after } from 'node:test';
 import { assertPrivate, engineOfScripts, files as privateFiles, programs } from './system.mjs';
 
-const { TraceLog } = await import('../../out/test/host/trace.mjs');
-const { TraceLines } = await import('../../out/test/host/protocol.mjs');
+const { TraceLog } = await import('../../out/test/host/base/trace.mjs');
+const { TraceLines } = await import('../../out/test/host/base/protocol.mjs');
 const { EngineHost } = await engineOfScripts();
 const contractPath = fileURLToPath(new URL('../../../shared/Resources/trace-contract.json', import.meta.url));
 const segment = 2 * 1024 * 1024;

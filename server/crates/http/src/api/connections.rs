@@ -2,9 +2,9 @@
 //! nothing yet, so only the request itself and its key count here.
 use super::*;
 use muselens_core::{
-    connecting::{ConnectionDesk, parse_credential},
+    base::refusals::Refusal,
+    computers::connecting::{ConnectionDesk, parse_credential},
     contracts::computers::ConnectionAsk,
-    refusals::Refusal,
 };
 
 #[derive(Clone)]

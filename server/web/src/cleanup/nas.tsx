@@ -32,9 +32,8 @@ import type {
   FileProblemKind,
   RunningCheck,
 } from '../../../generated/web-v1';
-import { NotRead } from '../reading';
+import { NotRead, Refused } from '../base/reading';
 import { useArchiveCheck, type Plan, type Send } from './check';
-import { Refused } from './parts';
 
 const STEPS: Record<RunningCheck['step'], string> = {
   waiting: '곧 시작합니다',

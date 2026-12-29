@@ -1,11 +1,11 @@
 // The host of the app: the Instagram page, the engine, and the folder they share.
 import { join } from 'node:path';
-import { BrowserHost } from './browser';
-import { Controller } from './controller';
-import { exact, object } from './protocol';
-import { Storage } from './storage';
-import type { HostSystem } from './system';
-import type { HostModule } from './types';
+import { BrowserHost } from './browser/browser';
+import { Controller } from './controller/controller';
+import { exact, object } from './base/protocol';
+import { Storage } from './base/storage';
+import type { HostSystem } from './base/system';
+import type { HostModule } from './base/types';
 
 export function hostOf(system: HostSystem): HostModule {
   let storage: Storage;

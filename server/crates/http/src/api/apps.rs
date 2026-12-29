@@ -56,7 +56,7 @@ pub(super) async fn agent_profiles(
     let mut folder_headers = headers
         .get_all("x-muselens-profile-folders")
         .iter()
-        .chain(headers.get_all(crate::former::PROFILE_FOLDERS));
+        .chain(headers.get_all(crate::base::former::PROFILE_FOLDERS));
     let include_folder = match (folder_headers.next(), folder_headers.next()) {
         (None, None) => false,
         (Some(value), None) if value.as_bytes() == b"1" => true,

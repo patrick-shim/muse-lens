@@ -3,8 +3,8 @@
 use super::{Pictures, Size};
 use muselens_core::{
     ErrorKind,
+    archive::gallery::{Gallery, GalleryQuestion},
     contracts::gallery::GalleryView,
-    gallery::{Gallery, GalleryQuestion},
 };
 use std::{collections::HashSet, sync::Arc, time::Duration};
 use tokio::sync::watch;

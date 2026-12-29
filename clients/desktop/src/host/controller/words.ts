@@ -1,6 +1,6 @@
 /** The words for an error and for a run that is kept. */
-import type { Situation } from '../../../../../ui/src/words';
-import { ClientFault, type Catalog } from '../protocol';
+import type { Situation } from '../../../../../ui/src/words/words';
+import { ClientFault, type Catalog } from '../base/protocol';
 
 const unknown = 'The operation could not complete; recovery is preserved';
 export const restoredRecoveryPendingMessage = 'Preserved recovery; checking server availability';

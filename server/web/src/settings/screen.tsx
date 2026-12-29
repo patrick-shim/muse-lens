@@ -1,7 +1,6 @@
 // The settings that the server keeps for the computers. Open at home only.
 import { PHOTO_CHOICES, Page, PageHead, PaceSettings, Panel, Segmented, SettingRow, Skeleton } from 'muselens-ui';
-import { Refused } from '../cleanup/parts';
-import { NotRead } from '../reading';
+import { NotRead, Refused } from '../base/reading';
 import { AppsPanel } from './apps';
 import { useSettings } from './data';
 

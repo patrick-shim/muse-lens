@@ -8,7 +8,7 @@ import { Directory, search } from '../out/test/directory.mjs';
 import { parseProfileRequest } from '../out/test/commands.mjs';
 import { ofScripts } from './host/system.mjs';
 
-const { askThrough } = await ofScripts('src/main/directory.ts');
+const { askThrough } = await ofScripts('src/main/server/directory.ts');
 
 const profile = (id, more = {}) => ({
   id, username: `demo_${id}`, folder: `데모 ${id}`, state: 'on', priority: 'normal', version: 1, last_check: null, photos: 0, ...more,

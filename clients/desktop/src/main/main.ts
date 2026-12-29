@@ -7,41 +7,41 @@ import { keepsAwake, longRunEnded, progressShare, type MenuAction } from '../sha
 import { CLIENT_BUILD, PRODUCT_NAME, CLIENT_VERSION } from '../shared/release';
 import type { AppView, Screen } from '../shared/view';
 import { host as nativeHost } from '#host';
-import { browserName } from '../host/browser-name';
-import { isActive } from '../host/run-presentation';
-import { Alarms } from './alarms';
-import { answerScreen } from './bridge';
-import { Control } from './control';
-import { copyBefore, finishPutBack } from './data-copy';
-import { askThrough } from './directory';
-import { SERVER, VERSION } from './server-routes';
-import { Collections } from './collections';
-import { EngineBackend } from './engine-backend';
-import { appFolder, folderNews, forgetFormer, moveLater, type AppFolder } from './former';
-import { FORMER_KEY_OWNER, formerApp } from './former-app';
-import { hostInto, Log, runInto } from './log';
+import { browserName } from '../host/base/browser-name';
+import { isActive } from '../host/base/run-presentation';
+import { Alarms } from './window/alarms';
+import { answerScreen } from './requests/bridge';
+import { Control } from './requests/control';
+import { copyBefore, finishPutBack, forgetCopies, updateIsOpen } from './upkeep/data-copy';
+import { askThrough } from './server/directory';
+import { SERVER, VERSION } from './server/server-routes';
+import { Collections } from './photos/collections';
+import { EngineBackend } from './collecting/engine-backend';
+import { appFolder, folderNews, forgetFormer, moveLater, type AppFolder } from './upkeep/former';
+import { FORMER_KEY_OWNER, formerApp } from './upkeep/former-app';
+import { hostInto, Log, runInto } from './logs/log';
 import { CentralLog } from './logs/central';
-import { hasLockedLogin, takeLoginAlong } from './login-copy';
-import { watchLogin } from './login-watch';
-import { Dropped } from './dropped';
-import { Judged } from './judged';
-import { PhotoTrial } from './photo-trial';
-import { Presence } from './presence';
-import { AppSettings, settingsBefore } from './app-settings';
-import { Own } from './own';
-import { Pictures } from './pictures';
-import { hasRoom } from './room';
-import { createWindow, PAGE, screenSession, setApplicationMenu } from './main-window';
-import { Machine } from './machine';
-import { Requests } from './requests';
-import { ScreenAgain } from './screen-again';
-import { writeWaiting, type Unreadable } from './small-file';
-import { runsSilently } from './second-start';
-import { checkFolder, StartRefused } from './start-refused';
-import { StartTimes } from './start-times';
-import { TrayIcon } from './tray';
-import { reporter } from './report';
-import { Updater } from './updater';
+import { hasLockedLogin, takeLoginAlong } from './upkeep/login-copy';
+import { watchLogin } from './collecting/login-watch';
+import { Dropped } from './photos/dropped';
+import { Judged } from './photos/judged';
+import { PhotoTrial } from './photos/photo-trial';
+import { Presence } from './window/presence';
+import { AppSettings, settingsBefore } from './server/app-settings';
+import { Own } from './base/own';
+import { Pictures } from './photos/pictures';
+import { hasRoom } from './base/room';
+import { createWindow, PAGE, screenSession, setApplicationMenu } from './window/main-window';
+import { Machine } from './base/machine';
+import { Requests } from './requests/requests';
+import { ScreenAgain } from './window/screen-again';
+import { writeWaiting, type Unreadable } from './base/small-file';
+import { runsSilently } from './upkeep/second-start';
+import { checkFolder, StartRefused } from './upkeep/start-refused';
+import { StartTimes } from './upkeep/start-times';
+import { TrayIcon } from './window/tray';
+import { reporter } from './base/report';
+import { Updater } from './upkeep/updater';
 import type { UnreadFile } from '../shared/view';
 
 /** Where Chromium keeps the login, in its own folder. */
@@ -375,6 +375,19 @@ function leaveFormer(folder: AppFolder) {
   };
 }
 
+/** Each copy of the data is as large as the data, so one is enough once this version works. */
+function leaveCopies() {
+  let done = false;
+  return (view: AppView) => {
+    if (done || view.engine.connection !== 'connected' || updateIsOpen(data)) return;
+    done = true;
+    forgetCopies(manifest.version, data).then(
+      (gone) => gone.length && log?.write('INFO', { code: 'copies_removed', what: gone.join(', ') }),
+      console.error,
+    );
+  };
+}
+
 /** Into the trash, so the owner can take it back. */
 async function removeFormerApp() {
   try {
@@ -576,6 +589,7 @@ async function start() {
   lookSignedIn();
   if (hasIcons) tray = new TrayIcon(engine.view(), act);
   const leavesFormer = folder && leaveFormer(folder);
+  const leavesCopies = leaveCopies();
   let last = engine.view();
   const note = runInto(log!);
   note(last);
@@ -583,6 +597,7 @@ async function start() {
     follow(last, view);
     note(view);
     leavesFormer?.(view);
+    leavesCopies(view);
     last = view;
   });
 
@@ -607,8 +622,8 @@ async function start() {
     version: CLIENT_VERSION,
     requests,
     view: () => engine!.view(),
-    trial: (from) => engine!.trialInNumbers(from),
-    dropped: () => engine!.droppedInFiles(),
+    trial: (from) => engine!.review.trialInNumbers(from),
+    dropped: () => engine!.review.droppedInFiles(),
     machine: () => machine!.once(),
     subscribe: (listener) => engine!.subscribe(listener),
     open,

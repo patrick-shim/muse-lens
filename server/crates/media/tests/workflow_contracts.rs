@@ -1,9 +1,11 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use muselens_core::{Error, ErrorKind, Result, configuration::default_configuration, media::*};
+use muselens_core::{
+    Error, ErrorKind, Result, photos::media::*, setup::configuration::default_configuration,
+};
 use muselens_media::{
-    bytes::hash_bytes,
-    workflow::{ArchiveVerifier, PublicationService},
+    base::bytes::hash_bytes,
+    publishing::workflow::{ArchiveVerifier, PublicationService},
 };
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};

@@ -70,13 +70,13 @@ impl ChildPipe {
         assert_eq!(processing["snapshot"]["provider"], "onnx_cpu");
         let progress = self.next();
         assert_eq!(progress["type"], "progress");
-        let snapshot: muselens_client_engine::progress::Snapshot =
+        let snapshot: muselens_client_engine::app::progress::Snapshot =
             serde_json::from_value(progress["snapshot"].clone()).unwrap();
         snapshot.validate().unwrap();
         assert_eq!(snapshot.profile, "fixture_profile");
         assert_eq!(
             snapshot.phase,
-            muselens_client_engine::progress::Phase::Preparing
+            muselens_client_engine::app::progress::Phase::Preparing
         );
         assert_eq!(snapshot.scope_total, None);
     }
@@ -105,16 +105,18 @@ impl ChildPipe {
 fn private_fixture() -> (tempfile::TempDir, std::path::PathBuf) {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().canonicalize().unwrap().join("private");
-    muselens_client_engine::bootstrap::private_directory(&root, true).unwrap();
+    muselens_client_engine::app::bootstrap::private_directory(&root, true).unwrap();
     (directory, root)
 }
 
 #[test]
 fn actual_child_offline_catalog_keeps_saved_checkpoints_visible_without_browser_or_fake_success() {
     use muselens_client_engine::{
-        bootstrap::{self, Bootstrap, ControlPlane},
-        journal::{Campaign, State},
-        saved_runs::{Identity, OwnedRuns},
+        app::bootstrap::{self, Bootstrap, ControlPlane},
+        records::{
+            journal::{Campaign, State},
+            saved_runs::{Identity, OwnedRuns},
+        },
     };
     use std::fs;
     use uuid::Uuid;
@@ -204,9 +206,11 @@ fn actual_child_offline_catalog_keeps_saved_checkpoints_visible_without_browser_
 #[test]
 fn actual_child_save_and_restore_are_final_only_and_preserve_the_unclaimed_campaign() {
     use muselens_client_engine::{
-        bootstrap::{self, Bootstrap, ControlPlane},
-        journal::{Campaign, State},
-        saved_runs::OwnedRuns,
+        app::bootstrap::{self, Bootstrap, ControlPlane},
+        records::{
+            journal::{Campaign, State},
+            saved_runs::OwnedRuns,
+        },
     };
     use std::fs;
     use uuid::Uuid;
@@ -276,7 +280,8 @@ fn actual_child_save_and_restore_are_final_only_and_preserve_the_unclaimed_campa
 }
 fn readiness() -> Value {
     let manifest: Value =
-        serde_json::from_str(muselens_client_engine::host_files::PROCESSING_MANIFEST).unwrap();
+        serde_json::from_str(muselens_client_engine::base::host_files::PROCESSING_MANIFEST)
+            .unwrap();
     let models: Vec<_> = manifest["model_artifacts"]["models"]
         .as_object()
         .unwrap()
@@ -318,7 +323,7 @@ fn fixture_exercises_real_serial_sessions_and_eof() {
         }
         if frame["type"] == "progress" {
             assert_eq!(frame.as_object().unwrap().len(), 3);
-            let snapshot: muselens_client_engine::progress::Snapshot =
+            let snapshot: muselens_client_engine::app::progress::Snapshot =
                 serde_json::from_value(frame["snapshot"].clone()).unwrap();
             snapshot.validate().unwrap();
             assert_eq!(snapshot.profile, "fixture_profile");

@@ -47,6 +47,7 @@ function world({ stopped, more = [] }) {
       state.run = { ...state.run, phase: 'needs_attention', situation: 'paused', claimWait: undefined };
     },
     changed() {},
+    saved: () => state.run.progress?.saved ?? 0,
   });
   return {
     inTurn, state, own, did, given, refuses, lost,
@@ -73,8 +74,14 @@ test('all profiles: the stopped ones go on first, one after the other, and count
   assert.deepEqual(did.splice(0), ['choose all', 'collect all']);
   assert.deepEqual([inTurn.on, inTurn.between, inTurn.saved], [false, false, 4]);
   assert.deepEqual(inTurn.missed, [{ name: 'two', situation: 'profile_private' }]);
+  // Paused and gone on with, it is still the same collection. The next one counts anew.
+  state.recovery = { ...state.recovery, current: saved(null) };
+  inTurn.decided({ type: 'resume' });
+  assert.equal(inTurn.saved, 4);
   await end({ phase: 'completed', progress: { saved: 5 } });
   assert.deepEqual(did, []);
+  inTurn.decided({ type: 'collect' });
+  assert.equal(inTurn.saved, 0);
   assert.deepEqual(state.recovery.saved.map((work) => work.profile_username), ['two']);
 });
 

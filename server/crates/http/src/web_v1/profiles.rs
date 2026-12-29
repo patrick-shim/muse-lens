@@ -20,8 +20,10 @@ use muselens_core::{
             ProfileState, ProfileUpdate, SkippedPage, SkippedRetry,
         },
     },
-    control::{Agents, AuthenticationMode},
-    web_views::{Caller, Change, ChangeOutcome, ProfileDirectory, ProfileFilter},
+    services::{
+        control::{Agents, AuthenticationMode},
+        web_views::{Caller, Change, ChangeOutcome, ProfileDirectory, ProfileFilter},
+    },
 };
 use serde::de::DeserializeOwned;
 use std::sync::Arc;

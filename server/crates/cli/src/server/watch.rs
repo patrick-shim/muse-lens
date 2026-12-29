@@ -2,10 +2,10 @@
 use super::{client::Server, routes};
 use crate::{
     outcome::{Done, Exit, Failure, Out},
-    show::{self, text},
+    shared::show::{self, text},
 };
 use futures_util::StreamExt;
-use muselens_core::situations;
+use muselens_core::base::situations;
 use serde_json::Value;
 use std::time::Duration;
 use tokio::time::Instant;

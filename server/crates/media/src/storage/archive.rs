@@ -227,7 +227,7 @@ impl ArchiveStorage for FilesystemArchive {
         absent.first().map(|absent| !absent)
     }
     fn folder_names(&self, folder: &str) -> Result<Vec<String>> {
-        match ArchiveFiles::names(self, folder)? {
+        match self.read_folder(folder)? {
             Folder::Open { entries, .. } => {
                 Ok(entries.into_iter().map(|entry| entry.name).collect())
             }

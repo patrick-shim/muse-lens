@@ -1,7 +1,7 @@
 /** The program that looks at photos. */
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
-import { AwakeLimit } from '../awake-limit';
-import { ClientFault, exact, Lines, object, parseStrict, request, type Request } from '../protocol';
+import { AwakeLimit } from '../base/awake-limit';
+import { ClientFault, exact, Lines, object, parseStrict, request, type Request } from '../base/protocol';
 import { observe, path, signal, start, write, type Timer } from './pipe';
 import type { EngineOptions } from './types';
 

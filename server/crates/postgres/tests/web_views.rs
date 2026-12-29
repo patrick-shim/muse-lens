@@ -3,20 +3,24 @@
 use chrono::{Duration as Days, Utc};
 use muselens_core::{
     ErrorKind,
+    base::security::hash_token,
     contracts::{
         Validate,
         pace::PaceSlowDownRequest,
         web::{PaceReason, ProblemKind, ProfilePriority, ProfileState, WaitReason},
     },
-    control::{AdminSessions, Pace, ProfileSettings, Profiles},
-    security::hash_token,
-    web_views::{
-        Caller, Change, ChangeOutcome, ProfileDirectory, ProfileFilter, ProgressReader, WatchKind,
+    services::{
+        control::{AdminSessions, Pace, ProfileSettings, Profiles},
+        web_views::{
+            Caller, Change, ChangeOutcome, ProfileDirectory, ProfileFilter, ProgressReader,
+            WatchKind,
+        },
     },
 };
 use muselens_postgres::{
-    admin_sessions::AdminSessionRepository, pace::PaceRepository, part_facts::PartFactsRepository,
-    profiles::ProfileRepository, web_progress::ProgressRepository,
+    archive::part_facts::PartFactsRepository, collection::pace::PaceRepository,
+    computers::admin_sessions::AdminSessionRepository, profiles::directory::ProfileRepository,
+    screens::progress::ProgressRepository,
 };
 use serde_json::json;
 use sqlx::{
@@ -661,6 +665,27 @@ async fn progress_says_what_runs_what_waits_and_what_went_wrong() {
             && c.online
             && c.version.as_deref() == Some("0.00.15"))
     );
+    // An app that rests has no work to tell about, but its key still asks. One that is closed
+    // does not.
+    for (key, open) in [("1 second", true), ("1 hour", false)] {
+        sqlx::query(
+            "WITH computer AS (UPDATE library.clients SET last_seen_at=clock_timestamp()-interval '1 day'
+               WHERE id='90000000-0000-4000-8000-000000000001' RETURNING id)
+             INSERT INTO library.clients(kind,id,client_id,token_sha256,created_at,last_seen_at)
+             SELECT 'credential','90000000-0000-4000-8000-000000000002',id,sha256('fixture key'),clock_timestamp(),clock_timestamp()-$1::interval
+             FROM computer ON CONFLICT(id) DO UPDATE SET last_seen_at=EXCLUDED.last_seen_at",
+        )
+        .bind(key)
+        .execute(&owner)
+        .await
+        .unwrap();
+        let progress = reader.progress().await.unwrap();
+        let mac = progress.computers.iter().find(|c| c.name == "Fixture Mac");
+        let mac = mac.unwrap();
+        assert_eq!(mac.online, open, "{key}");
+        let seen = Utc::now() - mac.last_seen.as_ref().unwrap().utc();
+        assert!(seen < chrono::Duration::hours(2), "{key}: {seen}");
+    }
 
     // Photos that the server has in hand and does not save. Nothing else of the fixture is one.
     let hand = async |state: &str, ago: &str| {

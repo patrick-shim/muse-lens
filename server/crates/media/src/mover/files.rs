@@ -1,13 +1,14 @@
 //! File operations of the archive writer on the mounted archive. Every one proves the
 //! mount and the sentinel first, and none of them can replace a file.
-use super::{
-    ArchiveFiles, Checked, Entry, Expected, FilePath, Folder, IN_USE, Linked, Slot, WORK_FOLDER,
-};
+use super::{ArchiveFiles, Checked, Expected, FilePath, Folder, IN_USE, Linked, Slot, WORK_FOLDER};
 use crate::{
-    bytes::hash_reader,
-    storage::{FilesystemArchive, VerifiedArchiveRoot, io_failure},
+    base::bytes::hash_reader,
+    storage::{
+        FilesystemArchive, Opened, VerifiedArchiveRoot, component, entries, failure, io_failure,
+        open_directory, open_folder, refused, sync,
+    },
 };
-use muselens_core::{Error, ErrorKind, Result, names::collision_key};
+use muselens_core::{Error, ErrorKind, Result};
 use rustix::{
     fs::{self as posix, AtFlags, FileType, Mode, OFlags},
     io::Errno,
@@ -15,76 +16,6 @@ use rustix::{
 use std::{fs::File, os::unix::fs::MetadataExt};
 use uuid::Uuid;
 
-/// One name without a separator. Names that the owner gave can be unusual.
-fn component(name: &str) -> Result<&str> {
-    if matches!(name, "" | "." | "..") || name.contains(['/', '\0']) {
-        return Err(Error::invalid("The archive path is invalid."));
-    }
-    Ok(name)
-}
-fn denied() -> Error {
-    Error::new(
-        ErrorKind::Conflict,
-        "archive_access",
-        "The archive does not allow this change.",
-    )
-}
-/// Errors that stay the same without somebody changing the archive.
-fn refused(error: Errno) -> bool {
-    [
-        Errno::PERM,
-        Errno::ACCESS,
-        Errno::MLINK,
-        Errno::NOTSUP,
-        Errno::OPNOTSUPP,
-        Errno::XDEV,
-        Errno::NAMETOOLONG,
-        Errno::INVAL,
-    ]
-    .contains(&error)
-}
-fn failure(error: Errno) -> Error {
-    if refused(error) {
-        denied()
-    } else {
-        io_failure()
-    }
-}
-fn sync(directory: &File) -> Result<()> {
-    directory.sync_all().map_err(|_| io_failure())
-}
-fn open_directory(parent: &File, name: &str) -> std::result::Result<File, Errno> {
-    posix::openat(
-        parent,
-        name,
-        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-        Mode::empty(),
-    )
-    .map(File::from)
-}
-/// The names that the server lists now. The entry number belongs to the name itself. A
-/// file that is opened by its name can come from the memory of the mount instead.
-fn entries(directory: &File) -> Result<Vec<Entry>> {
-    let mut found = Vec::new();
-    for entry in posix::Dir::read_from(directory).map_err(|_| io_failure())? {
-        let entry = entry.map_err(|_| io_failure())?;
-        if let Ok(name) = entry.file_name().to_str()
-            && !matches!(name, "." | "..")
-        {
-            found.push(Entry {
-                name: name.to_owned(),
-                inode: entry.ino(),
-            });
-        }
-    }
-    Ok(found)
-}
-
-pub(crate) enum Opened {
-    Folder(File, String),
-    Missing,
-    Blocked,
-}
 impl FilesystemArchive {
     fn writer_root(&self) -> Result<VerifiedArchiveRoot> {
         self.verified_root(self.archive_uuid)
@@ -154,45 +85,6 @@ impl FilesystemArchive {
         }))
     }
 }
-/// Opens a folder without following links. A folder that is missing under this exact name
-/// is found in another case or Unicode form, so that no second one appears beside it.
-pub(crate) fn open_folder(root: &VerifiedArchiveRoot, path: &str, create: bool) -> Result<Opened> {
-    let mut directory = root.directory.try_clone().map_err(|_| io_failure())?;
-    let mut actual: Vec<String> = Vec::new();
-    for part in path.split('/').filter(|_| !path.is_empty()) {
-        component(part)?;
-        let mut name = part.to_owned();
-        let mut opened = open_directory(&directory, part);
-        if matches!(opened, Err(Errno::NOENT)) {
-            let key = collision_key(part);
-            let same = |entry: &Entry| collision_key(&entry.name) == key;
-            if let Some(entry) = entries(&directory)?.into_iter().find(same) {
-                name = entry.name;
-            } else if create {
-                // The owner can look into the trash. Emptying it needs more rights there.
-                let mode = if part == WORK_FOLDER { 0o700 } else { 0o755 };
-                let mode = Mode::from_raw_mode(mode);
-                match posix::mkdirat(&directory, part, mode) {
-                    Ok(()) => sync(&directory)?,
-                    Err(Errno::EXIST) => (),
-                    Err(error) => return Err(failure(error)),
-                }
-            } else {
-                return Ok(Opened::Missing);
-            }
-            opened = open_directory(&directory, &name);
-        }
-        let child = match opened {
-            Ok(child) => child,
-            Err(Errno::NOTDIR | Errno::LOOP) => return Ok(Opened::Blocked),
-            Err(error) => return Err(failure(error)),
-        };
-        root.mount.check_file(&child)?;
-        directory = child;
-        actual.push(name);
-    }
-    Ok(Opened::Folder(directory, actual.join("/")))
-}
 fn work_folder(root: &VerifiedArchiveRoot, create: bool) -> Result<Option<File>> {
     match open_folder(root, WORK_FOLDER, create)? {
         Opened::Folder(folder, _) => Ok(Some(folder)),
@@ -210,17 +102,7 @@ impl ArchiveFiles for FilesystemArchive {
         self.archive_uuid
     }
     fn names(&self, folder: &str) -> Result<Folder> {
-        let mut root = self.writer_root()?;
-        let found = match open_folder(&root, folder, false)? {
-            Opened::Folder(directory, folder) => Folder::Open {
-                entries: entries(&directory)?,
-                folder,
-            },
-            Opened::Missing => Folder::Missing,
-            Opened::Blocked => Folder::Blocked,
-        };
-        root.verify()?;
-        Ok(found)
+        self.read_folder(folder)
     }
     fn check(&self, at: &FilePath, expected: &Expected) -> Result<Option<Checked>> {
         let first = self.check_once(at, expected)?;

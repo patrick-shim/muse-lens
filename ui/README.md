@@ -48,7 +48,7 @@ import { AppBar, Page, ProfileRow, applyTheme, situation } from 'muselens-ui';
   there, and no `Pipeline`.
 - A screen never shows a code. Use `situation()` for why work waits and
   `requestProblem(code)` for a refused request. The words are in
-  `server/crates/core/src/situations.rs`, for the command line as well: add them
+  `server/crates/core/src/base/situations.rs`, for the command line as well: add them
   there and run `muselens-contract-gen`.
 - Unknown is not zero: leave `value` or `seconds` out.
 - `requestProblem` knows `unauthorized` and `invalid_csrf` as an ended session. S8 uses one of

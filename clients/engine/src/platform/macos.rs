@@ -3,8 +3,8 @@
 mod gauges;
 use super::{Beside, ImageDecoder, KeepAwake, KeyStore, Platform, unix};
 use crate::{
-    error::{Error, Kind, Result},
-    launchd::Launchd,
+    base::error::{Error, Kind, Result},
+    platform::launchd::Launchd,
 };
 use core_foundation::{
     base::TCFType,

@@ -22,22 +22,6 @@ pub struct Checked {
     /// False when the archive is there but does not give the bytes, now or ever.
     pub readable: bool,
 }
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Entry {
-    pub name: String,
-    pub inode: u64,
-}
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Folder {
-    /// With the spelling of the folder on the NAS.
-    Open {
-        folder: String,
-        entries: Vec<Entry>,
-    },
-    Missing,
-    /// Something that is no folder has this name.
-    Blocked,
-}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Linked {
     Done,

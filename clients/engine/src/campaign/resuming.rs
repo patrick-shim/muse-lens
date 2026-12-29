@@ -57,7 +57,7 @@ impl Runner {
         if !asks {
             return error;
         }
-        match crate::pace::Host::facts(&*self.pipe).await {
+        match crate::pace::permits::Host::facts(&*self.pipe).await {
             Ok(facts) if facts.unreachable => Error::new(Kind::NetworkAway),
             Ok(facts)
                 if facts.page_lost
@@ -154,7 +154,7 @@ impl Runner {
         profile: Option<&str>,
         campaign_id: Uuid,
         job_id: Uuid,
-    ) -> Result<recovery::CooldownReadiness> {
+    ) -> Result<CooldownReadiness> {
         let state = self.journal.state()?;
         let expected = (
             profile,
@@ -184,7 +184,7 @@ impl Runner {
         if self
             .auto_resume_status(profile, campaign_id, job_id)
             .await?
-            != recovery::CooldownReadiness::Ready
+            != CooldownReadiness::Ready
         {
             return Err(Error::new(Kind::RecoveryStatus));
         }
@@ -201,10 +201,8 @@ impl Runner {
         let status = self.auto_resume_status(profile, campaign_id, job_id).await;
         self.cancel.check()?;
         match status {
-            Ok(recovery::CooldownReadiness::Ready) => Ok(()),
-            Ok(recovery::CooldownReadiness::PendingProcessing) => {
-                Err(Error::new(Kind::PreclaimWait))
-            }
+            Ok(CooldownReadiness::Ready) => Ok(()),
+            Ok(CooldownReadiness::PendingProcessing) => Err(Error::new(Kind::PreclaimWait)),
             Err(error) if recovery::transient_status_read(&error) => {
                 Err(Error::new(Kind::PreclaimWait))
             }

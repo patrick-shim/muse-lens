@@ -111,9 +111,9 @@ fn relative(
     if result < 0 {
         // SAFETY: only translates the status, so that a full disk is told as one.
         let code = unsafe { RtlNtStatusToDosError(result) };
-        return Err(crate::error::filesystem(std::io::Error::from_raw_os_error(
-            code as i32,
-        )));
+        return Err(crate::base::error::filesystem(
+            std::io::Error::from_raw_os_error(code as i32),
+        ));
     }
     if handle.is_null() || handle == INVALID_HANDLE_VALUE {
         return Err(refused());
@@ -307,7 +307,7 @@ impl Directory {
         {
             return Err(refused());
         }
-        file.sync_all().map_err(crate::error::filesystem)
+        file.sync_all().map_err(crate::base::error::filesystem)
     }
 }
 impl PrivateDirectory for Directory {

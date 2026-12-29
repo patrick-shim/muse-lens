@@ -1,7 +1,7 @@
 //! What the cleanup refuses and asks the library.
 use super::*;
 use muselens_core::{
-    cleanup::Cleanup,
+    archive::cleanup::Cleanup,
     contracts::cleanup::{DeleteForGood, SamePage, SamePlan, SimilarPage, TrashPage},
 };
 
@@ -24,7 +24,11 @@ impl Cleanup for Tidy {
     }
     async fn same_plan(&self, before: Option<i64>, limit: u16) -> Result<SamePlan> {
         self.call(format!("plan {before:?} {limit}"));
-        Ok(muselens_core::cleanup::plan(Vec::new(), before, limit))
+        Ok(muselens_core::archive::cleanup::plan(
+            Vec::new(),
+            before,
+            limit,
+        ))
     }
     async fn similar(&self, before: Option<i64>, limit: u16) -> Result<SimilarPage> {
         self.call(format!("similar {before:?} {limit}"));
@@ -57,7 +61,7 @@ impl Cleanup for Tidy {
     }
     async fn to_trash(&self, photo: i64, place: i64, last: bool, who: &str) -> Result<()> {
         self.call(format!("away {photo} {place} {last} {who}"));
-        Err(muselens_core::cleanup::last_place())
+        Err(muselens_core::archive::cleanup::last_place())
     }
     async fn restore(&self, place: i64, who: &str) -> Result<()> {
         self.call(format!("back {place} {who}"));

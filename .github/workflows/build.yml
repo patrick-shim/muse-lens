@@ -8,11 +8,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      windows:
-        description: Also for Windows
-        type: boolean
-        default: false
 permissions:
   contents: read
 concurrency:
@@ -47,8 +42,6 @@ jobs:
       contents: read
       actions: read
     uses: ./.github/workflows/desktop.yml
-    with:
-      platform: ${{ inputs.windows && 'both' || 'mac' }}
   server:
     needs: ready
     if: needs.ready.outputs.build
@@ -90,5 +83,4 @@ jobs:
       - name: Sign with a throwaway key and check
         env:
           GH_TOKEN: ${{ github.token }}
-          WITHOUT_WINDOWS: ${{ !inputs.windows && 'yes' || '' }}
         run: bash scripts/publish.sh rehearse "$RUNNER_TEMP/built"

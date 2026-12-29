@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { Button, Dialog } from 'muselens-ui';
 import type { PhotoDetail, PhotoPlace } from '../../../generated/web-v1';
 import { changes, useChange } from './data';
-import { MoveProblem, Refused } from './parts';
+import { Refused } from '../base/reading';
+import { MoveProblem } from './parts';
 
 export function ToTrash({ photo, file, readAgain }: { photo: PhotoDetail; file: PhotoPlace; readAgain: () => Promise<void> }) {
   /** What was asked: whether this is the last file of the photo. */

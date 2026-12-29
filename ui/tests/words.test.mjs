@@ -15,7 +15,7 @@ let profiles;
 before(async () => {
   dir = await mkdtemp(join(tmpdir(), 'muselens-ui-'));
   await build({
-    entryPoints: [at('src/words.ts'), at('src/format.ts'), at('src/manage-profiles/words.ts')],
+    entryPoints: [at('src/words/words.ts'), at('src/words/format.ts'), at('src/profiles/manage-profiles/words.ts')],
     entryNames: '[dir]/[name]',
     outbase: at('src'),
     outdir: dir,
@@ -23,9 +23,9 @@ before(async () => {
     format: 'esm',
     outExtension: { '.js': '.mjs' },
   });
-  words = await import(join(dir, 'words.mjs'));
-  format = await import(join(dir, 'format.mjs'));
-  profiles = await import(join(dir, 'manage-profiles/words.mjs'));
+  words = await import(join(dir, 'words/words.mjs'));
+  format = await import(join(dir, 'words/format.mjs'));
+  profiles = await import(join(dir, 'profiles/manage-profiles/words.mjs'));
 });
 after(() => rm(dir, { recursive: true, force: true }));
 

@@ -1,22 +1,22 @@
 //! The shared pace on the disconnected compact fixture, with invented logins only.
 use muselens_core::{
+    base::hours::Window,
+    collection::pace::Speed,
     contracts::web::{CountChange, FreeChange, HoursChange, SpeedChange},
-    hours::Window,
-    pace::Speed,
-    web_views::LibraryOverview,
+    services::web_views::LibraryOverview,
 };
 use muselens_core::{
+    base::security::derive_login_name,
+    collection::pace::{FACTOR_AFTER_429, LoginPace, Report, WaitReason, Wanted},
     contracts::{
         Validate,
         pace::{PaceAnswer, PaceAskRequest, PaceGoOnRequest, PaceSlowDownRequest},
     },
-    control::Pace,
-    pace::{FACTOR_AFTER_429, LoginPace, Report, WaitReason, Wanted},
-    security::derive_login_name,
+    services::control::Pace,
 };
 use muselens_postgres::{
-    pace::{PaceRepository, waiting_computers},
-    web_library::LibraryRepository,
+    collection::pace::{PaceRepository, waiting_computers},
+    screens::library::LibraryRepository,
 };
 use serde_json::{Value, json};
 use sqlx::{

@@ -570,6 +570,7 @@ export interface Event {
 /** What an event is about. */
 export type EventKind = "profile" | "progress";
 
+/** How often the turn of a set comes. */
 export type Every = "week" | "two_weeks" | "month";
 
 export interface FileChange {

@@ -1,8 +1,8 @@
 // What the collect screen says for a view: words, numbers and marks, and no elements. How it is
 // drawn is up to the renderer, so its looks may change without touching what it tells.
-import { ago, count, countdown, date, lasting, profileLabel, until } from '../../../../ui/src/format';
-import type { IconName } from '../../../../ui/src/icon-paths';
-import { reason, situation, type Situation } from '../../../../ui/src/words';
+import { ago, count, countdown, date, lasting, profileLabel, until } from '../../../../ui/src/words/format';
+import type { IconName } from '../../../../ui/src/base/icon-paths';
+import { reason, situation, type Situation } from '../../../../ui/src/words/words';
 import { beginNote, byStanding, dayNote, elsewhereNote, goesOn, goesOnAt, listsNote, mainAction, refusalNote, workChoice } from './presentation';
 import type { AppView, Choice, Command, EngineView, Facts, Missed, Pause, PhotoStage, PhotoStep, PhotosView, Run, Step } from './view';
 
@@ -15,8 +15,8 @@ const DOING: Record<Step, { words: string; stage?: PhotoStage }> = {
   download: { words: '사진을 내려받는 중', stage: 'download' },
   compare: { words: '이미 있는 사진인지 확인하는 중', stage: 'compare' },
   person: { words: '사람이 있는지 확인하는 중', stage: 'person' },
-  send: { words: 'NAS에 저장하는 중', stage: 'nas' },
-  check: { words: 'NAS에 잘 저장됐는지 확인하는 중', stage: 'nas' },
+  send: { words: '사진을 저장하는 중', stage: 'nas' },
+  check: { words: '잘 저장됐는지 확인하는 중', stage: 'nas' },
   stop: { words: '하던 사진까지 마무리하고 멈추는 중' },
 };
 
@@ -25,8 +25,8 @@ export const RESULT: Record<PhotoStep, { words: string; icon: IconName }> = {
   downloading: { words: '사진을 내려받는 중', icon: 'save' },
   comparing: { words: '이미 있는 사진인지 확인하는 중', icon: 'copy-check' },
   person: { words: '사람이 있는지 확인하는 중', icon: 'scan-face' },
-  sending: { words: 'NAS에 저장하는 중', icon: 'hard-drive' },
-  sent: { words: 'NAS에 저장했습니다', icon: 'hard-drive' },
+  sending: { words: '저장하는 중', icon: 'hard-drive' },
+  sent: { words: '저장했습니다', icon: 'hard-drive' },
   kept: { words: '이미 있는 사진이라 다시 저장하지 않았습니다', icon: 'copy-check' },
   no_person: { words: '사람이 없어 저장하지 않았습니다', icon: 'scan-face' },
 };
@@ -36,7 +36,7 @@ const WAY: readonly { stage: PhotoStage; label: string; short: string; icon: Ico
   { stage: 'download', label: '내려받기', short: '받기', icon: 'save' },
   { stage: 'person', label: '사람 확인', short: '사람', icon: 'scan-face' },
   { stage: 'compare', label: '중복 확인', short: '중복', icon: 'copy-check' },
-  { stage: 'nas', label: 'NAS에 저장', short: '저장', icon: 'hard-drive' },
+  { stage: 'nas', label: '저장', short: '저장', icon: 'hard-drive' },
   { stage: 'caption', label: '캡션 쓰기', short: '캡션', icon: 'sparkles' },
 ];
 /** Where a photo is on that way: at a stage, behind it, or out of it. */
@@ -359,7 +359,7 @@ export function collecting(view: AppView, now: number) {
     way: !nothing && !signIn && (started || (run.state === 'done' && Object.values(photos.counts).some((n) => n > 0))),
     writing: photos.now?.caption?.writing === true,
     title: nothing ? '새 사진 받기' : title(view, who),
-    lead: nothing ? '켜 둔 프로필에서 새로 올라온 사진만 받아 NAS에 저장합니다.' : lead(view, now, pause, choice),
+    lead: nothing ? '켜 둔 프로필에서 새로 올라온 사진만 받아 저장합니다.' : lead(view, now, pause, choice),
     notices: notices(view, now),
     rest: restOf(run, now),
     canStop: busy || ((run.state === 'paused' || run.state === 'needs_you') && !!engine.unfinished),

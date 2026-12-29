@@ -1,12 +1,12 @@
 // What the tray, the Dock or taskbar and the notifications say for a view. Pure, so the
 // rules of "Menu bar and notification area" are tested without a window.
-import { count, countdown, profileLabel, until } from '../../../../ui/src/format';
-import { PHOTO_CHOICES, situation, type Situation } from '../../../../ui/src/words';
+import { count, countdown, profileLabel, until } from '../../../../ui/src/words/format';
+import { PHOTO_CHOICES, situation, type Situation } from '../../../../ui/src/words/words';
 import type { PhotoChoice, SpeedChange } from '../../../../server/generated/web-v1';
 import { CLIENT_BUILD, PRODUCT_NAME, CLIENT_VERSION } from './release';
 import type { AppView, Choice, Command, RefusalView, Run } from './view';
 
-export { SPEEDS, hoursNote, koreanTime, speedNote } from '../../../../ui/src/pace-words';
+export { SPEEDS, hoursNote, koreanTime, speedNote } from '../../../../ui/src/words/pace-words';
 export { PHOTO_CHOICES };
 
 /** Why a wait with a known end waits, in brackets behind that time. */

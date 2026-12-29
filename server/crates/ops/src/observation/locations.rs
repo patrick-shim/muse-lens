@@ -4,9 +4,9 @@ use super::{
     archive::{self, ArchiveCandidate},
     database_failure, metadata_failure,
 };
-use crate::{config::DeploymentSettings, probes};
-use muselens_core::{Error, Result, media::ByteIdentity};
-use muselens_postgres::connection::DatabaseRole;
+use crate::{base::config::DeploymentSettings, readiness::probes};
+use muselens_core::{Error, Result, photos::media::ByteIdentity};
+use muselens_postgres::base::connection::DatabaseRole;
 use sqlx::Row;
 use std::{collections::BTreeMap, path::Path};
 use uuid::Uuid;
@@ -153,7 +153,7 @@ mod tests {
                 file_instance_id: 1,
                 relative_directory: "사진".to_string(),
                 filename: name.to_string(),
-                identity: muselens_media::bytes::hash_bytes(b"saved").unwrap(),
+                identity: muselens_media::base::bytes::hash_bytes(b"saved").unwrap(),
             },
         };
         let work = BTreeMap::from([

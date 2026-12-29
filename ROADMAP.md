@@ -73,11 +73,11 @@
 
 | 기능 | 붙는 자리 | 모자란 것 | 만드는 때 |
 |---|---|---|---|
-| 중복 제거기 | `core/src/cleanup.rs`, `core/src/lookalikes.rs`, `web_v1/cleanup.rs`. 파일은 저장 담당(archive writer)만 옮김 | 한꺼번에 정리하기. 미리 보기(`muselens server duplicates plan`)와 휴지통에서 아주 지우기는 있음 | 0.00.41~ |
+| 중복 제거기 | `core/src/archive/cleanup.rs`, `core/src/photos/lookalikes.rs`, `web_v1/cleanup.rs`. 파일은 저장 담당(archive writer)만 옮김 | 한꺼번에 정리하기. 미리 보기(`muselens server duplicates plan`)와 휴지통에서 아주 지우기는 있음 | 0.00.41~ |
 | 없는 캡션 채우기 | 서버를 캡션 컴퓨터 한 대로 연결. 지금의 약속을 그대로 씀 | 리눅스 서버에서 쓰려면 Linux용 인물 판독(`clients/engine/src/bin/caption_routes/judge.rs`의 판독은 Mac과 Windows에만 있음), 캡션 프로그램을 켜고 지켜보기 | 0.00.41~ |
-| NAS와 DB 맞추기 | `media/src/library_check.rs`. 다른 정기 작업은 공통 바탕 `chores`에 붙음(`server/README.md`) | 없음 | 0.00.41~ |
-| 갤러리 검색 | `postgres/src/gallery.rs`. 앱은 관여하지 않음 | 없음. 더 빨라야 하면 확장 `pg_trgm`과 인덱스 | 필요할 때 |
-| Linux 앱 | 서버는 이름 `linux`와 브라우저 `chrome`을 이미 받음(`core/src/scheduling.rs`) | 앱 자체와 설치 파일 | 1.00.00 뒤 |
+| NAS와 DB 맞추기 | `media/src/library/library_check.rs`. 다른 정기 작업은 공통 바탕 `chores`에 붙음(`server/README.md`) | 없음 | 0.00.41~ |
+| 갤러리 검색 | `postgres/src/archive/gallery.rs`. 앱은 관여하지 않음 | 없음. 더 빨라야 하면 확장 `pg_trgm`과 인덱스 | 필요할 때 |
+| Linux 앱 | 서버는 이름 `linux`와 브라우저 `chrome`을 이미 받음(`core/src/setup/scheduling.rs`) | 앱 자체와 설치 파일 | 1.00.00 뒤 |
 
 앞의 셋과 갤러리 검색은 서버만 바꿔 붙입니다.
 
@@ -151,7 +151,7 @@
     받음(`muselens server app-settings`의 `caption_model`, `ollama_address`, `limit_rest_hours`).
     쉬는 시간은 계정을 지키는 값이라 화면에 없고 8시간보다 짧게 할 수 없음
   - 인스타그램 자체의 주소는 설정이 아니라 언어마다 한곳에 있음. DB 함수의 것은 다음 DB 변경 때
-  - 한국 시간은 설정이 아니라 이 앱의 약속(받는 시간, 오늘의 수)
+  - 한국 시간은 지금은 이 앱의 약속(받는 시간, 오늘의 수). 1.00.00의 설치에서 고르게 함
 - 정식 게시 때 앱과 서버의 contract를 2로 올리고 둘 다 2부터 받기. 그 전의 앱은 모르는 필드가 있는 답을
   버리므로, 그 뒤로는 서버와 앱이 따로 자랄 수 있음([VERSIONS](VERSIONS.md))
 - GitHub 없이 자동 업데이트를 끝까지 해 보기: 서버의 업데이트 프로그램이 폴더에 둔 게시물도 읽게 함.

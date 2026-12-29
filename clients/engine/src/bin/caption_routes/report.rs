@@ -1,7 +1,7 @@
 //! What the app shows of this program: the photo it is at, the text as far as it is written
 //! and the last results. Nothing of the work depends on it. Photos are named by their SHA-256.
 use super::{desk, history::History, *};
-use muselens_client_engine::caption_server::Refusal;
+use muselens_client_engine::captions::caption_server::Refusal;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const NAME: &str = "recent.json";
@@ -196,7 +196,7 @@ fn end(error: &(dyn std::error::Error + 'static)) -> Value {
 }
 /// The folder with the log of the app.
 pub(crate) fn logs() -> Option<PathBuf> {
-    Some(muselens_core::app_folder::logs(&home()?))
+    Some(muselens_core::computers::app_folder::logs(&home()?))
 }
 
 /// What a code means, without any text of a model.

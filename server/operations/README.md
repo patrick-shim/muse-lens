@@ -309,11 +309,7 @@ commit of the source are in the labels of the image, in `/healthz` and in `--ver
 One release is published by running the workflow
 [Publish a release](../../.github/workflows/release.yml) on `main`. It signs the files that
 [Build a release](../../.github/workflows/build.yml) made and tested when that commit came to
-`main`, and waits for them if that still goes on. For Windows too, run Build a release on
-`main` with `windows` first and publish with `windows`. When Windows is ready only later,
-[Add Windows to a release](../../.github/workflows/windows.yml) builds, tests and adds the setup
-to the release that is out; its other files and its signed list do not change, so that setup is
-installed by hand.
+`main`, and waits for them if that still goes on.
 
 Everything after a publication goes by itself. `muselens-update.timer` starts `muselens-ops update` every three minutes on
 this host. A pass finds the newest release, checks its signature, size and digest, asks the
@@ -354,14 +350,17 @@ from before this setting refuses the file, so take the line out before going bac
 cd "$deployment"   # the folder that holds unified/
 install -m 600 /dev/stdin unified/settings/github-token   # only for a private repository: paste the key, then Ctrl+D
 zone=Asia/Seoul   # of the people who use it. The clock of a server is often UTC
+backup_time=$(sed -n 's/^MUSELENS_BACKUP_TIME=//p' unified/settings/operator.env)   # of the daily backup
 for unit in muselens-update.service muselens-update.timer muselens-update.path muselens-backup.service muselens-backup.timer; do
-  sed "s|@HOME@|$PWD/unified|g; s|@OPERATOR@|$(id -un)|g; s|@ZONE@|$zone|g" "unified/current/systemd/$unit" |
+  sed "s|@HOME@|$PWD/unified|g; s|@OPERATOR@|$(id -un)|g; s|@ZONE@|$zone|g; s|@TIME@|${backup_time:-03:20}|g" "unified/current/systemd/$unit" |
     sudo tee "/etc/systemd/system/$unit" >/dev/null
 done
 sudo systemctl daemon-reload
 sudo systemctl enable --now muselens-update.timer muselens-update.path muselens-backup.timer
 ```
 
+- The daily backup runs at `MUSELENS_BACKUP_TIME` of `operator.env`, such as `03:20`, which is also
+  the time without it. After a change, install the units again as above: an update leaves them alone.
 - See what it does: `journalctl -u muselens-update` and `unified/updates/shared/status.json`.
 - Stop it: `sudo systemctl disable --now muselens-update.timer muselens-update.path`. The server
   runs on.
@@ -397,16 +396,40 @@ record of it. The account of the server may not delete them.
 `bash scripts/try-server.sh ACCOUNT@SERVER` on the Mac sends the checkout to the server, builds it
 there and replaces the container when nothing runs. A last backup older than 26 hours is followed
 by a new one first, whatever server runs, and nothing is replaced when it fails. It says which. `... build` only builds,
-and touches nothing that runs. `... back` starts the published release again, `... back now`
-without waiting for work. The updater keeps running and does not know of it: `current` and its
+and touches nothing that runs. `... back` starts the server that ran
+right before this one, and once more the other way. When that one works with another database it
+changes nothing and says so. `... published` starts the published release with its database again.
+Either with `now` does not wait for work. The updater keeps running and does not know of it: `current` and its
 memory stay at the published release, apps are offered that one, and the next published release
 replaces the trial. A checkout with another database schema is refused, unless the owner agreed and
 the command is `... database`: then the server stops for a backup that is kept and for the change,
 and `bin/muselens-ops` of `current` becomes the one of the checkout, because the daily backup
-refuses a database that it does not know. A failure and `... back` undo all of it. When the
+refuses a database that it does not know. A failure and `... published` undo all of it. When the
 next version is published and does not work, the updater goes back to the published release and
 its database. When the screens of the
-server were changed, build `server/web` first. The trial is in `unified/trial`.
+server were changed, build `server/web` first. The trial is in `unified/trial`,
+the one before in `unified/trial-before`.
+
+Before the first publication after a long time of trials, make the server that runs the published
+one. Otherwise a publication that fails goes back over all of them, to the old release and its
+database. Do it when nothing is collected; the server is away for a moment:
+
+```sh
+bash server/scripts/package-server.sh /tmp/server.tar     # in a checkout of the commit that runs
+tar -xf /tmp/server.tar -C /tmp ./bin/muselens-ops
+sudo systemctl stop muselens-update.timer muselens-update.path
+mv unified/updates/memory.json unified/updates/memory-before.json   # in the folder that holds unified/
+/tmp/bin/muselens-ops install --home "$PWD/unified" --package /tmp/server.tar         # what it would do
+/tmp/bin/muselens-ops install --home "$PWD/unified" --package /tmp/server.tar --yes
+sudo systemctl start muselens-update.timer muselens-update.path
+curl http://192.168.0.10:8081/healthz; readlink unified/current     # both name the build
+```
+
+It refuses another database than the one that is there. When it fails for another reason, it can be
+run again. The way back is to rename `memory-before.json` back, to point `unified/current` at the
+folder in `unified/releases` that it named before (`ln -sfn releases/… unified/current`), and to
+run `scripts/try-server.sh` with the commit that ran. The end of
+`tests/server-update.sh` tries both ways with a stand-in package, and a publication that fails afterwards.
 
 ### The code of what runs
 
