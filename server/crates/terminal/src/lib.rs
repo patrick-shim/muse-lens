@@ -9,11 +9,16 @@ pub mod words;
 /// To wait for the end of what a command begins.
 #[derive(Debug, clap::Args)]
 pub struct Wait {
-    /// 끝날 때까지 기다리기
+    /// Wait until it has ended
     #[arg(long)]
     pub wait: bool,
-    /// --wait으로 기다릴 가장 긴 시간(초)
-    #[arg(long, value_name = "초", default_value_t = 3600, requires = "wait")]
+    /// Longest time to wait with --wait, in seconds
+    #[arg(
+        long,
+        value_name = "seconds",
+        default_value_t = 3600,
+        requires = "wait"
+    )]
     pub timeout: u64,
 }
 
@@ -27,7 +32,7 @@ impl Wait {
 /// How much of a long list to show.
 #[derive(Debug, Clone, Copy, clap::Args)]
 pub struct Pages {
-    /// 몇 쪽까지. 0이면 모두
+    /// How many pages. 0 for all
     #[arg(long, default_value_t = 1)]
     pub pages: u32,
 }
@@ -46,7 +51,7 @@ impl Pages {
 /// The owner's word for what cannot be taken back. See `outcome::agreed`.
 #[derive(Debug, Clone, Copy, clap::Args)]
 pub struct Consent {
-    /// 정말 하기. 없으면 무엇이 바뀔지만 말하고 아무것도 바꾸지 않습니다
+    /// Really do it. Without this it only tells what would change and changes nothing
     #[arg(long)]
     pub yes: bool,
 }

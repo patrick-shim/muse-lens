@@ -4,6 +4,7 @@ use crate::{
     outcome::{Done, Exit, Failure, Out, agreed},
     shared::show::{self, text},
 };
+use muselens_language::say;
 use muselens_terminal::{Consent, Pages, Wait};
 use serde_json::{Value, json};
 use std::{
@@ -24,25 +25,25 @@ fn rows(facts: &mut Value, name: &str) -> Vec<Value> {
 
 #[derive(clap::Subcommand)]
 pub(super) enum Config {
-    /// 지금 쓰는 기준 문서
+    /// The present rules
     Show {
-        /// 다른 판
+        /// Another version
         #[arg(long)]
         revision: Option<i64>,
     },
-    /// 모든 판
+    /// All versions
     List,
-    /// 새 판 만들기. 쓰려면 activate
+    /// Make a new version. Use activate to put it into use
     Create {
-        /// JSON 문서. -이면 표준 입력
+        /// JSON document. - for the standard input
         file: PathBuf,
-        /// 무엇을 왜 바꾸었는지
+        /// What was changed and why
         #[arg(long, default_value = "")]
         note: String,
     },
-    /// 이 판을 쓰기. 이미 받은 작업은 그대로입니다
+    /// Use this version. Collections that have begun stay as they are
     Activate {
-        /// 판의 번호
+        /// Number of the version
         revision: i64,
     },
 }
@@ -50,11 +51,11 @@ pub(super) enum Config {
 fn revisions_table(revisions: &[Value]) -> String {
     show::table(
         &[
-            ("판", &|row| text(&row["revision_no"])),
-            ("씀", &|row| text(&row["active"])),
-            ("만든 때", &|row| text(&row["created_at"])),
-            ("만든 이", &|row| text(&row["created_by"])),
-            ("메모", &|row| text(&row["note"])),
+            (say!("Version"), &|row| text(&row["revision_no"])),
+            (say!("In use"), &|row| text(&row["active"])),
+            (say!("Made at"), &|row| text(&row["created_at"])),
+            (say!("Made by"), &|row| text(&row["created_by"])),
+            (say!("Note"), &|row| text(&row["note"])),
         ],
         revisions,
     )
@@ -71,7 +72,7 @@ pub(super) async fn config(server: &Server, command: Config, out: &Out) -> Done 
                 Failure::new(
                     Exit::Refused,
                     "unknown_revision",
-                    format!("{number}판이 없습니다."),
+                    say!("There is no version {number}.", number),
                 )
             })
     };
@@ -100,9 +101,9 @@ pub(super) async fn config(server: &Server, command: Config, out: &Out) -> Done 
                 std::fs::read_to_string(&file).map(|text| document = text)
             };
             read.map_err(|error| {
-                Failure::usage(format!(
-                    "문서를 읽지 못했습니다: {}",
-                    crate::shared::show::why(&error)
+                Failure::usage(say!(
+                    "The document could not be read: {why}",
+                    why = crate::shared::show::why(&error)
                 ))
             })?;
             server
@@ -126,7 +127,7 @@ pub(super) async fn config(server: &Server, command: Config, out: &Out) -> Done 
                 .done()
                 .await?;
             out.tell(&json!({"active_revision": revision}), || {
-                format!("이제 {revision}판을 씁니다.")
+                say!("Version {revision} is in use now.", revision)
             });
         }
     }
@@ -135,26 +136,26 @@ pub(super) async fn config(server: &Server, command: Config, out: &Out) -> Done 
 
 #[derive(clap::Subcommand)]
 pub(super) enum Storage {
-    /// 저장소와 확인 상태
+    /// Storages and how they were checked
     Show,
-    /// 저장소를 등록하거나 고치기
+    /// Register or change a storage
     Register {
-        /// storage show의 locations에 있는 location_key
+        /// The location_key in the locations of storage show
         #[arg(long)]
         location: String,
-        /// 저장소의 고유 번호
+        /// Own number of the storage
         #[arg(long)]
         uuid: Uuid,
-        /// 등록만 하고 쓰지 않기
+        /// Only register it and do not use it
         #[arg(long)]
         disabled: bool,
-        /// 이 저장소를 읽는 스캐너의 고유 번호
+        /// Own number of the scanner that reads this storage
         #[arg(long)]
         scanner_source: Option<Uuid>,
-        /// 그 스캐너에서 이 저장소가 시작하는 폴더
+        /// Folder of that scanner where this storage begins
         #[arg(long, default_value = "")]
         scanner_prefix: String,
-        /// 스캐너와의 연결 지우기
+        /// Remove the link to the scanner
         #[arg(long)]
         clear_scanner: bool,
     },
@@ -195,11 +196,11 @@ pub(super) async fn storage(server: &Server, command: Storage, out: &Out) -> Don
 
 #[derive(clap::Subcommand)]
 pub(super) enum Maintenance {
-    /// 지금 멈춰 있는지와 남은 일
+    /// Whether it is stopped now, and what is left to do
     Show,
-    /// 새 일을 시작하지 않고, 하던 저장을 마칩니다. 백업과 업데이트도 기다립니다
+    /// Begin nothing new and finish saving. Backups and updates wait, too
     Stop(Wait),
-    /// NAS에 쓸 수 있는지 확인한 뒤 모든 일을 이어서 합니다
+    /// Go on with everything once the NAS can be written to
     Start(Wait),
 }
 
@@ -229,7 +230,7 @@ pub(super) async fn maintenance(server: &Server, command: Maintenance, out: &Out
         return Err(Failure::new(
             Exit::Late,
             "not_yet",
-            "아직 끝나지 않았습니다. 하던 일은 저절로 이어집니다.",
+            say!("It has not ended yet. It goes on by itself."),
         ));
     }
     Ok(())
@@ -238,19 +239,23 @@ pub(super) async fn maintenance(server: &Server, command: Maintenance, out: &Out
 /// Whether the server works or is stopped for some care, in a sentence.
 pub(super) fn state(facts: &Value) -> &'static str {
     match facts["state"].as_str() {
-        Some("working") => "일하고 있습니다.",
-        Some("stopping") => "멈추는 중입니다. 하던 저장을 마치고 있습니다.",
-        Some("stopped") => "모두 멈췄습니다. 이제 NAS나 컴퓨터를 꺼도 됩니다.",
-        _ => "다시 시작하는 중입니다. NAS에 쓸 수 있으면 일을 이어서 합니다.",
+        Some("working") => say!("It is working."),
+        Some("stopping") => say!("It is stopping and finishes what it saves."),
+        Some("stopped") => {
+            say!("Everything has stopped. You can turn off the NAS or the computers now.")
+        }
+        _ => say!("It is starting again and goes on once the NAS can be written to."),
     }
 }
 
 fn standing(facts: &Value) -> String {
     let left = show::table(
         &[
-            ("수집하는 컴퓨터", &|row| text(&row["computers"])),
-            ("저장할 사진", &|row| text(&row["photos"])),
-            ("쓰는 캡션", &|row| text(&row["captions"])),
+            (say!("Computers that collect"), &|row| {
+                text(&row["computers"])
+            }),
+            (say!("Photos to save"), &|row| text(&row["photos"])),
+            (say!("Captions in work"), &|row| text(&row["captions"])),
         ],
         &[facts["left"].clone()],
     );
@@ -259,9 +264,9 @@ fn standing(facts: &Value) -> String {
 
 #[derive(clap::Subcommand)]
 pub(super) enum Update {
-    /// 지금 버전과 다음 버전
+    /// The present and the next version
     Show,
-    /// 다음 버전으로 바꾸는 데 동의하거나, 안 된 것을 다시 하기
+    /// Agree to change to the next version, or try again what failed
     Agree {
         #[command(flatten)]
         yes: Consent,
@@ -275,14 +280,14 @@ pub(super) async fn update(server: &Server, command: Update, out: &Out) -> Done 
             return Err(Failure::new(
                 Exit::Refused,
                 "no_update",
-                "기다리는 새 버전이 없습니다.",
+                say!("No new version is waiting."),
             ));
         }
         agreed(
             yes,
-            format!(
-                "서버를 {} 버전으로 바꿉니다.",
-                text(&facts["next"]["version"])
+            say!(
+                "This changes the server to version {version}.",
+                version = text(&facts["next"]["version"])
             ),
             facts["next"].clone(),
         )?;
@@ -310,12 +315,12 @@ pub(super) async fn photos(
         out.tell(&page, || {
             show::table(
                 &[
-                    ("번호", &|row| text(&row["file_id"])),
-                    ("파일", &|row| text(&row["filename"])),
-                    ("크기", &|row| text(&row["byte_size"])),
-                    ("프로필", &|row| text(&row["sources"][0]["username"])),
-                    ("인물", &|row| text(&row["person_result"])),
-                    ("캡션", &|row| {
+                    (say!("Number"), &|row| text(&row["file_id"])),
+                    (say!("File"), &|row| text(&row["filename"])),
+                    (say!("Size"), &|row| text(&row["byte_size"])),
+                    (say!("Profile"), &|row| text(&row["sources"][0]["username"])),
+                    (say!("Person"), &|row| text(&row["person_result"])),
+                    (say!("Caption"), &|row| {
                         text(&row["caption"]).chars().take(60).collect()
                     }),
                 ],
@@ -336,13 +341,13 @@ pub(super) async fn audit(server: &Server, out: &Out) -> Done {
     out.tell(&json!({"events": events}), || {
         show::table(
             &[
-                ("언제", &|row| text(&row["created_at"])),
-                ("누가", &|row| text(&row["actor_id"])),
-                ("무엇을", &|row| text(&row["action"])),
-                ("대상", &|row| {
+                (say!("When"), &|row| text(&row["created_at"])),
+                (say!("Who"), &|row| text(&row["actor_id"])),
+                (say!("Action"), &|row| text(&row["action"])),
+                (say!("Target"), &|row| {
                     format!("{} {}", text(&row["target_type"]), text(&row["target_id"]))
                 }),
-                ("자세히", &|row| text(&row["detail"])),
+                (say!("Details"), &|row| text(&row["detail"])),
             ],
             &events,
         )

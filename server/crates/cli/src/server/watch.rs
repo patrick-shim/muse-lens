@@ -6,22 +6,23 @@ use crate::{
 };
 use futures_util::StreamExt;
 use muselens_core::base::situations;
+use muselens_language::say;
 use serde_json::Value;
 use std::time::Duration;
 use tokio::time::Instant;
 
 #[derive(clap::Args)]
 pub(super) struct Watch {
-    /// 바뀔 때마다 계속 보여 줍니다
+    /// Keep showing it whenever it changes
     #[arg(long)]
     watch: bool,
-    /// 수집 중이거나 기다리는 일이 없을 때까지 기다립니다
+    /// Wait until nothing is being collected and nothing waits
     #[arg(long)]
     until_idle: bool,
-    /// --until-idle로 기다릴 가장 긴 시간(초)
+    /// Longest time to wait with --until-idle, in seconds
     #[arg(
         long,
-        value_name = "초",
+        value_name = "seconds",
         default_value_t = 3600,
         requires = "until_idle"
     )]
@@ -47,73 +48,75 @@ fn words(progress: &Value) -> String {
         all => format!("{}/{all}", text(&row["post"])),
     };
     part(
-        "수집 중",
+        say!("Collecting now"),
         show::table(
             &[
-                ("프로필", &|row| text(&row["username"])),
-                ("컴퓨터", &|row| text(&row["computer"])),
-                ("시작", &|row| text(&row["started_at"])),
-                ("게시물", &posts),
-                ("저장", &|row| text(&row["photos_saved"])),
-                ("남음", &|row| text(&row["photos_left"])),
-                ("사람 없음", &|row| text(&row["photos_without_person"])),
-                ("실패", &|row| text(&row["photos_failed"])),
+                (say!("Profile"), &|row| text(&row["username"])),
+                (say!("Computer"), &|row| text(&row["computer"])),
+                (say!("Began"), &|row| text(&row["started_at"])),
+                (say!("Posts"), &posts),
+                (say!("Saved"), &|row| text(&row["photos_saved"])),
+                (say!("Left"), &|row| text(&row["photos_left"])),
+                (say!("Nobody on it"), &|row| {
+                    text(&row["photos_without_person"])
+                }),
+                (say!("Failed"), &|row| text(&row["photos_failed"])),
             ],
             &rows("running"),
         ),
     );
     part(
-        &format!("기다림 {}", progress["waiting_total"]),
+        &say!("Waiting {count}", count = progress["waiting_total"]),
         show::table(
             &[
-                ("프로필", &|row| text(&row["username"])),
-                ("이유", &|row| show::waits(&row["reason"])),
-                ("언제까지", &|row| text(&row["until"])),
-                ("컴퓨터", &|row| text(&row["computer"])),
+                (say!("Profile"), &|row| text(&row["username"])),
+                (say!("Reason"), &|row| show::waits(&row["reason"])),
+                (say!("Until"), &|row| text(&row["until"])),
+                (say!("Computer"), &|row| text(&row["computer"])),
             ],
             &rows("waiting"),
         ),
     );
     // An earlier server does not tell it.
     if progress["health"].is_array() {
-        part("상태", show::health(&rows("health")));
+        part(say!("State"), show::health(&rows("health")));
     }
     part(
-        "문제",
+        say!("Problems"),
         show::table(
             &[
-                ("종류", &show::problem_label),
-                ("프로필", &|row| text(&row["username"])),
-                ("수", &|row| text(&row["count"])),
-                ("언제", &|row| text(&row["at"])),
+                (say!("Kind"), &show::problem_label),
+                (say!("Profile"), &|row| text(&row["username"])),
+                (say!("Count"), &|row| text(&row["count"])),
+                (say!("When"), &|row| text(&row["at"])),
             ],
             &rows("problems"),
         ),
     );
     part(
-        "컴퓨터",
+        say!("Computers"),
         show::table(
             &[
-                ("이름", &|row| text(&row["name"])),
-                ("연결", &|row| text(&row["online"])),
-                ("클라이언트", &|row| text(&row["version"])),
-                ("마지막", &|row| text(&row["last_seen"])),
-                ("쉬는 이유", &rests),
-                ("언제까지", &|row| text(&row["waiting"]["until"])),
+                (say!("Name"), &|row| text(&row["name"])),
+                (say!("Connection"), &|row| text(&row["online"])),
+                (say!("Client"), &|row| text(&row["version"])),
+                (say!("Last"), &|row| text(&row["last_seen"])),
+                (say!("Why it rests"), &rests),
+                (say!("Until"), &|row| text(&row["waiting"]["until"])),
             ],
             &rows("computers"),
         ),
     );
     let today = &progress["today"];
     part(
-        "오늘",
+        say!("Today"),
         show::named(
             today,
             &[
-                ("저장한 사진", "photos_saved"),
-                ("마친 프로필", "profiles_finished"),
-                ("사람 없는 사진", "photos_without_person"),
-                ("실패한 사진", "photos_failed"),
+                (say!("Photos saved"), "photos_saved"),
+                (say!("Profiles done"), "profiles_finished"),
+                (say!("Photos without a person"), "photos_without_person"),
+                (say!("Photos that failed"), "photos_failed"),
             ],
         ),
     );
@@ -160,9 +163,9 @@ async fn look(
     let mut events = if more {
         let response = server.to(routes::EVENTS).open().await?;
         if !response.status().is_success() {
-            return Err(Failure::away(
-                "서버가 진행 상황을 이어서 알려 주지 않습니다.",
-            ));
+            return Err(Failure::away(say!(
+                "The server does not tell the progress any more."
+            )));
         }
         Some(response.bytes_stream())
     } else {
@@ -197,7 +200,7 @@ async fn look(
                 return Err(Failure::new(
                     Exit::Late,
                     "still_working",
-                    "기다리는 동안 수집이 끝나지 않았습니다.",
+                    say!("Collecting did not end while waiting."),
                 ));
             }
         }

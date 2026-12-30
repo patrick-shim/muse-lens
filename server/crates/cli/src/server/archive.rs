@@ -4,6 +4,7 @@ use crate::{
     outcome::{Done, Exit, Failure, Out, agreed},
     shared::show::{self, text},
 };
+use muselens_language::say;
 use muselens_terminal::{Consent, Wait};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
@@ -11,48 +12,51 @@ use uuid::Uuid;
 
 #[derive(clap::Subcommand)]
 pub(super) enum Archive {
-    /// 지금 하는 일, 마지막 결과, 다음 시각과 답을 기다리는 질문
+    /// What it does now, the last results, the next times and a question that waits for an
+    /// answer
     Status,
-    /// 지금 NAS를 확인하고 DB를 맞추기. NAS의 파일은 바꾸지 않습니다
+    /// Check the NAS now and bring the database in line. No file on the NAS is changed
     Check {
-        /// 무엇이 바뀔지 보기만 하고 DB도 그대로 두기
+        /// Only show what would change, and leave the database as it is, too
         #[arg(long, conflicts_with = "full")]
         preview: bool,
-        /// 바뀌지 않은 파일까지 모두 다시 읽어 깨진 사진 찾기. 오래 걸리면 나누어 합니다
+        /// Read every file again, also unchanged ones, to find damaged photos. It is done
+        /// in parts when it takes long
         #[arg(long)]
         full: bool,
         #[command(flatten)]
         wait: Wait,
     },
-    /// 사라진 사진을 직접 지웠는지 답하기
+    /// Answer whether you deleted the missing photos yourself
     Answer {
-        /// 직접 지웠는지
+        /// Whether you deleted them yourself
         #[arg(value_enum)]
         answer: Answer,
         #[command(flatten)]
         yes: Consent,
     },
-    /// 스스로 확인하는 시각을 보거나 바꾸기
+    /// See or change when it checks by itself
     Schedule {
-        /// 정한 시각마다 스스로 확인하기
+        /// Check by itself at the set times
         #[arg(long, conflicts_with = "off")]
         on: bool,
-        /// 스스로 확인하지 않기
+        /// Do not check by itself
         #[arg(long)]
         off: bool,
-        /// 몇 시간마다 빠르게 확인할지: 1, 2, 3, 4, 6, 8, 12, 24
-        #[arg(long, value_name = "시간")]
+        /// Hours between quick checks: 1, 2, 3, 4, 6, 8, 12, 24
+        #[arg(long, value_name = "hours")]
         every: Option<u8>,
-        /// 모든 파일을 다시 읽기 시작할 시각 (서버의 시간대), 예: 03:00
+        /// When to begin reading every file again, in the time zone of the server, for
+        /// example 03:00
         #[arg(long, value_name = "HH:MM", value_parser = clock)]
         full_at: Option<u16>,
     },
 }
 #[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub(super) enum Answer {
-    /// 직접 지웠습니다. DB에서도 없는 사진으로 적습니다
+    /// You deleted them. The database counts them as gone, too
     Removed,
-    /// 지우지 않았습니다. DB를 그대로 둡니다
+    /// You did not delete them. The database stays as it is
     Keep,
 }
 fn clock(text: &str) -> Result<u16, String> {
@@ -60,32 +64,32 @@ fn clock(text: &str) -> Result<u16, String> {
         let (hours, minutes) = (hours.parse::<u16>().ok()?, minutes.parse::<u16>().ok()?);
         (hours < 24 && minutes < 60).then_some(hours * 60 + minutes)
     });
-    time.ok_or_else(|| "시각을 03:00처럼 적어 주세요.".into())
+    time.ok_or_else(|| say!("Write the time like 03:00.").into())
 }
 
 fn kind(value: &Value) -> &'static str {
     match value.as_str() {
-        Some("full") => "모든 파일 확인",
-        Some("preview") => "미리 보기",
-        _ => "빠른 확인",
+        Some("full") => say!("Check of every file"),
+        Some("preview") => say!("Preview"),
+        _ => say!("Quick check"),
     }
 }
 fn change(value: &Value) -> &'static str {
     match value.as_str() {
-        Some("added") => "추가",
-        Some("moved") => "옮김",
-        Some("edited") => "편집",
-        Some("missing") => "없어짐",
-        _ => "처음 안 보임",
+        Some("added") => say!("Added"),
+        Some("moved") => say!("Moved"),
+        Some("edited") => say!("Edited"),
+        Some("missing") => say!("Gone"),
+        _ => say!("Not seen for the first time"),
     }
 }
 fn problem(value: &Value) -> &'static str {
     match value.as_str() {
-        Some("damaged") => "내용이 저장한 때와 다름",
-        Some("unusable") => "사진으로 열리지 않음",
-        Some("name_collision") => "이름이 다른 파일과 겹침",
-        Some("name_in_use") => "없어진 사진이 이 이름을 씀",
-        _ => "폴더를 읽지 못함",
+        Some("damaged") => say!("Not the same as when it was saved"),
+        Some("unusable") => say!("Does not open as a photo"),
+        Some("name_collision") => say!("Its name clashes with another file"),
+        Some("name_in_use") => say!("A missing photo has this name"),
+        _ => say!("The folder could not be read"),
     }
 }
 fn rows(value: &Value) -> &[Value] {
@@ -94,23 +98,26 @@ fn rows(value: &Value) -> &[Value] {
 fn ended(run: &Value) -> String {
     let title = format!("{} {}", kind(&run["kind"]), text(&run["ended_at"]));
     if !run["failed"].is_null() {
-        return format!(
-            "{title}\n확인하지 못했습니다({}). DB는 그대로입니다.",
-            text(&run["failed"])
+        return say!(
+            "{title}\nThe check failed ({why}). The database stays as it is.",
+            title,
+            why = text(&run["failed"])
         );
     }
     let report = &run["report"];
     let numbers = show::table(
         &[
-            ("파일", &|row| text(&row["files"])),
-            ("추가", &|row| text(&row["added"])),
-            ("옮김", &|row| text(&row["moved"])),
-            ("편집", &|row| text(&row["edited"])),
-            ("없어짐", &|row| text(&row["missing"])),
-            ("처음 안 보임", &|row| text(&row["unseen"])),
-            ("다음에", &|row| text(&row["later"])),
-            ("살펴볼 것", &|row| text(&row["problem_count"])),
-            ("수가 맞음", &|row| text(&row["agrees"])),
+            (say!("Files"), &|row| text(&row["files"])),
+            (say!("Added"), &|row| text(&row["added"])),
+            (say!("Moved"), &|row| text(&row["moved"])),
+            (say!("Edited"), &|row| text(&row["edited"])),
+            (say!("Gone"), &|row| text(&row["missing"])),
+            (say!("Not seen for the first time"), &|row| {
+                text(&row["unseen"])
+            }),
+            (say!("Later"), &|row| text(&row["later"])),
+            (say!("To look at"), &|row| text(&row["problem_count"])),
+            (say!("Counts agree"), &|row| text(&row["agrees"])),
         ],
         std::slice::from_ref(report),
     );
@@ -118,9 +125,9 @@ fn ended(run: &Value) -> String {
     if !rows(&report["changes"]).is_empty() {
         told += &show::table(
             &[
-                ("바뀐 것", &|row| change(&row["kind"]).into()),
-                ("파일", &|row| text(&row["path"])),
-                ("전에", &|row| text(&row["from"])),
+                (say!("Change"), &|row| change(&row["kind"]).into()),
+                (say!("File"), &|row| text(&row["path"])),
+                (say!("Before"), &|row| text(&row["from"])),
             ],
             rows(&report["changes"]),
         );
@@ -128,8 +135,8 @@ fn ended(run: &Value) -> String {
     if !rows(&report["problems"]).is_empty() {
         told += &show::table(
             &[
-                ("살펴볼 것", &|row| problem(&row["kind"]).into()),
-                ("파일", &|row| text(&row["path"])),
+                (say!("To look at"), &|row| problem(&row["kind"]).into()),
+                (say!("File"), &|row| text(&row["path"])),
             ],
             rows(&report["problems"]),
         );
@@ -139,21 +146,22 @@ fn ended(run: &Value) -> String {
 fn planned(facts: &Value) -> String {
     let schedule = &facts["schedule"];
     let at = schedule["full_at"].as_u64().unwrap_or_default();
-    let times = format!(
-        "{}시간마다 빠르게, 날마다 {:02}:{:02}에 모든 파일을 ({})",
-        text(&schedule["every_hours"]),
-        at / 60,
-        at % 60,
-        crate::shared::time::zone_of(&facts["zone"])
+    let clock = format!("{:02}:{:02}", at / 60, at % 60);
+    let times = say!(
+        "quickly every {count} hour, every file daily at {clock} ({zone})|quickly every {count} hours, every file daily at {clock} ({zone})",
+        count = text(&schedule["every_hours"]),
+        clock,
+        zone = crate::shared::time::zone_of(&facts["zone"])
     );
     if schedule["on"] == true {
-        format!(
-            "일정: {times}. 다음은 {}, {}",
-            text(&facts["next_quick"]),
-            text(&facts["next_full"])
+        say!(
+            "Schedule: {times}. Next: {quick}, {full}",
+            quick = text(&facts["next_quick"]),
+            full = text(&facts["next_full"]),
+            times
         )
     } else {
-        format!("일정: 꺼짐. 켜면 {times}")
+        say!("Schedule: off. When on: {times}", times)
     }
 }
 fn told(facts: &Value) -> String {
@@ -161,11 +169,11 @@ fn told(facts: &Value) -> String {
     let running = &facts["running"];
     if !running.is_null() {
         let step = match running["step"].as_str() {
-            Some("listing") => "파일 목록을 읽는 중",
-            Some("reading") => "새로 생기거나 바뀐 파일을 읽는 중",
-            Some("writing") => "DB를 맞추는 중",
-            Some("rereading") => "모든 파일을 다시 읽는 중",
-            _ => "곧 시작합니다",
+            Some("listing") => say!("Reading the list of files"),
+            Some("reading") => say!("Reading new and changed files"),
+            Some("writing") => say!("Bringing the database in line"),
+            Some("rereading") => say!("Reading every file again"),
+            _ => say!("It begins soon"),
         };
         let of = running["of"].as_u64().unwrap_or_default();
         let numbers = if of > 0 {
@@ -178,26 +186,33 @@ fn told(facts: &Value) -> String {
     let question = &facts["question"];
     if !question.is_null() {
         let paths = rows(&question["paths"]).iter().map(text);
+        let kept = if question["declined"] == true {
+            say!(" They are kept for now.")
+        } else {
+            ""
+        };
+        let asked = say!(
+            "{count} file is not in its place. If you deleted it yourself, answer removed, otherwise answer keep.|{count} files are not in their places. If you deleted them yourself, answer removed, otherwise answer keep.",
+            count = text(&question["files"])
+        );
         lines.push(format!(
-            "파일 {}개가 제자리에 없습니다. 직접 지웠으면 answer removed, 아니면 answer keep.{}\n  {}",
-            text(&question["files"]),
-            if question["declined"] == true { " 지금은 그대로 두고 있습니다." } else { "" },
+            "{asked}{kept}\n  {}",
             paths.collect::<Vec<_>>().join("\n  ")
         ));
     }
     lines.push(planned(facts));
     let full = &facts["full"];
     if full["of"].as_u64() > Some(0) {
-        lines.push(format!(
-            "모든 파일 확인: {}/{}까지 했습니다.",
-            text(&full["done"]),
-            text(&full["of"])
+        lines.push(say!(
+            "Check of every file: {done} of {of} done.",
+            done = text(&full["done"]),
+            of = text(&full["of"])
         ));
     }
     if !full["finished_at"].is_null() {
-        lines.push(format!(
-            "모든 파일을 끝까지 확인한 때: {}",
-            text(&full["finished_at"])
+        lines.push(say!(
+            "Every file was last checked at {time}",
+            time = text(&full["finished_at"])
         ));
     }
     for name in ["last", "preview"] {
@@ -238,7 +253,7 @@ pub(super) async fn run(server: &Server, command: Archive, out: &Out) -> Done {
                 return Err(Failure::new(
                     Exit::Late,
                     "not_yet",
-                    "아직 끝나지 않았습니다. 확인은 서버에서 계속됩니다.",
+                    say!("It has not ended yet. The check goes on in the server."),
                 ));
             }
         }
@@ -248,14 +263,14 @@ pub(super) async fn run(server: &Server, command: Archive, out: &Out) -> Done {
                 return Err(Failure::new(
                     Exit::Refused,
                     "no_question",
-                    "답을 기다리는 질문이 없습니다.",
+                    say!("No question waits for an answer."),
                 ));
             }
             let removed = answer == Answer::Removed;
             if removed {
-                let what = format!(
-                    "파일 {}개를 없어진 것으로 적습니다.",
-                    text(&question["files"])
+                let what = say!(
+                    "{count} file is counted as gone.|{count} files are counted as gone.",
+                    count = text(&question["files"])
                 );
                 agreed(yes, what, json!({"question": question}))?;
             }

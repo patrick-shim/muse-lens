@@ -1,6 +1,7 @@
 //! What another computer is asked to do, and what became of it.
 use super::show::text;
 use crate::outcome::{Done, Exit, Failure, Out};
+use muselens_language::say;
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -10,19 +11,20 @@ const EVERY: Duration = Duration::from_secs(2);
 
 #[derive(clap::Subcommand)]
 pub(crate) enum Order {
-    /// 그 컴퓨터의 수집을 일시정지하기. 그 컴퓨터의 앱에서 누른 것과 같습니다
+    /// Pause collecting on that computer, as its own app would
     Pause {
-        /// 이름이나 번호. 앱이 켜져 있어야 합니다
+        /// Name or number. Its app has to be running
         computer: String,
     },
-    /// 일시정지한 컴퓨터가 이어서 하기. 받는 시간과 하루 한도는 그대로 지킵니다
+    /// Let a paused computer go on. The collecting hours and the daily limit still hold
     Resume {
-        /// 이름이나 번호. 앱이 켜져 있어야 합니다
+        /// Name or number. Its app has to be running
         computer: String,
     },
-    /// 그 컴퓨터의 앱이 받아 둔 새 버전으로 지금 바꾸기. 하던 일은 멈췄다가 이어서 합니다
+    /// Let the app of that computer change to the new version that it has. It stops its work
+    /// and goes on with it afterwards
     Update {
-        /// 이름이나 번호. 앱이 켜져 있어야 합니다
+        /// Name or number. Its app has to be running
         computer: String,
     },
 }
@@ -57,9 +59,9 @@ pub(crate) async fn answered(
             out.tell(
                 &json!({"computer": row["id"], "ordered": ordered}),
                 || match order {
-                    "pause" => format!("{name}의 수집을 일시정지했습니다."),
-                    "resume" => format!("{name}이(가) 이어서 합니다."),
-                    _ => format!("{name}이(가) 새 버전으로 바꾸기 시작했습니다."),
+                    "pause" => say!("{name} paused collecting.", name),
+                    "resume" => say!("{name} goes on.", name),
+                    _ => say!("{name} began to change to the new version.", name),
                 },
             );
             Ok(())
@@ -68,15 +70,20 @@ pub(crate) async fn answered(
             Exit::Refused,
             "order_refused",
             match ordered["words"].as_str() {
-                Some(_) => format!("{name}이(가) 하지 못했습니다. {}", text(&ordered["words"])),
-                None => format!("{name}이(가) 하지 못했습니다."),
+                Some(_) => say!(
+                    "{name} could not do it. {why}",
+                    why = text(&ordered["words"]),
+                    name
+                ),
+                None => say!("{name} could not do it.", name),
             },
         )),
         _ => Err(Failure::new(
             Exit::Late,
             "order_unheard",
-            format!(
-                "{name}이(가) 제때 답하지 않았습니다. 시킨 일은 없어졌습니다. 앱이 켜져 있는지 보고 다시 해 주세요."
+            say!(
+                "{name} did not answer in time, so the request was dropped. Check that its app is running and try again.",
+                name
             ),
         )),
     }

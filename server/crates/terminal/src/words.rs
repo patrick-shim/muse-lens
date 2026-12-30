@@ -1,5 +1,6 @@
 //! Words for a person: tables, lists of facts and times.
 use chrono::{DateTime, Local, Utc};
+use muselens_language::say;
 use serde_json::Value;
 
 /// How many cells of a terminal the text takes. Korean letters take two.
@@ -30,8 +31,8 @@ pub fn clean(text: &str) -> String {
 pub fn text(value: &Value) -> String {
     match value {
         Value::Null => "-".into(),
-        Value::Bool(true) => "예".into(),
-        Value::Bool(false) => "아니요".into(),
+        Value::Bool(true) => say!("yes").into(),
+        Value::Bool(false) => say!("no").into(),
         Value::String(text) if text.is_empty() => "-".into(),
         Value::String(text) => match text.parse::<DateTime<Utc>>() {
             Ok(time) => when(time),
@@ -52,19 +53,21 @@ pub fn when(time: DateTime<Utc>) -> String {
 pub fn why(error: &std::io::Error) -> String {
     use std::io::ErrorKind::*;
     match error.kind() {
-        NotFound => "그 자리에 없습니다",
-        PermissionDenied => "읽거나 쓸 권한이 없습니다",
-        AlreadyExists => "같은 이름의 파일이 있습니다",
-        StorageFull | QuotaExceeded => "디스크에 빈 곳이 없습니다",
-        ReadOnlyFilesystem => "읽기만 할 수 있는 디스크입니다",
-        IsADirectory => "파일이 아니라 폴더입니다",
-        InvalidData => "글자로 된 파일이 아닙니다",
-        ConnectionRefused => "그 주소에서 답하는 프로그램이 없습니다",
-        ConnectionReset | ConnectionAborted | BrokenPipe | UnexpectedEof => "연결이 끊겼습니다",
-        HostUnreachable | NetworkUnreachable | NetworkDown => {
-            "그 주소까지 가는 네트워크가 없습니다"
+        NotFound => say!("It is not there"),
+        PermissionDenied => say!("No permission to read or write it"),
+        AlreadyExists => say!("There is a file with this name already"),
+        StorageFull | QuotaExceeded => say!("The disk is full"),
+        ReadOnlyFilesystem => say!("The disk can only be read"),
+        IsADirectory => say!("It is a folder, not a file"),
+        InvalidData => say!("It is not a text file"),
+        ConnectionRefused => say!("No program answers at that address"),
+        ConnectionReset | ConnectionAborted | BrokenPipe | UnexpectedEof => {
+            say!("The connection was cut off")
         }
-        TimedOut => "제때 답이 없었습니다",
+        HostUnreachable | NetworkUnreachable | NetworkDown => {
+            say!("No network leads to that address")
+        }
+        TimedOut => say!("There was no answer in time"),
         _ => return clean(&error.to_string()),
     }
     .into()
@@ -74,7 +77,7 @@ pub type Column<'a> = (&'a str, &'a dyn Fn(&Value) -> String);
 
 pub fn table(columns: &[Column], rows: &[Value]) -> String {
     if rows.is_empty() {
-        return "없음".into();
+        return say!("None").into();
     }
     let cells: Vec<Vec<String>> = std::iter::once(
         columns

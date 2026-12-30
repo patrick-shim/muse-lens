@@ -55,7 +55,11 @@ pub fn spoken() -> Language {
     }
 }
 
-const KOREAN: [&str; 1] = [include_str!("../ko/core.json")];
+const KOREAN: [&str; 3] = [
+    include_str!("../ko/core.json"),
+    include_str!("../ko/terminal.json"),
+    include_str!("../ko/cli.json"),
+];
 static CATALOG: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
     let read = |text| serde_json::from_str::<HashMap<_, _>>(text).unwrap_or_default();
     KOREAN.into_iter().flat_map(read).collect()
@@ -66,6 +70,15 @@ pub fn phrase(english: &'static str) -> &'static str {
     match spoken() {
         Language::English => english,
         Language::Korean => CATALOG.get(english).map_or(english, String::as_str),
+    }
+}
+
+/// The words that a phrase has in the language of this program, for those that are only known
+/// while it runs, such as a help that clap has put together. None when it is not translated.
+pub fn translated(english: &str) -> Option<&'static str> {
+    match spoken() {
+        Language::English => None,
+        Language::Korean => CATALOG.get(english).map(String::as_str),
     }
 }
 
@@ -96,13 +109,15 @@ pub fn filled(english: &'static str, values: &[(&str, &dyn Display)]) -> String 
     said + rest
 }
 
-/// `say!("Saved")`, or `say!("Saved {count} photos", count = 3)` with a value for each name.
+/// `say!("Saved")`, or `say!("{count} photos of {who}", count = 3, who)` with a value for each name.
 #[macro_export]
 macro_rules! say {
     ($english:literal $(,)?) => { $crate::phrase($english) };
-    ($english:literal, $($name:ident = $value:expr),+ $(,)?) => {
-        $crate::filled($english, &[$((stringify!($name), &$value)),+])
+    ($english:literal, $($name:ident $(= $value:expr)?),+ $(,)?) => {
+        $crate::filled($english, &[$((stringify!($name), $crate::say!(@value $name $(= $value)?))),+])
     };
+    (@value $name:ident = $value:expr) => { &$value };
+    (@value $name:ident) => { &$name };
 }
 
 #[cfg(test)]
@@ -122,15 +137,13 @@ mod tests {
 
     #[test]
     fn every_phrase_is_translated_with_the_same_values() {
-        let count: usize = KOREAN
+        // The same phrase may stand in several files, but always with the same words.
+        for (english, korean) in KOREAN
             .into_iter()
-            .map(|text| {
-                serde_json::from_str::<HashMap<String, String>>(text)
-                    .unwrap()
-                    .len()
-            })
-            .sum();
-        assert!(count >= CATALOG.len() && !CATALOG.is_empty());
+            .flat_map(|text| serde_json::from_str::<HashMap<String, String>>(text).unwrap())
+        {
+            assert_eq!(CATALOG[&english], korean, "{english}");
+        }
         for (english, korean) in CATALOG.iter() {
             assert!(!korean.trim().is_empty(), "{english}");
             assert_eq!(names(english), names(korean), "{english}");

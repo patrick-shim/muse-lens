@@ -10,6 +10,7 @@ use crate::{
         show::{self, text},
     },
 };
+use muselens_language::say;
 use muselens_terminal::Consent;
 use serde_json::{Value, json};
 
@@ -44,15 +45,15 @@ impl Door for Server {
 
 #[derive(clap::Args)]
 pub struct Settings {
-    /// 프로필 이름
+    /// Name of the profile
     name: String,
-    /// 목록과 수집의 순서
+    /// Order in the list and in collecting
     #[arg(long)]
     order: Option<u32>,
-    /// 뽑힐 가중치
+    /// Weight of being chosen
     #[arg(long, value_parser = clap::value_parser!(u32).range(1..=1000))]
     weight: Option<u32>,
-    /// 이 프로필만의 기준. JSON 한 개
+    /// Rules of this profile alone, as one JSON object
     #[arg(long)]
     overrides: Option<String>,
 }
@@ -61,7 +62,7 @@ pub struct Settings {
 async fn known(server: &Server, names: &[String]) -> Result<Vec<Value>, Failure> {
     let mut facts = server.to(routes::PROFILE_RECORDS).done().await?;
     let Value::Array(all) = facts["profiles"].take() else {
-        return Err(Failure::unexpected("프로필을 읽지 못했습니다."));
+        return Err(Failure::unexpected(say!("The profile could not be read.")));
     };
     if names.is_empty() {
         return Ok(all);
@@ -77,7 +78,7 @@ async fn known(server: &Server, names: &[String]) -> Result<Vec<Value>, Failure>
                     Failure::new(
                         Exit::Refused,
                         "unknown_profile",
-                        format!("@{name} 프로필이 없습니다."),
+                        say!("There is no profile @{name}.", name),
                     )
                 })
         })
@@ -89,14 +90,14 @@ pub(super) async fn records(server: &Server, names: &[String], out: &Out) -> Don
     out.tell(&json!({"profiles": found}), || {
         show::table(
             &[
-                ("번호", &|row| text(&row["id"])),
-                ("프로필", &|row| text(&row["username"])),
-                ("폴더", &|row| text(&row["folder"])),
-                ("켜짐", &|row| text(&row["enabled"])),
-                ("뺀 때", &|row| text(&row["archived_at"])),
-                ("순서", &|row| text(&row["display_order"])),
-                ("가중치", &|row| text(&row["selection_weight"])),
-                ("따로 정한 기준", &|row| text(&row["overrides"])),
+                (say!("Number"), &|row| text(&row["id"])),
+                (say!("Profile"), &|row| text(&row["username"])),
+                (say!("Folder"), &|row| text(&row["folder"])),
+                (say!("On"), &|row| text(&row["enabled"])),
+                (say!("Removed at"), &|row| text(&row["archived_at"])),
+                (say!("Order"), &|row| text(&row["display_order"])),
+                (say!("Weight"), &|row| text(&row["selection_weight"])),
+                (say!("Own rules"), &|row| text(&row["overrides"])),
             ],
             &found,
         )
@@ -106,9 +107,9 @@ pub(super) async fn records(server: &Server, names: &[String], out: &Out) -> Don
 
 pub(super) async fn settings(server: &Server, change: Settings, out: &Out) -> Done {
     if change.order.is_none() && change.weight.is_none() && change.overrides.is_none() {
-        return Err(Failure::usage(
-            "--order, --weight, --overrides 가운데 하나를 붙이세요.",
-        ));
+        return Err(Failure::usage(say!(
+            "Add one of --order, --weight or --overrides."
+        )));
     }
     let names = [change.name];
     let profile = &known(server, &names).await?[0];
@@ -150,7 +151,7 @@ pub(super) async fn settings(server: &Server, change: Settings, out: &Out) -> Do
 
 pub(super) async fn delete(server: &Server, names: &[String], yes: Consent, out: &Out) -> Done {
     if names.is_empty() {
-        return Err(Failure::usage("프로필 이름을 적으세요."));
+        return Err(Failure::usage(say!("Write the name of a profile.")));
     }
     let selection: Vec<Value> = known(server, names)
         .await?
@@ -167,14 +168,17 @@ pub(super) async fn delete(server: &Server, names: &[String], yes: Consent, out:
         return Err(Failure::new(
             Exit::Refused,
             "unfinished_jobs",
-            "끝나지 않은 작업이 있는 프로필은 지울 수 없습니다. jobs cancel로 먼저 끝내세요.",
+            say!("A profile with a collection that has not ended cannot be deleted. End it first with jobs cancel."),
         )
         .with(json!({"profiles": plan.facts["profiles"]})));
     }
     let plan = plan.done()?;
     agreed(
         yes,
-        format!("프로필 {}개의 등록을 지웁니다.", names.len()),
+        say!(
+            "This deletes the registration of {count} profile.|This deletes the registration of {count} profiles.",
+            count = names.len()
+        ),
         json!({"profiles": plan["profiles"]}),
     )?;
     let removed = server
@@ -186,7 +190,7 @@ pub(super) async fn delete(server: &Server, names: &[String], yes: Consent, out:
         .done()
         .await?;
     out.tell(&json!({"deleted": removed["profiles"]}), || {
-        format!("프로필 {}개의 등록을 지웠습니다.", names.len())
+        say!("The registration of {count} profile was deleted.|The registration of {count} profiles was deleted.", count = names.len())
     });
     Ok(())
 }

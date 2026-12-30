@@ -162,6 +162,20 @@ test('an address, a folder or a name of one installation does not stay in the co
   assert.deepEqual(found(t, files, { fixed }), [said('c.ts holds photos.example.kr'), '"x" is in no code any more: take it out of "fixed"']);
 });
 
+test('what a person reads is English in the code, with its Korean in a catalog', (t) => {
+  const translated = { in: ['server/crates/cli/src/'], but: [] };
+  const files = {
+    'server/crates/language/ko/cli.json': '{ "Saved {count} photos": "사진 {count}장 저장", "All of\\nthem": "모두", "What it does": "하는 일", "Gone": "없음" }\n',
+    'server/crates/cli/src/a.rs': '/// What it\n/// does\nfn main() {\n    // 한국어 설명\n    say!("Saved {count} photos", count = 1);\n    say!("All \\\n        of\\nthem");\n    say!("New");\n    let old = "저장";\n}\n',
+    'server/crates/ops/src/a.rs': 'const LATER: &str = "나중";\n',
+  };
+  assert.deepEqual(found(t, files, { translated }).filter((line) => /catalog|says/.test(line)), [
+    'server/crates/cli/src/a.rs says in Korean what belongs into a catalog: let old = "저장";',
+    'server/crates/cli/src/a.rs says what no catalog has: New',
+    'server/crates/language/ko/cli.json has what nothing says: Gone',
+  ]);
+});
+
 test('styles name the tokens and hold no values of their own', (t) => {
   const looks = { tokens: 'ui/tokens.css', of: ['ui/'], copies: ['main.ts'] };
   const dark = '{ --a: #000000; }\n';

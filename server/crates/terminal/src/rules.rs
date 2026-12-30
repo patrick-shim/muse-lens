@@ -142,8 +142,12 @@ fn look(command: &Command, words: &str, shared: &Command, wrong: &mut Vec<String
                 say(format!("--{} takes no value", long(option)));
             }
             "wait" if !has("timeout") => say("--wait needs --timeout".into()),
-            "timeout" if option.get_value_names().is_none_or(|unit| unit != ["초"]) => {
-                say("--timeout counts <초>".into());
+            "timeout"
+                if option
+                    .get_value_names()
+                    .is_none_or(|unit| unit != ["seconds"]) =>
+            {
+                say("--timeout counts <seconds>".into());
             }
             "on" if !has("off") => say("--on needs --off".into()),
             _ => {}
@@ -246,13 +250,13 @@ mod tests {
                 "fixture ls: take --wait from muselens_terminal",
                 "fixture ls: --wait takes no value",
                 "fixture ls: take --pages from muselens_terminal",
-                "fixture ls: --timeout counts <초>",
+                "fixture ls: --timeout counts <seconds>",
                 "fixture ls: --on needs --off",
             ]
         );
         let alone = Command::new("begin").about("시작").arg(
             option("wait")
-                .help("끝날 때까지 기다리기")
+                .help("Wait until it has ended")
                 .action(ArgAction::SetTrue),
         );
         assert_eq!(

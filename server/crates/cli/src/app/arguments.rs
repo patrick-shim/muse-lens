@@ -5,7 +5,7 @@ use muselens_terminal::{Consent, Wait};
 
 #[derive(clap::Args)]
 pub struct AppArguments {
-    /// 앱의 데이터 폴더. 적지 않으면 설치한 앱의 폴더
+    /// Data folder of the app. When left out, that of the installed app
     #[arg(long, env = "MUSELENS_APP_DATA", hide_env_values = true, global = true)]
     pub(super) data: Option<PathBuf>,
     #[command(subcommand)]
@@ -14,249 +14,274 @@ pub struct AppArguments {
 #[derive(clap::Args)]
 #[group(required = true, multiple = false)]
 pub(super) struct Choice {
-    /// 프로필 이름
+    /// Names of profiles
     #[arg(value_parser = crate::shared::profiles::account)]
     pub(super) profile: Option<String>,
-    /// 켜 둔 프로필 모두
+    /// All profiles that are on
     #[arg(long)]
     pub(super) all: bool,
 }
 #[derive(clap::Subcommand)]
 pub(super) enum Command {
-    /// 앱을 창 없이 켜기
+    /// Start the app without a window
     Start(launch::Start),
-    /// 하던 일을 안전하게 멈추고 앱 끝내기
+    /// Stop its work safely and end the app
     Quit,
-    /// 앱 창 열기
+    /// Open the window of the app
     Open {
-        /// 먼저 보일 화면
+        /// Screen to show first
         #[arg(value_parser = SCREENS)]
         screen: Option<String>,
     },
-    /// 앱 창이 열려 있는지 보고, 올리거나 최소화하기. 최소화해도 수집은 계속합니다
+    /// See whether the window is open, open it or minimize it. Collecting goes on while it is
+    /// minimized
     Window {
-        /// 무엇을 할지
+        /// What to do
         #[arg(value_enum, default_value = "show")]
         what: Window,
     },
-    /// 지금 무엇을 하는지
+    /// What it does now
     Status {
-        /// 바뀔 때마다 계속 보여 줍니다
+        /// Keep showing it whenever it changes
         #[arg(long)]
         watch: bool,
     },
-    /// 수집이 끝나거나 멈출 때까지 기다리기
+    /// Wait until collecting ends or stops
     Wait {
-        /// 가장 긴 시간(초)
-        #[arg(long, value_name = "초", default_value_t = 3600)]
+        /// Longest time to wait, in seconds
+        #[arg(long, value_name = "seconds", default_value_t = 3600)]
         timeout: u64,
     },
-    /// 받을 프로필 고르기
+    /// Choose the profiles to collect
     Choose(Choice),
-    /// 받기 시작하기. 멈춘 일이 있으면 이어서 합니다
+    /// Begin collecting. Work that was stopped goes on
     Collect {
-        /// 이 프로필만. 여럿을 적으면 적은 순서대로 하나씩. 적지 않으면 지금 고른 것
+        /// Only this profile. Several are collected one by one in the order written. When
+        /// left out, those chosen now
         #[arg(conflicts_with = "all", value_parser = crate::shared::profiles::account)]
         profiles: Vec<String>,
-        /// 켜 둔 프로필 모두를 고른 뒤에
+        /// After choosing all profiles that are on
         #[arg(long)]
         all: bool,
-        /// 다른 프로필을 받는 중이면, 그 일을 보관해 두고 이 프로필로 바꾸기
+        /// When another profile is being collected, set that work aside and change to
+        /// this one
         #[arg(long, requires = "profiles")]
         switch: bool,
-        /// 골라 둔 프로필 가운데 아직 남은 것을 이 프로필들로, 이 순서대로 바꾸기. 받는 중인
-        /// 것도 적으면 마저 받고, 적지 않으면 받은 사진을 두고 다음으로 넘어갑니다
+        /// Change the chosen profiles that are left to these, in this order. The one
+        /// being collected is finished when it is among them. Otherwise its photos are
+        /// kept and the next one begins
         #[arg(long, requires = "profiles", conflicts_with_all = ["switch", "all"])]
         rest: bool,
         #[command(flatten)]
         wait: Wait,
     },
-    /// 일시정지. 하던 사진까지 마무리될 때까지 기다립니다. 다시 받게 할 때까지 묶음의 차례가 와도
-    /// 받지 않습니다
+    /// Pause. It waits until the photos at hand are saved. Until you resume, it also does not
+    /// begin when a set is due
     Pause,
-    /// 그만두고 하던 일을 옮겨 두기. 다른 프로필을 고를 수 있고, 다시 고르면 이어서 합니다
+    /// Stop and set the work aside. You can choose other profiles, and it goes on when you
+    /// choose this one again
     Stop,
-    /// 이어서 하기
+    /// Go on
     Resume {
         #[command(flatten)]
         wait: Wait,
     },
-    /// 실패한 작업 다시 하기
+    /// Try the failed work again
     Retry {
         #[command(flatten)]
         wait: Wait,
     },
-    /// 기다린 뒤 저절로 이어서 하기를 취소
+    /// Do not go on by itself after the wait
     CancelWait,
-    /// 인스타그램 화면을 앱에서 직접 쓰기. 받는 중이면 멈췄다가, --done이면 앱에 돌려주고 이어서 받기
+    /// Use the Instagram page in the app yourself. Collecting pauses for it, and with --done
+    /// the page goes back to the app and collecting goes on
     Instagram {
-        /// 다 했으니 화면을 앱에 돌려주기
+        /// You are done, so give the page back to the app
         #[arg(long)]
         done: bool,
     },
-    /// 서버에 연결하기. 확인 번호가 나오면 서버 화면이나 muselens server computers accept로 수락합니다.
-    /// 전에 연결한 서버의 주소만 바뀌었으면 번호 없이 바로 이어집니다
+    /// Connect to a server. When it shows digits, accept them on the screens of the server or
+    /// with muselens server computers accept. When only the address of the present server
+    /// changed, it connects at once without digits
     Connect {
-        /// 브라우저로 서버 화면을 여는 주소
+        /// Address that opens the screens of the server in a browser
         #[arg(required_unless_present_any = ["code_file", "stop"], conflicts_with = "code_file")]
         address: Option<String>,
-        /// 주소 대신 쓸 일회용 연결 코드가 든 파일. -이면 표준 입력
+        /// File with a connection code for one use instead of the address. - for the
+        /// standard input
         #[arg(long)]
         code_file: Option<PathBuf>,
-        /// 서버에 보일 이 컴퓨터의 이름, 64자까지. 없으면 컴퓨터의 이름
+        /// Name of this computer for the server, up to 64 characters. When left out, the
+        /// name of the computer
         #[arg(long, value_parser = computer_name)]
         name: Option<String>,
-        /// 수락을 기다리는 일을 그만두기
+        /// Do not wait to be accepted any longer
         #[arg(long, conflicts_with_all = ["address", "code_file", "name"])]
         stop: bool,
     },
-    /// 서버 연결 확인
+    /// Check the connection to the server
     Check,
-    /// 이 컴퓨터를 서버에서 빼기. 받는 중이면 먼저 일시정지합니다. 저장한 사진은 그대로 있고, 다시 쓰려면
-    /// connect로 연결을 요청합니다
+    /// Take this computer off the server. Collecting is paused first. Saved photos stay, and
+    /// connect asks to be connected again
     Disconnect {
         #[command(flatten)]
         yes: Consent,
     },
-    /// 서버와 다른 컴퓨터에 보이는 이 컴퓨터의 이름
+    /// Name of this computer for the server and the other computers
     ComputerName {
-        /// 새 이름, 64자까지. 적지 않으면 지금 것을 보여 줍니다
+        /// New name, up to 64 characters. When left out, it shows the present one
         #[arg(value_parser = computer_name)]
         name: Option<String>,
     },
-    /// 인스타그램에서 로그아웃. 새 로그인은 앱 창에서 직접 합니다
+    /// Sign out of Instagram. You sign in again yourself in the window of the app
     SwitchAccount {
         #[command(flatten)]
         yes: Consent,
     },
-    /// 서버의 프로필
+    /// Profiles of the server
     #[command(subcommand)]
     Profiles(ProfileCommand),
-    /// 캡션을 만드는 컴퓨터
+    /// The caption computers
     #[command(subcommand)]
     Captions(Captions),
-    /// 저장할 사진: any_trace는 사람이 조금이라도 보이면, person은 사람이 분명할 때만.
-    /// 적지 않으면 지금 것을 보여 줍니다
+    /// Photos to save: any_trace when any trace of a person shows, person only when a person
+    /// is clear. When left out, it shows the present choice
     PhotoChoice {
-        /// 저장할 사진
+        /// Photos to save
         #[arg(value_parser = ["any_trace", "person"])]
         choice: Option<String>,
-        /// any_trace일 때 이 점수부터 저장하기. 0.01부터 확실한 사람의 점수 아래까지, 소수 셋째 자리까지
+        /// With any_trace, save from this score on. From 0.01 to below the score of a
+        /// clear person, with up to three decimals
         #[arg(long, requires = "choice")]
         from: Option<f64>,
     },
-    /// 하루 한도: slow는 보수, normal은 중간, fast는 공격적. 모든 컴퓨터에 다음 동작부터
-    /// 적용됩니다. fast는 인스타그램이 요청을 막을 가능성이 더 큽니다. 적지 않으면 지금 것을 보여 줍니다
+    /// Daily limit: slow is careful, normal is medium, fast is aggressive. It holds for all
+    /// computers from their next step on. With fast, Instagram is more likely to refuse
+    /// requests. When left out, it shows the present one
     Speed(SpeedChange),
-    /// 하루 중 받는 시간(서버의 시간대). 모든 컴퓨터에 적용됩니다. 쉬는 시간에는 인스타그램에 아무것도
-    /// 요청하지 않습니다. 하루 한도와 요청이 막힌 뒤의 대기는 그대로입니다. 적지 않으면 지금 것을 보여 줍니다
+    /// Collecting hours, in the time zone of the server. They hold for all computers. Outside
+    /// of them nothing is asked of Instagram. The daily limit and the waiting after a refusal
+    /// stay as they are. When left out, it shows the present ones
     Hours(HoursChange),
-    /// 이 컴퓨터가 주기마다 스스로 받을 프로필. 다른 컴퓨터가 맡은 것은 그대로 두고, 모든 프로필을
-    /// 받을 때는 건너뜁니다. 적지 않으면 지금 것을 보여 줍니다
+    /// Profiles that this computer collects by itself at intervals. Those of other computers
+    /// stay with them and are left out when all profiles are collected. When left out, it
+    /// shows the present ones
     Schedule(ScheduleChange),
-    /// 기준을 정하려고 서버의 사진 일부를 이 컴퓨터에서 다시 판정해 보기. 저장된 사진은 그대로입니다
+    /// Check some photos of the server again on this computer, to choose the right score. The
+    /// saved photos stay as they are
     #[command(subcommand)]
     PhotoTrial(Trial),
-    /// 최근 사람이 보이지 않아 받지 않은 사진. 사람에 가까운 것부터, 작은 그림이 있는 곳과 함께.
-    /// 이 컴퓨터에서 본 300장까지 14일 동안 남습니다
+    /// Photos that were lately not saved because nobody showed on them. The closest to a
+    /// person comes first, with the place of its small picture. The last 300 seen on this
+    /// computer stay for 14 days
     Dropped {
-        /// 이 프로필만
+        /// Only this profile
         #[arg(long)]
         profile: Option<String>,
     },
-    /// 컴퓨터를 켜면 앱도 켜고 하던 일을 이어서 하기
+    /// Start the app with the computer and go on with its work
     AutoResume {
-        /// 켜기나 끄기. 적지 않으면 지금 어떤지 보여 줍니다
+        /// On or off. When left out, it shows how it is now
         state: Option<Switch>,
     },
-    /// 오래 걸린 수집이 끝나면 알리기
+    /// Notify when a long collection has ended
     Notify {
-        /// 켜기나 끄기. 적지 않으면 지금 어떤지 보여 줍니다
+        /// On or off. When left out, it shows how it is now
         state: Option<Switch>,
     },
-    /// 창을 띄우지 않고 최소화된 채로 켜기
+    /// Start minimized, without opening the window
     StartMinimized {
-        /// 켜기나 끄기. 적지 않으면 지금 어떤지 보여 줍니다
+        /// On or off. When left out, it shows how it is now
         state: Option<Switch>,
     },
-    /// 창을 쓰지 않으면 최소화할 때까지의 시간(분)
+    /// Minutes until an unused window is minimized
     AutoMinimize {
-        /// 분. off면 최소화하지 않습니다. 적지 않으면 지금 것을 보여 줍니다
+        /// Minutes, or off to never minimize it. When left out, it shows the present time
         #[arg(value_parser = ["off", "1", "3", "5"])]
         minutes: Option<String>,
     },
-    /// 메뉴 아래에 흐르는 계기판을 보이거나 숨기기
+    /// Show or hide the ticker below the menu
     Ticker {
-        /// 켜기나 끄기. 적지 않으면 지금 어떤지 보여 줍니다
+        /// On or off. When left out, it shows how it is now
         state: Option<Switch>,
     },
-    /// 문제의 원인을 찾을 때, 다음 수집부터 자세한 기록 남기기
+    /// Keep detailed logs from the next collection on, to find the cause of a problem
     DetailedTracing {
-        /// 켜기나 끄기. 적지 않으면 지금 어떤지 보여 줍니다
+        /// On or off. When left out, it shows how it is now
         state: Option<Switch>,
     },
-    /// 이 컴퓨터의 기록을 서버로 보내기. 아무것도 적지 않으면 지금 어떤지 보여 줍니다
+    /// Send the logs of this computer to the server. With nothing after it, it shows how it
+    /// is now
     LogSending {
-        /// 켜기나 끄기. 꺼져 있으면 기록은 이 컴퓨터에만 남습니다
+        /// On or off. When off, the logs stay only on this computer
         state: Option<Switch>,
-        /// 이 정도 이상만 보내기
+        /// Send only this level and above
         #[arg(long, value_parser = ["debug", "info", "warn", "error"])]
         level: Option<String>,
-        /// 서버에 닿지 않을 때 모아 둘 크기(MB). 넘치면 오래된 것부터 버립니다
+        /// How much to keep while the server cannot be reached, in MB. Beyond that the
+        /// oldest are dropped
         #[arg(long, value_parser = ["10", "20", "50", "100"])]
         keep_mb: Option<String>,
     },
-    /// 이 컴퓨터가 지금 얼마나 바쁜지: CPU, GPU, 메모리, 디스크, 네트워크. 잴 수 없는 것은 빼고 보여 줍니다
+    /// How busy this computer is now: CPU, GPU, memory, disk, network. What cannot be
+    /// measured is left out
     Machine,
-    /// 연결된 컴퓨터마다 지금 받는 프로필과, 포스트 몇 개 가운데 몇 개까지 했는지. 서버에 바로 물어봅니다.
-    /// 다른 컴퓨터에 일시정지, 이어서 하기, 업데이트를 시킬 수도 있습니다
+    /// What each connected computer collects now, and how many of its posts are done. It asks
+    /// the server directly. It can also tell another computer to pause, go on or update
     Computers {
         #[command(subcommand)]
         order: Option<Order>,
     },
-    /// 서버, DB, NAS, 백업, 캡션이 지금 어떤지와, 알려야 할 문제
+    /// How the server, the database, the NAS, the backup and the captions are, and problems
+    /// to know about
     Health,
-    /// 앱, 엔진, 서버, 캡션 컴퓨터, 기다리는 까닭, 버전, 최근 오류를 한 번에 점검하고, 상태와 기록을
-    /// 파일 하나로 남기기. 파일은 이 컴퓨터에만 있고, 앱이 꺼져 있어도 만듭니다
+    /// Check the app, the engine, the server, the caption computers, what is waited for, the
+    /// versions and recent errors at once, and write the state and the logs into one file.
+    /// The file stays on this computer, and it also works while the app is closed
     Report {
-        /// 앱이 만들어서 파일이 있는 폴더를 열어 보이기. 앱 화면의 단추와 같습니다
+        /// Let the app make it and open the folder of the file, like the button in the
+        /// app
         #[arg(long)]
         show: bool,
     },
-    /// 앱의 새 버전
+    /// New versions of the app
     #[command(subcommand)]
     Update(Update),
-    /// 화면 색
+    /// Colors of the screen
     Theme {
-        /// 컴퓨터를 따르기, 밝게, 어둡게. 적지 않으면 지금 것을 보여 줍니다
+        /// Like the computer, light or dark. When left out, it shows the present choice
         #[arg(value_parser = ["system", "light", "dark"])]
         theme: Option<String>,
     },
-    /// 앱에서 서버의 갤러리 열기
+    /// Open the gallery of the server from the app
     Gallery,
-    /// 앱에서 서버의 화면 열기. 열쇠가 확인된 서버만 앱의 창에 열리고, 암호화를 모르는 이전 버전의 서버는
-    /// 브라우저에 열립니다
+    /// Open the screens of the server from the app. Only a server with a verified key opens
+    /// in a window of the app. An earlier server that knows no encryption opens in the
+    /// browser
     ServerScreen {
-        /// 진행 상황, 갤러리, 사진 정리, 프로필, 컴퓨터, 설정
+        /// Progress, gallery, photo cleanup, profiles, computers, settings
         #[arg(default_value = "progress", value_parser = ["progress", "gallery", "cleanup", "profiles", "computers", "settings"])]
         screen: String,
     },
-    /// 앱 화면의 알림 닫기
+    /// Close the notice in the app
     Dismiss,
-    /// 읽지 못한 앱 파일을 알리는 글 닫기. 무엇이었는지는 status에 있습니다
+    /// Close the notice about files of the app that could not be read. status tells what they
+    /// were
     FilesSeen,
-    /// 앱이 로그인, 설정, 기록을 두는 폴더. 앱이 꺼져 있어도 볼 수 있습니다
+    /// Folder where the app keeps its sign-in, settings and logs. It also works while the app
+    /// is closed
     Folder,
-    /// 앱의 기록. 앱이 꺼져 있어도 볼 수 있습니다. --follow는 앱이 끝나면 함께 끝납니다
+    /// Logs of the app. They can also be read while the app is closed. --follow ends with the
+    /// app
     Logs(Logs),
 }
 #[derive(clap::ValueEnum, Clone, Copy, PartialEq)]
 pub(super) enum Window {
-    /// 지금 상태 보기
+    /// Show the present state
     Show,
-    /// 창 올리기
+    /// Open the window
     Open,
-    /// 최소화하기
+    /// Minimize it
     Minimize,
 }
 #[derive(clap::ValueEnum, Clone, Copy, PartialEq)]
@@ -266,30 +291,31 @@ pub(super) enum Switch {
 }
 #[derive(clap::Subcommand)]
 pub(super) enum Trial {
-    /// 살펴보기 시작하기
+    /// Begin the check
     Start {
-        /// 살펴볼 사진 수
+        /// How many photos to check
         #[arg(long, default_value_t = 500, value_parser = clap::value_parser!(u16).range(1..=3000))]
         count: u16,
         #[command(flatten)]
         wait: Wait,
     },
-    /// 살펴본 사진과, 지금 기준이나 다른 기준이면 몇 장을 저장하는지
+    /// The checked photos, and how many the present score or another one would save
     Show {
-        /// 이 점수부터 저장한다면
+        /// If it saved from this score on
         #[arg(long)]
         from: Option<f64>,
     },
-    /// 그만 살펴보기. 지금까지 본 것은 남습니다
+    /// Stop the check. What was seen so far stays
     Stop,
 }
 #[derive(clap::Subcommand)]
 pub(super) enum Update {
-    /// 클라이언트, 서버, DB의 버전, 이 버전에서 바뀐 것, 새 버전이 있는지
+    /// Versions of the client, the server and the database, what is new, and whether there is
+    /// a newer one
     Show,
-    /// 새 버전이 있는지 지금 확인하기. 결과는 `show`로 봅니다
+    /// Look for a new version now. `show` tells the result
     Look,
-    /// 기다리지 않고 지금 바꾸기. 하던 일은 멈췄다가 이어서 합니다
+    /// Change to it now without waiting. The work stops and goes on afterwards
     Install,
 }
 pub(super) const SCREENS: [&str; 6] = [

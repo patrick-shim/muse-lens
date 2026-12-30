@@ -1,38 +1,41 @@
 //! The profiles that this computer collects from by itself, again and again.
 use super::*;
 use muselens_core::collection::chosen::SETS;
+use muselens_language::{phrase, say};
 
-/// As it is written here, and as the app calls it.
+/// As it is written here, as the app calls it, and as it is told.
 const EVERY: [(&str, &str, &str); 3] = [
-    ("week", "week", "1주마다"),
-    ("two-weeks", "two_weeks", "2주마다"),
-    ("month", "month", "한 달마다"),
+    ("week", "week", "every week"),
+    ("two-weeks", "two_weeks", "every two weeks"),
+    ("month", "month", "every month"),
 ];
 
 #[derive(clap::Args)]
 pub(super) struct ScheduleChange {
-    /// 이 컴퓨터가 주기마다 스스로 받을 한 묶음의 프로필 전부, 받을 순서대로 10개까지. 적지
-    /// 않으면 지금 정해 둔 것을 보여 줍니다
+    /// All profiles of one set that this computer collects by itself at intervals, up to 10
+    /// in the order to collect. When left out, it shows the present ones
     #[arg(value_name = "PROFILE")]
     profiles: Vec<String>,
-    /// 바꿀 묶음의 번호. 없는 번호면 새 묶음을 만듭니다. 묶음마다 주기가 따로 있고, 다른 묶음은
-    /// 그대로 둡니다. 적지 않으면 첫째 묶음
+    /// Number of the set to change. A new number makes a new set. Each set has its own
+    /// interval, and the others stay as they are. When left out, the first set
     #[arg(long, value_parser = clap::value_parser!(u8).range(1..=SETS as i64))]
     set: Option<u8>,
-    /// 받는 주기. 마지막으로 다 받은 날부터 셉니다. 적지 않으면 지금 주기, 처음이면 2주
+    /// Interval, counted from the day when the set was last finished. When left out, the
+    /// present one, and two weeks for a new set
     #[arg(long, value_parser = ["week", "two-weeks", "month"])]
     every: Option<String>,
-    /// 다른 묶음이나 다른 컴퓨터에 있는 프로필도 이 묶음으로 옮기기
+    /// Move profiles into this set, also from another set or another computer
     #[arg(long, requires = "profiles")]
     take: bool,
-    /// 이 묶음은 더 받지 않기
+    /// Do not collect this set any more
     #[arg(long, conflicts_with_all = ["profiles", "every", "take"])]
     none: bool,
-    /// 꺼져 있거나 없어진 다른 컴퓨터의 묶음(--set)을 이 컴퓨터로 가져오기: 그 컴퓨터의 이름이나 번호
+    /// Take the set (--set) of another computer that is off or gone to this one: name or
+    /// number of that computer
     #[arg(long, value_name = "COMPUTER", requires = "set", conflicts_with_all = ["profiles", "every", "none"])]
     from: Option<String>,
-    /// 이 컴퓨터가 아니라 다른 컴퓨터의 묶음(--set)을 바꾸기: 그 컴퓨터의 이름이나 번호. 그
-    /// 컴퓨터가 켜져 있어도 되고, 받는 중인 프로필은 마저 받습니다
+    /// Change the set (--set) of another computer instead of this one: name or number of that
+    /// computer. It may be running, and a profile that it is collecting is finished
     #[arg(
         long,
         value_name = "COMPUTER",
@@ -40,19 +43,20 @@ pub(super) struct ScheduleChange {
         conflicts_with = "from"
     )]
     of: Option<String>,
-    /// 가져오지 않고 그 묶음을 지우기
+    /// Delete that set instead of taking it
     #[arg(long, requires = "from")]
     drop: bool,
 }
 
 fn told(schedule: &Value) -> String {
-    let when =
-        |at: &Value| crate::shared::time::shown(at).unwrap_or_else(|| "알 수 없는 때".into());
+    let when = |at: &Value| {
+        crate::shared::time::shown(at).unwrap_or_else(|| say!("an unknown time").into())
+    };
     let one = |computer: &Value, name: &str| {
         let every = EVERY
             .iter()
             .find(|(_, every, _)| computer["every"] == *every);
-        let every = every.map_or("정해진 주기마다", |(_, _, words)| words);
+        let every = every.map_or(say!("at a set interval"), |(_, _, words)| phrase(words));
         let profiles = computer["profiles"].as_array().into_iter().flatten();
         let profiles: Vec<_> = profiles
             .map(|one| {
@@ -60,36 +64,48 @@ fn told(schedule: &Value) -> String {
                 format!(
                     "@{}{}",
                     text(&one["username"]),
-                    if left { "(끝남)" } else { "" }
+                    if left { say!("(done)") } else { "" }
                 )
             })
             .collect();
         let next = match (computer["due"] == true, computer["late"] == true) {
-            (_, true) => format!(
-                "{}부터 받을 차례인데 3일 넘게 받지 못했습니다",
-                when(&computer["due_at"])
+            (_, true) => say!(
+                "it has been due since {time} and was not collected for more than 3 days",
+                time = when(&computer["due_at"])
             ),
-            (true, _) => format!("{}부터 받을 차례입니다", when(&computer["due_at"])),
-            _ => format!("다음은 {}입니다", when(&computer["due_at"])),
+            (true, _) => say!(
+                "it has been due since {time}",
+                time = when(&computer["due_at"])
+            ),
+            _ => say!("the next time is {time}", time = when(&computer["due_at"])),
         };
         let next = match (computer["removed"] == true, computer["silent"] == true) {
-            (true, _) => format!("{next}. 연결을 끊은 컴퓨터라 다른 컴퓨터가 고를 수 있습니다"),
-            (_, true) => format!("{next}. 이 컴퓨터는 오래 소식이 없습니다"),
+            (true, _) => say!(
+                "{next}. This computer was disconnected, so other computers can choose the profiles",
+                next
+            ),
+            (_, true) => say!(
+                "{next}. Nothing was heard from this computer for a long time",
+                next
+            ),
             _ => next,
         };
-        format!(
-            "{name}, 묶음 {}: {} {every}. {next}.",
-            text(&computer["set"]),
-            profiles.join(", ")
+        say!(
+            "{name}, set {number}: {profiles} {every}. {next}.",
+            number = text(&computer["set"]),
+            profiles = profiles.join(", "),
+            name,
+            every,
+            next
         )
     };
     let mine = schedule["mine"].as_array().into_iter().flatten();
-    let mut lines: Vec<_> = mine.map(|own| one(own, "이 컴퓨터")).collect();
+    let mut lines: Vec<_> = mine.map(|own| one(own, say!("This computer"))).collect();
     if lines.is_empty() {
-        lines.push("이 컴퓨터가 주기마다 받는 프로필은 없습니다.".to_owned());
+        lines.push(say!("This computer has no profiles that it collects at intervals.").to_owned());
     } else if schedule["paused"] == true {
         lines.push(
-            "일시정지해서 차례가 와도 받지 않습니다. 다시 받으려면 muselens app resume".to_owned(),
+            say!("It is paused, so it does not begin when they are due. To go on: muselens app resume").to_owned(),
         );
     }
     let others = schedule["others"].as_array().into_iter().flatten();
@@ -98,10 +114,10 @@ fn told(schedule: &Value) -> String {
     lines.extend(picked.map(|other| {
         let names = other["profiles"].as_array().into_iter().flatten();
         let names: Vec<_> = names.map(|name| format!("@{}", text(name))).collect();
-        format!(
-            "{}: {} 지금 받기로 골랐습니다.",
-            text(&other["name"]),
-            names.join(", ")
+        say!(
+            "{name}: {profiles} chosen to be collected now.",
+            name = text(&other["name"]),
+            profiles = names.join(", ")
         )
     }));
     lines.join("\n")
@@ -118,7 +134,10 @@ fn other<'a>(schedule: &'a Value, named: &str) -> std::result::Result<&'a str, F
         return Err(Failure::new(
             Exit::Refused,
             "unknown_computer",
-            format!("묶음이 있는 다른 컴퓨터 가운데 {named}이(가) 없거나 여럿입니다."),
+            say!(
+                "There is no other computer {named} with a set, or more than one.",
+                named
+            ),
         ));
     };
     Ok(computer)
@@ -155,7 +174,7 @@ impl App<'_> {
                 return Err(Failure::new(
                     Exit::Refused,
                     "not_known",
-                    "그 컴퓨터에 그 묶음이 없습니다.",
+                    say!("That computer has no such set."),
                 ));
             }
             let every = match &change.every {
@@ -173,7 +192,9 @@ impl App<'_> {
                 return Err(Failure::new(
                     Exit::Refused,
                     "not_known",
-                    "이 묶음에는 아직 프로필이 없습니다. 받을 프로필의 이름도 함께 적어 주세요.",
+                    say!(
+                        "This set has no profiles yet. Also write the names of the profiles to collect."
+                    ),
                 ));
             }
             let mut command = json!({"type": "schedule", "names": names, "every": every});
@@ -199,7 +220,9 @@ impl App<'_> {
             return Err(Failure::new(
                 Exit::Refused,
                 "not_known",
-                "앱이 주기마다 받는 프로필을 아직 알지 못합니다. 서버에 연결된 뒤 다시 하세요.",
+                say!(
+                    "The app does not know the profiles for its intervals yet. Try again once it is connected to the server."
+                ),
             ));
         }
         self.out.tell(&schedule, || told(&schedule));
