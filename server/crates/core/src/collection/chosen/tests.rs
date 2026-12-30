@@ -455,3 +455,13 @@ fn the_sets_of_a_computer_that_is_gone_go_on_elsewhere_or_end() {
     assert_eq!(plans.leave(sold, None, Leaves::End).unwrap(), 1);
     assert_eq!(plans.0.len(), 1);
 }
+
+#[test]
+fn a_turn_comes_also_on_a_day_without_a_midnight() {
+    // Havana goes on from midnight to one o'clock on that day.
+    let at = |text: &str| DateTime::parse_from_rfc3339(text).unwrap().timestamp();
+    let havana = Zone::named("America/Havana").unwrap();
+    let done = at("2027-03-07T12:00:00-05:00");
+    let turn = Every::Week.after_in(havana, done);
+    assert_eq!(turn, at("2027-03-14T01:00:00-04:00"));
+}
