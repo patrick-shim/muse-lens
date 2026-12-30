@@ -89,7 +89,7 @@ fn path(matches: &clap::ArgMatches) -> String {
 pub async fn run(arguments: impl IntoIterator<Item = OsString>, out: Out) -> Exit {
     let arguments: Vec<OsString> = arguments.into_iter().collect();
     Speech::hear(&arguments, || {
-        app_folder::language(&app_folder::installed()?)
+        muselens_language::told().or_else(|| app_folder::language(&app_folder::installed()?))
     });
     let json = outcome::wants_json(&arguments);
     let parsed = help::spoken(Cli::command())

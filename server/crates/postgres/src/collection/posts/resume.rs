@@ -44,27 +44,9 @@ pub(super) async fn resume(
     request: &PostResumeRequest,
 ) -> Result<MutationReply<PostResumeResponse>> {
     request.validate()?;
-    let digest = post_digest("post.resume", job_id, shortcode, request)?;
-    let mutation = MutationIdentity {
-        agent_id,
-        request_id,
-        operation: "post.resume",
-        request_sha256: &digest,
-    };
-    let mut transaction = match leases::begin_writable(
-        pool,
-        &mutation,
-        ReplayDecoration::Duplicate,
-        LeaseIdentity {
-            job_id,
-            agent_id,
-            run_id: request.run_id,
-            lease_token: &request.lease_token,
-            fence_generation: request.fence_generation,
-        },
-    )
-    .await?
-    {
+    let ids = (job_id, agent_id, request_id);
+    let call = PostCall::new("post.resume", ids, shortcode, request)?;
+    let mut transaction = match call.begin(pool).await? {
         Mutation::Fresh(transaction) => transaction,
         Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
     };
@@ -96,7 +78,7 @@ pub(super) async fn resume(
         )
         .await?
     };
-    idempotency::accept(transaction, &mutation, response).await
+    call.accept(transaction, response).await
 }
 
 /// This job skipped the post. An app that asks for skips hears why.

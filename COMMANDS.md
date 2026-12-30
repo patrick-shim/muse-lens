@@ -59,7 +59,7 @@
 - 도움말의 제목, 잘못 적었을 때의 안내, 파일과 연결의 오류는 `muselens_terminal`의 `help`과
   `words::why`가 프로그램의 언어로 말합니다.
 - 받은 값이 비밀일 수 있는 곳(`muselens-ops`)에서는 적은 것을 되풀이하지 않습니다.
-- 두 프로그램의 말은 한국어나 영어입니다: `--language en`이나 `MUSELENS_LANGUAGE=en`. 적지 않으면 이 컴퓨터의 앱에서 고른 언어(`muselens app language en`)입니다. 앱이 없으면 영어이고,
+- 두 프로그램의 말은 한국어나 영어입니다: `--language en`이나 `MUSELENS_LANGUAGE=en`. 적지 않으면 서버의 컨테이너에서는 서버의 언어이고, 다른 곳에서는 이 컴퓨터의 앱에서 고른 언어(`muselens app language en`)입니다. 앱이 없으면 영어이고,
   `muselens-ops`는 서버의 설정 파일(`operator.env`)에 적힌 언어입니다. 거기에 언어가 없으면 영어가 기본이 되기 전의 서버이므로 한국어입니다. 코드에는 도움말과
   문장이 영어로 있고, 한국어는 `server/crates/language/ko`에 있습니다. `--json`의 이름은 언어와 상관없이 같습니다.
 - `muselens-ops`에서 서버 기록에 남는 결과와 오류는 언어와 상관없이 영어입니다.

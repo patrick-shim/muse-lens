@@ -4,16 +4,18 @@ use muselens_core::{
     computers::app_settings::{AppSettingsStore, LANGUAGE, language},
     contracts::app_settings::SettingsOfComputers,
 };
-use muselens_language::{BEFORE, DEFAULT, asked, speak};
+use muselens_language::{BEFORE, DEFAULT, asked, speak, tell};
 use serde_json::json;
 use std::{sync::Arc, time::Duration};
 
 /// How often it is looked whether another process took a change.
 const EVERY: Duration = Duration::from_secs(30);
 
-/// Speaks what is chosen from now on. Without a choice it is what the environment asks for.
+/// Speaks what is chosen from now on, and so do the commands in this container. Without a choice it is what the environment asks for.
 pub(crate) fn speak_as(settings: &SettingsOfComputers) {
-    speak(language(&settings.all).or_else(asked).unwrap_or(DEFAULT));
+    let chosen = language(&settings.all).or_else(asked).unwrap_or(DEFAULT);
+    speak(chosen);
+    tell(chosen);
 }
 
 /// Speaks before the first answer, and follows the setting for as long as the process runs. While

@@ -276,7 +276,7 @@ function engine(state: HostState, live: Live, what: AppView['run'], lines: AppVi
 
 /**
  * The host asks the server only for the work, so between two runs it does not notice that the server
- * went away, and during a rest not that it is back. The look at its health does, and there is one answer
+ * went away, and later only now and then whether it is back. The look at its health does, and there is one answer
  * to whether the server is there. `well`: when that look last found it so. `lost`: since when the host does not.
  */
 export function byHealth(view: AppView, well = 0, lost = 0) {

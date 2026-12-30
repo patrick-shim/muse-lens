@@ -314,8 +314,11 @@ test('who is behind is the same here as for the server, and is told before the w
   const later = await connect(async () => ({ status: 0 }));
   assert.equal(later.view().mismatch, 'update_required');
   assert.equal(words(later.view()), '앱이 오래됐습니다');
-  // One that works with this app and knows less.
+  // From before the number was told.
   answer = '{"version":"0.00.12"}';
+  assert.equal((await connect(async () => ({ status: 404 }))).view().mismatch, 'server_too_old');
+  // One that works with this app and knows less.
+  answer = '{"version":"0.00.65","contract":{"number":2,"accepts_from":1}}';
   const earlier = await connect(async () => ({ status: 404 }));
   assert.equal(earlier.view().mismatch, 'server_behind');
   assert.equal(words(earlier.view()), undefined);

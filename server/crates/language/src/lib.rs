@@ -7,6 +7,7 @@
 use std::{
     collections::HashMap,
     fmt::Display,
+    path::Path,
     sync::{
         LazyLock,
         atomic::{AtomicU8, Ordering},
@@ -38,6 +39,31 @@ pub const VARIABLE: &str = "MUSELENS_LANGUAGE";
 pub const DEFAULT: Language = Language::English;
 /// What everything spoke before there was a choice. Whoever used it then keeps it.
 pub const BEFORE: Language = Language::Korean;
+
+/// Names the file with the language of the server that runs beside this program. Its container
+/// has one, as its commands know nothing else of what the owner chose.
+const SERVER: &str = "MUSELENS_LANGUAGE_FILE";
+
+/// The server tells the programs beside it what it speaks. It works as well without.
+pub fn tell(language: Language) {
+    if let Some(file) = std::env::var_os(SERVER) {
+        tell_in(file.as_ref(), language);
+    }
+}
+/// What the server beside this program speaks. None without one, and before it has begun.
+pub fn told() -> Option<Language> {
+    told_in(std::env::var_os(SERVER)?.as_ref())
+}
+fn tell_in(file: &Path, language: Language) {
+    if told_in(file) != Some(language) {
+        // Whole at once, as a command may read it just now.
+        let whole = file.with_extension(std::process::id().to_string());
+        let _ = std::fs::write(&whole, language.name()).and_then(|()| std::fs::rename(whole, file));
+    }
+}
+fn told_in(file: &Path) -> Option<Language> {
+    Language::named(&std::fs::read_to_string(file).ok()?)
+}
 
 /// What the environment of this program asks for.
 pub fn asked() -> Option<Language> {
@@ -159,6 +185,17 @@ mod tests {
             assert!(!korean.trim().is_empty(), "{english}");
             assert_eq!(names(english), names(korean), "{english}");
         }
+    }
+
+    #[test]
+    fn the_server_tells_what_it_speaks() {
+        let file = std::env::temp_dir().join(format!("muselens-language-{}", std::process::id()));
+        assert_eq!(told_in(&file), None);
+        for language in Language::ALL {
+            tell_in(&file, language);
+            assert_eq!(told_in(&file), Some(language));
+        }
+        std::fs::remove_file(file).unwrap();
     }
 
     #[test]

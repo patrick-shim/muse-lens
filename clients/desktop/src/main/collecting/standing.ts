@@ -8,6 +8,9 @@ export function works(host: Host | undefined) {
   return !!run && (isActive(run) || run.retryAt !== undefined);
 }
 
-/** No work goes on or waits, and nothing is asked about the connection. */
-export const quiet = (state: HostState | undefined) =>
-  state !== undefined && !state.run.retryAt && !['checking', 'enrolling'].includes(state.connection.phase) && !isActive(state.run);
+/** No work goes on, and nothing is asked about the connection. Work may rest: to look for the server does not end that. */
+export const idle = (state: HostState | undefined) =>
+  state !== undefined && !['checking', 'enrolling'].includes(state.connection.phase) && !isActive(state.run);
+
+/** No work rests either. */
+export const quiet = (state: HostState | undefined) => idle(state) && !state?.run.retryAt;

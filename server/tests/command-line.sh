@@ -50,7 +50,7 @@ export MUSELENS_STAGING_ROOT=$work/staging MUSELENS_LOGS_DIR=$work/staging/logs
 export MUSELENS_LOG_DRIVER=journald MUSELENS_LOGS_ARRIVE=yes
 export MUSELENS_UPDATES_DIR=$work/updates
 export MUSELENS_BASE_URL=http://home.invalid:8081 MUSELENS_ADMIN_PUBLIC_URL=https://outside.invalid
-export MUSELENS_LISTEN_ADDRESS=127.0.0.1
+export MUSELENS_LISTEN_ADDRESS=127.0.0.1 MUSELENS_LANGUAGE_FILE=$work/language
 MUSELENS_LISTEN_PORT=18000 "$programs/muselens-core-apis" >"$work/apis.out" 2>&1 &
 services+=("$!")
 MUSELENS_LISTEN_PORT=18001 "$programs/muselens-profile-manager" >"$work/manager.out" 2>&1 &
@@ -75,6 +75,14 @@ for ((attempt = 0; attempt < 60; attempt++)); do
 done
 ends 0 health; says '"ready":true'
 step 'the server is ready'
+
+# Where nobody says a language, it is that of the server.
+for language in en ko; do
+    ends 0 app-settings set language "$language"
+    help=$(env -u MUSELENS_LANGUAGE "$programs/muselens" server computers --help)
+    [[ $help == *$([[ $language == en ]] && echo 'Connected computers' || echo '연결된 컴퓨터')* ]] || fail "not in $language: $help"
+done
+step 'the commands speak as the server does'
 
 ends 0 profiles add command_line --folder 'Command line'; says '"state":"on"'
 ends 1 profiles add command_line --folder 'Command line'

@@ -18,6 +18,7 @@ pub(crate) struct LockedLease {
     pub(crate) state: String,
     pub(crate) cancel_requested: bool,
 }
+#[derive(Clone, Copy)]
 pub(crate) struct LeaseIdentity<'a> {
     pub(crate) job_id: Uuid,
     pub(crate) agent_id: Uuid,

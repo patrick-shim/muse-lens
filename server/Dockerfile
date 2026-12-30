@@ -138,6 +138,8 @@ RUN sed -i 's/reverse_proxy apis:8000/reverse_proxy 127.0.0.1:8000/g; s/reverse_
     && chmod 0444 /etc/caddy/Caddyfile
 COPY --chmod=0555 scripts/unified-runtime.sh /usr/local/bin/muselens-backend
 ENV XDG_CONFIG_HOME=/tmp/config XDG_DATA_HOME=/tmp/data
+# The server tells its commands here what it speaks.
+ENV MUSELENS_LANGUAGE_FILE=/tmp/muselens-language
 USER ${APP_UID}:${APP_GID}
 # The container gets the real addresses when it starts.
 RUN MUSELENS_SITE_HOST=home.invalid MUSELENS_ADMIN_FQDN=outside.invalid MUSELENS_TRUSTED_EDGE_ADDRESS=192.0.2.1 \
