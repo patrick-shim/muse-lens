@@ -438,6 +438,7 @@ async function start() {
   });
   engine = new EngineBackend({
     updater,
+    renewed: restarted,
     ask: askThrough(ENGINE, enrolled),
     askLibrary: askThrough(ENGINE, enrolled, SERVER),
     askVersion: () => askThrough(ENGINE, enrolled, '')(VERSION),
@@ -532,8 +533,11 @@ async function start() {
     computers: () => engine!.computers(),
     subscribe: (listener) => engine!.subscribe(listener),
     open,
-    window: () => ({ open: !!presence?.isOpen, ...(presence?.left === undefined ? {} : { seconds_left: Math.ceil(presence.left / 1000) }) }),
-    putAway: () => presence?.putAway('command'),
+    window: () => ({ ...presence!.state, server_screen: serverScreens!.state }),
+    putAway: () => {
+      presence?.putAway('command');
+      serverScreens?.putAway('command');
+    },
     quit: () => app.quit(),
   });
   // Without it the app works as ever, only the command line does not reach it.

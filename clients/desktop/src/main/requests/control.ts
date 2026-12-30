@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LOWEST } from '../../shared/line';
 import type { AppView, ComputerView, MachineReading, Screen } from '../../shared/view';
+import type { WindowState } from '../window/presence';
 import { parseCommand, parseProfileRequest } from './commands';
 import type { Requests } from './requests';
 
@@ -35,8 +36,8 @@ export type ControlNeeds = {
   computers(): Promise<readonly ComputerView[] | undefined>;
   subscribe(listener: (view: AppView) => void): () => void;
   open(screen?: Screen): void;
-  /** Whether the window is open, and how long it stays so without use. */
-  window(): { open: boolean; seconds_left?: number };
+  window(): WindowState & { server_screen: WindowState };
+  /** Every window of the app. */
   putAway(): void;
   quit(): void;
 };

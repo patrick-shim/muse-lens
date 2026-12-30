@@ -87,8 +87,9 @@ test('the times are set only when the schedule is on', async (t) => {
   const time = page.getByLabel('모든 사진을 다시 읽기 시작할 시각');
   assert.equal(await time.inputValue(), '03:00');
   await time.fill('04:30');
+  const kept = page.waitForResponse((response) => response.request().method() !== 'GET');
   await time.blur();
-  await page.waitForFunction(() => !document.querySelector('input[type=time]').disabled);
+  await kept;
   assert.deepEqual(asked().map(([, body]) => body.schedule), [
     { on: true, every_hours: 1, full_at: 180 },
     { on: true, every_hours: 6, full_at: 180 },

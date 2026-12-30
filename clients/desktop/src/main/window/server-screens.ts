@@ -6,7 +6,7 @@ import { createHash, X509Certificate } from 'node:crypto';
 import { PRODUCT_NAME } from '../../shared/release';
 import type { ProfileAnswer, ServerScreen } from '../../shared/view';
 import { background } from './main-window';
-import { Presence, type PresenceNeeds } from './presence';
+import { Presence, type PresenceNeeds, type WindowState } from './presence';
 
 /** While the server does not answer, it is asked so often. */
 const AGAIN = 5_000;
@@ -93,6 +93,15 @@ export class ServerScreens {
   /** The window is open, and somebody was at it lately. */
   get inUse(): boolean {
     return !!this.#presence?.isOpen && this.#presence.unused < LEFT_ALONE;
+  }
+
+  get state(): WindowState {
+    return this.#presence?.state ?? { open: false };
+  }
+
+  /** With the window of the app, when the owner wants them out of the way. */
+  putAway(why: 'command'): void {
+    if (this.#presence?.isOpen) this.#presence.putAway(why);
   }
 
   /** The time after which it is put away has changed. */
