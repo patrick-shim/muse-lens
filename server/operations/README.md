@@ -69,6 +69,11 @@ A PostgreSQL 18 that is there already is used with `--database-host`, `--databas
 is used once and kept nowhere. `--outside-name` and `--proxy-address` name the outside address and the proxy
 that brings its visitors; both can come later, in the two files of `settings`.
 
+The apps talk to the home address only with encryption, which the server does by itself on the same port. What
+stands between an app and that port has to hand on the connection as it is. A proxy that takes only `http` and
+answers by itself no longer works for the apps (`server_too_old`); one with a certificate that the computers
+trust does, with its `https` address in the app.
+
 **Its own PostgreSQL** starts with the computer and stays as it is when the server is updated. Nobody can
 sign in as its superuser over the network. On this computer:
 

@@ -10,7 +10,7 @@ import { createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LOWEST } from '../../shared/line';
-import type { AppView, MachineReading, Screen } from '../../shared/view';
+import type { AppView, ComputerView, MachineReading, Screen } from '../../shared/view';
 import { parseCommand, parseProfileRequest } from './commands';
 import type { Requests } from './requests';
 
@@ -31,6 +31,8 @@ export type ControlNeeds = {
   /** The photos that were not saved lately because nobody was seen in them. */
   dropped(): object;
   machine(): Promise<MachineReading | undefined>;
+  /** What each connected computer does, asked of the server now. */
+  computers(): Promise<readonly ComputerView[] | undefined>;
   subscribe(listener: (view: AppView) => void): () => void;
   open(screen?: Screen): void;
   /** Whether the window is open, and how long it stays so without use. */
@@ -39,12 +41,14 @@ export type ControlNeeds = {
   quit(): void;
 };
 
-/** The view without pictures, and without the profiles, which have a request of their own. */
+const NO_COMPUTERS = { ok: false, code: 'no_computers', message: '서버에서 컴퓨터마다의 상황을 받지 못했습니다. 서버가 답하지 않거나 이전 버전입니다. muselens app health로 확인하세요.' };
+
+const withoutPictures = (value: object) => JSON.stringify(value, (_key, one: unknown) => (typeof one === 'string' && /^(data:|app:)/.test(one) ? undefined : one));
+
+/** The view without pictures, and without the profiles and the computers, which have requests of their own. */
 export function plainView(view: AppView): string {
-  const { directory: _, ...rest } = view;
-  return JSON.stringify(rest, (_key, value: unknown) =>
-    typeof value === 'string' && /^(data:|app:)/.test(value) ? undefined : value,
-  );
+  const { directory: _, computers: _computers, ...rest } = view;
+  return withoutPictures(rest);
 }
 
 export class Control {
@@ -175,6 +179,10 @@ export class Control {
       case 'machine': {
         const reading = await this.#needs.machine();
         return reply(reading ? { ok: true, reading } : { ok: false, code: 'failed' });
+      }
+      case 'computers': {
+        const computers = await this.#needs.computers();
+        return void socket.end(`${withoutPictures(computers ? { ok: true, computers } : NO_COMPUTERS)}\n`);
       }
       case 'open': {
         const screen = request['screen'];

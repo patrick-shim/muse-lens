@@ -1327,6 +1327,61 @@
       ],
       "type": "object"
     },
+    "ComputerNow": {
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "last_seen": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "online": {
+          "description": "It asked the server within the last two minutes.",
+          "type": "boolean"
+        },
+        "own": {
+          "description": "It is the one that asks.",
+          "type": "boolean"
+        },
+        "waiting": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ComputerWait"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Set while the shared pace of its Instagram login makes it wait."
+        },
+        "work": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ComputerWork"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What it collects, or collected last and has not finished."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "own",
+        "online"
+      ],
+      "type": "object"
+    },
     "ComputerSettings": {
       "properties": {
         "connected": {
@@ -1385,6 +1440,57 @@
       ],
       "type": "object"
     },
+    "ComputerWork": {
+      "properties": {
+        "folder": {
+          "description": "The folder of its photos, which is the name the owner knows.",
+          "type": "string"
+        },
+        "post": {
+          "description": "The posts that are done and how many there are, when the app said so.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "posts": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WaitReason"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why it does not go on just now. Absent while it is collected."
+        },
+        "until": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "username": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "username",
+        "folder"
+      ],
+      "type": "object"
+    },
     "Computers": {
       "properties": {
         "address": {
@@ -1417,6 +1523,21 @@
         "waiting",
         "computers",
         "installers"
+      ],
+      "type": "object"
+    },
+    "ComputersNow": {
+      "description": "`GET /api/v1/computers`: what every connected computer does, for the app of one of them.",
+      "properties": {
+        "computers": {
+          "items": {
+            "$ref": "#/$defs/ComputerNow"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "computers"
       ],
       "type": "object"
     },

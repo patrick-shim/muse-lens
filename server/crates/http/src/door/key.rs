@@ -27,7 +27,7 @@ impl ServerKey {
     pub fn kept(file: &Path) -> Result<Self> {
         match file.symlink_metadata() {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                let key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).map_err(|_| failed())?;
+                let key = made()?;
                 keep_protected_text(file, &STANDARD.encode(key.serialize_der()))?;
                 tracing::info!(event = "server_key_made");
                 Self::of(&key)
@@ -38,6 +38,10 @@ impl ServerKey {
                 Self::of(&KeyPair::try_from(key).map_err(|_| failed())?)
             }
         }
+    }
+    /// For as long as this program runs. The server vouches for this one just as well.
+    pub fn passing() -> Result<Self> {
+        Self::of(&made()?)
     }
     /// The certificate is only the envelope that the protocol wants. It is made anew each time.
     fn of(key: &KeyPair) -> Result<Self> {
@@ -59,6 +63,9 @@ impl ServerKey {
             hash: Sha256::digest(key.subject_public_key_info()).into(),
         })
     }
+}
+fn made() -> Result<KeyPair> {
+    KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).map_err(|_| failed())
 }
 fn failed() -> Error {
     Error::broken("The key of the server cannot be used.")

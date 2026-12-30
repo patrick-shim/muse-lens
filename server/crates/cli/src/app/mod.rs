@@ -377,12 +377,8 @@ pub async fn run(arguments: AppArguments, out: &Out) -> Done {
             keep_mb,
         } => log_sending(&app, state, level, keep_mb).await,
         Command::Ticker { state } => app.switch("ticker", "ticker", state).await,
-        Command::Machine => {
-            let mut found = channel::ask(folder, json!({"ask": "machine"})).await?;
-            let reading = found["reading"].take();
-            out.tell(&json!({"reading": reading}), || watch::machine(&reading));
-            Ok(())
-        }
+        Command::Machine => now(folder, "machine", "reading", watch::machine, out).await,
+        Command::Computers => now(folder, "computers", "computers", watch::computers, out).await,
         Command::Health => {
             let view = app.view().await?;
             out.tell(&view["health"], || watch::health(&view["health"]));
@@ -440,6 +436,19 @@ pub async fn run(arguments: AppArguments, out: &Out) -> Done {
             .await
         }
     }
+}
+
+/// What the app finds out at once when it is asked, and is not part of what it shows.
+async fn now(
+    folder: &Path,
+    ask: &str,
+    answer: &str,
+    words: fn(&Value) -> String,
+    out: &Out,
+) -> Done {
+    let found = channel::ask(folder, json!({"ask": ask})).await?[answer].take();
+    out.tell(&json!({answer: found}), || words(&found));
+    Ok(())
 }
 
 async fn dropped_photos(folder: &Path, profile: Option<String>, out: &Out) -> Done {

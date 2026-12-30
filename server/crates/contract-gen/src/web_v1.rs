@@ -30,10 +30,10 @@ use muselens_core::contracts::phones::{PhoneAdd, PhoneChange, Phones};
 use muselens_core::contracts::records_check::RecordsCheck;
 use muselens_core::contracts::updates::{AgreeToUpdate, AppUpdates, ServerUpdate};
 use muselens_core::contracts::web::{
-    CaptionCounts, ChangePhotoChoice, ChangeSpeed, ErrorBody, Event, PhotoChoiceChange,
-    PhotoChoiceState, PhotoSample, Profile, ProfileAction, ProfileChanged, ProfileCreate,
-    ProfilePage, ProfilePriorityChange, ProfileUpdate, Progress, ServerHealth, Session,
-    SkippedPage, SkippedRetry, SpeedChange, SpeedState,
+    CaptionCounts, ChangePhotoChoice, ChangeSpeed, ComputersNow, ErrorBody, Event,
+    PhotoChoiceChange, PhotoChoiceState, PhotoSample, Profile, ProfileAction, ProfileChanged,
+    ProfileCreate, ProfilePage, ProfilePriorityChange, ProfileUpdate, Progress, ServerHealth,
+    Session, SkippedPage, SkippedRetry, SpeedChange, SpeedState,
 };
 use muselens_core::photos::media::AssetReceiptSnapshot;
 
@@ -55,6 +55,7 @@ pub fn registry() -> Registry {
     registry.request::<SkippedRetry>();
     registry.response::<Progress>();
     registry.response::<ServerHealth>();
+    registry.response::<ComputersNow>();
     registry.response::<ServerUpdate>();
     registry.request::<AgreeToUpdate>();
     registry.response::<Maintenance>();
@@ -132,6 +133,7 @@ pub fn apps() -> Registry {
     registry.response::<SkippedPage>();
     registry.request::<SkippedRetry>();
     registry.response::<ServerHealth>();
+    registry.response::<ComputersNow>();
     registry.response::<PhotoChoiceState>();
     registry.request::<PhotoChoiceChange>();
     registry.response::<PhotoSample>();

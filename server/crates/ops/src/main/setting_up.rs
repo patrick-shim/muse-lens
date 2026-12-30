@@ -39,10 +39,11 @@ pub(super) async fn prepare(wishes: beginning::command::Prepare, yes: Consent, o
     facts["result"] = "server-prepared".into();
     out.tell(&facts, || {
         format!(
-            "server-prepared\naddress: {}\nadministrator: {}\npassword: in {}\nnext: muselens-ops install --home {} --package server.tar --yes",
+            "server-prepared\naddress: {}\nadministrator: {}\npassword: in {}\nnext: {} install --home {} --package server.tar --yes",
             prepared.address,
             prepared.owner,
             prepared.password_file.display(),
+            this_program(),
             prepared.home.display(),
         )
     });
@@ -102,6 +103,13 @@ pub(super) async fn install(home: &Path, package: &Path, yes: Consent, out: &Out
     );
     Ok(())
 }
+/// As it was called, so that what is told next can be copied.
+fn this_program() -> String {
+    std::env::args()
+        .next()
+        .unwrap_or_else(|| "muselens-ops".into())
+}
+
 /// What is left to do after an installation, while nobody kept the recovery key.
 fn to_lock(home: &Path, locks: bool) -> String {
     if locks {
@@ -124,5 +132,30 @@ mod tests {
         let told = to_lock(home, false);
         let line = told.split_once(": ").unwrap().1;
         assert!(Arguments::read(&line.split(' ').map(Into::into).collect::<Vec<_>>()).is_ok());
+    }
+    /// Every command of the guide for owners, as it stands there.
+    #[test]
+    fn the_guide_names_commands_that_there_are() {
+        let guide = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../guide");
+        let mut read = 0;
+        for page in ["server.md", "care.md"] {
+            let text = std::fs::read_to_string(guide.join(page)).unwrap();
+            for line in text.lines().map(str::trim) {
+                let Some(words) = line
+                    .strip_prefix("package/bin/muselens-ops ")
+                    .or_else(|| line.strip_prefix("ops "))
+                else {
+                    continue;
+                };
+                let words = words.split(" | ").next().unwrap().split(' ');
+                let words = std::iter::once("muselens-ops").chain(words);
+                assert!(
+                    Arguments::read(&words.map(Into::into).collect::<Vec<_>>()).is_ok(),
+                    "{page}: {line}"
+                );
+                read += 1;
+            }
+        }
+        assert!(read > 15, "only {read} commands were found");
     }
 }

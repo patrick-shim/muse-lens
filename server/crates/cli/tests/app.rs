@@ -122,6 +122,7 @@ const COMMANDS: &[&str] = &[
     "theme",
     "auto-minimize off",
     "auto-minimize 3",
+    "computers",
     "health",
     "window",
     "window open",
@@ -213,6 +214,12 @@ async fn answer(request: Value, state: &str, stream: &mut (impl AsyncWriteExt + 
                 "network":{"received":1500,"sent":0}}}),
             )
             .await;
+        }
+        "computers" => {
+            let own = json!({"id":"a","name":"Fixture Mac","own":true,"state":"idle","words":"받는 일이 없습니다","seen":1_700_000_000_000_i64});
+            let other = json!({"id":"b","name":"Fixture PC","own":false,"state":"working","words":"받는 중",
+                "profile":"fixture","folder":"Fixture","done":3,"total":350});
+            say(json!({"ok":true,"computers":[own, other]})).await;
         }
         "dropped" => {
             let photo = |profile: &str, score: f64| {
@@ -384,6 +391,16 @@ async fn every_command_works_and_the_list_for_the_app_is_right() {
         .map(str::to_owned)
         .collect();
     assert_eq!(sent, listed);
+}
+
+#[tokio::test]
+async fn every_computer_is_told_with_its_work() {
+    let (_, text) = App::new("done").run(false, "computers").await;
+    let [_, own, other] = text.lines().collect::<Vec<_>>()[..] else {
+        panic!("{text}")
+    };
+    assert!(own.contains("Fixture Mac (이 컴퓨터)") && own.contains("받는 일이 없습니다"));
+    assert!(other.contains("fixture (Fixture)") && other.contains("3 / 350개"));
 }
 
 #[tokio::test]

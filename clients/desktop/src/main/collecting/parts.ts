@@ -30,6 +30,8 @@ export type Parts = {
   openServer?: (screen: ServerScreen) => Promise<ProfileAnswer | undefined>;
   /** Whether this computer has any network. */
   network?: () => boolean;
+  /** Whether the window is there to be looked at. */
+  seen?: () => boolean;
   /** Makes the report of `muselens app report` and shows where it lies. */
   report?: () => Promise<boolean>;
   /** What goes into the log of the server. */

@@ -14,6 +14,7 @@ import { PhotoFeed } from '../photos/photos';
 import type { Pictures } from '../photos/pictures';
 import { Review } from '../photos/review';
 import { AppSettings, type AppSettingValues } from '../server/app-settings';
+import { Computers } from '../server/computers';
 import { Directory } from '../server/directory';
 import { Health } from '../server/health';
 import { Library } from '../server/library';
@@ -78,6 +79,8 @@ export class EngineBackend {
   readonly #schedule: Schedule;
   readonly #bySchedule: BySchedule;
   readonly #health: Health;
+  readonly #computers: Computers;
+  readonly #seen: () => boolean;
   readonly #dropped: Dropped | undefined;
   readonly #trial: PhotoTrial | undefined;
   readonly #settings: AppSettings;
@@ -101,7 +104,7 @@ export class EngineBackend {
   /** Until when the last seen wait for a limit goes. */
   #limited: string | undefined;
 
-  constructor({ updater, ask = async () => ({ status: 0 }), askLibrary = async () => ({ status: 0 }), askVersion = async () => ({ status: 0 }), pictures, judged, dropped, trial, settings = new AppSettings(), own = new Own(), collections = new Collections(), network = () => true, room = async () => true, report = async () => false, openServer = async () => undefined, logs }: Parts = {}) {
+  constructor({ updater, ask = async () => ({ status: 0 }), askLibrary = async () => ({ status: 0 }), askVersion = async () => ({ status: 0 }), pictures, judged, dropped, trial, settings = new AppSettings(), own = new Own(), collections = new Collections(), network = () => true, seen = () => true, room = async () => true, report = async () => false, openServer = async () => undefined, logs }: Parts = {}) {
     this.#updater = updater;
     this.#versions = new ServerVersions(askVersion, () => {
       this.#updater?.server(this.#versions.now.serverBuild);
@@ -116,6 +119,7 @@ export class EngineBackend {
     this.#own = own;
     this.#collections = collections;
     this.#report = report;
+    this.#seen = seen;
     this.#openServer = openServer;
     const host = () => this.host;
     const changed = () => this.#emit();
@@ -190,6 +194,7 @@ export class EngineBackend {
       sent: () => this.#captionWatch.sent(this.host),
     });
     this.#health = new Health(askLibrary, () => this.#emit(), () => this.#versions.again());
+    this.#computers = new Computers(askLibrary, () => this.#emit());
     this.#looking = setInterval(() => this.#look(), LOOK);
     this.#looking.unref();
     this.#directory = new Directory(ask, (another) => {
@@ -215,6 +220,7 @@ export class EngineBackend {
       directory: this.#directory,
       schedule: this.#schedule,
       health: this.#health,
+      computers: this.#computers,
       versions: this.#versions,
       behind: () => this.#behind(),
       photos: this.#photos,
@@ -269,6 +275,7 @@ export class EngineBackend {
       void this.#library.begin();
       void this.#schedule.begin();
       this.#health.again();
+      this.#computers.again();
       this.#versions.begin();
       void this.#settings.connected();
     }
@@ -305,6 +312,7 @@ export class EngineBackend {
     this.#limited = limited;
     // Also while the connection is lost, as the answer says what of the server is away.
     if (host.controller.enrolled) void this.#health.look();
+    if (host.controller.enrolled && this.#seen()) void this.#computers.look();
     if (this.#phase === 'ready') {
       this.#captions.follow();
       void this.#library.look();
@@ -313,6 +321,12 @@ export class EngineBackend {
       if (this.#versions.look()) void this.#settings.sync();
     }
     if (this.#captionWatch.look(host, this.#running, this.#phase === 'ready')) this.#emit();
+  }
+
+  /** What each computer does just now, also while nobody looks at the window. Nothing with a server from before this. */
+  async computers() {
+    if (this.host?.controller.enrolled) await this.#computers.now();
+    return this.view().computers;
   }
 
   /** Something the owner should know, shown inside the window. */

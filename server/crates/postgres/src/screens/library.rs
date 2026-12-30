@@ -8,8 +8,8 @@ use crate::{
 use muselens_core::{
     Error, Result,
     contracts::web::{
-        CaptionCounts, CountChange, HoursState, PhotoChoice, PhotoChoiceChange, PhotoChoiceState,
-        PhotoSample, SpeedChange, SpeedState,
+        CaptionCounts, ComputersNow, CountChange, HoursState, PhotoChoice, PhotoChoiceChange,
+        PhotoChoiceState, PhotoSample, SpeedChange, SpeedState,
     },
     photos::media::ByteIdentity,
     services::{
@@ -94,6 +94,10 @@ fn state(configuration: &ValidatedConfiguration, line: f64) -> Result<PhotoChoic
 
 #[async_trait::async_trait]
 impl LibraryOverview for LibraryRepository {
+    async fn computers(&self, asking: Uuid) -> Result<ComputersNow> {
+        let computers = super::computers::now(&self.pool, asking).await?;
+        Ok(ComputersNow { computers })
+    }
     async fn caption_counts(&self) -> Result<CaptionCounts> {
         let today = midnight();
         let row = sqlx::query(&format!(
