@@ -55,7 +55,7 @@ one. A real app writes the same lines: `muselens app logs`, `Slide 1: time …`.
 
 ## The long test (긴 시험)
 
-`long.sh` is the last test before a version counts as finished: hours or days with everything
+`long.sh` is the longest test, and no version waits for it: hours or days with everything
 together, and a report that is read in a minute.
 
 ```sh

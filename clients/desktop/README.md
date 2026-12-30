@@ -38,6 +38,8 @@ display use `xvfb-run -a npm run test:app`.
 `muselens app` does what the window and the tray do, with the app running and its window
 closed. It is in the installed app: `MuseLens.app/Contents/Helpers/muselens` on the Mac,
 `resources\helpers\muselens.exe` beside `MuseLens.exe` on Windows.
+The setup of Windows puts that folder into the `Path` of the user, and removing the app takes it out.
+The Mac has no setup that could, so its owner makes a link once (`guide/app.md`).
 
 ```sh
 muselens app start                     # minimized; --window opens it too

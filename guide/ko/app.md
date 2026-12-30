@@ -67,5 +67,11 @@
 - **일정:** **프로필**에서 여러 프로필을 골라 정한 주기마다 받게 할 수 있습니다.
 - **캡션은 골라 쓰는 기능입니다.** 컴퓨터에 [Ollama](https://ollama.com)와 그림을 볼 수 있는 모델이 있으면 앱의
   **캡션**에서 시작합니다. 사진마다 무엇이 찍혔는지 짧은 글을 써 줍니다.
+- **명령으로도 쓸 수 있습니다.** 새 터미널에서 `muselens app status`를 치면 지금 상태가 나오고, 할 수 있는 일은
+  `muselens app --help`에 있습니다. Mac에서는 처음 한 번 아래 줄로 터미널에 알려 주세요. Mac의 비밀번호를 묻습니다.
+
+  ```sh
+  sudo mkdir -p /usr/local/bin && sudo ln -sf /Applications/MuseLens.app/Contents/Helpers/muselens /usr/local/bin/muselens
+  ```
 
 다음: [돌보기](care.md)

@@ -67,5 +67,12 @@ Once connected, the app gets its settings from the server. There is nothing else
 - **Schedules:** choose several profiles in **Profiles** to have them collected at regular times.
 - **Captions are optional.** If a computer has [Ollama](https://ollama.com) and a model that can see pictures, start them at
   **Captions** in the app. Each photo then gets a short text about what is in it.
+- **The app also has a command, `muselens`,** which does what the window does. Open a new terminal and type
+  `muselens app status`, or `muselens app --help` for all it can do. On a Mac, make it known to the terminal once. It asks for the
+  password of your Mac:
+
+  ```sh
+  sudo mkdir -p /usr/local/bin && sudo ln -sf /Applications/MuseLens.app/Contents/Helpers/muselens /usr/local/bin/muselens
+  ```
 
 Next: [Look after it](care.md)

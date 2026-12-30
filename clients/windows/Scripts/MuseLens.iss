@@ -52,6 +52,8 @@ DisableProgramGroupPage=yes
 ; The app opens by itself. A last page that nobody closes would keep the mutex above, and no
 ; caption would be written.
 DisableFinishedPage=yes
+; New terminals find `muselens`.
+ChangesEnvironment=yes
 ShowLanguageDialog=no
 
 ; English, or Korean on a Windows that is in Korean. An app that is there keeps the language it was
@@ -107,6 +109,8 @@ Root: HKCU; Subkey: "Software\MuseLens"; ValueType: string; ValueName: "Revision
 ; The app itself asks Windows to begin it with the computer, in the name of its AppUserModelID.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "kr.co.neostation.MuseLens"; Flags: uninsdeletevalue dontcreatekey
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"; ValueType: none; ValueName: "kr.co.neostation.MuseLens"; Flags: uninsdeletevalue dontcreatekey
+; A terminal finds the command line. Also after an update of an app that was installed without this.
+Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{code:PathWithCommandLine}"; Flags: preservestringtype; Check: MissingInPath
 
 [Code]
 const
@@ -184,6 +188,61 @@ begin
   end;
 end;
 
+function CommandLineFolder: String;
+begin
+  Result := ExpandConstant('{app}\resources\helpers');
+end;
+
+function UserPath: String;
+begin
+  if not RegQueryStringValue(HKCU, 'Environment', 'Path', Result) then Result := '';
+end;
+
+{ The Path of this user without the folder of the command line. All else stays as it is written. }
+function PathWithout(Path: String): String;
+var
+  Rest, Entry: String;
+  Mark: Integer;
+  First: Boolean;
+begin
+  Result := '';
+  Rest := Path;
+  First := True;
+  repeat
+    Mark := Pos(';', Rest);
+    if Mark = 0 then begin
+      Entry := Rest;
+      Rest := '';
+    end else begin
+      Entry := Copy(Rest, 1, Mark - 1);
+      Delete(Rest, 1, Mark);
+    end;
+    if CompareText(RemoveBackslash(Entry), CommandLineFolder) <> 0 then begin
+      if not First then Result := Result + ';';
+      Result := Result + Entry;
+      First := False;
+    end;
+  until Mark = 0;
+end;
+
+function InPath: Boolean;
+begin
+  Result := PathWithout(UserPath) <> UserPath;
+end;
+
+{ A Path that is there but cannot be read stays as it is. }
+function MissingInPath: Boolean;
+begin
+  Result := not InPath and ((UserPath <> '') or not RegValueExists(HKCU, 'Environment', 'Path'));
+end;
+
+function PathWithCommandLine(Unused: String): String;
+begin
+  Result := UserPath;
+  if (Result <> '') and (Result[Length(Result)] <> ';') then Result := Result + ';';
+  Result := Result + CommandLineFolder;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   InstalledBuild: Cardinal;
@@ -214,4 +273,14 @@ function InitializeUninstall: Boolean;
 begin
   Result := NoRunningOwners;
   if not Result then MsgBox(CustomMessage('StillOpenToRemove'), mbError, MB_OK);
+end;
+
+{ Writing keeps the kind of the value that is there. }
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if (CurUninstallStep <> usPostUninstall) or not InPath then exit;
+  if PathWithout(UserPath) = '' then
+    RegDeleteValue(HKCU, 'Environment', 'Path')
+  else
+    RegWriteStringValue(HKCU, 'Environment', 'Path', PathWithout(UserPath));
 end;
