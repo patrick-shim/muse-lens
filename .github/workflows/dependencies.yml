@@ -1,0 +1,47 @@
+name: Known holes in packages
+# A pull request answers only for the packages that it brings in. What others found out since is
+# looked for once a week, so that such news never holds up a change that has nothing to do with it.
+on:
+  pull_request:
+    branches: [main]
+    paths: ['**/Cargo.lock', '**/package-lock.json', 'scripts/dependencies*.mjs', '.github/workflows/dependencies.yml']
+  schedule:
+    - cron: '17 0 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependencies-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  holes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install cargo-audit
+        env:
+          VERSION: 0.23.0
+          SHA256: 4f01c74ed84b2dffd0b1d37012a62cdf2a92c96e25bdf8eec7fcc0d4d3eb7811
+        run: |
+          set -euo pipefail
+          name=cargo-audit-x86_64-unknown-linux-musl-v$VERSION
+          curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/audit.tgz" \
+            "https://github.com/rustsec/rustsec/releases/download/cargo-audit%2Fv$VERSION/$name.tgz"
+          echo "$SHA256  $RUNNER_TEMP/audit.tgz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/audit.tgz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+      - name: Look for known holes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/dependencies.mjs ${BASE:+--since "$BASE"}
