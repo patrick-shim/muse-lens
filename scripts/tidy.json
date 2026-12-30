@@ -218,9 +218,11 @@
     {
       "value": "https://github\\.com",
       "in": [
-        "server/scripts/package-server.sh"
+        "server/scripts/package-server.sh",
+        "scripts/release.mjs",
+        "ui/src/base/product.ts"
       ],
-      "why": "Where the script that installs the first server fetches it. The repository is the one of release.json."
+      "why": "Where a person or the script that installs the first server fetches a release. The repository is the one of release.json."
     },
     {
       "value": "(?:fcm\\.googleapis|push\\.apple|push\\.services\\.mozilla|notify\\.windows)\\.com",
