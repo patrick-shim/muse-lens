@@ -356,3 +356,29 @@ test('chosen profiles are refused with a reason, and what goes on is left alone'
   now.run = { ...now.run, phase: 'completed' };
   assert.match(await choose({ names: ['demo_0', 'demo_gone'] }), /켜 둔 프로필이 아닙니다: demo_gone/);
 });
+
+test('without any work a pause is about the turns of the sets, until something is collected again', async (t) => {
+  let mine = [];
+  const asked = [];
+  const now = state({ run: { phase: 'completed', message: '', startedAt: '2027-01-01T00:00:00Z', progress } });
+  const own = new Own();
+  const askLibrary = async ({ path }) => (path === '/chosen' ? { status: 200, body: { most: 10, sets: 3, others: [], mine, now: '2027-01-01T00:00:00Z' } } : { status: 0 });
+  const paused = async () => {
+    const backend = new EngineBackend({ own, askLibrary });
+    t.after(() => backend.close());
+    backend.host = { controller: { state: now, busy: false, enrolled: true, execute: async ({ type }) => (type !== 'preferences' && asked.push(type), { ok: true, message: '' }) }, setHandsOn() {} };
+    backend.publish(now);
+    await new Promise((done) => setTimeout(done, 10));
+    return backend;
+  };
+  const without = await paused();
+  assert.equal((await without.command({ type: 'pause' })).code, 'nothing_to_do');
+  own.change({ paused: undefined });
+  mine = [{ set: 1, computer: 'x', name: 'Mac', removed: false, every: 'week', late: false, due: false, due_at: '2027-02-01T00:00:00Z', profiles: [{ id: 1, username: 'demo_haru', left: false }] }];
+  const backend = await paused();
+  assert.equal((await backend.command({ type: 'pause' })).ok, true);
+  assert.deepEqual([own.state.paused, backend.view().schedule.paused], [true, true]);
+  assert.equal((await backend.command({ type: 'resume' })).ok, true);
+  assert.deepEqual([own.state.paused, backend.view().schedule.paused], [undefined, undefined]);
+  assert.deepEqual(asked, [], 'Nothing is collected before a turn comes.');
+});

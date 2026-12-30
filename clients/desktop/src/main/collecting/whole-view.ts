@@ -142,7 +142,7 @@ function showCollection(view: AppView, { run }: HostState, { followed }: Known) 
 }
 
 /** What the server keeps for all computers: which photos, when and how fast. */
-function showLibrary(view: AppView, { mode }: HostState, { library, judged, followed, schedule }: Known) {
+function showLibrary(view: AppView, { mode }: HostState, { library, judged, followed, schedule, own: { state: { paused } } }: Known) {
   const { choice, choosing, speed, speeding } = library;
   const now = choosing ?? choice?.choice;
   const running = ['working', 'waiting'].includes(view.run.state);
@@ -156,7 +156,7 @@ function showLibrary(view: AppView, { mode }: HostState, { library, judged, foll
       line: { now: choice.choice === 'person' ? choice.person_from : choice.any_trace_from, person: choice.person_from },
       ...(judged?.view(choice) ?? { examples: [], judged: { all: 0, any_trace: 0, person: 0 } }),
     };
-  if (schedule.view) view.schedule = schedule.view;
+  if (schedule.view) view.schedule = { ...schedule.view, ...(paused ? { paused } : {}) };
   if (speed) view.speed = { ...speed, speed: speeding ?? speed.speed, busy: speeding !== undefined };
 }
 

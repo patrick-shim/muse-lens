@@ -48,6 +48,9 @@ const ADDRESS = 512;
 /** With these the owner decides about the work, so nothing planned before holds any more. */
 const DECIDES: readonly Command['type'][] = ['collect', 'pause', 'resume', 'retry', 'stop', 'cancel-wait', 'select-profile', 'switch-profile', 'all-profiles', 'collect-chosen', 'switch-account', 'enroll', 'open-instagram'];
 
+/** With these the owner has something collected, so the turns of the sets come again too. */
+const COLLECTS: readonly Command['type'][] = ['collect', 'resume', 'retry', 'collect-chosen'];
+
 export class EngineBackend {
   #listeners = new Set<(view: AppView) => void>();
   #state: HostState | undefined;
@@ -333,6 +336,19 @@ export class EngineBackend {
   }
 
   async command(command: Command): Promise<CommandAnswer> {
+    const { type } = command;
+    const { paused } = this.#own.state;
+    if (type === 'pause') this.#own.change({ paused: true });
+    else if (COLLECTS.includes(type)) this.#own.change({ paused: undefined });
+    // With no work to pause or to go on with, it is about the turns that are to come.
+    const turns = this.#schedule.view?.mine.length && !(this.host && this.view().engine.unfinished);
+    const answer = turns && paused && type === 'resume' ? DONE : await this.#follows(command);
+    if (!answer.ok && paused && COLLECTS.includes(type)) this.#own.change({ paused });
+    this.#emit();
+    return turns && type === 'pause' && answer.code === NOTHING.code ? DONE : answer;
+  }
+
+  async #follows(command: Command): Promise<CommandAnswer> {
     // What another computer has is refused before anything here ends for it.
     const asked = this.#orders.takes(command) && this.#schedule.asks(command, this.#directory.profiles ?? [], (name) => this.#orders.stopped(name));
     const why = typeof asked === 'object' ? await asked : asked;

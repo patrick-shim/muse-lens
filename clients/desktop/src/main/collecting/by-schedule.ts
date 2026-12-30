@@ -91,6 +91,8 @@ export class BySchedule {
     const { own, idle } = this.#parts;
     const work = idle();
     const { still, ...rest } = turn;
+    // What the owner paused is not begun anew, however long that is.
+    if (own.state.paused) return still === undefined ? undefined : own.change({ turn: rest });
     if (!work) return still === undefined ? undefined : own.change({ turn: rest });
     if (still === undefined || still > now) return own.change({ turn: { ...rest, still: now } });
     if (now - still >= (work.unfinished ? DAY : HOUR)) own.change({ chosen: undefined, turn: undefined });
@@ -100,7 +102,7 @@ export class BySchedule {
   async #begins(now: number) {
     const { own, schedule, idle, turns, collect } = this.#parts;
     const comes = () => {
-      if (own.state.turn) return undefined;
+      if (own.state.turn || own.state.paused) return undefined;
       const mine = this.#due.find((one) => !own.state.rests?.some((rest) => rest.turn === nameOf(one) && rests(rest, now)));
       const work = mine && idle();
       if (!work) return undefined;

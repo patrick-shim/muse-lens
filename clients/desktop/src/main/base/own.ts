@@ -17,6 +17,8 @@ export type OwnState = {
   turn?: { set: number; due: string; still?: number } | undefined;
   /** Turns, named by their set and day, that do not begin again before `next`. */
   rests?: { turn: string; next: number }[] | undefined;
+  /** The owner paused. No turn of a set begins until the owner has something collected again. */
+  paused?: true | undefined;
   /** Whom the last collection of all could not collect from. */
   missed?: Missed[] | undefined;
   /** Photos that the profiles saved that had their turn before the present one. */
@@ -62,6 +64,7 @@ export class Own {
       ...(typeof kept.saved === 'number' && kept.saved > 0 ? { saved: kept.saved } : {}),
       ...(isTurn(kept.turn) ? { turn: { set: typeof kept.turn.set === 'number' ? kept.turn.set : 1, due: kept.turn.due, ...(typeof kept.turn.still === 'number' ? { still: kept.turn.still } : {}) } } : {}),
       ...(Array.isArray(kept.rests) && kept.rests.some(isRest) ? { rests: kept.rests.filter(isRest) } : {}),
+      ...(kept.paused === true ? { paused: true as const } : {}),
       names: isFields(kept.names) ? Object.fromEntries(Object.entries(kept.names).filter((entry): entry is [string, string] => typeof entry[1] === 'string')) : {},
       ...(typeof kept.atLogin === 'boolean' ? { atLogin: kept.atLogin } : {}),
       ...(typeof kept.unconnected === 'string' && isSituation(kept.unconnected) ? { unconnected: kept.unconnected } : {}),
