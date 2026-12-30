@@ -218,6 +218,7 @@ export class EngineBackend {
       news: () => this.#computers.now(),
     });
     this.#telling = new Telling({
+      own: this.#own,
       ask: askLibrary,
       heard: () => this.#phase === 'ready' && can('say_state'),
       state: () => ownState(this.view()),

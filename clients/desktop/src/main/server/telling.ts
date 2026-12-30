@@ -4,6 +4,7 @@
 import { ticks } from '../../host/base/ticks';
 import type { ComputerOrder, OrderEnded, SayState, StateHeard } from '../../../../../server/generated/web-v1';
 import type { CommandAnswer } from '../../shared/view';
+import type { Own } from '../base/own';
 import type { AskServer } from './server-routes';
 
 /** The server forgets what it was told after a minute. */
@@ -20,6 +21,8 @@ type Needs = {
   heard: () => boolean;
   state: () => OwnState;
   carry: (order: ComputerOrder) => Promise<CommandAnswer>;
+  /** What outlives the app, as an update ends it. */
+  own: Own;
 };
 
 const oneLine = (words: string) => words.replace(/\s+/g, ' ').trim().slice(0, LONGEST);
@@ -32,7 +35,11 @@ export class Telling {
   #carried: OrderEnded | undefined;
   #ended: OrderEnded | undefined;
 
-  constructor(readonly needs: Needs) {}
+  constructor(readonly needs: Needs) {
+    const id = needs.own.state.updating;
+    // The app starts again, so that update was begun.
+    if (id) this.#carried = { id, done: true };
+  }
 
   /** Another server, or one that is there again. */
   again() {
@@ -76,7 +83,10 @@ export class Telling {
 
   async #do({ id, order }: NonNullable<StateHeard['order']>) {
     if (this.#carried?.id !== id) {
-      const { ok, message } = await this.needs.carry(order);
+      const { own, carry } = this.needs;
+      own.change({ updating: order === 'update' ? id : undefined });
+      const { ok, message } = await carry(order);
+      if (!ok) own.change({ updating: undefined });
       const words = message && oneLine(message);
       this.#carried = { id, done: ok, ...(!ok && words ? { words } : {}) };
     }

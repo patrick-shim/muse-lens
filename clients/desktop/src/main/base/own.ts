@@ -33,6 +33,8 @@ export type OwnState = {
   called?: string | undefined;
   /** The owner disconnected this computer here, so that the server refuses it is no fault. */
   left?: true | undefined;
+  /** The update that this computer was asked for from elsewhere. The app may end before it can tell so. */
+  updating?: string | undefined;
   /** The owner was told once that the app goes on without its window. */
   toldAboutClose?: true;
   /** Files that could not be read, until the owner has seen it. */
@@ -74,6 +76,7 @@ export class Own {
       ...(typeof kept.unconnected === 'string' && isSituation(kept.unconnected) ? { unconnected: kept.unconnected } : {}),
       ...(typeof kept.called === 'string' && kept.called ? { called: kept.called } : {}),
       ...(kept.left === true ? { left: true as const } : {}),
+      ...(typeof kept.updating === 'string' ? { updating: kept.updating } : {}),
       ...(kept.toldAboutClose === true ? { toldAboutClose: true as const } : {}),
       ...(Array.isArray(kept.unread) && kept.unread.some(isUnread) ? { unread: kept.unread.filter(isUnread) } : {}),
     };

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { computersView, ownState } from '../out/test/computers.mjs';
 import { EngineBackend } from '../out/test/engine-backend.mjs';
+import { Own } from '../out/test/own.mjs';
 
 const NOW = Date.parse('2027-01-05T15:00:00+09:00');
 const PC = '11111111-2222-4333-8444-555555555555';
@@ -41,10 +42,11 @@ test('another computer is told by its own words, and reads as asked until it is 
 });
 
 /** The app beside a server that wants to hear its state, unless `can` says otherwise. */
-function app(t, { can = ['say_state', 'order_computer'], ok = true } = {}) {
+function app(t, { can = ['say_state', 'order_computer'], ok = true, own = new Own() } = {}) {
   t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: NOW });
   const it = { told: [], orders: [], done: [], order: undefined, status: 200, asked: { status: 200, body: {} }, computers: [mac, pc] };
   it.backend = new EngineBackend({
+    own,
     seen: () => false,
     ordered: async (command) => (it.done.push(command.type), ok ? { ok } : { ok, message: '지금은\n멈출 수 없습니다.' }),
     askVersion: async () => ({ status: 200, body: { version: '0.00.70', can } }),
@@ -111,6 +113,19 @@ test('an order is done once like a press here, and its end is told until the ser
   await it.after(30);
   assert.deepEqual(it.done, ['pause', 'update-now', 'resume']);
   assert.equal(it.told.filter(({ ended }) => ended?.id === 'three').length, 2);
+});
+
+test('an update that ended the app before it could tell is told as done, and not begun again', async (t) => {
+  const own = new Own();
+  const before = app(t, { own });
+  before.order = { id: 'one', order: 'update' };
+  await before.after(2);
+  before.backend.close();
+  t.mock.timers.reset();
+  const it = app(t, { own });
+  it.order = { id: 'one', order: 'update' };
+  await it.after(2);
+  assert.deepEqual([it.done, it.told[1].ended], [[], { id: 'one', done: true }]);
 });
 
 test('one that cannot be done says why in one line', async (t) => {
