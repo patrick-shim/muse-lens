@@ -150,7 +150,7 @@ impl Way {
                 return Err(error.clone());
             }
             match self.shown(*computer, credential).await {
-                Ok(client) => *now = Now::Encrypted(client),
+                Ok((_, client)) => *now = Now::Encrypted(client),
                 Err(Not::Able) => {
                     *now = Now::Plain(std::time::Instant::now());
                     return Ok(plain(method));
@@ -167,6 +167,21 @@ impl Way {
         };
         Ok(client.request(method, self.encrypted(path)))
     }
+    /// Where the screens of the server are, and the key that every connection to them has to have.
+    /// Asked anew each time, as a server gets another key when it is set up again. Without a key
+    /// the address has a certificate of its own, or the server is of a version that cannot encrypt.
+    pub(super) async fn screens(&self) -> Result<(&str, Option<ServerKeyHash>)> {
+        let Some((secure, (computer, credential))) =
+            self.secure.as_deref().zip(self.known.as_ref())
+        else {
+            return Ok((&self.server, None));
+        };
+        match self.shown(*computer, credential).await {
+            Ok((key, _)) => Ok((secure, Some(key))),
+            Err(Not::Able) => Ok((&self.server, None)),
+            Err(not) => Err(not.error()),
+        }
+    }
     /// A request did not arrive. The server may be another version by now, so the next one asks
     /// first.
     pub(super) async fn lost(&self) {
@@ -179,7 +194,11 @@ impl Way {
         format!("{}{path}", self.secure.as_ref().unwrap_or(&self.server))
     }
     /// Has the server show its key, and gives a client that talks with this key only.
-    async fn shown(&self, computer: Uuid, credential: &str) -> std::result::Result<Client, Not> {
+    async fn shown(
+        &self,
+        computer: Uuid,
+        credential: &str,
+    ) -> std::result::Result<(ServerKeyHash, Client), Not> {
         let (seen, client) = opened(None).map_err(|_| Not::Reached)?;
         let nonce: Nonce = random_bytes();
         let asked = ServerKeyAsk {
@@ -197,7 +216,7 @@ impl Way {
         if !is_vouched(credential, computer, &nonce, &key, &answer.answers) {
             return Err(Not::Itself);
         }
-        Ok(client)
+        Ok((key, client))
     }
     /// One question over an encrypted connection, without the key of this computer.
     async fn said(

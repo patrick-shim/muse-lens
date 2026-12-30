@@ -415,7 +415,14 @@ pub async fn run(arguments: AppArguments, out: &Out) -> Done {
         Command::Update(Update::Install) => app.once(json!({"type": "update-now"})).await,
         Command::Theme { theme: None } => app.setting("theme", "theme").await,
         Command::Theme { theme } => app.once(json!({"type": "theme", "theme": theme})).await,
-        Command::Gallery => app.once(json!({"type": "gallery"})).await,
+        Command::Gallery => {
+            app.once(json!({"type": "server-screen", "screen": "gallery"}))
+                .await
+        }
+        Command::ServerScreen { screen } => {
+            app.once(json!({"type": "server-screen", "screen": screen}))
+                .await
+        }
         Command::FilesSeen => app.once(json!({"type": "files-seen"})).await,
         Command::Dismiss => app.once(json!({"type": "dismiss"})).await,
         Command::Folder => {

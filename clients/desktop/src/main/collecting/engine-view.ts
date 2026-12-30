@@ -349,8 +349,6 @@ export function hostCommands(state: HostState, command: Command): HostRequest[] 
       const stop = ['starting', 'working'].includes(state.run.phase) || state.run.retryAt !== undefined ? [{ type: 'stop' }] : [];
       return [...stop, (now) => (now.recovery.canSave ? { type: 'save-current' } : undefined)];
     }
-    case 'gallery':
-      return [{ type: 'open-photo-library' }];
     case 'caption-setup':
     case 'caption-save':
     case 'caption-remove':

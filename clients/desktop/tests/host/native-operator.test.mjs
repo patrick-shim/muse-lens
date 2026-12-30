@@ -37,7 +37,7 @@ before(async () => {
           plugin.onLoad({ filter: /.*/, namespace: 'operator' }, () => ({
             loader: 'js',
             contents: `export const dialog=globalThis.operatorDialog;
-              export const nativeTheme={},powerMonitor={on(){},removeListener(){}},safeStorage={},shell={},session={},screen={};
+              export const nativeTheme={},powerMonitor={on(){},removeListener(){}},safeStorage={},session={},screen={};
               export const WebContentsView=class {};`,
           }));
         },

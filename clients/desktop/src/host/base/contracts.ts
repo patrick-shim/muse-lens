@@ -234,8 +234,7 @@ export type Command =
         | 'start'
         | 'stop'
         | 'save-current'
-        | 'switch-instagram-account'
-        | 'open-photo-library';
+        | 'switch-instagram-account';
     }
   /** `sameProfile`: the owner said that this profile still is of the same person. */
   | { type: 'resume'; sameProfile?: string }

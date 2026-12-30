@@ -46,6 +46,7 @@ muselens app auto-minimize 3           # after so many minutes without use: off,
 muselens app start-minimized on        # or off
 muselens app detailed-tracing on       # to look for the cause of a problem, from the next job on
 muselens app log-sending               # does the log reach the server, and what waits; on, off, --level debug, --keep-mb 50
+muselens app server-screen gallery      # a screen of the server in a window of the app: progress, cleanup, profiles, computers, settings
 muselens app status --watch
 muselens app collect ACCOUNT --wait --timeout 600
 muselens app logs --follow             # once they arrive in the central log: warnings, errors, and what came before an error
@@ -126,5 +127,6 @@ packagers lie in `clients/{mac,windows}` (`DesktopClient/scripts/package.mjs`,
 | `src/main/base/machine.ts` | How busy the computer is, for the ticker below the menu: the engine measures (`machine`), only while the window shows |
 | `src/main/server/directory.ts` | The profiles of the server: held list, changes through the engine (`--profile-request`) |
 | `src/main/window/presence.ts` | Whether the window is open: only the owner opens it, and it is minimized after a time without use. What the app and its pages do is no use |
+| `src/main/window/server-screens.ts` | The screens of the server in a window of their own: only with the key that the server vouched for just before, without anything of the app, and leading nowhere else. A server from before the encryption opens in the browser |
 | `src/main/main.ts`, `main-window.ts`, `bridge.ts`, `tray.ts` | Start and end of the app; its window and menu; what the screens may ask for; menu bar or tray, sleep blocker |
 | `src/renderer/` | The screens |

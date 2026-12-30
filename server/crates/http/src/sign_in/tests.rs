@@ -193,12 +193,23 @@ fn an_address_is_home_or_outside_and_nothing_else() {
     assert!(!now.encrypted(&asked("192.168.0.10:8081")));
     assert!(!now.encrypted(&HeaderMap::new()));
     assert!(addresses("https://home.example.com").encrypted(&asked("home.example.com")));
+    // The app shows the pages of the home address encrypted, on the same port.
+    let from = |host: &str, page: &str| headers(&[(header::HOST, host), (header::ORIGIN, page)]);
+    let app = from("192.168.0.10:8081", "https://192.168.0.10:8081");
+    assert!(now.encrypted(&app) && now.same_origin(&app).is_ok());
+    assert!(!now.encrypted(&from("192.168.0.10:8081", "http://192.168.0.10:8081")));
+    assert!(!now.encrypted(&from("192.168.0.10:8081", "https://192.168.0.10")));
+    let short = addresses("http://192.168.0.10");
+    assert!(short.encrypted(&from("192.168.0.10:80", "https://192.168.0.10:80")));
 
     for (name, value, ours) in [
         (header::ORIGIN, "http://192.168.0.10:8081", true),
         (header::ORIGIN, "https://photos.example.com", true),
+        (header::ORIGIN, "https://192.168.0.10:8081", true),
+        (header::ORIGIN, "https://192.168.0.10", false),
         (header::ORIGIN, "https://evil.invalid", false),
         (header::REFERER, "http://192.168.0.10:8081/app", true),
+        (header::REFERER, "https://192.168.0.10:8081/app", true),
         (header::REFERER, "https://evil.invalid/app", false),
         (header::REFERER, "nowhere", false),
     ] {

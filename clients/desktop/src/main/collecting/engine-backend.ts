@@ -33,7 +33,7 @@ import { Login } from './login';
 import { chooses, DONE, NOTHING, Orders } from './orders';
 import { OwnersPage } from './owners-page';
 import type { Parts } from './parts';
-import { isCutOff, UNCONNECTED } from './refusals';
+import { isCutOff, noScreen, UNCONNECTED } from './refusals';
 import { Rest } from './rest';
 import { Said } from './said';
 import { Schedule } from './schedule';
@@ -95,11 +95,12 @@ export class EngineBackend {
   /** The judged photos that the owner looks through. */
   readonly review: Review;
   readonly #report: () => Promise<boolean>;
+  readonly #openServer: NonNullable<Parts['openServer']>;
   readonly #looking: ReturnType<typeof setInterval>;
   /** Until when the last seen wait for a limit goes. */
   #limited: string | undefined;
 
-  constructor({ updater, ask = async () => ({ status: 0 }), askLibrary = async () => ({ status: 0 }), askVersion = async () => ({ status: 0 }), pictures, judged, dropped, trial, settings = new AppSettings(), own = new Own(), collections = new Collections(), network = () => true, room = async () => true, report = async () => false, logs }: Parts = {}) {
+  constructor({ updater, ask = async () => ({ status: 0 }), askLibrary = async () => ({ status: 0 }), askVersion = async () => ({ status: 0 }), pictures, judged, dropped, trial, settings = new AppSettings(), own = new Own(), collections = new Collections(), network = () => true, room = async () => true, report = async () => false, openServer = async () => undefined, logs }: Parts = {}) {
     this.#updater = updater;
     this.#versions = new ServerVersions(askVersion, () => {
       this.#updater?.server(this.#versions.now.serverBuild);
@@ -114,6 +115,7 @@ export class EngineBackend {
     this.#own = own;
     this.#collections = collections;
     this.#report = report;
+    this.#openServer = openServer;
     const host = () => this.host;
     const changed = () => this.#emit();
     this.#followed = new Followed(collections, this.#photos);
@@ -407,6 +409,10 @@ export class EngineBackend {
         this.#said.words = '점검 보고서를 만들어 폴더에서 보여 드렸습니다. 파일은 이 컴퓨터에만 있습니다.';
         this.#emit();
         return DONE;
+      case 'server-screen': {
+        const instead = await this.#openServer(command.screen);
+        return instead ? this.#said.refuse(...noScreen(instead)) : DONE;
+      }
       case 'schedule': case 'schedule-left': {
         const { ok, words } = await this.#schedule.changes(command, this.#directory.profiles ?? []);
         if (ok) this.tell(words);

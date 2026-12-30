@@ -101,9 +101,9 @@ what is waiting and why, and today's counts. A profile added from the phone says
 it takes effect: with the next collection that an app starts. Photos never appear in
 the progress screen.
 
-Apps open the gallery at the home address, the one in their enrollment (**target**).
-When that address cannot be reached, the app says that the gallery opens at home or over
-the VPN.
+Apps open every screen at the home address, the one in their enrollment, in a window of their
+own. When that address cannot be reached, the app says that the server is reached at home or
+over the VPN. A page that was open comes back by itself with the server.
 
 ### Encryption at home
 
@@ -118,6 +118,10 @@ gateway believes that only from the container itself.
   without encryption.
 - An app sends its own key only after the server vouched for the key of the connection with what
   both know already. [API.md](API.md#encryption) has the steps.
+- The app shows the screens of the server over the encrypted connection. Each time it opens them the
+  server vouches for its key anew, and the window takes this key only. It never goes on without
+  encryption because of an error; only a server from before opens in the browser. The pages get
+  nothing of the app or the computer, and lead to no other address.
 - Browsers use the owner's domain, whose proxy has a certificate that they know.
 
 ## Connecting a computer (target)

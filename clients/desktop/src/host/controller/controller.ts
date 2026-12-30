@@ -1,4 +1,4 @@
-import { powerMonitor, shell } from 'electron';
+import { powerMonitor } from 'electron';
 import type { BrowserWindow } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -29,7 +29,7 @@ import { Diagnostics } from './diagnostics';
 import { Endings, looks, nothing } from './ending';
 import { KeptRun } from './kept-run';
 import { RecoveryView } from './recovery';
-import { giveUpConnecting, lookForServer, serverAddress, waitsToConnect } from './server-address';
+import { giveUpConnecting, lookForServer, waitsToConnect } from './server-address';
 import { Telling, type Told } from './telling';
 import { automaticResumeCancelled, Waiting, type Cooldown } from './waiting';
 import { wordsOf } from './words';
@@ -470,10 +470,6 @@ export class Controller {
           return await this.captions.execute(c);
       }
       if (c.type === 'preferences') return await this.prefer(c.changes);
-      if (c.type === 'open-photo-library') {
-        await shell.openExternal(new URL('/app/gallery', serverAddress(this.bootstrap)).href);
-        return { ok: true, message: 'Photo library opened. Sign in to Administration if prompted.' };
-      }
       if (c.type === 'resume' && this.waiting.current)
         return {
           ok: false,

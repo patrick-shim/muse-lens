@@ -99,7 +99,7 @@ function withoutName({ profile: _, folder: _folder, ...run }: Run): Run {
   return run;
 }
 
-export type MenuAction = 'open' | 'pause' | 'resume' | 'collect' | 'cancel-wait' | 'gallery' | 'settings' | 'quit';
+export type MenuAction = 'open' | 'pause' | 'resume' | 'collect' | 'cancel-wait' | 'server-screen' | 'settings' | 'quit';
 /** `apart` draws a line above it. */
 export type MenuEntry = { label: string; action?: MenuAction; apart?: true };
 
@@ -119,7 +119,7 @@ export function menuEntries(view: AppView, now = new Date()): MenuEntry[] {
   if (state === 'waiting') entries.push({ label: '자동으로 이어서 하기 취소', action: 'cancel-wait' });
   if (state === 'idle' || state === 'done') entries.push({ label: '새 사진 받기', action: 'collect' });
   entries.push(
-    { label: '갤러리', action: 'gallery', apart: true },
+    { label: '갤러리', action: 'server-screen', apart: true },
     { label: '설정', action: 'settings' },
     { label: `버전 ${versionText}`, apart: true },
     { label: '종료', action: 'quit' },

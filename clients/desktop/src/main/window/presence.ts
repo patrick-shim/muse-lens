@@ -131,6 +131,11 @@ export class Presence {
     this.#used = Date.now();
   }
 
+  /** Milliseconds since the owner last did something with the window. */
+  get unused(): number {
+    return this.held ? 0 : Date.now() - this.#used;
+  }
+
   /** Milliseconds until the window is put away, if it will be. */
   get left(): number | undefined {
     const minutes = this.#needs.minutes();
