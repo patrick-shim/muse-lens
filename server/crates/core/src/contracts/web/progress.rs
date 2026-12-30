@@ -48,6 +48,21 @@ pub struct Problem {
     /// Some of the files, below the folder of the photos.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<String>,
+    /// The words for it, for an app or a page from before this kind. Only an answer has them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said: Option<ProblemSaid>,
+}
+
+/// As in `base/situations`. `{who}` is the profile and `{count}` the number.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ProblemSaid {
+    /// Fits in a column.
+    pub label: String,
+    pub title: String,
+    pub text: String,
+    /// The owner is notified once it has lasted so many minutes. Absent: never.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub told_after: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

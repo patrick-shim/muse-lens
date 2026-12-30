@@ -14,6 +14,7 @@ import {
   Skeleton,
   Status,
   Tag,
+  TextField,
   ago,
   count,
   fileSize,
@@ -114,7 +115,7 @@ function Instead({ one, others, busy, onAccept }: { one: WaitingComputer; others
   );
 }
 
-function Row({ one, onDisconnect, onSets }: { one: ConnectedComputer; onDisconnect?: () => void; /** Its sets stayed with it. */ onSets?: () => void }) {
+function Row({ one, onName, onDisconnect, onSets }: { one: ConnectedComputer; onName?: () => void; onDisconnect?: () => void; /** Its sets stayed with it. */ onSets?: () => void }) {
   return (
     <li>
       <div>
@@ -124,6 +125,11 @@ function Row({ one, onDisconnect, onSets }: { one: ConnectedComputer; onDisconne
           {setsOf(one)}
         </span>
       </div>
+      {onName && (
+        <Button tone="quiet" onClick={onName}>
+          이름 바꾸기
+        </Button>
+      )}
       {onDisconnect && (
         <Button tone="quiet" onClick={onDisconnect}>
           연결 끊기
@@ -182,6 +188,7 @@ function HowTo({ address, installers, first }: Pick<Computers, 'address' | 'inst
 export function ComputersScreen({ now }: { now: ComputersNow }) {
   const { facts, problem, refused, busy, read, send } = now;
   const [leaving, setLeaving] = useState<ConnectedComputer>();
+  const [naming, setNaming] = useState<ConnectedComputer>();
   const connected = facts?.computers.filter((one) => one.connected) ?? [];
   const before = facts?.computers.filter((one) => !one.connected) ?? [];
   return (
@@ -198,7 +205,7 @@ export function ComputersScreen({ now }: { now: ComputersNow }) {
             {connected.length ? (
               <ul className="web-list" aria-label="연결된 컴퓨터">
                 {connected.map((one) => (
-                  <Row key={one.id} one={one} onDisconnect={() => setLeaving(one)} />
+                  <Row key={one.id} one={one} onName={() => setNaming(one)} onDisconnect={() => setLeaving(one)} />
                 ))}
               </ul>
             ) : (
@@ -221,8 +228,35 @@ export function ComputersScreen({ now }: { now: ComputersNow }) {
           </div>
         )}
       </div>
+      {naming && <Naming key={naming.id} one={naming} busy={busy} send={send} onClose={() => setNaming(undefined)} />}
       {leaving && <Leaving key={leaving.id} one={leaving} others={connected.filter(({ id }) => id !== leaving.id)} busy={busy} send={send} onClose={() => setLeaving(undefined)} />}
     </Page>
+  );
+}
+
+/** What this screen, the apps and the notices call it. */
+function Naming({ one, busy, send, onClose }: { one: ConnectedComputer; onClose: () => void } & Pick<ComputersNow, 'busy' | 'send'>) {
+  const [name, setName] = useState(one.name);
+  const wanted = name.trim();
+  return (
+    <Dialog open title={`${one.name}의 이름 바꾸기`} onClose={onClose}>
+      <form
+        className="cmp-naming"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void send(`${one.id}/name`, { name: wanted });
+          onClose();
+        }}
+      >
+        <TextField label="새 이름" note="이 화면과 모든 앱에 이 이름으로 보입니다." value={name} maxLength={64} autoFocus autoComplete="off" spellCheck={false} onChange={(event) => setName(event.target.value)} />
+        <div className="cln-actions">
+          <Button tone="primary" type="submit" disabled={busy || !wanted || wanted === one.name}>
+            바꾸기
+          </Button>
+          <Button onClick={onClose}>그대로 두기</Button>
+        </div>
+      </form>
+    </Dialog>
   );
 }
 

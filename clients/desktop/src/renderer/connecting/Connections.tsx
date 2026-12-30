@@ -3,6 +3,7 @@ import { Button, Dialog, Icon, Notice, Panel, SettingRow, Status } from '../../.
 import type { AppView } from '../../shared/view';
 import { ask } from '../parts/bridge';
 import { Enroll } from './Enroll';
+import { Leaving, OwnName } from './OwnComputer';
 import { VersionFacts } from '../parts/Version';
 
 const CONNECTION = {
@@ -70,11 +71,13 @@ function Server({ view, open, onClose }: Shown) {
           <Button icon="refresh-cw" disabled={engine.connection === 'checking'} onClick={() => ask({ type: 'check-connection' })}>
             다시 확인
           </Button>
+          {view.serverCan?.includes('name_computer') && <OwnName key={view.engine.joining.computer} name={view.engine.joining.computer} />}
           <SettingRow title="서버 주소 바꾸기" note="서버를 옮겼거나 다른 서버를 쓸 때 바꿉니다. 새로 연결될 때까지 지금 연결은 그대로 있습니다.">
             <Button disabled={view.run.state === 'working'} onClick={() => setMoving(true)}>
               바꾸기
             </Button>
           </SettingRow>
+          {view.serverCan?.includes('leave_server') && <Leaving view={view} />}
           {view.run.state === 'working' && <p className="sui-small sui-muted">받는 중에는 바꿀 수 없습니다. 먼저 일시정지해 주세요.</p>}
         </>
       )}

@@ -36,6 +36,7 @@ function told(command: Command): Partial<Fields> {
     case 'caption-retry':
       return { photos: command.photos?.join() ?? 'all' };
     case 'caption-name':
+    case 'computer-name':
       return { name: command.name };
     case 'photo-choice':
       return { choice: command.choice, ...(command.from === undefined ? {} : { from: command.from }) };

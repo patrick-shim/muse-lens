@@ -358,6 +358,7 @@ const COMMANDS: &[&str] = &[
     "computers accept 012345 --same Mac",
     "computers decline 012345",
     "computers code --label Mac --minutes 5",
+    "computers edit Mac --rename Desk",
     "computers revoke Mac --yes",
     "computers revoke Mac --sets-end --yes",
     "app-settings list",

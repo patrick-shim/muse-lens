@@ -123,6 +123,7 @@ impl ProgressReader for Work {
                 count: 1,
                 at: None,
                 files: Vec::new(),
+                said: None,
             }];
         }
         Ok(progress)

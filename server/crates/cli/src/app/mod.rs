@@ -87,6 +87,28 @@ impl App<'_> {
         self.command(command).await?;
         self.said().await
     }
+    async fn disconnect(&self, yes: Consent) -> Done {
+        agreed(
+            yes,
+            "이 컴퓨터를 서버에서 뺍니다. 다시 쓰려면 서버에서 다시 수락해야 합니다.",
+            Value::Null,
+        )?;
+        self.once(json!({"type": "disconnect"})).await
+    }
+    async fn computer_name(&self, name: Option<String>) -> Done {
+        if let Some(name) = name {
+            return self
+                .once(json!({"type": "computer-name", "name": name}))
+                .await;
+        }
+        let mut answer = channel::ask(self.folder, json!({"ask": "computers"})).await?;
+        let name = watch::own_name(&answer["computers"].take());
+        self.out.tell(&json!({"name": name}), || match &name {
+            Some(name) => show::clean(name),
+            None => "서버가 이 컴퓨터를 알려 주지 않았습니다.".into(),
+        });
+        Ok(())
+    }
     async fn switch_account(&self, yes: Consent) -> Done {
         agreed(
             yes,
@@ -344,6 +366,8 @@ pub async fn run(arguments: AppArguments, out: &Out) -> Done {
             app.command(json!({"type": "check-connection"})).await?;
             app.connected(60, false).await
         }
+        Command::Disconnect { yes } => app.disconnect(yes).await,
+        Command::ComputerName { name } => app.computer_name(name).await,
         Command::SwitchAccount { yes } => app.switch_account(yes).await,
         Command::Profiles(command) => crate::shared::profiles::run(&app, command, out).await,
         Command::Captions(command) => app.captions(command).await,

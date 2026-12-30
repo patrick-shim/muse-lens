@@ -233,6 +233,7 @@ async fn problems(connection: &mut PgConnection) -> Result<Vec<Problem>> {
                 count: count(row, "count")?,
                 at: row.get::<Option<DateTime<Utc>>, _>("at").map(Into::into),
                 files: Vec::new(),
+                said: None,
             })
         })
         .collect()

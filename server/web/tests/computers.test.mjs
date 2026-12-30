@@ -94,6 +94,22 @@ test('the same machine is accepted without a question, and another one takes the
   assert.deepEqual(asked(), [['accept', undefined], ['accept', pc.id]]);
 });
 
+test('a computer gets another name, but not that of another one', async (t) => {
+  const { page, asked } = await open(t);
+  const dialog = page.getByRole('dialog');
+  const change = dialog.getByRole('button', { name: '바꾸기', exact: true });
+  await button(page, '이름 바꾸기').first().click();
+  assert.equal(await change.isDisabled(), true);
+  await dialog.getByLabel('새 이름').fill(' 부엌 Mac ');
+  await change.click();
+  await page.getByRole('list', { name: '연결된 컴퓨터' }).getByText('부엌 Mac').waitFor();
+  await button(page, '이름 바꾸기').first().click();
+  await dialog.getByLabel('새 이름').fill('작업 PC');
+  await change.click();
+  await page.getByText('다른 컴퓨터가 이미 쓰는 이름입니다').waitFor();
+  assert.deepEqual(asked().map(([step]) => step), ['name', 'name']);
+});
+
 test('what becomes of the sets is asked when a computer leaves, and later of those that stayed', async (t) => {
   const { page, state } = await open(t, { prepare: ({ computers }) => computers.facts.computers.forEach((one) => (one.sets = 2)) });
   const said = [];
@@ -125,11 +141,11 @@ test('a request that ended meanwhile is not taken, and says so', async (t) => {
 test('a computer is disconnected only after a second question', async (t) => {
   const { page, asked } = await open(t);
   const connected = page.getByRole('list', { name: '연결된 컴퓨터' });
-  await connected.getByRole('listitem').filter({ hasText: '작업 PC' }).getByRole('button').click();
+  await connected.getByRole('listitem').filter({ hasText: '작업 PC' }).getByRole('button', { name: '연결 끊기' }).click();
   const question = page.getByRole('dialog');
   await question.getByRole('button', { name: '그대로 두기' }).click();
   assert.deepEqual(asked(), []);
-  await connected.getByRole('listitem').filter({ hasText: '작업 PC' }).getByRole('button').click();
+  await connected.getByRole('listitem').filter({ hasText: '작업 PC' }).getByRole('button', { name: '연결 끊기' }).click();
   await question.getByRole('button', { name: '연결 끊기' }).click();
   await page.getByText('연결을 끊은 컴퓨터 2대').waitFor();
   assert.equal(await connected.getByText('작업 PC').count(), 0);

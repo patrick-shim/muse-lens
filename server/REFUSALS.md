@@ -70,6 +70,7 @@
 | `profile_unknown` | `pass_profile` | claim | 고른 프로필이 그 사이 꺼졌거나 지워졌음. 앱의 목록이 아직 옛것 |
 | `profile_taken` | `pass_profile` | claim | 다른 컴퓨터가 지금 이 프로필을 받는 중이거나 끝나지 않은 다른 작업이 있음 |
 | `sets_full` | `look_again` | chosen | 다른 컴퓨터의 묶음을 가져오려는데 이 컴퓨터에 빈 묶음 자리가 없음. 앱은 까닭을 화면에 알리고 수집은 그대로 함 |
+| `computer_name_taken` | `look_again` | chosen | 컴퓨터에 새 이름을 붙이려는데 다른 컴퓨터가 이미 그 이름을 씀. 연결을 끊은 컴퓨터의 이름도 셈. 앱과 서버 화면이 그 문장을 보이고, 이름은 그대로 둠 |
 | `set_changed` | `look_again` | chosen | 바꾸려는 묶음이 그사이 다른 곳에서 바뀜. 덮어쓰지 않고, 앱은 지금 묶음을 다시 읽어 보여 줌 |
 | `computer_there` | `look_again` | chosen | 가져오거나 지우려는 묶음의 컴퓨터가 방금까지 켜져 있음. 그 컴퓨터에서 바꾸면 됨 |
 | `profile_folderless` | `needs_owner` | claim | 프로필에 폴더가 정해지지 않음 |

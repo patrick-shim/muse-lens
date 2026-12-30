@@ -2,6 +2,7 @@
 // command line. A server from before this has no such answer, and then nothing is shown.
 import { ticks } from '../../host/base/ticks';
 import type { ComputerNow, ComputersNow } from '../../../../../server/generated/web-v1';
+import { plainName } from '../../../../../ui/src/words/computer-names';
 import type { Asked } from '../../shared/computers';
 import type { AskServer } from './server-routes';
 
@@ -38,6 +39,12 @@ export class Computers {
     if (!this.#found) return undefined;
     const old = ticks.now() - this.#well < OLD ? undefined : this.#failed ? 'no_answer' : 'asking';
     return { computers: this.#found, old };
+  }
+
+  /** What the server calls this one. An earlier app gave it a name that says nothing. */
+  get own() {
+    const name = this.#found?.find(({ own }) => own)?.name;
+    return name && plainName(name) === name ? name : undefined;
   }
 
   /** Another server, or one that is there again. */

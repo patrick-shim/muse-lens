@@ -2,7 +2,7 @@
 use super::*;
 use crate::{
     api::{ConnectionsState, connections_router},
-    web_v1::{ComputersState, computer_routes},
+    web_v1::{ComputersState, OwnComputer, computer_routes, own_computer_router},
 };
 use muselens_core::{
     collection::chosen::Leaves,
@@ -52,6 +52,10 @@ impl AgentAdministration for Desk {
     async fn revoke_agent(&self, computer: Uuid, sets: Leaves, who: &str) -> Result<()> {
         self.call(format!("disconnect {computer} {sets:?} {who}"));
         Ok(())
+    }
+    async fn name_agent(&self, computer: Uuid, name: &str, who: &str) -> Result<String> {
+        self.call(format!("name {computer} {name} {who}"));
+        Ok(name.trim().to_owned())
     }
 }
 #[async_trait]
@@ -188,6 +192,70 @@ async fn the_owner_says_what_becomes_of_the_sets_of_a_computer_that_leaves() {
         let called = wanted.map(|sets| format!("disconnect {ONE} {sets:?} fixture-admin"));
         assert_eq!(calls.first(), called.as_ref());
     }
+}
+
+#[tokio::test]
+async fn the_owner_names_a_computer() {
+    let desk = Arc::new(Desk::default());
+    let router = computer_routes().with_state(ComputersState {
+        page: state(Arc::new(Fake::default()), 1).0,
+        desk: desk.clone(),
+        agents: desk.clone(),
+    });
+    let path = format!("/web/v1/computers/{ONE}/name");
+    let ask = async |sent, body: Value| send(&router, "POST", &path, sent, &body.to_string()).await;
+    let good = json!({"request_id": REQUEST, "name": "거실 Mac"});
+    let nobody = Sent {
+        session: false,
+        ..Sent::default()
+    };
+    assert_eq!(ask(nobody, good.clone()).await.0, 401);
+    let nameless = json!({"request_id": REQUEST});
+    assert_eq!(ask(Sent::default(), nameless).await.0, 422);
+    assert!(desk.calls().is_empty());
+    assert_eq!(ask(Sent::default(), good).await.0, 200);
+    let named = format!("name {ONE} 거실 Mac fixture-admin");
+    assert_eq!(desk.calls(), [named.as_str(), "look"]);
+}
+
+#[tokio::test]
+async fn a_connected_computer_changes_only_itself() {
+    let desk = Arc::new(Desk::default());
+    let router = own_computer_router(OwnComputer {
+        agents: Arc::new(Fake::default()),
+        computers: desk.clone(),
+    });
+    let (name, leave) = (
+        "/api/v1/computers/own/name",
+        "/api/v1/computers/own/disconnect",
+    );
+    let wish = r#"{"name":" 거실 Mac "}"#;
+    assert_eq!(from_app(&router, "PUT", name, false, wish).await.0, 401);
+    assert_eq!(from_app(&router, "POST", leave, false, "{}").await.0, 401);
+    for (method, path, wrong) in [
+        ("PUT", name, "{}"),
+        ("PUT", name, r#"{"name":"Mac","id":1}"#),
+        ("POST", leave, ""),
+        ("POST", leave, r#"{"sets_end":true}"#),
+    ] {
+        assert_eq!(from_app(&router, method, path, true, wrong).await.0, 422);
+    }
+    assert!(desk.calls().is_empty());
+    assert_eq!(
+        from_app(&router, "PUT", name, true, wish).await,
+        (200, json!({"name":"거실 Mac"}))
+    );
+    assert_eq!(
+        from_app(&router, "POST", leave, true, "{}").await,
+        (200, json!({"disconnected":true}))
+    );
+    assert_eq!(
+        desk.calls(),
+        [
+            format!("name {COMPUTER}  거실 Mac  {COMPUTER}"),
+            format!("disconnect {COMPUTER} Stay {COMPUTER}"),
+        ]
+    );
 }
 
 #[tokio::test]

@@ -1,5 +1,6 @@
 //! The two addresses that say whether the service runs and whether it can work.
 use super::*;
+use muselens_core::base::features::{self, Feature};
 
 #[derive(Clone)]
 pub(crate) struct Health {
@@ -21,6 +22,7 @@ async fn health() -> impl IntoResponse {
         // The services start only with this very schema, so it is the one that is there.
         "database": muselens_core::DATABASE_VERSION,
         contract::FIELD: Contract::SERVER,
+        features::FIELD: Feature::ALL,
     }))
 }
 pub(super) async fn ready(State(s): State<Health>) -> HttpResult<Response> {

@@ -2423,6 +2423,11 @@
       ],
       "type": "object"
     },
+    "LeaveServer": {
+      "additionalProperties": false,
+      "description": "A connected computer disconnects itself. Its sets stay until the owner says what becomes of\nthem. To come back it asks again, and is the same computer.",
+      "type": "object"
+    },
     "LeftOut": {
       "properties": {
         "photos": {
@@ -2743,6 +2748,24 @@
         }
       ]
     },
+    "NameComputer": {
+      "additionalProperties": false,
+      "description": "Gives a computer another name.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "name"
+      ],
+      "type": "object"
+    },
     "NextRelease": {
       "description": "A release that is not installed yet.",
       "properties": {
@@ -2842,6 +2865,19 @@
       "required": [
         "posts",
         "lists"
+      ],
+      "type": "object"
+    },
+    "OwnName": {
+      "additionalProperties": false,
+      "description": "A connected computer names itself. The answer has the name as it is kept.",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
       ],
       "type": "object"
     },
@@ -3426,6 +3462,17 @@
         "kind": {
           "$ref": "#/$defs/ProblemKind"
         },
+        "said": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProblemSaid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The words for it, for an app or a page from before this kind. Only an answer has them."
+        },
         "username": {
           "type": [
             "string",
@@ -3567,6 +3614,36 @@
           "type": "string"
         }
       ]
+    },
+    "ProblemSaid": {
+      "description": "As in `base/situations`. `{who}` is the profile and `{count}` the number.",
+      "properties": {
+        "label": {
+          "description": "Fits in a column.",
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "told_after": {
+          "description": "The owner is notified once it has lasted so many minutes. Absent: never.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "label",
+        "title",
+        "text"
+      ],
+      "type": "object"
     },
     "Profile": {
       "properties": {
@@ -4264,6 +4341,17 @@
       "required": [
         "parts",
         "problems"
+      ],
+      "type": "object"
+    },
+    "ServerLeft": {
+      "properties": {
+        "disconnected": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "disconnected"
       ],
       "type": "object"
     },

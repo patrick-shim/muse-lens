@@ -2,6 +2,7 @@
 pub mod canonical;
 pub mod contract;
 pub mod error;
+pub mod features;
 pub mod hours;
 pub(crate) mod identity;
 pub mod limits;

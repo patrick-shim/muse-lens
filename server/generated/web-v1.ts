@@ -756,6 +756,12 @@ export interface LargerPhotos {
   since: string;
 }
 
+/**
+ * A connected computer disconnects itself. Its sets stay until the owner says what becomes of
+ * them. To come back it asks again, and is the same computer.
+ */
+export type LeaveServer = Record<string, never>;
+
 export interface LeftOut {
   photos: number;
   reason: LeftToOwner;
@@ -838,6 +844,12 @@ export interface MaintenanceChange {
 /** Where the work stands. */
 export type MaintenanceState = "working" | "stopping" | "stopped" | "starting";
 
+/** Gives a computer another name. */
+export interface NameComputer {
+  name: string;
+  request_id: string;
+}
+
 /** A release that is not installed yet. */
 export interface NextRelease {
   build: number;
@@ -863,6 +875,11 @@ export interface Opened {
   lists: number;
   /** Posts, and everything that the owner opened by hand. */
   posts: number;
+}
+
+/** A connected computer names itself. The answer has the name as it is kept. */
+export interface OwnName {
+  name: string;
 }
 
 /** Why the shared pace makes a computer wait. */
@@ -1030,10 +1047,22 @@ export interface Problem {
   /** Some of the files, below the folder of the photos. */
   files?: string[];
   kind: ProblemKind;
+  /** The words for it, for an app or a page from before this kind. Only an answer has them. */
+  said?: ProblemSaid | null;
   username?: string | null;
 }
 
 export type ProblemKind = "failed_job" | "failed_photos" | "archive" | "database_certificate" | "database_certificate_ended" | "database_full" | "database_read_only" | "kept_names" | "backup_overdue" | "server_disk_full" | "archive_full" | "work_stuck" | "skipped_posts" | "damaged_photos" | "missing_files" | "damaged_files" | "small_photos" | "archive_slow" | "backup_copy_overdue" | "archive_check_failed" | "chosen_late" | "records_broken" | "database_unsafe" | "backup_unproven" | "archive_of_another";
+
+/** As in `base/situations`. `{who}` is the profile and `{count}` the number. */
+export interface ProblemSaid {
+  /** Fits in a column. */
+  label: string;
+  text: string;
+  title: string;
+  /** The owner is notified once it has lasted so many minutes. Absent: never. */
+  told_after?: number | null;
+}
 
 export interface Profile {
   folder?: string | null;
@@ -1239,6 +1268,10 @@ export interface SecureAddress {
 export interface ServerHealth {
   parts: PartHealth[];
   problems: Problem[];
+}
+
+export interface ServerLeft {
+  disconnected: boolean;
 }
 
 /** `GET /web/v1/update`: the version of this server and its next one. */

@@ -49,6 +49,7 @@ routes! {
     COMPUTER_INSTALLER = "GET" "/web/v1/computers/installers/{file}";
     COMPUTER_ACCEPT = "POST" "/web/v1/computers/requests/{id}/accept";
     COMPUTER_DECLINE = "POST" "/web/v1/computers/requests/{id}/decline";
+    COMPUTER_NAME = "POST" "/web/v1/computers/{id}/name";
     COMPUTER_DISCONNECT = "POST" "/web/v1/computers/{id}/disconnect";
     COMPUTER_CODE = "POST" "/clients/enrollment";
     STORAGE = "GET" "/storage";

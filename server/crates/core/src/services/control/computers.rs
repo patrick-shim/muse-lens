@@ -50,7 +50,10 @@ pub trait AgentAdministration: Send + Sync {
         lifetime_minutes: i64,
     ) -> Result<String>;
     /// All or nothing: with sets that cannot go where they should it stays connected.
+    /// `actor` is the owner, or the number of the computer that leaves by itself.
     async fn revoke_agent(&self, agent_id: Uuid, sets: Leaves, actor: &str) -> Result<()>;
+    /// Returns the name as it is kept. No two computers have the same.
+    async fn name_agent(&self, agent_id: Uuid, name: &str, actor: &str) -> Result<String>;
 }
 #[async_trait]
 pub trait Agents: Send + Sync {

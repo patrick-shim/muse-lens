@@ -83,6 +83,9 @@ export type Pause = { situation: 'pace' | 'rest' | 'too_many_requests'; from: nu
 
 export type Theme = 'system' | 'light' | 'dark';
 
+/** What a server may be able to do that one from before could not: `core/src/base/features.rs`. */
+export type Feature = 'name_computer' | 'leave_server';
+
 export type AppView = {
   version: string;
   build: number;
@@ -97,6 +100,8 @@ export type AppView = {
   serverMade?: number;
   /** The version of the database behind it. */
   databaseVersion?: number;
+  /** What that server can do beside what every one can. */
+  serverCan?: readonly Feature[];
   serverReachable: boolean;
   /** The versions of this app and the server do not fit. With `server_behind` they still collect together. */
   mismatch?: 'update_required' | 'server_too_old' | 'server_behind';
@@ -525,6 +530,10 @@ export type Command =
   | { type: 'enroll'; code: string; computer: string }
   /** Waits no longer for the owner to accept this computer. */
   | { type: 'enroll-stop' }
+  /** What the server and the other computers call this one. */
+  | { type: 'computer-name'; name: string }
+  /** The server takes this computer no longer, until its owner accepts it again. */
+  | { type: 'disconnect' }
   /** Pauses and puts the work aside, so another profile can be chosen. */
   | { type: 'stop' }
   /** The owner knows which files could not be read. */

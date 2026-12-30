@@ -7,6 +7,8 @@ export const SERVER = '/api/v1';
 export const ROUTES = [
   'GET /health',
   'GET /computers',
+  'PUT /computers/own/name',
+  'POST /computers/own/disconnect',
   'GET /captions',
   'GET /photo-choice',
   'PUT /photo-choice',

@@ -580,6 +580,12 @@ export const REFUSALS: Record<string, Words> & { unknown: Words } = {
     "tone": "warn",
     "youCan": "지금 캡션을 확인하고 다시 해 주세요."
   },
+  "computer_name_taken": {
+    "doing": "이름을 바꾸지 않았습니다. 연결을 끊은 컴퓨터의 이름도 그 기록에 남아 있습니다.",
+    "title": "다른 컴퓨터가 이미 쓰는 이름입니다",
+    "tone": "warn",
+    "youCan": "다른 이름을 적어 주세요."
+  },
   "computer_there": {
     "doing": "묶음은 그대로 두었습니다.",
     "title": "그 컴퓨터의 앱이 방금까지 켜져 있었습니다",

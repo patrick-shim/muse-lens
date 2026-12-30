@@ -198,6 +198,12 @@ pub async fn api_application(
             pool.clone(),
         )),
     }))
+    .merge(web_v1::own_computer_router(web_v1::OwnComputer {
+        agents: Arc::clone(&state.agents),
+        computers: Arc::new(pg::computers::agents::AgentAdministrationRepository::new(
+            pool.clone(),
+        )),
+    }))
     .merge(web_v1::chosen_router(web_v1::AppChosen {
         agents: Arc::clone(&state.agents),
         store: Arc::new(pg::collection::chosen::ChosenRepository::new(pool.clone())),
