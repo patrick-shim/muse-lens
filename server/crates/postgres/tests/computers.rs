@@ -512,6 +512,7 @@ async fn what_one_process_hears_the_other_knows(pool: &PgPool) {
         stands: ComputerStands::Working,
         words: "받는 중".into(),
         takes: vec![ComputerOrder::Pause],
+        work: None,
         ended,
     };
     let until = async |there: &dyn Fn() -> bool| {

@@ -1455,6 +1455,17 @@
         "words": {
           "description": "For the owner, as its own screen says it.",
           "type": "string"
+        },
+        "work": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SaidWork"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Absent while it has nothing in hand."
         }
       },
       "required": [
@@ -4415,6 +4426,36 @@
       ],
       "type": "object"
     },
+    "SaidWork": {
+      "additionalProperties": false,
+      "description": "What a computer has in hand, with the numbers that its own screen shows.",
+      "properties": {
+        "post": {
+          "description": "The posts that are done and how many there are. Absent until the list was read.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "posts": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "username": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "username"
+      ],
+      "type": "object"
+    },
     "SamePage": {
       "properties": {
         "next_cursor": {
@@ -4565,6 +4606,17 @@
         },
         "words": {
           "type": "string"
+        },
+        "work": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SaidWork"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Absent while it has nothing in hand."
         }
       },
       "required": [

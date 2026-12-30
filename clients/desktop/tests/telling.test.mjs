@@ -28,6 +28,24 @@ test('what it says of itself is what its own screen says, and it takes only what
   assert.deepEqual(says({ state: 'working' }, { update: { state: 'installing' } }), ['resting', '새 버전으로 바꾸는 중', []]);
 });
 
+test('another computer shows the same numbers as its own screen, whatever the server recorded', () => {
+  const shows = (work, said) => {
+    const [{ profile, folder, done, total }] = computersView({ computers: [{ ...pc, work, said }] }, idle, {}, NOW);
+    return [profile, folder, done, total];
+  };
+  const says = (run) => ownState({ run: { ...idle, ...run }, engine: { connection: 'connected', choices: [] } }, NOW);
+  const run = { state: 'working', profile: 'demo_jiwoo', folder: '지우', postsDone: 20, postsTotal: 444 };
+  const recorded = { username: 'demo_jiwoo', folder: '지우', post: 12, posts: 444 };
+  for (const state of ['working', 'waiting', 'paused', 'needs_you']) assert.deepEqual(shows(recorded, says({ ...run, state })), ['demo_jiwoo', '지우', 20, 444], state);
+  // Before its list was read it has no number of its own.
+  assert.deepEqual(shows(recorded, says({ ...run, postsDone: 0, postsTotal: undefined })), ['demo_jiwoo', '지우', 12, 444]);
+  // The server hears of the next profile a little later.
+  assert.deepEqual(shows({ ...recorded, username: 'demo_sora', folder: '소라' }, says(run)), ['demo_jiwoo', undefined, 20, 444]);
+  assert.deepEqual(shows(recorded, says({})), [undefined, undefined, undefined, undefined]);
+  assert.deepEqual(shows(recorded, { stands: 'working', words: '받는 중', takes: [] }), ['demo_jiwoo', '지우', 12, 444]);
+  assert.deepEqual(says({ ...run, state: 'done' }).work, undefined);
+});
+
 test('another computer is told by its own words, and reads as asked until it is done', () => {
   const its = (more) => {
     const [{ state, words, takes, profile }] = computersView({ computers: [{ ...pc, ...more }] }, idle, {}, NOW);

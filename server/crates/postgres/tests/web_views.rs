@@ -645,6 +645,26 @@ async fn every_computer_is_told_with_its_work(pool: &PgPool, owner: &PgPool) {
     );
     assert_eq!((of(pc).online, of(pc).work), (true, None));
 
+    // It goes further, and then opens an album or looks at the list once more. Its app says how
+    // far the posts are also then. One from before this does not, and its earlier run counts.
+    for (progress, post) in [
+        (
+            r#"{"phase":"carousel_ingest","slide":2,"post":8,"total":9}"#,
+            8,
+        ),
+        (r#"{"phase":"discovery","pass":2,"observed":36}"#, 7),
+    ] {
+        sqlx::query(
+            "UPDATE library.job_runs SET progress=$1::jsonb WHERE id='92000000-0000-4000-8000-000000000001'",
+        )
+        .bind(progress)
+        .execute(owner)
+        .await
+        .unwrap();
+        let work = now().await(mac).work.unwrap();
+        assert_eq!((work.post, work.posts), (Some(post), Some(9)), "{progress}");
+    }
+
     // Instagram stops it, and its work waits.
     had(1, 2, "released", Some("RateLimited")).await;
     let of = now().await;

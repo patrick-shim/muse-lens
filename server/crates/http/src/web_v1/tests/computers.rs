@@ -321,6 +321,10 @@ async fn a_computer_says_its_state_and_gets_what_others_ask_of_it() {
     wrong["words"] = json!("a\nb");
     assert_eq!(says(wrong).await.0, 422);
 
+    let mut more = working.clone();
+    more["work"] = json!({"username":"sample.account","post":5,"posts":4});
+    assert_eq!(says(more.clone()).await.0, 422, "more posts than there are");
+
     let order = format!("/web/v1/computers/{COMPUTER}/order");
     let asks = |what: &str| json!({"request_id": REQUEST, "order": what}).to_string();
     let owner = async |body: &str| send(&page, "POST", &order, Sent::default(), body).await;

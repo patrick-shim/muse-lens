@@ -6,7 +6,8 @@ use crate::{
     Error, Result,
     base::refusals::Refusal,
     contracts::orders::{
-        ComputerOrder, ComputerSaid, GivenOrder, LastOrder, OrderEnded, OrderState, SayState,
+        ComputerOrder, ComputerSaid, GivenOrder, LastOrder, OrderEnded, OrderState, SaidWork,
+        SayState,
     },
 };
 use async_trait::async_trait;
@@ -117,7 +118,8 @@ impl Board {
         let all = self.all();
         let words = all.iter().filter_map(|(computer, one)| {
             let (at, said) = one.said.as_ref()?;
-            (now - *at < HOLDS).then(|| format!("{computer}:{}", said.words))
+            let far = said.work.as_ref().and_then(|work| work.post);
+            (now - *at < HOLDS).then(|| format!("{computer}:{}:{far:?}", said.words))
         });
         words.collect::<Vec<_>>().join("|")
     }
@@ -145,7 +147,7 @@ impl Board {
 /// What a computer says, when it can be shown as it is.
 ///
 /// # Errors
-/// The words are empty, too long or hold signs that are none.
+/// The words are empty, too long or hold signs that are none, or the posts are more than all.
 pub fn news_of(computer: Uuid, said: SayState) -> Result<Vec<News>> {
     let plain = |words: &str| {
         words.chars().count() <= LONGEST
@@ -153,7 +155,12 @@ pub fn news_of(computer: Uuid, said: SayState) -> Result<Vec<News>> {
             && !words.contains(char::is_control)
     };
     let ended = said.ended.as_ref().and_then(|ended| ended.words.as_deref());
-    if !plain(&said.words) || !ended.is_none_or(plain) || said.takes.len() > MOST {
+    let counted = |work: &SaidWork| plain(&work.username) && work.post <= work.posts;
+    if !plain(&said.words)
+        || !ended.is_none_or(plain)
+        || said.takes.len() > MOST
+        || !said.work.as_ref().is_none_or(counted)
+    {
         return Err(Error::invalid("The state of the computer cannot be shown."));
     }
     let mut news = vec![News::Said(
@@ -162,6 +169,7 @@ pub fn news_of(computer: Uuid, said: SayState) -> Result<Vec<News>> {
             stands: said.stands,
             words: said.words,
             takes: said.takes,
+            work: said.work,
         },
     )];
     news.extend(said.ended.map(|ended| News::Ended(computer, ended)));
@@ -202,6 +210,7 @@ mod tests {
             stands: ComputerStands::Working,
             words: "받는 중".into(),
             takes: takes.to_vec(),
+            work: None,
             ended,
         }
     }
@@ -281,6 +290,24 @@ mod tests {
                 ..says(&[], None)
             };
             assert!(news_of(Uuid::new_v4(), said).is_err());
+        }
+        for (username, post, posts, shown) in [
+            ("fixture", Some(20), Some(444), true),
+            ("fixture", None, None, true),
+            ("fixture", Some(445), Some(444), false),
+            ("fixture", Some(1), None, false),
+            ("", Some(1), Some(2), false),
+        ] {
+            let work = SaidWork {
+                username: username.into(),
+                post,
+                posts,
+            };
+            let said = SayState {
+                work: Some(work),
+                ..says(&[], None)
+            };
+            assert_eq!(news_of(Uuid::new_v4(), said).is_ok(), shown, "{post:?}");
         }
     }
 }

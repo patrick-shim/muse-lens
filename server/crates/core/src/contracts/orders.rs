@@ -29,6 +29,18 @@ pub enum ComputerOrder {
     Update,
 }
 
+/// What a computer has in hand, with the numbers that its own screen shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SaidWork {
+    pub username: String,
+    /// The posts that are done and how many there are. Absent until the list was read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub post: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub posts: Option<u32>,
+}
+
 /// What a computer said of itself in the last minute.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ComputerSaid {
@@ -37,6 +49,9 @@ pub struct ComputerSaid {
     pub words: String,
     /// What it can be asked to do just now.
     pub takes: Vec<ComputerOrder>,
+    /// Absent while it has nothing in hand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work: Option<SaidWork>,
 }
 
 /// `PUT /api/v1/computers/own/state`, a few times a minute and when something changed.
@@ -47,6 +62,9 @@ pub struct SayState {
     pub words: String,
     #[serde(default)]
     pub takes: Vec<ComputerOrder>,
+    /// Absent while it has nothing in hand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work: Option<SaidWork>,
     /// What became of the order that an earlier answer brought.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended: Option<OrderEnded>,
