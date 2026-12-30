@@ -53,6 +53,38 @@ server, the `person` check, and the look for the same photo in the `archive`, wh
 that are kept need. The person check here is a stand-in, so its time says nothing about the real
 one. A real app writes the same lines: `muselens app logs`, `Slide 1: time …`.
 
+## The long test (긴 시험)
+
+`long.sh` is the last test before a version counts as finished: hours or days with everything
+together, and a report that is read in a minute.
+
+```sh
+bash tests/soak/long.sh --hours 7 --from 248     # begins with build 248 and is updated to this checkout on the way
+bash tests/soak/long.sh --hours 72 --from 248
+bash tests/soak/long.sh --hours 0.5              # a rehearsal, which cannot judge growth
+```
+
+- **Quiet stretches** take turns with **stretches in which something breaks**, at most six hours each
+  (`long/plan.mjs`). In a quiet one the app and the server run on without a new start, people publish,
+  the app collects and captions are written. In the other ones every scenario of the list comes once
+  before any comes twice.
+- **Updates** come at the beginning of each stretch with trouble, while photos are on their way: the server, then
+  the app. The first ones lead from `--from` to this checkout, later ones install the same version
+  again. The files of the app are exchanged by the test, as by somebody who installs it by hand. That the
+  updater fetches, checks and installs a package is not tried here.
+- **After every turn** the books are compared, and what the app, the server and the database hold is
+  written down. A failure does not end the run: its logs are kept, everything is put right, and it
+  goes on with new profiles. It only ends when it could not be put right.
+- `long/verdict.mjs` says what counts as growth: the usual size late in a stretch against the one early
+  in it. A single peak is none.
+- The days of rest that protect the account pass at once between two turns, as in every scenario here.
+  So a run collects far more than an owner does in the same time.
+
+The folder of the report has `report.md` (written anew after each turn, so it can be read on the
+way), `run.json`, `looks.jsonl` with every look, `run.log`, and a folder for each failure. A file
+named `stop` in it ends the run after the present turn. It passes with nothing missing, nothing twice, no failure, nothing that
+only grows and no hand of the owner.
+
 ## From nothing to the first photo
 
 `first-photo.mjs` begins where an owner begins: a server that was only just installed, and an app that

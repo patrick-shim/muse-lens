@@ -32,14 +32,21 @@ export async function startServer({ folder, name, image, port, profiles, muselen
     await docker('run', '--rm', '--network', 'none', '--volumes-from', name, '--entrypoint', '/bin/sh', 'postgres:18.4-bookworm', '-c', command);
     await server.power.back();
   };
+  /** What runs now: after an update it is the next version, also with other settings. */
+  let now = { image, source };
   const server = {
     address: `http://127.0.0.1:${port}`,
     /** It ended in the middle of its work once. What it was writing stays for a day. */
     wasCut: false,
     /** The next version takes its place, as an update does it. Only with `--next-image`. */
-    async update() { await shellWith(nextSource ? { NEXT_SOURCE: system.folder(nextSource) } : {}, 'replace', system.folder(folder), name, nextImage); await server.ready(); },
+    async update() {
+      const step = nextSource && now.source !== nextSource;
+      await shellWith(step ? { NEXT_SOURCE: system.folder(nextSource) } : {}, 'replace', system.folder(folder), name, nextImage ?? image);
+      now = { image: nextImage ?? image, source: nextSource ?? source };
+      await server.ready();
+    },
     /** The same one with other settings, until the next `with` or `update`. */
-    async with(...settings) { await shell('replace', system.folder(folder), name, image, ...settings); await server.ready(); },
+    async with(...settings) { await shell('replace', system.folder(folder), name, now.image, ...settings); await server.ready(); },
     /** What is in the archive, by path: the SHA-256 of each file. */
     async files() {
       const said = await docker('exec', '-w', '/archive', container, 'find', '.', '-type', 'f', '-exec', 'sha256sum', '-z', '{}', '+');
@@ -207,6 +214,36 @@ export async function startServer({ folder, name, image, port, profiles, muselen
     },
     /** All that its programs wrote, whole, with what is no line of the log. */
     said: () => run('docker', ['logs', container], { maxBuffer: 256 * 1024 * 1024 }).then(({ stdout, stderr }) => stdout + stderr),
+    /** Whatever a scenario that failed left off, hanging, slow or read-only is as it should be. */
+    async mend() {
+      const not = () => undefined;
+      await server.database.goOn().catch(not);
+      await docker('start', name);
+      await server.database.slow(0);
+      await until('the database', 120, () => server.database.readOnly(false).then(() => true, not), 1_000);
+      await server.storage.comeBack().catch(not);
+      await docker('start', container);
+      await server.ready();
+      await server.ask('maintenance', 'start', '--wait', '--timeout', '300');
+    },
+    /** What it says of itself: its version and build. */
+    version: async () => { const { version, build } = await (await server.page('/healthz')).json(); return { version, build }; },
+    /** What the server and the database hold now. Memory is what each program has for itself, without what they share or only read from files. */
+    async holds() {
+      // As the user of these programs: the root of a container without rights may not look at them.
+      const inside = async (where, user, ...folders) => {
+        const said = await docker('exec', ...user, where, 'sh', '-c',
+          `cat /proc/[0-9]*/status 2>/dev/null | awk '/^RssAnon/ { sum += $2 } END { print sum + 0 }'; ls /proc/[0-9]*/fd 2>/dev/null | grep -c '^[0-9]'; ${folders.map((folder) => `du -sk ${folder} | cut -f1; `).join('')}`);
+        const [memory, files, ...sizes] = said.trim().split('\n').map(Number);
+        return { memory: Math.round(memory / 1024), files, sizes: sizes.map((kib) => Math.round(kib / 1024)) };
+      };
+      const one = await inside(container, [], '/archive', '/archive/.instagram-tmp', '/var/lib/muselens/staging', '/var/lib/muselens/staging/logs');
+      const base = await inside(name, ['--user', 'postgres']);
+      const [{ size, connections, wal }] = await server.rows(`SELECT (pg_database_size(current_database())/1048576.0)::numeric(12,1)::float8 AS size,
+        (SELECT count(*)::int FROM pg_stat_activity WHERE backend_type='client backend') AS connections, (SELECT (sum(w.size)/1048576)::int FROM pg_ls_waldir() w) AS wal`);
+      const [archive, coming, staging, logs = 0] = one.sizes;
+      return { server: one.memory, serverFiles: one.files, database: base.memory, databaseDisk: size, connections, wal, archive, waiting: coming + staging - logs };
+    },
     /** The passwords and keys that it was started with. */
     async secrets() {
       const files = await readdir(join(folder, 'private'), { recursive: true, withFileTypes: true });
