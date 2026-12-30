@@ -10,7 +10,7 @@ type Screen = { path: string; label: string; icon: IconName; group?: string; hom
 
 export const SCREENS = inEachLanguage(() => {
   const photos = say('Photos');
-  const collecting = say('Collecting');
+  const collecting = say('Collecting photos');
   const system = say('System');
   return {
     progress: { path: '/app/progress', label: say('Overview'), icon: 'activity', words: say('today, running, waiting, problems') },
@@ -55,7 +55,7 @@ export const SCREENS = inEachLanguage(() => {
       icon: 'settings-2',
       group: system,
       views: {
-        collecting: { label: say('Collecting'), icon: 'activity', home: true, words: say('speed, limit, hours, photos to keep') },
+        collecting: { label: say('Collecting photos'), icon: 'activity', home: true, words: say('speed, limit, hours, photos to keep') },
         range: { label: say('Dates and posts'), icon: 'calendar-clock', home: true, words: say('first day, last day, number of posts, retry, time zone') },
         captions: { label: say('Captions'), icon: 'sparkles', home: true, words: say('model, Ollama') },
         apps: { label: say('Apps'), icon: 'laptop', home: true, words: say('theme, window, start') },
