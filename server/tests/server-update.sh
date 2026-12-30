@@ -179,7 +179,7 @@ head -c 5000 "$work/shop/server.tar" | as_operator tee "$home/updates/inbox/161/
 pass
 finds 0.00.12 161 "$old"
 grep -q '^server.tar from 5000$' "$work/serve.log" || fail 'the download did not go on'
-[[ $(ls "$work/backups"/*scheduled*.dump | wc -l) == 1 ]] || fail 'no backup'
+[[ $(ls "$work/backups"/*before-update*.dump | wc -l) == 1 && -z $(find "$work/backups" -name '*scheduled*') ]] || fail 'no backup of its own kind'
 [[ $(status apps) == 161 ]] || fail 'apps'
 cmp "$home/updates/shared/apps/161/MuseLens.dmg" "$work/shop/MuseLens.dmg"
 [[ $(cat "$home/bin/muselens-ops") == 161 && -x $home/bin/muselens-ops ]] || fail 'the programs'
@@ -245,11 +245,11 @@ finds 0.00.31 163 "$old"
 [[ $(status state) == up_to_date && -z $(status problem) ]] || fail 'the updater does not leave a trial alone'
 
 echo '== a trial that replaces a trial has a backup, too, or does not happen'
-scheduled() { ls "$work/backups"/*scheduled*.dump | wc -l; }
-before=$(scheduled)
+made() { ls "$work/backups"/*before-update*.dump | wc -l; }
+before=$(made)
 checked_out 0.00.311 true
 said=$(try)
-[[ $said == *'No new backup. The last one: 20'* && $(scheduled) == "$before" ]] || fail 'a backup from just now is enough'
+[[ $said == *'No new backup. The last one: 20'* && $(made) == "$before" ]] || fail 'a backup from just now is enough'
 touch -d '27 hours ago' "$work/backups"/*.manifest.json
 as_operator chmod 500 "$work/backups"
 ! try || fail 'a trial without a backup'
@@ -258,7 +258,7 @@ finds 0.00.311 163 "$old"
 [[ $(status state) == up_to_date ]] || fail 'the status after a failed backup'
 checked_out 0.00.31 true
 said=$(try)
-[[ $said == *'A new one is made.'* && $(scheduled) == $((before + 1)) ]] || fail 'no backup before a trial replaced a trial'
+[[ $said == *'A new one is made.'* && $(made) == $((before + 1)) ]] || fail 'no backup before a trial replaced a trial'
 finds 0.00.31 163 "$old"
 
 echo '== one that does not answer is replaced by the trial before, and a database change is refused'
@@ -285,7 +285,7 @@ checked_out 0.00.41 true
 cp "$work/scripts/${new:0:16}-${old:0:16}.sql" "$stand/operations/sql/changes/"
 ! try || fail 'a change without the word for it'
 finds 0.00.31 163 "$old"
-kept() { ls "$work/backups"/*.dump | grep -vc scheduled || true; }
+kept() { ls "$work/backups"/*.dump | grep -vcE 'scheduled|before-update' || true; }
 before=$(kept) published=$(sha256sum < "$home/current/bin/muselens-ops")
 checked_out 0.00.41 false
 ! try database || fail 'a broken trial with a changed database'

@@ -1,12 +1,14 @@
-//! Makes a set: dump, check, publish, verify, then keep the newest scheduled ones.
+//! Makes a set: dump, check, publish, verify, then keep the newest of its kind.
 use super::{names::Kind, *};
 
-/// Who asked for a set. Only the schedule's own sets are ever pruned.
+/// Who asked for a set. Only the sets of the schedule and of updates are ever pruned.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Origin {
     Operator,
     /// Right before a change of the database. It is copied to the second folder as well.
     Change,
+    /// Before a new version is installed. It is copied as well.
+    Update,
     Schedule,
 }
 /// A verified set, and what is worth telling about it.
@@ -14,7 +16,7 @@ pub struct MadeBackup {
     pub path: PathBuf,
     /// Only the recovery key opens it.
     pub locked: bool,
-    /// Older scheduled ones that could not be proven whole.
+    /// Older ones of its kind that could not be proven whole.
     pub unverified_sets: usize,
     /// Remains of killed runs that this account could not clear.
     pub uncleared_leftovers: usize,
@@ -33,6 +35,11 @@ pub async fn create_before_change(settings: &DeploymentSettings) -> Result<MadeB
 /// The daily backup: create, verify, then keep the newest scheduled sets.
 pub async fn create_scheduled(settings: &DeploymentSettings) -> Result<MadeBackup> {
     create_set(settings, Origin::Schedule).await
+}
+/// The one before a new version of the server: create, verify, then keep the newest of these. They
+/// are counted apart, so a day with many versions takes nothing from the daily ones.
+pub async fn create_before_update(settings: &DeploymentSettings) -> Result<MadeBackup> {
+    create_set(settings, Origin::Update).await
 }
 async fn create_set(settings: &DeploymentSettings, origin: Origin) -> Result<MadeBackup> {
     let directory = Directory::open(&settings.backup_directory, true, true)?;
@@ -53,6 +60,7 @@ async fn create_set(settings: &DeploymentSettings, origin: Origin) -> Result<Mad
     let name = match origin {
         Origin::Schedule => Kind::Scheduled.name(database, Utc::now()),
         Origin::Change => Kind::BeforeChange.name(database, Utc::now()),
+        Origin::Update => Kind::BeforeUpdate.name(database, Utc::now()),
         Origin::Operator => format!(
             "{database}-{}-{}.dump",
             Utc::now().format("%Y%m%dT%H%M%SZ"),
@@ -107,7 +115,7 @@ async fn create_set(settings: &DeploymentSettings, origin: Origin) -> Result<Mad
     // Retention runs only now, so a failed backup leaves every older set in place.
     let unverified_sets = match origin {
         // Beside a copy that still runs the next one removes them.
-        Origin::Schedule if alone.is_ok() => {
+        Origin::Schedule | Origin::Update if alone.is_ok() => {
             retention::retain_newest(&directory, &verified, settings.backup_keep)?
         }
         _ => 0,

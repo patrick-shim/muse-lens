@@ -79,12 +79,14 @@ async fn work(
             verify,
             scheduled,
             before_change,
+            before_update,
             rehearse,
         } => {
             let wish = backups::Wish {
                 verify,
                 scheduled,
                 before_change,
+                before_update,
                 rehearse,
             };
             backups::make(&settings, wish, out).await?;

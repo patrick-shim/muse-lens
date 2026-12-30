@@ -150,6 +150,27 @@ fn sets_from_before_a_change_are_counted_on_their_own() {
 }
 
 #[test]
+fn versions_of_one_day_take_no_night_from_the_copies() {
+    let folders = folders(3);
+    let nights: Vec<_> = (1..=3).map(|day| folders.made(day)).collect();
+    folders.copies.bring().unwrap();
+    // From before updates had a kind of their own.
+    let mixed: Vec<_> = (0..4).map(|_| folders.made(3)).collect();
+    for _ in 0..4 {
+        folders.made_as(Kind::BeforeUpdate, 3);
+    }
+    let done = folders.copies.bring().unwrap();
+    let there = folders.dumps();
+    assert!(nights[..2].iter().all(|night| there.contains(night)));
+    let same_day = mixed.iter().chain(&nights[2..]);
+    assert_eq!(same_day.filter(|set| there.contains(set)).count(), 1);
+    assert_eq!((there.len(), done.copies.len()), (6, 6));
+    // Nothing is copied only to go again.
+    let again = folders.copies.bring().unwrap();
+    assert_eq!((again.added, again.removed), (0, 0));
+}
+
+#[test]
 fn a_backup_is_made_beside_a_copy_that_hangs() {
     let folders = folders(2);
     folders.made(1);

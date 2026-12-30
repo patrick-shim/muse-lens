@@ -79,6 +79,7 @@
 | 기록이 서로 어긋남 | 하루에 한 번 스스로 찾아 알림. 고치지 않음 | `every_broken_promise_is_found` |
 | DB가 디스크를 기다리지 않게 바뀜 | 알림 | `a_database_that_does_not_wait_is_found` |
 | 백업하는 도중에 디스크가 차거나 끊기거나 파일이 깨짐 | 전의 백업은 그대로. 온전한 것만 백업으로 셈 | `tests/compact-backup.sh` |
+| 하루에 여러 버전을 설치함 | 설치 전의 백업은 따로 세므로 매일의 백업을 밀어내지 않음. 같은 날의 백업이 여럿이면 다른 날의 하나뿐인 백업보다 먼저 지움 | `tests/compact-backup.sh`, `backup/names.rs` |
 | DB를 잃음 | 백업에서 `restore`. 도중에 끊기면 같은 명령을 다시 | `tests/compact-backup.sh` |
 | 서버 컴퓨터를 잃음 | 잠긴 백업의 복사본과 복구 열쇠로 설정, 설치 때의 비밀번호, DB를 새 컴퓨터에 되돌림([안내](operations/README.md#a-server-computer-that-is-lost)) | `tests/first-install.sh`, `tests/compact-backup.sh` |
 | 되살린 백업보다 NAS가 새것임 | NAS의 사진은 그대로 두고 DB가 따라감. 있는 사진은 다시 받지 않음 | `compact_media/restored.rs` |

@@ -406,6 +406,15 @@ copies --now | grep -q '"added":1' || fail 'the copy of the change'
 for end in '' .sha256 .manifest.json; do cmp "$work/backups/$change$end" "$share/$change$end" || fail 'the copy of the change differs'; done
 copies --verify | grep -q '"whole":9' || fail 'the copies with a change are not whole'
 
+echo '== backups from before new versions are counted apart, here and on the share'
+nights=$(scheduled_sets) changes=$(ls "$work/backups" | grep -c 'before-change.*dump$')
+for run in 1 2 3; do ops --before-update > /dev/null 2>&1 || fail "backup $run before an update"; done
+updates() { find "$1" -maxdepth 1 -name 'muselens_db-before-update-*.dump' | wc -l; }
+[[ $(updates "$work/backups") == 2 && $(updates "$share") == 0 ]] || fail 'the two newest before an update were expected'
+[[ $(scheduled_sets) == "$nights" && $(ls "$work/backups" | grep -c 'before-change.*dump$') == "$changes" ]] || fail 'an update took the place of a night'
+copies --now | grep -q '"added":2' || fail 'the copies of the updates'
+[[ $(shared_sets) == "$nightly" && $(updates "$share") == 2 ]] || fail 'an update took the place of a scheduled copy'
+
 echo '== a share that goes away and comes back, as after a restart, is caught up'
 umount "$work/share"
 for run in 1 2; do

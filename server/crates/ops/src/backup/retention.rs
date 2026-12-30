@@ -1,8 +1,10 @@
-//! Bounded retention for the sets the daily schedule made, run only after a new one is verified.
+//! Bounded retention for the sets that the daily schedule and the updates of the server made, run
+//! only after a new one is verified.
 //!
-//! Only dumps named `<database>-scheduled-<time>-<uuid>.dump` and their two sidecars are ever
-//! considered. Manual backups and those from before a change, directories and every other entry are left
-//! alone. A scheduled set that cannot be proven whole is neither counted nor removed.
+//! Only dumps named `<database>-<kind>-<time>-<uuid>.dump` of the kind of the new one, and their two
+//! sidecars, are ever considered: an update never removes a daily set. Manual backups and those from
+//! before a change, directories and every other entry are left alone. A set that cannot be proven
+//! whole is neither counted nor removed.
 
 use std::{collections::BTreeSet, fs::File};
 
@@ -15,7 +17,7 @@ use super::{
     BackupManifest, COMPACT_EPOCH, VerifiedBackup,
     bound::{BoundFile, names, open_entry, owned_regular_file, unlink},
     checksum_file, manifest_payload,
-    names::{Kind, is_scheduled_dump, set_of},
+    names::{Kind, set_of},
 };
 use crate::base::filesystem::Directory;
 
@@ -45,7 +47,7 @@ fn same_family(manifest: &BackupManifest, newest: &BackupManifest) -> bool {
         && identity.migration_ledger == [recorded.clone()]
 }
 
-/// One scheduled set whose three members were proven to belong together.
+/// One set whose three members were proven to belong together.
 struct VerifiedSet {
     created_at: DateTime<Utc>,
     name: String,
@@ -110,21 +112,21 @@ impl Plan {
             .file_name()
             .and_then(|value| value.to_str())
             .ok_or_else(|| Error::invalid("The verified backup filename is invalid."))?;
-        if verified.path.parent() != Some(directory.path()) || !is_scheduled_dump(newest, database)
-        {
+        let kind = Kind::of(newest, database).filter(|kind| *kind != Kind::BeforeChange);
+        let Some(kind) = kind.filter(|_| verified.path.parent() == Some(directory.path())) else {
             return Err(Error::invalid(
-                "Retention follows only a scheduled backup in its own directory.",
+                "Retention follows only a daily backup or one before an update, in its own directory.",
             ));
-        }
+        };
         let mut bases = BTreeSet::new();
         for name in names(directory)? {
             let base = set_of(&name);
-            if is_scheduled_dump(base, database) {
+            if Kind::of(base, database) == Some(kind) {
                 bases.insert(base.to_owned());
             }
         }
         bases.remove(newest);
-        let mut keep = vec![VerifiedSet::inspect(directory, newest, &verified.manifest)?];
+        let mut sets = vec![VerifiedSet::inspect(directory, newest, &verified.manifest)?];
         let mut older = Vec::new();
         let mut unverified = 0;
         for base in bases {
@@ -140,8 +142,12 @@ impl Plan {
                 .cmp(&left.created_at)
                 .then_with(|| left.name.cmp(&right.name))
         });
-        let remove = older.split_off(older.len().min(count.saturating_sub(1)));
-        keep.append(&mut older);
+        sets.append(&mut older);
+        let names: Vec<_> = sets.iter().map(|set| set.name.clone()).collect();
+        let staying = kind.staying(database, names.iter().map(String::as_str), count.max(1));
+        let (keep, remove) = sets
+            .into_iter()
+            .partition(|set| staying.contains(set.name.as_str()));
         Ok(Self {
             keep,
             remove,
@@ -175,7 +181,7 @@ impl Plan {
     }
 }
 
-/// Removes what a killed run left: unfinished scheduled dumps, which are not backups, and
+/// Removes what a killed run left: unfinished dumps of our kinds, which are not backups, and
 /// the private working folder that holds a copy of the backup credential. Call only while
 /// holding the directory lock. Unfinished manual dumps are not the schedule's to remove.
 /// Clearing is best effort and returns how many leftovers stayed: an entry this account
@@ -220,7 +226,7 @@ fn remove_leftover(directory: &Directory, database: &str, name: &str) -> Result<
     Ok(())
 }
 
-/// Keeps the newest `count`. Returns how many scheduled sets were left in place because they
+/// Keeps `count` sets of the kind of the new one. Returns how many of them were left in place because they
 /// could not be proven whole.
 pub(super) fn retain_newest(
     directory: &Directory,

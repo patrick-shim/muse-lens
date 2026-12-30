@@ -1,6 +1,6 @@
 muselens-ops --environment-file= --json --language=en|ko --project-root=
 muselens-ops archive-owner --take
-muselens-ops backup --before-change --rehearse= --scheduled --verify=
+muselens-ops backup --before-change --before-update --rehearse= --scheduled --verify=
 muselens-ops backup-copies --mark --now --verify
 muselens-ops check-idle
 muselens-ops init-secrets --database-ca-path= --database-host=! --database-name=! --database-port= --directory=!

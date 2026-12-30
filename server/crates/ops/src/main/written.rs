@@ -145,10 +145,14 @@ pub(super) enum ConfiguredOperation {
         /// to the second folder with the next copy
         #[arg(long, conflicts_with_all = ["verify", "scheduled"])]
         before_change: bool,
+        /// The backup before a new version of the server: only the newest of these are kept
+        /// (MUSELENS_BACKUP_KEEP), counted apart from the daily ones
+        #[arg(long, conflicts_with_all = ["verify", "scheduled", "before_change"])]
+        before_update: bool,
         /// Restore the newest daily backup into a temporary database to try it, then
         /// delete that. The database in use and the backup stay as they are. With a .dump
         /// file, it tries that one. The daily backup does this by itself once a month
-        #[arg(long, value_name = "FILE", num_args = 0..=1, conflicts_with_all = ["verify", "scheduled", "before_change"])]
+        #[arg(long, value_name = "FILE", num_args = 0..=1, conflicts_with_all = ["verify", "scheduled", "before_change", "before_update"])]
         rehearse: Option<Option<PathBuf>>,
     },
     /// Make a lost database again from a backup. Only into an empty one; accounts and a
@@ -320,6 +324,7 @@ mod tests {
                 verify: None,
                 scheduled: true,
                 before_change: false,
+                before_update: false,
                 rehearse: None
             })
         ));
