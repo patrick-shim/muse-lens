@@ -373,7 +373,7 @@ test('without any work a pause is about the turns of the sets, until something i
   };
   const without = await paused();
   assert.equal((await without.command({ type: 'pause' })).code, 'nothing_to_do');
-  own.change({ paused: undefined });
+  assert.equal(own.state.paused, undefined, 'What is refused leaves nothing behind.');
   mine = [{ set: 1, computer: 'x', name: 'Mac', removed: false, every: 'week', late: false, due: false, due_at: '2027-02-01T00:00:00Z', profiles: [{ id: 1, username: 'demo_haru', left: false }] }];
   const backend = await paused();
   assert.equal((await backend.command({ type: 'pause' })).ok, true);
@@ -381,4 +381,19 @@ test('without any work a pause is about the turns of the sets, until something i
   assert.equal((await backend.command({ type: 'resume' })).ok, true);
   assert.deepEqual([own.state.paused, backend.view().schedule.paused], [undefined, undefined]);
   assert.deepEqual(asked, [], 'Nothing is collected before a turn comes.');
+
+  // Stopped work is paused already, so the answer is about the turns.
+  now.recovery = { ...now.recovery, current: { state: 'paused' } };
+  assert.equal((await backend.command({ type: 'pause' })).ok, true);
+  assert.equal(own.state.paused, true);
+  now.recovery = { ...now.recovery, current: null };
+  assert.equal((await backend.command({ type: 'resume' })).ok, true);
+
+  // Paused between two of several profiles, it goes on with the next.
+  asked.length = 0;
+  await backend.command({ type: 'pause' });
+  own.change({ chosen: { names: ['demo_a', 'demo_haru'], left: ['demo_haru'] } });
+  await backend.command({ type: 'resume' });
+  assert.equal(own.state.paused, undefined);
+  assert.ok(asked.length, 'The next profile has its turn.');
 });

@@ -340,12 +340,18 @@ export class EngineBackend {
     const { paused } = this.#own.state;
     if (type === 'pause') this.#own.change({ paused: true });
     else if (COLLECTS.includes(type)) this.#own.change({ paused: undefined });
-    // With no work to pause or to go on with, it is about the turns that are to come.
-    const turns = this.#schedule.view?.mine.length && !(this.host && this.view().engine.unfinished);
-    const answer = turns && paused && type === 'resume' ? DONE : await this.#follows(command);
-    if (!answer.ok && paused && COLLECTS.includes(type)) this.#own.change({ paused });
+    const answer = type === 'resume' && paused ? await this.#endsPause(command) : await this.#follows(command);
+    // Without other work a pause is about the turns that are to come.
+    const turns = type === 'pause' && !!this.#schedule.view?.mine.length;
+    if (!answer.ok && !turns && (type === 'pause' || COLLECTS.includes(type))) this.#own.change({ paused });
     this.#emit();
-    return turns && type === 'pause' && answer.code === NOTHING.code ? DONE : answer;
+    return turns && answer.code === NOTHING.code ? DONE : answer;
+  }
+  /** Goes on with what was paused, also between two profiles. Without any, the turns begin again when they come. */
+  async #endsPause(command: Command): Promise<CommandAnswer> {
+    if (this.host && this.view().engine.unfinished) return this.#follows(command);
+    if (this.#inTurn.on) return this.#follows({ type: 'collect' });
+    return this.#schedule.view?.mine.length ? DONE : this.#follows(command);
   }
 
   async #follows(command: Command): Promise<CommandAnswer> {

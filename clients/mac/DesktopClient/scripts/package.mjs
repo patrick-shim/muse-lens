@@ -198,7 +198,7 @@ const packaged = await packager({
         strictlyRequireAllFuses: true,
         [FuseV1Options.RunAsNode]: false,
         // The key would lie in the keychain, and macOS asks the owner for it after every
-        // update. See desktop/src/main/upkeep/login-copy.ts.
+        // update.
         [FuseV1Options.EnableCookieEncryption]: false,
         [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
         [FuseV1Options.EnableNodeCliInspectArguments]: false,
