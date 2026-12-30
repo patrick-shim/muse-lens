@@ -666,10 +666,14 @@ fn an_app_left_behind_can_still_update_itself_and_nothing_else() {
         assert!(left_behind(path, &app(None), server(2)), "{path}");
         assert!(left_behind(path, &app(Some("2")), server(3)), "{path}");
         assert!(!left_behind(path, &app(Some("3")), server(3)), "{path}");
-        // No app that was ever made is refused today.
-        assert!(!left_behind(path, &app(None), Contract::SERVER), "{path}");
+        // An app that could go without encryption gets no work any more.
+        for (number, behind) in [(None, true), (Some("1"), true), (Some("2"), false)] {
+            let behind_now = left_behind(path, &app(number), Contract::SERVER);
+            assert_eq!(behind_now, behind, "{path}");
+        }
     }
     for path in [
+        "/api/v1/server-key",
         "/api/v1/updates",
         "/api/v1/updates/5/MuseLens.dmg",
         "/api/v1/agents/a/heartbeat",
@@ -681,6 +685,7 @@ fn an_app_left_behind_can_still_update_itself_and_nothing_else() {
         "/web/v1/photos",
     ] {
         assert!(!left_behind(path, &app(None), server(2)), "{path}");
+        assert!(!left_behind(path, &app(None), Contract::SERVER), "{path}");
     }
 }
 #[tokio::test]
