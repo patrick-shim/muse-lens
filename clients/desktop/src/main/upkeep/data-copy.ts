@@ -88,8 +88,12 @@ function wholeCopy(data: string, copy: string) {
   try {
     mkdirSync(partial, { mode: 0o700 });
     // The engine refuses a data folder that others may open, also after it was put back.
-    if (process.platform === 'win32')
+    // Some computers give a new folder rights of its own, to all administrators as well. They
+    // become inherited ones, which the second line then takes away.
+    if (process.platform === 'win32') {
+      icacls(partial, '/reset');
       icacls(partial, '/inheritance:r', '/grant:r', `${owner()}:(OI)(CI)F`, '*S-1-5-18:(OI)(CI)F');
+    }
     cpSync(data, partial, {
       recursive: true,
       preserveTimestamps: true,

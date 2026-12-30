@@ -5,7 +5,7 @@
   "stage": "0.00.50",
   "client": {
     "version": "0.00.50",
-    "build": 218,
+    "build": 219,
     "contract": {
       "number": 1,
       "accepts_from": 1
@@ -23,7 +23,7 @@
   },
   "server": {
     "version": "0.00.50",
-    "build": 218,
+    "build": 219,
     "contract": {
       "number": 1,
       "accepts_from": 1
