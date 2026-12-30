@@ -12,10 +12,10 @@ pub(super) struct Arguments {
     /// 답을 한 줄에 JSON 하나로
     #[arg(long, global = true)]
     pub(super) json: bool,
-    /// 서버 릴리스가 있는 폴더
-    #[arg(long, global = true, default_value = ".")]
-    pub(super) project_root: PathBuf,
-    /// 운영자 설정 파일. 적지 않으면 그 폴더의 .env
+    /// 서버 릴리스가 있는 폴더. 적지 않으면 이 프로그램이 설치된 서버의 것이나 지금 폴더
+    #[arg(long, global = true)]
+    pub(super) project_root: Option<PathBuf>,
+    /// 운영자 설정 파일. 적지 않으면 이 프로그램이 설치된 서버의 것이나 위 폴더의 .env
     #[arg(long, global = true)]
     pub(super) environment_file: Option<PathBuf>,
     #[command(subcommand)]
@@ -26,6 +26,19 @@ impl Arguments {
     pub(super) fn read(written: &[std::ffi::OsString]) -> std::result::Result<Self, clap::Error> {
         let matches = korean::spoken(Self::command()).try_get_matches_from(written)?;
         Self::from_arg_matches(&matches)
+    }
+
+    pub(super) fn root(&self) -> PathBuf {
+        self.project_root.clone().unwrap_or_else(|| ".".into())
+    }
+    /// The release and the settings it works with. The program of an installed server knows its
+    /// own; whoever names one of the two means another place.
+    pub(super) fn place(&self, own_home: Option<PathBuf>) -> (PathBuf, PathBuf) {
+        match (&self.project_root, &self.environment_file, own_home) {
+            (None, None, Some(home)) => (home.join("current"), home.join("settings/operator.env")),
+            (_, Some(file), _) => (self.root(), file.clone()),
+            (_, None, _) => (self.root(), self.root().join(".env")),
+        }
     }
 }
 
@@ -52,7 +65,18 @@ pub(super) enum Operation {
     },
     /// 앱과 서버의 약속(contract) 파일이 이 버전의 것인지 확인하기
     VerifyContracts,
-    /// 빈 컴퓨터에 서버의 설정, 비밀번호와 DB를 만들기. 그다음은 install. 끊겼으면 같은 명령을
+    /// 빈 컴퓨터에 서버를 처음부터 끝까지 설치하기: 설정과 DB, 서버, 저절로 도는 업데이트와
+    /// 백업, 백업의 복구 열쇠. 끊겼으면 같은 명령을 다시 하세요. 남은 단계부터 이어집니다
+    Setup {
+        #[command(flatten)]
+        wishes: Box<beginning::command::Prepare>,
+        /// 이 프로그램이 들어 있던 서버 묶음(server.tar)
+        #[arg(long)]
+        package: PathBuf,
+        #[command(flatten)]
+        yes: Consent,
+    },
+    /// setup의 첫 단계만: 서버의 설정, 비밀번호와 DB를 만들기. 그다음은 install. 끊겼으면 같은 명령을
     /// 다시 하세요. 이미 만든 것은 그대로 둡니다
     Prepare {
         #[command(flatten)]
@@ -226,6 +250,34 @@ mod tests {
             )
             .unwrap(),
             [""; 0]
+        );
+    }
+
+    #[test]
+    fn an_installed_program_works_with_its_own_server_unless_told_otherwise() {
+        let place = |written: &[&str], home: Option<&str>| {
+            let words = ["muselens-ops", "check-idle"].iter().chain(written);
+            Arguments::try_parse_from(words)
+                .unwrap()
+                .place(home.map(Into::into))
+        };
+        let of = |root: &str, file: &str| (PathBuf::from(root), PathBuf::from(file));
+        let home = Some("/home/sample/muselens");
+        assert_eq!(
+            place(&[], home),
+            of(
+                "/home/sample/muselens/current",
+                "/home/sample/muselens/settings/operator.env"
+            )
+        );
+        assert_eq!(place(&[], None), of(".", "./.env"));
+        assert_eq!(
+            place(&["--project-root", "/other"], home),
+            of("/other", "/other/.env")
+        );
+        assert_eq!(
+            place(&["--environment-file", "/other/a.env"], home),
+            of(".", "/other/a.env")
         );
     }
 

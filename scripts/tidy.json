@@ -195,6 +195,13 @@
       "why": "Where a new version comes from unless MUSELENS_RELEASES_ADDRESS names another place."
     },
     {
+      "value": "https://github\\.com",
+      "in": [
+        "server/scripts/package-server.sh"
+      ],
+      "why": "Where the script that installs the first server fetches it. The repository is the one of release.json."
+    },
+    {
       "value": "(?:fcm\\.googleapis|push\\.apple|push\\.services\\.mozilla|notify\\.windows)\\.com",
       "in": [
         "server/crates/http/src/phones/push.rs"

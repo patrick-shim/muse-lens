@@ -126,6 +126,13 @@ if [[ -n $raises_server ]]; then
         stop 'The server was made from something else than this commit.'
 fi
 
+# The one command of the guide. It is the one of the server that goes out, so it knows its commands.
+# The servers until 0.00.70 have none.
+if tar -xOf "$release/server.tar" ./install-server.sh >"$work/install-server.sh" 2>/dev/null; then
+    mv "$work/install-server.sh" "$release"
+    files+=(install-server.sh)
+fi
+
 (cd "$repo/server" && cargo build --locked --release -p muselens-release)
 tool=${CARGO_TARGET_DIR:-$repo/server/target}/release/muselens-release
 trusted=()

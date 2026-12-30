@@ -92,7 +92,7 @@ fn the_units_of_a_release_are_filled_in_and_leave_nothing_open() {
         zone: "Europe/Berlin",
         time: "04:10",
     };
-    let script = units::script(&templates, &open).unwrap();
+    let script = units::Units::filled(&templates, &open).unwrap().script();
     for unit in fs::read_dir(&templates).unwrap() {
         let name = unit.unwrap().file_name().into_string().unwrap();
         assert!(script.contains(&format!("/{name} <<")), "{name}");

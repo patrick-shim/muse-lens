@@ -23,6 +23,8 @@ mod backups;
 mod restoring;
 #[path = "main/setting_up.rs"]
 mod setting_up;
+#[path = "main/setup.rs"]
+mod setup;
 #[path = "main/written.rs"]
 mod written;
 use answers::{encoded, failure, named, report};
@@ -172,6 +174,7 @@ async fn work(
 }
 
 async fn run(arguments: Arguments, out: &Out) -> Done {
+    let (root, environment_file) = arguments.place(own_home());
     match arguments.command {
         Operation::InitSecrets {
             directory,
@@ -197,7 +200,7 @@ async fn run(arguments: Arguments, out: &Out) -> Done {
             Ok(())
         }
         Operation::VerifyContracts => {
-            let count = contracts::verify(&arguments.project_root).map_err(failure)?;
+            let count = contracts::verify(&arguments.root()).map_err(failure)?;
             out.tell(&json!({"result": "contracts-ok", "count": count}), || {
                 format!("contracts-ok {count}")
             });
@@ -212,17 +215,19 @@ async fn run(arguments: Arguments, out: &Out) -> Done {
             key_file,
             yes,
         } => restoring::settings(&backup, &key_file, yes, out),
+        Operation::Setup {
+            wishes,
+            package,
+            yes,
+        } => setup::setup(*wishes, &package, yes, out).await,
         Operation::Units { home } => {
-            let script = beginning::units::commands(&home).await.map_err(failure)?;
+            let script = beginning::units::of(&home).await.map_err(failure)?.script();
             out.tell(&json!({"result": "units", "script": script}), || {
                 script.trim_end().to_owned()
             });
             Ok(())
         }
         Operation::Configured(operation) => {
-            let environment_file = arguments
-                .environment_file
-                .unwrap_or_else(|| arguments.project_root.join(".env"));
             let environment_file = if environment_file.is_absolute() {
                 environment_file
             } else {
@@ -230,14 +235,20 @@ async fn run(arguments: Arguments, out: &Out) -> Done {
                     .map_err(|_| failure(Error::invalid("The current directory is unavailable.")))?
                     .join(environment_file)
             };
-            let settings = DeploymentSettings::load(&arguments.project_root, &environment_file)
-                .map_err(failure)?;
+            let settings = DeploymentSettings::load(&root, &environment_file).map_err(failure)?;
             if operation.runs_alone() {
                 start_logs(&settings).map_err(failure)?;
             }
             configured(settings, operation, out).await
         }
     }
+}
+
+/// The folder of the server that this program was installed with: HOME/releases/BUILD/bin.
+fn own_home() -> Option<PathBuf> {
+    let program = std::env::current_exe().ok()?;
+    let home = program.ancestors().nth(4)?;
+    (home.join("releases") == program.ancestors().nth(3)?).then(|| home.to_owned())
 }
 
 #[tokio::main]

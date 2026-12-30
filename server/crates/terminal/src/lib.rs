@@ -2,6 +2,7 @@
 //! some. COMMANDS.md tells the rules in words; `rules::broken` finds what does not keep them.
 pub mod korean;
 pub mod outcome;
+pub mod person;
 pub mod rules;
 pub mod words;
 
