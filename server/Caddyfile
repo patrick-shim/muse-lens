@@ -91,6 +91,18 @@
 	}
 }
 
+# Only what brings a body has a time limit for it. The limit ends the whole request, so an answer
+# that takes longer, such as a package on a slow line, would be cut off in the middle.
+(small_bodies) {
+	request_body {
+		max_size {$MUSELENS_MAX_JSON_BYTES:1048576}
+	}
+	@brings_a_body method POST PUT PATCH DELETE
+	request_body @brings_a_body {
+		read_timeout 30s
+	}
+}
+
 # The server itself says what its pages may do, in crates/http/src/boundary.rs and nowhere else.
 # "?" only fills in what an answer does not have: those that this gateway gives by itself.
 # One line each, as a block fills in nothing as soon as one of its headers is there.
@@ -127,17 +139,11 @@ http://{$MUSELENS_SITE_HOST}:8080 {
 		}
 		@client_protocol path /api/v1/* /healthz /readyz
 		handle @client_protocol {
-			request_body {
-				max_size {$MUSELENS_MAX_JSON_BYTES:1048576}
-				read_timeout 30s
-			}
+			import small_bodies
 			import private_client_api
 		}
 		handle {
-			request_body {
-				max_size {$MUSELENS_MAX_JSON_BYTES:1048576}
-				read_timeout 30s
-			}
+			import small_bodies
 			import private_profile_manager
 		}
 	}
@@ -154,10 +160,7 @@ http://{$MUSELENS_ADMIN_FQDN}:8080 {
 	}
 	@trusted_edge remote_ip {$MUSELENS_TRUSTED_EDGE_ADDRESS}
 	handle @trusted_edge {
-		request_body {
-			max_size {$MUSELENS_MAX_JSON_BYTES:1048576}
-			read_timeout 30s
-		}
+		import small_bodies
 		import public_profile_manager
 	}
 	handle {

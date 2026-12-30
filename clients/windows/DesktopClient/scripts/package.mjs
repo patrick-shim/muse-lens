@@ -48,6 +48,11 @@ if (!dlls.includes('onnxruntime.dll')) throw Error('ONNX Runtime library is miss
 for (const path of [engine, commands, captions, processor, ...dlls.map((name) => join(processing, name))])
   await verifyExecutable(path);
 
+// GitHub's machines are administrators, so no test there would notice.
+for (const path of [engine, commands, captions, processor])
+  if (!/<requestedExecutionLevel\s+level=['"]asInvoker['"]/.test((await readFile(path)).toString('latin1')))
+    throw Error(`${basename(path)} does not say that it needs no administrator. Link it with /MANIFEST:EMBED.`);
+
 // It runs from another folder, where the libraries of C++ of this one do not lie.
 if (/vcruntime|msvcp/i.test((await readFile(captions)).toString('latin1')))
   throw Error('The caption program needs the C++ runtime. Build it with crt-static.');

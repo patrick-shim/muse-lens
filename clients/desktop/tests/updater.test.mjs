@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { endPrograms, ofScripts, SCRIPT } from './host/system.mjs';
 
-const { Updater } = await ofScripts('src/main/upkeep/updater.ts');
+const { Updater, reason } = await ofScripts('src/main/upkeep/updater.ts');
 
 
 const until = async (probe) => {
@@ -127,15 +127,20 @@ test('a run is asked for a pause first, and captions are waited for', async (t) 
   await until(() => (a.updater.consider(), a.at.quits));
 });
 
-test('a version that did not work waits a day, three times at most, and can be wanted', async (t) => {
+test('a version that did not work waits an hour and then a day, three times at most, and can be wanted', async (t) => {
   const a = app(t);
   const last = { build: 161, version: '0.00.12', problem: 'no_server', at: '2027-01-01T00:00:00Z', failures: 1 };
   a.note('last.json', last);
-  a.at.now += 3_600_000;
+  a.at.now += 3_500_000;
   a.updater.answered(ready);
   assert.deepEqual(a.calls(), []);
   assert.deepEqual([a.updater.view().state, a.updater.view().now], ['failed', true]);
-  assert.match(a.updater.view().text, /서버에 닿지 못했습니다.*하루쯤 뒤/);
+  assert.match(a.updater.view().text, /서버에 닿지 못했습니다.*한 시간쯤 뒤/);
+  a.note('last.json', { ...last, failures: 2 });
+  a.at.now += 3_600_000;
+  a.updater.consider();
+  assert.match(a.updater.view().text, /하루쯤 뒤/);
+  assert.deepEqual(a.calls(), []);
   a.note('last.json', { ...last, failures: 3 });
   a.at.now += 3 * 86_400_000;
   a.updater.consider();
@@ -179,7 +184,7 @@ test('how an update ended is logged once, and only what stays is told to the own
 test('an attempt that cannot begin says why, and another one follows after a while', async (t) => {
   const a = app(t);
   // The copy of the engine that replaces the app cannot be written over a folder.
-  const helper = join(a.folder, process.platform === 'win32' ? 'muselens-update.exe' : 'muselens-update');
+  const helper = join(a.folder, process.platform === 'win32' ? 'muselens-renew.exe' : 'muselens-update');
   mkdirSync(join(helper, 'x'), { recursive: true });
   a.updater.answered(ready);
   assert.deepEqual([a.at.quits, a.updater.view().state, a.updater.view().now], [0, 'failed', true]);
@@ -191,6 +196,14 @@ test('an attempt that cannot begin says why, and another one follows after a whi
   a.at.now += 3_600_000;
   a.updater.consider();
   await until(() => a.at.quits);
+});
+
+test('a wish of Windows for an administrator is told apart from a refusal', () => {
+  const wish = Object.assign(Error(), { code: 'EACCES', syscall: 'spawn C:\\muselens-renew.exe' });
+  assert.equal(reason(wish, 'win32'), 'needs_administrator');
+  assert.equal(reason(wish, 'darwin'), 'not_allowed');
+  assert.equal(reason(Object.assign(Error(), { code: 'EACCES', syscall: 'open' }), 'win32'), 'not_allowed');
+  assert.equal(reason(undefined), 'not_installed');
 });
 
 test('the same trouble with looking fills no log, and a full disk is named', (t) => {

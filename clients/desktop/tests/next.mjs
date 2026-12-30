@@ -101,6 +101,7 @@ const setup = {
   // What an administrator makes belongs to all of them.
   owned: (path) => run(system('icacls.exe'), path, '/setowner', userInfo().username),
   end(process_) {
+    assert.ok(alive(process_), 'the app ended by itself');
     try {
       run(system('taskkill.exe'), '/PID', String(process_), '/T', '/F');
     } catch (error) {

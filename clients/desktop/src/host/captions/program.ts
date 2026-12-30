@@ -140,10 +140,12 @@ export class CaptionFolder implements CaptionProgram {
       const bytes = readFileSync(ours);
       const { kept } = this.names;
       const installed = join(this.folder, kept);
-      if (!existsSync(installed) || !readFileSync(installed).equals(bytes)) {
+      const replaced = existsSync(installed);
+      if (!replaced || !readFileSync(installed).equals(bytes)) {
         makeRoom(installed);
         this.#write(kept, bytes, 0o700);
-        for (const after of this.starts) setTimeout(() => this.begin(), after).unref();
+        // The first one is started by whoever sets it up.
+        if (replaced) for (const after of this.starts) setTimeout(() => this.begin(), after).unref();
       }
       const contents = dirname(this.helpers);
       const known = join(this.folder, 'app-contents');

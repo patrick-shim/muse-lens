@@ -67,6 +67,11 @@ test('a renewed program is started, and once more when the system ended it', asy
   writeFileSync(join(folder, 'config.json'), '{}');
   let begun = 0;
   const captions = new CaptionFolder(folder, helpers, NAMES, () => void begun++, [1, 5]);
+  // The setup starts the first one itself.
+  captions.renew();
+  await new Promise((done) => setTimeout(done, 200));
+  assert.equal(begun, 0);
+  writeFileSync(join(folder, NAMES.kept), 'old');
   captions.renew();
   await new Promise((done) => setTimeout(done, 200));
   assert.equal(begun, 2);

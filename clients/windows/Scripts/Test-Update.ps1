@@ -24,6 +24,11 @@ function Setup([string] $program) {
     if ($done.ExitCode) { throw "$program ended with $($done.ExitCode)" }
 }
 Run 'install' { Setup (Join-Path $Folder 'setup.exe') }
+Run 'install again where Windows lost what it knew of the app' {
+    Remove-Item 'HKCU:\Software\MuseLens'
+    Setup (Join-Path $Folder 'setup.exe')
+    if (!(Get-ItemProperty 'HKCU:\Software\MuseLens').Build) { throw 'The build was not written again.' }
+}
 Run 'start, sign in, start again' { & $node "$tests\installed.mjs" "$app\MuseLens.exe" }
 # The copy that this first start made is in the way of the next test.
 Remove-Item -Recurse -Force "$data-before-*"

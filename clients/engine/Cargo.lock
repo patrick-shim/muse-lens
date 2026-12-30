@@ -1223,7 +1223,7 @@ dependencies = [
 
 [[package]]
 name = "muselens-caption-engine"
-version = "0.0.53"
+version = "0.0.54"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
@@ -1240,7 +1240,7 @@ dependencies = [
 
 [[package]]
 name = "muselens-client-engine"
-version = "0.0.53"
+version = "0.0.54"
 dependencies = [
  "base64 0.22.1",
  "blake3",
@@ -1273,7 +1273,7 @@ dependencies = [
 
 [[package]]
 name = "muselens-core"
-version = "0.0.53"
+version = "0.0.54"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -1299,7 +1299,7 @@ dependencies = [
 
 [[package]]
 name = "muselens-logs"
-version = "0.0.53"
+version = "0.0.54"
 dependencies = [
  "chrono",
  "muselens-core",
@@ -1311,7 +1311,7 @@ dependencies = [
 
 [[package]]
 name = "muselens-release"
-version = "0.0.53"
+version = "0.0.54"
 dependencies = [
  "clap",
  "ed25519-dalek",

@@ -89,7 +89,7 @@ packagers lie in `clients/{mac,windows}` (`DesktopClient/scripts/package.mjs`,
   it is at, a copy of the engine (`engine/src/update`) replaces the app after its end, starts
   the new one and brings the old one and its data back unless the server answers it within five
   minutes. What it keeps is in `<data folder>-updates`, with `update.log` and `last.json`. A
-  release that did not work is tried again after a day, three times. `engine/tests/update_installed.rs`
+  release that did not work is tried again after an hour and then after a day, three times in all. `engine/tests/update_installed.rs`
   checks this with the real packages in `desktop.yml`.
 - To use a change on your own Mac before it is published: `scripts/try-mac.sh`, and `scripts/try-mac.sh back`.
 - Without GitHub: `scripts/release-mac.sh` and `scripts/release-windows.ps1` test and package on a
