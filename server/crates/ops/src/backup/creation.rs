@@ -115,7 +115,10 @@ async fn create_set(settings: &DeploymentSettings, origin: Origin) -> Result<Mad
     // The server says so when this grows old. A backup is no less whole without the note.
     let noted = settings.updates().is_some_and(|shelf| {
         shelf
-            .note_backup(&verified.manifest.created_at.into())
+            .note_backup(
+                &verified.manifest.created_at.into(),
+                verified.manifest.locked_to.is_some(),
+            )
             .is_ok()
     });
     Ok(MadeBackup {

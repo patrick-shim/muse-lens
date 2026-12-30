@@ -106,7 +106,11 @@ impl<'a> Pass<'a> {
 
     /// Goes down the list until it ends or shows enough known posts. The answer holds the
     /// first posts of a new profile when they are to be saved before the rest is read.
-    pub(super) async fn read(&mut self, browser: &mut Browser) -> Result<Option<Discovery>> {
+    pub(super) async fn read(
+        &mut self,
+        browser: &mut Browser,
+        goes_on: &impl AsyncFn(usize, Option<u64>) -> Result<()>,
+    ) -> Result<Option<Discovery>> {
         let settings = &self.reading.settings;
         let max_scrolls = settings.max_scrolls;
         for step in 0..max_scrolls.saturating_mul(MAX_WALKS) {
@@ -139,6 +143,11 @@ impl<'a> Pass<'a> {
             }
             if settings.scan_limit > 0 && self.observed.posts.len() >= settings.scan_limit {
                 return Err(Error::new(Kind::Grid));
+            }
+            // A second pass is nearly done, and both would begin anew.
+            if self.number == 1 {
+                let shown = browser.known_profile_post_count();
+                goes_on(self.observed.posts.len(), shown).await?;
             }
             match self.go_down(browser).await {
                 // No more of the list may be read for now, and the next look begins at its top.

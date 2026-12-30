@@ -52,12 +52,23 @@ pub(super) fn is_limit(error: &Error) -> bool {
 /// its top each time. One that already took half a day's loads until where it was cut off would
 /// mostly use up those of every day and be cut off again, so its known posts come first.
 pub(super) fn is_read_meanwhile(known: i64, factor: f64) -> bool {
+    2.0 * loads(known, factor) <= LISTS_A_DAY as f64
+}
+/// What it costs to see so many posts of a list.
+fn loads(posts: i64, factor: f64) -> f64 {
     let shown = if factor > 1.0 {
         POSTS_A_SCROLL
     } else {
         POSTS_A_LOAD
     };
-    2.0 * (known / shown) as f64 * factor <= LISTS_A_DAY as f64
+    (posts / shown) as f64 * factor
+}
+/// Whether an update may end the reading of a list, which begins at its top again after it. What
+/// was read is paid twice then, so that has to be the shorter part, and little of a day.
+fn may_be_left(seen: usize, shown: Option<u64>, factor: f64) -> bool {
+    let seen = seen as u64;
+    shown.is_some_and(|shown| 2 * seen <= shown)
+        && loads(seen as i64, factor) <= (LISTS_A_DAY / 10) as f64
 }
 /// The rest of the list since then, or that of the posts when it is over sooner.
 fn sooner(list: Error, since: Instant, posts: Option<Error>) -> Error {
@@ -84,7 +95,22 @@ impl Runner {
         looked: &mut Looked,
     ) -> Result<(Discovery, Option<Begun>)> {
         let (job, lease) = (work.job, work.lease);
-        let read = discovery::discover(browser, &self.api, job, &self.journal, lease, begun).await;
+        let goes_on = async |seen: usize, shown: Option<u64>| {
+            if may_be_left(seen, shown, self.pace.factor()) {
+                self.make_way.check(&self.api, &self.pipe).await?;
+            }
+            Ok(())
+        };
+        let read = discovery::discover(
+            browser,
+            &self.api,
+            job,
+            &self.journal,
+            lease,
+            begun,
+            &goes_on,
+        )
+        .await;
         let rest = match read {
             Err(rest) if is_limit(&rest) && discovery::goes_on(job, work.settings) => rest,
             read => return read,
@@ -141,6 +167,16 @@ mod tests {
         assert!(is_read_meanwhile(250, 4.0));
         assert!(!is_read_meanwhile(300, 4.0));
         assert!(!is_read_meanwhile(4_000, 1.0));
+    }
+    #[test]
+    fn a_list_is_left_for_an_update_only_in_its_first_half() {
+        assert!(may_be_left(84, Some(922), 1.0));
+        assert!(!may_be_left(500, Some(922), 1.0));
+        assert!(!may_be_left(84, None, 1.0));
+        assert!(may_be_left(600, Some(4_000), 1.0));
+        // Too much of a day would be read twice.
+        assert!(!may_be_left(700, Some(4_000), 1.0));
+        assert!(!may_be_left(84, Some(922), 4.0));
     }
     #[test]
     fn the_run_goes_on_with_what_may_be_done_first() {

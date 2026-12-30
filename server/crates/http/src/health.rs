@@ -155,7 +155,11 @@ impl Known for Here {
         let backup = tokio::task::spawn_blocking(move || {
             let shelf = shelf?;
             shelf.tells_backups()?;
-            Some(shelf.backed_up().map_or(Backup::First, Backup::Done))
+            Some(match shelf.backed_up() {
+                Some(at) if shelf.backup_is_open() => Backup::Open(at),
+                Some(at) => Backup::Done(at),
+                None => Backup::First,
+            })
         })
         .await
         .map_err(|_| Error::unavailable("The note of the last backup was not read."))?;
