@@ -3,10 +3,12 @@
 mod archive_check;
 mod chosen;
 mod cleanup;
+mod compact_http;
 mod computers;
 mod gallery;
 mod library;
 mod maintenance;
+mod operator;
 mod settings;
 mod speed;
 
@@ -914,7 +916,7 @@ async fn a_connected_app_changes_profiles_with_its_own_key_and_nothing_else() {
     for path in [
         "/web/v1/progress",
         "/web/v1/profiles",
-        "/clients",
+        "/web/v1/overview",
         "/api/v1/profiles/7",
     ] {
         let status = from_app(&router, "GET", path, true, "").await.0;

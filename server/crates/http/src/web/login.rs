@@ -4,7 +4,7 @@ use super::*;
 /// A search in the gallery may be long.
 const LONGEST_RETURN: usize = 1024;
 
-/// The screens that signing in can lead back to. Anything else leads to the overview, so
+/// The screens that signing in can lead back to. Anything else leads to the first one, so
 /// a link cannot send the owner to another place. What the screen showed comes after `?`,
 /// and is kept only as a browser writes it.
 pub(super) fn return_to(asked: Option<&str>) -> Option<&str> {
@@ -43,7 +43,6 @@ fn login_form(
             "next":next,
             "remember_days":s.sign_in.remember_days
         }),
-        None,
         status,
     )?;
     set_cookie(
@@ -97,7 +96,7 @@ pub(super) async fn login_page(
         .map(|(_, value)| value.into_owned());
     let next = return_to(asked.as_deref());
     match s.sign_in.holder(request.headers()).await {
-        Ok(_) => return Ok(Redirect::to(next.unwrap_or("/")).into_response()),
+        Ok(_) => return Ok(Redirect::to(next.unwrap_or(FIRST)).into_response()),
         Err(error) if error.status == StatusCode::SEE_OTHER => (),
         Err(error) => return Err(error),
     }
@@ -138,7 +137,7 @@ pub(super) async fn login(State(s): State<WebState>, request: Request) -> HttpRe
     let remember = f.boolean("remember_me")?;
     let (token, lasts) = s.sign_in.open(&proven, remember).await?;
     let is_secure = s.addresses.encrypted(&headers);
-    let mut r = Redirect::to(next.unwrap_or("/")).into_response();
+    let mut r = Redirect::to(next.unwrap_or(FIRST)).into_response();
     set_cookie(
         &mut r,
         SESSION_COOKIE,
@@ -152,10 +151,11 @@ pub(super) async fn login(State(s): State<WebState>, request: Request) -> HttpRe
 }
 pub(super) async fn logout(State(s): State<WebState>, request: Request) -> HttpResult<Response> {
     let h = request.headers().clone();
-    let a = admin(&s, &h).await?;
+    let holder = s.sign_in.holder(&h).await?;
     let f = form(request, s.max_json_bytes, &["csrf_token"]).await?;
-    csrf(&s, &a, &h, &f)?;
-    s.sign_in.close(&a).await?;
+    s.addresses.same_origin(&h)?;
+    holder.proves(f.required("csrf_token", 512)?)?;
+    s.sign_in.close(&holder).await?;
     let mut r = Redirect::to("/login").into_response();
     set_cookie(
         &mut r,

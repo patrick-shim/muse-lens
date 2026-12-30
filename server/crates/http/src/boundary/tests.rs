@@ -468,7 +468,7 @@ async fn an_outage_is_worth_another_try_and_app_answers_keep_their_fields() {
 
 /// A proxy that is still sending would report a broken connection instead of the answer.
 #[tokio::test]
-async fn a_large_form_of_an_ended_session_is_read_before_it_is_sent_to_sign_in() {
+async fn a_large_change_of_an_ended_session_is_read_before_it_is_told_to_sign_in() {
     let read = Arc::new(AtomicUsize::new(0));
     let counted = read.clone();
     let chunks = futures_util::stream::iter((0..64).map(move |_| {
@@ -480,7 +480,7 @@ async fn a_large_form_of_an_ended_session_is_read_before_it_is_sent_to_sign_in()
         .oneshot(
             asking()
                 .method("POST")
-                .uri("/configurations")
+                .uri("/web/v1/configuration")
                 .header("host", "192.168.0.10:8081")
                 .header("content-length", 64 * 1024)
                 .body(Body::from_stream(chunks))
@@ -488,7 +488,7 @@ async fn a_large_form_of_an_ended_session_is_read_before_it_is_sent_to_sign_in()
         )
         .await
         .expect("route");
-    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     assert_eq!(read.load(Ordering::SeqCst), 64);
 }
 
@@ -554,7 +554,6 @@ async fn bodies_sent_before_sign_in_are_small() {
             .route("/api/v1/agents/enroll", accept())
             .route("/api/v1/jobs/claim", accept())
             .route("/login", accept())
-            .route("/profiles", accept())
             .route("/storage/database", accept())
             .route("/web/v1/profiles", accept()),
         policy(1_048_576, 2048),
@@ -573,9 +572,7 @@ async fn bodies_sent_before_sign_in_are_small() {
         ("/api/v1/jobs/claim", cookie, large, 413),
         ("/login", None, large, 413),
         ("/login", cookie, large, 413),
-        // A session that ended leaves no cookie. Its large form leads to sign-in.
-        ("/profiles", None, large, 303),
-        ("/profiles", cookie, large, 204),
+        // A session that ended leaves no cookie. Its large change leads to sign-in.
         ("/web/v1/profiles", None, large, 401),
         ("/web/v1/profiles", cookie, large, 204),
         // Database setup signs the owner in with what is in the form.
@@ -599,9 +596,6 @@ async fn bodies_sent_before_sign_in_are_small() {
                 .await
                 .expect("route");
             assert_eq!(response.status().as_u16(), expected, "{path} {declared}");
-            if expected == 303 {
-                assert_eq!(response.headers()[header::LOCATION], "/login");
-            }
             if expected == 401 {
                 let body = to_bytes(response.into_body(), 1024).await.expect("body");
                 let value: serde_json::Value = serde_json::from_slice(&body).expect("JSON");

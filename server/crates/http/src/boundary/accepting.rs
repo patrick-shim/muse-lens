@@ -14,23 +14,18 @@ pub(super) fn is_upload_content(method: &axum::http::Method, path: &str) -> bool
         .filter(|id| !id.is_empty() && !id.contains('/'))
         .is_some_and(|id| Uuid::parse_str(id).is_ok())
 }
-/// Why a body is refused. A session that ended leaves no cookie behind, so a large form
-/// of an administration page leads to signing in instead of naming a limit.
+/// Why a body is refused. A session that ended leaves no cookie behind, so a large change of a
+/// screen is told to sign in again instead of a limit.
 fn too_large(request: &Request, limit: u64) -> HttpError {
-    let path = request.uri().path();
     let signed_out = !request.headers().contains_key(header::COOKIE)
-        && !path.starts_with("/api/")
-        && path != "/login"
-        && path != "/storage/database"
+        && is_web_data(request.uri().path())
         && limit <= BEFORE_SIGN_IN_BYTES as u64;
-    if signed_out && is_web_data(path) {
+    if signed_out {
         HttpError::protocol(
             StatusCode::UNAUTHORIZED,
             "unauthorized",
             "Sign in required.",
         )
-    } else if signed_out {
-        HttpError::redirect_login()
     } else {
         HttpError::protocol(
             StatusCode::PAYLOAD_TOO_LARGE,
@@ -131,10 +126,7 @@ pub(super) async fn checked_request(policy: &Ingress, request: Request) -> HttpR
             let refusal = too_large(&request, limit);
             // Sent to sign in: take what the proxy is still sending, within the ordinary
             // limit, so that it gets this answer and not a broken connection.
-            if matches!(
-                refusal.status,
-                StatusCode::SEE_OTHER | StatusCode::UNAUTHORIZED
-            ) {
+            if refusal.status == StatusCode::UNAUTHORIZED {
                 let _ = to_bytes(request.into_body(), policy.max_json_bytes).await;
             }
             return Err(refusal);

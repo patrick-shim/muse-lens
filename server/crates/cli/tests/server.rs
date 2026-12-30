@@ -99,7 +99,7 @@ fn answer(method: &str, route: &str, query: &str, headers: &HeaderMap) -> Respon
         ("GET", "/login") => set("ig_login_csrf=before; Path=/login", ok(json!({}))),
         ("POST", "/login") => set("ig_control_session=session; Path=/", moved("/")),
         ("GET", "/web/v1/session") => ok(json!({"username":"fixture","csrf_token":"token"})),
-        ("GET", "/") => ok(json!({"stats":{"active_jobs":2}})),
+        ("GET", "/web/v1/overview") => ok(json!({"active_jobs":2})),
         ("GET", "/web/v1/progress") => ok(json!({"running":[],"waiting":[],"waiting_total":0,
             "problems":[],"today":{"photos_saved":3},"computers":[{"name":"Mac","online":true}]})),
         ("GET", "/web/v1/events") => {
@@ -117,27 +117,32 @@ fn answer(method: &str, route: &str, query: &str, headers: &HeaderMap) -> Respon
         ("GET", path) if path.ends_with("/skipped") => {
             ok(json!({"posts":[skipped_post()],"total":2}))
         }
-        (_, path) if path.starts_with("/web/v1/profiles") => ok(profile()),
-        ("GET", "/profiles") => ok(json!({"profiles":[{"id":7,"username":"fixture",
-            "folder":"Fixture","enabled":true,"display_order":4,"selection_weight":2,
-            "overrides":{"a":1},"row_version":3}]})),
-        ("POST", "/profiles/delete/confirm" | "/profiles/delete") => {
+        ("GET", "/web/v1/profiles/records") | ("PUT", "/web/v1/profiles/{id}/settings") => ok(
+            json!({"profiles":[{"id":7,"username":"fixture","folder":"Fixture","enabled":true,
+                "display_order":4,"selection_weight":2,"overrides":{"a":1},"row_version":3}]}),
+        ),
+        ("POST", "/web/v1/profiles/delete/plan") => {
             ok(json!({"can_delete":true,"profiles":[{"username":"fixture"}]}))
         }
-        ("GET", "/jobs") if query.contains("older=") => ok(json!({"jobs":[
+        (_, path) if path.starts_with("/web/v1/profiles") => ok(profile()),
+        ("GET", "/web/v1/jobs") if query.contains("older=") => ok(json!({"jobs":[
             {"id":RUNNING,"state":"running","can_cancel":true}]})),
-        ("GET", "/jobs") => ok(json!({"older_url":"/jobs?older=1.x","jobs":[
-            {"id":JOB,"state":"paused","can_cancel":true,"pinned_username":"fixture"},
+        ("GET", "/web/v1/jobs") => ok(json!({"older":"1.x","jobs":[
+            {"id":JOB,"state":"paused","can_cancel":true,"pinned_username":"fixture",
+                "latest_run_id":null,"configuration_revision_id":4},
             {"id":ID,"state":"queued","can_cancel":true,"queue_cancel_blocker":"unsettled_assets"}]})),
-        ("POST", "/jobs/queue-cancel/confirm") => {
-            ok(json!({"selection_json":"[selection]","review_proof":"proof"}))
+        ("POST", "/web/v1/jobs/cancel" | "/web/v1/jobs/{job_id}/cancel") => {
+            ok(json!({"cancelled":1}))
         }
-        ("POST", "/jobs/queue-cancel") => ok(json!({"cancelled":1,"blocked":false})),
-        ("GET", "/configuration") => ok(json!({"document":"{\"a\":1}","revisions":[
-            {"id":31,"revision_no":2,"active":true,"document":{"a":1}}]})),
-        ("GET", "/clients") => ok(json!({"agents":[{"id":ID,"name":"Mac","enabled":true}]})),
-        ("POST", "/clients/enrollment") => ok(json!({"code":"one-time"})),
-        ("GET", "/storage") => ok(json!({"archives":[],"locations":[],"diagnostics":null})),
+        ("POST", "/web/v1/configuration") => ok(json!({"id":32,"revision_no":3})),
+        (_, path) if path.starts_with("/web/v1/configuration") => {
+            ok(json!({"document":{"a":1},"revisions":[
+            {"id":31,"revision_no":2,"active":true,"document":{"a":1}}]}))
+        }
+        ("POST", "/web/v1/computers/code") => ok(json!({"code":"one-time"})),
+        ("GET" | "POST", "/web/v1/storage") => {
+            ok(json!({"archives":[],"locations":[],"diagnostics":null}))
+        }
         ("GET" | "POST", "/storage/database") => {
             assert_eq!(headers["host"], "outside.invalid");
             assert_eq!(headers["origin"], "https://outside.invalid");
@@ -149,10 +154,10 @@ fn answer(method: &str, route: &str, query: &str, headers: &HeaderMap) -> Respon
                 ),
             )
         }
-        ("GET", "/photos") if query.is_empty() => ok(
-            json!({"page":{"photos":[{"file_id":9,"filename":"a.jpg","sources":[]}],"before":9}}),
-        ),
-        ("GET", "/photos") => ok(json!({"page":{"photos":[],"before":null}})),
+        ("GET", "/web/v1/photos/records") if query.is_empty() => {
+            ok(json!({"photos":[{"file_id":9,"filename":"a.jpg","sources":[]}],"before":9}))
+        }
+        ("GET", "/web/v1/photos/records") => ok(json!({"photos":[],"before":null})),
         ("GET", "/web/v1/photos") if query.contains("cursor=") => ok(json!({"photos":[]})),
         ("GET", "/web/v1/photos") => ok(json!({"next_cursor":"8.0.0.",
             "photos":[{"id":8,"folder":"Fixture","caption":"A blue wall."}]})),
@@ -206,7 +211,7 @@ fn answer(method: &str, route: &str, query: &str, headers: &HeaderMap) -> Respon
         (_, "/web/v1/photo-choice") => {
             ok(json!({"choice":"person","any_trace_from":0.291,"person_from":0.4}))
         }
-        ("GET", "/audit") => ok(json!({"events":[{"action":"profile.created"}]})),
+        ("GET", "/web/v1/audit") => ok(json!({"events":[{"action":"profile.created"}]})),
         ("GET" | "POST", "/web/v1/app-settings") => ok(app_settings()),
         ("POST", "/web/v1/password") => ok(json!({"changed": true})),
         ("GET", "/web/v1/app-settings/history") => ok(json!({"changes":[
@@ -482,7 +487,7 @@ async fn nothing_is_taken_away_without_a_yes() {
     // Plans and checks were asked for, and nothing else.
     for (path, body) in &seen.lock().unwrap().changes {
         assert!(
-            path.ends_with("/confirm")
+            path.ends_with("/plan")
                 || (path == "/storage/database" && body.contains("action=check")),
             "{path}"
         );
@@ -498,18 +503,31 @@ async fn a_change_keeps_what_it_does_not_name() {
         .await;
     let seen = seen.lock().unwrap();
     let (path, body) = &seen.changes[0];
-    assert_eq!(path, "/profiles/7/settings");
-    for field in [
-        "username=fixture",
-        "folder=Fixture",
-        "enabled=true",
-        "display_order=4",
-        "selection_weight=5",
-        "row_version=3",
-        "overrides_json=%7B%22a%22%3A1%7D",
-    ] {
-        assert!(body.contains(field), "{field} in {body}");
-    }
+    assert_eq!(path, "/web/v1/profiles/7/settings");
+    let mut body: Value = serde_json::from_str(body).unwrap();
+    let request = body.as_object_mut().unwrap().remove("request_id");
+    assert!(request.is_some());
+    assert_eq!(
+        body,
+        json!({"username":"fixture","folder":"Fixture","enabled":true,"display_order":4,
+            "selection_weight":5,"row_version":3,"overrides":{"a":1}})
+    );
+}
+
+#[tokio::test]
+async fn waiting_jobs_end_only_as_they_were_shown() {
+    let seen = Shared::default();
+    let terminal = Terminal::new(Arc::clone(&seen)).await;
+    terminal
+        .run(false, &format!("jobs cancel {JOB} --yes"))
+        .await;
+    let (path, body) = seen.lock().unwrap().changes.pop().unwrap();
+    assert_eq!(path, "/web/v1/jobs/cancel");
+    let body: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(
+        body["jobs"],
+        json!([{"job_id":JOB,"state":"paused","latest_run_id":null,"configuration_revision_id":4}])
+    );
 }
 
 #[tokio::test]

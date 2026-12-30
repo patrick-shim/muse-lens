@@ -317,7 +317,7 @@ async fn with_retryable(response: Response) -> Response {
     Response::from_parts(parts, body)
 }
 /// Whether the caller is a program, such as the `muselens` command, that asks for the facts
-/// of an administration page instead of the page. Browsers never ask for JSON alone.
+/// of the sign-in or the database setup instead of their page. Browsers never ask for JSON alone.
 pub(crate) fn wants_data(headers: &HeaderMap) -> bool {
     headers
         .get(header::ACCEPT)

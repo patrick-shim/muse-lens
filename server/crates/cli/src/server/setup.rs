@@ -14,8 +14,6 @@ use std::{
 };
 use uuid::Uuid;
 
-const NOTHING: [(&str, &str); 0] = [];
-
 fn rows(facts: &mut Value, name: &str) -> Vec<Value> {
     match facts[name].take() {
         Value::Array(rows) => rows,
@@ -81,10 +79,7 @@ pub(super) async fn config(server: &Server, command: Config, out: &Out) -> Done 
             let document = match revision {
                 Some(number) => numbered(number)?["document"].clone(),
                 // Without a revision in use this is what the server begins with.
-                None => facts["document"]
-                    .as_str()
-                    .and_then(|text| serde_json::from_str(text).ok())
-                    .unwrap_or_default(),
+                None => facts["document"].clone(),
             };
             out.tell(&document, || {
                 serde_json::to_string_pretty(&document).unwrap_or_default()
@@ -106,16 +101,13 @@ pub(super) async fn config(server: &Server, command: Config, out: &Out) -> Done 
                     why = crate::shared::show::why(&error)
                 ))
             })?;
-            server
+            let document: Value = serde_json::from_str(&document)
+                .map_err(|_| Failure::usage("문서가 JSON 한 개가 아닙니다."))?;
+            let newest = server
                 .to(routes::CONFIGURATION_CREATE)
-                .form([("document", document), ("note", note)])
+                .json(json!({"request_id": Uuid::new_v4(), "document": document, "note": note}))
                 .done()
                 .await?;
-            let mut facts = server.to(routes::CONFIGURATION).done().await?;
-            let newest = rows(&mut facts, "revisions")
-                .into_iter()
-                .max_by_key(|row| row["revision_no"].as_i64())
-                .unwrap_or_default();
             out.tell(&newest, || revisions_table(std::slice::from_ref(&newest)));
         }
         Config::Activate { revision } => {
@@ -123,7 +115,7 @@ pub(super) async fn config(server: &Server, command: Config, out: &Out) -> Done 
             server
                 .to(routes::CONFIGURATION_ACTIVATE)
                 .id(&id)
-                .form(NOTHING)
+                .json(json!({"request_id": Uuid::new_v4()}))
                 .done()
                 .await?;
             out.tell(&json!({"active_revision": revision}), || {
@@ -173,23 +165,19 @@ pub(super) async fn storage(server: &Server, command: Storage, out: &Out) -> Don
     {
         server
             .to(routes::STORAGE_REGISTER)
-            .form([
-                ("location_key", location),
-                ("archive_uuid", uuid.to_string()),
-                ("enabled", (!disabled).to_string()),
-                (
-                    "scanner_source_id",
-                    scanner_source.map_or_else(String::new, |id| id.to_string()),
-                ),
-                ("scanner_relative_prefix", scanner_prefix),
-                ("clear_scanner_binding", clear_scanner.to_string()),
-            ])
+            .json(json!({
+                "request_id": Uuid::new_v4(),
+                "location_key": location,
+                "archive_uuid": uuid,
+                "enabled": !disabled,
+                "scanner_source_id": scanner_source,
+                "scanner_relative_prefix": scanner_prefix,
+                "clear_scanner_binding": clear_scanner,
+            }))
             .done()
             .await?;
     }
     let facts = server.to(routes::STORAGE).done().await?;
-    let facts = json!({"archives": facts["archives"], "locations": facts["locations"],
-        "diagnostics": facts["diagnostics"]});
     out.tell(&facts, || show::facts(&facts));
     Ok(())
 }
@@ -310,8 +298,7 @@ pub(super) async fn photos(
 ) -> Done {
     for _ in pages.each() {
         let query = before.map(|id| format!("?before={id}")).unwrap_or_default();
-        let mut facts = server.to(routes::PHOTOS).query(&query).done().await?;
-        let mut page = facts["page"].take();
+        let mut page = server.to(routes::PHOTOS).query(&query).done().await?;
         out.tell(&page, || {
             show::table(
                 &[

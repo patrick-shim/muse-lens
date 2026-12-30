@@ -1,4 +1,4 @@
-//! Templates, the style and the script.
+//! Templates and the style.
 use super::*;
 
 pub fn templates() -> muselens_core::Result<Environment<'static>> {
@@ -7,35 +7,6 @@ pub fn templates() -> muselens_core::Result<Environment<'static>> {
     for (name, source) in [
         ("base.html", include_str!("../../templates/base.html")),
         ("login.html", include_str!("../../templates/login.html")),
-        (
-            "dashboard.html",
-            include_str!("../../templates/dashboard.html"),
-        ),
-        (
-            "profiles.html",
-            include_str!("../../templates/profiles.html"),
-        ),
-        (
-            "profile_delete.html",
-            include_str!("../../templates/profile_delete.html"),
-        ),
-        (
-            "configuration.html",
-            include_str!("../../templates/configuration.html"),
-        ),
-        ("clients.html", include_str!("../../templates/clients.html")),
-        (
-            "enrollment.html",
-            include_str!("../../templates/enrollment.html"),
-        ),
-        ("storage.html", include_str!("../../templates/storage.html")),
-        ("jobs.html", include_str!("../../templates/jobs.html")),
-        (
-            "queue_cancel.html",
-            include_str!("../../templates/queue_cancel.html"),
-        ),
-        ("photos.html", include_str!("../../templates/photos.html")),
-        ("audit.html", include_str!("../../templates/audit.html")),
     ] {
         env.add_template(name, source)
             .map_err(|_| Error::internal("An administration template is invalid."))?;
@@ -75,20 +46,9 @@ pub(super) fn template_value(value: &Value) -> minijinja::Value {
 pub(super) fn render(
     s: &WebState,
     name: &str,
-    mut context: Value,
-    a: Option<&Admin>,
+    context: Value,
     status: StatusCode,
 ) -> HttpResult<Response> {
-    let object = context
-        .as_object_mut()
-        .ok_or_else(|| Error::internal("Page context is invalid."))?;
-    if let Some(a) = a {
-        object.insert("username".into(), json!(a.username));
-        if a.data {
-            return Ok((status, Json(context)).into_response());
-        }
-        object.insert("csrf".into(), json!(a.csrf));
-    }
     let text = s
         .templates
         .get_template(name)
@@ -100,14 +60,5 @@ pub(super) async fn style() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
         include_str!("../../static/style.css"),
-    )
-}
-pub(super) async fn script() -> impl IntoResponse {
-    (
-        [(
-            header::CONTENT_TYPE,
-            "application/javascript; charset=utf-8",
-        )],
-        include_str!("../../static/app.js"),
     )
 }

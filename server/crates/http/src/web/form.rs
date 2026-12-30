@@ -40,22 +40,8 @@ impl Form {
             _ => Err(invalid()),
         }
     }
-    pub(super) fn json(&self, key: &str, default: Option<&str>) -> HttpResult<Value> {
-        let text = match self.0.get(key) {
-            Some(v) => v.as_str(),
-            None => default.ok_or_else(invalid)?,
-        };
-        if text.len() > 262_144 {
-            return Err(invalid());
-        }
-        let value = decode_json_value(text.as_bytes()).map_err(|_| invalid())?;
-        if !value.is_object() {
-            return Err(invalid());
-        }
-        Ok(value)
-    }
 }
-pub(super) async fn form_body(request: Request, max: usize) -> HttpResult<Bytes> {
+async fn form_body(request: Request, max: usize) -> HttpResult<bytes::Bytes> {
     if request
         .headers()
         .get(header::CONTENT_TYPE)

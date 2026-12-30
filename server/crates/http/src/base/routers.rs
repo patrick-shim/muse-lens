@@ -130,34 +130,13 @@ home outside GET /app/phone.js
 home outside GET /app/phone.webmanifest
 home outside GET /app/profiles
 home outside GET /app/progress
-home outside GET /audit
-home outside GET /clients
-home outside POST /clients/enrollment
-home outside POST /clients/{agent_id}/revoke
-home outside GET /configuration
-home outside POST /configuration
-home outside POST /configuration/{revision_id}/activate
 home outside GET /
 home outside GET /healthz
-home outside GET /jobs
-home outside POST /jobs/queue-cancel
-home outside POST /jobs/queue-cancel/confirm
-home outside POST /jobs/{job_id}/cancel
 home outside GET /login
 home outside POST /login
 home outside POST /logout
-home outside GET /photos
-home outside GET /profiles
-home outside POST /profiles
-home outside POST /profiles/delete
-home outside POST /profiles/delete/confirm
-home outside POST /profiles/{profile_id}/archive
-home outside POST /profiles/{profile_id}/settings
 home outside GET /readyz
-home outside GET /static/app.js
 home outside GET /static/style.css
-home outside GET /storage
-home outside POST /storage
      outside GET /storage/database
      outside POST /storage/database
 home outside GET /web/v1/events
@@ -217,6 +196,22 @@ home         POST /web/v1/password
 home         GET /web/v1/speed
 home         POST /web/v1/speed
 home         GET /app/settings
+home         GET /web/v1/overview
+home         GET /web/v1/profiles/records
+home         PUT /web/v1/profiles/{id}/settings
+home         POST /web/v1/profiles/delete/plan
+home         POST /web/v1/profiles/delete
+home         GET /web/v1/jobs
+home         POST /web/v1/jobs/cancel
+home         POST /web/v1/jobs/{job_id}/cancel
+home         GET /web/v1/configuration
+home         POST /web/v1/configuration
+home         POST /web/v1/configuration/{revision_id}/activate
+home         GET /web/v1/storage
+home         POST /web/v1/storage
+home         GET /web/v1/photos/records
+home         GET /web/v1/audit
+home         POST /web/v1/computers/code
 home         GET /web/v1/photo-choice
 home         POST /web/v1/photo-choice
 home outside GET /web/v1/update
@@ -246,6 +241,7 @@ home outside POST /web/v1/phones/{id}/try
             crate::web_v1::records_check_routes().served().to_vec(),
             crate::web_v1::speed_routes().served().to_vec(),
             crate::web_v1::computer_routes().served().to_vec(),
+            crate::web_v1::operator_routes().served().to_vec(),
         ]
         .concat();
         let mut listed: Vec<String> = shared
@@ -276,8 +272,9 @@ home outside POST /web/v1/phones/{id}/try
         assert_eq!(listed, expected);
     }
 
-    /// Pages and their files, and what `/web/v1` took the place of.
+    /// Pages and their files, and what only a browser can do.
     const WITHOUT_COMMAND: &str = "
+GET /
 GET /app
 GET /app/assets/{name}
 GET /app/cleanup
@@ -288,12 +285,7 @@ GET /app/phone.webmanifest
 GET /app/profiles
 GET /app/progress
 GET /app/settings
-GET /clients
-GET /static/app.js
 GET /static/style.css
-POST /clients/{agent_id}/revoke
-POST /profiles
-POST /profiles/{profile_id}/archive
 POST /web/v1/phones
 ";
 

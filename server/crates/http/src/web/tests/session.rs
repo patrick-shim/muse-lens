@@ -2,30 +2,9 @@
 use super::*;
 
 #[tokio::test]
-async fn compact_routes_require_admin() {
-    use muselens_postgres as pg;
+async fn the_first_address_and_a_session_that_holds_lead_to_the_screens() {
     use tower::ServiceExt;
-    let pool = sqlx::PgPool::connect_lazy("postgres://localhost/unused").unwrap();
-    pool.close().await;
-    let profiles = Arc::new(pg::profiles::directory::ProfileRepository::new(
-        pool.clone(),
-    ));
-    let state = WebState {
-        photos: Arc::new(CatalogProbe),
-        profiles,
-        configurations: Arc::new(pg::profiles::configurations::ConfigurationRepository::new(
-            pool.clone(),
-        )),
-        agents: Arc::new(pg::computers::agents::AgentAdministrationRepository::new(
-            pool.clone(),
-        )),
-        archives: Arc::new(pg::archive::archives::ArchiveRegistryRepository::new(
-            pool.clone(),
-        )),
-        administration: Arc::new(
-            pg::screens::administration::AdministrationReadRepository::new(pool.clone()),
-        ),
-        jobs: Arc::new(pg::collection::jobs::JobAdministrationRepository::new(pool)),
+    let app = router(WebState {
         templates: Arc::new(templates().unwrap()),
         max_json_bytes: 4096,
         sign_in: Arc::new(sign_in(Arc::new(SessionProbe::of("test")), "test")),
@@ -33,79 +12,33 @@ async fn compact_routes_require_admin() {
             home: "https://example.invalid".into(),
             outside: None,
         },
-    };
-    let app = router(state);
-    for (method, path, expected) in [
-        ("GET", "/photos", StatusCode::SEE_OTHER),
-        ("POST", "/profiles/1/archive", StatusCode::SEE_OTHER),
-        ("GET", "/jobs", StatusCode::SEE_OTHER),
-        ("POST", "/jobs/queue-cancel/confirm", StatusCode::SEE_OTHER),
+    });
+    for (method, path, session, status, leads) in [
+        ("GET", "/", false, 303, Some("/app")),
+        ("GET", "/login", true, 303, Some("/app")),
         (
-            "POST",
-            "/jobs/00000000-0000-4000-8000-000000000001/cancel",
-            StatusCode::SEE_OTHER,
+            "GET",
+            "/login?next=/app/gallery",
+            true,
+            303,
+            Some("/app/gallery"),
         ),
-        ("POST", "/jobs/queue-cancel", StatusCode::SEE_OTHER),
-        ("GET", "/configuration", StatusCode::SEE_OTHER),
-        ("POST", "/configuration", StatusCode::SEE_OTHER),
-        ("POST", "/configuration/1/activate", StatusCode::SEE_OTHER),
-        ("GET", "/clients", StatusCode::SEE_OTHER),
-        ("POST", "/clients/enrollment", StatusCode::SEE_OTHER),
-        (
-            "POST",
-            "/clients/00000000-0000-4000-8000-000000000001/revoke",
-            StatusCode::SEE_OTHER,
-        ),
-        ("GET", "/storage", StatusCode::SEE_OTHER),
-        ("POST", "/storage", StatusCode::SEE_OTHER),
+        ("GET", "/login", false, 200, None),
+        ("POST", "/logout", false, 303, Some("/login")),
+        // The pages of before.
+        ("GET", "/jobs", true, 404, None),
+        ("POST", "/profiles/delete", true, 404, None),
     ] {
-        let req = Request::builder()
-            .method(method)
-            .uri(path)
-            .body(axum::body::Body::empty())
-            .unwrap();
-        assert_eq!(app.clone().oneshot(req).await.unwrap().status(), expected);
+        let mut request = Request::builder().method(method).uri(path);
+        if session {
+            request = request.header(header::COOKIE, format!("{SESSION_COOKIE}=fixture"));
+        }
+        let request = request.body(axum::body::Body::empty()).unwrap();
+        let reply = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(reply.status().as_u16(), status, "{method} {path}");
+        let location = reply.headers().get(header::LOCATION);
+        assert_eq!(location.map(|to| to.to_str().unwrap()), leads, "{path}");
     }
-    for (uri, ids) in [
-        ("/photos", (2..=51).rev().collect::<Vec<_>>()),
-        ("/photos?before=2", vec![1]),
-    ] {
-        let req = Request::builder()
-            .uri(uri)
-            .header(header::COOKIE, format!("{SESSION_COOKIE}=fixture"))
-            .body(axum::body::Body::empty())
-            .unwrap();
-        let response = app.clone().oneshot(req).await.unwrap();
-        assert_eq!(response.status(), StatusCode::OK);
-        let body = to_bytes(response.into_body(), 256 * 1024).await.unwrap();
-        let html = std::str::from_utf8(&body).unwrap();
-        let actual = html
-            .split("<bdi>사진-")
-            .skip(1)
-            .map(|s| {
-                s.split_once(".jpg</bdi>")
-                    .unwrap()
-                    .0
-                    .parse::<i64>()
-                    .unwrap()
-            })
-            .collect::<Vec<_>>();
-        assert_eq!(actual, ids);
-        assert_eq!(html.contains("href=\"/photos?before=2\""), uri == "/photos");
-    }
-    // A program gets the same facts as data, without the token of the forms.
-    let req = Request::builder()
-        .uri("/photos?before=2")
-        .header(header::COOKIE, format!("{SESSION_COOKIE}=fixture"))
-        .header(header::ACCEPT, "application/json")
-        .body(axum::body::Body::empty())
-        .unwrap();
-    let response = app.clone().oneshot(req).await.unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let body = to_bytes(response.into_body(), 256 * 1024).await.unwrap();
-    let facts: Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(facts["page"]["photos"][0]["file_id"], 1);
-    assert_eq!(facts.get("csrf"), None);
 }
 
 #[test]

@@ -176,7 +176,7 @@ async fn signed_in(server: &Server, command: Command, out: &Out) -> Done {
         Command::Status(watch) => watch::run(server, watch, out).await,
         Command::Overview => {
             let facts = server.to(routes::OVERVIEW).done().await?;
-            out.tell(&facts["stats"], || overview(&facts["stats"]));
+            out.tell(&facts, || overview(&facts));
             Ok(())
         }
         Command::Profiles(Profiles::Common(command)) => {

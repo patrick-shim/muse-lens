@@ -1,10 +1,15 @@
 //! Same disconnected fixture as compact_runtime. No TCP, user state or real archives.
 use super::*;
-use crate::api::{self, ApiState};
-use axum::body::Body;
+use crate::{
+    api::{self, ApiState},
+    web_v1::{ComputersState, computer_routes, operator_routes},
+};
+use muselens_core::{
+    services::control::{NewProfile, Profiles},
+    setup::configuration::default_configuration,
+};
 use muselens_postgres as pg;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions, PgSslMode};
-use tower::ServiceExt;
 
 async fn get(
     app: &Router,
@@ -31,48 +36,38 @@ async fn get(
     .unwrap()
 }
 
-async fn post_form(
-    app: &Router,
-    path: &str,
-    cookie: &str,
-    origin: &str,
-    fields: &[(&str, String)],
-    expected: StatusCode,
-) -> String {
-    let body = url::form_urlencoded::Serializer::new(String::new())
-        .extend_pairs(fields.iter().map(|(key, value)| (*key, value.as_str())))
-        .finish();
-    let request = Request::builder()
-        .method("POST")
-        .uri(path)
-        .header(header::COOKIE, format!("{SESSION_COOKIE}={cookie}"))
-        .header(header::ORIGIN, origin)
-        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-        .body(Body::from(body))
-        .unwrap();
-    let reply = app.clone().oneshot(request).await.unwrap();
-    assert_eq!(reply.status(), expected, "Synthetic admin form status");
-    String::from_utf8(
-        to_bytes(reply.into_body(), 1_048_576)
-            .await
-            .unwrap()
-            .to_vec(),
-    )
-    .unwrap()
+/// The owner of the fixture, who is signed in.
+struct Owner {
+    routes: Router,
+    cookie: String,
+    csrf: String,
 }
-fn hidden_field(html: &str, name: &str) -> String {
-    html.split(&format!("name=\"{name}\" value=\""))
-        .nth(1)
-        .and_then(|part| part.split('"').next())
-        .unwrap()
-        .replace("&quot;", "\"")
-        .replace("&#34;", "\"")
-        .replace("&#39;", "'")
-        .replace("&#x27;", "'")
-        .replace("&#x2f;", "/")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&amp;", "&")
+impl Owner {
+    async fn ask(&self, path: &str) -> Value {
+        let session = Some(("cookie", format!("{SESSION_COOKIE}={}", self.cookie)));
+        serde_json::from_str(&get(&self.routes, path, session, StatusCode::OK).await).unwrap()
+    }
+    async fn change_from(&self, origin: &str, csrf: &str, path: &str, body: Value) -> (u16, Value) {
+        let request = Request::builder()
+            .method("POST")
+            .uri(path)
+            .header(header::COOKIE, format!("{SESSION_COOKIE}={}", self.cookie))
+            .header(header::ORIGIN, origin)
+            .header("x-csrf-token", csrf)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let reply = self.routes.clone().oneshot(request).await.unwrap();
+        let status = reply.status().as_u16();
+        let bytes = to_bytes(reply.into_body(), 1_048_576).await.unwrap();
+        (status, serde_json::from_slice(&bytes).unwrap())
+    }
+    async fn change(&self, path: &str, mut body: Value, expected: u16) -> Value {
+        body["request_id"] = json!(Uuid::new_v4());
+        let (status, reply) = self.change_from(ORIGIN, &self.csrf, path, body).await;
+        assert_eq!(status, expected, "{path} {reply}");
+        reply
+    }
 }
 
 #[tokio::test]
@@ -237,75 +232,60 @@ async fn compact_http_contract() {
     )
     .await;
     assert_eq!(answer["wait"]["reason"], "slow_down");
-    let state = WebState {
-        photos: Arc::new(
-            pg::screens::administration::AdministrationReadRepository::new(pool.clone()),
-        ),
-        profiles: Arc::new(pg::profiles::directory::ProfileRepository::new(
-            pool.clone(),
-        )),
-        configurations: Arc::new(pg::profiles::configurations::ConfigurationRepository::new(
-            pool.clone(),
-        )),
-        agents: Arc::new(pg::computers::agents::AgentAdministrationRepository::new(
-            pool.clone(),
-        )),
-        archives: Arc::new(pg::archive::archives::ArchiveRegistryRepository::new(
-            pool.clone(),
-        )),
-        administration: Arc::new(
-            pg::screens::administration::AdministrationReadRepository::new(pool.clone()),
-        ),
-        jobs: Arc::new(pg::collection::jobs::JobAdministrationRepository::new(
-            pool.clone(),
-        )),
-
-        templates: Arc::new(templates().unwrap()),
-        max_json_bytes: 65536,
+    let page = WebV1State {
         sign_in: Arc::new(crate::sign_in::tests::sign_in(
             Arc::new(pg::computers::admin_sessions::AdminSessionRepository::new(
                 pool.clone(),
             )),
             "fixture",
         )),
-        addresses: Addresses {
-            home: "https://example.invalid".into(),
-            outside: None,
-        },
+        ..super::state(Arc::new(Fake::default()), 1).0
     };
-    let (cookie, _) = state.sign_in.open("fixture", false).await.unwrap();
+    let (cookie, _) = page.sign_in.open("fixture", false).await.unwrap();
     let mut asked = HeaderMap::new();
     let kept = format!("{SESSION_COOKIE}={cookie}").parse().unwrap();
     asked.insert(header::COOKIE, kept);
-    let token = state.sign_in.holder(&asked).await.unwrap().session;
-    let admin = router(state);
-    get(&admin, "/photos", None, StatusCode::SEE_OTHER).await;
-    let session = || Some(("cookie", format!("{SESSION_COOKIE}={cookie}")));
-    get(&admin, "/photos", session(), StatusCode::OK).await;
-    let html = get(&admin, "/jobs", session(), StatusCode::OK).await;
-    assert!(html.contains("1 scheduled") && html.contains("3 skipped"));
-    for name in ["compact_one", "compact_two", "compact_three"] {
-        assert!(html.contains(&format!("<li>@{name}</li>")));
+    let holder = page.sign_in.holder(&asked).await.unwrap();
+    let computers = ComputersState {
+        page: page.clone(),
+        desk: Arc::new(pg::computers::connections::Connections::new(pool.clone())),
+        agents: Arc::new(pg::computers::agents::AgentAdministrationRepository::new(
+            pool.clone(),
+        )),
+        board: Arc::new(NoBoard),
+    };
+    let owner = Owner {
+        routes: operator_routes()
+            .with_state(super::operator::state(page, &pool))
+            .merge(computer_routes().with_state(computers)),
+        cookie,
+        csrf: holder.csrf,
+    };
+    for path in [
+        "/web/v1/photos/records",
+        "/web/v1/jobs",
+        "/web/v1/jobs?view=history",
+        "/web/v1/configuration",
+        "/web/v1/storage",
+        "/web/v1/audit",
+        "/web/v1/overview",
+        "/web/v1/profiles/records",
+    ] {
+        get(&owner.routes, path, None, StatusCode::UNAUTHORIZED).await;
+        let told = owner.ask(path).await.to_string();
+        assert!(!told.contains(&holder.session) && !told.contains(&owner.cookie));
     }
-    assert!(!html.contains("<li>@compact_four</li>"));
-    assert!(!html.contains("Jobs are read-only"));
-    assert!(html.contains("queue-cleanup"));
-    get(&admin, "/jobs?view=history", session(), StatusCode::OK).await;
-    assert!(!html.contains(&token) && !html.contains(&cookie));
-    let csrf = security::csrf_for_session(&[7; 32], &cookie);
-    let origin = "https://example.invalid";
-    for path in ["/configuration", "/clients", "/storage"] {
-        get(&admin, path, None, StatusCode::SEE_OTHER).await;
-        let page = get(&admin, path, session(), StatusCode::OK).await;
-        for link in ["/configuration", "/clients", "/storage", "/photos"] {
-            // MiniJinja encodes slashes in dynamic attribute values.
-            assert!(
-                page.replace("&#x2f;", "/")
-                    .contains(&format!("href=\"{link}\""))
-            );
-        }
-        assert!(!page.contains(&token) && !page.contains(&cookie));
-    }
+    let jobs = owner.ask("/web/v1/jobs").await;
+    let schedule = &jobs["all_enabled_schedule"];
+    assert_eq!(schedule["scheduled_count"], 1);
+    let mut skipped: Vec<_> = schedule["skipped_profiles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|name| name.as_str().unwrap())
+        .collect();
+    skipped.sort_unstable();
+    assert_eq!(skipped, ["compact_one", "compact_three", "compact_two"]);
     // Rejected CSRF/origin checks happen before any repository mutation.
     let baseline: i64 =
         sqlx::query_scalar("SELECT count(*) FROM library.events WHERE event_type='audit'")
@@ -313,37 +293,21 @@ async fn compact_http_contract() {
             .await
             .unwrap();
     for path in [
-        "/configuration".to_owned(),
-        "/clients/enrollment".to_owned(),
-        "/storage".to_owned(),
-        format!("/jobs/{job}/cancel"),
-        "/jobs/queue-cancel/confirm".to_owned(),
-        "/jobs/queue-cancel".to_owned(),
-        "/profiles/1/archive".to_owned(),
+        "/web/v1/configuration".to_owned(),
+        "/web/v1/computers/code".to_owned(),
+        "/web/v1/storage".to_owned(),
+        format!("/web/v1/jobs/{job}/cancel"),
+        "/web/v1/jobs/cancel".to_owned(),
+        "/web/v1/profiles/delete".to_owned(),
     ] {
-        let mut fields = vec![("csrf_token", "invalid".into())];
-        if path == "/jobs/queue-cancel/confirm" {
-            fields.push(("job_id", job.to_string()));
+        for (origin, csrf) in [
+            (ORIGIN, "invalid"),
+            ("https://foreign.invalid", owner.csrf.as_str()),
+        ] {
+            let body = json!({"request_id": Uuid::new_v4()});
+            let (status, _) = owner.change_from(origin, csrf, &path, body).await;
+            assert_eq!(status, 403, "{path}");
         }
-        post_form(
-            &admin,
-            &path,
-            &cookie,
-            origin,
-            &fields,
-            StatusCode::FORBIDDEN,
-        )
-        .await;
-        fields[0].1 = csrf.clone();
-        post_form(
-            &admin,
-            &path,
-            &cookie,
-            "https://foreign.invalid",
-            &fields,
-            StatusCode::FORBIDDEN,
-        )
-        .await;
     }
     let after: i64 =
         sqlx::query_scalar("SELECT count(*) FROM library.events WHERE event_type='audit'")
@@ -360,19 +324,13 @@ async fn compact_http_contract() {
     .fetch_one(&pool)
     .await
     .unwrap();
-    post_form(
-        &admin,
-        "/configuration",
-        &cookie,
-        origin,
-        &[
-            ("csrf_token", csrf.clone()),
-            ("document", document.to_string()),
-            ("note", "Compact policy fixture".into()),
-        ],
-        StatusCode::SEE_OTHER,
-    )
-    .await;
+    let made = owner
+        .change(
+            "/web/v1/configuration",
+            json!({"document":document,"note":"Compact policy fixture"}),
+            200,
+        )
+        .await;
     let revision: (i64, i64) = sqlx::query_as(
         "SELECT max(id),count(*) FROM library.settings WHERE category='policy' AND name='download'",
     )
@@ -380,15 +338,10 @@ async fn compact_http_contract() {
     .await
     .unwrap();
     assert_eq!(revision.1, before_configs + 1);
-    post_form(
-        &admin,
-        &format!("/configuration/{}/activate", revision.0),
-        &cookie,
-        origin,
-        &[("csrf_token", csrf.clone())],
-        StatusCode::SEE_OTHER,
-    )
-    .await;
+    assert_eq!(made["id"], revision.0);
+    let path = format!("/web/v1/configuration/{}/activate", revision.0);
+    let rules = owner.change(&path, json!({}), 200).await;
+    assert_eq!(rules["document"]["browsing"]["speed"], 1.25);
     let active: bool = sqlx::query_scalar("SELECT active FROM library.settings WHERE id=$1")
         .bind(revision.0)
         .fetch_one(&pool)
@@ -410,42 +363,30 @@ async fn compact_http_contract() {
             .fetch_one(&pool)
             .await
             .unwrap();
-    let code_page = post_form(
-        &admin,
-        "/clients/enrollment",
-        &cookie,
-        origin,
-        &[
-            ("csrf_token", csrf.clone()),
-            ("label", "Compact spare client".into()),
-            ("lifetime_minutes", "15".into()),
-        ],
-        StatusCode::OK,
-    )
-    .await;
-    assert!(code_page.contains("single-use code"));
+    let code = owner
+        .change(
+            "/web/v1/computers/code",
+            json!({"label":"Compact spare client","lifetime_minutes":15}),
+            200,
+        )
+        .await;
+    let code = code["code"].as_str().unwrap();
+    assert!(code.starts_with("http://127.0.0.1:8081#igenroll1."));
     let codes_after: i64 =
         sqlx::query_scalar("SELECT count(*) FROM library.clients WHERE kind='enrollment'")
             .fetch_one(&pool)
             .await
             .unwrap();
     assert_eq!(codes_after, codes_before + 1);
-    // Revoke an existing separate fixture identity through the ordinary form.
+    // Revoke an existing separate fixture identity as its screen does.
     let spare: Uuid = sqlx::query_scalar(
         "SELECT id FROM library.clients WHERE kind='desktop' AND name='compact_three'",
     )
     .fetch_one(&pool)
     .await
     .unwrap();
-    post_form(
-        &admin,
-        &format!("/clients/{spare}/revoke"),
-        &cookie,
-        origin,
-        &[("csrf_token", csrf.clone())],
-        StatusCode::SEE_OTHER,
-    )
-    .await;
+    let path = format!("/web/v1/computers/{spare}/disconnect");
+    owner.change(&path, json!({}), 200).await;
     let revoked:bool=sqlx::query_scalar("SELECT NOT enabled AND NOT EXISTS(SELECT FROM library.clients credential WHERE credential.kind='credential' AND credential.client_id=desktop.id AND credential.revoked_at IS NULL) FROM library.clients desktop WHERE desktop.id=$1 AND desktop.kind='desktop'").bind(spare).fetch_one(&pool).await.unwrap();
     assert!(revoked);
 
@@ -455,32 +396,11 @@ async fn compact_http_contract() {
     .fetch_one(&pool)
     .await
     .unwrap();
-    let storage_fields = [
-        ("csrf_token", csrf.clone()),
-        ("location_key", "compact_fixture".into()),
-        ("archive_uuid", archive.to_string()),
-        ("enabled", "on".into()),
-    ];
-    post_form(
-        &admin,
-        "/storage",
-        &cookie,
-        origin,
-        &storage_fields,
-        StatusCode::SEE_OTHER,
-    )
-    .await;
-    let mut replacement = storage_fields.clone();
-    replacement[2].1 = Uuid::new_v4().to_string();
-    post_form(
-        &admin,
-        "/storage",
-        &cookie,
-        origin,
-        &replacement,
-        StatusCode::CONFLICT,
-    )
-    .await;
+    let mut place = json!({"location_key":"compact_fixture","archive_uuid":archive,"enabled":true});
+    let places = owner.change("/web/v1/storage", place.clone(), 200).await;
+    assert_eq!(places["archives"].as_array().unwrap().len(), 1);
+    place["archive_uuid"] = json!(Uuid::new_v4());
+    owner.change("/web/v1/storage", place, 409).await;
     let preserved:bool=sqlx::query_scalar("SELECT archive_uuid=$1 AND enabled FROM library.storage_roots WHERE location_key='compact_fixture'").bind(archive).fetch_one(&pool).await.unwrap();
     assert!(preserved);
 
@@ -507,24 +427,9 @@ async fn compact_http_contract() {
         .fetch_one(&pool)
         .await
         .unwrap();
-    post_form(
-        &admin,
-        &format!("/profiles/{active_profile}/archive"),
-        &cookie,
-        origin,
-        &[("csrf_token", csrf.clone())],
-        StatusCode::CONFLICT,
-    )
-    .await;
-    post_form(
-        &admin,
-        &format!("/profiles/{idle}/archive"),
-        &cookie,
-        origin,
-        &[("csrf_token", csrf.clone())],
-        StatusCode::SEE_OTHER,
-    )
-    .await;
+    let busy = profiles.archive_profile(active_profile, "fixture").await;
+    assert!(busy.is_err());
+    profiles.archive_profile(idle, "fixture").await.unwrap();
     let archived: Value =
         sqlx::query_scalar("SELECT to_jsonb(p) FROM library.profiles p WHERE id=$1")
             .bind(idle)
@@ -533,15 +438,7 @@ async fn compact_http_contract() {
             .unwrap();
     assert_eq!(archived["enabled"], false);
     assert!(!archived["archived_at"].is_null());
-    post_form(
-        &admin,
-        &format!("/profiles/{idle}/archive"),
-        &cookie,
-        origin,
-        &[("csrf_token", csrf.clone())],
-        StatusCode::SEE_OTHER,
-    )
-    .await;
+    profiles.archive_profile(idle, "fixture").await.unwrap();
     let repeated: Value =
         sqlx::query_scalar("SELECT to_jsonb(p) FROM library.profiles p WHERE id=$1")
             .bind(idle)
@@ -572,63 +469,32 @@ async fn compact_http_contract() {
 
     // Existing released fixture work is eligible for the explicit reviewed path.
     let queued:Uuid=sqlx::query_scalar("SELECT j.id FROM library.jobs j JOIN library.profiles p ON p.id=j.profile_id WHERE p.username='compact_one' AND j.state='queued'").fetch_one(&pool).await.unwrap();
-    let review = post_form(
-        &admin,
-        "/jobs/queue-cancel/confirm",
-        &cookie,
-        origin,
-        &[("csrf_token", csrf.clone()), ("job_id", queued.to_string())],
-        StatusCode::OK,
-    )
-    .await;
-    let selection = hidden_field(&review, "selection_json");
-    let proof = hidden_field(&review, "review_proof");
-    let confirm = [
-        ("csrf_token", csrf.clone()),
-        ("selection_json", selection),
-        ("review_proof", proof),
-        ("confirm", "cancel_queued_jobs".into()),
-    ];
-    let result = post_form(
-        &admin,
-        "/jobs/queue-cancel",
-        &cookie,
-        origin,
-        &confirm,
-        StatusCode::OK,
-    )
-    .await;
-    assert!(result.contains("1 job cancelled"));
+    let target = |listed: &Value, id: Uuid| {
+        let jobs = listed["jobs"].as_array().unwrap().iter();
+        let job = jobs
+            .clone()
+            .find(|job| job["id"] == id.to_string())
+            .unwrap();
+        json!({"job_id":id,"state":"queued","latest_run_id":job["latest_run_id"],
+            "configuration_revision_id":job["configuration_revision_id"]})
+    };
+    let listed = owner.ask("/web/v1/jobs").await;
+    let chosen = json!({"jobs":[target(&listed, queued)]});
+    let mut otherwise = chosen.clone();
+    otherwise["jobs"][0]["configuration_revision_id"] = json!(revision.0);
+    owner.change("/web/v1/jobs/cancel", otherwise, 409).await;
+    let reply = owner
+        .change("/web/v1/jobs/cancel", chosen.clone(), 200)
+        .await;
+    assert_eq!(reply["cancelled"], 1);
     let terminal:bool=sqlx::query_scalar("SELECT state='cancelled' AND cancel_requested AND finished_at IS NOT NULL FROM library.jobs WHERE id=$1").bind(queued).fetch_one(&pool).await.unwrap();
     assert!(terminal);
-    post_form(
-        &admin,
-        "/jobs/queue-cancel",
-        &cookie,
-        origin,
-        &confirm,
-        StatusCode::CONFLICT,
-    )
-    .await;
-    let blocked = post_form(
-        &admin,
-        "/jobs/queue-cancel/confirm",
-        &cookie,
-        origin,
-        &[("csrf_token", csrf.clone()), ("job_id", job.to_string())],
-        StatusCode::CONFLICT,
-    )
-    .await;
-    assert!(blocked.contains("No jobs were cancelled"));
-    post_form(
-        &admin,
-        &format!("/jobs/{job}/cancel"),
-        &cookie,
-        origin,
-        &[("csrf_token", csrf)],
-        StatusCode::SEE_OTHER,
-    )
-    .await;
+    owner.change("/web/v1/jobs/cancel", chosen, 409).await;
+    // A computer works on this one, so it does not end as one that waits.
+    let working = json!({"jobs":[target(&listed, job)]});
+    owner.change("/web/v1/jobs/cancel", working, 409).await;
+    let path = format!("/web/v1/jobs/{job}/cancel");
+    owner.change(&path, json!({}), 200).await;
     let requested: bool = sqlx::query_scalar(
         "SELECT cancel_requested AND state IN ('leased','running') FROM library.jobs WHERE id=$1",
     )
@@ -637,7 +503,7 @@ async fn compact_http_contract() {
     .await
     .unwrap();
     assert!(requested);
-    let history = get(&admin, "/jobs?view=history", session(), StatusCode::OK).await;
-    assert!(history.contains(&queued.to_string()));
+    let history = owner.ask("/web/v1/jobs?view=history").await;
+    target(&history, queued);
     pool.close().await;
 }

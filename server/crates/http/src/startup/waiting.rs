@@ -56,18 +56,6 @@ pub(super) fn unavailable_administration_routes(reason: &Error) -> axum::Router 
                     include_str!("../../static/style.css"),
                 )
             }),
-        )
-        .route(
-            "/static/app.js",
-            get(|| async {
-                (
-                    [(
-                        axum::http::header::CONTENT_TYPE,
-                        "application/javascript; charset=utf-8",
-                    )],
-                    include_str!("../../static/app.js"),
-                )
-            }),
         );
     for path in [
         "/",
@@ -79,13 +67,6 @@ pub(super) fn unavailable_administration_routes(reason: &Error) -> axum::Router 
         "/app/progress",
         "/app/settings",
         "/login",
-        "/profiles",
-        "/photos",
-        "/configuration",
-        "/clients",
-        "/storage",
-        "/jobs",
-        "/audit",
     ] {
         router = router.route(path, get(administration.clone()));
     }

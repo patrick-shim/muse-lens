@@ -188,7 +188,9 @@ pub(super) async fn run(server: &Server, command: Computers, out: &Out) -> Done 
     if let Computers::Code { label, minutes } = command {
         let facts = server
             .to(routes::COMPUTER_CODE)
-            .form([("label", label), ("lifetime_minutes", minutes.to_string())])
+            .json(
+                json!({"request_id": Uuid::new_v4(), "label": label, "lifetime_minutes": minutes}),
+            )
             .done()
             .await?;
         out.tell(&json!({"code": facts["code"], "minutes": minutes}), || {

@@ -13,6 +13,7 @@ use crate::{
 use muselens_language::say;
 use muselens_terminal::Consent;
 use serde_json::{Value, json};
+use uuid::Uuid;
 
 impl Door for Server {
     async fn ask(&self, ask: Ask, body: Option<Value>) -> Result<Value, Failure> {
@@ -112,38 +113,30 @@ pub(super) async fn settings(server: &Server, change: Settings, out: &Out) -> Do
         )));
     }
     let names = [change.name];
-    let profile = &known(server, &names).await?[0];
-    let kept = |changed: Option<String>, name: &str| {
-        changed.unwrap_or_else(|| match &profile[name] {
-            Value::String(text) => text.clone(),
-            Value::Null => String::new(),
-            value => value.to_string(),
-        })
+    let mut profile = known(server, &names).await?.remove(0);
+    let overrides = match change.overrides {
+        Some(text) => serde_json::from_str(&text)
+            .map_err(|_| Failure::usage(say!("Give --overrides one JSON value.")))?,
+        None => match profile["overrides"].take() {
+            Value::Null => json!({}),
+            kept => kept,
+        },
     };
-    let overrides = change
-        .overrides
-        .unwrap_or_else(|| match &profile["overrides"] {
-            Value::Null => "{}".into(),
-            value => value.to_string(),
-        });
+    let chosen =
+        |change: Option<u32>, name: &str| change.map_or_else(|| profile[name].clone(), Value::from);
     server
         .to(routes::PROFILE_SETTINGS)
         .id(&profile["id"].to_string())
-        .form([
-            ("username", kept(None, "username")),
-            ("folder", kept(None, "folder")),
-            ("enabled", kept(None, "enabled")),
-            (
-                "display_order",
-                kept(change.order.map(|n| n.to_string()), "display_order"),
-            ),
-            (
-                "selection_weight",
-                kept(change.weight.map(|n| n.to_string()), "selection_weight"),
-            ),
-            ("row_version", kept(None, "row_version")),
-            ("overrides_json", overrides),
-        ])
+        .json(json!({
+            "request_id": Uuid::new_v4(),
+            "username": profile["username"],
+            "folder": profile["folder"],
+            "enabled": profile["enabled"],
+            "display_order": chosen(change.order, "display_order"),
+            "selection_weight": chosen(change.weight, "selection_weight"),
+            "overrides": overrides,
+            "row_version": profile["row_version"],
+        }))
         .done()
         .await?;
     records(server, &names, out).await
@@ -158,21 +151,20 @@ pub(super) async fn delete(server: &Server, names: &[String], yes: Consent, out:
         .iter()
         .map(|profile| json!({"id": profile["id"], "row_version": profile["row_version"]}))
         .collect();
-    let selection = Value::from(selection).to_string();
+    let chosen = || json!({"request_id": Uuid::new_v4(), "profiles": selection});
     let plan = server
         .to(routes::PROFILE_DELETE_PLAN)
-        .form([("selection_json", &selection)])
-        .send()
+        .json(chosen())
+        .done()
         .await?;
-    if plan.status == 409 && plan.facts["can_delete"] == false {
+    if plan["can_delete"] != true {
         return Err(Failure::new(
             Exit::Refused,
             "unfinished_jobs",
             say!("A profile with a collection that has not ended cannot be deleted. End it first with jobs cancel."),
         )
-        .with(json!({"profiles": plan.facts["profiles"]})));
+        .with(json!({"profiles": plan["profiles"]})));
     }
-    let plan = plan.done()?;
     agreed(
         yes,
         say!(
@@ -181,15 +173,12 @@ pub(super) async fn delete(server: &Server, names: &[String], yes: Consent, out:
         ),
         json!({"profiles": plan["profiles"]}),
     )?;
-    let removed = server
+    server
         .to(routes::PROFILE_DELETE)
-        .form([
-            ("selection_json", selection.as_str()),
-            ("confirm", "delete_profiles"),
-        ])
+        .json(chosen())
         .done()
         .await?;
-    out.tell(&json!({"deleted": removed["profiles"]}), || {
+    out.tell(&json!({"deleted": plan["profiles"]}), || {
         say!("The registration of {count} profile was deleted.|The registration of {count} profiles was deleted.", count = names.len())
     });
     Ok(())

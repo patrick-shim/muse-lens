@@ -606,7 +606,7 @@ of the server or the app, `muselens` can do and show without the screen, and it 
 record. This holds for every later feature. A feature without its command is not finished.
 
 - Commands take the way of the screen. `muselens server` uses the same `/web/v1` routes and
-  page forms. `muselens app` hands the running app the same requests as its buttons through
+  the forms for signing in and the database. `muselens app` hands the running app the same requests as its buttons through
   a private local channel. Rules, limits and texts stay in the server or the app.
 - No command skips a request limit, a rest, the protection of the account or a confirmation,
   and none may be added that does.
@@ -945,7 +945,7 @@ existing immutable job audit. No change is committed without the claim;
 exact replay returns the same lease. Started or ineligible work stays with
 its original owner. Older clients, ordinary batch claims and Retry retain
 their existing behavior.
-The Jobs page reports the latest All enabled scheduling decision, including
+`muselens server jobs list` reports the latest All enabled scheduling decision, including
 each skipped handle. Resume keeps the original selection and skip decisions.
 
 A queued job that never started is only a reservation to collect a profile (**target**;
@@ -1275,17 +1275,17 @@ Use the same guarded temporary-directory proof in deployment preflight.
 
 ## Jobs administration
 
-Show unfinished jobs first and provide separate Active and History views.
+`muselens server jobs` lists and ends them over `/web/v1/jobs`. No screen shows them.
+Unfinished jobs come first, finished ones with `--history`.
 Keep cursor order deterministic by creation time and job ID. Bound pages and
 allow exact pinned-profile filtering. Report the profile and configuration
 pinned to the job, browser and processing state, wait reason when established,
 and available job, run and request identities. Preserve authenticated,
 CSRF-bound cancellation and its existing eligibility. API v1 is unchanged.
 
-Queue cleanup lets an authenticated administrator select and review 1–50
-exact jobs from Active, then explicitly confirm terminal cancellation.
-Preview is read-only. Both requests require the current session and
-origin-bound CSRF. Confirm the reviewed job IDs, queued/paused states,
+Queue cleanup lets an authenticated administrator end 1–50 exact unfinished
+jobs, after the command showed them and was told yes. The request requires the
+current session and origin-bound CSRF. Confirm the shown job IDs, queued/paused states,
 latest run identities and pinned revisions under the scheduler guard. Refuse
 the entire selection if a job changed, has reserved browser ownership or
 has unsettled uploads, receipts or processing. A photo whose bytes never
@@ -1305,7 +1305,7 @@ Pagination, profile eligibility, username selection and job pins are unchanged.
 
 ## Managed profile deletion
 
-Administration provides authenticated single/bulk Delete, separate from Archive.
+`muselens server profiles delete` removes one or several, separate from Archive.
 Confirm exact selected managed profile IDs and row versions; bound each selection
 to 1–1000 unique positive IDs/versions and revalidate at commit. Remove the managed
 registration from normal administration, client catalog and new scheduling through
@@ -1316,7 +1316,7 @@ Reject the whole batch for stale/unmanaged/removed targets or any selected profi
 queued/paused/leased/running/processing work or live run. Serialize commit with
 claim scheduling and deterministic selected-row locks; never silently cancel jobs.
 Audit actor/targets and apply atomically. Re-registration explicitly reuses the
-removed username's retained identity/history. Both confirmation and commit require current admin session,
+removed username's retained identity/history. Both the plan and the commit require current admin session,
 origin-bound CSRF and bounded strict selection parsing. Deleting a
 profile never touches photos.
 

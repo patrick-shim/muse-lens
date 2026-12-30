@@ -21,6 +21,7 @@ use muselens_core::{
     contracts::orders::OrderComputer,
     services::control::AgentAdministration,
 };
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -57,6 +58,7 @@ pub(crate) fn routes() -> Routes<ComputersState> {
         .get("/app/computers", super::pages::page)
         .get("/web/v1/computers", list)
         .get("/web/v1/computers/installers/{file}", installer)
+        .post("/web/v1/computers/code", code)
         .post("/web/v1/computers/requests/{id}/accept", accept)
         .post("/web/v1/computers/requests/{id}/decline", decline)
         .post("/web/v1/computers/{id}/disconnect", disconnect)
@@ -76,6 +78,32 @@ async fn installer(
 ) -> ApiResult<Response> {
     signed_in(&s.page, &headers).await?;
     Ok(s.page.updates.installer(&file, &headers).await?)
+}
+/// Lets one computer connect without being accepted, for example over the command line.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CodeWanted {
+    request_id: Uuid,
+    #[serde(default)]
+    label: String,
+    lifetime_minutes: i64,
+}
+#[derive(Serialize)]
+struct Code {
+    /// Where the server is at home, and the secret that works once.
+    code: String,
+}
+async fn code(State(s): State<ComputersState>, request: Request) -> ApiResult<Json<Code>> {
+    let (who, input) = asked(&s.page, request, |input: &CodeWanted| input.request_id).await?;
+    if input.label.len() > 256 || !(1..=1440).contains(&input.lifetime_minutes) {
+        return Err(Error::invalid("Request validation failed.").into());
+    }
+    let secret = s
+        .agents
+        .create_enrollment_code(&who, Some(&input.label), input.lifetime_minutes)
+        .await?;
+    let code = format!("{}#{secret}", s.page.addresses.home);
+    Ok(Json(Code { code }))
 }
 async fn accept(
     State(s): State<ComputersState>,
