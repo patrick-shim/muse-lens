@@ -11,8 +11,12 @@
       "accepts_from": 2
     },
     "asks_below": 164,
-    "notes": [],
-    "notes_en": []
+    "notes": [
+      "Windows에서 새 터미널에 `muselens`만 쳐도 명령이 실행됩니다. 이미 설치한 앱도 이 버전으로 업데이트되면 됩니다. Mac은 처음 한 번 연결해야 하고, 방법은 안내서 `guide/ko/app.md`에 있습니다."
+    ],
+    "notes_en": [
+      "On Windows a new terminal finds `muselens`, also for an app that was installed before and is updated to this version. A Mac needs one link once, which the guide `guide/app.md` tells."
+    ]
   },
   "server": {
     "version": "0.00.82",
@@ -21,8 +25,12 @@
       "number": 2,
       "accepts_from": 2
     },
-    "notes": [],
-    "notes_en": []
+    "notes": [
+      "앱과 같은 번호로 맞춘 버전입니다. 서버가 하는 일은 그대로입니다."
+    ],
+    "notes_en": [
+      "This version keeps the server at the number of the app. What the server does stays the same."
+    ]
   },
   "database": {
     "version": 6,
