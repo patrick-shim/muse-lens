@@ -51,7 +51,7 @@ test('it starts with the defaults and takes what the server says', async (t) => 
   const file = join(folder(t), 'settings.json');
   const server = new Server();
   const settings = new AppSettings(file, server.ask);
-  assert.deepEqual(shown(settings.values), { theme: 'system', autoResume: true, notify: true, ticker: true, startMinimized: true, autoMinimize: 1, detailedTracing: false });
+  assert.deepEqual(shown(settings.values), { theme: 'system', language: 'ko', autoResume: true, notify: true, ticker: true, startMinimized: true, autoMinimize: 1, detailedTracing: false });
   const seen = [];
   settings.changed = (names) => seen.push(names);
   await settings.connected();

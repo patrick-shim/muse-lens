@@ -6,6 +6,7 @@ pub mod door;
 mod health;
 mod phones;
 pub mod sign_in;
+mod speech;
 pub mod startup;
 pub mod web;
 pub mod web_v1;

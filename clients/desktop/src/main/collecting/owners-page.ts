@@ -6,7 +6,7 @@ import type { Host } from '../../host/base/types';
 import type { AppView, Command, CommandAnswer } from '../../shared/view';
 import type { ByHand } from './by-hand';
 import type { InTurn } from './in-turn';
-import { DONE, NOTHING, type Orders } from './orders';
+import { DONE, nothing, type Orders } from './orders';
 import { SignIn } from './sign-in';
 
 export type PageParts = {
@@ -31,10 +31,10 @@ export class OwnersPage {
   async lend(waited: boolean): Promise<CommandAnswer> {
     const { host, byHand, inTurn, orders, changed } = this.#parts;
     const state = host()?.controller.state;
-    if (!state) return NOTHING;
+    if (!state) return nothing();
     const works = isActive(state.run) || inTurn.between;
     // A rest runs on, and what follows it waits for the page.
-    if (!byHand.begin(works || (waited && !state.run.retryAt))) return NOTHING;
+    if (!byHand.begin(works || (waited && !state.run.retryAt))) return nothing();
     if (!works) {
       changed();
       return DONE;
@@ -53,7 +53,7 @@ export class OwnersPage {
   /** The page is the app's again. Work that stood still for it goes on, also after a question of Instagram. */
   async giveBack(): Promise<CommandAnswer> {
     const { orders, view, inTurn, collects, byHand, changed } = this.#parts;
-    if (orders.beginning) return NOTHING;
+    if (orders.beginning) return nothing();
     // The page is kept until the work has it, or its answer would be taken for a second beginning.
     const resumes = this.startsWork(view());
     if (resumes) inTurn.decided({ type: 'resume' });

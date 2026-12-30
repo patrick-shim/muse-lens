@@ -25,6 +25,7 @@ import { APP_SETTINGS } from '../../../../../server/generated/app-settings';
 import type { CaptionComputer, CaptionMode, CaptionOffer, CaptionSetup, CaptionsView, Command } from '../../shared/view';
 import { ask, here } from '../parts/bridge';
 import { useCaptionNews, useCommand, useSettled } from '../parts/hooks';
+import { say } from '../../shared/words/say';
 
 type Offers = readonly CaptionOffer[];
 
@@ -36,9 +37,9 @@ export function Captions({ captions, setup, offers = [], connected }: { captions
   if (!captions)
     return (
       <main className="captions-page" data-screen="">
-        <PageHead title="캡션은 어떤 컴퓨터가 쓸까요?" />
+        <PageHead title={say('Which computer should write the captions?')} />
         <Panel>
-          <Empty icon="sparkles" title={connected ? '캡션을 쓸 방법을 찾고 있습니다' : '서버에 연결하면 볼 수 있습니다'} />
+          <Empty icon="sparkles" title={connected ? say('Looking for a way to write captions') : say('You can see this once the server is connected')} />
         </Panel>
       </main>
     );
@@ -54,19 +55,19 @@ function Offered({ offers, locked }: { offers: Offers; locked: boolean }) {
       <Notice
         key={address}
         icon="monitor"
-        title={changed ? `캡션에 다른 모델을 쓸까요? (${called})` : `이 컴퓨터도 캡션에 쓸까요? (${called})`}
+        title={changed ? say('Use another model for captions? ({name})', { name: called }) : say('Use this computer for captions, too? ({name})', { name: called })}
         actions={
           <>
             <Button tone="primary" disabled={locked} onClick={() => ask({ type: 'caption-accept', address, model })}>
-              {changed ? '이 모델 쓰기' : '쓰고 사진 보내기 허락'}
+              {changed ? say('Use this model') : say('Use it and allow sending photos')}
             </Button>
             <Button disabled={locked} onClick={() => ask({ type: 'caption-decline', address })}>
-              쓰지 않기
+              {say('Do not use it')}
             </Button>
           </>
         }
       >
-        {`서버의 설정에 있습니다. ${changed ? '그때까지 지금 모델을 계속 씁니다.' : '허락하기 전에는 사진을 보내지 않습니다.'} 주소 ${address}, 모델 ${model}`}
+        {say('This is from the settings of the server. {until} Address {address}, model {model}', { until: changed ? say('Until then the present model goes on.') : say('No photos are sent before you allow it.'), address, model })}
       </Notice>
     );
   });
@@ -81,34 +82,34 @@ function First({ setup: { state, models }, offers }: { setup: CaptionSetup; offe
   const words = state === 'ready' ? undefined : situation(state);
   return (
     <main className="captions-page" data-screen="">
-      <PageHead title="캡션은 어떤 컴퓨터가 쓸까요?" lead="저장한 사진마다 무엇이 찍혔는지 AI가 짧은 글을 씁니다." />
+      <PageHead title={say('Which computer should write the captions?')} lead={say('For each saved photo, AI writes a short text about what it shows.')} />
       <Offered offers={offers} locked={busy} />
       <Panel>
-        <Empty icon={words ? 'server' : 'sparkles'} title={words?.title ?? '이 컴퓨터에서 바로 시작할 수 있습니다'}>
-          <p>{words ? (words.youCan ?? words.doing) : '사진은 이 컴퓨터 밖으로 나가지 않습니다. 앱을 닫아도 남은 사진의 캡션을 이어서 씁니다.'}</p>
+        <Empty icon={words ? 'server' : 'sparkles'} title={words?.title ?? say('This computer can start right away')}>
+          <p>{words ? (words.youCan ?? words.doing) : say('Photos do not leave this computer. Even if you close the app, the captions that are left are written.')}</p>
           {!words && models.length > 1 && (
-            <Select label="모델" value={model ?? models[0]!} onChange={setModel} options={models.map((name, i) => ({ value: name, label: i === 0 ? `${name} (추천)` : name }))} />
+            <Select label={say('Model')} value={model ?? models[0]!} onChange={setModel} options={models.map((name, i) => ({ value: name, label: i === 0 ? say('{name} (recommended)', { name }) : name }))} />
           )}
-          {!words && models.length === 1 && <p className="sui-small sui-muted">모델: {model}</p>}
+          {!words && models.length === 1 && <p className="sui-small sui-muted">{say('Model: {model}', { model: models[0]! })}</p>}
           <div className="caption-first">
             {words ? (
               <Button tone="primary" icon="refresh-cw" disabled={busy} onClick={() => run({ type: 'caption-refresh' })}>
-                {busy ? '찾는 중' : '다시 찾기'}
+                {busy ? say('Searching') : say('Search again')}
               </Button>
             ) : (
               <Button tone="primary" icon="sparkles" disabled={busy} onClick={() => model && run({ type: 'caption-setup', model })}>
-                {busy ? '준비하는 중' : '캡션 시작하기'}
+                {busy ? say('Getting ready') : say('Start writing captions')}
               </Button>
             )}
             {state !== 'captions_no_server' && state !== 'files_unreadable' && (
               <Button icon="plus" disabled={busy} onClick={() => setOther(true)}>
-                다른 컴퓨터로 시작하기
+                {say('Start with another computer')}
               </Button>
             )}
           </div>
         </Empty>
       </Panel>
-      <Dialog open={other} title="컴퓨터 추가" onClose={() => setOther(false)}>
+      <Dialog open={other} title={say('Add a computer')} onClose={() => setOther(false)}>
         {other && <Edit computer={NEW} locked={busy} onDone={() => setOther(false)} />}
       </Dialog>
     </main>
@@ -135,7 +136,7 @@ function Ready({ captions, offers, place, open, setOpen }: { captions: CaptionsV
         id,
         name: c.name,
         detail: c.detail,
-        icon: c.own ? 'laptop' : /서버|server|docker|nas/i.test(c.name) ? 'server' : 'monitor',
+        icon: c.own ? 'laptop' : /\uc11c\ubc84|server|docker|nas/i.test(c.name) ? 'server' : 'monitor',
         seconds: c.seconds,
         state: c.state,
         photo: captions.now?.slot === c.slot ? captions.now.src : undefined,
@@ -144,13 +145,13 @@ function Ready({ captions, offers, place, open, setOpen }: { captions: CaptionsV
           <>
             {mode === 'chosen' && (
               <Switch
-                label={`${c.name} 쓰기`}
+                label={say('Use {name}', { name: c.name })}
                 checked={used.has(id)}
                 disabled={used.has(id) && used.size === 1}
                 onChange={(on) => choose('chosen', order.filter((other) => (other === id ? on : used.has(other))))}
               />
             )}
-            <IconButton icon="ellipsis" label={`${c.name} 바꾸기`} onClick={() => setOpen(c.slot)} />
+            <IconButton icon="ellipsis" label={say('Change {name}', { name: c.name })} onClick={() => setOpen(c.slot)} />
           </>
         ),
       },
@@ -160,11 +161,11 @@ function Ready({ captions, offers, place, open, setOpen }: { captions: CaptionsV
   return (
     <main className="captions-page" data-screen="">
       <PageHead
-        title="캡션은 어떤 컴퓨터가 쓸까요?"
-        lead={saved.length ? `캡션을 쓸 수 있는 컴퓨터 ${count(saved.length)}대를 찾았습니다.${free ? '' : ' 세 대까지 쓸 수 있어 더 추가하려면 하나를 빼 주세요.'}` : '아직 캡션을 쓸 컴퓨터가 없습니다. 하나를 추가하면 저장한 사진에 캡션을 씁니다.'}
+        title={say('Which computer should write the captions?')}
+        lead={saved.length ? say('{count} computer that can write captions was found.{more}|{count} computers that can write captions were found.{more}', { count: count(saved.length), more: free ? '' : say(' Up to three can be used, so remove one to add another.') }) : say('No computer writes captions yet. Add one, and the saved photos get captions.')}
       >
-        <Button icon="plus" disabled={captions.locked || !free} title={free ? undefined : '세 대까지 쓸 수 있습니다'} onClick={() => free && setOpen(free.slot)}>
-          컴퓨터 추가
+        <Button icon="plus" disabled={captions.locked || !free} title={free ? undefined : say('Up to three can be used')} onClick={() => free && setOpen(free.slot)}>
+          {say('Add a computer')}
         </Button>
       </PageHead>
       <Offered offers={offers} locked={captions.locked} />
@@ -174,31 +175,31 @@ function Ready({ captions, offers, place, open, setOpen }: { captions: CaptionsV
         </Notice>
       )}
       {captions.stuck && !captions.no_server && (
-        <Notice tone="warn" title="캡션을 쓸 수 있는 컴퓨터가 없습니다">
-          컴퓨터가 켜져 있는지 확인해 주세요. 다시 닿으면 남은 캡션을 저절로 이어서 씁니다.
+        <Notice tone="warn" title={say('No computer can write captions now')}>
+          {say('Check that the computers are on. Once one is reached again, the captions that are left are written by themselves.')}
         </Notice>
       )}
       <ChoiceCards<CaptionMode>
-        label="캡션 컴퓨터 고르는 방법"
+        label={say('How to choose the computer for captions')}
         value={mode}
         onChange={(next) => choose(next, order)}
         options={[
-          { value: 'auto', icon: 'wand-sparkles', title: '알아서 고르기', text: `${place}을 먼저 쓰고, 느리면 다른 컴퓨터로 넘깁니다`.replace('PC을', 'PC를'), recommended: true },
-          { value: 'own', icon: 'laptop', title: `${place}만 쓰기`, text: '느려도 다른 컴퓨터로 사진을 보내지 않습니다' },
-          { value: 'chosen', icon: 'hand', title: '내가 고르기', text: '항상 정해 둔 컴퓨터만 씁니다' },
+          { value: 'auto', icon: 'wand-sparkles', title: say('Choose by itself'), text: say('It uses {place} first and passes on to another computer when that is slow', { place }), recommended: true },
+          { value: 'own', icon: 'laptop', title: say('Only {place}', { place }), text: say('Photos are not sent to another computer, even when it is slow') },
+          { value: 'chosen', icon: 'hand', title: say('I choose'), text: say('Always only the computers you set') },
         ]}
       />
       {saved.length > 0 && (
         <Panel className="speeds">
           <p className="sui-small sui-muted">
-            {saved.length > 1 ? '위에 있는 컴퓨터부터 씁니다. 끌어서 순서를 바꾸세요.' : '컴퓨터를 더 추가하면 쓰는 순서를 정할 수 있습니다.'}
+            {saved.length > 1 ? say('The computers at the top are used first. Drag them to change the order.') : say('Once you add another computer, you can set the order.')}
           </p>
-          <IconButton icon="refresh-cw" label="컴퓨터 다시 확인" disabled={captions.locked} onClick={() => ask({ type: 'caption-check' })} />
+          <IconButton icon="refresh-cw" label={say('Check the computers again')} disabled={captions.locked} onClick={() => ask({ type: 'caption-check' })} />
           <SpeedList
             computers={rows}
             scale={scale}
             limit={limit}
-            limitText={(seconds) => (seconds >= scale ? '느려도 알아서 고르기' : `${seconds}초보다 느리면 넘기기`)}
+            limitText={(seconds) => (seconds >= scale ? say('Choose by itself when slow') : say('Pass on when slower than {seconds} sec', { seconds }))}
             {...(captions.locked ? {} : { onLimit: setLimit })}
             {...(captions.locked ? {} : { onOrder: setOrder })}
           />
@@ -209,12 +210,12 @@ function Ready({ captions, offers, place, open, setOpen }: { captions: CaptionsV
           <span>
             <Icon name="check" />
           </span>
-          {`${place}만 남으면 느려도 계속 쓰고, 쓸 컴퓨터가 없으면 멈췄다가 돌아왔을 때 이어서 씁니다.`}
+          {say('If only {place} is left, it goes on even when slow. If there is no computer at all, captions wait and go on once one is back.', { place })}
         </p>
       )}
       <Written captions={captions} />
       <GivenUp captions={captions} />
-      <Dialog open={!!editing} title={editing?.saved ? editing.name : '컴퓨터 추가'} onClose={() => setOpen()}>
+      <Dialog open={!!editing} title={editing?.saved ? editing.name : say('Add a computer')} onClose={() => setOpen()}>
         {editing && <Edit key={`${editing.slot} ${editing.saved}`} computer={editing} locked={captions.locked} onDone={() => setOpen()} />}
       </Dialog>
     </main>
@@ -227,22 +228,22 @@ function Written({ captions: { waiting, today, last, now } }: { captions: Captio
   return (
     <Panel className="written">
       <div>
-        <h2>쓴 캡션</h2>
+        <h2>{say('Captions written')}</h2>
         <Facts
           way="numbers"
           facts={[
-            ...(waiting === undefined ? [] : [{ label: '남은 사진', value: `${count(waiting)}장` }]),
-            ...(today === undefined ? [] : [{ label: '오늘 쓴 캡션', value: `${count(today)}장` }]),
+            ...(waiting === undefined ? [] : [{ label: say('Photos left'), value: say('{photos}', { photos: count(waiting) }) }]),
+            ...(today === undefined ? [] : [{ label: say('Captions today'), value: say('{photos}', { photos: count(today) }) }]),
           ]}
         />
       </div>
-      <ul aria-label="마지막으로 쓴 캡션">
+      <ul aria-label={say('Last caption')}>
         {now && (
           <li data-now="">
             <Photo src={now.src} icon="sparkles" />
             <div>
-              <p>{now.text || '사진을 보는 중'}</p>
-              <span>{now.computer}에서 쓰는 중</span>
+              <p>{now.text || say('Looking at the photo')}</p>
+              <span>{say('{computer} is writing', { computer: now.computer })}</span>
             </div>
           </li>
         )}
@@ -257,7 +258,7 @@ function Written({ captions: { waiting, today, last, now } }: { captions: Captio
             </div>
           </li>
         ))}
-        {!now && last.length === 0 && <li className="sui-muted">아직 이 컴퓨터에서 쓴 캡션이 없습니다.</li>}
+        {!now && last.length === 0 && <li className="sui-muted">{say('This computer has written no caption yet.')}</li>}
       </ul>
     </Panel>
   );
@@ -272,29 +273,29 @@ function GivenUp({ captions: { given_up: photos, given_up_total: total, retrying
   return (
     <Panel className="written">
       <div>
-        <h2>캡션을 쓰지 못한 사진</h2>
-        <Facts way="numbers" facts={[{ label: '사진', value: `${count(total)}장` }]} />
-        <p className="sui-small sui-muted">사진은 그대로 있습니다. 다른 사진의 캡션은 계속 씁니다.</p>
+        <h2>{say('Photos that got no caption')}</h2>
+        <Facts way="numbers" facts={[{ label: say('Photos'), value: say('{photos}', { photos: count(total) }) }]} />
+        <p className="sui-small sui-muted">{say('The photos are safe. Other photos still get their captions.')}</p>
         <Button icon="refresh-cw" disabled={retrying} onClick={() => ask({ type: 'caption-retry', photos: null })}>
-          {retrying ? '곧 다시 써 봅니다' : '모두 다시 써 보기'}
+          {retrying ? say('It tries again soon') : say('Try all again')}
         </Button>
       </div>
-      <ul aria-label="캡션을 쓰지 못한 사진">
+      <ul aria-label={say('Photos that got no caption')}>
         {(all ? photos : photos.slice(0, FIRST)).map((photo) => (
           <li key={photo.id}>
             <Photo src={photo.src} />
             <div>
               <p title={photo.text || undefined}>{photo.reason}</p>
               <span>
-                사진 {photo.id} · {ago(new Date(photo.at))}
+                {say('Photo {id} · {ago}', { id: photo.id, ago: ago(new Date(photo.at)) })}
               </span>
             </div>
-            <IconButton icon="refresh-cw" label={`사진 ${photo.id} 다시 써 보기`} disabled={retrying} onClick={() => ask({ type: 'caption-retry', photos: [photo.id] })} />
+            <IconButton icon="refresh-cw" label={say('Try photo {id} again', { id: photo.id })} disabled={retrying} onClick={() => ask({ type: 'caption-retry', photos: [photo.id] })} />
           </li>
         ))}
         {!all && photos.length > FIRST && (
           <li>
-            <Button onClick={() => setAll(true)}>{count(photos.length - FIRST)}장 더 보기</Button>
+            <Button onClick={() => setAll(true)}>{say('Show {photos} more', { photos: count(photos.length - FIRST) })}</Button>
           </li>
         )}
       </ul>
@@ -320,11 +321,11 @@ function Edit({ computer, locked, onDone }: { computer: CaptionComputer; locked:
         onDone();
       }}
     >
-      <p className="sui-muted">저장하면 캡션을 쓸 원본 사진을 여기 적은 컴퓨터로 보냅니다. 직접 관리하는 컴퓨터만 넣어 주세요.</p>
-      {computer.saved && computer.status && <p className="sui-small sui-muted">지금 상태: {computer.status}</p>}
-      <TextField label="이름" note="알아보기 쉬운 이름이면 됩니다. 예: 서재 PC" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
-      <TextField label="주소" value={address} placeholder={APP_SETTINGS.ollama_address.default} autoComplete="off" spellCheck={false} onChange={(e) => setAddress(e.target.value)} />
-      <TextField label="모델" value={model} autoComplete="off" spellCheck={false} onChange={(e) => setModel(e.target.value)} />
+      <p className="sui-muted">{say('When you save, the original photos to be captioned are sent to the computer you enter here. Enter only a computer that you manage yourself.')}</p>
+      {computer.saved && computer.status && <p className="sui-small sui-muted">{say('Present state: {state}', { state: computer.status })}</p>}
+      <TextField label={say('Name')} note={say('Any name that you recognize, such as Study PC')} maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
+      <TextField label={say('Address')} value={address} placeholder={APP_SETTINGS.ollama_address.default} autoComplete="off" spellCheck={false} onChange={(e) => setAddress(e.target.value)} />
+      <TextField label={say('Model')} value={model} autoComplete="off" spellCheck={false} onChange={(e) => setModel(e.target.value)} />
       <div className="enroll-end">
         {computer.removable && (
           <Button
@@ -335,11 +336,11 @@ function Edit({ computer, locked, onDone }: { computer: CaptionComputer; locked:
               onDone();
             }}
           >
-            목록에서 빼기
+            {say('Remove from the list')}
           </Button>
         )}
         <Button tone="primary" type="submit" disabled={!complete || locked}>
-          {computer.saved && !moved ? '저장' : '저장하고 사진 보내기 허락'}
+          {computer.saved && !moved ? say('Save') : say('Save and allow sending photos')}
         </Button>
       </div>
     </form>

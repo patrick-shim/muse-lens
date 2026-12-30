@@ -7,6 +7,8 @@ import { PRODUCT_NAME } from '../../shared/release';
 import type { ProfileAnswer, ServerScreen } from '../../shared/view';
 import { background } from './main-window';
 import { Presence, type PresenceNeeds, type WindowState } from './presence';
+import { spoken } from '../../../../../ui/src/words/language';
+import { say } from '../../shared/words/say';
 
 /** While the server does not answer, it is asked so often. */
 const AGAIN = 5_000;
@@ -14,14 +16,15 @@ const AGAIN = 5_000;
 const LEFT_ALONE = 30 * 60_000;
 /** A page that was left for another one, or became a file to save. */
 const ABORTED = -3;
+const NOTE = 'data:text/html;charset=utf-8,';
 const note = (text: string) =>
-  `data:text/html;charset=utf-8,${encodeURIComponent(
-    `<!doctype html><html lang="ko"><meta name="color-scheme" content="light dark"><title>.</title><body style="display:grid;place-items:center;height:100vh;margin:0;font:16px system-ui"><p role="status">${text}</p>`,
+  `${NOTE}${encodeURIComponent(
+    `<!doctype html><html lang="${spoken()}"><meta name="color-scheme" content="light dark"><title>.</title><body style="display:grid;place-items:center;height:100vh;margin:0;font:16px system-ui"><p role="status">${text}</p>`,
   )}`;
-const WAITING = note('서버에 닿지 않습니다. 다시 연결하는 중입니다.');
+const waiting = () => note(say('The server is not reached. It is being connected again.'));
 /** An update of the server failed, and the version before it is back. */
-const WENT_BACK = note('서버가 이전 버전으로 돌아가 이 창에서는 쓸 수 없습니다. 앱에서 다시 여시면 브라우저로 열립니다.');
-const isNote = (url: string) => url === WAITING || url === WENT_BACK;
+const wentBack = () => note(say('The server went back to an earlier version and cannot be used in this window. Open it again from the app, and it opens in the browser.'));
+const isNote = (url: string) => url.startsWith(NOTE);
 
 type Place = { address: string; key: string | null };
 export type ServerScreensNeeds = Omit<PresenceNeeds, 'signingIn'> & {
@@ -161,7 +164,7 @@ export class ServerScreens {
   #made(pages: Session): BrowserWindow {
     const room = screen.getPrimaryDisplay().workAreaSize;
     const window = new BrowserWindow({
-      title: `${PRODUCT_NAME} 서버`,
+      title: say('{product} server', { product: PRODUCT_NAME }),
       width: Math.min(1280, room.width - 40),
       height: Math.min(860, room.height - 40),
       minWidth: 480,
@@ -209,7 +212,7 @@ export class ServerScreens {
   }
 
   /** The page comes back by itself once the server answers. */
-  #away(url: string, says = WAITING) {
+  #away(url: string, says = waiting()) {
     if (!this.#window) return;
     if (!this.#timer) this.#needs.noted('server_screen_away');
     const { webContents } = this.#window;
@@ -223,7 +226,7 @@ export class ServerScreens {
     // Nobody waits for it behind a window that was put away.
     const place = this.#presence?.isOpen ? placeIn(await this.#ask()) : undefined;
     if (!this.#window) return;
-    if (!place?.address.startsWith('https:')) return this.#away(this.#wanted, place ? WENT_BACK : WAITING);
+    if (!place?.address.startsWith('https:')) return this.#away(this.#wanted, place ? wentBack() : waiting());
     await this.#windowAt(place);
     const { pathname, search } = new URL(this.#wanted);
     this.#load(new URL(pathname + search, place.address).href);

@@ -3,9 +3,11 @@ import { historyDays, problemsOf } from '../../shared/history';
 import { Button, Empty, Icon, Page, PageHead, Panel, Segmented, Status, count, date, ProblemNotice, requestProblem } from '../../../../../ui/src';
 import type { AppView } from '../../shared/view';
 import { useAgain } from '../parts/hooks';
+import { inEachLanguage, locale } from '../../../../../ui/src/words/language';
+import { say } from '../../shared/words/say';
 
 type Entry = AppView['history'][number];
-const clock = new Intl.DateTimeFormat('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+const clock = inEachLanguage(() => new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }));
 
 export function History({ view }: { view: AppView }) {
   const [which, setWhich] = useState<'all' | 'problems'>('all');
@@ -13,21 +15,21 @@ export function History({ view }: { view: AppView }) {
   const days = historyDays(which === 'all' ? view.history : problems, (at) => date(new Date(at)));
   return (
     <Page>
-      <PageHead title="기록" lead="이 컴퓨터에서 있었던 일입니다.">
+      <PageHead title={say('History')} lead={say('What happened on this computer.')}>
         <Segmented
-          label="보여 줄 기록"
+          label={say('Records to show')}
           value={which}
           onChange={setWhich}
           options={[
-            { value: 'all', label: '모두' },
-            { value: 'problems', label: `문제만 ${problems.length}` },
+            { value: 'all', label: say('Everything') },
+            { value: 'problems', label: say('Only problems {count}', { count: problems.length }) },
           ]}
         />
       </PageHead>
       {which === 'all' && <Skipped view={view} />}
       {days.length === 0 && (
         <Panel>
-          <Empty icon="history" title={which === 'all' ? '아직 기록이 없습니다' : '문제가 없었습니다'} />
+          <Empty icon="history" title={which === 'all' ? say('There are no records yet') : say('There were no problems')} />
         </Panel>
       )}
       {days.map(({ day, parts }) => (
@@ -56,7 +58,7 @@ function Usual({ lines }: { lines: Entry[] }) {
     <li>
       <details>
         <summary>
-          <time>{clock.format(lines.at(-1)!.at)}</time> 문제없이 받은 기록 {count(lines.length)}줄
+          <time>{clock.format(lines.at(-1)!.at)}</time> {say('Collected without problems, records: {count}', { count: count(lines.length) })}
           <Icon name="chevron-down" />
         </summary>
         <ol className="history">
@@ -79,11 +81,11 @@ function Skipped({ view: { engine, run, directory } }: { view: AppView }) {
   const words = typeof asked === 'object' && requestProblem(asked.problem);
   return (
     <Panel
-      title={`이번에 건너뛴 포스트 ${count(all)}개`}
+      title={say('Posts skipped this time: {posts}', { posts: count(all) })}
       action={
         known && (
           <Button icon="rotate-ccw" disabled={asked === 'asking' || asked === 'done'} onClick={() => void again()}>
-            {asked === 'done' ? '다음 수집 때 다시 받습니다' : '다시 받기'}
+            {asked === 'done' ? say('They are collected again next time') : say('Collect again')}
           </Button>
         )
       }
@@ -98,7 +100,7 @@ function Skipped({ view: { engine, run, directory } }: { view: AppView }) {
             <code>{post}</code>
           </li>
         ))}
-        {all > posts.length && <li className="sui-muted">그 밖에 {count(all - posts.length)}개</li>}
+        {all > posts.length && <li className="sui-muted">{say('{posts} others', { posts: count(all - posts.length) })}</li>}
       </ul>
     </Panel>
   );

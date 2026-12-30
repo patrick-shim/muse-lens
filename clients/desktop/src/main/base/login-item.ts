@@ -2,13 +2,15 @@
 // so only when it is asked. Then the owner is told where to allow it.
 import type { App } from 'electron';
 import type { Own } from './own';
+import { inEachLanguage } from '../../../../../ui/src/words/language';
+import { say } from '../../shared/words/say';
 
 /** With these the window stays down. */
 const ITEM = { args: ['--hidden'] };
-const WHERE = {
-  darwin: 'Mac을 켤 때 앱이 저절로 켜지지 않습니다. 시스템 설정 → 일반 → 로그인 항목에서 MuseLens를 켜 주세요.',
-  win32: 'PC를 켤 때 앱이 저절로 켜지지 않습니다. 설정 → 앱 → 시작 프로그램에서 MuseLens를 켜 주세요.',
-};
+const WHERE = inEachLanguage(() => ({
+  darwin: say('The app does not start by itself with the Mac. Turn on MuseLens in System Settings → General → Login Items.'),
+  win32: say('The app does not start by itself with the PC. Turn on MuseLens in Settings → Apps → Startup.'),
+}));
 
 type Needs = {
   app: Pick<App, 'getLoginItemSettings' | 'setLoginItemSettings'>;

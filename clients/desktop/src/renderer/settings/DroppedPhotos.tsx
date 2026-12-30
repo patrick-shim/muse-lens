@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button, Dialog, Empty, PageHead, Photo, PhotoCard, PhotoCards, ago, count, ProblemNotice, requestProblem } from '../../../../../ui/src';
 import type { AppView, DroppedPhoto } from '../../shared/view';
 import { useDropped } from '../parts/hooks';
+import { say } from '../../shared/words/say';
 
 const FEW = 60;
 
@@ -22,17 +23,17 @@ export function DroppedPhotos({ profiles, found, now, onBack }: { profiles: AppV
   return (
     <main className="settings-page line-page" data-screen="">
       <PageHead
-        title="받지 않은 사진"
-        lead="사람이 보이지 않아 받지 않은 사진입니다. 사람이 있을 것 같은 사진부터 보여 줍니다. 받고 싶은 사진은 눌러서 받을 수 있습니다. 이 컴퓨터에만 최근 300장까지 2주 동안 남습니다."
+        title={say('Photos left out')}
+        lead={say('These photos were left out because nobody was seen in them. Those most likely to show a person come first. Click the ones you want, and they are collected. Up to 300 recent photos are kept for 2 weeks, only on this computer.')}
         before={
           <Button tone="quiet" icon="chevron-left" onClick={onBack}>
-            설정
+            {say('Settings')}
           </Button>
         }
       />
       {photos?.length === 0 && (
-        <Empty icon="images" title="받지 않은 사진이 없습니다">
-          <p>사진을 받다가 사람이 보이지 않아 뺀 사진이 있으면 여기에 보입니다.</p>
+        <Empty icon="images" title={say('No photos were left out')}>
+          <p>{say('When a photo is left out because nobody is seen in it, it appears here.')}</p>
         </Empty>
       )}
       {photos && photos.length > 0 && (
@@ -42,19 +43,19 @@ export function DroppedPhotos({ profiles, found, now, onBack }: { profiles: AppV
               <span className="dropped-of sui-small sui-muted" title={photo.profile}>
                 {photo.profile}
               </span>
-              <span className="sui-small sui-faint">{photo.asked ? '받을 예정' : ago(new Date(photo.at))}</span>
+              <span className="sui-small sui-faint">{photo.asked ? say('To be collected') : ago(new Date(photo.at))}</span>
             </PhotoCard>
           ))}
         </PhotoCards>
       )}
-      {photos && photos.length > most && <Button onClick={() => setMost(most + FEW)}>{count(photos.length - most)}장 더 있습니다</Button>}
-      <Dialog open={large !== undefined} title={large ? `${large.profile}의 사진` : '사진'} onClose={() => !asking && look()}
+      {photos && photos.length > most && <Button onClick={() => setMost(most + FEW)}>{say('{photos} more', { photos: count(photos.length - most) })}</Button>}
+      <Dialog open={large !== undefined} title={large ? say('Photo of {name}', { name: large.profile }) : say('Photos')} onClose={() => !asking && look()}
         footer={
           large?.asked ? (
-            <p className="sui-muted">다음 수집 때 이 포스트를 다시 열어 받습니다.</p>
+            <p className="sui-muted">{say('The next collection opens this post again and gets it.')}</p>
           ) : (
             <Button tone="primary" disabled={asking} onClick={() => large && void want(large)}>
-              {asking ? '부탁하는 중' : '이 사진 받기'}
+              {asking ? say('Asking') : say('Get this photo')}
             </Button>
           )
         }
@@ -62,7 +63,7 @@ export function DroppedPhotos({ profiles, found, now, onBack }: { profiles: AppV
         {words && (
           <ProblemNotice words={words} />
         )}
-        {large && <Photo whole className="line-large" src={large.src} alt="크게 본 사진" />}
+        {large && <Photo whole className="line-large" src={large.src} alt={say('Enlarged photo')} />}
       </Dialog>
     </main>
   );

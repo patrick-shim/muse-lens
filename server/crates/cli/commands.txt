@@ -35,6 +35,7 @@ muselens app gallery
 muselens app health
 muselens app hours --free-until= --keep --off --on --once --windows=
 muselens app instagram --done
+muselens app language <language>=en|ko
 muselens app log-sending --keep-mb=10|20|50|100 --level=debug|info|warn|error <state>=on|off
 muselens app logs --follow|-f --job= --last= --level= --search= --since= --source=
 muselens app machine

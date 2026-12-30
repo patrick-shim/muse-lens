@@ -544,5 +544,6 @@
   "Model suggested when captions are first turned on": "캡션을 처음 켤 때 먼저 권할 모델",
   "Hours of rest when Instagram refuses requests. The next refusals in a row double and triple it": "인스타그램이 막으면 쉬는 시간. 이어서 또 막히면 두 배, 세 배로 쉼",
   "when it is time": "때가 되면",
-  "Database": "DB"
+  "Database": "DB",
+  "Language": "언어"
 }

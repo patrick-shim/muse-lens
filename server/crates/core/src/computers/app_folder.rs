@@ -1,6 +1,8 @@
 //! Where the installed app keeps the login, settings and records of this computer. The app, its
 //! caption program and `muselens app` all ask here, so they always mean the same folder.
+use super::app_settings::LANGUAGE;
 use crate::base::situations::Start;
+use muselens_language::Language;
 use std::path::{Path, PathBuf};
 
 /// The data folder of the installed app. Nothing on a system without one.
@@ -109,6 +111,17 @@ pub fn logs(folder: &Path) -> PathBuf {
     folder.join("Operations").join("logs")
 }
 
+/// The language that the app speaks, once it has run.
+pub fn language(folder: &Path) -> Option<Language> {
+    let kept = std::fs::read(settings(folder)).ok()?;
+    let kept: serde_json::Value = serde_json::from_slice(&kept).ok()?;
+    Language::named(kept["settings"][LANGUAGE]["value"].as_str()?)
+}
+/// What the app keeps of its settings.
+fn settings(folder: &Path) -> PathBuf {
+    folder.join("Chromium").join("settings.json")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -125,6 +138,30 @@ mod tests {
         assert!(too_long_on_windows(
             &"📷".repeat(LONGEST_ON_WINDOWS / 2 + 1)
         ));
+    }
+
+    #[test]
+    fn the_language_of_the_app_is_read_from_what_it_keeps() {
+        let here = std::env::temp_dir().join(format!("app-language-{}", std::process::id()));
+        fs::create_dir_all(settings(&here).parent().unwrap()).unwrap();
+        assert_eq!(language(&here), None);
+        for (kept, expected) in [
+            (
+                r#"{"settings":{"language":{"value":"en"}}}"#,
+                Some(Language::English),
+            ),
+            (
+                r#"{"settings":{"language":{"value":"ko"}}}"#,
+                Some(Language::Korean),
+            ),
+            (r#"{"settings":{"language":{"value":"fr"}}}"#, None),
+            (r#"{"settings":{}}"#, None),
+            ("[", None),
+        ] {
+            fs::write(settings(&here), kept).unwrap();
+            assert_eq!(language(&here), expected, "{kept}");
+        }
+        fs::remove_dir_all(here).unwrap();
     }
 
     #[test]

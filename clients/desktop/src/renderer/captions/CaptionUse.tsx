@@ -1,12 +1,13 @@
 import { Icon, Status } from '../../../../../ui/src';
 import type { AppView } from '../../shared/view';
+import { say } from '../../shared/words/say';
 
 /** Which Ollama writes the captions, with its model. A press opens the settings of captions. */
 export function CaptionUse({ engine: { captions, captionSetup }, onOpen }: { engine: AppView['engine']; onOpen: () => void }) {
   const use = captions?.use;
   if (!use && !captionSetup) return null;
   return (
-    <button type="button" className="caption-use" title="캡션 설정 열기" onClick={onOpen}>
+    <button type="button" className="caption-use" title={say('Open the caption settings')} onClick={onOpen}>
       <Icon name="sparkles" />
       {use ? (
         <span>
@@ -18,8 +19,8 @@ export function CaptionUse({ engine: { captions, captionSetup }, onOpen }: { eng
         </span>
       ) : (
         <span>
-          <b>캡션을 아직 쓰지 않습니다</b>
-          <Status tone="off">누르면 시작할 수 있습니다</Status>
+          <b>{say('Captions are not written yet')}</b>
+          <Status tone="off">{say('Press to start')}</Status>
         </span>
       )}
     </button>

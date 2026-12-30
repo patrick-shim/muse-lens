@@ -21,6 +21,7 @@ path = "src/bin/profile_manager.rs"
 async-trait.workspace = true
 url.workspace = true
 muselens-core.workspace = true
+muselens-language.workspace = true
 muselens-postgres.workspace = true
 muselens-media = { workspace = true, features = ["pictures"] }
 muselens-release.workspace = true

@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { useBrowserSlot } from './browser-slot';
+import { say } from '../../shared/words/say';
 
 /**
  * The place of the real Instagram page. While the owner uses the page, it is a separate view
@@ -12,7 +13,7 @@ export function BrowserSlot() {
   const picture = useRef<HTMLCanvasElement>(null);
   useBrowserSlot(slot, picture);
   return (
-    <div ref={slot} className="browser-slot" aria-label="인스타그램 화면">
+    <div ref={slot} className="browser-slot" aria-label={say('Instagram page')}>
       <canvas ref={picture} hidden />
     </div>
   );

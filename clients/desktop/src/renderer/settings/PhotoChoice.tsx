@@ -3,6 +3,7 @@ import { Button, Icon, Panel, Photo, Segmented, count } from '../../../../../ui/
 import type { ChoiceView } from '../../shared/view';
 import { PHOTO_CHOICES } from '../../shared/presentation';
 import { ask } from '../parts/bridge';
+import { say } from '../../shared/words/say';
 
 const GAP = 14;
 
@@ -28,13 +29,13 @@ export function PhotoChoice({ view: { choice, busy, note, examples, judged }, dr
   const preview = pulled === undefined ? choice : nearest(pulled);
   const choose = (next: 'any_trace' | 'person') => next !== choice && ask({ type: 'photo-choice', choice: next });
   return (
-    <Panel className="choice" title="받을 사진" aria-busy={busy}>
-      <p className="sui-muted">선을 끌어 받을 사진을 고르세요. 아래는 최근 사진으로 보여 주는 예이고, 모든 컴퓨터에 똑같이 적용됩니다.</p>
+    <Panel className="choice" title={say('Photos to collect')} aria-busy={busy}>
+      <p className="sui-muted">{say('Drag the line to choose which photos to collect. Below are recent photos as examples. The choice counts for all computers.')}</p>
       <div className="choice-head">
-        <Segmented label="받을 사진" value={preview} onChange={choose} options={PHOTO_CHOICES} />
+        <Segmented label={say('Photos to collect')} value={preview} onChange={choose} options={PHOTO_CHOICES} />
         {judged.all > 0 && (
           <b>
-            최근 {count(judged.all)}장 중 {count(judged[preview])}장을 받습니다
+            {say('{kept} of the last {all} photos are collected', { all: count(judged.all), kept: count(judged[preview]) })}
           </b>
         )}
       </div>
@@ -44,7 +45,7 @@ export function PhotoChoice({ view: { choice, busy, note, examples, judged }, dr
         </p>
       )}
       {examples.length === 0 ? (
-        <p className="choice-none sui-muted">사진을 받기 시작하면 확인한 사진이 여기에 예로 보입니다.</p>
+        <p className="choice-none sui-muted">{say('Once photos are being collected, the checked ones appear here as examples.')}</p>
       ) : (
         <>
           <div className="choice-row" ref={row} style={{ gridTemplateColumns: `repeat(${places}, minmax(0, 1fr))` }}>
@@ -53,11 +54,11 @@ export function PhotoChoice({ view: { choice, busy, note, examples, judged }, dr
             ))}
             {at > 0 && (
               <span className="choice-out" style={{ right: `calc(100% - ${left.slice(5, -1)} + 29px)` }}>
-                받지 않음
+                {say('Left out')}
               </span>
             )}
             <span className="choice-in" style={{ left: `calc(${left.slice(5, -1)} + 21px)` }}>
-              <Icon name="check" /> 받음
+              <Icon name="check" /> {say('Collected photos')}
             </span>
             <i style={{ left }} />
             <div
@@ -65,7 +66,7 @@ export function PhotoChoice({ view: { choice, busy, note, examples, judged }, dr
               tabIndex={0}
               className="choice-handle"
               style={{ left }}
-              aria-label="받을 사진의 기준"
+              aria-label={say('Where to draw the line')}
               aria-valuemin={0}
               aria-valuemax={1}
               aria-valuenow={preview === 'person' ? 1 : 0}
@@ -88,24 +89,24 @@ export function PhotoChoice({ view: { choice, busy, note, examples, judged }, dr
             </div>
           </div>
           <div className="choice-scale sui-small sui-muted">
-            <span>사람 없음</span>
+            <span>{say('Nobody')}</span>
             <i />
-            <span>사람이 또렷함</span>
+            <span>{say('Clearly a person')}</span>
           </div>
         </>
       )}
       <div className="choice-more">
         <span className="sui-small sui-muted">
-          {dropped > 0 ? `최근 ${count(dropped)}장은 사람이 보이지 않아 받지 않았습니다. 잘못 뺀 사진이 있는지 볼 수 있습니다.` : '사람이 보이지 않아 받지 않은 사진은 2주 동안 다시 볼 수 있습니다.'}
+          {dropped > 0 ? say('Of the recent photos, {photos} were left out because nobody was seen in them. You can look whether some were left out by mistake.', { photos: count(dropped) }) : say('Photos that were left out because nobody was seen in them can be looked at for 2 weeks.')}
         </span>
         <Button icon="images" onClick={onDropped}>
-          받지 않은 사진 보기
+          {say('Show the photos left out')}
         </Button>
       </div>
       <div className="choice-more">
-        <span className="sui-small sui-muted">애매한 사진을 어디까지 받을지 저장된 사진을 보며 정할 수 있습니다.</span>
+        <span className="sui-small sui-muted">{say('You can decide with saved photos how many of the unclear ones to collect.')}</span>
         <Button icon="scan-search" onClick={onDraw}>
-          기준 자세히 정하기
+          {say('Set the line exactly')}
         </Button>
       </div>
     </Panel>

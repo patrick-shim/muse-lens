@@ -7,6 +7,7 @@ import type { AppSettings } from '../server/app-settings';
 import { edited, editOf, offersOf, placeFor, stepsTo, type Edit } from './caption-settings';
 import { captionList, keepsCaptions, readsCaptions } from './captions';
 import type { Own } from '../base/own';
+import { say } from '../../shared/words/say';
 
 const NAME = 'caption_computers';
 /** A caption program that is busy or gone is not asked every second. */
@@ -83,7 +84,7 @@ export class CaptionChanges {
       const offer = this.offers().find((one) => one.address === address && one.model === model);
       if (!state || !offer) return undefined;
       const slot = placeFor(state, address);
-      if (slot === undefined) return this.#parts.refuse('캡션 컴퓨터는 세 대까지 쓸 수 있습니다. 하나를 목록에서 뺀 뒤 다시 해 주세요.');
+      if (slot === undefined) return this.#parts.refuse(say('Up to three computers can write captions. Remove one from the list and try again.'));
       const { own } = this.#parts;
       const before = own.state.names[address] ?? '';
       if (offer.name) own.name(address, offer.name);

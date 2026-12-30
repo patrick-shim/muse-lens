@@ -1,5 +1,6 @@
 // The one place where a request of the screen is checked before it reaches a backend.
 import type { Every } from '../../../../../server/generated/web-v1';
+import { LANGUAGES } from '../../../../../ui/src/words/language';
 import { KEEP_MB, LOG_LEVELS, MINUTES, MOST_CHOSEN, MOST_SETS, SERVER_SCREENS, type Command, type ProfileRequest } from '../../shared/view';
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -112,6 +113,10 @@ const CHECKS: { readonly [T in Kind]: (input: Input, type: T) => Command | undef
   'server-screen': (input, type) => {
     const { screen } = input;
     return only(input, 'screen') && oneOf(screen, SERVER_SCREENS) ? { type, screen } : undefined;
+  },
+  language: (input, type) => {
+    const { language } = input;
+    return only(input, 'language') && oneOf(language, LANGUAGES) ? { type, language } : undefined;
   },
   theme: (input, type) => {
     const { theme } = input;

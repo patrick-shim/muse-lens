@@ -12,6 +12,7 @@ import { CLIENT_BUILD, CLIENT_NOTES } from '../../shared/release';
 import { signingIn } from '../../host/instagram/instagram';
 import { isActive } from '../../host/base/run-presentation';
 import type { AppView, Choice, Command, EngineView, Facts, Joining, RunState, Step } from '../../shared/view';
+import { say } from '../../shared/words/say';
 
 type Situation = NonNullable<AppView['run']['situation']>;
 type Live = ReturnType<PhotoFeed['view']>;
@@ -72,7 +73,7 @@ function facts(state: HostState, live: Live): Facts | undefined {
       count: (p.ownership_skipped_count ?? 0) + (p.acquisition_skipped_count ?? 0),
       posts: [
         ...(p.acquisition_skipped ?? []).map(({ shortcode, reason }) => ({ post: shortcode, reason: skipOf(reason) })),
-        ...(p.ownership_skipped ?? []).map((post) => ({ post, reason: '다른 사람이 올린 포스트입니다' })),
+        ...(p.ownership_skipped ?? []).map((post) => ({ post, reason: say('The post is from somebody else') })),
       ],
     },
     later: p.posts_deferred ?? 0,
