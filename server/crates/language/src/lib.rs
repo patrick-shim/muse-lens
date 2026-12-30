@@ -56,7 +56,9 @@ pub fn told() -> Option<Language> {
 }
 fn tell_in(file: &Path, language: Language) {
     if told_in(file) != Some(language) {
-        let _ = std::fs::write(file, language.name());
+        // Whole at once, as a command may read it just now.
+        let whole = file.with_extension(std::process::id().to_string());
+        let _ = std::fs::write(&whole, language.name()).and_then(|()| std::fs::rename(whole, file));
     }
 }
 fn told_in(file: &Path) -> Option<Language> {

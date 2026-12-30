@@ -42,7 +42,7 @@ import { isCutOff, noScreen, unconnected } from './refusals';
 import { Rest } from './rest';
 import { Said } from './said';
 import { Schedule } from './schedule';
-import { quiet, works } from './standing';
+import { idle, works } from './standing';
 import { goesBack, wayBack } from './way-back';
 import { wholeView, type Known } from './whole-view';
 import { say } from '../../shared/words/say';
@@ -362,7 +362,7 @@ export class EngineBackend {
       if (this.#byHand.forgotten(host)) void this.#page.giveBack();
       else this.#emit();
     } else this.#goingOn.takeUp(state);
-    this.#goingOn.reconnect(state, () => !this.#orders.switching && !this.#captions.busy && quiet(host.controller.state) && !host.controller.busy, this.#health.well);
+    this.#goingOn.reconnect(state, () => !this.#orders.switching && !this.#captions.busy && idle(host.controller.state) && !host.controller.busy, this.#health.well);
     void this.#trace();
     const limited = state.run.waitReason?.startsWith('pace_') ? state.run.retryAt : undefined;
     if (limited && limited !== this.#limited) this.#library.speedAgain();
