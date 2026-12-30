@@ -66,5 +66,5 @@
   "promises/removed_photos.sql": { "reads": ["photo_locations", "photos"], "why": "only when the owner asks whether the records are right" },
   "promises/slides_are_what_came.sql": { "reads": ["receipts"], "why": "only when the owner asks whether the records are right" },
   "promises/slides_hold_photos.sql": { "reads": ["photo_locations", "post_photos"], "why": "only when the owner asks whether the records are right" },
-  "ops/backup/restoring.rs count": { "reads": ["photos", "posts"], "why": "only after the owner restored a database" }
+  "ops/backup/restoring.rs counts": { "reads": ["photos", "posts"], "why": "only after a database was restored, by the owner or for a trial" }
 }

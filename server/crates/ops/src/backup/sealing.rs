@@ -53,6 +53,10 @@ fn broken() -> Error {
     )
 }
 
+fn no_key() -> Error {
+    Error::invalid("This is not a recovery key, or a part of it is missing.")
+}
+
 /// The recovery keys of this server.
 pub struct Keys {
     folder: PathBuf,
@@ -78,7 +82,7 @@ impl Keys {
             .ok_or_else(|| Error::invalid("The folder of the settings is unknown."))?;
         Self::in_folder(folder)
     }
-    fn in_folder(folder: &Path) -> Result<Self> {
+    pub(super) fn in_folder(folder: &Path) -> Result<Self> {
         let path = folder.join(FILE);
         let kept = match std::fs::symlink_metadata(&path) {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
@@ -152,13 +156,24 @@ impl Keys {
             }
         })
     }
+    /// Only the one that somebody typed, before there is a folder for it.
+    pub(super) fn entered(key: &str) -> Result<Self> {
+        let key = key.trim().to_ascii_uppercase();
+        Identity::from_str(&key).map_err(|_| no_key())?;
+        Ok(Self {
+            folder: PathBuf::new(),
+            kept: vec![Kept {
+                key,
+                made_at: Utc::now(),
+                saved_at: None,
+            }],
+        })
+    }
     /// A key that comes from where it was kept, on a computer that does not have it. Beside
     /// other keys it only opens what it locked: the one in use, and one that waits, stay so.
     pub fn enter(&mut self, key: &str) -> Result<()> {
         let key = key.trim().to_ascii_uppercase();
-        let identity = Identity::from_str(&key).map_err(|_| {
-            Error::invalid("This is not a recovery key, or a part of it is missing.")
-        })?;
+        let identity = Identity::from_str(&key).map_err(|_| no_key())?;
         let known = identity.to_public().to_string();
         for (place, one) in self.kept.iter().enumerate() {
             if one.identity()?.to_public().to_string() == known {
@@ -226,12 +241,23 @@ impl Keys {
     /// Reads what `seal` wrote, with whichever key it was. A file that was cut or changed
     /// gives an error before its end.
     pub fn open(&self, mut file: File) -> Result<Box<dyn Read + Send>> {
-        let unread = |_| Error::unavailable("The backup could not be read.");
         if !is_locked(&mut file)? {
             return Ok(Box::new(file));
         }
+        self.unlocked(file)
+    }
+    /// The same for something small that is always locked.
+    pub(super) fn unlock(&self, sealed: &[u8]) -> Result<Vec<u8>> {
+        let mut text = Vec::new();
+        self.unlocked(std::io::Cursor::new(sealed.to_vec()))?
+            .read_to_end(&mut text)
+            .map_err(|_| Error::conflict("The locked settings are damaged."))?;
+        Ok(text)
+    }
+    fn unlocked(&self, sealed: impl Read + Send + 'static) -> Result<Box<dyn Read + Send>> {
+        let unread = |_| Error::unavailable("The backup could not be read.");
         let damaged = || Error::conflict("The locked backup is damaged.");
-        let locked = Decryptor::new(BufReader::new(file)).map_err(|_| damaged())?;
+        let locked = Decryptor::new(BufReader::new(sealed)).map_err(|_| damaged())?;
         let keys = self
             .kept
             .iter()

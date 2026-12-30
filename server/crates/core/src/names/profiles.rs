@@ -83,7 +83,12 @@ pub fn normalize_folder(value: &str) -> Result<String> {
         || folder.chars().any(|c| "<>:\"/\\|?*".contains(c))
         || FORBIDDEN.is_match(&folder)
         || reserved
-        || [".instagram-tmp", ".instagram-archive-id"].contains(&folder_identity(&folder).as_str())
+        || [
+            ".instagram-tmp",
+            ".instagram-archive-id",
+            ".muselens-server",
+        ]
+        .contains(&folder_identity(&folder).as_str())
     {
         return Err(Error::invalid(
             "The profile folder is unsafe on macOS or Windows.",

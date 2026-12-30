@@ -11,7 +11,10 @@ use crate::{
     },
     library::watch::ArchiveWatch,
     pictures::decoder::NativeImageInspector,
-    publishing::workflow::{ArchiveVerifier, PublicationService},
+    publishing::{
+        admission::admit,
+        workflow::{ArchiveVerifier, PublicationService},
+    },
     storage::{FilesystemArchive, staged_ready_keys, verify_staging_root},
 };
 use crate::{
@@ -43,7 +46,7 @@ use muselens_postgres::{
         publication::PublicationStore,
         queue::PublicationQueue,
         receipts::ReceiptVerificationStore,
-        registry::{Presence, WorkerRegistry},
+        registry::{Away, Presence, WorkerRegistry},
         scanner::ScannerCatalog,
     },
 };

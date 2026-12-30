@@ -92,20 +92,20 @@ if [[ ${1:-} == --identity ]]; then
     schema_digest
     exit 0
 fi
-if [[ ${1:-} == --media || ${1:-} == --arrivals || ${1:-} == --before || ${1:-} == --cuts || ${1:-} == --slides || ${1:-} == --byhand || ${1:-} == --crowd || ${1:-} == --operators || ${1:-} == --typed || ${1:-} == --runtime || ${1:-} == --observation || ${1:-} == --restore ]]; then
+if [[ ${1:-} == --media || ${1:-} == --arrivals || ${1:-} == --before || ${1:-} == --cuts || ${1:-} == --slides || ${1:-} == --byhand || ${1:-} == --restored || ${1:-} == --crowd || ${1:-} == --operators || ${1:-} == --typed || ${1:-} == --runtime || ${1:-} == --observation || ${1:-} == --restore ]]; then
     cat tests/fixtures/compact-roles.sql "$dir/grants.sql" | run_sql -1
 fi
-if [[ ${1:-} == --media || ${1:-} == --arrivals || ${1:-} == --before || ${1:-} == --cuts || ${1:-} == --slides || ${1:-} == --byhand || ${1:-} == --crowd || ${1:-} == --operators ]]; then
+if [[ ${1:-} == --media || ${1:-} == --arrivals || ${1:-} == --before || ${1:-} == --cuts || ${1:-} == --slides || ${1:-} == --byhand || ${1:-} == --restored || ${1:-} == --crowd || ${1:-} == --operators ]]; then
     docker exec "$id" psql -XqAtw -v ON_ERROR_STOP=1 -U postgres -d postgres \
         -c 'ALTER DATABASE muselens_review RENAME TO muselens_db'
     db=muselens_db
-    if [[ $1 != --media && $1 != --arrivals && $1 != --before && $1 != --cuts && $1 != --slides && $1 != --byhand && $1 != --crowd ]]; then
+    if [[ $1 != --media && $1 != --arrivals && $1 != --before && $1 != --cuts && $1 != --slides && $1 != --byhand && $1 != --restored && $1 != --crowd ]]; then
         run_sql -1 --set=compact_sha256="$(cat "$dir/identity.sha256")" < tests/fixtures/compact-operators.sql
         node tests/compact-socket.mjs "$id" "$1"
         exit 0
     fi
 fi
-if [[ ${1:-} == --typed || ${1:-} == --media || ${1:-} == --arrivals || ${1:-} == --before || ${1:-} == --cuts || ${1:-} == --slides || ${1:-} == --byhand || ${1:-} == --crowd ]]; then
+if [[ ${1:-} == --typed || ${1:-} == --media || ${1:-} == --arrivals || ${1:-} == --before || ${1:-} == --cuts || ${1:-} == --slides || ${1:-} == --byhand || ${1:-} == --restored || ${1:-} == --crowd ]]; then
     run_sql -v compact_sha256="$(cat "$dir/identity.sha256")" <<'SQL'
 INSERT INTO library.settings(id,category,name,revision_no,document,created_by,created_at,active)
 VALUES(-3,'deployment','schema',1,jsonb_build_object('sha256',:'compact_sha256'),'fixture',transaction_timestamp(),true);

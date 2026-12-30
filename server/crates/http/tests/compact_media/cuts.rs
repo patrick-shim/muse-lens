@@ -5,7 +5,7 @@ use super::{
     arrivals::{Started, begun_again, person},
     support::{Client, Harness, png},
 };
-use muselens_media::worker::ArchiveWorker;
+use muselens_media::{storage::ARCHIVE_OWNER, worker::ArchiveWorker};
 use std::{
     collections::BTreeMap,
     future::{Future, poll_fn},
@@ -31,13 +31,16 @@ pub async fn cut_after<T>(steps: u32, work: impl Future<Output = T>) -> Option<T
     })
     .await
 }
-/// All files of the archive with their SHA-256, by path.
+/// All files of the archive but its marks, with their SHA-256, by path.
 pub fn files(root: &Path, folder: &Path, found: &mut BTreeMap<String, String>) {
     for entry in std::fs::read_dir(folder).unwrap() {
         let path = entry.unwrap().path();
         if path.is_dir() {
             files(root, &path, found);
-        } else if path.file_name().unwrap() != ".instagram-archive-id" {
+        } else if ![".instagram-archive-id", ARCHIVE_OWNER]
+            .iter()
+            .any(|mark| path.ends_with(mark))
+        {
             let sum =
                 muselens_media::base::bytes::hash_bytes(&std::fs::read(&path).unwrap()).unwrap();
             let name = path.strip_prefix(root).unwrap().to_str().unwrap();

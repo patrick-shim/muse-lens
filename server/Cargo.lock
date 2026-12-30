@@ -2152,6 +2152,7 @@ version = "0.0.60"
 dependencies = [
  "age",
  "async-trait",
+ "base64 0.22.1",
  "chrono",
  "clap",
  "hex",

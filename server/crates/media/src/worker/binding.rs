@@ -17,7 +17,7 @@ impl ArchiveWorker {
     async fn mark_binding_unavailable(&self) {
         if self
             .registry
-            .mark_archive_unavailable(self.settings.archive_uuid)
+            .mark_archive_unavailable(self.settings.archive_uuid, Away::Unverified)
             .await
             .is_err()
         {
@@ -69,11 +69,7 @@ impl ArchiveWorker {
         }
         if update_archive_status {
             match &result {
-                Ok(()) => {
-                    self.registry
-                        .mark_archive_healthy(self.settings.archive_uuid)
-                        .await?;
-                }
+                Ok(()) => admit(&self.registry, &self.storage, uuid).await?,
                 Err(_) => self.mark_binding_unavailable().await,
             }
         }

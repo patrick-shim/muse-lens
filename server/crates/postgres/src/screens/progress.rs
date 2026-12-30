@@ -1,5 +1,6 @@
 //! What `GET /web/v1/progress` shows, and the fingerprints behind `/web/v1/events`. Reads
 //! only, and nothing about a photo but counts.
+use crate::photos::worker::registry::Away;
 use crate::{
     base::{
         heard::{HEARD_AT, OPEN_SINCE},
@@ -198,7 +199,7 @@ async fn waiting_jobs(connection: &mut PgConnection) -> Result<(Vec<WaitingJob>,
 
 async fn problems(connection: &mut PgConnection) -> Result<Vec<Problem>> {
     let rows = sqlx::query(
-        "(SELECT 'archive' AS kind,NULL::text AS username,count(*) AS count,max(a.last_verified_at) AS at
+        "(SELECT CASE WHEN bool_or(a.last_error=$1) THEN 'archive_of_another' ELSE 'archive' END AS kind,NULL::text AS username,count(*) AS count,max(a.last_verified_at) AS at
            FROM library.storage_roots a
            WHERE (a.enabled AND a.verification_status IS DISTINCT FROM 'healthy')
               OR (NOT a.enabled AND EXISTS (SELECT 1 FROM library.jobs j WHERE j.storage_location_key=a.location_key
@@ -220,6 +221,7 @@ async fn problems(connection: &mut PgConnection) -> Result<Vec<Problem>> {
            AND coalesce(r.terminal_at,r.updated_at)>statement_timestamp()-interval '7 days'
            GROUP BY p.id ORDER BY max(coalesce(r.terminal_at,r.updated_at)) DESC LIMIT 20)",
     )
+    .bind(Away::OfAnother.as_str())
     .fetch_all(connection)
     .await
     .map_err(crate::database_error)?;
@@ -228,6 +230,7 @@ async fn problems(connection: &mut PgConnection) -> Result<Vec<Problem>> {
             Ok(Problem {
                 kind: match row.get::<String, _>("kind").as_str() {
                     "archive" => ProblemKind::Archive,
+                    "archive_of_another" => ProblemKind::ArchiveOfAnother,
                     "failed_job" => ProblemKind::FailedJob,
                     _ => ProblemKind::FailedPhotos,
                 },

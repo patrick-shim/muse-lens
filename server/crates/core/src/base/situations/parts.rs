@@ -142,6 +142,8 @@ pub fn problem(kind: ProblemKind) -> ProblemWords {
         ),
         ProblemKind::RecordsBroken => records_broken(),
         ProblemKind::DatabaseUnsafe => database_unsafe(),
+        ProblemKind::BackupUnproven => backup_unproven(),
+        ProblemKind::ArchiveOfAnother => archive_of_another(),
         ProblemKind::KeptNames => words(
             "이름을 못 바꾼 사진",
             "이름을 바꾸지 못한 사진이 있습니다",
@@ -278,6 +280,26 @@ const fn database_unsafe() -> ProblemWords {
         text: "정전이 되면 방금 저장한 기록을 잃거나 DB가 깨질 수 있습니다. PostgreSQL의 fsync, full_page_writes, synchronous_commit을 모두 on으로 되돌리면 사라집니다.",
         tone: Tone::Warn,
         part: Some(HealthPart::Database),
+        told_after: Some(AT_ONCE),
+    }
+}
+const fn backup_unproven() -> ProblemWords {
+    ProblemWords {
+        label: "되살려 보지 못한 백업",
+        title: "백업을 시험 삼아 되살리지 못했습니다",
+        text: "쓰는 DB와 사진은 그대로입니다. 서버 컴퓨터에서 muselens-ops backup --rehearse를 실행하면 까닭을 알 수 있습니다. 한 번 되살아나면 사라집니다.",
+        tone: Tone::Warn,
+        part: Some(HealthPart::Backup),
+        told_after: Some(AT_ONCE),
+    }
+}
+const fn archive_of_another() -> ProblemWords {
+    ProblemWords {
+        label: "다른 서버가 쓰는 NAS",
+        title: "이 NAS에는 다른 서버가 저장하고 있습니다",
+        text: "사진이 어긋나지 않도록 이 서버는 저장을 멈췄습니다. 되살리기 전의 옛 서버라면 끄세요. 이 서버가 맞으면 서버 컴퓨터에서 muselens-ops archive-owner --take를 실행하세요.",
+        tone: Tone::Bad,
+        part: Some(HealthPart::Archive),
         told_after: Some(AT_ONCE),
     }
 }

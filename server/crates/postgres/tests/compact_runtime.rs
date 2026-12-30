@@ -168,8 +168,10 @@ async fn compact_repository_runtime_contracts() {
         )
         .await
         .unwrap();
-    WorkerRegistry::new(pool.clone(), "compact-fixture".into(), "fixture".into())
-        .mark_archive_healthy(archive)
+    let registry = WorkerRegistry::new(pool.clone(), "compact-fixture".into(), "fixture".into());
+    let (life, _) = registry.admit_archive(archive, None).await.unwrap();
+    registry
+        .admit_archive(archive, Some(life.id))
         .await
         .unwrap();
     assert_eq!(archives.list_server_archives().await.unwrap().len(), 1);

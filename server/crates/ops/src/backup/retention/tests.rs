@@ -47,6 +47,7 @@ fn write_set(directory: &Directory, name: String, created_at: DateTime<Utc>) -> 
             migration_ledger: vec![compact_baseline()],
         },
         locked_to: None,
+        settings: None,
     };
     let path = directory.publish(&name, payload.as_bytes()).unwrap();
     directory

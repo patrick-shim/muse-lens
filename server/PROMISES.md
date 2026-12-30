@@ -57,3 +57,31 @@
 | DB에 있다고 적힌 사진은 NAS에 있음 | 쓴 파일을 다시 읽어 확인한 뒤에만 적음. 직접 지운 것은 NAS 확인과 수집 전 확인이 알아챔 |
 | 이 서버가 NAS에 쓴 사진은 DB에 있음 | 쓰기 전에 이름을 예약하고, 끊기면 그 예약에서 이어 감 |
 | 직접 더하거나 이름을 바꾼 파일도 기록됨 | NAS 확인(`archive check`) |
+
+## 무슨 일이 생기면
+
+위의 약속이 깨지지 않는 까닭을 상황으로 적은 것입니다. 새 상황을 찾으면 시험을 먼저 더하고 여기에
+적습니다. 시험은 `crates`에서의 자리이고, `tests/`로 시작하는 것은 이 폴더의 스크립트입니다.
+
+| 무슨 일 | 어떻게 되나 | 시험 |
+|---|---|---|
+| 사진을 받거나 쓰거나 이름을 붙이는 도중에 서버가 꺼짐 | 켜지면 예약한 이름에서 이어 감. 사진은 한 장만 남음 | `http/tests/compact_media/cuts.rs`(모든 걸음에서 끊어 봄) |
+| 받은 사진을 두는 서버 컴퓨터를 잃음 | 앱에 그 사진을 다시 달라고 함 | `cuts.rs`의 `of_the_computer_for_good` |
+| 휴지통으로 옮기거나 되돌리거나 이름을 바꾸는 도중에 끊김 | DB에 적어 둔 뜻대로 끝내거나 처음으로 되돌림 | `media/tests/mover.rs`, `mover_database.rs` |
+| NAS가 끊기거나 답이 없음 | 저장을 멈추고 기다림. 실패로 세지 않고, 없어진 사진으로 적지 않음 | `compact_media/outages.rs`, `a_disconnected_nas_changes_nothing` |
+| NAS의 폴더 하나만 읽히지 않음 | 그 프로필만 기다리고 나머지는 계속함 | `one_unreadable_folder_holds_up_no_other_profile` |
+| 다른 폴더나 빈 폴더가 NAS의 자리에 연결됨 | 저장소의 표시 파일이 달라 쓰지 않음 | `media/tests/mover.rs`, `media/src/storage/tests/archive.rs` |
+| NAS의 사진이 깨짐 | 해시가 달라 알림. 덮어쓰지 않음 | `compact_media/damaged.rs` |
+| NAS에서 직접 지우거나 더하거나 이름을 바꿈, 수집 도중에도 | 확인할 때 DB가 NAS를 따라감 | `compact_media/by_hand.rs`(아무 순서로나 섞어 봄) |
+| DB가 바쁘거나 오래 잠김 | 기다렸다가 이어 감. 시도로 세지 않음 | `compact_media/outages.rs` |
+| 서버의 시계가 뒤로 감 | 기다리던 일이 멈추지 않음 | `a_clock_set_back_holds_nothing_up` |
+| 여러 컴퓨터가 같은 사진을 함께 보냄 | 한 장만 저장하고 둘 다 끝남 | `two_computers_bring_the_same_bytes`, `crowd.rs` |
+| 기록이 서로 어긋남 | 하루에 한 번 스스로 찾아 알림. 고치지 않음 | `every_broken_promise_is_found` |
+| DB가 디스크를 기다리지 않게 바뀜 | 알림 | `a_database_that_does_not_wait_is_found` |
+| 백업하는 도중에 디스크가 차거나 끊기거나 파일이 깨짐 | 전의 백업은 그대로. 온전한 것만 백업으로 셈 | `tests/compact-backup.sh` |
+| DB를 잃음 | 백업에서 `restore`. 도중에 끊기면 같은 명령을 다시 | `tests/compact-backup.sh` |
+| 서버 컴퓨터를 잃음 | 잠긴 백업의 복사본과 복구 열쇠로 설정, 설치 때의 비밀번호, DB를 새 컴퓨터에 되돌림([안내](operations/README.md#a-server-computer-that-is-lost)) | `tests/first-install.sh`, `tests/compact-backup.sh` |
+| 되살린 백업보다 NAS가 새것임 | NAS의 사진은 그대로 두고 DB가 따라감. 있는 사진은 다시 받지 않음 | `compact_media/restored.rs` |
+| 되살린 뒤에 옛 서버를 다시 켬 | NAS에 적힌 서버만 저장함. 옛 서버는 알리고 기다림 | `compact_media/restored.rs`, `tests/first-install.sh` |
+| 백업한 뒤에 연결을 끊은 컴퓨터가 되살린 서버에 옴 | 컴퓨터는 모두 다시 승인받아야 함 | `compact_media/restored.rs`, `tests/compact-backup.sh` |
+| 백업은 있는데 되살아나지 않음 | 한 달에 한 번 임시 DB에 되살려 보고, 안 되면 알림 | `tests/compact-backup.sh` |

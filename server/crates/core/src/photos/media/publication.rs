@@ -130,6 +130,10 @@ pub struct ArchiveView {
 }
 pub trait ArchiveStorage: Send + Sync {
     fn verify_archive(&self, archive_uuid: Uuid) -> Result<()>;
+    /// The server that stores photos here, by the life of its database. Nothing when none said so.
+    fn owner(&self) -> Result<Option<Uuid>>;
+    /// From now on this one does.
+    fn belongs_to(&self, server: Uuid) -> Result<()>;
     /// Writes a small file and removes it. The rights alone say nothing about an archive that
     /// has just come back.
     fn prove_writable(&self) -> Result<()>;

@@ -20,12 +20,12 @@ client_image='postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c
 work=$(mktemp -d /tmp/muselens-backup.XXXXXXXX)
 name=muselens-test-backup-${work##*.}
 cleanup() {
-    docker rm --force --volumes "$name" "$name-new" >/dev/null 2>&1 || true
+    docker rm --force --volumes "$name" "$name-new" ${trial:+"$trial"} >/dev/null 2>&1 || true
     docker network rm "$name" >/dev/null 2>&1 || true
     for disk in "$work/backups" "$work/share" "$work/nas"; do
         ! mountpoint -q "$disk" || umount "$disk"
     done
-    rm -rf -- "$work" "/tmp/$name-dump-status" "/tmp/$name-damaged"
+    rm -rf -- "$work" "/tmp/$name-dump-status" "/tmp/$name-damaged" ${trial:+"/tmp/$trial"}
 }
 trap cleanup EXIT
 fail() { echo "FAILED: $*" >&2; exit 1; }
@@ -88,6 +88,10 @@ grep -q 'another database version' "$work/error" || { cat "$work/error"; fail 'w
 cp -p "$work/manifest" "$newest.manifest.json"
 
 echo '== the newest set restores with equal content'
+# The fixture numbers its settings itself.
+run_sql -c "SELECT setval('library.settings_id_seq',100)" >/dev/null
+run_sql -c "INSERT INTO library.clients(kind,name,os_name,protocol_version,created_at,enabled) VALUES('desktop','fixture','macos',1,now(),true)"
+newest=$(made --scheduled) || fail 'a backup with a computer'
 inventory() {
     cat <<'SQL'
 SET search_path=pg_catalog;
@@ -189,9 +193,22 @@ restore --yes >/dev/null && fail 'an account with another password was accepted'
 new_sql -c "SET log_statement='none'" -c "ALTER ROLE muselens_backup PASSWORD '$password'"
 said=$(restore --yes) || fail "restore: $said"
 [[ $said == 'database-restored '* ]] || fail "restore said: $said"
-[[ $(inventory | new_sql -d muselens_db) == "$before" ]] || fail 'the restored database differs'
+# Everything but which computers may come and which life of the database this is.
+records() { grep -vE '^(clients|settings|settings_id_seq)\|'; }
+restored() { new_sql -d muselens_db "$@"; }
+let_in() { "$@" -c "SELECT count(*) FROM library.clients WHERE enabled AND kind='desktop'"; }
+others="SELECT md5(string_agg(to_jsonb(s)::text,'' ORDER BY id)) FROM library.settings s WHERE name<>'life'"
+[[ $(inventory | restored | records) == "$(records <<< "$before")" && $(restored -c "$others") == "$(run_sql -c "$others")" ]] || fail 'the restored database differs'
+[[ $(let_in restored) == 0 && $(let_in run_sql) -gt 0 ]] || fail 'a computer was let in without being asked'
+life="SELECT document->>'id' FROM library.settings WHERE name='life' AND document->>'claims'='true'"
+first_life=$(restored -c "$life")
+[[ -n $first_life ]] || fail 'the restored database does not take the photo folder'
+after=$(inventory | restored)
 restore --yes >/dev/null && fail 'a database with records was restored over'
-[[ $(inventory | new_sql -d muselens_db) == "$before" ]] || fail 'the refused run changed something'
+[[ $(inventory | restored) == "$after" ]] || fail 'the refused run changed something'
+new_sql -c 'DROP DATABASE muselens_db'
+restore --yes --keep-computers >/dev/null || fail 'a restore that keeps the computers'
+[[ $(let_in restored) == "$(let_in run_sql)" && $(restored -c "$life") != "$first_life" ]] || fail 'the computers were not kept'
 docker exec "$name-new" grep -rqF "$password" /var/lib/postgresql --include=all.log && fail 'a password is in the log of PostgreSQL'
 [[ -z $(find "$work/backups" -name '.operation-*') ]] || fail 'the restore left something behind'
 docker rm --force --volumes "$name-new" >/dev/null
@@ -265,12 +282,90 @@ grep -q '"count":1,.*"event":"backup_sets_unverified"' "$work/error" || fail 'th
 [[ $(scheduled_sets | wc -l) == 8 ]] || fail 'seven whole sets and the damaged one were expected'
 [[ $(sha256sum "$manual"* "$guard"/*) == "$manual_state" ]] || fail 'a manual backup changed'
 
+echo '== the newest backup is restored for a trial, once a month by itself, and nothing of it stays'
+install -d -o $uid -g $uid "$work/updates/shared"
+trial=muselens-rehearsal-$(printf %s "$work/backups" | sha256sum | head -c 12)
+note=$work/updates/shared/backup-rehearsed.json
+# Other tests make volumes meanwhile, so it asks for those of the trials.
+trial_volumes() {
+    local id volume
+    for id in $(docker events --since "$tried" --until "$(date +%s)" --filter "container=$trial" --filter event=create --format '{{.Actor.ID}}'); do
+        docker events --since "$tried" --until "$(date +%s)" --filter type=volume --filter event=mount --format '{{.Actor.ID}} {{.Actor.Attributes.container}}' |
+            while read -r volume of; do [[ $of != "$id" ]] || echo "$volume"; done
+    done | sort -u
+}
+gone() {
+    local volume count=0
+    [[ -z $(docker ps -aq --filter "name=$trial") && ! -e /tmp/$trial ]] || fail "$1 left something behind"
+    for volume in $(trial_volumes); do
+        [[ $volume == /* ]] && continue
+        ((++count))
+        ! docker volume inspect "$volume" >/dev/null 2>&1 || fail "$1 left its volume behind"
+    done
+    ((count)) || fail 'the volume of the trial was not seen'
+}
+tried=$(date +%s) records=$(inventory | run_sql)
+# What a run that was killed leaves.
+docker run -d --name "$trial" --label "muselens.rehearsal=$work/backups" --network none "$client_image" sleep 600 >/dev/null
+as_operator mkdir -p "/tmp/$trial/socket"
+ops --scheduled > /dev/null 2> "$work/error" || fail 'the run with a trial'
+grep -q '"event":"backup_rehearsed"' "$work/error" || { cat "$work/error"; fail 'the backup was not tried'; }
+grep -q '"proven":"20.*"failed":null' "$note" || fail 'the note of the trial'
+gone 'the trial'
+ops --scheduled > /dev/null 2> "$work/error" || fail 'the run after a trial'
+grep -q rehears "$work/error" && fail 'it was tried again the next night'
+kept=$(state)
+rehearse() { operator --json backup --rehearse "$@"; }
+rehearse > "$work/said" || { cat "$work/said"; fail 'a trial by hand'; }
+grep -q "\"photos\":$(run_sql -c 'SELECT count(*) FROM library.photos')[,}]" "$work/said" || fail 'the trial does not have the photos'
+rehearse "$manual" | grep -q "${manual##*/}" || fail 'a trial of a set that is not locked'
+[[ $(state) == "$kept" && $(inventory | run_sql) == "$records" ]] || fail 'a trial changed the backups or the database'
+
+echo '== a backup that cannot be restored is told, a trial that could not be made is not'
+proven=$(cat "$note")
+printf '#!/bin/sh\n[ "$1" != run ] || case " $* " in *" --detach "*) exit 1;; esac\nexec "%s" "$@"\n' "$(command -v docker)" > "$work/bin/docker"
+chmod 755 "$work/bin/docker"
+if operator_path="$work/bin:$PATH" rehearse > "$work/said"; then fail 'a trial without a container'; fi
+rm "$work/bin/docker"
+[[ $(cat "$note") == "$proven" ]] || fail 'a trial that could not be made says that the backup is broken'
+cut=$work/backups/cut
+as_operator mkdir -m 700 "$cut"
+for end in '' .sha256 .manifest.json; do mv "$manual$end" "$cut/"; as_operator cp -p "$cut/${manual##*/}$end" "$manual$end"; done
+digested() {
+    local old new
+    old=$(cut -c 1-64 "$manual.sha256") new=$(sha256sum < "$manual" | cut -c 1-64)
+    sed -i "s/$old/$new/" "$manual.sha256" "$manual.manifest.json"
+}
+# Its digests are right, but the records end in the middle.
+truncate -s $(($(stat -c %s "$manual") / 2)) "$manual"
+digested
+if ops --verify "$manual" >/dev/null 2>&1; then fail 'half of the records were verified'; fi
+if rehearse "$manual" > "$work/said"; then fail 'half of the records passed the trial'; fi
+# Every record can be read, but the tables for them are not there.
+docker exec "$name" pg_dump -U postgres --format=custom --data-only muselens_db > "$manual"
+digested
+ops --verify "$manual" >/dev/null || fail 'the set has to look whole'
+if rehearse "$manual" > "$work/said"; then fail 'records without tables passed the trial'; fi
+grep -q 'could not be restored' "$work/said" || { cat "$work/said"; fail 'why the trial failed'; }
+for end in '' .sha256 .manifest.json; do mv "$cut/${manual##*/}$end" "$manual$end"; done
+rmdir "$cut"
+newest=$work/backups/$(scheduled_sets | tail -1)
+as_operator cp -p "$newest" "$work/private/whole"
+printf 'BROKEN' | dd of="$newest" conv=notrunc status=none
+if rehearse > "$work/said"; then fail 'a damaged set passed the trial'; fi
+grep -q '"failed":"20' "$note" || fail 'the server is not told of the failure'
+as_operator cp -p "$work/private/whole" "$newest"
+rehearse > /dev/null || fail 'the whole set again'
+grep -q '"failed":null' "$note" || fail 'the failure stays after a trial that worked'
+gone 'a failed trial'
+[[ $(state) == "$kept" ]] || fail 'the backups changed'
+
 echo '== a second folder that is not connected or not marked gets nothing'
 copies() { operator --json backup-copies "$@"; }
 if copies > "$work/error"; then fail 'copies without a second folder'; fi
 grep -q MUSELENS_BACKUP_COPY_DIR "$work/error" || fail 'the missing setting was not named'
 share=$work/share/muselens-db-backup
-install -d -o $uid -g $uid "$work/updates/shared" "$work/share" "$share"
+install -d -o $uid -g $uid "$work/share" "$share"
 printf 'MUSELENS_BACKUP_COPY_DIR=%s\nMUSELENS_BACKUP_COPY_KEEP=8\n' "$share" >> "$work/private/operator.env"
 ops --scheduled > "$work/said" 2> "$work/error" || fail 'a missing copy failed the backup'
 grep -q '"event":"backup_not_copied"' "$work/error" || fail 'the missing copy was not reported'

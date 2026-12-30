@@ -2,12 +2,13 @@
 //! file operation wait without an end or an error. The work then stands still, but the database
 //! says that the archive is away, so that nothing new begins and everybody is told why.
 //! After a standstill it is also the one who lets the work begin again.
+use crate::publishing::admission::admit;
 use muselens_core::services::web_views::MaintenanceDesk;
 use muselens_core::{Error, Result, photos::media::ArchiveStorage};
 use muselens_postgres::{
     base::maintenance::MaintenanceRepository,
     collection::chosen::{ChosenRepository, SAID_EVERY},
-    photos::worker::registry::WorkerRegistry,
+    photos::worker::registry::{Away, WorkerRegistry},
 };
 use std::{
     sync::Arc,
@@ -105,7 +106,10 @@ impl ArchiveWatch {
         );
         // Asked again until the database knows it, and as long as the look goes on.
         let there = loop {
-            let known = self.registry.mark_archive_unavailable(self.archive).await;
+            let known = self
+                .registry
+                .mark_archive_unavailable(self.archive, Away::Unverified)
+                .await;
             let wait = if known.is_ok() {
                 self.every * 4
             } else {
@@ -116,9 +120,7 @@ impl ArchiveWatch {
             }
         };
         if there
-            && self
-                .registry
-                .mark_archive_healthy(self.archive)
+            && admit(&self.registry, &self.storage, self.archive)
                 .await
                 .is_ok()
         {
@@ -144,8 +146,8 @@ impl ArchiveWatch {
     }
     async fn start_again(&self, archive: Result<()>) {
         let done = match archive {
-            Ok(()) => match self.registry.mark_archive_healthy(self.archive).await {
-                Ok(_) => self.maintenance.over().await,
+            Ok(()) => match admit(&self.registry, &self.storage, self.archive).await {
+                Ok(()) => self.maintenance.over().await,
                 Err(error) => Err(error),
             },
             Err(error) => Err(error),

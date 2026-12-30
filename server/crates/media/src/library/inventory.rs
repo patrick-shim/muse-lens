@@ -7,8 +7,8 @@ use crate::{
     base::bytes::hash_bytes,
     pictures::{decoder::NativeImageInspector, perceptual},
     storage::{
-        ARCHIVE_SENTINEL, ARCHIVE_TEMP_DIRECTORY, FileState, FilesystemArchive, Opened,
-        VerifiedArchiveRoot, io_failure, open_folder,
+        ARCHIVE_OWNER, ARCHIVE_SENTINEL, ARCHIVE_TEMP_DIRECTORY, FileState, FilesystemArchive,
+        Opened, VerifiedArchiveRoot, io_failure, open_folder,
     },
 };
 use muselens_core::{
@@ -264,7 +264,7 @@ impl Inventory {
                 };
                 let path = join(&folder, &name);
                 if (folder.is_empty()
-                    && [ARCHIVE_SENTINEL, ARCHIVE_TEMP_DIRECTORY].contains(&&*name))
+                    && [ARCHIVE_SENTINEL, ARCHIVE_OWNER, ARCHIVE_TEMP_DIRECTORY].contains(&&*name))
                     || skip(&path)
                 {
                     continue;

@@ -215,12 +215,12 @@ impl Check for Backups {
         let look = move || {
             let told = shelf.tells_backups()?;
             let copies = shelf.tells_copies().map(|since| (since, shelf.copied()));
-            Some((told, shelf.backed_up(), copies))
+            Some((told, shelf.backed_up(), copies, shelf.rehearsed()))
         };
         let note = tokio::task::spawn_blocking(look)
             .await
             .map_err(|_| Error::unavailable("The note of the last backup was not read."))?;
-        let Some((told, last, copies)) = note else {
+        let Some((told, last, copies, rehearsed)) = note else {
             return Ok(Vec::new());
         };
         // Without a backup so far, both the program and this server have to be there as long.
@@ -234,7 +234,8 @@ impl Check for Backups {
         let copy_late = copies.and_then(|(since, copied)| {
             copy_problem(last?, copied.map(|at| at.utc()), since.into(), now)
         });
-        Ok(late.into_iter().chain(copy_late).collect())
+        let unproven = rehearsed.and_then(|known| unproven_problem(&known, now));
+        Ok(late.into_iter().chain(copy_late).chain(unproven).collect())
     }
 }
 fn backup_problem(
@@ -269,6 +270,21 @@ fn copy_problem(
         username: None,
         count: 1,
         at: copied.map(Into::into),
+        files: Vec::new(),
+    })
+}
+
+/// It is tried every thirty days, and each night until it works. Two weeks without an answer are
+/// a computer that has no room for it or no Docker.
+const UNPROVEN_DAYS: i64 = 45;
+fn unproven_problem(known: &Rehearsal, now: DateTime<Utc>) -> Option<Problem> {
+    let last = known.proven.as_ref().unwrap_or(&known.since).utc();
+    let old = now - last > chrono::Duration::days(UNPROVEN_DAYS);
+    (known.failed.is_some() || old).then(|| Problem {
+        kind: ProblemKind::BackupUnproven,
+        username: None,
+        count: 1,
+        at: known.proven.clone(),
         files: Vec::new(),
     })
 }
@@ -600,6 +616,26 @@ mod tests {
         assert_eq!([at(None, 53), at(None, 55)], [None, Some(false)]);
         // The clock of the host was set back a little, or was wrong.
         assert_eq!([at(Some(-2), 90), at(Some(-50), 90)], [None, Some(false)]);
+    }
+
+    #[test]
+    fn a_backup_that_could_not_be_restored_is_told_until_one_could() {
+        let now = Utc::now();
+        let ago = |days| (now - chrono::Duration::days(days)).into();
+        let told = |since, proven: Option<i64>, failed: Option<i64>| {
+            let known = Rehearsal {
+                since: ago(since),
+                proven: proven.map(ago),
+                failed: failed.map(ago),
+            };
+            unproven_problem(&known, now).map(|problem| problem.at.is_some())
+        };
+        assert_eq!(told(1, None, None), None, "it could not be tried yet");
+        assert_eq!(told(46, None, None), Some(false));
+        assert_eq!(told(90, Some(44), None), None);
+        assert_eq!(told(90, Some(46), None), Some(true));
+        assert_eq!(told(90, Some(31), Some(1)), Some(true));
+        assert_eq!(told(1, None, Some(1)), Some(false));
     }
 
     #[test]
