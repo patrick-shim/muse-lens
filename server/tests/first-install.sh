@@ -101,7 +101,13 @@ said=$(ops prepare --home "$work/other" --photos "$work/photos" --address "$addr
 if [[ -n $package ]]; then
     echo '== the server of the package runs on it'
     cp "$package" "$work/server.tar" && chmod 644 "$work/server.tar"
-    said=$(ops install --home "$home" --package "$work/server.tar" --yes) || fail "$said"
+    said=$(ops install --home "$home" --package "$work/server.tar" --yes) || {
+        docker ps --all --filter label=com.docker.compose.project=muselens >&2
+        docker ps -aq --filter label=com.docker.compose.project=muselens | xargs -r docker logs --tail 40 >&2
+        as_operator env "MUSELENS_IMAGE_TAG=$(basename "$(readlink "$home/current")" | sed 's/^/build-/')" \
+            docker compose --env-file "$home/settings/server.env" --file "$home/current/compose.unified.yaml" up --detach >&2 || true
+        fail "$said"
+    }
     server=$(docker ps -q --filter label=com.docker.compose.project=muselens)
     said=$(docker exec "$server" muselens server --json overview 2>&1) || fail "the first sign-in: $said"
     for ((i = 0; i < 90; i++)); do
@@ -117,6 +123,7 @@ if [[ -n $package ]]; then
     [[ $units == *"User=$uid"* && $units == *'Europe/Berlin'* && $units == *"$home/current/bin"* && $units != *@HOME@* ]] || fail "$units"
     said=$(prepare --yes) && fail 'prepared over a server'
     [[ $said == *'installed here already'* ]] || fail "$said"
+    docker rm --force "$server" >/dev/null
     docker images -q muselens-backend | sort -u | xargs -r docker rmi --force >/dev/null
 fi
 echo 'First install checks passed'

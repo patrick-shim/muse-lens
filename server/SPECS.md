@@ -447,7 +447,7 @@ takes files out of the trash folder directly, the scanner records it.
 
 ## Gallery (target)
 
-- Today, last 7 days and last 30 days in Korean time, people and profiles, posts in
+- Today, last 7 days and last 30 days in the time zone of the server, people and profiles, posts in
   slide order, all photos, without caption, corrected by me, removed, trash.
 - A large view with caption, origin and file facts, and keyboard navigation.
 - Search in captions.
@@ -697,7 +697,7 @@ from the next action on, also while one collects.
 
 **The owner's hours.** The owner may choose in which hours of the day is collected, for example
 10 to 13 and 17 to 22. The server holds them for all computers and reads them with its own
-clock in the time of Korea. They are off until the owner turns them on. They are a timetable,
+clock in its time zone. They are off until the owner turns them on. They are a timetable,
 not a protection: they never allow more than the limits, and nothing in them is random.
 
 - Outside of the hours no post, profile or scroll begins. The open post is finished, and

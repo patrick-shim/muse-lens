@@ -19,3 +19,6 @@ pub(super) fn address() -> Option<Ipv4Addr> {
         _ => None,
     }
 }
+pub(super) fn cores() -> Option<usize> {
+    std::thread::available_parallelism().ok().map(Into::into)
+}

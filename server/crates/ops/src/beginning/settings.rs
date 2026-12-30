@@ -1,5 +1,5 @@
 //! The two settings files and the secrets they name, all in `settings` in the home of the server.
-use super::{Database, Existing, Wishes, certificate, defaults, postgres, units, unmade};
+use super::{Database, Existing, Wishes, certificate, defaults, here, postgres, units, unmade};
 use crate::base::{
     config::{DeploymentSettings, NO_PROXY, parse_environment},
     filesystem::Directory,
@@ -18,6 +18,9 @@ const FOLDER: &str = "settings";
 const NO_OUTSIDE: &str = "outside.invalid";
 /// Of a database that is made here.
 pub(super) const DATABASE: &str = "muselens";
+
+/// What a server uses at most, as in `compose.unified.yaml`.
+const CORES: usize = 6;
 
 /// How the server and the programs beside it reach PostgreSQL.
 pub(super) struct Reached {
@@ -179,6 +182,10 @@ fn lines(wishes: &Wishes, reached: &Reached, archive: Uuid) -> (Lines, Lines) {
         ("MUSELENS_BACKUP_DIR", folder("backups")),
         ("MUSELENS_IMAGE_EVIDENCE_DIR", folder("evidence")),
     ]);
+    // Docker refuses a limit above what the computer has.
+    if let Some(cores) = here::cores().filter(|cores| *cores < CORES) {
+        server.push(("MUSELENS_CPU_LIMIT", cores.to_string()));
+    }
     let mut operator = both;
     operator.extend([
         ("MUSELENS_POSTGRES_RUNTIME_DSN_FILE", runtime),
