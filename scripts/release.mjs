@@ -213,9 +213,9 @@ function cargo(dir, part, packages) {
   assert.equal(found, packages, dir);
   expect(dir + '/Cargo.lock', lock);
 }
-cargo('server','server',10);
-cargo('clients/caption-engine','client',2);
-cargo('clients/engine','client',5);
+cargo('server','server',11);
+cargo('clients/caption-engine','client',3);
+cargo('clients/engine','client',6);
 // Only the project and packages[""] own the release version.
 function npm(desktop) {
   replace(desktop+'package.json', /^(  "version": ")\d+\.\d+\.\d+(?=")/gm, packaged);

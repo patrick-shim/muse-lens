@@ -232,8 +232,8 @@ test('each language says the same phrase with its values and its number', (t) =>
 
 test('a table of words follows the language', (t) => {
   t.after(() => language.speak('ko'));
-  const tables = ['SITUATIONS', 'REFUSALS', 'STARTS', 'WAITS', 'NEWS', 'PROBLEMS', 'PARTS'];
-  for (const name of tables) assert.ok(strings(situations[name]).some((text) => HANGUL.test(text)), name);
+  const tables = ['SITUATIONS', 'REFUSALS', 'STARTS', 'TRIALS', 'UNREAD', 'WAITS', 'NEWS', 'PROBLEMS', 'SKIPS', 'UNWRITTEN', 'NEXT_TRIES', 'PARTS'];
+  for (const name of tables) assert.deepEqual(strings(situations[name]).filter((text) => text.includes(' ') && !HANGUL.test(text)), [], `${name} has words that nobody translated`);
   language.speak('en');
   for (const name of tables) assert.deepEqual(strings(situations[name]).filter((text) => HANGUL.test(text)), [], name);
 });
