@@ -310,6 +310,7 @@ docker run -d --name "$trial" --label "muselens.rehearsal=$work/backups" --netwo
 as_operator mkdir -p "/tmp/$trial/socket"
 ops --scheduled > /dev/null 2> "$work/error" || fail 'the run with a trial'
 grep -q '"event":"backup_rehearsed"' "$work/error" || { cat "$work/error"; fail 'the backup was not tried'; }
+grep '"event":"library_event"' "$work/error" && fail 'the trial says what nobody has to read'
 grep -q '"proven":"20.*"failed":null' "$note" || fail 'the note of the trial'
 gone 'the trial'
 ops --scheduled > /dev/null 2> "$work/error" || fail 'the run after a trial'
