@@ -114,8 +114,8 @@ after(() => rmSync(place, { recursive: true, force: true }));
 
 test('the first release after 0.00.14, then only the app, then only the server', () => {
   const both = (client, server) => raise((release) => {
-    Object.assign(release.client, { version: '9.00.01', build: client, notes: ['바뀐 점'] });
-    Object.assign(release.server, { version: '9.00.01', build: server, notes: ['바뀐 점'] });
+    Object.assign(release.client, { version: '9.00.01', build: client, notes: ['바뀐 점'], notes_en: ['What is new'] });
+    Object.assign(release.server, { version: '9.00.01', build: server, notes: ['바뀐 점'], notes_en: ['What is new'] });
   });
   // Programs of 0.00.14 compare one number.
   both(9001, 9002);
@@ -138,14 +138,14 @@ test('the first release after 0.00.14, then only the app, then only the server',
   assert.match(script(['publish', made(release)]), /published already/);
   assert.match(script(['is-published']), /^ok/);
 
-  release = raise(({ client }) => Object.assign(client, { version: '9.00.02', build: 9003, notes: ['앱만'] }));
+  release = raise(({ client }) => Object.assign(client, { version: '9.00.02', build: 9003, notes: ['앱만'], notes_en: ['Only the app'] }));
   assert.match(script(['publish', made(release, 'second')]), /^ok/);
   const app = 'client-9.00.02-server-9.00.01';
   assert.deepEqual(out(), [app, '9.00.01', '0.00.14']);
   assert.equal(read(app, SETUP), 'windows second');
   assert.equal(read(app, 'server.tar'), read('9.00.01', 'server.tar'));
 
-  release = raise(({ server }) => Object.assign(server, { version: '9.00.02', build: 9004, notes: ['서버만'] }));
+  release = raise(({ server }) => Object.assign(server, { version: '9.00.02', build: 9004, notes: ['서버만'], notes_en: ['Only the server'] }));
   assert.match(script(['publish', made(release, 'third')]), /^ok/);
   assert.deepEqual([read('9.00.02', SETUP), read('9.00.02', DMG('9.00.02'))], ['windows second', 'mac second']);
   assert.notEqual(read('9.00.02', 'server.tar'), read(app, 'server.tar'));

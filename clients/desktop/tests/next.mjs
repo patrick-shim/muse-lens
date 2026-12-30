@@ -7,6 +7,7 @@
 //   node tests/next.mjs key <file> <signature.rs>   makes the key; an engine built then knows it
 //   node tests/next.mjs make <app> <package>        makes the next version of this app
 //   node tests/next.mjs <app> <engine> <file> <package>   `file` holds the key
+import '../../../ui/tests/korean.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash, createPrivateKey, generateKeyPairSync, randomUUID, sign } from 'node:crypto';

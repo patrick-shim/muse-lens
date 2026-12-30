@@ -8,6 +8,7 @@ import type { Reached } from '../photos/collections';
 import type { Away } from './outage';
 import { PhotoFeed } from '../photos/photos';
 import { CLIENT_MADE } from '../../shared/made';
+import { notesOf } from '../../../../../ui/src/words/language';
 import { CLIENT_BUILD, CLIENT_NOTES } from '../../shared/release';
 import { signingIn } from '../../host/instagram/instagram';
 import { isActive } from '../../host/base/run-presentation';
@@ -304,7 +305,7 @@ export function viewFromState(
     version: state.version,
     build: CLIENT_BUILD,
     made: CLIENT_MADE,
-    notes: CLIENT_NOTES,
+    notes: notesOf(CLIENT_NOTES),
     serverReachable: state.connection.phase === 'ready',
     run: what,
     saved: progress?.saved ?? 0,

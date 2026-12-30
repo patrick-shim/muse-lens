@@ -196,6 +196,20 @@ impl AppSettingsStore for AppSettingsRepository {
         Ok(app_settings::overview(now.set(Place::All), computers))
     }
 
+    async fn settle(&self, name: &str, value: &Value, actor: &str) -> Result<()> {
+        // Every start asks, and almost none has something to write.
+        if Now::read(&self.pool).await?.at(Place::All, name).is_some() {
+            return Ok(());
+        }
+        let mut transaction = self.begin().await?;
+        let now = Now::read(&mut *transaction).await?;
+        if now.at(Place::All, name).is_none() {
+            let by = (Uuid::new_v4(), actor);
+            write(&mut transaction, &now, Place::All, name, Some(value), by).await?;
+        }
+        transaction.commit().await.map_err(crate::database_error)
+    }
+
     async fn set(
         &self,
         place: Place,

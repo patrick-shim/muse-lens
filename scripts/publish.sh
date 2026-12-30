@@ -142,18 +142,20 @@ if [[ $mode == rehearse ]]; then
 elif [[ -z $key ]]; then
     stop 'Missing: MUSELENS_UPDATE_KEY. See scripts/update-key.sh.'
 fi
-# What is new is told by the `notes` of each side in release.json.
+# What is new is told by `notes` (Korean) and `notes_en` (English) of each side in release.json.
 for side in client server; do
     raised=raises_$side
     value "$side.notes.join('\n')" >"$work/$side-notes.txt"
+    value "$side.notes_en.join('\n')" >"$work/$side-notes-en.txt"
     [[ -z ${!raised} ]] || grep -q . "$work/$side-notes.txt" ||
-        stop "Say what is new: $side.notes in release.json, then scripts/release.mjs --sync."
+        stop "Say what is new: $side.notes and $side.notes_en in release.json, then scripts/release.mjs --sync."
 done
 # `"asks_below": 164` in release.json: apps before that build wait for the owner's click.
 asks_below=$(value 'client.asks_below ?? 0')
 cd "$release"
 MUSELENS_UPDATE_KEY=$key "$tool" sign . --asks-below "$asks_below" --commit "$commit" --database "$database" \
-    --notes "$work/client-notes.txt" --server-notes "$work/server-notes.txt" \
+    --notes "$work/client-notes.txt" --notes-en "$work/client-notes-en.txt" \
+    --server-notes "$work/server-notes.txt" --server-notes-en "$work/server-notes-en.txt" \
     ${previous[@]+"${previous[@]}"} "${packages[@]}"
 key=
 # As every installed program will. It also proves that they know this key.
@@ -164,8 +166,10 @@ for side in client server; do
     raised=raises_$side
     [[ -n ${!raised} ]] || continue
     echo "**$side $(value "$side.version")**"
-    sed -n 's/^ *\([^ ].*\)/- \1/p' "$work/$side-notes.txt"
-    echo
+    for notes in notes-en notes; do
+        sed -n 's/^ *\([^ ].*\)/- \1/p' "$work/$side-$notes.txt"
+        echo
+    done
 done >"$work/body.md"
 bash "$repo/scripts/put-out.sh" "$home" "$tag" "$commit" "$name $tag" "$work/body.md" "${files[@]}" manifest.json manifest.sig
 echo "Published $tag. The server looks every three minutes." | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"

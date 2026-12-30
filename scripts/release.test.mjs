@@ -36,7 +36,7 @@ test('only the side that is raised changes, and builds never repeat', (t) => {
   assert.equal(run('--next', 'server', '8.00.00'), 'ok');
   const server = read();
   assert.deepEqual(server.client, before.client);
-  assert.deepEqual(server.server, { ...before.server, version: '8.00.00', build: Math.max(before.client.build, before.server.build) + 1, notes: [] });
+  assert.deepEqual(server.server, { ...before.server, version: '8.00.00', build: Math.max(before.client.build, before.server.build) + 1, notes: [], notes_en: [] });
   assert.match(product(), /SERVER_VERSION: &str = "8\.00\.00"/);
   assert.ok(product().includes(`CLIENT_VERSION: &str = "${before.client.version}"`));
   assert.equal(run('--next', 'client', '7.00.00'), 'ok');

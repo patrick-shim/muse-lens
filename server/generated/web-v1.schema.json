@@ -3437,7 +3437,14 @@
           "type": "boolean"
         },
         "notes": {
-          "description": "What changed, one line each.",
+          "description": "What changed, in Korean, one line each.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "notes_en": {
+          "description": "The same in English, if the release has it.",
           "items": {
             "type": "string"
           },

@@ -141,7 +141,7 @@ export async function serve({ profiles = 1000, port = 0 } = {}) {
     }
     if (/^\/app(\/(progress|gallery|cleanup|profiles|collections|computers|server|settings))?$/.test(path)) {
       response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': CSP });
-      return response.end((await readFile(dist + 'index.html', 'utf8')).replace('lang="ko"', `lang="${state.language}"`));
+      return response.end((await readFile(dist + 'index.html', 'utf8')).replace('lang="en"', `lang="${state.language}"`));
     }
     if (!path.startsWith('/web/v1/')) return response.writeHead(404).end();
     if (state.down) return request.socket.destroy();

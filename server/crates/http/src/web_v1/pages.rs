@@ -16,7 +16,7 @@ const PAGE: &str = include_str!("../../../../web/dist/index.html");
 /// The page tells its program which language the server speaks.
 fn page_in(language: Language) -> String {
     let told = format!("<html lang=\"{}\">", language.name());
-    PAGE.replacen("<html lang=\"ko\">", &told, 1)
+    PAGE.replacen("<html lang=\"en\">", &told, 1)
 }
 
 /// Every screen is one page. Without a session it leads to signing in and back.

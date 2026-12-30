@@ -1,0 +1,4 @@
+# The tests read what is said in Korean, so they find a phrase that nobody translated. A program
+# that was built and is started by itself speaks as its settings say.
+[env]
+MUSELENS_LANGUAGE = "ko"

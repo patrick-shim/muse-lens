@@ -7,6 +7,7 @@ import type { Socket } from 'node:net';
 import { join } from 'node:path';
 import type { UpdateEnd, UpdateView } from '../../shared/view';
 import { ended, type Last, note, type Problem, read, UpdateHistory, WHY } from './update-history';
+import { notesOf } from '../../../../../ui/src/words/language';
 import { say } from '../../shared/words/say';
 
 const MINUTE = 60_000;
@@ -22,7 +23,7 @@ const rest = ({ failures }: Pick<Last, 'failures'>) => (failures > 1 ? DAY : HOU
 
 type Look = 'none' | 'latest' | 'coming' | 'off' | 'failed';
 /** `asks`: the system will ask the owner something afterwards, so the owner has to be there. */
-type Offer = { build: number; version: string; notes: string[]; asks: boolean };
+type Offer = { build: number; version: string; notes: string[]; notes_en: string[]; asks: boolean };
 export type Needs = {
   /** The engine beside the app, the installed app and its data folder. */
   engine: string;
@@ -250,7 +251,7 @@ export class Updater {
     if (soon) this.#nextLook = this.#now() + COMING_EVERY;
     this.#looked = answer.state === 'none' ? 'latest' : this.#coming ? 'coming' : answer.state === 'off' ? 'off' : 'failed';
     if (answer.state === 'ready' && answer.build && answer.version)
-      this.#offer = { build: answer.build, version: answer.version, notes: answer.notes ?? [], asks: !!answer.asks };
+      this.#offer = { build: answer.build, version: answer.version, notes: answer.notes ?? [], notes_en: answer.notes_en ?? [], asks: !!answer.asks };
     else if (answer.state === 'none' || answer.state === 'off' || this.#coming) this.#offer = undefined;
     else {
       // The same file would be fetched again and again.
@@ -309,7 +310,8 @@ export class Updater {
       };
     const offer = this.#offer;
     if (!offer) return this.#nothingNew();
-    const notes = offer.notes.length ? say(' New: {notes}', { notes: offer.notes.join(', ') }) : '';
+    const lines = notesOf(offer);
+    const notes = lines.length ? say(' New: {notes}', { notes: lines.join(', ') }) : '';
     const { version } = offer;
     const look = false;
     if (this.#installing || this.#wanted === offer.build) {

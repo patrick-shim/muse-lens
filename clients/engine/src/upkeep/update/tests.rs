@@ -31,6 +31,7 @@ fn release_that_asks(folder: &Path, build: i64, asks_below: i64) -> Release {
         build,
         commit: "3".repeat(40),
         notes: vec!["새 기능".into()],
+        notes_en: vec!["Something new".into()],
         asks_below,
         database: "4".repeat(64),
         contract: Default::default(),

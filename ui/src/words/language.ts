@@ -11,8 +11,12 @@ export type Language = (typeof LANGUAGES)[number];
 /** What a language is called by those who speak it. */
 export const nameOf = (one: Language) => new Intl.DisplayNames([one], { type: 'language' }).of(one) ?? one;
 
+/** What a program was started with, as for the commands. A page has no such thing. */
+const asked = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.['MUSELENS_LANGUAGE'];
 /** Without a choice. */
-export const FIRST: Language = APP_SETTINGS.language.default;
+export const FIRST: Language = LANGUAGES.find((one) => one === asked) ?? APP_SETTINGS.language.default;
+/** What everything spoke before there was a choice. Whoever used it then keeps it. */
+export const BEFORE: Language = 'ko';
 let language: Language = FIRST;
 /** The language of this program from now on. What is shown already has to be drawn again. */
 export const speak = (chosen: Language) => void (language = chosen);
@@ -47,3 +51,6 @@ export function inEachLanguage<T extends object>(table: () => T): T {
   const now = () => (made[language] ??= table());
   return new Proxy(now(), { get: (_, name) => Reflect.get(now(), name) as unknown });
 }
+
+/** What is new in a version is written in both languages where that is decided, and not in a catalog. */
+export const notesOf = ({ notes, notes_en }: { notes: readonly string[]; notes_en?: readonly string[] | undefined }) => (language !== 'ko' && notes_en?.length ? notes_en : notes);

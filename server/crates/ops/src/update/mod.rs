@@ -327,6 +327,7 @@ impl Updater<'_> {
                     version: next.version.clone(),
                     build: next.build,
                     notes: next.notes.clone(),
+                    notes_en: next.notes_en.clone(),
                     changes_database,
                 }),
                 problem: memory.problem.as_ref().map(|noted| noted.problem),

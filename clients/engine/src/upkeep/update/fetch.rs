@@ -17,6 +17,8 @@ pub struct Offer {
     pub build: i64,
     pub version: String,
     pub notes: Vec<String>,
+    /// The same in English.
+    pub notes_en: Vec<String>,
     /// Only the owner's click installs it.
     pub asks: bool,
 }
@@ -85,6 +87,7 @@ pub async fn look(
         build: manifest.build,
         version: manifest.version,
         notes: manifest.notes,
+        notes_en: manifest.notes_en,
         asks: present < manifest.asks_below,
     }))
 }

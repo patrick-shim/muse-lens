@@ -255,6 +255,41 @@ async fn the_administrator_changes_a_known_computer_or_nothing() {
     assert!(!row.unwrap().connected);
 }
 
+#[tokio::test]
+#[ignore = "Requires explicit disconnected PostgreSQL 18 compact fixture socket"]
+async fn the_language_from_before_there_was_a_choice_never_undoes_one() {
+    let settings = AppSettingsRepository::new(pool_as("muselens_runtime").await);
+    let all = || async {
+        let changes = settings.history(Place::All, "language").await.unwrap();
+        changes
+            .iter()
+            .map(|change| change.value.clone())
+            .collect::<Vec<_>>()
+    };
+    assert!(all().await.is_empty());
+    // Every program of the server settles it when it starts.
+    let ko = json!("ko");
+    let mut starts = tokio::task::JoinSet::new();
+    for _ in 0..8 {
+        let (settings, ko) = (settings.clone(), ko.clone());
+        starts.spawn(async move { settings.settle("language", &ko, "server").await });
+    }
+    for settled in starts.join_all().await {
+        settled.unwrap();
+    }
+    assert_eq!(all().await, [Some(json!("ko"))]);
+    for chosen in [json!({"language":"en"}), json!({"language":null})] {
+        let before = all().await;
+        settings
+            .set(Place::All, &wishes(chosen), Uuid::new_v4(), "fixture-admin")
+            .await
+            .unwrap();
+        settings.settle("language", &ko, "server").await.unwrap();
+        assert_eq!(all().await.len(), before.len() + 1);
+    }
+    assert_eq!(all().await[0], None);
+}
+
 /// Computers and the administrator change the same settings at the same moment, and some of
 /// the apps go away before the answer.
 async fn at_once(apps: usize) {

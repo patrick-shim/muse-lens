@@ -248,3 +248,12 @@ test('the catalog has what the code says, and nothing else', async () => {
   const names = (phrase) => [...new Set(phrase.match(/\{\w+\}/g))].sort();
   for (const [phrase, said] of Object.entries(catalog)) assert.deepEqual(names(said), names(phrase), phrase);
 });
+
+test('what is new in a version is told in the language, or in Korean when nothing else was written', (t) => {
+  t.after(() => language.speak('ko'));
+  const both = { notes: ['빨라짐'], notes_en: ['Faster'] };
+  assert.equal(language.notesOf(both), both.notes);
+  language.speak('en');
+  assert.equal(language.notesOf(both), both.notes_en);
+  for (const notes_en of [undefined, []]) assert.equal(language.notesOf({ notes: both.notes, notes_en }), both.notes);
+});
