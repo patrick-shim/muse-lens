@@ -2,23 +2,23 @@
   "name": "MuseLens",
   "repository": "patrick-shim/muse-lens",
   "branch": "main",
-  "stage": "0.00.51",
+  "stage": "0.00.52",
   "client": {
-    "version": "0.00.51",
-    "build": 220,
+    "version": "0.00.52",
+    "build": 221,
     "contract": {
       "number": 1,
       "accepts_from": 1
     },
     "asks_below": 164,
     "notes": [
-      "쉬는 중에 새 버전으로 바꾸면 쉼이 끝나기를 기다리지 않고 몇 초 안에 바꿉니다. 쉬는 시간은 바꾼 뒤에도 그대로 지킵니다.",
-      "Windows 설치 파일 하나로 보통 PC(x64)와 ARM PC에 모두 설치합니다."
+      "일시정지하면 예약한 차례가 와도 저절로 시작하지 않습니다. 다시 시작을 누르거나 새로 수집하면 예약도 이어집니다.",
+      "이전 이름의 앱에서 넘어올 때만 쓰던 부분을 지워 앱이 단순해졌습니다."
     ]
   },
   "server": {
-    "version": "0.00.50",
-    "build": 219,
+    "version": "0.00.52",
+    "build": 221,
     "contract": {
       "number": 1,
       "accepts_from": 1

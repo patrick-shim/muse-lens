@@ -6,7 +6,7 @@
 use muselens_client_engine::upkeep::update::{
     Folder, Install, Installed, Patience, Problem, install,
 };
-use muselens_core::{CLIENT_BUILD, CLIENT_VERSION, computers::app_folder::AppFolder};
+use muselens_core::{CLIENT_BUILD, CLIENT_VERSION, computers::app_folder};
 use muselens_release::{
     MANIFEST_FILE, Manifest, Package, SIGNATURE_FILE, Signer, Target, TrustedKeys,
 };
@@ -21,7 +21,7 @@ use std::{
 const MOMENT: Duration = Duration::from_millis(500);
 
 fn data() -> PathBuf {
-    AppFolder::of_this_computer().unwrap().own
+    app_folder::installed().unwrap()
 }
 fn end_the_app() {
     // Also those that are only starting.

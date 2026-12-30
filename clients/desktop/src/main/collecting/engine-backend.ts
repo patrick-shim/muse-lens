@@ -48,6 +48,9 @@ const ADDRESS = 512;
 /** With these the owner decides about the work, so nothing planned before holds any more. */
 const DECIDES: readonly Command['type'][] = ['collect', 'pause', 'resume', 'retry', 'stop', 'cancel-wait', 'select-profile', 'switch-profile', 'all-profiles', 'collect-chosen', 'switch-account', 'enroll', 'open-instagram'];
 
+/** With these the owner has something collected, so the turns of the sets come again too. */
+const COLLECTS: readonly Command['type'][] = ['collect', 'resume', 'retry', 'collect-chosen'];
+
 export class EngineBackend {
   #listeners = new Set<(view: AppView) => void>();
   #state: HostState | undefined;
@@ -333,6 +336,25 @@ export class EngineBackend {
   }
 
   async command(command: Command): Promise<CommandAnswer> {
+    const { type } = command;
+    const { paused } = this.#own.state;
+    if (type === 'pause') this.#own.change({ paused: true });
+    else if (COLLECTS.includes(type)) this.#own.change({ paused: undefined });
+    const answer = type === 'resume' && paused ? await this.#endsPause(command) : await this.#follows(command);
+    // Without other work a pause is about the turns that are to come.
+    const turns = type === 'pause' && !!this.#schedule.view?.mine.length;
+    if (!answer.ok && !turns && (type === 'pause' || COLLECTS.includes(type))) this.#own.change({ paused });
+    this.#emit();
+    return turns && answer.code === NOTHING.code ? DONE : answer;
+  }
+  /** Goes on with what was paused, also between two profiles. Without any, the turns begin again when they come. */
+  async #endsPause(command: Command): Promise<CommandAnswer> {
+    if (this.host && this.view().engine.unfinished) return this.#follows(command);
+    if (this.#inTurn.on) return this.#follows({ type: 'collect' });
+    return this.#schedule.view?.mine.length ? DONE : this.#follows(command);
+  }
+
+  async #follows(command: Command): Promise<CommandAnswer> {
     // What another computer has is refused before anything here ends for it.
     const asked = this.#orders.takes(command) && this.#schedule.asks(command, this.#directory.profiles ?? [], (name) => this.#orders.stopped(name));
     const why = typeof asked === 'object' ? await asked : asked;

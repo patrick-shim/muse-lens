@@ -2,7 +2,6 @@
 use super::*;
 
 /// Windows gives the key of the connection back only with the words that it was kept with.
-pub(super) const FORMER_TOKEN_CONTEXT: &[u8] = b"Scrapper.Windows.Chromium.enrollment.v1";
 pub(super) fn crypt(bytes: &[u8], context: &[u8], protect: bool) -> Result<Vec<u8>> {
     if bytes.is_empty()
         || bytes.len()
@@ -76,19 +75,13 @@ pub(super) fn crypt(bytes: &[u8], context: &[u8], protect: bool) -> Result<Vec<u
 }
 /// DPAPI for the current user. The app keeps other secrets in its own store.
 pub struct DataProtection;
-impl DataProtection {
-    /// A key that a version before 0.00.14 kept.
-    pub fn reveal_former(protected: &[u8]) -> Result<Vec<u8>> {
-        crypt(protected, FORMER_TOKEN_CONTEXT, false)
-    }
-}
 impl KeyStore for DataProtection {
     const MAXIMUM: usize = 16384;
     fn protect(key: &[u8]) -> Result<Vec<u8>> {
         crypt(key, TOKEN_CONTEXT, true)
     }
     fn reveal(protected: Vec<u8>) -> Result<Vec<u8>> {
-        crypt(&protected, TOKEN_CONTEXT, false).or_else(|_| Self::reveal_former(&protected))
+        crypt(&protected, TOKEN_CONTEXT, false)
     }
     fn stored(_: &str, _: &str) -> Result<Vec<u8>> {
         Err(refused())

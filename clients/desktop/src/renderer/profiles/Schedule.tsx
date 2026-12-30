@@ -66,8 +66,12 @@ export function Schedule({ schedule, all, view, onChange, onComing }: { schedule
                 </div>
               ))}
               {share.here && !mine.length && <p className="sui-muted">프로필을 묶음에 넣어 두면 정한 주기마다 저절로 받습니다. 앱이 켜져 있어야 합니다.</p>}
+              {share.here && schedule.paused && mine.length > 0 && <p className="sui-muted">일시정지했습니다. 다시 시작할 때까지 차례가 와도 받지 않습니다.</p>}
               {share.here && (
                 <div className="share-do">
+                  {mine.length > 0 && (schedule.paused || !['working', 'waiting'].includes(view.run.state)) && (
+                    <Button onClick={() => ask({ type: schedule.paused ? 'resume' : 'pause' })}>{schedule.paused ? '다시 시작' : '차례가 와도 받지 않기'}</Button>
+                  )}
                   {free === undefined ? (
                     <small className="sui-muted">한 컴퓨터에 묶음은 {sets}개까지입니다</small>
                   ) : (

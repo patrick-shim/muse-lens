@@ -102,17 +102,6 @@ fn windows_private_locks_dpapi_and_export_keep_exclusive_ownership() {
     );
     assert_eq!(DataProtection::reveal(bytes).unwrap(), credential);
     assert!(DataProtection::reveal(credential.to_vec()).is_err());
-
-    // A connection from before 0.00.14 goes on, and is protected in the new way from then on.
-    let former = FORMER_TOKEN_CONTEXT;
-    let bytes = crypt(credential, former, true).unwrap();
-    assert_eq!(DataProtection::reveal(bytes.clone()).unwrap(), credential);
-    let key = state.join("agent.token");
-    atomic_private(&key, &bytes, false).unwrap();
-    crate::upkeep::former::protect_anew(&key);
-    let anew = std::fs::read(&key).unwrap();
-    assert!(crypt(&anew, former, false).is_err());
-    assert_eq!(DataProtection::reveal(anew).unwrap(), credential);
 }
 #[test]
 fn the_number_of_the_board_is_found_behind_other_tables() {

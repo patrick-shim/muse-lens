@@ -21,10 +21,7 @@ use crate::{
     },
 };
 use captions::Captions;
-use muselens_core::{
-    base::situations::{self, Folder},
-    computers::app_folder::AppFolder,
-};
+use muselens_core::{base::situations, computers::app_folder};
 use muselens_terminal::{Consent, Wait};
 use serde_json::{Value, json};
 use std::{io::Read, path::Path, path::PathBuf};
@@ -36,41 +33,15 @@ use pace::*;
 use photos::*;
 use schedule::ScheduleChange;
 
-/// Where the installed app keeps its data. It changes once, when the app moves what an earlier
-/// version left.
+/// Where the installed app keeps its data.
 pub(crate) fn usual() -> Option<PathBuf> {
-    Some(AppFolder::of_this_computer()?.in_use().to_owned())
+    app_folder::installed()
 }
 
 /// Also while the app is closed.
 fn folder_of(data: &Path, out: &Out) {
-    let former = AppFolder::of_this_computer().map(|folder| folder.former);
-    let left = former.filter(|former| former.is_dir());
-    // Only what can be seen from outside the app. Its log says why.
-    let state = left.as_ref().map(|former| {
-        if former == data {
-            Folder::Running
-        } else {
-            Folder::Both
-        }
-    });
-    let facts = json!({
-        "folder": data,
-        "used": data.is_dir(),
-        "former": left,
-        "state": state.map(Folder::name),
-    });
-    out.tell(&facts, || {
-        let mut words = data.display().to_string();
-        if let (Some(former), Some(state)) = (&left, state) {
-            let said = state.words();
-            words += &format!("\n{}: {}\n{}", said.title, former.display(), said.doing);
-            if let Some(can) = said.here() {
-                words += &format!(" {can}");
-            }
-        }
-        words
-    });
+    let facts = json!({"folder": data, "used": data.is_dir()});
+    out.tell(&facts, || data.display().to_string());
 }
 
 /// How long the owner has to accept a computer, and a little for the way.

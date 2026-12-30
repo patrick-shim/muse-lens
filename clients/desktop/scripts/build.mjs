@@ -97,7 +97,7 @@ await build({
     'photos/collections', 'photos/dropped', 'photos/judged', 'photos/photo-trial', 'photos/photos', 'photos/pictures',
     'requests/commands', 'requests/control', 'requests/requests',
     'server/app-settings', 'server/day-full', 'server/directory', 'server/health', 'server/library', 'server/versions',
-    'upkeep/data-copy', 'upkeep/former', 'upkeep/former-app', 'upkeep/login-copy', 'upkeep/second-start', 'upkeep/start-refused',
+    'upkeep/data-copy', 'upkeep/second-start', 'upkeep/start-refused',
     'window/alarms', 'window/presence', 'window/screen-again',
   ].map((n) => at(`src/main/${n}.ts`)).concat(
     ['presentation', 'collecting', 'history', 'icons', 'line', 'ticker'].map((n) => at(`src/shared/${n}.ts`)),

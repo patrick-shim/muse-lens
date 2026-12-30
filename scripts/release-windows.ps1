@@ -76,7 +76,6 @@ if ($Mode -eq 'test') {
     Step 'app' $app { npm test }
     Step 'private files' $app { $env:MUSELENS_TEST_ENGINE = "$built\muselens-engine.exe"; node --test tests/host/windows-files.mjs }
     Step 'going back' $app { node tests/going-back.mjs "$built\muselens-engine.exe" }
-    Step 'moved folder' $app { node tests/moving-windows.mjs $built }
     Step 'app with its engine' $app { $env:MUSELENS_HELPERS = $built; node tests/smoke.mjs; node tests/command-line.mjs "$built\muselens.exe" }
     Step 'window out of sight' $app { node tests/hidden.mjs }
     Step 'window without use' $app { node tests/presence.mjs }

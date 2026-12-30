@@ -87,6 +87,10 @@ fn told(schedule: &Value) -> String {
     let mut lines: Vec<_> = mine.map(|own| one(own, "이 컴퓨터")).collect();
     if lines.is_empty() {
         lines.push("이 컴퓨터가 주기마다 받는 프로필은 없습니다.".to_owned());
+    } else if schedule["paused"] == true {
+        lines.push(
+            "일시정지해서 차례가 와도 받지 않습니다. 다시 받으려면 muselens app resume".to_owned(),
+        );
     }
     let others = schedule["others"].as_array().into_iter().flatten();
     lines.extend(others.map(|other| one(other, &text(&other["name"]))));

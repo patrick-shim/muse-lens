@@ -31,7 +31,7 @@ modules() { cd "$1" && npm ci --ignore-scripts --no-fund --no-audit && node node
 engine() { cd "$clients/engine" && cargo +1.90.0 "$@"; }
 commands() { cd "$repo/server" && cargo +1.90.0 "$@"; }
 captions() { cd "$clients/caption-engine" && cargo +1.90.0 "$@"; }
-app() { cd "$clients/desktop" && MUSELENS_CAPTION_WORKER="$CARGO_TARGET_DIR/debug/muselens-captions" npm test && MUSELENS_HELPERS="$CARGO_TARGET_DIR/debug" node tests/real.mjs && node tests/starting.mjs && node tests/moving.mjs && MUSELENS_HELPERS="$CARGO_TARGET_DIR/debug" node tests/moving.mjs; }
+app() { cd "$clients/desktop" && MUSELENS_CAPTION_WORKER="$CARGO_TARGET_DIR/debug/muselens-captions" npm test && MUSELENS_HELPERS="$CARGO_TARGET_DIR/debug" node tests/real.mjs && node tests/starting.mjs; }
 # Everything the app can do, asked of the running app without its window.
 without_window() { cd "$clients/desktop" && MUSELENS_HELPERS="$CARGO_TARGET_DIR/debug" node tests/command-line.mjs "$CARGO_TARGET_DIR/debug/muselens"; }
 hidden() { cd "$clients/desktop" && node tests/hidden.mjs && node tests/presence.mjs; }

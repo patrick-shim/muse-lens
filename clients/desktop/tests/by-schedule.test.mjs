@@ -220,3 +220,24 @@ test('after the owner stopped one set, the others that waited do not begin on th
   await pc.at(0.5);
   assert.deepEqual(pc.begun, ['two']);
 });
+
+test('what the owner paused stays so, however many days, and the turns come again afterwards', async () => {
+  const mac = world();
+  await mac.at(0);
+  mac.works = false;
+  mac.idle = { unfinished: true };
+  mac.own.change({ paused: true, chosen: { names: ['one', 'two'], left: ['two'] } });
+  for (const hours of [1, 26, 200, 900]) await mac.at(hours);
+  mac.open();
+  await mac.at(901);
+  assert.equal(mac.begun.length, 1);
+  assert.deepEqual(mac.own.state.chosen.left, ['two']);
+  // Nothing was going on when the owner paused.
+  const pc = world();
+  pc.own.change({ paused: true });
+  await pc.at(48);
+  assert.equal(pc.begun.length, 0);
+  pc.own.change({ paused: undefined });
+  await pc.at(49);
+  assert.equal(pc.begun.length, 1);
+});

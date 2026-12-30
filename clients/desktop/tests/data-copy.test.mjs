@@ -9,7 +9,7 @@ import { copyBefore, finishPutBack, forgetCopies } from '../out/test/data-copy.m
 test('the first start of a version keeps the login and work that were there, once', (t) => {
   const base = mkdtempSync(join(tmpdir(), 'muselens-copy-'));
   t.after(() => rmSync(base, { recursive: true, force: true }));
-  const data = join(base, 'InstagramScrapper');
+  const data = join(base, 'MuseLens');
   const login = join('Chromium', 'Partitions', 'instagram-proof-v1');
   mkdirSync(join(data, login, 'Cache'), { recursive: true });
   mkdirSync(join(data, 'dropped-photos'));
@@ -38,7 +38,7 @@ test('the first start of a version keeps the login and work that were there, onc
 test('a new computer has nothing to keep, now or at the next start', (t) => {
   const base = mkdtempSync(join(tmpdir(), 'muselens-copy-'));
   t.after(() => rmSync(base, { recursive: true, force: true }));
-  const data = join(base, 'InstagramScrapper');
+  const data = join(base, 'MuseLens');
   assert.equal(copyBefore('0.0.11', data, false), undefined);
   mkdirSync(data);
   assert.equal(copyBefore('0.0.11', data, true), undefined);
@@ -48,13 +48,13 @@ test('a new computer has nothing to keep, now or at the next start', (t) => {
 test('a copy that cannot be finished stops the start and leaves nothing half done', { skip: process.platform === 'win32' }, (t) => {
   const base = mkdtempSync(join(tmpdir(), 'muselens-copy-'));
   t.after(() => rmSync(base, { recursive: true, force: true }));
-  const data = join(base, 'InstagramScrapper');
+  const data = join(base, 'MuseLens');
   mkdirSync(data);
   writeFileSync(join(data, 'work.json'), 'before');
   // Node copies no pipes.
   execFileSync('mkfifo', [join(data, 'pipe')]);
   assert.throws(() => copyBefore('0.0.11', data, true));
-  assert.deepEqual(readdirSync(base), ['InstagramScrapper']);
+  assert.deepEqual(readdirSync(base), ['MuseLens']);
 });
 
 test('data that were being put back when the power went are not replaced by an empty folder', (t) => {
@@ -83,7 +83,7 @@ test('once a version works, only the copy that it made stays', async (t) => {
   const home = mkdtempSync(join(tmpdir(), 'muselens-one-copy-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const data = join(home, 'MuseLens');
-  const old = ['0.0.9', '0.0.44-trial', '0.0.44-former', '0.0.43.partial', '0.0.45'].map((of) => `MuseLens-before-${of}`);
+  const old = ['0.0.9', '0.0.44-trial', '0.0.43.partial', '0.0.45'].map((of) => `MuseLens-before-${of}`);
   const kept = [
     'MuseLens',
     'MuseLens-before-0.0.45-trial',

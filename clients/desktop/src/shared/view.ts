@@ -179,6 +179,8 @@ export type ScheduleView = Omit<Chosen, 'elsewhere' | 'picked' | 'mine' | 'sets'
   anywhere?: boolean;
   /** Being saved on the server. */
   busy: boolean;
+  /** The owner paused: a turn that comes does not begin before the owner has something collected. */
+  paused?: true;
 };
 
 /** The server holds it for all computers, from their next step on Instagram. */

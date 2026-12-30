@@ -8,13 +8,11 @@ mod bundle;
 mod fetch;
 mod install;
 #[cfg(windows)]
-pub(crate) mod setup;
+mod setup;
 
 #[cfg(unix)]
 pub use bundle::Bundle as Installed;
 pub use fetch::{Offer, look};
-#[cfg(windows)]
-pub(crate) use install::rename;
 pub use install::{Install, Last, Machine, Patience, Problem, install, recover};
 #[cfg(windows)]
 pub use setup::Setup as Installed;

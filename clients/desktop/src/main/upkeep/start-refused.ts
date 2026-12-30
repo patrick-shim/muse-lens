@@ -21,9 +21,10 @@ export class StartRefused extends Error {
   }
 }
 
-/** Without a folder it is the one of the installed app. */
-export function checkFolder(engine: string, folder?: string): void {
+/** The folder to use. Without one it is that of the installed app. */
+export function checkFolder(engine: string, folder?: string): string {
   const said = execFileSync(engine, ['app-folder', 'check', ...(folder === undefined ? [] : [folder])], { encoding: 'utf8', windowsHide: true });
   const { refused, data } = JSON.parse(said) as { refused: string | null; data: string };
   if (refused) throw new StartRefused(refused, data);
+  return data;
 }

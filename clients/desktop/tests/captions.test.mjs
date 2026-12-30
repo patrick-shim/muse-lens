@@ -37,14 +37,14 @@ test('the report of the caption program is read again when it was written again'
   assert.equal(captions.report().no_server, undefined);
 });
 
-test('the program is renewed under the name that its folder knows', (t) => {
+test('the program is renewed in its folder', (t) => {
   const support = mkdtempSync(join(tmpdir(), 'captions-'));
   t.after(() => rmSync(support, { recursive: true, force: true }));
   const helpers = join(support, 'MuseLens.app', 'Contents', 'Helpers');
   mkdirSync(helpers, { recursive: true });
   for (const name of ['muselens-captions', 'muselens-captions.exe']) writeFileSync(join(helpers, name), 'new');
   for (const [system, data, program] of [
-    [macSystem, 'InstagramScrapper', 'scrapper-captions'], [macSystem, 'MuseLens', 'muselens-captions'],
+    [macSystem, 'MuseLens', 'muselens-captions'],
     [windowsSystem, 'MuseLens', 'muselens-captions.exe'],
   ]) {
     const root = join(support, data);

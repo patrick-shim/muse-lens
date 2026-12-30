@@ -235,7 +235,7 @@ try {
     $ort = Expand-Dependency $runtimeArtifact.source_url $archiveName $runtimeArtifact.sha256 $runtimeArtifact.byte_size
     $json = Expand-Dependency 'https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz' `
         'json-3.12.0.tar.xz' '42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa'
-    $zlibSource = Expand-Dependency 'https://zlib.net/zlib-1.4.tar.gz' `
+    $zlibSource = Expand-Dependency 'https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.gz' `
         'zlib-1.4.tar.gz' '02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584'
     $zlib = Build-Dependency 'zlib' $zlibSource @(
         '-DZLIB_BUILD_SHARED=OFF', '-DZLIB_BUILD_STATIC=ON', '-DZLIB_BUILD_TESTING=OFF')
