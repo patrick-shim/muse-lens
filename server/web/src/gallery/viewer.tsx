@@ -1,10 +1,13 @@
 // One photo over the whole page: the photo, those beside it, and what is known of it.
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { Avatar, ButtonLink, Facts, Icon, IconButton, Notice, Photo, PhotoPicks, Skeleton, Tag, count, date, fileSize, requestProblem, type Fact } from 'muselens-ui';
+import { Avatar, ButtonLink, Facts, Icon, IconButton, Notice, Photo, PhotoPicks, Skeleton, Tag, date, fileSize, requestProblem, type Fact } from 'muselens-ui';
 import type { GalleryPhoto, PhotoDetail } from '../../../generated/web-v1';
+import { Link } from '../base/link';
+import { leadsTo } from '../frame/screens';
 import { ToTrash } from '../cleanup/to-trash';
 import { Captions } from './caption';
 import { photoPath, usePhoto } from './data';
+import { say } from '../words/say';
 
 const BESIDE = 8;
 /** So far a finger has to move to mean the next photo. */
@@ -23,7 +26,7 @@ function Large({ id, photo, alt }: { id: number; photo: PhotoDetail | GalleryPho
       whole
       src={photoPath(id, '/thumb/1600')}
       alt={alt}
-      none="이 사진을 보여 줄 수 없습니다. NAS가 켜져 있는지 확인하거나 원본을 내려받아 보세요."
+      none={say('This photo cannot be shown. See whether the NAS is on, or download the original.')}
       style={{ aspectRatio: shape, backgroundImage: `url(${photoPath(id, '/thumb/400')})` }}
     />
   );
@@ -34,12 +37,12 @@ function factsOf(photo: PhotoDetail, onShow: (id: number) => void, readAgain: ()
   const facts: Fact[] = [];
   if (photo.posts.length > 1)
     facts.push({
-      label: `포스트 ${count(photo.posts.length)}개`,
+      label: say('{count} post|{count} posts', { count: photo.posts.length }),
       value: (
         <div className="gal-posts">
           {photo.posts.map((one) => (
             <a key={`${one.url} ${one.slide}`} href={one.url} target="_blank" rel="noreferrer">
-              {one.username} {one.posted_on && day(one.posted_on)}, {one.slide}번째 사진
+              {[one.username, one.posted_on && day(one.posted_on), say('photo {number}', { number: one.slide })].filter(Boolean).join(', ')}
             </a>
           ))}
         </div>
@@ -48,39 +51,39 @@ function factsOf(photo: PhotoDetail, onShow: (id: number) => void, readAgain: ()
   for (const one of photo.edited ?? [])
     facts.push({
       id: `photo ${one.id}`,
-      label: one.original ? '원본' : '편집한 사진',
+      label: one.original ? say('Original') : say('Edited photo'),
       value: (
         <button type="button" className="gal-other" onClick={() => onShow(one.id)}>
           <Photo src={photoPath(one.id, '/thumb/400')} />
-          {one.original ? '편집하기 전 사진 보기' : '편집한 사진 보기'}
+          {one.original ? say('See it before it was edited') : say('See the edited photo')}
         </button>
       ),
     });
   for (const where of photo.places)
     facts.push({
       id: `place ${where.place}`,
-      label: '파일',
+      label: say('File'),
       value: (
         <>
           <b>{where.name}</b>
-          <span className="sui-small sui-muted">{where.folder} 폴더</span>
+          <span className="sui-small sui-muted">{say('Folder {folder}', { folder: where.folder })}</span>
           <ToTrash photo={photo} file={where} readAgain={readAgain} />
         </>
       ),
     });
-  facts.push({ label: '크기', value: [photo.width && photo.height ? `${photo.width} × ${photo.height}` : '', fileSize(photo.bytes)].filter(Boolean).join(', ') });
-  if (photo.added_at) facts.push({ label: '저장한 날', value: date(new Date(photo.added_at)) });
+  facts.push({ label: say('Size'), value: [photo.width && photo.height ? `${photo.width} × ${photo.height}` : '', fileSize(photo.bytes)].filter(Boolean).join(', ') });
+  if (photo.added_at) facts.push({ label: say('Day saved'), value: date(new Date(photo.added_at)) });
   if (photo.places.length === 0)
     facts.push({
-      label: '상태',
+      label: say('State'),
       value: photo.in_trash ? (
         <>
-          <Tag tone="warn">휴지통에 있음</Tag> <a href="/app/cleanup?view=trash">휴지통 열기</a>
+          <Tag tone="warn">{say('In the trash')}</Tag> <Link href={leadsTo('cleanup', 'trash')}>{say('Open the trash')}</Link>
         </>
       ) : (
         <>
-          <Tag tone="warn">NAS에 없음</Tag>
-          {photo.removed_at && ` ${date(new Date(photo.removed_at))}에 확인`}
+          <Tag tone="warn">{say('Not on the NAS')}</Tag>
+          {photo.removed_at && ` ${say('Seen on {day}', { day: date(new Date(photo.removed_at)) })}`}
         </>
       ),
     });
@@ -166,14 +169,14 @@ export function Viewer({
   const post = photo?.posts[0];
   const username = post?.username ?? listed?.username ?? undefined;
   const folder = photo?.places[0]?.folder ?? listed?.folder;
-  const name = username ?? folder ?? '사진';
+  const name = username ?? folder ?? say('A photo');
   const postedOn = post?.posted_on ?? listed?.posted_on;
   const words = problem && requestProblem(problem.code);
   return (
     <dialog
       ref={dialog}
       className="gal-viewer"
-      aria-label="사진 크게 보기"
+      aria-label={say('Photo')}
       onCancel={(event) => {
         // React also tells of a question over the photo that is called off.
         if (event.target !== event.currentTarget) return;
@@ -198,16 +201,16 @@ export function Viewer({
             if (to) go(to);
           }}
         >
-          <IconButton icon="chevron-left" label="앞 사진" disabled={!before} onClick={() => go('before')} />
-          <Large key={id} id={id} photo={photo ?? listed} alt={photo?.caption?.text ?? listed?.caption ?? '캡션이 없는 사진'} />
-          <IconButton icon="chevron-right" label="다음 사진" disabled={!forth} onClick={() => go('after')} />
+          <IconButton icon="chevron-left" label={say('Photo before')} disabled={!before} onClick={() => go('before')} />
+          <Large key={id} id={id} photo={photo ?? listed} alt={photo?.caption?.text ?? listed?.caption ?? say('Photo without a caption')} />
+          <IconButton icon="chevron-right" label={say('Next photo')} disabled={!forth} onClick={() => go('after')} />
         </div>
         {beside.length > 1 && (
           <PhotoPicks
             className="gal-strip"
             ref={strip}
-            label="옆 사진"
-            photos={beside.map((one) => ({ id: one.id, src: photoPath(one.id, '/thumb/400'), label: one.caption ?? '캡션이 없는 사진' }))}
+            label={say('Photos beside it')}
+            photos={beside.map((one) => ({ id: one.id, src: photoPath(one.id, '/thumb/400'), label: one.caption ?? say('Photo without a caption') }))}
             current={id}
             onPick={onShow}
           />
@@ -219,18 +222,18 @@ export function Viewer({
           <div>
             <b className="sui-name">{name}</b>
             <span className="sui-small sui-muted">
-              {postedOn ? `${day(postedOn)} 포스트${post ? `, ${post.slide}번째 사진` : ''}` : '포스트가 없는 사진'}
+              {postedOn ? [say('Post of {day}', { day: day(postedOn) }), post && say('photo {number}', { number: post.slide })].filter(Boolean).join(', ') : say('Photo without a post')}
             </span>
           </div>
           {post && (
             <ButtonLink icon="external-link" href={post.url} target="_blank" rel="noreferrer">
-              포스트 보기
+              {say('See the post')}
             </ButtonLink>
           )}
         </div>
         {words && (
-          <Notice tone="warn" title={problem.status === 404 ? '이 사진을 찾지 못했습니다' : words.title}>
-            {problem.retryable ? '저절로 다시 읽습니다.' : undefined}
+          <Notice tone="warn" title={problem.status === 404 ? say('This photo was not found') : words.title}>
+            {problem.retryable ? say('It is read again by itself.') : undefined}
           </Notice>
         )}
         {!photo && !problem && <Skeleton height={180} />}
@@ -248,11 +251,11 @@ export function Viewer({
               }}
             />
             <section>
-              <h2>사진 정보</h2>
+              <h2>{say('About the photo')}</h2>
               <Facts way="rows" className="gal-facts" facts={factsOf(photo, onShow, read)} />
               {photo.places.length > 0 && (
                 <ButtonLink icon="save" href={photoPath(id, '/original')} download>
-                  원본 내려받기
+                  {say('Download the original')}
                 </ButtonLink>
               )}
             </section>

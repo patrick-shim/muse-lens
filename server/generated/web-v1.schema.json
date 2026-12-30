@@ -21,6 +21,19 @@
       ],
       "type": "object"
     },
+    "ActivateConfiguration": {
+      "additionalProperties": false,
+      "properties": {
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id"
+      ],
+      "type": "object"
+    },
     "AgreeToUpdate": {
       "additionalProperties": false,
       "description": "`POST /web/v1/update/agree`: the build that the page showed. It also asks for another\ntry of a release that did not work.",
@@ -37,6 +50,36 @@
       "required": [
         "request_id",
         "build"
+      ],
+      "type": "object"
+    },
+    "AllEnabledSchedule": {
+      "properties": {
+        "campaign_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "scheduled_count": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "skipped_profiles": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "campaign_id",
+        "created_at",
+        "scheduled_count",
+        "skipped_profiles"
       ],
       "type": "object"
     },
@@ -280,6 +323,199 @@
         "zone",
         "schedule",
         "full"
+      ],
+      "type": "object"
+    },
+    "ArchiveRecord": {
+      "properties": {
+        "archive_uuid": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "last_verified_at": {
+          "default": null,
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "location_kind": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "location_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scanner_relative_prefix": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scanner_source_id": {
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "storage_location_key": {
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "updated_by": {
+          "type": "string"
+        },
+        "verification_status": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "storage_location_key",
+        "archive_uuid",
+        "enabled",
+        "scanner_source_id",
+        "scanner_relative_prefix",
+        "verification_status",
+        "last_verified_at",
+        "updated_by",
+        "updated_at",
+        "location_name",
+        "location_kind"
+      ],
+      "type": "object"
+    },
+    "Audit": {
+      "properties": {
+        "events": {
+          "items": {
+            "$ref": "#/$defs/AuditRecord"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "events"
+      ],
+      "type": "object"
+    },
+    "AuditRecord": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "actor_id": {
+          "type": "string"
+        },
+        "actor_name": {
+          "default": null,
+          "description": "Of the computer that changed it. Nobody else has one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "actor_type": {
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "detail": true,
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "target_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "target_name": {
+          "default": null,
+          "description": "Of the profile or the computer that was changed.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "target_type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "actor_type",
+        "actor_id",
+        "actor_name",
+        "action",
+        "target_type",
+        "target_id",
+        "target_name",
+        "detail",
+        "created_at"
+      ],
+      "type": "object"
+    },
+    "CancelJob": {
+      "additionalProperties": false,
+      "description": "`POST /web/v1/jobs/{job_id}/cancel`: a computer works on it and is told to end it.",
+      "properties": {
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id"
+      ],
+      "type": "object"
+    },
+    "CancelWaiting": {
+      "additionalProperties": false,
+      "description": "`POST /web/v1/jobs/cancel`: jobs that wait, as the owner saw them. All of them end, or none.",
+      "properties": {
+        "jobs": {
+          "items": {
+            "$ref": "#/$defs/QueueCancelTarget"
+          },
+          "type": "array"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "jobs"
+      ],
+      "type": "object"
+    },
+    "Cancelled": {
+      "properties": {
+        "cancelled": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "cancelled"
       ],
       "type": "object"
     },
@@ -1257,6 +1493,26 @@
       ],
       "type": "object"
     },
+    "ChosenProfiles": {
+      "additionalProperties": false,
+      "properties": {
+        "profiles": {
+          "items": {
+            "$ref": "#/$defs/ProfileSelection"
+          },
+          "type": "array"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "profiles"
+      ],
+      "type": "object"
+    },
     "CleanupAnswer": {
       "description": "The archive does it a little later. The lists say when, and why not.",
       "properties": {
@@ -1658,6 +1914,73 @@
       },
       "required": [
         "computers"
+      ],
+      "type": "object"
+    },
+    "Configuration": {
+      "properties": {
+        "document": {
+          "description": "The rules in use, or those that the server begins with."
+        },
+        "revisions": {
+          "items": {
+            "$ref": "#/$defs/ConfigurationRevision"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "document",
+        "revisions"
+      ],
+      "type": "object"
+    },
+    "ConfigurationRevision": {
+      "properties": {
+        "active": {
+          "default": false,
+          "type": "boolean"
+        },
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "created_by": {
+          "type": "string"
+        },
+        "document": true,
+        "document_sha256": {
+          "type": "string"
+        },
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "revision_no": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "schema_version": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "revision_no",
+        "schema_version",
+        "document",
+        "document_sha256",
+        "created_by",
+        "note",
+        "created_at",
+        "active"
       ],
       "type": "object"
     },
@@ -2471,6 +2794,138 @@
       ],
       "type": "object"
     },
+    "JobListItem": {
+      "properties": {
+        "can_cancel": {
+          "type": "boolean"
+        },
+        "configuration_revision_id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "configuration_revision_number": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "job_type": {
+          "type": "string"
+        },
+        "latest_run_id": {
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "phase": {
+          "type": "string"
+        },
+        "pinned_username": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "queue_cancel_blocker": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QueueCancelBlocker"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "retry_at": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "run_state": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "type": "string"
+        },
+        "upload_request_id": {
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "wait_reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "job_type",
+        "state",
+        "created_at",
+        "pinned_username",
+        "configuration_revision_id",
+        "configuration_revision_number",
+        "phase",
+        "wait_reason",
+        "retry_at",
+        "latest_run_id",
+        "run_state",
+        "upload_request_id",
+        "can_cancel"
+      ],
+      "type": "object"
+    },
+    "JobPage": {
+      "description": "`GET /web/v1/jobs?view=history&profile=&older=`.",
+      "properties": {
+        "all_enabled_schedule": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AllEnabledSchedule"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Which profiles the last collection of all of them left out."
+        },
+        "jobs": {
+          "items": {
+            "$ref": "#/$defs/JobListItem"
+          },
+          "type": "array"
+        },
+        "older": {
+          "description": "Asks for the page after this one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "jobs",
+        "older"
+      ],
+      "type": "object"
+    },
     "KeepAll": {
       "additionalProperties": false,
       "description": "Keep all of these files, and do not ask again until there is another one.",
@@ -2948,6 +3403,25 @@
       "required": [
         "request_id",
         "name"
+      ],
+      "type": "object"
+    },
+    "NewConfiguration": {
+      "additionalProperties": false,
+      "properties": {
+        "document": true,
+        "note": {
+          "default": "",
+          "type": "string"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "document"
       ],
       "type": "object"
     },
@@ -4019,6 +4493,52 @@
       ],
       "type": "object"
     },
+    "ProfileDeletion": {
+      "properties": {
+        "can_delete": {
+          "description": "Nobody works on any of them.",
+          "type": "boolean"
+        },
+        "profiles": {
+          "items": {
+            "$ref": "#/$defs/ProfileDeletionCandidate"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "profiles",
+        "can_delete"
+      ],
+      "type": "object"
+    },
+    "ProfileDeletionCandidate": {
+      "properties": {
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "row_version": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "unfinished_jobs": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "username": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "username",
+        "row_version",
+        "unfinished_jobs"
+      ],
+      "type": "object"
+    },
     "ProfilePage": {
       "description": "`GET /web/v1/profiles?q=&state=&cursor=`. Without `state`: on and paused.",
       "properties": {
@@ -4076,6 +4596,25 @@
         "request_id",
         "version",
         "priority"
+      ],
+      "type": "object"
+    },
+    "ProfileSelection": {
+      "additionalProperties": false,
+      "description": "Optimistic identity for an explicitly selected managed registration.",
+      "properties": {
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "row_version": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "row_version"
       ],
       "type": "object"
     },
@@ -4171,6 +4710,19 @@
       },
       "type": "object"
     },
+    "ProfilesDeleted": {
+      "properties": {
+        "deleted": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "deleted"
+      ],
+      "type": "object"
+    },
     "Progress": {
       "description": "`GET /web/v1/progress`. Holds no photo.",
       "properties": {
@@ -4224,6 +4776,53 @@
         "health",
         "today",
         "computers"
+      ],
+      "type": "object"
+    },
+    "QueueCancelBlocker": {
+      "enum": [
+        "browser_reserved",
+        "awaiting_upload",
+        "unsettled_assets",
+        "unsettled_processing",
+        "state_changed"
+      ],
+      "type": "string"
+    },
+    "QueueCancelState": {
+      "enum": [
+        "queued",
+        "paused"
+      ],
+      "type": "string"
+    },
+    "QueueCancelTarget": {
+      "additionalProperties": false,
+      "description": "Exact idle job state reviewed by the administrator before cancellation.",
+      "properties": {
+        "configuration_revision_id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "job_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "latest_run_id": {
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/QueueCancelState"
+        }
+      },
+      "required": [
+        "job_id",
+        "state",
+        "configuration_revision_id"
       ],
       "type": "object"
     },
@@ -4284,6 +4883,51 @@
         "checked_at",
         "broken",
         "checks"
+      ],
+      "type": "object"
+    },
+    "RegisterStorage": {
+      "additionalProperties": false,
+      "properties": {
+        "archive_uuid": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "clear_scanner_binding": {
+          "default": false,
+          "type": "boolean"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "location_key": {
+          "type": "string"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "scanner_relative_prefix": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scanner_source_id": {
+          "default": null,
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "request_id",
+        "location_key",
+        "archive_uuid",
+        "enabled"
       ],
       "type": "object"
     },
@@ -5220,6 +5864,74 @@
           ]
         }
       },
+      "type": "object"
+    },
+    "Storage": {
+      "properties": {
+        "archives": {
+          "items": {
+            "$ref": "#/$defs/ArchiveRecord"
+          },
+          "type": "array"
+        },
+        "diagnostics": {
+          "$ref": "#/$defs/StorageDiagnostics"
+        },
+        "locations": {
+          "items": {
+            "$ref": "#/$defs/StorageLocation"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "archives",
+        "locations",
+        "diagnostics"
+      ],
+      "type": "object"
+    },
+    "StorageDiagnostics": {
+      "properties": {
+        "control_version": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "encrypted_connection": {
+          "type": "boolean"
+        },
+        "last_worker_contact": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "encrypted_connection",
+        "control_version",
+        "last_worker_contact"
+      ],
+      "type": "object"
+    },
+    "StorageLocation": {
+      "properties": {
+        "display_name": {
+          "type": "string"
+        },
+        "location_key": {
+          "type": "string"
+        },
+        "location_kind": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "location_key",
+        "display_name",
+        "location_kind"
+      ],
       "type": "object"
     },
     "ToTrash": {

@@ -1,5 +1,7 @@
-// Reaching the search with the keyboard, and the next page by scrolling.
-import { useEffect, useRef } from 'react';
+// Reaching the search with the keyboard, the next page by scrolling, and what is open.
+import { useEffect, useRef, useState } from 'react';
+import type { Profile } from '../../../../server/generated/web-v1';
+import type { Editing } from './form';
 
 /** Ctrl+F or Command+F goes to the search of the element that carries the reference. */
 export function useFindKey() {
@@ -39,4 +41,20 @@ export function useNearEnd(shown: number, next: string | null | undefined, onNea
     return () => watch.disconnect();
   }, [shown, next]);
   return end;
+}
+
+const isProfile = (editing: Editing | undefined): editing is Profile => editing !== undefined && 'id' in editing;
+
+/** The open profile or the form for a new one. A program that knows which it is has the last word. */
+export function useEditing({ adding, opened, onOpened }: { adding?: boolean; opened?: Profile | undefined; onOpened?: (profile: Profile | undefined) => void }) {
+  const [editing, setEditing] = useState<Editing | undefined>(adding ? { newName: '' } : opened);
+  useEffect(() => {
+    if (onOpened) setEditing((now) => (opened?.id === (isProfile(now) ? now.id : undefined) ? now : opened));
+    // Only another profile matters, not another reading of the same.
+  }, [opened?.id]);
+  const open = (next: Editing | undefined) => {
+    setEditing(next);
+    onOpened?.(isProfile(next) ? next : undefined);
+  };
+  return [editing, open] as const;
 }

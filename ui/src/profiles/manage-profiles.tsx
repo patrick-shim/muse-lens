@@ -8,8 +8,7 @@ import { count } from '../words/format';
 import { Page, PageHead } from '../parts/layout';
 import { useChanges } from './manage-profiles/changes';
 import { Editor } from './manage-profiles/editor';
-import type { Editing } from './manage-profiles/form';
-import { useFindKey, useNearEnd } from './manage-profiles/hooks';
+import { useEditing, useFindKey, useNearEnd } from './manage-profiles/hooks';
 import { ManagedRow, type Choosing } from './manage-profiles/row';
 import { accountName, pasted, said } from './manage-profiles/words';
 import type { ProfileFilter, useProfiles } from './profile-list';
@@ -34,6 +33,11 @@ export type ManageProfilesProps = ReturnType<typeof useProfiles> & {
   tools?: ReactNode;
   /** Opens with the form for a new profile. */
   adding?: boolean;
+  /** Where the program itself knows which profile is open, as by an address. It is told of each change. */
+  opened?: Profile | undefined;
+  onOpened?: (profile: Profile | undefined) => void;
+  /** What the program leads to from an open profile. */
+  beside?: (profile: Profile) => ReactNode;
   now: Date;
   search: string;
   onSearch: (search: string) => void;
@@ -73,7 +77,7 @@ function NothingShown({
 export function ManageProfiles(props: ManageProfilesProps) {
   const { list, requests, now, search, filter } = props;
   const [text, setText] = useState(search);
-  const [editing, setEditing] = useState<Editing | undefined>(props.adding ? { newName: '' } : undefined);
+  const [editing, setEditing] = useEditing(props);
   const changes = useChanges(requests, props);
   const { message, setMessage, restore } = changes;
   const finder = useFindKey();
@@ -192,6 +196,7 @@ export function ManageProfiles(props: ManageProfilesProps) {
       <Editor
         requests={requests}
         editing={editing}
+        beside={props.beside}
         onClose={() => setEditing(undefined)}
         onSaved={(profile, text, close, undo) => {
           props.replace(profile);

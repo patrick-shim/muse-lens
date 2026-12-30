@@ -1,5 +1,5 @@
 // What the owner types about a profile, and how it is saved.
-import { useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { Profile, ProfilePriority } from '../../../../server/generated/web-v1';
 import type { Problem, ProfileRequests } from '../requests';
 import { accountName, asProblem, labelOf, nameTrouble } from './words';
@@ -12,6 +12,7 @@ const isNew = (editing: Editing): editing is { newName: string } => 'newName' in
 export type EditorProps = {
   requests: ProfileRequests;
   editing: Editing | undefined;
+  beside?: ((profile: Profile) => ReactNode) | undefined;
   onClose: () => void;
   /** `close` is false when the form of this answer is no longer the open one. */
   onSaved: (profile: Profile, message: string, close: boolean, undo: boolean) => void;
@@ -27,7 +28,7 @@ export function useProfileForm({
   onSaved,
   onLost,
   onChanged,
-}: Omit<EditorProps, 'onClose' | 'onRestore'>) {
+}: Omit<EditorProps, 'onClose' | 'onRestore' | 'beside'>) {
   /** The profile the form was filled from, or nothing for a new one. */
   const [base, setBase] = useState<Profile>();
   const [username, setUsername] = useState('');

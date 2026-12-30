@@ -518,6 +518,8 @@
   "Number of the version": "판의 번호",
   "Use this version. Collections that have begun stay as they are": "이 판을 쓰기. 이미 받은 작업은 그대로입니다",
   "What was changed and why": "무엇을 왜 바꾸었는지",
+  "Give --overrides one JSON value.": "--overrides에는 JSON 한 개를 적으세요.",
+  "The document is not one JSON value.": "문서가 JSON 한 개가 아닙니다.",
   "JSON document. - for the standard input": "JSON 문서. -이면 표준 입력",
   "Make a new version. Use activate to put it into use": "새 판 만들기. 쓰려면 activate",
   "All versions": "모든 판",

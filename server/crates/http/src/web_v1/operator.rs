@@ -11,12 +11,14 @@ use axum::{
 };
 use muselens_core::{
     Error, Result,
+    contracts::operator::{
+        ActivateConfiguration, Audit, ChosenProfiles, Configuration, ConfigurationRevision,
+        NewConfiguration, ProfileDeletion, ProfilesDeleted, RegisterStorage, Storage,
+    },
     photos::photo_catalog::{PhotoCatalog, PhotoPage},
     services::control::{
-        Administration, ArchiveRecord, ArchiveRegistration, Archives, AuditRecord,
-        ConfigurationRevision, Configurations, Dashboard, JobAdministration,
-        ProfileDeletionCandidate, ProfileRecord, ProfileSelection, ProfileSettings, Profiles,
-        StorageDiagnostics, StorageLocation, validate_profile_selection,
+        Administration, ArchiveRegistration, Archives, Configurations, Dashboard,
+        JobAdministration, ProfileRecord, ProfileSettings, Profiles, validate_profile_selection,
     },
     setup::configuration::{ValidatedConfiguration, default_configuration},
 };
@@ -144,63 +146,28 @@ async fn profile_settings(
     profiles.retain(|profile| profile.id == id);
     Ok(Json(Records { profiles }))
 }
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ChosenProfiles {
-    request_id: Uuid,
-    profiles: Vec<ProfileSelection>,
-}
-#[derive(Serialize)]
-struct Deletion {
-    profiles: Vec<ProfileDeletionCandidate>,
-    /// Nobody works on any of them.
-    can_delete: bool,
-}
 async fn deletion_plan(
     State(s): State<OperatorState>,
     request: Request,
-) -> ApiResult<Json<Deletion>> {
+) -> ApiResult<Json<ProfileDeletion>> {
     let (_, input) = asked_much(&s, request, |input: &ChosenProfiles| input.request_id).await?;
     validate_profile_selection(&input.profiles)?;
     let plan = s.profiles.plan_profile_deletion(&input.profiles).await?;
-    Ok(Json(Deletion {
+    Ok(Json(ProfileDeletion {
         can_delete: plan.can_delete(),
         profiles: plan.profiles,
     }))
 }
-#[derive(Serialize)]
-struct Deleted {
-    deleted: u64,
-}
 async fn delete_profiles(
     State(s): State<OperatorState>,
     request: Request,
-) -> ApiResult<Json<Deleted>> {
+) -> ApiResult<Json<ProfilesDeleted>> {
     let (who, input) = asked_much(&s, request, |input: &ChosenProfiles| input.request_id).await?;
     validate_profile_selection(&input.profiles)?;
     let deleted = s.profiles.delete_profiles(&input.profiles, &who).await?;
-    Ok(Json(Deleted { deleted }))
+    Ok(Json(ProfilesDeleted { deleted }))
 }
 
-#[derive(Serialize)]
-struct Configuration {
-    /// The rules in use, or those that the server begins with.
-    document: Value,
-    revisions: Vec<ConfigurationRevision>,
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct NewConfiguration {
-    request_id: Uuid,
-    document: Value,
-    #[serde(default)]
-    note: String,
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Activation {
-    request_id: Uuid,
-}
 impl OperatorState {
     async fn rules(&self) -> Result<Configuration> {
         let revisions = self.configurations.list_config_revisions().await?;
@@ -254,7 +221,10 @@ async fn activate_configuration(
     Path(id): Path<i64>,
     request: Request,
 ) -> ApiResult<Json<Configuration>> {
-    let (who, _) = asked(&s.page, request, |input: &Activation| input.request_id).await?;
+    let (who, _) = asked(&s.page, request, |input: &ActivateConfiguration| {
+        input.request_id
+    })
+    .await?;
     if id < 1 {
         return Err(invalid().into());
     }
@@ -262,26 +232,6 @@ async fn activate_configuration(
     Ok(Json(s.rules().await?))
 }
 
-#[derive(Serialize)]
-struct Storage {
-    archives: Vec<ArchiveRecord>,
-    locations: Vec<StorageLocation>,
-    diagnostics: StorageDiagnostics,
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Registration {
-    request_id: Uuid,
-    location_key: String,
-    archive_uuid: Uuid,
-    enabled: bool,
-    #[serde(default)]
-    scanner_source_id: Option<Uuid>,
-    #[serde(default)]
-    scanner_relative_prefix: Option<String>,
-    #[serde(default)]
-    clear_scanner_binding: bool,
-}
 async fn storage(State(s): State<OperatorState>, headers: HeaderMap) -> ApiResult<Json<Storage>> {
     signed_in(&s.page, &headers).await?;
     Ok(Json(s.places().await?))
@@ -290,7 +240,7 @@ async fn register_storage(
     State(s): State<OperatorState>,
     request: Request,
 ) -> ApiResult<Json<Storage>> {
-    let (who, input) = asked(&s.page, request, |input: &Registration| input.request_id).await?;
+    let (who, input) = asked(&s.page, request, |input: &RegisterStorage| input.request_id).await?;
     if !(1..=128).contains(&input.location_key.len()) {
         return Err(invalid().into());
     }
@@ -328,10 +278,6 @@ async fn photo_records(
 ) -> ApiResult<Json<PhotoPage>> {
     signed_in(&s.page, &headers).await?;
     Ok(Json(s.photos.photo_page(before(query.as_deref())?).await?))
-}
-#[derive(Serialize)]
-struct Audit {
-    events: Vec<AuditRecord>,
 }
 async fn audit(State(s): State<OperatorState>, headers: HeaderMap) -> ApiResult<Json<Audit>> {
     signed_in(&s.page, &headers).await?;

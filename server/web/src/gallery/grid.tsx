@@ -6,6 +6,7 @@ import { IconButton, PhotoButton } from 'muselens-ui';
 import type { GalleryPhoto } from '../../../generated/web-v1';
 import { photoPath } from './data';
 import { inRows, type Room } from './rows';
+import { say } from '../words/say';
 
 type Open = (id: number, editing?: boolean) => void;
 /** Nobody has read the size yet. Most photos of posts are like this. */
@@ -22,14 +23,14 @@ const Tile = memo(function Tile({
   captions: boolean;
   onOpen: Open;
 }) {
-  const alt = photo.caption ?? '캡션이 없는 사진';
+  const alt = photo.caption ?? say('Photo without a caption');
   return (
     <div role="listitem" className="gal-tile" style={{ '--shape': shape(photo) } as CSSProperties}>
       <div className="gal-picture">
-        <PhotoButton lazy src={photoPath(photo.id, '/thumb/400')} id={`photo-${photo.id}`} label={`${alt}, 크게 보기`} onClick={() => onOpen(photo.id)} />
-        <IconButton className="gal-quick" tone="plain" icon="pencil" label="캡션 수정" onClick={() => onOpen(photo.id, true)} />
+        <PhotoButton lazy src={photoPath(photo.id, '/thumb/400')} id={`photo-${photo.id}`} label={say('{caption}, open', { caption: alt })} onClick={() => onOpen(photo.id)} />
+        <IconButton className="gal-quick" tone="plain" icon="pencil" label={say('Edit the caption')} onClick={() => onOpen(photo.id, true)} />
       </div>
-      {captions && <p data-none={photo.caption ? undefined : ''}>{photo.caption ?? '캡션이 없습니다'}</p>}
+      {captions && <p data-none={photo.caption ? undefined : ''}>{photo.caption ?? say('No caption')}</p>}
     </div>
   );
 });
@@ -71,7 +72,7 @@ export function Grid({ photos, captions, onOpen }: { photos: readonly GalleryPho
     return () => watch.disconnect();
   }, []);
   return (
-    <div ref={grid} role="list" className="gal-grid" aria-label="사진">
+    <div ref={grid} role="list" className="gal-grid" aria-label={say('Photos')}>
       {room &&
         inRows(photos, shape, room).map(({ of, height }) => (
           <Rows key={of[0]!.id} photos={of} height={height} captions={captions} onOpen={onOpen} />

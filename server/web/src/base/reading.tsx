@@ -1,6 +1,7 @@
 // A list that could not be read. While the whole server is away the top of the page says so, once.
 import { createContext, useContext, useEffect, useRef } from 'react';
 import { Button, Notice, ProblemNotice, requestProblem, type Problem } from 'muselens-ui';
+import { say } from '../words/say';
 
 /** Whether the server answers and knows who asks. */
 export const Reached = createContext(true);
@@ -27,7 +28,7 @@ export function NotRead({ problem, again }: { problem: Problem | undefined; agai
       title={requestProblem(problem.code).title}
       actions={
         <Button icon="refresh-cw" onClick={again}>
-          다시 읽기
+          {say('Read again')}
         </Button>
       }
     />

@@ -8,45 +8,14 @@ use axum::{
 use chrono::{DateTime, Datelike, Utc};
 use muselens_core::{
     Error, Result,
+    contracts::operator::{CancelJob, CancelWaiting, Cancelled, JobPage},
     names::profiles::normalize_username,
-    services::control::{
-        AllEnabledSchedule, JobListCursor, JobListItem, JobListPosition, JobListQuery, JobListView,
-        QueueCancelTarget,
-    },
+    services::control::{JobListCursor, JobListPosition, JobListQuery, JobListView},
 };
-use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use uuid::Uuid;
 
 const LONGEST_QUERY: usize = 512;
-
-/// `GET /web/v1/jobs?view=history&profile=&older=`.
-#[derive(Serialize)]
-pub(super) struct JobPage {
-    jobs: Vec<JobListItem>,
-    /// Which profiles the last collection of all of them left out.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    all_enabled_schedule: Option<AllEnabledSchedule>,
-    /// Asks for the page after this one.
-    older: Option<String>,
-}
-/// `POST /web/v1/jobs/{job_id}/cancel`: a computer works on it and is told to end it.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct CancelJob {
-    request_id: Uuid,
-}
-/// `POST /web/v1/jobs/cancel`: jobs that wait, as the owner saw them. All of them end, or none.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct CancelWaiting {
-    request_id: Uuid,
-    jobs: Vec<QueueCancelTarget>,
-}
-#[derive(Serialize)]
-pub(super) struct Cancelled {
-    cancelled: usize,
-}
 
 fn invalid() -> Error {
     Error::invalid("Request validation failed.")

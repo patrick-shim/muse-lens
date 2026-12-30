@@ -7,6 +7,9 @@ use crate::contracts::jobs::{
     JobReleaseRequest, JobStatusResponse, JobWorklistRequest, JobWorklistResponse,
     ProcessingUpgradeRequest, ProcessingUpgradeResponse,
 };
+pub use crate::contracts::operator::{
+    AllEnabledSchedule, JobListItem, QueueCancelBlocker, QueueCancelState, QueueCancelTarget,
+};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -24,35 +27,6 @@ pub struct RecentJob {
     pub state: String,
     pub created_at: DateTime<Utc>,
     pub username: String,
-}
-#[derive(Serialize, Deserialize)]
-pub struct JobListItem {
-    pub id: Uuid,
-    pub job_type: String,
-    pub state: String,
-    pub created_at: DateTime<Utc>,
-    pub pinned_username: Option<String>,
-    pub configuration_revision_id: i64,
-    pub configuration_revision_number: i64,
-    pub phase: String,
-    pub wait_reason: Option<String>,
-    pub retry_at: Option<DateTime<Utc>>,
-    pub latest_run_id: Option<Uuid>,
-    pub run_state: Option<String>,
-    pub upload_request_id: Option<Uuid>,
-    pub can_cancel: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub queue_cancel_blocker: Option<QueueCancelBlocker>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum QueueCancelBlocker {
-    BrowserReserved,
-    AwaitingUpload,
-    UnsettledAssets,
-    UnsettledProcessing,
-    StateChanged,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,14 +55,6 @@ pub struct JobListQuery {
     pub position: JobListPosition,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AllEnabledSchedule {
-    pub campaign_id: Uuid,
-    pub created_at: DateTime<Utc>,
-    pub scheduled_count: usize,
-    pub skipped_profiles: Vec<String>,
-}
-
 pub struct JobListPage {
     pub jobs: Vec<JobListItem>,
     pub all_enabled_schedule: Option<AllEnabledSchedule>,
@@ -97,24 +63,6 @@ pub struct JobListPage {
 }
 
 pub const MAX_QUEUE_CANCEL_JOBS: usize = 50;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum QueueCancelState {
-    Queued,
-    Paused,
-}
-
-/// Exact idle job state reviewed by the administrator before cancellation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct QueueCancelTarget {
-    pub job_id: Uuid,
-    pub state: QueueCancelState,
-    #[serde(deserialize_with = "Option::deserialize")]
-    pub latest_run_id: Option<Uuid>,
-    pub configuration_revision_id: i64,
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QueueCancelPreview {

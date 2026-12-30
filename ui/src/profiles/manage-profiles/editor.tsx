@@ -81,6 +81,7 @@ export function Editor(props: EditorProps) {
           {[say('Photos: {count}', { count: count(base.photos) }), lastCheck(base), archived && say('removed from collecting')].filter(Boolean).join(' · ')}
         </p>
       )}
+      {base && props.beside?.(base)}
       <form id="manage-profile" className="manage-form" onSubmit={form.save}>
         <TextField
           label={say('Instagram name')}

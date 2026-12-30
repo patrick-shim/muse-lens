@@ -1,17 +1,18 @@
 // Photos of which the archive holds the same file more than once. The owner chooses which
 // one stays, and is asked once more before any file moves.
 import { useState } from 'react';
-import { Button, Dialog, Empty, Icon, Panel, Tag, count, fileSize, type IconName } from 'muselens-ui';
+import { Button, Dialog, Empty, Icon, Panel, Tag, fileSize, inEachLanguage, type IconName } from 'muselens-ui';
 import type { PhotoCopy, SamePhoto } from '../../../generated/web-v1';
 import { changes, useChange, type Pages } from './data';
 import { Refused } from '../base/reading';
 import { End, MoveProblem, Picture } from './parts';
+import { say } from '../words/say';
 
-const AFTER: readonly { icon: IconName; title: string; text: string }[] = [
-  { icon: 'images', title: '사진은 한 장만 남습니다', text: '캡션과 포스트 연결은 그대로입니다' },
-  { icon: 'trash-2', title: '나머지는 휴지통으로 갑니다', text: '휴지통에서 언제든 되돌릴 수 있습니다' },
-  { icon: 'history', title: '원래 이름과 자리가 남습니다', text: '되돌리면 있던 폴더로 돌아갑니다' },
-];
+const AFTER: readonly { icon: IconName; title: string; text: string }[] = inEachLanguage(() => [
+  { icon: 'images', title: say('One photo stays'), text: say('Its caption and its post stay with it') },
+  { icon: 'trash-2', title: say('The others go to the trash'), text: say('You can put them back at any time') },
+  { icon: 'history', title: say('Name and place are kept'), text: say('Put back, they return to their folder') },
+]);
 const isMoving = (photo: SamePhoto) => photo.copies.some((copy) => copy.moving);
 
 function Copy({ photo, copy, kept, onKeep }: { photo: SamePhoto; copy: PhotoCopy; kept: boolean; onKeep: () => void }) {
@@ -27,19 +28,19 @@ function Copy({ photo, copy, kept, onKeep }: { photo: SamePhoto; copy: PhotoCopy
           onChange={onKeep}
         />
         <span className="cln-picture">
-          <Picture photo={photo.id} alt={photo.caption ?? '캡션이 없는 사진'} large />
+          <Picture photo={photo.id} alt={photo.caption ?? say('Photo without a caption')} large />
           <span className="cln-mark" data-kept={kept ? '' : undefined}>
             {kept && <Icon name="check" />}
-            {copy.moving ? '옮기는 중' : kept ? '남길 사진' : '같은 사진'}
+            {copy.moving ? say('Moving') : kept ? say('Stays') : say('Same photo')}
           </span>
         </span>
         <b>{copy.name}</b>
         <span className="cln-folder">
           <Icon name="folder" />
-          {copy.folder || '맨 위 폴더'}
+          {copy.folder || say('Top folder')}
         </span>
         <span className="sui-small sui-muted">
-          {[copy.standard_name && '표준 이름', copy.usernames.length > 0 && `${copy.usernames.join(', ')} 저장 폴더`]
+          {[copy.standard_name && say('Standard name'), copy.usernames.length > 0 && say('Folder of {names}', { names: copy.usernames.join(', ') })]
             .filter(Boolean)
             .join(', ')}
         </span>
@@ -66,7 +67,7 @@ function Choice({ photo, again, onDone }: { photo: SamePhoto; again: () => Promi
     <>
       <Panel className="cln-choice">
         <Refused problem={refused} />
-        <ul className="cln-copies" role="radiogroup" aria-label="남길 사진 고르기">
+        <ul className="cln-copies" role="radiogroup" aria-label={say('Choose the photo that stays')}>
           {photo.copies.map((copy) => (
             <Copy key={copy.place} photo={photo} copy={copy} kept={copy === keep} onKeep={() => setChosen(copy.place)} />
           ))}
@@ -74,7 +75,7 @@ function Choice({ photo, again, onDone }: { photo: SamePhoto; again: () => Promi
         <div className="cln-actions">
           <Tag tone="ok">
             <Icon name="shield-check" />
-            내용이 완전히 같음
+            {say('Exactly the same file')}
           </Tag>
           <span className="sui-small sui-muted">
             {photo.width && photo.height ? `${photo.width} × ${photo.height}, ` : ''}
@@ -86,22 +87,22 @@ function Choice({ photo, again, onDone }: { photo: SamePhoto; again: () => Promi
               disabled={busy || leaving.length === 0}
               onClick={() => void send(() => changes.keepAll(photo.id, staying.map((copy) => copy.place)))}
             >
-              모두 그대로 두기
+              {say('Keep all')}
             </Button>
             <Button tone="primary" icon="check" disabled={busy || leaving.length === 0} onClick={() => keep && setAsked({ keep, leaving })}>
-              고른 것만 남기기
+              {say('Keep the chosen one')}
             </Button>
           </div>
         </div>
       </Panel>
       <Dialog
         open={Boolean(asked)}
-        title={`파일 ${count(asked?.leaving.length ?? 0)}개를 휴지통으로 옮길까요?`}
+        title={say('Move {count} file to the trash?|Move {count} files to the trash?', { count: asked?.leaving.length ?? 0 })}
         onClose={() => !busy && setAsked(undefined)}
         footer={
           <>
             <Button disabled={busy} onClick={() => setAsked(undefined)}>
-              취소
+              {say('Cancel')}
             </Button>
             <Button
               tone="primary"
@@ -111,7 +112,7 @@ function Choice({ photo, again, onDone }: { photo: SamePhoto; again: () => Promi
                 asked && void send(() => changes.keepOne(photo.id, asked.keep.place, asked.leaving.map((copy) => copy.place)))
               }
             >
-              휴지통으로 옮기기
+              {say('Move to the trash')}
             </Button>
           </>
         }
@@ -131,12 +132,12 @@ function Choice({ photo, again, onDone }: { photo: SamePhoto; again: () => Promi
               <Icon name="check" />
               <span>
                 <b>{asked.keep.name}</b>
-                <span className="sui-small sui-muted">{asked.keep.folder}, 그대로 남습니다</span>
+                <span className="sui-small sui-muted">{say('{folder}, stays as it is', { folder: asked.keep.folder })}</span>
               </span>
             </li>
           )}
         </ul>
-        <p>휴지통에서 언제든 되돌릴 수 있습니다.</p>
+        <p>{say('You can put it back from the trash at any time.')}</p>
       </Dialog>
     </>
   );
@@ -154,15 +155,15 @@ export function Same({ list }: { list: Pages<SamePhoto> }) {
   };
   if (list.rows?.length === 0 && !list.problem)
     return (
-      <Empty icon="copy-check" title="똑같은 사진이 없습니다">
-        <p>같은 파일이 두 곳에 생기면 여기에 보입니다.</p>
+      <Empty icon="copy-check" title={say('No identical photos')}>
+        <p>{say('A file that is in two places is shown here.')}</p>
       </Empty>
     );
   if (!list.rows && list.problem) return <End list={list} />;
   return (
     <div className="cln-same">
       <div className="cln-list">
-        <ul aria-label="똑같은 사진">
+        <ul aria-label={say('Identical photos')}>
           {photos.map((one, at) => (
             <li key={one.id}>
               <button
@@ -174,8 +175,8 @@ export function Same({ list }: { list: Pages<SamePhoto> }) {
                   <Picture photo={one.id} alt="" />
                 </span>
                 <span>
-                  <b>{count(one.copies.length)}곳</b>
-                  {isMoving(one) && <span className="sui-small sui-muted">옮기는 중</span>}
+                  <b>{say('{count} place|{count} places', { count: one.copies.length })}</b>
+                  {isMoving(one) && <span className="sui-small sui-muted">{say('Moving')}</span>}
                 </span>
               </button>
             </li>
@@ -185,7 +186,7 @@ export function Same({ list }: { list: Pages<SamePhoto> }) {
       </div>
       {photo && <Choice key={photo.id} photo={photo} again={list.again} onDone={next} />}
       {photo && (
-        <Panel className="cln-after" title="하나만 남기면">
+        <Panel className="cln-after" title={say('If you keep one')}>
           <ul>
             {AFTER.map(({ icon, title, text }) => (
               <li key={title}>

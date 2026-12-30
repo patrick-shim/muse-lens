@@ -1,7 +1,6 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import {
   Button,
-  ButtonLink,
   Empty,
   HealthPanel,
   Notice,
@@ -28,10 +27,12 @@ import type {
   Computer,
   Progress,
   RunningJob,
-  ServerUpdate,
   WaitingJob,
 } from '../../../generated/web-v1';
-import { VersionPanel } from './update';
+import { GoButton, Link } from '../base/link';
+import { address } from '../base/place';
+import { leadsTo, SCREENS } from '../frame/screens';
+import { say } from '../words/say';
 
 /** Reasons the owner should see above everything else, in this order. */
 const HELD: WaitReason[] = [
@@ -50,7 +51,7 @@ function Held({ jobs, now }: { jobs: readonly WaitingJob[]; now: Date }) {
     const first = held[0];
     if (!first) return null;
     const words = waiting(reason, when(first), now);
-    const who = held.length === 1 ? first.username : `${first.username} 외 ${count(held.length - 1)}개`;
+    const who = held.length === 1 ? first.username : say('{name} and {count} more', { name: first.username, count: count(held.length - 1) });
     return (
       <Notice
         key={reason}
@@ -71,7 +72,7 @@ const paceOf = (computer: Computer | undefined, now: Date) => {
   return {
     reason: wait.reason,
     words: paceWait(wait.reason, when, now, wait.limit),
-    again: when ? `${until(when, now)}에 다시 시작` : '직접 눌러야 다시 시작',
+    again: when ? say('Goes on {when}', { when: until(when, now) }) : say('Goes on when you press Resume'),
   };
 };
 
@@ -101,11 +102,11 @@ function Running({ job, computer, now }: { job: RunningJob; computer?: Computer;
   const pace = paceOf(computer, now);
   return (
     <Panel
-      title={job.username}
-      action={pace ? <Status tone="warn">쉬는 중</Status> : <Status>수집 중</Status>}
+      title={<Link href={address(SCREENS.profiles.path, { profile: job.username })}>{job.username}</Link>}
+      action={pace ? <Status tone="warn">{say('Resting')}</Status> : <Status>{say('Collecting')}</Status>}
     >
       <p className="sui-small sui-muted">
-        {job.computer && plainName(job.computer)} · {ago(new Date(job.started_at), now)} 시작
+        {[job.computer && plainName(job.computer), say('Started {when}', { when: ago(new Date(job.started_at), now) })].filter(Boolean).join(' · ')}
       </p>
       <p className="web-step">
         {known ? (
@@ -113,15 +114,15 @@ function Running({ job, computer, now }: { job: RunningJob; computer?: Computer;
             <b>
               {count(job.post!)} / {count(job.posts!)}
             </b>{' '}
-            포스트
+            {say('posts')}
           </>
         ) : (
-          '포스트를 살펴보는 중'
+          say('Looking through the posts')
         )}
       </p>
       <ProgressBar
         still={!!pace}
-        label={`${job.username} 진행`}
+        label={say('Progress of {name}', { name: job.username })}
         {...(known ? { value: job.post!, max: job.posts! } : {})}
       />
       {pace && (
@@ -130,10 +131,10 @@ function Running({ job, computer, now }: { job: RunningJob; computer?: Computer;
         </p>
       )}
       <div className="web-counts">
-        <Stat value={count(job.photos_saved)} label="저장" />
-        <Stat value={count(job.photos_left)} label="남음" />
-        <Stat value={count(job.photos_without_person)} label="사람 없음" />
-        <Stat value={count(job.photos_failed)} label="실패" />
+        <Stat value={count(job.photos_saved)} label={say('Saved')} />
+        <Stat value={count(job.photos_left)} label={say('Left')} />
+        <Stat value={count(job.photos_without_person)} label={say('No person')} />
+        <Stat value={count(job.photos_failed)} label={say('Failed')} />
       </div>
     </Panel>
   );
@@ -155,21 +156,21 @@ function Waiting({ job, now }: { job: WaitingJob; now: Date }) {
 /** Its own words know more than the records, as that it needs a login or was paused. */
 function standing({ online, said, waiting }: Computer, busy: boolean): { tone: 'ok' | 'warn' | 'off'; words: string } {
   if (said) return { tone: STAND_TONES[said.stands] ?? 'off', words: said.words };
-  if (!online) return { tone: 'off', words: '꺼짐' };
-  if (waiting) return { tone: 'warn', words: '쉬는 중' };
-  return { tone: 'ok', words: busy ? '수집 중' : '켜져 있음' };
+  if (!online) return { tone: 'off', words: say('Off') };
+  if (waiting) return { tone: 'warn', words: say('Resting') };
+  return { tone: 'ok', words: busy ? say('Collecting') : say('On') };
 }
 
 function Computers({ computers, running, now, atHome }: { computers: readonly Computer[]; running: readonly RunningJob[]; now: Date; atHome: boolean }) {
   const busy = new Set(running.map((job) => job.computer));
   return (
-    <Panel title="컴퓨터">
+    <Panel title={say('Computers')} action={atHome && <Link href={leadsTo('computers')}>{say('Manage')}</Link>}>
       {computers.length === 0 ? (
-        <Empty icon="laptop" title="연결된 컴퓨터가 없습니다">
-          {atHome && <ButtonLink href="/app/computers">컴퓨터 연결하기</ButtonLink>}
+        <Empty icon="laptop" title={say('No computer is connected')}>
+          {atHome && <GoButton href={leadsTo('computers')}>{say('Connect a computer')}</GoButton>}
         </Empty>
       ) : (
-        <ul className="web-list" aria-label="컴퓨터">
+        <ul className="web-list" aria-label={say('Computers')}>
           {computers.map((computer, index) => (
             <li key={index}>
               <div>
@@ -185,11 +186,11 @@ function Computers({ computers, running, now, atHome }: { computers: readonly Co
                     .map((job) => job.username)
                     .join(', ') ||
                     (computer.online
-                      ? '지금 하는 일이 없습니다'
+                      ? say('Nothing to do right now')
                       : computer.last_seen
-                        ? `마지막 연결 ${ago(new Date(computer.last_seen), now)}`
-                        : '아직 연결한 적 없음')}
-                  {computer.version && ` · 클라이언트 ${computer.version}`}
+                        ? say('Last seen {when}', { when: ago(new Date(computer.last_seen), now) })
+                        : say('Not seen yet'))}
+                  {computer.version && ` · ${say('App {version}', { version: computer.version })}`}
                 </span>
               </div>
               <Status tone={standing(computer, busy.has(computer.name)).tone}>{standing(computer, busy.has(computer.name)).words}</Status>
@@ -204,48 +205,41 @@ function Computers({ computers, running, now, atHome }: { computers: readonly Co
 /** So many are seen at once, the ones with a reason of their own first, as the server sends them. */
 const FIRST = 8;
 
-function Queue({ jobs, total, now }: { jobs: readonly WaitingJob[]; total: number; now: Date }) {
+function Queue({ jobs, total, now, atHome }: { jobs: readonly WaitingJob[]; total: number; now: Date; atHome: boolean }) {
   const [all, setAll] = useState(false);
   const shown = all ? jobs : jobs.slice(0, FIRST);
   const hidden = jobs.length - shown.length;
   return (
-    <Panel title={`기다림 ${count(total)}`}>
+    <Panel title={total ? say('Waiting: {count}', { count: count(total) }) : say('Waiting')} action={atHome && total > 0 && <Link href={leadsTo('collections')}>{say('Manage')}</Link>}>
       {jobs.length === 0 ? (
-        <p className="sui-muted">기다리는 일이 없습니다.</p>
+        <p className="sui-muted">{say('Nothing is waiting.')}</p>
       ) : (
-        <ul className="web-list" aria-label="기다리는 일">
+        <ul className="web-list" aria-label={say('Waiting')}>
           {shown.map((job) => (
             <Waiting key={job.job_id} job={job} now={now} />
           ))}
         </ul>
       )}
-      {hidden > 0 && <Button onClick={() => setAll(true)}>{count(hidden)}개 더 보기</Button>}
-      {total > jobs.length && <p className="sui-small sui-muted">그 밖에 {count(total - jobs.length)}개가 더 있습니다.</p>}
+      {hidden > 0 && <Button onClick={() => setAll(true)}>{say('Show {count} more', { count: count(hidden) })}</Button>}
+      {total > jobs.length && <p className="sui-small sui-muted">{say('And {count} more.', { count: count(total - jobs.length) })}</p>}
     </Panel>
   );
 }
 
 export function ProgressScreen({
   progress,
-  update,
-  maintenance,
-  phones,
   atHome,
   now,
 }: {
   progress: Progress | undefined;
-  update: ServerUpdate | undefined;
-  /** The panel that stops all work. */
-  maintenance: ReactNode;
-  phones: ReactNode;
-  /** The old screens open at home only. */
+  /** The other screens open at home only. */
   atHome: boolean;
   now: Date;
 }) {
   if (!progress)
     return (
       <Page>
-        <PageHead title="진행 상황" />
+        <PageHead title={SCREENS.progress.label} />
         <Skeleton height={140} />
         <Skeleton />
       </Page>
@@ -258,14 +252,14 @@ export function ProgressScreen({
   ).length;
   const lead = running.length
     ? collecting
-      ? `컴퓨터 ${count(collecting)}대가 수집하고 있습니다.`
-      : '수집하던 컴퓨터가 잠시 쉬고 있습니다.'
+      ? say('{count} computer is collecting.|{count} computers are collecting.', { count: collecting })
+      : say('The computers rest for a while.')
     : progress.waiting_total
-      ? `지금 수집하는 컴퓨터가 없습니다. ${count(progress.waiting_total)}개가 기다립니다.`
-      : '지금 하는 일이 없습니다.';
+      ? say('No computer is collecting. {count} waiting.', { count: count(progress.waiting_total) })
+      : say('Nothing to do right now.');
   return (
     <Page>
-      <PageHead title="진행 상황" lead={lead} />
+      <PageHead title={SCREENS.progress.label} lead={lead} />
       <HealthPanel parts={progress.health ?? []} now={now} />
       <PaceHeld computers={computers} now={now} />
       <Held jobs={queue} now={now} />
@@ -283,29 +277,19 @@ export function ProgressScreen({
           ))}
         </div>
       )}
-      <Panel title="오늘">
+      <Panel title={say('Today')}>
         <div className="sui-stats">
-          <Stat value={count(today.photos_saved)} label="저장한 사진" />
-          <Stat value={count(today.profiles_finished)} label="마친 프로필" />
-          <Stat value={count(today.photos_without_person)} label="사람 없는 사진" />
-          <Stat value={count(today.photos_failed)} label="실패한 사진" />
+          <Stat value={count(today.photos_saved)} label={say('Photos saved')} />
+          <Stat value={count(today.profiles_finished)} label={say('Profiles done')} />
+          <Stat value={count(today.photos_without_person)} label={say('Photos without a person')} />
+          <Stat value={count(today.photos_failed)} label={say('Photos that failed')} />
         </div>
       </Panel>
       <ProblemPanel problems={problems} now={now} />
       <div className="web-halves">
-        <Queue jobs={queue} total={progress.waiting_total} now={now} />
-        <div>
-          <Computers computers={computers} running={running} now={now} atHome={atHome} />
-          {maintenance}
-          {phones}
-          {update && <VersionPanel update={update} now={now} />}
-        </div>
+        <Queue jobs={queue} total={progress.waiting_total} now={now} atHome={atHome} />
+        <Computers computers={computers} running={running} now={now} atHome={atHome} />
       </div>
-      {atHome && (
-        <p className="web-old sui-small">
-          <a href="/">이전 관리 화면</a>
-        </p>
-      )}
     </Page>
   );
 }

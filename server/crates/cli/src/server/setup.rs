@@ -102,7 +102,7 @@ pub(super) async fn config(server: &Server, command: Config, out: &Out) -> Done 
                 ))
             })?;
             let document: Value = serde_json::from_str(&document)
-                .map_err(|_| Failure::usage("문서가 JSON 한 개가 아닙니다."))?;
+                .map_err(|_| Failure::usage(say!("The document is not one JSON value.")))?;
             let newest = server
                 .to(routes::CONFIGURATION_CREATE)
                 .json(json!({"request_id": Uuid::new_v4(), "document": document, "note": note}))

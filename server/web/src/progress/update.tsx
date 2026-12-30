@@ -1,57 +1,58 @@
 // The version of the server, and the few moments of an update that need the owner.
 import { useRef } from 'react';
-import { Button, Notice, Panel, Status, ago, shortDate } from 'muselens-ui';
+import { Button, Notice, Panel, Status, ago, inEachLanguage, shortDate } from 'muselens-ui';
 import type { ServerUpdate, UpdateProblem } from '../../../generated/web-v1';
 import { useAnswer } from '../base/live';
+import { say } from '../words/say';
 
 type Words = { title: string; text: string };
 
 /** Problems that the owner should see at once. The server goes on working with all but the last. */
-const PROBLEMS: Record<Exclude<UpdateProblem, 'unreachable'>, Words> = {
+const PROBLEMS: Readonly<Record<Exclude<UpdateProblem, 'unreachable'>, Words>> = inEachLanguage(() => ({
   access_refused: {
-    title: '새 버전을 확인할 수 없습니다',
-    text: 'GitHub 접근 키가 없거나 끝났습니다. 서버는 지금 버전으로 계속 동작합니다.',
+    title: say('New versions cannot be looked for'),
+    text: say('The access key for GitHub is missing or has expired. The server goes on with the present version.'),
   },
   not_genuine: {
-    title: '게시된 새 버전을 믿을 수 없어 설치하지 않았습니다',
-    text: '서명이나 파일 내용이 맞지 않습니다. 다시 게시해 주세요. 서버는 지금 버전으로 계속 동작합니다.',
+    title: say('The new version could not be trusted and was not installed'),
+    text: say('Its signature or its files do not match. It has to be published again. The server goes on with the present version.'),
   },
   not_fitting: {
-    title: '새 버전을 이 서버에 설치할 수 없습니다',
-    text: '아무것도 바꾸지 않았습니다. 서버는 지금 버전으로 계속 동작합니다.',
+    title: say('The new version cannot be installed on this server'),
+    text: say('Nothing was changed. The server goes on with the present version.'),
   },
   backup_failed: {
-    title: '백업하지 못해 새 버전을 설치하지 않았습니다',
-    text: '백업 폴더의 남은 공간을 확인해 주세요. 서버는 지금 버전으로 계속 동작합니다.',
+    title: say('The new version was not installed because the backup failed'),
+    text: say('Check the free space of the backup folder. The server goes on with the present version.'),
   },
   went_back: {
-    title: '새 버전에 문제가 있어 이전 버전으로 되돌렸습니다',
-    text: '서버는 이전 버전으로 계속 동작합니다. 고친 버전을 게시하면 저절로 설치합니다.',
+    title: say('The new version had a problem, so the server went back to the one before'),
+    text: say('The server goes on with the version before. A corrected version is installed by itself.'),
   },
   needs_help: {
-    title: '서버 업데이트를 마치지 못했습니다',
-    text: '이전 버전을 다시 켜는 중입니다. 계속 이 상태이면 서버 컴퓨터를 확인해 주세요.',
+    title: say('The update of the server did not finish'),
+    text: say('The version before is being started again. If this stays, look at the computer of the server.'),
   },
-};
+}));
 /** Asking again helps only where the release itself was refused. */
 const AGAIN: readonly UpdateProblem[] = ['went_back', 'backup_failed', 'not_fitting'];
 
 /** What the update does at the moment, in one line. */
 function doing(update: ServerUpdate): string {
-  const next = update.next?.version;
-  if (!update.automatic) return '자동 업데이트가 켜져 있지 않습니다.';
+  const version = update.next?.version ?? '';
+  if (!update.automatic) return say('Automatic updates are not turned on.');
   switch (update.state) {
     case 'fetching':
-      return `새 버전(${next})을 내려받고 있습니다.`;
+      return say('The new version {version} is being downloaded.', { version });
     case 'waiting_for_owner':
-      return `새 버전(${next})이 확인을 기다립니다.`;
+      return say('The new version {version} waits for your yes.', { version });
     case 'waiting_for_work':
-      return `하던 수집이 끝나면 새 버전(${next})을 설치합니다.`;
+      return say('The new version {version} is installed when the present collections are done.', { version });
     case 'installing':
-      return `새 버전(${next})을 설치하고 있습니다. 잠깐 연결이 끊깁니다.`;
+      return say('The new version {version} is being installed. The connection breaks for a moment.', { version });
     default:
-      if (update.problem === 'unreachable') return 'GitHub에 닿지 않습니다. 저절로 다시 확인합니다.';
-      return update.problem ? '이 버전을 계속 씁니다.' : '최신 버전입니다.';
+      if (update.problem === 'unreachable') return say('GitHub cannot be reached. It is tried again by itself.');
+      return update.problem ? say('This version stays in use.') : say('This is the newest version.');
   }
 }
 
@@ -64,10 +65,10 @@ export function UpdateNotice({ update, read }: { update: ServerUpdate | undefine
       {update && own.current !== update.build && (
         <Notice
           tone="ok"
-          title={`서버가 새 버전(${update.version})으로 바뀌었습니다`}
-          actions={<Button onClick={() => location.reload()}>새로 고침</Button>}
+          title={say('The server now runs version {version}', { version: update.version })}
+          actions={<Button onClick={() => location.reload()}>{say('Reload')}</Button>}
         >
-          새로 고치면 새 화면을 씁니다.
+          {say('Reload the page to use its new screens.')}
         </Notice>
       )}
       {update && <Asking update={update} read={read} />}
@@ -83,15 +84,14 @@ function Asking({ update, read }: { update: ServerUpdate; read: () => void }) {
     return (
       <Notice
         tone="warn"
-        title={`새 버전(${next.version})을 설치할까요?`}
+        title={say('Install the new version {version}?', { version: next.version })}
         actions={
           <Button tone="primary" disabled={answer.busy || answer.agreed} onClick={() => void answer.send()}>
-            {answer.agreed ? '곧 설치합니다' : '설치'}
+            {answer.agreed ? say('Installed soon') : say('Install')}
           </Button>
         }
       >
-        데이터베이스의 구조가 바뀌는 버전입니다. 하던 수집이 끝나면 먼저 백업하고 설치합니다. 문제가
-        생기면 지금 버전으로 되돌립니다.{failed}
+        {say('This version changes the structure of the database. When the present collections are done, a backup is made first and then it is installed. If something goes wrong, the server goes back to the present version.')}{failed}
       </Notice>
     );
   const problem = update.problem;
@@ -104,7 +104,7 @@ function Asking({ update, read }: { update: ServerUpdate; read: () => void }) {
         ? {
             actions: (
               <Button disabled={answer.busy || answer.agreed} onClick={() => void answer.send()}>
-                {answer.agreed ? '곧 다시 합니다' : `${next.version} 다시 설치`}
+                {answer.agreed ? say('Tried again soon') : say('Install {version} again', { version: next.version })}
               </Button>
             ),
           }
@@ -121,25 +121,29 @@ export function VersionPanel({ update, now }: { update: ServerUpdate; now: Date 
   const notes = update.state === 'up_to_date' && !update.problem ? [] : (update.next?.notes ?? []);
   return (
     <Panel
-      title={`서버 ${update.version}`}
+      title={say('Server {version}', { version: update.version })}
       action={
         <Status tone={!update.automatic ? 'off' : update.problem || update.next ? 'warn' : 'ok'}>
-          {moving ? '업데이트 중' : !update.automatic ? '수동' : update.next ? '새 버전 있음' : '최신'}
+          {moving ? say('Updating') : !update.automatic ? say('By hand') : update.next ? say('New version') : say('Newest')}
         </Status>
       }
     >
       <p>{doing(update)}</p>
       {notes.length > 0 && (
-        <ul aria-label="새 버전에서 바뀐 것">
+        <ul aria-label={say('What is new')}>
           {notes.map((note, index) => (
             <li key={index}>{note}</li>
           ))}
         </ul>
       )}
       <p className="sui-small sui-muted">
-        DB {update.database} · 빌드 {update.build}
-        {update.made && ` · ${shortDate(new Date(update.made), now)} 만듦`}
-        {update.checked_at && ` · ${ago(new Date(update.checked_at), now)} 확인`}
+        {[
+          say('Database {number}, build {build}', { number: update.database, build: update.build }),
+          update.made && say('Made {when}', { when: shortDate(new Date(update.made), now) }),
+          update.checked_at && say('Checked {when}', { when: ago(new Date(update.checked_at), now) }),
+        ]
+          .filter(Boolean)
+          .join(' · ')}
       </p>
     </Panel>
   );

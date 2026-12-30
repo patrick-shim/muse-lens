@@ -248,7 +248,9 @@ async fn cancel(server: &Server, jobs: &[Value], yes: Consent, out: &Out) -> Don
             return Err(Failure::new(
                 Exit::Refused,
                 "jobs_changed",
-                "그 사이에 작업이 바뀌어 끝내지 않았습니다. jobs list로 다시 확인하세요.",
+                say!(
+                    "The collections changed meanwhile, so none was ended. Look again with jobs list."
+                ),
             ));
         }
         reply.done()?;

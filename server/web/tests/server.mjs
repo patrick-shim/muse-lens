@@ -8,6 +8,7 @@ import { Cleanup } from './cleanup.mjs';
 import { ComputerDesk } from './computers.mjs';
 import { Gallery } from './gallery.mjs';
 import { NasCheck } from './nas.mjs';
+import { Records, isRecords } from './records.mjs';
 import { SettingsDesk, isSettings } from './settings.mjs';
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
@@ -15,6 +16,7 @@ const CSP =
   "default-src 'none'; font-src 'self'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 const TYPES = { js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', woff2: 'font/woff2' };
 const NAMES = ['haru', 'minseo', 'jiwoo', 'yuna', 'sora', 'eunji', 'nari', 'dahye'];
+const ENGLISH = { server: 'It is on', database: 'Its certificate has to be replaced soon', archive: 'Photos can be saved', backup: 'The last backup worked', captions: '12 photos wait for a caption' };
 const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
 const later = (minutes) => new Date(Date.now() + minutes * 60_000).toISOString();
 
@@ -86,8 +88,12 @@ function invented(count) {
 
 export async function serve({ profiles = 1000, port = 0 } = {}) {
   const gallery = new Gallery();
+  const made = invented(profiles);
   const state = {
-    ...invented(profiles),
+    ...made,
+    records: new Records(made.profiles.map((one) => one.username)),
+    /** The language that the server is set to. */
+    language: 'ko',
     gallery,
     cleanup: new Cleanup(gallery),
     nas: new NasCheck(),
@@ -133,9 +139,9 @@ export async function serve({ profiles = 1000, port = 0 } = {}) {
       response.writeHead(200, { 'content-type': 'text/html' });
       return response.end('<!doctype html><title>login</title><h1>Sign in</h1>');
     }
-    if (['/app', '/app/profiles', '/app/progress', ...(state.home ? ['/app/gallery', '/app/cleanup', '/app/computers', '/app/settings'] : [])].includes(path)) {
+    if (/^\/app(\/(progress|gallery|cleanup|profiles|collections|computers|server|settings))?$/.test(path)) {
       response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': CSP });
-      return response.end(await readFile(dist + 'index.html'));
+      return response.end((await readFile(dist + 'index.html', 'utf8')).replace('lang="ko"', `lang="${state.language}"`));
     }
     if (!path.startsWith('/web/v1/')) return response.writeHead(404).end();
     if (state.down) return request.socket.destroy();
@@ -150,7 +156,9 @@ export async function serve({ profiles = 1000, port = 0 } = {}) {
     }
     if (path === '/web/v1/progress') {
       state.reads += 1;
-      return json(response, 200, state.progress);
+      // The words about its parts come from the server itself.
+      const health = state.progress.health?.map((one) => ({ ...one, text: (state.language === 'en' && ENGLISH[one.part]) || one.text }));
+      return json(response, 200, { ...state.progress, health });
     }
     if (request.method === 'GET' && path === '/web/v1/update') return json(response, 200, state.update);
     if (request.method === 'GET' && path === '/web/v1/phones') return json(response, 200, state.phones);
@@ -184,6 +192,8 @@ export async function serve({ profiles = 1000, port = 0 } = {}) {
     if (request.method === 'GET' && tidies) return json(response, 200, state.cleanup.read(path, url.searchParams));
     const sets = state.home && isSettings(path);
     if (request.method === 'GET' && sets) return json(response, 200, state.settings.facts(path));
+    const recorded = state.home && isRecords(path);
+    if (request.method === 'GET' && recorded) return json(response, 200, state.records.facts(path, url.searchParams));
     const checks = state.home && path.startsWith('/web/v1/archive-check');
     const connects = state.home && path.startsWith('/web/v1/computers');
     if (request.method === 'GET' && (checks || connects)) return json(response, 200, (checks ? state.nas : state.computers).facts);
@@ -206,8 +216,8 @@ export async function serve({ profiles = 1000, port = 0 } = {}) {
       if (status === 200) answered.set(body.request_id, answer);
       return json(response, status, answer);
     }
-    if (tidies || checks || connects || sets) {
-      const of = sets ? state.settings : checks ? state.nas : connects ? state.computers : state.cleanup;
+    if (tidies || checks || connects || sets || recorded) {
+      const of = recorded ? state.records : sets ? state.settings : checks ? state.nas : connects ? state.computers : state.cleanup;
       const { status, body: answer } = of.change(path, body);
       if (status === 200) answered.set(body.request_id, answer);
       return json(response, status, answer);
@@ -238,6 +248,12 @@ export async function serve({ profiles = 1000, port = 0 } = {}) {
     if (path === '/web/v1/update/agree') {
       if (body.build !== state.update.next?.build) return refuse(response, 409, 'conflict');
       return json(response, 200, state.update);
+    }
+    if (path.startsWith('/web/v1/profiles/delete')) {
+      const chosen = body.profiles.map((one) => state.profiles.find((profile) => profile.id === one.id));
+      if (path.endsWith('/plan')) return json(response, 200, { can_delete: true, profiles: chosen.map((one) => ({ id: one.id, row_version: one.version, unfinished_jobs: 0, username: one.username })) });
+      state.profiles = state.profiles.filter((one) => !chosen.includes(one));
+      return json(response, 200, { deleted: chosen.length });
     }
     if (path === '/web/v1/profiles') {
       const username = body.username.replace(/^@/, '').toLowerCase();

@@ -9,6 +9,10 @@ export interface AcceptComputer {
   same?: string | null;
 }
 
+export interface ActivateConfiguration {
+  request_id: string;
+}
+
 /**
  * `POST /web/v1/update/agree`: the build that the page showed. It also asks for another
  * try of a release that did not work.
@@ -16,6 +20,13 @@ export interface AcceptComputer {
 export interface AgreeToUpdate {
   build: number;
   request_id: string;
+}
+
+export interface AllEnabledSchedule {
+  campaign_id: string;
+  created_at: string;
+  scheduled_count: number;
+  skipped_profiles: string[];
 }
 
 /** `POST /web/v1/archive-check/answer`. */
@@ -98,6 +109,54 @@ export interface ArchiveCheck {
   schedule: CheckSchedule;
   /** Of the times in the schedule. */
   zone: string;
+}
+
+export interface ArchiveRecord {
+  archive_uuid: string;
+  enabled: boolean;
+  last_verified_at: string | null;
+  location_kind: string | null;
+  location_name: string | null;
+  scanner_relative_prefix: string | null;
+  scanner_source_id: string | null;
+  storage_location_key: string;
+  updated_at: string;
+  updated_by: string;
+  verification_status: string;
+}
+
+export interface Audit {
+  events: AuditRecord[];
+}
+
+export interface AuditRecord {
+  action: string;
+  actor_id: string;
+  /** Of the computer that changed it. Nobody else has one. */
+  actor_name: string | null;
+  actor_type: string;
+  created_at: string;
+  detail: unknown;
+  id: number;
+  target_id: string | null;
+  /** Of the profile or the computer that was changed. */
+  target_name: string | null;
+  target_type: string;
+}
+
+/** `POST /web/v1/jobs/{job_id}/cancel`: a computer works on it and is told to end it. */
+export interface CancelJob {
+  request_id: string;
+}
+
+/** `POST /web/v1/jobs/cancel`: jobs that wait, as the owner saw them. All of them end, or none. */
+export interface CancelWaiting {
+  jobs: QueueCancelTarget[];
+  request_id: string;
+}
+
+export interface Cancelled {
+  cancelled: number;
 }
 
 /** Ask for a new caption, or call that off. */
@@ -433,6 +492,11 @@ export interface ChosenProfile {
   username: string;
 }
 
+export interface ChosenProfiles {
+  profiles: ProfileSelection[];
+  request_id: string;
+}
+
 /** The archive does it a little later. The lists say when, and why not. */
 export interface CleanupAnswer {
   /** Files that are on their way now. */
@@ -542,6 +606,24 @@ export interface Computers {
 /** `GET /api/v1/computers`: what every connected computer does, for the app of one of them. */
 export interface ComputersNow {
   computers: ComputerNow[];
+}
+
+export interface Configuration {
+  /** The rules in use, or those that the server begins with. */
+  document: unknown;
+  revisions: ConfigurationRevision[];
+}
+
+export interface ConfigurationRevision {
+  active: boolean;
+  created_at: string;
+  created_by: string;
+  document: unknown;
+  document_sha256: string;
+  id: number;
+  note: string | null;
+  revision_no: number;
+  schema_version: number;
 }
 
 export interface ConnectedComputer {
@@ -760,6 +842,33 @@ export interface Installer {
   version: string;
 }
 
+export interface JobListItem {
+  can_cancel: boolean;
+  configuration_revision_id: number;
+  configuration_revision_number: number;
+  created_at: string;
+  id: string;
+  job_type: string;
+  latest_run_id: string | null;
+  phase: string;
+  pinned_username: string | null;
+  queue_cancel_blocker?: QueueCancelBlocker | null;
+  retry_at: string | null;
+  run_state: string | null;
+  state: string;
+  upload_request_id: string | null;
+  wait_reason: string | null;
+}
+
+/** `GET /web/v1/jobs?view=history&profile=&older=`. */
+export interface JobPage {
+  /** Which profiles the last collection of all of them left out. */
+  all_enabled_schedule?: AllEnabledSchedule | null;
+  jobs: JobListItem[];
+  /** Asks for the page after this one. */
+  older: string | null;
+}
+
 /** Keep all of these files, and do not ask again until there is another one. */
 export interface KeepAll {
   photo: number;
@@ -897,6 +1006,12 @@ export type MaintenanceState = "working" | "stopping" | "stopped" | "starting";
 /** Gives a computer another name. */
 export interface NameComputer {
   name: string;
+  request_id: string;
+}
+
+export interface NewConfiguration {
+  document: unknown;
+  note?: string;
   request_id: string;
 }
 
@@ -1168,6 +1283,19 @@ export interface ProfileCreate {
   username: string;
 }
 
+export interface ProfileDeletion {
+  /** Nobody works on any of them. */
+  can_delete: boolean;
+  profiles: ProfileDeletionCandidate[];
+}
+
+export interface ProfileDeletionCandidate {
+  id: number;
+  row_version: number;
+  unfinished_jobs: number;
+  username: string;
+}
+
 /** `GET /web/v1/profiles?q=&state=&cursor=`. Without `state`: on and paused. */
 export interface ProfilePage {
   next_cursor?: string | null;
@@ -1184,6 +1312,12 @@ export interface ProfilePriorityChange {
   priority: ProfilePriority;
   request_id: string;
   version: number;
+}
+
+/** Optimistic identity for an explicitly selected managed registration. */
+export interface ProfileSelection {
+  id: number;
+  row_version: number;
 }
 
 /** Whether a profile takes part in collections. */
@@ -1213,6 +1347,10 @@ export interface ProfileWork {
   waiting?: WaitReason | null;
 }
 
+export interface ProfilesDeleted {
+  deleted: number;
+}
+
 /** `GET /web/v1/progress`. Holds no photo. */
 export interface Progress {
   computers: Computer[];
@@ -1224,6 +1362,18 @@ export interface Progress {
   /** The first waiting jobs. */
   waiting: WaitingJob[];
   waiting_total: number;
+}
+
+export type QueueCancelBlocker = "browser_reserved" | "awaiting_upload" | "unsettled_assets" | "unsettled_processing" | "state_changed";
+
+export type QueueCancelState = "queued" | "paused";
+
+/** Exact idle job state reviewed by the administrator before cancellation. */
+export interface QueueCancelTarget {
+  configuration_revision_id: number;
+  job_id: string;
+  latest_run_id?: string | null;
+  state: QueueCancelState;
 }
 
 /** Something that is always true of the records. */
@@ -1244,6 +1394,16 @@ export interface RecordsCheck {
   broken: number;
   checked_at: string;
   checks: RecordPromise[];
+}
+
+export interface RegisterStorage {
+  archive_uuid: string;
+  clear_scanner_binding?: boolean;
+  enabled: boolean;
+  location_key: string;
+  request_id: string;
+  scanner_relative_prefix?: string | null;
+  scanner_source_id?: string | null;
 }
 
 export interface RenamedFolder {
@@ -1518,6 +1678,24 @@ export interface SpeedState {
 /** The answer. The same order comes again until the computer says what became of it. */
 export interface StateHeard {
   order?: GivenOrder | null;
+}
+
+export interface Storage {
+  archives: ArchiveRecord[];
+  diagnostics: StorageDiagnostics;
+  locations: StorageLocation[];
+}
+
+export interface StorageDiagnostics {
+  control_version: number;
+  encrypted_connection: boolean;
+  last_worker_contact: string | null;
+}
+
+export interface StorageLocation {
+  display_name: string;
+  location_key: string;
+  location_kind: string;
 }
 
 /** Send one file of a photo to the trash. */

@@ -1,39 +1,187 @@
-// The settings that the server keeps for the computers. Open at home only.
-import { PHOTO_CHOICES, Page, PageHead, PaceSettings, Panel, Segmented, SettingRow, Skeleton } from 'muselens-ui';
+// Everything that can be set, in groups. The list says in a few words how each is set now, so
+// that one sees it without opening it. Within a group the usual choices come first.
+import type { ReactNode } from 'react';
+import { Icon, PHOTO_CHOICES, Page, PageHead, PaceSettings, Panel, Segmented, SettingRow, Skeleton, count } from 'muselens-ui';
+import type { PhotoChoice } from '../../../generated/web-v1';
+import { useArchiveCheck } from '../cleanup/check';
+import { Schedule } from '../cleanup/nas';
+import { GoButton, Link } from '../base/link';
+import { address, type Place } from '../base/place';
 import { NotRead, Refused } from '../base/reading';
-import { AppsPanel } from './apps';
+import { leadsTo, SCREENS, viewOf, viewsOf, type ViewName } from '../frame/screens';
+import { PhonesPanel } from '../phone/panel';
+import { say } from '../words/say';
+import { AppRows, AppsPanel, useWhose } from './apps';
 import { useSettings } from './data';
+import { Finer } from './parts';
 import { PasswordPanel } from './password';
+import { RangeView, rangeWords } from './range';
+import { rulesOf, useRules } from './rules';
 
-export function SettingsScreen() {
-  const { speed, photos, apps } = useSettings();
-  const all = [speed, photos, apps];
-  // The same trouble has one notice, whichever of them met it first.
-  const problem = all.find((one) => one.problem)?.problem;
-  const refused = all.find((one) => one.refused)?.refused;
-  const read = () => all.forEach((one) => one.problem && one.read());
-  const loading = all.some((one) => !one.facts && !one.problem);
+type Group = ViewName<'settings'>;
+const PATH = SCREENS.settings.path;
+
+function Groups({ current, atHome, said }: { current: Group; atHome: boolean; said: Partial<Record<Group, string | undefined>> }) {
   return (
-    <Page>
-      <PageHead title="설정" lead="앱에서 바꾼 것도 여기에 보이고, 여기서 바꾼 것은 앱이 받아 씁니다." />
-      <NotRead problem={problem} again={read} />
-      <Refused problem={refused} />
-      {loading && <Skeleton height={320} />}
+    <nav className="set-list" aria-label={say('Groups of settings')}>
+      {viewsOf('settings', atHome).map(([name, { label, icon }]) => (
+        <Link key={name} href={address(PATH, { view: name })} aria-current={name === current ? 'page' : undefined}>
+          <Icon name={icon ?? 'settings-2'} />
+          <span>
+            <b>{label}</b>
+            {said[name as Group] && <small>{said[name as Group]}</small>}
+          </span>
+          <Icon name="chevron-right" />
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+/** What these computers may be asked. At another address nothing of it is read. */
+function useAll() {
+  const settings = useSettings();
+  const rules = useRules();
+  const nas = useArchiveCheck();
+  return { ...settings, rules, nas };
+}
+type All = ReturnType<typeof useAll>;
+
+function Collecting({ speed, photos, apps }: All) {
+  const whose = useWhose(apps);
+  return (
+    <>
+      {!speed.facts && !speed.problem && <Skeleton height={320} />}
       {speed.facts && (
-        <Panel title="모든 컴퓨터의 수집" className="set-panel">
+        <Panel title={say('How much and when')}>
+          <p className="sui-muted">{say('Counts for all computers together, to protect your account.')}</p>
           <PaceSettings pace={speed.facts} busy={speed.busy} onChange={speed.change} />
-          {photos.facts && (
-            <SettingRow
-              title="받을 사진"
-              note="하고 있는 수집은 시작할 때의 기준으로 끝까지 받고, 다음 수집부터 적용됩니다. 애매한 사진의 기준은 앱의 설정에서 저장된 사진을 보며 정할 수 있습니다."
-            >
-              <Segmented label="받을 사진" value={photos.facts.choice} onChange={(choice) => photos.change({ choice })} options={PHOTO_CHOICES} />
-            </SettingRow>
-          )}
         </Panel>
       )}
-      <AppsPanel now={apps} />
-      <PasswordPanel />
+      {photos.facts && (
+        <Panel title={say('Which photos')}>
+          <SettingRow title={say('Photos to save')} note={say('A collection that runs keeps the choice it began with. The line for photos in doubt is drawn in the app, where the photos are seen.')}>
+            <Segmented<PhotoChoice> label={say('Photos to save')} value={photos.facts.choice} onChange={(choice) => photos.change({ choice })} options={PHOTO_CHOICES} />
+          </SettingRow>
+          <SettingRow title={say('Dates and number of posts')} note={say('Only a part of a profile, such as this year.')}>
+            <GoButton href={leadsTo('settings', 'range')}>{say('Open')}</GoButton>
+          </SettingRow>
+        </Panel>
+      )}
+      <AppsPanel title={say('On the computers')} names={['auto_resume', 'notify']} apps={apps} whose={whose} />
+    </>
+  );
+}
+
+function Captions({ apps }: All) {
+  const whose = useWhose(apps);
+  return (
+    <AppsPanel title={say('Captions')} lead={say('Captions are turned on in the app of the computer that writes them.')} names={['caption_model']} apps={apps} whose={whose}>
+      <SettingRow title={say('Photos without a caption')} note={say('Look at them and have captions written.')}>
+        <GoButton href={address(SCREENS.gallery.path, { view: 'without_caption' })}>{say('Show')}</GoButton>
+      </SettingRow>
+      <Finer>
+        <AppRows names={['ollama_address']} apps={apps} whose={whose} />
+      </Finer>
+    </AppsPanel>
+  );
+}
+
+function Apps({ apps }: All) {
+  return <AppsPanel title={say('Look and window')} names={['theme', 'start_minimized', 'auto_minimize', 'ticker']} apps={apps} whose={useWhose(apps)} />;
+}
+
+function Logs({ apps }: All) {
+  const whose = useWhose(apps);
+  return (
+    <AppsPanel title={say('Logs')} lead={say('They tell what the apps did. They never hold a password or a photo.')} names={['send_logs', 'detailed_tracing']} apps={apps} whose={whose}>
+      <Finer>
+        <AppRows names={['log_level', 'log_keep_mb']} apps={apps} whose={whose} />
+      </Finer>
+    </AppsPanel>
+  );
+}
+
+function Nas({ nas: { check, problem, refused, read, plan } }: All) {
+  if (!check) return problem ? <NotRead problem={problem} again={read} /> : <Skeleton height={240} />;
+  return (
+    <>
+      <Refused problem={refused} />
+      <Schedule check={check} plan={plan} />
+      <Panel title={say('By hand')}>
+        <SettingRow title={say('Check now, and see the last result')}>
+          <GoButton href={leadsTo('cleanup', 'nas')}>{say('Open')}</GoButton>
+        </SettingRow>
+      </Panel>
+    </>
+  );
+}
+
+const GROUPS: Readonly<Record<Exclude<Group, 'notifications'>, (all: All) => ReactNode>> = {
+  collecting: Collecting,
+  range: ({ rules }) => <RangeView now={rules} />,
+  captions: Captions,
+  apps: Apps,
+  nas: Nas,
+  logs: Logs,
+  security: () => <PasswordPanel />,
+};
+
+/** How each group is set, in a few words. */
+function told({ speed, photos, apps, rules, nas }: All): Partial<Record<Group, string | undefined>> {
+  const all = apps.facts?.all;
+  const offer = speed.facts?.offers.find((one) => one.speed === speed.facts?.speed);
+  const choice = PHOTO_CHOICES.find((one) => one.value === photos.facts?.choice)?.label;
+  const theme = all?.['theme']?.value;
+  return {
+    collecting: [offer && say('{posts} posts a day', { posts: count(offer.posts_a_day) }), choice].filter(Boolean).join(', '),
+    range: rules.facts && rangeWords(rulesOf(rules.facts)),
+    captions: all?.['caption_model'] && String(all['caption_model'].value),
+    apps: theme === undefined ? undefined : theme === 'light' ? say('Light') : theme === 'dark' ? say('Dark') : say('As the computer'),
+    nas: nas.check && (nas.check.schedule.on ? say('Every {hours} hr', { hours: nas.check.schedule.every_hours }) : say('By hand only')),
+    logs: all?.['send_logs'] && (all['send_logs'].value ? say('Kept on the server') : say('Kept on each computer')),
+  };
+}
+
+function AtHome({ place, now }: { place: Place; now: Date }) {
+  const all = useAll();
+  const group = viewOf('settings', place.query);
+  const { speed, photos, apps } = all;
+  const three = [speed, photos, apps];
+  // The same trouble has one notice, whichever of them met it first.
+  const problem = three.find((one) => one.problem)?.problem;
+  const refused = three.find((one) => one.refused)?.refused;
+  const Shown = group === 'notifications' ? undefined : GROUPS[group];
+  return (
+    <Layout place={place} group={group} atHome said={told(all)}>
+      <NotRead problem={problem} again={() => three.forEach((one) => one.problem && one.read())} />
+      <Refused problem={refused} />
+      {Shown ? <Shown key={group} {...all} /> : <PhonesPanel now={now} />}
+    </Layout>
+  );
+}
+
+function Layout({ place, group, atHome, said, children }: { place: Place; group: Group; atHome: boolean; said: Partial<Record<Group, string | undefined>>; children: ReactNode }) {
+  return (
+    <Page>
+      <PageHead title={SCREENS.settings.label} lead={say('What you change here reaches the apps by itself, and what is changed there shows here.')} />
+      {/* On a phone the list and a group are a step apart. */}
+      <div className="set-columns" data-opened={place.query.has('view') ? '' : undefined}>
+        <Groups current={group} atHome={atHome} said={said} />
+        <div className="set-group">
+          <h2 className="set-title">{viewsOf('settings', atHome).find(([name]) => name === group)?.[1].label}</h2>
+          {children}
+        </div>
+      </div>
     </Page>
+  );
+}
+
+export function SettingsScreen({ place, atHome, now }: { place: Place; atHome: boolean; now: Date }) {
+  if (atHome) return <AtHome place={place} now={now} />;
+  return (
+    <Layout place={place} group="notifications" atHome={false} said={{}}>
+      <PhonesPanel now={now} />
+    </Layout>
   );
 }

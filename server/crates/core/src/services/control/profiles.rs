@@ -1,6 +1,7 @@
 //! The profiles that are collected.
 use crate::Result;
 use crate::contracts::agents::{AgentProfilesQuery, AgentProfilesResponse};
+pub use crate::contracts::operator::{ProfileDeletionCandidate, ProfileSelection};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -35,13 +36,6 @@ pub struct ProfileSettings<'a> {
     pub overrides: &'a Value,
     pub row_version: i64,
 }
-/// Optimistic identity for an explicitly selected managed registration.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ProfileSelection {
-    pub id: i64,
-    pub row_version: i64,
-}
 pub fn validate_profile_selection(selection: &[ProfileSelection]) -> Result<()> {
     if selection.is_empty() || selection.len() > 1000 {
         return Err(crate::Error::invalid(
@@ -57,13 +51,6 @@ pub fn validate_profile_selection(selection: &[ProfileSelection]) -> Result<()> 
         }
     }
     Ok(())
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ProfileDeletionCandidate {
-    pub id: i64,
-    pub username: String,
-    pub row_version: i64,
-    pub unfinished_jobs: u64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProfileDeletionPlan {

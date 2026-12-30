@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Button,
-  ButtonLink,
   Dialog,
   Empty,
   Icon,
@@ -15,11 +14,14 @@ import {
   count,
 } from 'muselens-ui';
 import type { GalleryView } from '../../../generated/web-v1';
+import { GoButton } from '../base/link';
+import { leadsTo } from '../frame/screens';
 import { NotRead, useEnd } from '../base/reading';
 import { VIEWS, useFolders, useGallery, useShownCaptions } from './data';
 import { Grid } from './grid';
-import { usePlace } from './place';
+import { useQuestion } from './place';
 import { Viewer } from './viewer';
+import { say } from '../words/say';
 
 const RECENT: readonly GalleryView[] = ['today', 'week', 'month'];
 function Folders({
@@ -35,14 +37,14 @@ function Folders({
   if (!folders) return <Skeleton height={240} />;
   return (
     <Picker
-      label="프로필"
+      label={say('Profiles')}
       value={chosen === undefined ? 'all' : `folder ${chosen}`}
       items={[
-        { id: 'all', label: '프로필 전체', group: true },
+        { id: 'all', label: say('All profiles'), group: true },
         ...folders.map((one) => ({
           id: `folder ${one.folder}`,
           label: folderName(one.folder, one.usernames),
-          note: `${count(one.photos)}장`,
+          note: say('{count} photo|{count} photos', { count: one.photos }),
         })),
       ]}
       onPick={(id) => onPick(id === 'all' ? undefined : id.slice('folder '.length))}
@@ -51,7 +53,7 @@ function Folders({
 }
 
 export function GalleryScreen({ arrived }: { arrived: number | undefined }) {
-  const { open, question, search, setSearch, editing, setEditing, ask, show, close } = usePlace();
+  const { open, question, search, setSearch, editing, setEditing, ask, show, close } = useQuestion();
   const [captions, setCaptions] = useShownCaptions();
   const [picking, setPicking] = useState(false);
   // Every photo of the list gets it, so it stays the same function.
@@ -78,7 +80,7 @@ export function GalleryScreen({ arrived }: { arrived: number | undefined }) {
         ? photos.length
         : undefined;
   const who = question.folder === undefined ? undefined : folderName(question.folder, folder?.usernames);
-  const title = `${[who, VIEWS[question.view].label].filter(Boolean).join(' · ')}${total === undefined ? '' : ` ${count(total)}장`}`;
+  const title = `${[who, VIEWS[question.view].label].filter(Boolean).join(' · ')}${total === undefined ? '' : `, ${say('{count} photo|{count} photos', { count: total })}`}`;
   const fresh = narrowed ? 0 : arrivedNow;
   const chips = Object.entries(VIEWS) as [GalleryView, (typeof VIEWS)[GalleryView]][];
 
@@ -86,25 +88,25 @@ export function GalleryScreen({ arrived }: { arrived: number | undefined }) {
     <Page>
       <PageHead title={title} name={who}>
         <TextField
-          label="캡션 찾기"
+          label={say('Search captions')}
           hideLabel
           raised
           icon="search"
           type="search"
-          placeholder="캡션에서 낱말 찾기"
+          placeholder={say('Words in a caption')}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
         <div className="gal-switch">
-          <span aria-hidden="true">캡션 함께 보기</span>
-          <Switch label="캡션 함께 보기" checked={captions} onChange={setCaptions} />
+          <span aria-hidden="true">{say('Show captions')}</span>
+          <Switch label={say('Show captions')} checked={captions} onChange={setCaptions} />
         </div>
       </PageHead>
       {/* The browser leaves one that is only cut where it is. */}
-      <div className="gal-views" role="group" aria-label="보기" onFocus={({ target }) => target.scrollIntoView({ block: 'nearest', inline: 'nearest' })}>
+      <div className="gal-views" role="group" aria-label={say('Views')} onFocus={({ target }) => target.scrollIntoView({ block: 'nearest', inline: 'nearest' })}>
         <button type="button" className="gal-folder" aria-haspopup="dialog" onClick={() => setPicking(true)}>
           <Icon name="users" />
-          {who ?? '프로필 전체'}
+          {who ?? say('All profiles')}
           <Icon name="chevron-down" />
         </button>
         {chips.map(([view, { label }]) => (
@@ -123,14 +125,14 @@ export function GalleryScreen({ arrived }: { arrived: number | undefined }) {
             scrollTo(0, 0);
           }}
         >
-          <Icon name="refresh-cw" />새 사진 {count(fresh)}장 보기
+          <Icon name="refresh-cw" />{say('Show {count} new photo|Show {count} new photos', { count: fresh })}
         </button>
       )}
       {photos && photos.length > 0 && <Grid photos={photos} captions={captions} onOpen={openPhoto} />}
       {photos?.length === 0 && (
-        <Empty icon="images" title={narrowed ? '찾는 사진이 없습니다' : VIEWS[question.view].none}>
+        <Empty icon="images" title={narrowed ? say('No photo fits') : VIEWS[question.view].none}>
           {question.view !== 'all' ? (
-            <Button onClick={() => ask({ view: 'all' })}>전체에서 보기</Button>
+            <Button onClick={() => ask({ view: 'all' })}>{say('Look in all photos')}</Button>
           ) : narrowed ? (
             <Button
               onClick={() => {
@@ -138,20 +140,20 @@ export function GalleryScreen({ arrived }: { arrived: number | undefined }) {
                 ask({ folder: undefined, words: '' });
               }}
             >
-              모든 사진 보기
+              {say('Show all photos')}
             </Button>
           ) : (
             <>
-              <p>연결한 컴퓨터의 앱에서 사진을 받으면 여기에 보입니다.</p>
-              <ButtonLink href="/app/computers">컴퓨터 보기</ButtonLink>
+              <p>{say('Photos that the app on your computers gets are shown here.')}</p>
+              <GoButton href={leadsTo('computers')}>{say('To the computers')}</GoButton>
             </>
           )}
         </Empty>
       )}
       <NotRead problem={problem} again={list.again} />
-      {(list.reading || (!photos && !problem)) && <Skeleton label="사진을 불러오는 중" height={photos ? 80 : 320} />}
+      {(list.reading || (!photos && !problem)) && <Skeleton label={say('Loading photos')} height={photos ? 80 : 320} />}
       <div ref={end} />
-      <Dialog open={picking} title="프로필 고르기" sheet onClose={() => setPicking(false)}>
+      <Dialog open={picking} title={say('Choose a profile')} sheet onClose={() => setPicking(false)}>
         <Folders
           folders={folders}
           chosen={question.folder}
@@ -170,7 +172,7 @@ export function GalleryScreen({ arrived }: { arrived: number | undefined }) {
           photos={photos ?? []}
           more={more}
           back={title}
-          place={at < 0 ? undefined : total === undefined ? `${count(at + 1)}번째` : `${count(at + 1)} / ${count(total)}`}
+          place={at < 0 ? undefined : total === undefined ? say('Number {number}', { number: count(at + 1) }) : `${count(at + 1)} / ${count(total)}`}
           editing={editing}
           onEditing={setEditing}
           onShow={(id) => show(id)}
@@ -183,4 +185,4 @@ export function GalleryScreen({ arrived }: { arrived: number | undefined }) {
 }
 
 const folderName = (folder: string, usernames: readonly string[] = []) =>
-  usernames.length ? `${usernames.join(', ')} (${folder})` : folder || '폴더 없음';
+  usernames.length ? `${usernames.join(', ')} (${folder})` : folder || say('No folder');
