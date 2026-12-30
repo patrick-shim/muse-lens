@@ -33,11 +33,22 @@ fn home() -> Home {
         ),
     );
     home.write("home/settings/database-settings/own", "inside");
-    home.write("chosen/admin_password", "chosen on the screen");
+    home.write("home/settings/admin_password", "of the installation");
+    home.write("chosen/connection", "changed on the screen");
+    home.choose_passwords();
     home.write("elsewhere/ca.crt", "certificate");
     home
 }
 impl Home {
+    /// The one on the screen now, one from before the folder was moved, and an unfinished one.
+    fn choose_passwords(&self) {
+        self.write("chosen/admin_password", "mine alone");
+        self.write(
+            "home/settings/database-settings/admin_password",
+            "mine before",
+        );
+        self.write("chosen/.pending-1.tmp", "mine next");
+    }
     fn write(&self, name: &str, text: &str) {
         let path = self.root.join(name);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -61,7 +72,7 @@ impl Home {
         let mut found = BTreeMap::new();
         for name in ["home", "chosen", "elsewhere"] {
             if self.root.join(name).exists() {
-                take(&self.root.join(name), &mut found).unwrap();
+                take(&self.root.join(name), &[], &mut found).unwrap();
             }
         }
         found
@@ -77,11 +88,15 @@ impl Home {
 fn a_backup_and_the_kept_key_bring_the_settings_of_a_lost_computer_back() {
     let home = home();
     let backup = home.backup(Some(home.sealed().unwrap()));
-    let before = home.files();
-    assert_eq!(before.len(), 5);
+    let mut before = home.files();
+    before.retain(|_, (_, content)| !content.starts_with(b"mine"));
+    assert_eq!(before.len(), 6);
     home.lose();
     let returning = Returning::read(&backup, &home.key.to_lowercase()).unwrap();
-    assert_eq!(returning.plan().unwrap().files.len(), 5);
+    let plan = returning.plan().unwrap();
+    assert_eq!(plan.files.len(), 6);
+    let outside = ["chosen/connection", "elsewhere/ca.crt"].map(|name| home.root.join(name));
+    assert_eq!(plan.outside, outside, "a person sees where else it writes");
     assert!(home.files().is_empty(), "looking changes nothing");
     returning.put_back().unwrap();
     assert_eq!(home.files(), before);
@@ -98,7 +113,7 @@ fn a_backup_and_the_kept_key_bring_the_settings_of_a_lost_computer_back() {
         .unwrap()
         .put_back()
         .unwrap();
-    assert_eq!((again.files.len(), again.there), (1, 4));
+    assert_eq!((again.files.len(), again.there), (1, 5));
 }
 #[test]
 fn other_settings_are_never_replaced() {
@@ -129,6 +144,11 @@ fn neither_the_backup_nor_another_key_tells_the_settings() {
     let text = String::from_utf8(text).unwrap();
     assert!(text.contains("operator.env") && !text.contains("recovery-keys"));
     assert!(!text.contains(&STANDARD.encode(&home.key)));
+    let bundle: Bundle = serde_json::from_str(&text).unwrap();
+    for file in &bundle.files {
+        let content = STANDARD.decode(&file.content).unwrap();
+        assert!(!content.starts_with(b"mine"), "{}", file.path.display());
+    }
     let backup = home.backup(Some(sealed));
     let manifest = fs::read_to_string(home.root.join("x.dump.manifest.json")).unwrap();
     assert!(!manifest.contains("operator.env"));
@@ -145,4 +165,25 @@ fn settings_that_are_not_whole_are_not_kept() {
     assert!(home.sealed().is_err());
     fs::remove_file(home.root.join("elsewhere/ca.crt")).unwrap();
     assert!(home.sealed().is_err());
+}
+#[test]
+fn a_path_that_hides_where_it_leads_is_refused() {
+    let home = home();
+    for path in ["x", "/srv/settings/../../etc/x", "/srv/x\nharmless"] {
+        let bundle = Bundle {
+            version: 1,
+            folder: home.settings.clone(),
+            files: vec![Kept {
+                path: path.into(),
+                mode: 0o600,
+                content: String::new(),
+            }],
+        };
+        let mut sealed = home.keys.seal(Vec::new()).unwrap();
+        sealed
+            .write_all(&serde_json::to_vec(&bundle).unwrap())
+            .unwrap();
+        let backup = home.backup(Some(STANDARD.encode(sealed.finish().unwrap())));
+        assert!(Returning::read(&backup, &home.key).is_err(), "{path}");
+    }
 }

@@ -73,6 +73,7 @@ impl Wanted<'_> {
     }
 }
 
+const SIGN_IN: &str = "화면에서 정한 관리자 비밀번호는 백업에 없습니다. 설치할 때의 비밀번호로 로그인한 뒤 다시 정하세요.";
 /// The settings of a lost computer, from a locked backup.
 pub(super) fn settings(dump: &Path, key_file: &Path, yes: Consent, out: &Out) -> Done {
     use backup::kept_settings::Returning;
@@ -80,10 +81,23 @@ pub(super) fn settings(dump: &Path, key_file: &Path, yes: Consent, out: &Out) ->
     let returning = Returning::read(dump, &key).map_err(failure)?;
     let plan = returning.plan().map_err(failure)?;
     let (facts, _) = encoded(&plan).map_err(failure)?;
+    let outside = if plan.outside.is_empty() {
+        String::new()
+    } else {
+        let paths: Vec<_> = plan
+            .outside
+            .iter()
+            .map(|path| path.display().to_string())
+            .collect();
+        format!(
+            " 그 폴더 밖에 쓸 파일은 다음과 같으니, 모르는 자리가 있으면 하지 마세요: {}.",
+            paths.join(", ")
+        )
+    };
     agreed(
         yes,
         format!(
-            "{}의 백업에 있던 설정 파일 {}개를 {}와 그 파일들이 있던 자리에 둡니다. 이미 있는 파일 {}개는 같으므로 그대로 둡니다.",
+            "{}의 백업에 있던 설정 파일 {}개를 {}와 그 파일들이 있던 자리에 둡니다.{outside} 이미 있는 파일 {}개는 같으므로 그대로 둡니다. {SIGN_IN}",
             plan.made_at.format("%Y-%m-%d %H:%M UTC"),
             plan.files.len(),
             plan.folder.display(),
@@ -92,7 +106,11 @@ pub(super) fn settings(dump: &Path, key_file: &Path, yes: Consent, out: &Out) ->
         facts,
     )?;
     let done = returning.put_back().map_err(failure)?;
-    named(out, "settings-restored", &done).map_err(failure)
+    let (mut facts, line) = encoded(&done).map_err(failure)?;
+    facts["result"] = "settings-restored".into();
+    facts["message"] = SIGN_IN.into();
+    out.tell(&facts, || format!("settings-restored {line}\n{SIGN_IN}"));
+    Ok(())
 }
 
 /// From a protected file, or as one line that is typed or piped in.

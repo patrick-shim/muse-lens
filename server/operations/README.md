@@ -245,7 +245,7 @@ start because `admin_password` in that folder cannot be read starts again withou
 
 A server from before 0.00.55 knows only the password of the installation. When one comes back, by itself or
 by hand, sign in with that one; the chosen one holds again with the next newer server. The
-zips with the secrets have only the one of the installation, too.
+zips with the secrets and the locked backups have only the one of the installation, too.
 
 ## Logs
 
@@ -677,7 +677,8 @@ First see what is lost, because the two ways differ in one step:
    ```
 
    It asks for [the recovery key](#locking-the-backups), gives it to the server again, and never replaces a file
-   that is there. Else the newest `muselens-server_..._secrets.zip` holds every file with its
+   that is there. Look at the files that it names outside the folder of the settings before you say `--yes`.
+   The password that was chosen on the screen is in no copy: sign in with the one of the installation and choose again. Else the newest `muselens-server_..._secrets.zip` holds every file with its
    whole path, and `unzip -z` prints the rights and the owner of each. Without that zip make new secrets with `init-secrets`
    and a `.env` from [env.example](../env.example); then every app has to be connected again.
 

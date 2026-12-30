@@ -1,6 +1,8 @@
 //! The settings and secrets of the server inside its backup, so that a kept recovery key and one
 //! backup are enough for another computer. They are always locked: without a key in use a backup
-//! has none. The recovery keys themselves are left out, as the one that opens this is needed first.
+//! has none. Left out are the recovery keys, as the one that opens this is needed first, and the
+//! password that the owner chose on the screen, which is theirs alone: the one of the installation
+//! signs in on the other computer.
 use super::{sealing::Keys, *};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use std::{
@@ -13,8 +15,11 @@ use std::{
 /// All of them together. The manifest, which carries them, may have a MiB.
 const LIMIT: usize = 384 * 1024;
 const DATABASE_SETTINGS: &str = "MUSELENS_DATABASE_SETTINGS_DIR";
-/// The file with the recovery keys, its lock and what is left of an unfinished one.
-const LEFT_OUT: &str = "recovery-keys.";
+/// The file with the recovery keys, its lock and what is left of an unfinished one. Then what an
+/// interrupted change of any secret left.
+const LEFT_OUT: [&str; 2] = ["recovery-keys.", "pending-"];
+/// In the folder of the settings that the owner changes on the screen.
+const CHOSEN_PASSWORD: &str = "admin_password";
 
 #[derive(Serialize, Deserialize)]
 struct Bundle {
@@ -51,10 +56,18 @@ pub(super) fn collect(settings: &DeploymentSettings, keys: &Keys) -> Result<Opti
     sealed(folder, named, keys).map(Some)
 }
 fn sealed(folder: &Path, named: impl Iterator<Item = PathBuf>, keys: &Keys) -> Result<String> {
+    let on_screen = on_screen(folder)?;
+    let chosen: Vec<_> = on_screen
+        .iter()
+        .filter_map(|folder| folder.join(CHOSEN_PASSWORD).canonicalize().ok())
+        .collect();
     let mut found = BTreeMap::new();
-    take(folder, &mut found)?;
-    for path in named.chain(elsewhere(folder)?) {
-        take(&path, &mut found)?;
+    for path in [folder.to_owned()]
+        .into_iter()
+        .chain(named)
+        .chain(on_screen)
+    {
+        take(&path, &chosen, &mut found)?;
     }
     let bundle = Bundle {
         version: 1,
@@ -80,28 +93,41 @@ fn sealed(folder: &Path, named: impl Iterator<Item = PathBuf>, keys: &Keys) -> R
 fn unkept() -> Error {
     Error::unavailable("The settings could not be put into the backup.")
 }
-/// The folder of the settings that the owner changes on the screen, when it is another one.
-fn elsewhere(folder: &Path) -> Result<Option<PathBuf>> {
+/// The folders for the settings that the owner changes on the screen: the usual one and the one
+/// that the settings name.
+fn on_screen(folder: &Path) -> Result<Vec<PathBuf>> {
     let text = match fs::read_to_string(folder.join("server.env")) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
         read => read.map_err(|_| unkept())?,
     };
-    Ok(text
+    let named = text
         .lines()
-        .filter_map(|line| line.split_once('='))
-        .find(|(key, _)| *key == DATABASE_SETTINGS)
-        .map(|(_, value)| PathBuf::from(value.trim_matches(['\'', '"'])))
-        .filter(|path| path.is_absolute() && path.exists()))
+        .filter_map(|line| line.trim().split_once('='))
+        .filter(|(key, _)| *key == DATABASE_SETTINGS)
+        .map(|(_, value)| PathBuf::from(value.trim_matches(['\'', '"'])));
+    Ok([folder.join("database-settings")]
+        .into_iter()
+        .chain(named)
+        .filter(|path| path.is_absolute() && path.exists())
+        .collect())
 }
 /// A file, or everything in a folder. Links are followed only when the settings name them.
-fn take(path: &Path, found: &mut BTreeMap<PathBuf, (u32, Vec<u8>)>) -> Result<()> {
+fn take(
+    path: &Path,
+    chosen: &[PathBuf],
+    found: &mut BTreeMap<PathBuf, (u32, Vec<u8>)>,
+) -> Result<()> {
     let about = fs::metadata(path).map_err(|_| unkept())?;
     if about.is_file() {
         let left_out = path
             .file_name()
             .and_then(|name| name.to_str())
-            .is_some_and(|name| name.trim_start_matches('.').starts_with(LEFT_OUT));
-        if left_out || !path.is_absolute() {
+            .is_some_and(|name| {
+                let name = name.trim_start_matches('.');
+                LEFT_OUT.iter().any(|start| name.starts_with(start))
+            });
+        let chosen = path.canonicalize().is_ok_and(|path| chosen.contains(&path));
+        if left_out || chosen || !path.is_absolute() {
             return Ok(());
         }
         let size = |found: &BTreeMap<_, (u32, Vec<u8>)>| -> usize {
@@ -123,13 +149,22 @@ fn take(path: &Path, found: &mut BTreeMap<PathBuf, (u32, Vec<u8>)>) -> Result<()
             let entry = entry.map_err(|_| unkept())?;
             let kind = entry.file_type().map_err(|_| unkept())?;
             if kind.is_file() || kind.is_dir() {
-                take(&entry.path(), found)?;
+                take(&entry.path(), chosen, found)?;
             }
         }
     }
     Ok(())
 }
 
+/// A path that says where it leads: whole, without a way up and with letters that can be shown.
+fn plain(path: &Path) -> bool {
+    use std::path::Component;
+    path.is_absolute()
+        && path.components().all(|part| part != Component::ParentDir)
+        && path
+            .to_str()
+            .is_some_and(|path| !path.chars().any(char::is_control))
+}
 /// The settings of a lost computer, read with the key that its owner kept.
 pub struct Returning {
     key: String,
@@ -142,6 +177,9 @@ pub struct Returned {
     pub folder: PathBuf,
     pub made_at: DateTime<Utc>,
     pub files: Vec<PathBuf>,
+    /// Those of them that are not in the folder of the settings. Whoever can write into the folder
+    /// of the backups can lock other settings with its public key, so a person looks at these.
+    pub outside: Vec<PathBuf>,
     /// These are there already as they were.
     pub there: usize,
 }
@@ -161,7 +199,8 @@ impl Returning {
         let sealed = STANDARD.decode(sealed).map_err(|_| damaged())?;
         let text = Keys::entered(key)?.unlock(&sealed)?;
         let bundle: Bundle = serde_json::from_slice(&text).map_err(|_| damaged())?;
-        if bundle.version != 1 || bundle.files.iter().any(|file| !file.path.is_absolute()) {
+        let mut paths = bundle.files.iter().map(|file| &file.path);
+        if bundle.version != 1 || !plain(&bundle.folder) || !paths.all(|path| plain(path)) {
             return Err(damaged());
         }
         Ok(Self {
@@ -194,11 +233,17 @@ impl Returning {
     }
     pub fn plan(&self) -> Result<Returned> {
         let missing = self.missing()?;
+        let files: Vec<_> = missing.iter().map(|(file, _)| file.path.clone()).collect();
         Ok(Returned {
+            outside: files
+                .iter()
+                .filter(|path| !path.starts_with(&self.bundle.folder))
+                .cloned()
+                .collect(),
             folder: self.bundle.folder.clone(),
             made_at: self.made_at,
             there: self.bundle.files.len() - missing.len(),
-            files: missing.iter().map(|(file, _)| file.path.clone()).collect(),
+            files,
         })
     }
     /// Puts back what is missing, each file whole or not at all, and then the key. One that was

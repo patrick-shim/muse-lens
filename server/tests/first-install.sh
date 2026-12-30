@@ -97,12 +97,16 @@ echo '== a computer that is lost with everything on it comes back from a locked 
 mkdir -p "$home/updates/shared" && chown -R $uid:$uid "$home/updates"
 recovery=$(operator recovery-key --show | sed -n 's/^recovery-key //p')
 said=$(operator recovery-key --saved "${recovery: -6}") || fail "$said"
+# The one that the owner chose on the screen is theirs alone, so it does not come back.
+as_operator mkdir -p -m 700 "$home/settings/database-settings"
+as_operator sh -c "umask 077; echo chosen > '$home/settings/database-settings/admin_password'"
 said=$(operator backup) || fail "$said"
 dump=$(ls -t "$home"/backups/*.dump | head -1)
 as_operator mkdir -m 700 "$work/kept"
 as_operator cp -p "$dump" "$dump.sha256" "$dump.manifest.json" "$work/kept/"
 # Everything but the keys, which are written again.
 settings() { (cd "$home/settings" && find . -type f ! -name '*recovery-keys*' -printf '%m %p ' -exec sha256sum {} \; | sort -k2); }
+rm "$home/settings/database-settings/admin_password"
 was=$(settings)
 docker rm --force "$own" >/dev/null && docker volume rm "$own" >/dev/null
 rm -rf -- "$home"
