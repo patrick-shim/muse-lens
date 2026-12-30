@@ -99,6 +99,25 @@ for (const [name, device] of Object.entries(SIZES))
       }
     });
 
+test('every screen fits before its font is there, also with a wider one', async (t) => {
+  for (const language of ['ko', 'en']) {
+    const { page, server } = await open(t, '/app', SIZES.narrow, { language });
+    await page.route('**/*.woff2', (route) => route.abort());
+    await page.addInitScript(() =>
+      document.addEventListener('DOMContentLoaded', () => {
+        const wide = new CSSStyleSheet();
+        wide.replaceSync('* { font-family: "DejaVu Sans", Verdana, sans-serif !important; }');
+        document.adoptedStyleSheets = [wide];
+      }),
+    );
+    for (const [address, korean, english] of PLACES) {
+      await page.goto(`${server.url}/app${address}`);
+      await page.locator('main, #screen').getByText(language === 'ko' ? korean : english).filter({ visible: true }).first().waitFor();
+      assert.equal(await sideways(page), 0, address);
+    }
+  }
+});
+
 test('the menu, the way back and the search lead everywhere', async (t) => {
   const { page } = await open(t, '/app', DESKTOP);
   const menu = page.getByRole('navigation', { name: '메뉴' }).first();

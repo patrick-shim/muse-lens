@@ -255,6 +255,8 @@
 }
 .cln-choosing > :only-child {
   margin-left: auto;
+  max-width: 100%;
+  white-space: normal;
 }
 .cln-meant {
   display: flex;
