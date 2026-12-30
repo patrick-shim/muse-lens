@@ -1,18 +1,17 @@
 //! The hours of the day in which the owner wants to collect. A timetable for all computers,
-//! read with the server's clock in the time of Korea. It never allows more than the pace does.
+//! read with the server's clock in the time zone of the server. It never allows more than the pace does.
+use super::zone::here;
 use crate::{Error, Result};
 use serde::{Deserialize, Serialize};
 
 const DAY: i64 = 86_400;
-/// Korea has no summer time.
-const OFFSET: i64 = 9 * 3_600;
 const MOST_WINDOWS: usize = 6;
 /// The hours may be set aside for at most this long.
 pub const LONGEST_FREE: i64 = 14 * DAY;
 /// The posts of 24 hours may be left unlimited for at most this long.
 pub const LONGEST_DAY_FREE: i64 = DAY;
 
-/// Minutes since midnight in Korea. It ends on the same day, at the latest at midnight.
+/// Minutes since midnight in the time zone of the server. It ends on the same day, at the latest at midnight.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
 )]
@@ -82,15 +81,18 @@ impl Hours {
             .day_free_until
             .is_some_and(|until| (now + 1..=now + LONGEST_DAY_FREE).contains(&until))
     }
+    /// The last midnight as the clock on the wall shows it.
     fn midnight(now: i64) -> i64 {
-        now - (now + OFFSET).rem_euclid(DAY)
+        let wall = here().wall(now);
+        wall - wall.rem_euclid(DAY)
     }
     /// Start and end of the window that is open at this time.
     fn window(&self, now: i64) -> Option<(i64, i64)> {
         let midnight = Self::midnight(now);
+        let when = |minutes: i64| here().when(midnight + minutes * 60);
         self.windows
             .iter()
-            .map(|w| (midnight + w.from * 60, midnight + w.to * 60))
+            .map(|w| (when(w.from), when(w.to)))
             .find(|(from, to)| (*from..*to).contains(&now))
     }
     /// This time, or when the next window opens after it.
@@ -104,7 +106,7 @@ impl Hours {
             .flat_map(|day| {
                 self.windows
                     .iter()
-                    .map(move |w| midnight + day + w.from * 60)
+                    .map(move |w| here().when(midnight + day + w.from * 60))
             })
             .find(|from| *from > now)
             .unwrap_or(now)
@@ -120,10 +122,15 @@ impl Hours {
             windows.map(|w| w.to - w.from).sum()
         };
         let all = length(&mut self.windows.iter());
-        let until = length(&mut self.windows.iter().filter(|w| midnight + w.to * 60 <= to));
+        let until = length(
+            &mut self
+                .windows
+                .iter()
+                .filter(|w| here().when(midnight + w.to * 60) <= to),
+        );
         let steps = (STEPS * until + all / 2) / all;
         // Even the shortest window opens something.
-        Some((midnight, to, (a_day * steps / STEPS).max(1)))
+        Some((here().when(midnight), to, (a_day * steps / STEPS).max(1)))
     }
 }
 

@@ -19,8 +19,8 @@ mapfile -t database < <(grep -oE '== --[a-z]+' "$library" | cut -c6- | sort -u)
 mapfile -t cuts < <(sed -n 's/^async fn \(of_[a-z_]*\)().*/cuts:\1/p' crates/http/tests/compact_media/cuts.rs)
 ((${#cuts[@]})) || { echo 'The tests in cuts.rs were not found.'; exit 2; }
 all=(tidy format lint tests tables "${database[@]}" rules zips)
-# These two mount and change owners.
-as_root=(backup update)
+# These mount and change owners.
+as_root=(backup update first)
 [[ $(id -u) == 0 ]] && all+=("${as_root[@]}")
 [[ ${1:-} != list ]] || { printf '%s\n' "${all[@]}"; exit 0; }
 if (($#)); then chosen=("$@"); else chosen=("${all[@]}"); fi
@@ -55,6 +55,7 @@ check() {
     zips) bash tests/code-zip.sh ;;
     backup) operator && bash tests/compact-backup.sh "$target/debug/muselens-ops" ;;
     update) operator && bash tests/server-update.sh "$target/debug" ;;
+    first) operator && bash tests/first-install.sh "$target/debug/muselens-ops" ;;
     *:*) bash "$library" "--${1%%:*}" "${1#*:}" ;;
     *) bash "$library" "--$1" ;;
   esac

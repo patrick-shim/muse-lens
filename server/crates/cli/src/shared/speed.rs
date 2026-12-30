@@ -1,7 +1,7 @@
 //! How fast is collected, in words: the app and the server tell the same.
 use crate::{
     outcome::{Done, agreed},
-    shared::{show::text, time::in_korea},
+    shared::{show::text, time::shown},
 };
 use muselens_terminal::Consent;
 use serde_json::{Value, json};
@@ -19,7 +19,7 @@ fn called(speed: &Value) -> String {
 }
 fn counted(speed: &Value) -> Option<String> {
     let counted = speed.get("counted").filter(|counted| counted.is_object())?;
-    let since = in_korea(&counted["since"]).map_or("24시간 동안".to_owned(), |at| {
+    let since = shown(&counted["since"]).map_or("24시간 동안".to_owned(), |at| {
         format!("{at}부터 다시 세어")
     });
     Some(format!(
@@ -73,10 +73,10 @@ pub(crate) fn told(speed: &Value) -> String {
         };
         lines.push(format!("지금은 {why} 하루 최대 {posts}개로 줄여 받습니다."));
     }
-    if let Some(from) = in_korea(&speed["posts_from"]) {
+    if let Some(from) = shown(&speed["posts_from"]) {
         lines.push(format!("다음 포스트는 {from}부터 엽니다."));
     }
-    if let Some(until) = in_korea(&speed["hours"]["day_free_until"]) {
+    if let Some(until) = shown(&speed["hours"]["day_free_until"]) {
         lines.push(format!("{until}까지는 하루 한도 없이 받습니다. 요청이 막혔거나 느려진 동안에는 하루 한도를 지킵니다."));
     }
     lines.join("\n")

@@ -3,7 +3,7 @@
 use crate::{
     base::{
         heard::{HEARD_AT, OPEN_SINCE},
-        reading::{TODAY, count},
+        reading::{count, midnight},
     },
     collection::pace::waiting_computers,
 };
@@ -241,15 +241,16 @@ async fn problems(connection: &mut PgConnection) -> Result<Vec<Problem>> {
 }
 
 async fn today(connection: &mut PgConnection) -> Result<TodayCounts> {
+    let today = midnight();
     let row = sqlx::query(&format!(
         "SELECT
-         (SELECT count(*) FROM library.photos WHERE added_at>={TODAY} AND added_via='collected') AS saved,
+         (SELECT count(*) FROM library.photos WHERE added_at>={today} AND added_via='collected') AS saved,
          (SELECT count(*) FROM library.receipts WHERE kind='asset' AND state='filtered'
-            AND coalesce(terminal_at,updated_at)>={TODAY}) AS without_person,
+            AND coalesce(terminal_at,updated_at)>={today}) AS without_person,
          (SELECT count(*) FROM library.receipts WHERE kind='asset' AND state IN ('deferred_error','quarantined')
-            AND coalesce(terminal_at,updated_at)>={TODAY}) AS failed,
+            AND coalesce(terminal_at,updated_at)>={today}) AS failed,
          (SELECT count(DISTINCT profile_id) FROM library.jobs WHERE state='succeeded'
-            AND finished_at>={TODAY}) AS finished"
+            AND finished_at>={today}) AS finished"
     ))
     .fetch_one(connection)
     .await

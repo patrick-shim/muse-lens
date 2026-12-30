@@ -1,6 +1,6 @@
 // How the profiles that a computer collects from by itself are told.
 import type { ChosenOfComputer, Every } from '../../../../server/generated/web-v1';
-import { koreanDate } from '../../../../ui/src/words/pace-words';
+import { monthDay } from '../../../../ui/src/words/format';
 import type { AppView, Command, ScheduleView } from './view';
 
 export const EVERY: readonly { value: Every; label: string }[] = [
@@ -9,12 +9,12 @@ export const EVERY: readonly { value: Every; label: string }[] = [
   { value: 'month', label: '한 달마다' },
 ];
 
-/** When it is their turn. The days are counted in Korea by the server. */
+/** When it is their turn. The server counts the days. */
 export function turnNote({ due, late, due_at, profiles }: ChosenOfComputer, now: string): string {
-  const day = koreanDate(due_at);
+  const day = monthDay(new Date(due_at));
   const left = `${profiles.filter((profile) => profile.left).length}개 남음`;
   if (late) return `${day}부터 받지 못함, 전체 수집이 대신 받음`;
-  if (due) return `${day === koreanDate(now) ? '오늘' : `${day}부터`} 받을 차례, ${left}`;
+  if (due) return `${day === monthDay(new Date(now)) ? '오늘' : `${day}부터`} 받을 차례, ${left}`;
   return `다음은 ${day}`;
 }
 
@@ -86,7 +86,7 @@ export function shares({ schedule, engine: { chosen }, run, directory }: Pick<Ap
     if ((plan.removed && !plan.away) || !plan.profiles.length) continue;
     const share = of(plan.computer, plan.name);
     if (plan.removed) share.gone = true;
-    else if (plan.silent) share.quiet = plan.last_seen ? `${koreanDate(plan.last_seen)}부터 소식 없음` : '아직 소식 없음';
+    else if (plan.silent) share.quiet = plan.last_seen ? `${monthDay(new Date(plan.last_seen))}부터 소식 없음` : '아직 소식 없음';
     share.parts.push({
       note: setName(plan.set),
       set: { number: plan.set, every: EVERY.find(({ value }) => value === plan.every)?.label ?? '주기마다', turn: turnNote(plan, now) },

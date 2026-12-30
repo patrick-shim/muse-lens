@@ -2,29 +2,29 @@
   "name": "MuseLens",
   "repository": "patrick-shim/muse-lens",
   "branch": "main",
-  "stage": "0.00.55",
+  "stage": "0.00.57",
   "client": {
-    "version": "0.00.55",
-    "build": 224,
+    "version": "0.00.57",
+    "build": 226,
     "contract": {
       "number": 1,
       "accepts_from": 1
     },
     "asks_below": 164,
     "notes": [
-      "수집을 쉬고 있어도 서버의 컴퓨터 목록에 지금 버전이 보입니다."
+      "받는 시간과 일정을 서버의 시간대로 보여 줍니다. 한국에서 쓰는 화면은 그대로입니다."
     ]
   },
   "server": {
-    "version": "0.00.55",
-    "build": 224,
+    "version": "0.00.57",
+    "build": 226,
     "contract": {
       "number": 1,
       "accepts_from": 1
     },
     "notes": [
-      "관리자 비밀번호를 서버의 설정 화면과 muselens server password set으로 바꿀 수 있습니다. 바꾸면 모든 브라우저에서 다시 로그인하고, 연결된 컴퓨터는 그대로입니다.",
-      "컴퓨터 목록이 쉬고 있는 앱의 버전도 바르게 보여 줍니다."
+      "받는 시간, 일정과 오늘의 수를 설치할 때 고른 시간대로 셉니다.",
+      "자동 업데이트와 매일 백업의 등록을 muselens-ops units 한 번으로 합니다."
     ]
   },
   "database": {

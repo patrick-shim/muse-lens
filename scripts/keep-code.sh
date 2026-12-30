@@ -62,7 +62,18 @@ secrets() { # settings, zip
 import os, stat, sys, zipfile
 settings, target = sys.argv[1:]
 files, missing = {}, []
+values = []
+for name in ('server.env', 'operator.env'):
+    for line in open(os.path.join(settings, name), encoding='utf-8'):
+        key, _, value = line.strip().partition('=')
+        if not key.startswith('#'):
+            values.append((key, value.strip('\'"')))
+# A password that the owner chose on the screen is theirs alone. The one of the installation is enough.
+chosen = {os.path.realpath(os.path.join(folder, 'admin_password')) for folder in
+          [os.path.join(settings, 'database-settings')] + [value for key, value in values if key == 'MUSELENS_DATABASE_SETTINGS_DIR' and value.startswith('/')]}
 def take(path, why):
+    if os.path.realpath(path) in chosen:
+        return
     if os.path.isdir(path):
         for folder, _, names in os.walk(path):
             for name in names:
@@ -74,12 +85,9 @@ def take(path, why):
     else:
         missing.append(why)
 take(settings, 'The settings')
-for name in ('server.env', 'operator.env'):
-    for line in open(os.path.join(settings, name), encoding='utf-8'):
-        key, _, value = line.strip().partition('=')
-        value = value.strip('\'"')
-        if not key.startswith('#') and value.startswith('/') and (key.endswith('_FILE') or key == 'MUSELENS_DATABASE_SETTINGS_DIR'):
-            take(value, key)
+for key, value in values:
+    if value.startswith('/') and (key.endswith('_FILE') or key == 'MUSELENS_DATABASE_SETTINGS_DIR'):
+        take(value, key)
 about = {path: os.stat(path) for path in files}
 owners = '\n'.join(f'{oct(stat.S_IMODE(at.st_mode))[2:]} {at.st_uid}:{at.st_gid} {path}' for path, at in sorted(about.items()))
 try:

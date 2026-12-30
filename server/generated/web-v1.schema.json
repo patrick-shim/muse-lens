@@ -270,9 +270,14 @@
         },
         "schedule": {
           "$ref": "#/$defs/CheckSchedule"
+        },
+        "zone": {
+          "description": "Of the times in the schedule.",
+          "type": "string"
         }
       },
       "required": [
+        "zone",
         "schedule",
         "full"
       ],
@@ -428,7 +433,7 @@
           "type": "integer"
         },
         "written_today": {
-          "description": "Written by a model since midnight in Korea.",
+          "description": "Written by a model since midnight where the server is.",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
@@ -793,7 +798,7 @@
     },
     "CheckSchedule": {
       "additionalProperties": false,
-      "description": "When the check runs by itself, in the time of Korea.",
+      "description": "When the check runs by itself, in the time zone of the server.",
       "properties": {
         "every_hours": {
           "description": "A quick one each so many hours, counted from the full one, which is also a quick one.",
@@ -1853,6 +1858,10 @@
           "minimum": 0,
           "type": "integer"
         },
+        "day": {
+          "description": "The day that is today for the server.",
+          "type": "string"
+        },
         "month": {
           "format": "uint64",
           "minimum": 0,
@@ -1880,6 +1889,7 @@
         }
       },
       "required": [
+        "day",
         "today",
         "week",
         "month",
@@ -2005,7 +2015,7 @@
       "type": "object"
     },
     "GalleryView": {
-      "description": "Which photos a list shows. The days are those of Korea.",
+      "description": "Which photos a list shows. The days are those of the server.",
       "oneOf": [
         {
           "enum": [
@@ -2107,7 +2117,7 @@
       "type": "object"
     },
     "HoursState": {
-      "description": "The hours of the day in which the owner wants to collect, in the time of Korea.",
+      "description": "The hours of the day in which the owner wants to collect, in the time zone of the server.",
       "properties": {
         "day_free_until": {
           "description": "Until then the posts of 24 hours are not limited. Every other limit stays.",
@@ -2141,6 +2151,13 @@
             "$ref": "#/$defs/Window"
           },
           "type": "array"
+        },
+        "zone": {
+          "description": "Of the windows. A server from before 0.00.57 does not tell it: Asia/Seoul.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -4666,7 +4683,7 @@
       "type": "object"
     },
     "TodayCounts": {
-      "description": "Counts since midnight in Korea.",
+      "description": "Counts since midnight where the server is.",
       "properties": {
         "photos_failed": {
           "format": "uint64",
@@ -5050,7 +5067,7 @@
     },
     "Window": {
       "additionalProperties": false,
-      "description": "Minutes since midnight in Korea. It ends on the same day, at the latest at midnight.",
+      "description": "Minutes since midnight in the time zone of the server. It ends on the same day, at the latest at midnight.",
       "properties": {
         "from": {
           "format": "int64",

@@ -9,7 +9,7 @@ import { photoPath, usePhoto } from './data';
 const BESIDE = 8;
 /** So far a finger has to move to mean the next photo. */
 const SWIPE = 60;
-/** `2026-12-24` as the day it was in Korea, whatever the clock of this computer. */
+/** `2026-12-24` as the day that the server counted, whatever the clock of this computer. */
 const day = (text: string) => {
   const [year = 0, month = 1, of = 1] = text.split('-').map(Number);
   return date(new Date(year, month - 1, of));

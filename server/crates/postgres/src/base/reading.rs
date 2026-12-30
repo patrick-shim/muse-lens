@@ -1,11 +1,20 @@
 //! What several lists and counts read alike.
-use muselens_core::{Error, Result};
+use muselens_core::{Error, Result, base::zone::here};
 use sqlx::{PgPool, Row, postgres::PgRow};
+use std::sync::LazyLock;
 use uuid::Uuid;
 
-/// Midnight in Korea, as an instant. Not `clock_timestamp()`: with that no index can find the rows.
-pub(crate) const TODAY: &str =
-    "(date_trunc('day',statement_timestamp() AT TIME ZONE 'Asia/Seoul') AT TIME ZONE 'Asia/Seoul')";
+/// Midnight where the server is, as an instant. Not `clock_timestamp()`: with that no index can
+/// find the rows.
+pub(crate) fn midnight() -> &'static str {
+    static MIDNIGHT: LazyLock<String> = LazyLock::new(|| {
+        let zone = here().name();
+        format!(
+            "(date_trunc('day',statement_timestamp() AT TIME ZONE '{zone}') AT TIME ZONE '{zone}')"
+        )
+    });
+    &MIDNIGHT
+}
 
 pub(crate) fn count(row: &PgRow, column: &str) -> Result<u64> {
     u64::try_from(row.get::<i64, _>(column))

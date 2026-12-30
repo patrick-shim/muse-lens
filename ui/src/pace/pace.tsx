@@ -5,7 +5,7 @@ import type { HoursState, SpeedChange } from '../../../server/generated/web-v1';
 import { Button, IconButton, Segmented, Select, Switch, TimeField } from '../parts/controls';
 import { count } from '../words/format';
 import { Dialog, SettingRow } from '../parts/layout';
-import { SPEEDS, countedNote, hoursNote, koreanTime, speedNote, type Pace } from '../words/pace-words';
+import { SPEEDS, countedNote, hoursNote, writtenTime, speedNote, zoneName, type Pace } from '../words/pace-words';
 
 type Change = (change: SpeedChange) => void;
 type Window = HoursState['windows'][number];
@@ -38,7 +38,7 @@ function Hours({ hours, busy, onChange }: { hours: HoursState; busy: boolean; on
         <Switch label="정한 시간에만 받기" checked={hours.on} onChange={(on) => onChange({ hours: { on } })} />
       </SettingRow>
       <Dialog open={draft !== undefined} title="받는 시간" onClose={() => setDraft(undefined)}>
-        <p className="sui-muted">한국 시간입니다. 하루에 받는 양을 시간의 길이만큼 나누어 받습니다. 나머지 시간에는 인스타그램에 아무것도 요청하지 않습니다. 자정을 넘길 때는 00:00~02:00와 22:00~24:00처럼 둘로 나눕니다.</p>
+        <p className="sui-muted">{zoneName(hours.zone)}입니다. 하루에 받는 양을 시간의 길이만큼 나누어 받습니다. 나머지 시간에는 인스타그램에 아무것도 요청하지 않습니다. 자정을 넘길 때는 00:00~02:00와 22:00~24:00처럼 둘로 나눕니다.</p>
         {draft?.map((window, at) => (
           <div key={at} className="sui-hours">
             <Time label={`${at + 1}번째 시작`} value={window.from} from={at ? draft[at - 1]!.to + STEP : 0} to={window.to - STEP} onChange={(from) => change(at, { from })} />
@@ -76,7 +76,7 @@ function Hours({ hours, busy, onChange }: { hours: HoursState; busy: boolean; on
           ) : (
             <>
               <TimeField label="쉬지 않고 받을 마지막 때" value={until} onChange={setUntil} />
-              <Button disabled={busy || koreanTime(until) === undefined} onClick={() => onChange({ free: { until: new Date(koreanTime(until)!).toISOString() } })}>
+              <Button disabled={busy || writtenTime(until) === undefined} onClick={() => onChange({ free: { until: new Date(writtenTime(until)!).toISOString() } })}>
                 정하기
               </Button>
             </>

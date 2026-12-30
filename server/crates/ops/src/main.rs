@@ -7,7 +7,7 @@ use muselens_core::{Error, ErrorKind, Result};
 use muselens_ops::{
     backup,
     base::config::DeploymentSettings,
-    observation,
+    beginning, observation,
     readiness::{contracts, probes, secrets},
 };
 use muselens_terminal::{
@@ -66,8 +66,16 @@ enum Operation {
     },
     /// 앱과 서버의 약속(contract) 파일이 이 버전의 것인지 확인하기
     VerifyContracts,
-    /// 새 컴퓨터에 이 버전의 서버를 처음 설치하고 켜기. 설정과 비밀번호 파일을 먼저 제자리에
-    /// 두고, NAS와 DB를 연결해 두세요
+    /// 빈 컴퓨터에 서버의 설정, 비밀번호와 DB를 만들기. 그다음은 install. 끊겼으면 같은 명령을
+    /// 다시 하세요. 이미 만든 것은 그대로 둡니다
+    Prepare {
+        #[command(flatten)]
+        wishes: Box<beginning::command::Prepare>,
+        #[command(flatten)]
+        yes: Consent,
+    },
+    /// 이 버전의 서버를 처음 설치하고 켜기. 새 서버는 prepare가 먼저입니다. 잃어버린 컴퓨터를
+    /// 대신할 때는 설정과 비밀번호 파일을 먼저 제자리에 두고, NAS와 DB를 연결해 두세요
     Install {
         /// 서버를 둘 폴더. 그 안에 settings가 있어야 합니다
         #[arg(long)]
@@ -77,6 +85,13 @@ enum Operation {
         package: PathBuf,
         #[command(flatten)]
         yes: Consent,
+    },
+    /// 업데이트와 백업이 스스로 돌게 하는 systemd 등록 명령을 보여 주기. 아무것도 바꾸지 않습니다.
+    /// 그대로 실행하려면 뒤에 `| sudo sh`를 붙이세요
+    Units {
+        /// install로 서버를 둔 폴더
+        #[arg(long)]
+        home: PathBuf,
     },
     #[command(flatten)]
     Configured(ConfiguredOperation),
@@ -105,9 +120,10 @@ enum ConfiguredOperation {
         /// PostgreSQL을 관리하는 계정의 이름
         #[arg(long, default_value = "postgres")]
         administrator: String,
-        /// 그 계정의 비밀번호가 든 파일. -면 표준 입력에서 한 줄을 읽습니다
+        /// 그 계정의 비밀번호가 든 파일. -면 표준 입력에서 한 줄을 읽습니다. prepare가 만든
+        /// PostgreSQL에는 필요 없고, 그 컨테이너가 없으면 빈 것으로 다시 만듭니다
         #[arg(long)]
-        password_file: PathBuf,
+        password_file: Option<PathBuf>,
         #[command(flatten)]
         yes: Consent,
     },
@@ -234,6 +250,9 @@ async fn configured(
     else {
         return work(settings, operation, out).await.map_err(failure);
     };
+    let Some(password_file) = password_file else {
+        return restore_own(&settings, &backup, yes, out).await;
+    };
     let password = administrator_password(&password_file).map_err(failure)?;
     let administrator = muselens_postgres::base::provisioning::Administrator::new(
         &settings.postgres_policy,
@@ -241,6 +260,28 @@ async fn configured(
         &password,
     );
     restore(&settings, &backup, &administrator, yes, out).await
+}
+/// Into the PostgreSQL that `prepare` made, whose superuser has a password only meanwhile.
+async fn restore_own(
+    settings: &DeploymentSettings,
+    backup: &Path,
+    yes: Consent,
+    out: &Out,
+) -> Done {
+    use beginning::postgres;
+    let home = settings
+        .postgres_container
+        .as_ref()
+        .and(settings.environment_file.parent())
+        .and_then(Path::parent)
+        .ok_or_else(|| failure(Error::invalid("This PostgreSQL needs --password-file.")))?;
+    postgres::start(home, settings).await.map_err(failure)?;
+    let done = match postgres::administrator(home, settings).await {
+        Ok(administrator) => restore(settings, backup, &administrator, yes, out).await,
+        Err(error) => Err(failure(error)),
+    };
+    let sealed = postgres::seal(home).await.map_err(failure);
+    done.and(sealed)
 }
 /// From a protected file, or as one line that is typed or piped in.
 fn administrator_password(file: &Path) -> Result<String> {
@@ -457,6 +498,53 @@ async fn work(
     Ok(())
 }
 
+async fn prepare(wishes: beginning::command::Prepare, yes: Consent, out: &Out) -> Done {
+    let beginning = wishes.read(administrator_password).map_err(failure)?;
+    let plan = beginning.look().await.map_err(failure)?;
+    let (facts, _) = encoded(&plan).map_err(failure)?;
+    let what = if plan.goes_on {
+        format!(
+            "{}에 이미 있는 설정으로 준비를 이어서 합니다. 지금 적은 다른 값은 쓰지 않습니다.",
+            plan.home.display()
+        )
+    } else {
+        let database = if plan.own_database {
+            "이 컴퓨터에 새 PostgreSQL을 만들고"
+        } else {
+            "적은 PostgreSQL에 새 DB를 만들고"
+        };
+        format!(
+            "{}에 새 서버의 설정과 비밀번호를 만들고, {database}, {}에 이 서버의 사진 폴더라는 표시를 합니다. 주소는 {}, 관리자는 {}, 시간대는 {}입니다.",
+            plan.home.display(),
+            plan.photos.display(),
+            plan.address,
+            plan.owner,
+            plan.time_zone,
+        )
+    };
+    let what = if plan.photos_known && !plan.goes_on {
+        format!(
+            "{what} 이 사진 폴더는 다른 서버가 쓰던 것입니다. 그 서버가 아직 돌고 있으면 하지 마세요. 두 서버가 같은 사진을 함께 바꾸게 됩니다."
+        )
+    } else {
+        what
+    };
+    agreed(yes, what, facts)?;
+    let prepared = beginning.run().await.map_err(failure)?;
+    let (mut facts, _) = encoded(&prepared).map_err(failure)?;
+    facts["result"] = "server-prepared".into();
+    out.tell(&facts, || {
+        format!(
+            "server-prepared\naddress: {}\nadministrator: {}\npassword: in {}\nnext: muselens-ops install --home {} --package server.tar --yes",
+            prepared.address,
+            prepared.owner,
+            prepared.password_file.display(),
+            prepared.home.display(),
+        )
+    });
+    Ok(())
+}
+
 async fn install(home: &Path, package: &Path, yes: Consent, out: &Out) -> Done {
     use muselens_ops::update;
     let absent = |_| failure(Error::invalid("The folder or the package is not there."));
@@ -530,7 +618,15 @@ async fn run(arguments: Arguments, out: &Out) -> Done {
             });
             Ok(())
         }
+        Operation::Prepare { wishes, yes } => prepare(*wishes, yes, out).await,
         Operation::Install { home, package, yes } => install(&home, &package, yes, out).await,
+        Operation::Units { home } => {
+            let script = beginning::units::commands(&home).await.map_err(failure)?;
+            out.tell(&json!({"result": "units", "script": script}), || {
+                script.trim_end().to_owned()
+            });
+            Ok(())
+        }
         Operation::Configured(operation) => {
             let environment_file = arguments
                 .environment_file

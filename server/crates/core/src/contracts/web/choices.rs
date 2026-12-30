@@ -96,9 +96,12 @@ pub struct Counted {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since: Option<Timestamp>,
 }
-/// The hours of the day in which the owner wants to collect, in the time of Korea.
+/// The hours of the day in which the owner wants to collect, in the time zone of the server.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct HoursState {
+    /// Of the windows. A server from before 0.00.57 does not tell it: Asia/Seoul.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zone: Option<String>,
     pub on: bool,
     pub windows: Vec<Window>,
     /// Until then the hours do not count.
@@ -120,6 +123,7 @@ impl HoursState {
             .filter(|_| !hours.day_counts(now))
             .and_then(time);
         Self {
+            zone: Some(crate::base::zone::here().name().into()),
             on: hours.on,
             windows: hours.windows,
             free_until: hours.free_until.filter(|at| *at > now).and_then(time),

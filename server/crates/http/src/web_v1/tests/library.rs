@@ -130,7 +130,7 @@ async fn a_connected_app_reads_and_chooses_the_speed() {
     let ten = json!("1970-01-01T01:00:00Z");
     assert_eq!(
         answer["hours"],
-        json!({"on":true,"windows":[{"from":600,"to":780},{"from":1020,"to":1320}],"opens_at":ten})
+        json!({"zone":"Asia/Seoul","on":true,"windows":[{"from":600,"to":780},{"from":1020,"to":1320}],"opens_at":ten})
     );
     let (_, answer) = from_app(&router, "PUT", path, true, r#"{"free":"once"}"#).await;
     assert_eq!(answer["hours"]["free_until"], ten);
@@ -147,7 +147,7 @@ async fn a_connected_app_reads_and_chooses_the_speed() {
     let (_, answer) = from_app(&router, "PUT", path, true, hours).await;
     assert_eq!(
         answer["hours"],
-        json!({"on":false,"windows":[{"from":0,"to":1440}]})
+        json!({"zone":"Asia/Seoul","on":false,"windows":[{"from":0,"to":1440}]})
     );
 }
 

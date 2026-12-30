@@ -7,6 +7,7 @@ programs come with the server. Nothing else has to be built or installed.
 | What | How |
 |---|---|
 | Put a server of a checkout into use, or go back | [`scripts/try-server.sh`](#a-server-that-is-not-published-yet) |
+| The first server of a home | [`muselens-ops prepare`, then `install`](#the-first-server) |
 | Published versions | go in [by themselves](#automatic-updates) |
 | Backups | [every night](#backups), with [a copy](#copies-on-another-disk) on the NAS |
 | The database is lost | [`muselens-ops restore`](#a-database-that-is-lost) |
@@ -21,6 +22,57 @@ unified/bin/muselens-ops --project-root unified/current --environment-file unifi
 
 `--help` lists its commands. The most useful ones that change nothing: `validate-config`, `check-idle`,
 `backup --verify FILE`, `backup-copies` and `verify-job-locations --job-id ID`.
+
+## The first server
+
+An empty Linux computer with Docker, an account that may use it, and the folder for the photos: a
+connected share of a NAS or a folder on a disk of its own. The account is not `root`.
+Take `server.tar` of the newest release from GitHub, then:
+
+```sh
+mkdir package && tar -xf server.tar -C package
+package/bin/muselens-ops prepare --home "$HOME/muselens" --photos /mnt/photos          # tells what it would do
+package/bin/muselens-ops prepare --home "$HOME/muselens" --photos /mnt/photos --yes
+package/bin/muselens-ops install --home "$HOME/muselens" --package server.tar --yes
+package/bin/muselens-ops units --home "$HOME/muselens" | sudo sh                        # updates and daily backups
+```
+
+Then open the address that
+`prepare` told and sign in. The apps ask for a connection there.
+
+`prepare` makes
+
+- the settings and secrets in `settings`, which only this account can read. The password of the
+  administrator comes from `--password-file`, or is a random one in `settings/admin_password`:
+  read it there, sign in, and [change it](#the-password-of-the-administrator),
+- a PostgreSQL 18 in the container `muselens-database`. Its records are in the Docker volume of the same
+  name. It listens only where containers and programs of this computer reach it, with a certificate of its own,
+- the tables, the default settings with the time zone of `--time-zone`, and the
+  registration of the photo folder, which gets a small file with its number. Photos that are in
+  it already are taken in by `muselens server archive check`.
+
+The server uses six CPUs at most, or as many as this computer has: `MUSELENS_CPU_LIMIT` in
+`settings/server.env`. When the settings move to a smaller computer, lower it, as Docker refuses more.
+
+It keeps whatever it finds, so do the same again when it was cut off. It never takes over a database
+with anything in it, a container or volume of another server, or a photo folder with a strange mark. A folder
+that another server used keeps its number, and `prepare` says so: that server must not run any more.
+
+A PostgreSQL 18 that is there already is used with `--database-host`, `--database-address`,
+`--database-ca` and `--administrator-password-file`. It needs TLS. The password of its superuser
+is used once and kept nowhere. `--outside-name` and `--proxy-address` name the outside address and the proxy
+that brings its visitors; both can come later, in the two files of `settings`.
+
+**Its own PostgreSQL** starts with the computer and stays as it is when the server is updated. Nobody can
+sign in as its superuser over the network. On this computer:
+
+```sh
+docker exec -it -u postgres muselens-database psql -d muselens
+```
+
+When the container is gone, `restore` as under [A database that is lost](#a-database-that-is-lost), but without
+`--password-file`, makes it again: with its records when the volume is there, and it then refuses
+to write over them. Without the volume it brings the newest backup. Never remove the volume: it is the database.
 
 ## Local archive captions
 
@@ -191,6 +243,10 @@ Who forgot it writes a new one into that file and restarts the container. A chan
 over the password that was chosen before, and the server then removes that one. A server that does not
 start because `admin_password` in that folder cannot be read starts again without this file.
 
+A server from before 0.00.55 knows only the password of the installation. When one comes back, by itself or
+by hand, sign in with that one; the chosen one holds again with the next newer server. The
+zips with the secrets have only the one of the installation, too.
+
 ## Logs
 
 Everything the services and the apps say goes to the standard output of the container. What the
@@ -337,23 +393,18 @@ New versions come from the repository that `release.json` names. `MUSELENS_RELEA
 `operator.env` names another one, as its API address: `https://…/repos/<owner>/<name>`. A program
 from before this setting refuses the file, so take the line out before going back to one.
 
-`muselens-ops install` makes these folders. The key and the units are installed once:
+`muselens-ops install` makes these folders. The units come once, as the operator account:
 
 ```sh
-cd "$deployment"   # the folder that holds unified/
-install -m 600 /dev/stdin unified/settings/github-token   # only for a private repository: paste the key, then Ctrl+D
-zone=Asia/Seoul   # of the people who use it. The clock of a server is often UTC
-backup_time=$(sed -n 's/^MUSELENS_BACKUP_TIME=//p' unified/settings/operator.env)   # of the daily backup
-for unit in muselens-update.service muselens-update.timer muselens-update.path muselens-backup.service muselens-backup.timer; do
-  sed "s|@HOME@|$PWD/unified|g; s|@OPERATOR@|$(id -un)|g; s|@ZONE@|$zone|g; s|@TIME@|${backup_time:-03:20}|g" "unified/current/systemd/$unit" |
-    sudo tee "/etc/systemd/system/$unit" >/dev/null
-done
-sudo systemctl daemon-reload
-sudo systemctl enable --now muselens-update.timer muselens-update.path muselens-backup.timer
+unified/bin/muselens-ops units --home "$PWD/unified"              # shows them, changes nothing
+unified/bin/muselens-ops units --home "$PWD/unified" | sudo sh
 ```
 
+Only a private repository needs a key too:
+`install -m 600 /dev/stdin unified/settings/github-token`, paste it, then Ctrl+D.
+
 - The daily backup runs at `MUSELENS_BACKUP_TIME` of `operator.env`, such as `03:20`, which is also
-  the time without it. After a change, install the units again as above: an update leaves them alone.
+  the time without it, in the time zone of the settings. After a change, install the units again as above: an update leaves them alone.
 - See what it does: `journalctl -u muselens-update` and `unified/updates/shared/status.json`.
 - Stop it: `sudo systemctl disable --now muselens-update.timer muselens-update.path`. The server
   runs on.
@@ -521,6 +572,7 @@ muselens-ops … restore --backup "$MUSELENS_BACKUP_DIR/<newest>.dump" --passwor
 muselens-ops … restore --backup "$MUSELENS_BACKUP_DIR/<newest>.dump" --password-file - --yes
 ```
 
+The PostgreSQL that `prepare` made needs no `--password-file`, and comes back empty first when it is gone. Else
 `--password-file -` reads the password of the superuser `postgres` from the keyboard or a pipe, and
 `--administrator` names another superuser. The command checks the set, makes the accounts
 and the database that are missing with the passwords of the DSN files, brings the tables in one

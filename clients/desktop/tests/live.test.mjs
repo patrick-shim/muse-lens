@@ -1,3 +1,5 @@
+// What the tests expect to read is in the time of Korea.
+process.env.TZ = 'Asia/Seoul';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
@@ -19,7 +21,7 @@ import { Own } from '../out/test/own.mjs';
 import { Pictures } from '../out/test/pictures.mjs';
 import { SIGN_IN } from '../out/test/host/instagram/instagram.mjs';
 import { SignIn } from '../out/test/sign-in.mjs';
-import { hoursNote, koreanTime, mainAction, speedNote, workChoice } from '../out/test/presentation.mjs';
+import { hoursNote, writtenTime, mainAction, speedNote, workChoice } from '../out/test/presentation.mjs';
 import { parseCommand } from '../out/test/commands.mjs';
 import { progress, state } from './fixtures/host-state.mjs';
 
@@ -484,7 +486,7 @@ test('the hours of rest say when it goes on, and collecting once ends the wait',
   assert.deepEqual(sent, []);
   assert.deepEqual(await backend.command({ type: 'free', until: 'once' }), { ok: true });
   assert.deepEqual([asked.at(-1), sent], [{ free: 'once' }, ['stop', 'resume']]);
-  const until = koreanTime('2026-01-31T13:00');
+  const until = writtenTime('2026-01-31T13:00');
   assert.equal(new Date(until).toISOString(), '2026-01-31T04:00:00.000Z');
   assert.match(hoursNote({ on: true, windows, free_until: '2026-01-31T04:00:00Z' }), /1월 31일 13:00까지는 쉬지 않습니다/);
   await backend.command({ type: 'day-limit', until });

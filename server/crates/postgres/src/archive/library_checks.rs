@@ -14,6 +14,7 @@ use muselens_core::{
         library_check::{ArchiveCheckDesk, Findings, Reread, another_question},
     },
     base::limits::LIBRARY_REREADING,
+    base::zone::here,
     contracts::{
         Timestamp,
         archive_check::{
@@ -273,6 +274,7 @@ impl ArchiveCheckDesk for LibraryChecks {
         let now = Utc::now();
         let next = |kind| schedule.on.then(|| schedule.next(kind, now).into());
         let mut status = ArchiveCheck {
+            zone: here().name().into(),
             schedule,
             next_quick: next(CheckKind::Quick),
             next_full: next(CheckKind::Full),

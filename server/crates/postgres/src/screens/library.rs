@@ -1,7 +1,7 @@
 //! What the connected apps show and set for the whole library.
 use crate::archive::part_facts::WITHOUT_CAPTION;
 use crate::{
-    base::reading::{TODAY, archive_is_there, count},
+    base::reading::{archive_is_there, count, midnight},
     collection::pace,
     profiles::configurations::ConfigurationRepository,
 };
@@ -95,9 +95,10 @@ fn state(configuration: &ValidatedConfiguration, line: f64) -> Result<PhotoChoic
 #[async_trait::async_trait]
 impl LibraryOverview for LibraryRepository {
     async fn caption_counts(&self) -> Result<CaptionCounts> {
+        let today = midnight();
         let row = sqlx::query(&format!(
             "SELECT (SELECT count(*) FROM {WITHOUT_CAPTION}) AS waiting,
-             (SELECT count(*) FROM library.captions WHERE origin='model' AND created_at>={TODAY}) AS written"
+             (SELECT count(*) FROM library.captions WHERE origin='model' AND created_at>={today}) AS written"
         ))
         .fetch_one(&self.pool)
         .await

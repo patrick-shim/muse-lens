@@ -51,8 +51,11 @@ pub async fn pool(settings: &DeploymentSettings, role: DatabaseRole) -> Result<P
         .fetch_one(&pool)
         .await
         .map_err(|_| Error::unavailable("The database endpoint identity could not be verified."))?;
-    if row.get::<String, _>("address") != settings.postgres_address.to_string()
-        || row.get::<i32, _>("port") != i32::from(settings.postgres_policy.port)
+    // In its container PostgreSQL knows only the address that Docker gave it. Its certificate
+    // has proven it already.
+    if settings.postgres_container.is_none()
+        && (row.get::<String, _>("address") != settings.postgres_address.to_string()
+            || row.get::<i32, _>("port") != i32::from(settings.postgres_policy.port))
     {
         pool.close().await;
         return Err(Error::invalid(

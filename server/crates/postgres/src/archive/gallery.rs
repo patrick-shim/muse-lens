@@ -3,13 +3,14 @@
 use crate::archive::part_facts::WITHOUT_CAPTION;
 use crate::{
     archive::cleanup::{moves, moving},
-    base::reading::{TODAY, count},
+    base::reading::{count, midnight},
     captions::owner_captions::OwnerCaptions,
 };
 use chrono::{DateTime, Utc};
 use muselens_core::{
     Error, Result,
     archive::gallery::{CaptionOutcome, Cursor, Gallery, GalleryQuestion, PhotoFile},
+    base::zone::here,
     contracts::gallery::{
         CaptionAuthor, CaptionRequest, CaptionUnwritten, CaptionsMissing, CaptionsMissingReason,
         EditedPhoto, GalleryCounts, GalleryFolder, GalleryFolders, GalleryPage, GalleryPhoto,
@@ -175,7 +176,8 @@ fn numbers(question: &GalleryQuestion) -> QueryBuilder<'_, Postgres> {
         sql.push(format!(" LEFT JOIN LATERAL {POST} post ON true"));
     }
     sql.push(" WHERE true");
-    let since = |days: u8| format!(" AND m.added_at>={TODAY}-interval '{days} days'");
+    let today = midnight();
+    let since = |days: u8| format!(" AND m.added_at>={today}-interval '{days} days'");
     sql.push(match question.view {
         GalleryView::Today => since(0),
         GalleryView::Week => since(6),
@@ -525,24 +527,27 @@ impl Gallery for GalleryRepository {
     async fn counts(&self) -> Result<GalleryCounts> {
         // All photos of the archive are gone through once for all that is counted of them. The
         // start of today is worked out once too, as for every photo it takes longer than the rest.
+        let today = midnight();
         let row = sqlx::query(&format!(
-            "SELECT here.*,
+            "SELECT here.*,to_char(statement_timestamp() AT TIME ZONE $1,'YYYY-MM-DD') AS day,
              (SELECT count(*) FROM {WITHOUT_CAPTION}) AS without_caption,
              (SELECT count(*) FROM ({CORRECTED}) m WHERE {HERE}) AS corrected,
              (SELECT count(*) FROM library.photos m WHERE m.removed_at IS NOT NULL
                AND (SELECT s.removed FROM library.photo_presence s WHERE s.file_id=m.id)) AS removed
-             FROM (SELECT count(*) AS every,count(*) FILTER (WHERE m.added_at>=(SELECT {TODAY})) AS today,
-               count(*) FILTER (WHERE m.added_at>=(SELECT {TODAY}-interval '6 days')) AS week,
-               count(*) FILTER (WHERE m.added_at>=(SELECT {TODAY}-interval '29 days')) AS month,
+             FROM (SELECT count(*) AS every,count(*) FILTER (WHERE m.added_at>=(SELECT {today})) AS today,
+               count(*) FILTER (WHERE m.added_at>=(SELECT {today}-interval '6 days')) AS week,
+               count(*) FILTER (WHERE m.added_at>=(SELECT {today}-interval '29 days')) AS month,
                count(*) FILTER (WHERE m.added_at IS NOT NULL AND m.added_via='owner') AS added
               FROM library.photos m WHERE EXISTS(SELECT FROM library.photo_locations l
                JOIN library.storage_roots r ON r.location_key=l.storage_location_key
                WHERE r.archive_uuid IS NOT NULL AND l.file_id=m.id AND l.state IN ('retained','conflicting'))) here"
         ))
+        .bind(here().name())
         .fetch_one(&self.pool)
         .await
         .map_err(crate::database_error)?;
         Ok(GalleryCounts {
+            day: row.try_get("day").map_err(crate::database_error)?,
             today: count(&row, "today")?,
             week: count(&row, "week")?,
             month: count(&row, "month")?,

@@ -141,6 +141,7 @@ export function checks(layers, server, files) {
   const known = {
     tidy: () => true,
     plans: of('plans', crates('postgres', 'ops')), backup: of('backup', reached.ops),
+    first: of('first', reached.ops),
     update: any(of('update', reached.ops), under('scripts/try-server.sh')),
     zips: of('zips', under('scripts/keep-code.sh', 'server/Cargo.', 'clients/engine/Cargo.')),
     ...Object.fromEntries(['changes', 'directory', 'identity', 'markers', 'observation', 'restore', 'rules', 'runtime', 'setup', 'tables'].map((name) => [name, of(name, crates('postgres'))])),

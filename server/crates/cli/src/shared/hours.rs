@@ -1,5 +1,5 @@
 //! In which hours is collected, as it is asked and told: the same for the app and the server.
-use crate::shared::time::{in_korea, korean_time};
+use crate::shared::time::{shown, written, zone_of};
 use serde_json::{Value, json};
 
 #[derive(clap::Args)]
@@ -13,8 +13,8 @@ pub(crate) struct HoursChange {
     /// 시간과 상관없이 받기
     #[arg(long)]
     pub off: bool,
-    /// 이때까지만 쉬지 않고 받기, 최대 2주. 한국 시간으로 적습니다. 예: "2026-01-31 13:00"
-    #[arg(long, value_parser = korean_time, conflicts_with_all = ["once", "keep"])]
+    /// 이때까지만 쉬지 않고 받기, 최대 2주. 이 컴퓨터의 시간으로 적습니다. 예: "2026-01-31 13:00"
+    #[arg(long, value_parser = written, conflicts_with_all = ["once", "keep"])]
     pub free_until: Option<i64>,
     /// 다음 받는 시간까지, 이번 한 번만 쉬지 않고 받기
     #[arg(long, conflicts_with = "keep")]
@@ -60,7 +60,7 @@ fn goes_on(opens: &str, opens_at: &Value, run: &Value) -> String {
         .as_i64()
         .filter(|until| run["state"] == "waiting" && *until >= opened + 5 * 60_000)
         .and_then(chrono::DateTime::from_timestamp_millis)
-        .and_then(|until| in_korea(&json!(until.to_rfc3339())));
+        .and_then(|until| shown(&json!(until.to_rfc3339())));
     match later {
         None => format!("지금은 쉬는 시간입니다. {opens}에 이어서 받습니다."),
         Some(until) => format!(
@@ -83,13 +83,17 @@ pub(crate) fn told(hours: &Value, run: &Value) -> String {
         .map(|w| format!("{}~{}", clock(&w["from"]), clock(&w["to"])))
         .collect();
     let mut lines = vec![match hours["on"] == true {
-        true => format!("받는 시간: {} (한국 시간)", windows.join(", ")),
+        true => format!(
+            "받는 시간: {} ({})",
+            windows.join(", "),
+            zone_of(&hours["zone"])
+        ),
         false => "시간과 상관없이 받습니다.".into(),
     }];
-    if let Some(until) = in_korea(&hours["free_until"]) {
+    if let Some(until) = shown(&hours["free_until"]) {
         lines.push(format!("{until}까지는 쉬지 않고 받습니다."));
     }
-    if let Some(opens) = in_korea(&hours["opens_at"]) {
+    if let Some(opens) = shown(&hours["opens_at"]) {
         lines.push(goes_on(&opens, &hours["opens_at"], run));
     }
     lines.join("\n")

@@ -30,7 +30,9 @@ function inRust() {
       JSON.stringify([...parts.matchAll(/include_str!\("([^"]+)"\)|("(?:[^"\\]|\\[^])*")/g)]
         .map(([, file, part]) => (file ? read(pg + file.replace(/^(\.\.\/)+/, '')) : plain(part))).join('')));
   const named = (text) => Object.fromEntries([...[...text.matchAll(/const (\w+): [ui]\d+ = ([\d_]+);/g)].map(([, name, number]) => [name, number.replaceAll('_', '')]), ...[...text.matchAll(new RegExp(String.raw`(?:const|let) (\w+)(?:: &str)?\s*=\s*(?:format!\(\s*)?(${TEXT})`, 'g'))].map(([, name, part]) => [name, plain(part)])]);
-  for (const source of sources) source.text = joined(source.text);
+  // The beginning of the day, which the server writes with the time zone of its settings.
+  const midnight = /fn midnight\(\)[^]*?format!\(\s*"([^"]+)"/.exec(read(`${pg}src/base/reading.rs`))[1].replaceAll('{zone}', 'Asia/Seoul');
+  for (const source of sources) source.text = joined(source.text).replace(/= midnight\(\);/g, `= "${midnight}";`);
   const everywhere = named(sources.map(({ text }) => text).join('\n'));
   const statements = [];
   for (const { file, text } of sources) {

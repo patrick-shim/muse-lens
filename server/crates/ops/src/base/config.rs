@@ -21,8 +21,8 @@ use uuid::Uuid;
 use crate::base::filesystem::read_private;
 
 mod values;
-pub use values::parse_environment;
 use values::*;
+pub use values::{NO_PROXY, parse_environment};
 
 const DEFAULT_RUST_IMAGE: &str = "rust:1.90.0-slim-trixie@sha256:7fa728f3678acf5980d5db70960cf8491aff9411976789086676bdf0c19db39e";
 const DEFAULT_RUNTIME_IMAGE: &str =
@@ -39,6 +39,7 @@ pub const ENVIRONMENT_KEYS: &[&str] = &[
     "MUSELENS_ADMIN_FQDN",
     "MUSELENS_ADMIN_USERNAME",
     "MUSELENS_SESSION_HOURS",
+    "MUSELENS_TIME_ZONE",
     "MUSELENS_REMEMBER_SESSION_DAYS",
     "MUSELENS_ADMIN_LOGIN_ATTEMPT_LIMIT",
     "MUSELENS_ADMIN_LOGIN_WINDOW_SECONDS",
@@ -86,6 +87,7 @@ pub const ENVIRONMENT_KEYS: &[&str] = &[
     "MUSELENS_IMAGE_EVIDENCE_DIR",
     "MUSELENS_POSTGRES_CLIENT_IMAGE",
     "MUSELENS_POSTGRES_CLIENT_NETWORK",
+    "MUSELENS_POSTGRES_CONTAINER",
     "MUSELENS_DEPLOY_WAIT_SECONDS",
     "MUSELENS_MEMORY_LIMIT",
     "MUSELENS_CPU_LIMIT",
@@ -116,6 +118,8 @@ pub struct DeploymentSettings {
     pub backup_dsn_file: PathBuf,
     pub postgres_client_image: String,
     pub postgres_client_network: String,
+    /// The container with a PostgreSQL that is only for this server.
+    pub postgres_container: Option<String>,
     pub staging_path: PathBuf,
     pub archive_path: PathBuf,
     pub archive_uuid: Uuid,
@@ -304,6 +308,10 @@ impl DeploymentSettings {
             backup_dsn_file,
             postgres_client_image,
             postgres_client_network: client_network(&values)?,
+            postgres_container: values
+                .get("MUSELENS_POSTGRES_CONTAINER")
+                .filter(|name| !name.is_empty())
+                .cloned(),
             staging_path,
             archive_path,
             archive_uuid: worker.archive_uuid,

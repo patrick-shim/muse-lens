@@ -8,8 +8,8 @@ pub(super) struct SpeedChange {
     #[arg(value_parser = crate::shared::speed::NAMES)]
     speed: Option<String>,
     /// 이때까지만 24시간의 포스트 수를 제한하지 않기, 최대 24시간. 한 시간 한도와 요청이 막힌 뒤의
-    /// 대기는 그대로입니다. 한국 시간으로 적습니다. 예: "2026-01-31 13:00"
-    #[arg(long, value_parser = crate::shared::time::korean_time)]
+    /// 대기는 그대로입니다. 이 컴퓨터의 시간으로 적습니다. 예: "2026-01-31 13:00"
+    #[arg(long, value_parser = crate::shared::time::written)]
     no_day_limit_until: Option<i64>,
     /// 다시 24시간 한도를 지키기
     #[arg(long, conflicts_with = "no_day_limit_until")]

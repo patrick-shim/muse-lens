@@ -62,6 +62,11 @@ jobs:
           mkdir "$RUNNER_TEMP/look" && tar -xf "$RUNNER_TEMP/release/server.tar" -C "$RUNNER_TEMP/look"
           "$RUNNER_TEMP/look/bin/muselens-ops" --version
           ls -lR "$RUNNER_TEMP/look"
+      - name: Install it on this computer, which has no server and no database yet
+        timeout-minutes: 10
+        run: |
+          sudo env "PATH=$PATH" bash server/tests/first-install.sh \
+            "$RUNNER_TEMP/look/bin/muselens-ops" "$RUNNER_TEMP/release/server.tar"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: server

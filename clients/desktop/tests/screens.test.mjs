@@ -1,4 +1,6 @@
 // The real screens in a browser: every one with the keyboard alone, and the way of a new owner.
+// What the tests expect to read is in the time of Korea.
+process.env.TZ = 'Asia/Seoul';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright';

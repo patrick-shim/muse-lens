@@ -123,7 +123,11 @@ impl Installation<'_> {
         self.host.load(&release, build).await?;
         point_to(&self.home.join("current"), &format!("releases/{build}"))?;
         point_to(&self.home.join("bin"), "current/bin")?;
-        self.host.start(&release).await?;
+        self.host.start(&release).await.map_err(|_| {
+            Error::unavailable(
+                "Docker could not start the server. See: docker ps --all, and docker logs with the name of its container. Then do this again.",
+            )
+        })?;
         if !self.host.works(&release, &self.installed.version).await {
             return Err(Error::unavailable(
                 "The server started but does not answer as it should. See its log, then do this again.",

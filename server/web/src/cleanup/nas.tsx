@@ -21,6 +21,7 @@ import {
   count,
   requestProblem,
   until,
+  zoneName,
 } from 'muselens-ui';
 import type {
   ArchiveCheck,
@@ -266,7 +267,7 @@ function Schedule({ check, plan }: { check: ArchiveCheck; plan: Plan }) {
           </SettingRow>
           <SettingRow
             title="모든 사진 다시 읽기"
-            note={`날마다 이 시각부터 나누어 읽어 깨진 사진을 찾습니다. 한국 시간${check.next_full ? `, 다음은 ${until(new Date(check.next_full))}` : ''}`}
+            note={`날마다 이 시각부터 나누어 읽어 깨진 사진을 찾습니다. ${zoneName(check.zone)}${check.next_full ? `, 다음은 ${until(new Date(check.next_full))}` : ''}`}
           >
             <TextField
               label="모든 사진을 다시 읽기 시작할 시각"

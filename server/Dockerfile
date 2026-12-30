@@ -109,7 +109,8 @@ USER ${GATEWAY_UID}:${GATEWAY_GID}
 EXPOSE 8080
 STOPSIGNAL SIGTERM
 
-# The single maintained deployment target; preceding runtime stages supply its assets.
+# The single maintained deployment target; preceding runtime stages supply its assets. It runs as
+# the account that installed the server, whatever its number is, so that one has to read everything.
 FROM worker AS unified
 USER root
 RUN apt-get update && apt-get install --yes --no-install-recommends curl \
@@ -119,8 +120,7 @@ COPY --from=profile-manager /usr/local/bin/muselens-profile-manager /usr/local/b
 COPY --from=gateway /usr/bin/caddy /usr/local/bin/caddy
 COPY --from=gateway /etc/caddy/Caddyfile /etc/caddy/Caddyfile
 RUN sed -i 's/reverse_proxy apis:8000/reverse_proxy 127.0.0.1:8000/g; s/reverse_proxy profile-manager:8000/reverse_proxy 127.0.0.1:8001/g' /etc/caddy/Caddyfile \
-    && chown ${APP_UID}:${APP_GID} /etc/caddy/Caddyfile \
-    && chmod 0400 /etc/caddy/Caddyfile
+    && chmod 0444 /etc/caddy/Caddyfile
 COPY --chmod=0555 scripts/unified-runtime.sh /usr/local/bin/muselens-backend
 ENV XDG_CONFIG_HOME=/tmp/config XDG_DATA_HOME=/tmp/data
 USER ${APP_UID}:${APP_GID}

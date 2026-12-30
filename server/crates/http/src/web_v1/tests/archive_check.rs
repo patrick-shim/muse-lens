@@ -21,6 +21,7 @@ impl ArchiveCheckDesk for Desk {
     async fn status(&self) -> Result<ArchiveCheck> {
         self.call("status".into());
         Ok(ArchiveCheck {
+            zone: "Asia/Seoul".into(),
             schedule: CheckSchedule::default(),
             next_quick: None,
             next_full: None,

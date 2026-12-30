@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use super::Timestamp;
 
-/// Which photos a list shows. The days are those of Korea.
+/// Which photos a list shows. The days are those of the server.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum GalleryView {
@@ -65,8 +65,10 @@ pub struct GalleryPage {
 }
 
 /// How many photos each view holds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct GalleryCounts {
+    /// The day that is today for the server.
+    pub day: String,
     pub today: u64,
     pub week: u64,
     pub month: u64,

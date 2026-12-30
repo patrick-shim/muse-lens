@@ -59,7 +59,7 @@ muselens app profiles retry ACCOUNT --post CODE --slide 3   # saves one of them 
 muselens app photo-choice any_trace --from 0.2      # draws it for all computers
 muselens app speed fast                # slow, normal or fast, for all computers
 muselens app speed --no-day-limit-until "2026-01-31 13:00" # at most 24 hours ahead; --day-limit ends it
-muselens app hours --windows 10-13,17-22 # only in these hours (Korean time); --off, --once, --keep
+muselens app hours --windows 10-13,17-22 # only in these hours (time zone of the server); --off, --once, --keep
 muselens app hours --free-until "2026-01-31 13:00" # no rest until then
 muselens app captions show             # the computers that write captions, and those that are only offered
 muselens app captions accept http://PC:11434 # uses an offered one: photos go there from now on
