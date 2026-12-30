@@ -88,6 +88,9 @@ Filename: "{app}\MuseLens.exe"; Parameters: "--show"; Flags: nowait skipifsilent
 [Registry]
 Root: HKCU; Subkey: "Software\MuseLens"; ValueType: dword; ValueName: "Build"; ValueData: "{#WindowsBuild}"; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "Software\MuseLens"; ValueType: string; ValueName: "Revision"; ValueData: "{#Revision}"; Flags: uninsdeletevalue
+; The app itself asks Windows to begin it with the computer, in the name of its AppUserModelID.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "kr.co.neostation.MuseLens"; Flags: uninsdeletevalue dontcreatekey
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"; ValueType: none; ValueName: "kr.co.neostation.MuseLens"; Flags: uninsdeletevalue dontcreatekey
 
 [Code]
 const

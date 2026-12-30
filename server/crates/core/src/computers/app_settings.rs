@@ -113,7 +113,7 @@ pub const APP_SETTINGS: &[AppSetting] = &[
     AppSetting {
         name: "auto_resume",
         kind: Kind::Switch,
-        default: Default::Switch(false),
+        default: Default::Switch(true),
         words: "켜면 자동으로 이어서 수집",
         applies: Applies::NextStart,
     },

@@ -24,6 +24,7 @@ import { Judged } from './photos/judged';
 import { PhotoTrial } from './photos/photo-trial';
 import { Presence } from './window/presence';
 import { AppSettings, settingsBefore } from './server/app-settings';
+import { LoginItem } from './base/login-item';
 import { Own } from './base/own';
 import { Pictures } from './photos/pictures';
 import { hasRoom } from './base/room';
@@ -65,6 +66,8 @@ let log: Log | undefined;
 let central: CentralLog | undefined;
 let engine: EngineBackend | undefined;
 let own: Own | undefined;
+/** None for a copy that is not installed. */
+let loginItem: LoginItem | undefined;
 /** Keeps what went wrong in the log. */
 function keepError(error: unknown, code = 'error') {
   const text = format(error);
@@ -271,13 +274,6 @@ function seen() {
   machine?.watch(watched && !!engine?.host && engine.view().settings.ticker);
 }
 
-/** The server may have changed it just before the app was closed, so it is compared with what the system was told. */
-function startsWithComputer(atLogin: boolean) {
-  if (!app.isPackaged || !own || own.state.atLogin === atLogin) return;
-  app.setLoginItemSettings({ openAtLogin: atLogin, args: ['--hidden'] });
-  own.change({ atLogin });
-}
-
 function follow(before: AppView, view: AppView) {
   if (window && !window.isDestroyed()) {
     if (!window.webContents.isCrashed()) window.webContents.send('muselens:changed', view);
@@ -296,7 +292,7 @@ function follow(before: AppView, view: AppView) {
   if (before.settings.ticker !== view.settings.ticker) seen();
   if (before.settings.autoMinimize !== view.settings.autoMinimize) serverScreens?.look();
   if (before.settings.autoMinimize !== view.settings.autoMinimize || before.engine.instagram !== view.engine.instagram) presence?.look();
-  startsWithComputer(view.settings.autoResume);
+  loginItem?.wants(view.settings.autoResume);
   alarms?.look(view);
   const ended = longRunEnded(before, view);
   if (ended) notify(ended.title, ended.body);
@@ -496,6 +492,8 @@ async function start() {
   else updater?.start();
   lookSignedIn();
   if (hasIcons) tray = new TrayIcon(engine.view(), act);
+  if (app.isPackaged)
+    loginItem = new LoginItem({ app, platform: process.platform, own, log: (level, fields) => log!.write(level, fields), tell: (words) => engine!.tell(words) });
   const leavesCopies = leaveCopies();
   let last = engine.view();
   const note = runInto(log!);

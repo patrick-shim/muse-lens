@@ -142,7 +142,7 @@ async fn what_an_app_had_before_counts_only_where_nothing_was_set() {
     assert_eq!(held(&answer, "theme").0, json!("dark"));
     assert_eq!(
         held(&answer, "auto_resume"),
-        (json!(false), AppSettingFrom::Default)
+        (json!(true), AppSettingFrom::Default)
     );
 }
 

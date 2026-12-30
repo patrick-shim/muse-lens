@@ -15,7 +15,7 @@ export const APP_SETTINGS = {
   },
   "auto_resume": {
     "applies": "next_start",
-    "default": false,
+    "default": true,
     "values": [
       true,
       false
