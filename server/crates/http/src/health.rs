@@ -27,7 +27,7 @@ use muselens_postgres::{
     },
     screens::progress::ProgressRepository,
 };
-use muselens_release::Shelf;
+use muselens_release::{Shelf, shelf::Rehearsal};
 use parts::{Backup, Facts, parts};
 use std::{
     path::{Path, PathBuf},

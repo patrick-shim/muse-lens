@@ -9,6 +9,7 @@ use muselens_core::contracts::{
     Timestamp,
     updates::{OfferedUpdate, UpdateStatus},
 };
+use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File},
     io::{ErrorKind, Read, Write},
@@ -20,6 +21,18 @@ const STATUS: &str = "status.json";
 const AGREED: &str = "agreed";
 const BACKED_UP: &str = "backed-up";
 const COPIED: &str = "backup-copied";
+const REHEARSED: &str = "backup-rehearsed.json";
+
+/// What is known of restoring the newest backup for a trial.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Rehearsal {
+    /// When it was tried for the first time.
+    pub since: Timestamp,
+    /// When it worked the last time.
+    pub proven: Option<Timestamp>,
+    /// When a backup could not be restored. Nothing once a later one could.
+    pub failed: Option<Timestamp>,
+}
 
 #[derive(Debug, Clone)]
 pub struct Shelf {
@@ -92,6 +105,10 @@ impl Shelf {
     pub fn copied(&self) -> Option<Timestamp> {
         Timestamp::parse(read(&self.shared.join(COPIED), 64)?.trim()).ok()
     }
+    /// Nothing before the first trial, and with a program on the host that does not try.
+    pub fn rehearsed(&self) -> Option<Rehearsal> {
+        serde_json::from_str(&read(&self.shared.join(REHEARSED), 1024)?).ok()
+    }
     pub fn agree(&self, build: i64) -> Result<()> {
         replace(&self.answers, AGREED, build.to_string().as_bytes())
     }
@@ -123,6 +140,22 @@ impl Shelf {
     }
     pub fn note_copy(&self, at: &Timestamp) -> Result<()> {
         replace(&self.shared, COPIED, at.to_string().as_bytes())
+    }
+    /// How a trial ended. With neither, it could not be tried.
+    pub fn note_rehearsal(&self, now: &Timestamp, proven: bool, failed: bool) -> Result<()> {
+        let mut known = self.rehearsed().unwrap_or_else(|| Rehearsal {
+            since: now.clone(),
+            proven: None,
+            failed: None,
+        });
+        if proven {
+            known.proven = Some(now.clone());
+            known.failed = None;
+        } else if failed {
+            known.failed = Some(now.clone());
+        }
+        let text = serde_json::to_vec(&known).map_err(std::io::Error::from)?;
+        replace(&self.shared, REHEARSED, &text)
     }
     pub fn agreed(&self) -> Option<i64> {
         read(&self.answers.join(AGREED), 32)?.trim().parse().ok()
@@ -263,6 +296,30 @@ mod tests {
         assert_eq!(shelf.backed_up(), Some(next));
         fs::write(shelf.shared.join(BACKED_UP), "2026-").unwrap();
         assert_eq!(shelf.backed_up(), None);
+    }
+
+    #[test]
+    fn a_trial_is_known_until_a_later_one_ends_otherwise() {
+        let root = tempfile::tempdir().unwrap();
+        let shelf = Shelf::new(root.path());
+        shelf.prepare().unwrap();
+        let [one, two, three] = [1, 2, 3].map(|day| {
+            let at = format!("2027-01-0{day}T03:20:00Z");
+            Timestamp::parse(&at).unwrap()
+        });
+        assert_eq!(shelf.rehearsed(), None);
+        let known = || {
+            let known = shelf.rehearsed().unwrap();
+            (known.since, known.proven, known.failed)
+        };
+        shelf.note_rehearsal(&one, false, false).unwrap();
+        assert_eq!(known(), (one.clone(), None, None));
+        shelf.note_rehearsal(&two, true, false).unwrap();
+        assert_eq!(known(), (one.clone(), Some(two.clone()), None));
+        shelf.note_rehearsal(&three, false, true).unwrap();
+        assert_eq!(known(), (one.clone(), Some(two), Some(three.clone())));
+        shelf.note_rehearsal(&three, true, false).unwrap();
+        assert_eq!(known(), (one, Some(three), None));
     }
 
     #[test]

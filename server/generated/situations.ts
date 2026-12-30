@@ -1267,6 +1267,12 @@ export const PROBLEMS: Record<
     "toldAfter": 0,
     "tone": "warn"
   },
+  "backup_unproven": {
+    "text": "쓰는 DB와 사진은 그대로입니다. 서버 컴퓨터에서 muselens-ops backup --rehearse를 실행하면 까닭을 알 수 있습니다. 한 번 되살아나면 사라집니다.",
+    "title": "백업을 시험 삼아 되살리지 못했습니다",
+    "toldAfter": 0,
+    "tone": "warn"
+  },
   "chosen_late": {
     "text": "{count}개 프로필이 예정일을 3일 넘겼습니다. 맡은 컴퓨터의 앱을 켜면 바로 받습니다. 켤 수 없으면 다른 컴퓨터에서 맡거나 전체 수집을 시작해 주세요.",
     "title": "골라 둔 프로필을 며칠째 받지 못했습니다",

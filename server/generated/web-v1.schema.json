@@ -3434,6 +3434,11 @@
           "const": "database_unsafe",
           "description": "The database was told not to wait for its disk, so a power cut can cost records.",
           "type": "string"
+        },
+        {
+          "const": "backup_unproven",
+          "description": "The newest backup could not be restored for a trial. `at` is when one last could.",
+          "type": "string"
         }
       ]
     },

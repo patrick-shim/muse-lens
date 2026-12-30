@@ -89,15 +89,14 @@ async fn load(
             OsString::from("--interactive"),
             OsString::from(&settings.postgres_client_image),
         ]);
-        arguments.extend(process::arguments(&[
-            "pg_restore",
-            "--dbname=service=muselens_core",
-            "--single-transaction",
-            "--no-owner",
-            "--no-acl",
-        ]));
-        let dump = sealing::open(settings, open_private(&set.path, MAX_BACKUP_BYTES)?)?;
-        process::docker_in(&arguments, Duration::from_secs(3600), dump).await
+        pg_restore(
+            settings,
+            arguments,
+            "service=muselens_core",
+            set,
+            Duration::from_secs(3600),
+        )
+        .await
     }
     .await;
     let _ = std::fs::remove_file(service);
@@ -105,15 +104,39 @@ async fn load(
     result
 }
 
-async fn count(settings: &DeploymentSettings, made_at: DateTime<Utc>) -> Result<Restored> {
-    let pool = probes::pool(settings, DatabaseRole::Runtime).await?;
-    let (profiles, posts, photos) = sqlx::query_as(
+/// Everything of a set, or nothing. `arguments` lead to the container that has the program.
+pub(super) async fn pg_restore(
+    settings: &DeploymentSettings,
+    mut arguments: Vec<OsString>,
+    connection: &str,
+    set: &VerifiedBackup,
+    limit: Duration,
+) -> Result<()> {
+    arguments.extend(process::arguments(&[
+        "pg_restore",
+        &format!("--dbname={connection}"),
+        "--single-transaction",
+        "--no-owner",
+        "--no-acl",
+    ]));
+    let dump = sealing::open(settings, open_private(&set.path, MAX_BACKUP_BYTES)?)?;
+    process::docker_in(&arguments, limit, dump).await
+}
+
+/// Profiles, posts and photos.
+pub(super) async fn counts(pool: &sqlx::PgPool) -> Result<(i64, i64, i64)> {
+    sqlx::query_as(
         "SELECT (SELECT count(*) FROM library.profiles),(SELECT count(*) FROM library.posts),
  (SELECT count(*) FROM library.photos)",
     )
-    .fetch_one(&pool)
+    .fetch_one(pool)
     .await
-    .map_err(|_| Error::unavailable("The restored records could not be counted."))?;
+    .map_err(|_| Error::unavailable("The restored records could not be counted."))
+}
+
+async fn count(settings: &DeploymentSettings, made_at: DateTime<Utc>) -> Result<Restored> {
+    let pool = probes::pool(settings, DatabaseRole::Runtime).await?;
+    let (profiles, posts, photos) = counts(&pool).await?;
     pool.close().await;
     Ok(Restored {
         database: settings.postgres_policy.database.clone(),

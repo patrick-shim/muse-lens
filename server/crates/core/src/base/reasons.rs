@@ -94,6 +94,8 @@ pub enum ProblemKind {
     RecordsBroken,
     /// The database was told not to wait for its disk, so a power cut can cost records.
     DatabaseUnsafe,
+    /// The newest backup could not be restored for a trial. `at` is when one last could.
+    BackupUnproven,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

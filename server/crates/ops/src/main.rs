@@ -111,6 +111,10 @@ enum ConfiguredOperation {
         /// DB를 바꾸기 직전의 백업: 지우지 않고, 다음 복사 때 두 번째 폴더에도 갑니다
         #[arg(long, conflicts_with_all = ["verify", "scheduled"])]
         before_change: bool,
+        /// 가장 새 매일의 백업을 임시 DB에 되살려 보고 지우기. 쓰는 DB와 백업은 그대로입니다.
+        /// .dump 파일을 적으면 그것을 해 봅니다. 매일의 백업이 한 달에 한 번 스스로 합니다
+        #[arg(long, value_name = "FILE", num_args = 0..=1, conflicts_with_all = ["verify", "scheduled", "before_change"])]
+        rehearse: Option<Option<PathBuf>>,
     },
     /// 백업에서 잃어버린 DB를 다시 만들기. 빈 DB에만 하고, 없는 계정과 DB는 만듭니다
     Restore {
@@ -214,6 +218,24 @@ fn tell_damaged(sets: &[String]) {
             damaged = sets.len(),
             "Scheduled sets are damaged here and were not copied"
         );
+    }
+}
+/// The last step of a daily backup, once a month. The backup is there whatever comes of it, and
+/// the server tells the owner when this does not work.
+async fn rehearse_when_due(settings: &DeploymentSettings) {
+    if !backup::rehearsal::is_due(settings) {
+        return;
+    }
+    match backup::rehearsal::rehearse(settings, None).await {
+        Ok(done) => tracing::info!(
+            event = "backup_rehearsed",
+            count = done.photos,
+            duration_ms = done.seconds * 1000,
+            "The backup was restored for a trial"
+        ),
+        Err(error) => {
+            tracing::warn!(event="backup_not_rehearsed",error_type=%error.code,detail=%error.message,"The backup could not be restored for a trial")
+        }
     }
 }
 fn report(out: &Out, found: &impl serde::Serialize) -> Result<()> {
@@ -341,7 +363,12 @@ async fn work(
             verify,
             scheduled,
             before_change,
+            rehearse,
         } => {
+            if let Some(path) = rehearse {
+                let done = backup::rehearsal::rehearse(&settings, path.as_deref()).await?;
+                return named(out, "backup-rehearsed", &done);
+            }
             let mut copied = None;
             let mut locked = None;
             let path = if let Some(path) = verify {
@@ -387,6 +414,7 @@ async fn work(
                 } else {
                     backup::copies::none_expected(&settings);
                 }
+                rehearse_when_due(&settings).await;
                 locked = Some(made.locked);
                 made.path
             } else if before_change {
@@ -741,7 +769,8 @@ mod tests {
             Operation::Configured(ConfiguredOperation::Backup {
                 verify: None,
                 scheduled: true,
-                before_change: false
+                before_change: false,
+                rehearse: None
             })
         ));
         assert!(matches!(

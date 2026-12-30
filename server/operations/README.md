@@ -383,6 +383,7 @@ unified/
                              before the first one, and not there with a program that notes none
   updates/shared/backup-copied  the same for the newest backup with a copy in the second folder.
                              Not there without a second folder
+  updates/shared/backup-rehearsed.json  whether the newest backup could be restored for a trial
   updates/answers            the owner's answer (the only folder that the container writes)
   updates/memory.json        what the updater has to remember, with updates/inbox and updates/work
 ```
@@ -527,6 +528,20 @@ scheduled set that is incomplete, altered or from another endpoint is neither
 counted nor removed; the run reports how many there are. Each run first removes what a killed run
 left: unfinished scheduled dumps and its private working folder. What it cannot remove is reported
 and never stops a backup.
+
+### Trying a backup
+
+Once a month, after a daily backup, the newest one is restored for a trial, and each night until that
+works. It takes the way of `restore`, into a PostgreSQL that is made for it in Docker, that no network
+reaches and that is removed afterwards. The database in use and the backups stay as they are. When a
+backup could not be restored, or none was tried for 45 days, the server and the apps tell it.
+
+```sh
+muselens-ops … backup --rehearse                # the newest daily one, now
+muselens-ops … backup --rehearse SET.dump       # this one, for example a copy that was brought back
+```
+
+It needs room on the disk of Docker: twelve times the dump and 2 GiB. With less it is not tried.
 
 ### Locking the backups
 

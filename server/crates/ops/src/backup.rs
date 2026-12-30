@@ -8,6 +8,7 @@ pub mod key_command;
 mod manifest;
 mod names;
 mod publication;
+pub mod rehearsal;
 pub mod restoring;
 mod retention;
 pub mod sealing;
@@ -22,7 +23,7 @@ use std::{
 };
 
 use chrono::{DateTime, Utc};
-use muselens_core::{Error, Result};
+use muselens_core::{Error, ErrorKind, Result};
 use muselens_postgres::base::{connection::DatabaseRole, schema};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
