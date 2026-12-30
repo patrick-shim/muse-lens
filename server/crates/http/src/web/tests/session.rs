@@ -11,6 +11,7 @@ async fn the_first_address_and_a_session_that_holds_lead_to_the_screens() {
         addresses: Addresses {
             home: "https://example.invalid".into(),
             outside: None,
+            all_outside: false,
         },
     });
     for (method, path, session, status, leads) in [
@@ -26,7 +27,14 @@ async fn the_first_address_and_a_session_that_holds_lead_to_the_screens() {
         ("GET", "/login", false, 200, None),
         ("POST", "/logout", false, 303, Some("/login")),
         // The pages of before.
-        ("GET", "/jobs", true, 404, None),
+        ("GET", "/jobs", false, 303, Some("/app/collections")),
+        (
+            "GET",
+            "/configuration",
+            true,
+            303,
+            Some("/app/settings?view=range"),
+        ),
         ("POST", "/profiles/delete", true, 404, None),
     ] {
         let mut request = Request::builder().method(method).uri(path);

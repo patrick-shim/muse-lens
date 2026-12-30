@@ -445,6 +445,7 @@ fn state(fake: Arc<Fake>, streams: usize) -> (WebV1State, watch::Sender<bool>) {
         addresses: Addresses {
             home: "http://127.0.0.1:8081".into(),
             outside: Some(ORIGIN.into()),
+            all_outside: false,
         },
         profiles: fake.clone(),
         progress: fake.clone(),

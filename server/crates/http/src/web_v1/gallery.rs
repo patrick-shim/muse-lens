@@ -125,7 +125,6 @@ impl FromRef<GalleryState> for WebV1State {
 
 pub(crate) fn routes() -> Routes<GalleryState> {
     Routes::new()
-        .get("/app/gallery", pages::page)
         .get("/web/v1/photos", list)
         .get("/web/v1/photos/counts", counts)
         .get("/web/v1/photos/folders", folders)

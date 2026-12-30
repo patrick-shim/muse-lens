@@ -57,17 +57,7 @@ pub(super) fn unavailable_administration_routes(reason: &Error) -> axum::Router 
                 )
             }),
         );
-    for path in [
-        "/",
-        "/app",
-        "/app/cleanup",
-        "/app/computers",
-        "/app/gallery",
-        "/app/profiles",
-        "/app/progress",
-        "/app/settings",
-        "/login",
-    ] {
+    for path in web_v1::SCREENS.into_iter().chain(["/", "/login"]) {
         router = router.route(path, get(administration.clone()));
     }
     router.fallback(unavailable)

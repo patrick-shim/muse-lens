@@ -26,7 +26,6 @@ impl FromRef<SpeedDesk> for WebV1State {
 
 pub(crate) fn routes() -> Routes<SpeedDesk> {
     Routes::new()
-        .get("/app/settings", pages::page)
         .get("/web/v1/speed", show)
         .post("/web/v1/speed", change)
         .get("/web/v1/photo-choice", choice)

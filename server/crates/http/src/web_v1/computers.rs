@@ -55,7 +55,6 @@ impl ComputersState {
 
 pub(crate) fn routes() -> Routes<ComputersState> {
     Routes::new()
-        .get("/app/computers", super::pages::page)
         .get("/web/v1/computers", list)
         .get("/web/v1/computers/installers/{file}", installer)
         .post("/web/v1/computers/code", code)

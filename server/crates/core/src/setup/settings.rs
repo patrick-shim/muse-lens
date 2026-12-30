@@ -56,6 +56,14 @@ fn integer(
 }
 
 /// The folder shared with the updater on the host, where one is set up.
+/// `yes` or `no`, and `no` where nothing is said.
+fn agreed(values: &BTreeMap<String, String>, key: &str) -> Result<bool> {
+    match value(values, key, "no") {
+        "yes" => Ok(true),
+        "no" => Ok(false),
+        _ => Err(Error::invalid(&format!("{key} must be yes or no."))),
+    }
+}
 fn updates(values: &BTreeMap<String, String>) -> Result<Option<PathBuf>> {
     const KEY: &str = "MUSELENS_UPDATES_DIR";
     values
@@ -343,6 +351,8 @@ pub struct ProfileProcessSettings {
     pub admin_username: String,
     pub base_url: String,
     pub admin_public_url: String,
+    /// The outside address opens the photos, the computers and the settings too.
+    pub admin_opens_all: bool,
     pub bind_address: String,
     pub port: u16,
     pub session_hours: u32,
@@ -411,6 +421,7 @@ impl ProfileProcessSettings {
             updates: updates(values)?,
             base_url: origin(values, "MUSELENS_BASE_URL", "http")?,
             admin_public_url: origin(values, "MUSELENS_ADMIN_PUBLIC_URL", "https")?,
+            admin_opens_all: agreed(values, "MUSELENS_ADMIN_OPENS_ALL")?,
             session_hours: integer(values, "MUSELENS_SESSION_HOURS", 12, 1, 168)? as u32,
             log_level: log_level(values)?,
             request_timeout_seconds: integer(

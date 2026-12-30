@@ -267,7 +267,7 @@ fn by_address(settings: &ProfileProcessSettings, screens: Screens) -> Result<axu
     let outside = url::Url::parse(&settings.admin_public_url)
         .map_err(|_| Error::invalid("The ingress origin is invalid."))?;
     let outside = boundary::authority(&outside)?;
-    let (home_router, outside_router) = screens.routers();
+    let (home_router, outside_router) = screens.routers(settings.admin_opens_all);
     Ok(routers::by_address(
         outside,
         boundary::protect(home_router, ingress(&settings.base_url)?),
@@ -310,6 +310,7 @@ async fn administration(
         addresses: Addresses {
             home: settings.base_url.clone(),
             outside: Some(settings.admin_public_url.clone()),
+            all_outside: settings.admin_opens_all,
         },
     };
     let desk: Arc<dyn MaintenanceDesk> = Arc::new(

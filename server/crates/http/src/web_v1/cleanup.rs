@@ -39,7 +39,6 @@ impl FromRef<CleanupState> for WebV1State {
 
 pub(crate) fn routes() -> Routes<CleanupState> {
     Routes::new()
-        .get("/app/cleanup", pages::page)
         .get("/web/v1/duplicates/same", same)
         .get("/web/v1/duplicates/same/plan", same_plan)
         .post("/web/v1/duplicates/same/keep-one", keep_one)

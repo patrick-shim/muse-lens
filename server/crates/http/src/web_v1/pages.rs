@@ -12,6 +12,20 @@ const PHONE_PROGRAM: &str = include_str!("../../../../web/dist/phone.js");
 const PHONE_MANIFEST: &str = include_str!("../../../../web/dist/phone.webmanifest");
 const PAGE: &str = include_str!("../../../../web/dist/index.html");
 
+/// The screens. Each opens at home and outside: the page holds nothing, and what it shows comes
+/// from `/web/v1`, where each address answers only what it opens.
+pub(crate) const SCREENS: [&str; 9] = [
+    "/app",
+    "/app/cleanup",
+    "/app/collections",
+    "/app/computers",
+    "/app/gallery",
+    "/app/profiles",
+    "/app/progress",
+    "/app/server",
+    "/app/settings",
+];
+
 /// Every screen is one page. Without a session it leads to signing in and back.
 pub(super) async fn page(
     State(s): State<WebV1State>,

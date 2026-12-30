@@ -55,7 +55,11 @@ pub fn router(state: WebState) -> Router {
     routes().with_state(state)
 }
 pub(crate) fn routes() -> Routes<WebState> {
-    Routes::new()
+    FORMER
+        .into_iter()
+        .fold(Routes::new(), |routes, (path, now)| {
+            routes.get(path, move || async move { Redirect::to(now) })
+        })
         .get("/", || async { Redirect::to(FIRST) })
         .get("/login", login_page)
         .post("/login", login)
@@ -64,6 +68,16 @@ pub(crate) fn routes() -> Routes<WebState> {
 }
 /// The screen that opens by itself.
 const FIRST: &str = "/app";
+/// Where the pages of earlier versions went. Somebody may have kept a link to one.
+const FORMER: [(&str, &str); 7] = [
+    ("/audit", "/app/server?view=changes"),
+    ("/clients", "/app/computers"),
+    ("/configuration", "/app/settings?view=range"),
+    ("/jobs", "/app/collections"),
+    ("/photos", "/app/gallery?view=all"),
+    ("/profiles", "/app/profiles"),
+    ("/storage", "/app/server?view=storage"),
+];
 
 fn invalid() -> HttpError {
     Error::invalid("Form validation failed.").into()
