@@ -37,9 +37,14 @@ package/bin/muselens-ops install --home "$HOME/muselens" --package server.tar --
 package/bin/muselens-ops units --home "$HOME/muselens" | sudo sh                        # updates and daily backups
 ```
 
-Then open the address that
-`prepare` told and sign in. The apps ask for a connection there. `install` also says how to
+`install` ends with the address and with what comes next: the last line above and how to
 [lock the backups](#locking-the-backups).
+
+Then the first photo. Open the address in a browser and sign in as the administrator. On a Mac or a PC
+install the app of the newest release on GitHub. It asks for the same address and shows six digits;
+accept the same digits in the browser. The app gets the settings of the server before it begins,
+so change them there first if they are to be others. Add a profile, press collect, and sign in to
+Instagram in the app.
 
 `prepare` makes
 

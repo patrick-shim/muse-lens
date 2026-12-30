@@ -1,5 +1,6 @@
 //! The first server on a computer: what is asked before, and what is told.
 use super::*;
+use muselens_core::PRODUCT_REPOSITORY;
 
 pub(super) async fn prepare(wishes: beginning::command::Prepare, yes: Consent, out: &Out) -> Done {
     let beginning = wishes.read(secret_from).map_err(failure)?;
@@ -84,10 +85,19 @@ pub(super) async fn install(home: &Path, package: &Path, yes: Consent, out: &Out
     installation.run().await.map_err(failure)?;
     let locks = backup::key_command::is_locking(&settings);
     out.tell(
-        &json!({"result": "server-installed", "build": build, "backups_locked": locks}),
+        &json!({
+            "result": "server-installed",
+            "build": build,
+            "address": settings.base_url,
+            "backups_locked": locks,
+        }),
         || {
-            let next = to_lock(&home, locks);
-            format!("server-installed build {build}{next}")
+            format!(
+                "server-installed build {build}\naddress: {}\nnext, for updates and daily backups: {1}/bin/muselens-ops units --home {1} | sudo sh{2}\nnext, on a Mac or PC: get the app from the newest release of {PRODUCT_REPOSITORY} on GitHub and give it the address, then accept its six digits there in the browser.",
+                settings.base_url,
+                home.display(),
+                to_lock(&home, locks),
+            )
         },
     );
     Ok(())

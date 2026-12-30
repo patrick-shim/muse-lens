@@ -13,6 +13,7 @@ export async function check({ site, server }, accounts = [...site.accounts.keys(
   for (const [path, sum] of await server.files()) {
     if (path.startsWith('.instagram-tmp/')) server.wasCut || say(`left in the temporary folder: ${path}`);
     else if (path.startsWith('.muselens-trash/')) trash.set(path, sum);
+    else if (path === '.muselens-server') continue; // The mark of the server that keeps this folder.
     else if (path !== '.instagram-archive-id') files.set(path, sum);
   }
   const places = await server.rows(`SELECT l.relative_path AS path, p.sha256 FROM photo_locations l JOIN photos p ON p.id=l.file_id WHERE l.state='retained'`);

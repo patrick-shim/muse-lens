@@ -17,6 +17,7 @@ const SETTLE = 60_000;
 const RESTS = '쉬는 중입니다. 시간이 되면 저절로 이어서 합니다. 지금 바꾸려면 자동으로 이어서 하지 않기를 먼저 눌러 주세요.';
 
 const BUSY = '받는 중에는 바꿀 수 없습니다. 일시정지한 뒤 골라 주세요.';
+const UNPREPARED = '서버에서 설정을 아직 받지 못해 시작하지 않았습니다. 잠시 뒤 다시 눌러 주세요.';
 const MISSED = '고른 프로필로 바꾸지 못했습니다. 프로필을 다시 골라 주세요.';
 
 /** Whose work begins next. Nobody's name stands for all profiles. */
@@ -45,8 +46,8 @@ type Parts = {
   /** The host knows something new that it tells only a moment later. */
   read(state: HostState): void;
   trace(): Promise<void>;
-  /** What a new app needs before its first work. */
-  prepared(): Promise<void>;
+  /** Whether what a new app needs before its first work is here. It waits a while, as long as `holds`. */
+  prepared(holds: () => boolean): Promise<boolean>;
   /** Work is about to begin. */
   begins(): void;
   changed(): void;
@@ -296,9 +297,10 @@ export class Orders {
       }
     }
     if (BEGINS.includes(command.type)) {
-      await this.#parts.prepared();
+      const prepared = await this.#parts.prepared(holds);
       // The owner may have thought better of it meanwhile, and be on the page.
       if (!holds()) return NOTHING;
+      if (!prepared) return this.#parts.refuse(UNPREPARED);
       this.#parts.begins();
       await this.#parts.trace();
     }
