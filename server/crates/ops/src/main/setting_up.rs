@@ -1,0 +1,90 @@
+//! The first server on a computer: what is asked before, and what is told.
+use super::*;
+
+pub(super) async fn prepare(wishes: beginning::command::Prepare, yes: Consent, out: &Out) -> Done {
+    let beginning = wishes.read(secret_from).map_err(failure)?;
+    let plan = beginning.look().await.map_err(failure)?;
+    let (facts, _) = encoded(&plan).map_err(failure)?;
+    let what = if plan.goes_on {
+        format!(
+            "{}에 이미 있는 설정으로 준비를 이어서 합니다. 지금 적은 다른 값은 쓰지 않습니다.",
+            plan.home.display()
+        )
+    } else {
+        let database = if plan.own_database {
+            "이 컴퓨터에 새 PostgreSQL을 만들고"
+        } else {
+            "적은 PostgreSQL에 새 DB를 만들고"
+        };
+        format!(
+            "{}에 새 서버의 설정과 비밀번호를 만들고, {database}, {}에 이 서버의 사진 폴더라는 표시를 합니다. 주소는 {}, 관리자는 {}, 시간대는 {}입니다.",
+            plan.home.display(),
+            plan.photos.display(),
+            plan.address,
+            plan.owner,
+            plan.time_zone,
+        )
+    };
+    let what = if plan.photos_known && !plan.goes_on {
+        format!(
+            "{what} 이 사진 폴더는 다른 서버가 쓰던 것입니다. 그 서버가 아직 돌고 있으면 하지 마세요. 두 서버가 같은 사진을 함께 바꾸게 됩니다."
+        )
+    } else {
+        what
+    };
+    agreed(yes, what, facts)?;
+    let prepared = beginning.run().await.map_err(failure)?;
+    let (mut facts, _) = encoded(&prepared).map_err(failure)?;
+    facts["result"] = "server-prepared".into();
+    out.tell(&facts, || {
+        format!(
+            "server-prepared\naddress: {}\nadministrator: {}\npassword: in {}\nnext: muselens-ops install --home {} --package server.tar --yes",
+            prepared.address,
+            prepared.owner,
+            prepared.password_file.display(),
+            prepared.home.display(),
+        )
+    });
+    Ok(())
+}
+
+pub(super) async fn install(home: &Path, package: &Path, yes: Consent, out: &Out) -> Done {
+    use muselens_ops::update;
+    let absent = |_| failure(Error::invalid("The folder or the package is not there."));
+    let home = home.canonicalize().map_err(absent)?;
+    let package = package.canonicalize().map_err(absent)?;
+    let settings = update::settings_of(&home).map_err(failure)?;
+    probes::validate_secret_material(&settings).map_err(failure)?;
+    let host = update::DockerHost {
+        home: home.clone(),
+        settings: &settings,
+    };
+    let build = muselens_core::SERVER_BUILD;
+    let installation = update::Installation {
+        home: &home,
+        package: &package,
+        installed: update::Installed {
+            version: muselens_core::SERVER_VERSION.into(),
+            build,
+        },
+        database: probes::compact_digest(),
+        host: &host,
+    };
+    let missing = installation.look().await.map_err(failure)?;
+    agreed(
+        yes,
+        format!(
+            "{}에 서버 {}(빌드 {build})을 설치하고 켭니다. 새로 만들 폴더는 {}개입니다. 같은 DB와 NAS를 쓰는 다른 서버가 켜져 있으면 안 됩니다. 옛 컴퓨터가 정말 꺼져 있는지 먼저 확인하세요.",
+            home.display(),
+            muselens_core::SERVER_VERSION,
+            missing.len(),
+        ),
+        json!({"home": home, "build": build, "folders_to_make": missing}),
+    )?;
+    installation.run().await.map_err(failure)?;
+    out.tell(
+        &json!({"result": "server-installed", "build": build}),
+        || format!("server-installed build {build}"),
+    );
+    Ok(())
+}
