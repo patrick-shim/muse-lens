@@ -30,7 +30,8 @@ pub async fn owner(settings: &DeploymentSettings, take: bool) -> Result<Owner> {
         staging_root: settings.archive_path.clone(),
         archive_root: settings.archive_path.clone(),
         archive_uuid: settings.archive_uuid,
-        require_mount: true,
+        // On this computer it may be a plain folder. One whose NAS is away has no sentinel.
+        require_mount: false,
     };
     let named = tokio::task::spawn_blocking(move || files.owner())
         .await
