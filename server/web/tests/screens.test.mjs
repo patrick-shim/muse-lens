@@ -17,8 +17,9 @@ let browser;
 before(async () => (browser = await chromium.launch()));
 after(() => browser.close());
 
-async function open(t, path, device = PHONE, options) {
-  const server = await serve(options);
+async function open(t, path, device = PHONE, state = {}) {
+  const server = await serve();
+  Object.assign(server.state, state);
   const context = await browser.newContext({ ...device, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
   context.setDefaultTimeout(10_000);
   const page = await context.newPage();
@@ -42,34 +43,100 @@ async function open(t, path, device = PHONE, options) {
 const rows = (page) => page.getByRole('list', { name: '프로필' }).getByRole('listitem');
 const sideways = (page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+const koreanWords = (page) =>
+  page.evaluate(() => {
+    const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const found = [];
+    while (words.nextNode()) if (/[가-힣]/.test(words.currentNode.data) && words.currentNode.parentElement.checkVisibility()) found.push(words.currentNode.data);
+    // Names that somebody gave are in any language.
+    return found.filter((text) => !/데모|거실|작업|서재|복사본|정리 전|한국어/.test(text));
+  });
 const smallTargets = (page) =>
   page.evaluate(() =>
     [...document.querySelectorAll('button, input, a')]
+      .filter((e) => !e.closest('.sui-sr'))
       .map((e) => [e, (e.closest('.sui-input') ?? e).getBoundingClientRect()])
       .filter(([, box]) => box.width && (box.width < 43.5 || box.height < 43.5))
       .map(([e, box]) => `${e.ariaLabel ?? e.textContent} ${box.width}x${box.height}`),
   );
 
-test('both screens fit a phone and a desktop with 1,000 profiles and three computers', async (t) => {
-  for (const [name, device] of Object.entries({
-    narrow: { ...PHONE, viewport: { width: 320, height: 700 } },
-    phone: PHONE,
-    desktop: DESKTOP,
-  })) {
-    for (const path of ['/app', '/app/profiles']) {
-      const { page } = await open(t, path, device);
-      await page.getByText(path === '/app' ? '작업 PC' : '프로필 1,000개').first().waitFor();
-      assert.equal(await sideways(page), 0, `${name} ${path}`);
-      if (name !== 'desktop') assert.deepEqual(await smallTargets(page), [], `${name} ${path}`);
-      assert.equal(await page.locator('img[src*="photo"]').count(), 0);
-    }
-  }
+/** Every place of the menu, and words that are there once it was read, in both languages. */
+const PLACES = [
+  ['', '작업 PC', '작업 PC'],
+  ['/gallery?view=today', 'chestnut long', 'chestnut long'],
+  ['/cleanup?view=same', '남길 사진', 'Stays'],
+  ['/cleanup?view=similar', '가장 큼', 'Largest'],
+  ['/cleanup?view=trash', '되돌리기', 'Put back'],
+  ['/cleanup?view=nas', '미리 보기', 'Preview'],
+  ['/profiles', '프로필 1,000개', '1,000 profiles'],
+  ['/collections?view=now', 'demo_haru_0001', 'demo_haru_0001'],
+  ['/collections?view=history', 'demo_', 'demo_'],
+  ['/computers', '거실 Mac', 'Mac'],
+  ['/server?view=health', '서버 0.00.12', 'Server 0.00.12'],
+  ['/server?view=storage', '새 사진을 여기에 저장', 'Save new photos here'],
+  ['/server?view=changes', '수집을 시작함', 'A collection was started'],
+  ['/settings?view=collecting', '받을 사진', 'Photos to save'],
+  ['/settings?view=range', '받을 포스트', 'Posts to collect'],
+  ['/settings?view=captions', '캡션이 없는 사진', 'Photos without a caption'],
+  ['/settings?view=apps', '화면과 창', 'Look and window'],
+  ['/settings?view=nas', 'NAS', 'NAS'],
+  ['/settings?view=notifications', '알림', 'Notifications'],
+  ['/settings?view=logs', '로그', 'Logs'],
+  ['/settings?view=security', '새 비밀번호', 'New password'],
+];
+const SIZES = { narrow: { ...PHONE, viewport: { width: 320, height: 700 } }, phone: PHONE, tablet: { ...PHONE, viewport: { width: 820, height: 1180 } }, desktop: DESKTOP };
+for (const [name, device] of Object.entries(SIZES))
+  for (const language of ['ko', 'en'])
+    test(`every screen fits: ${name}, ${language}`, async (t) => {
+      const { page, server } = await open(t, '/app', device, { language });
+      for (const [address, korean, english] of PLACES) {
+        await page.goto(`${server.url}/app${address}`);
+        await page.locator('main, #screen').getByText(language === 'ko' ? korean : english).filter({ visible: true }).first().waitFor();
+        assert.equal(await sideways(page), 0, address);
+        if (device !== DESKTOP) assert.deepEqual(await smallTargets(page), [], address);
+        // A phrase without its Korean, or one that never became a phrase.
+        if (language === 'en') assert.deepEqual(await koreanWords(page), [], address);
+      }
+    });
+
+test('the menu, the way back and the search lead everywhere', async (t) => {
+  const { page } = await open(t, '/app', DESKTOP);
+  const menu = page.getByRole('navigation', { name: '메뉴' }).first();
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await menu.getByRole('link', { name: '프로필' }).click();
+  await page.waitForURL('**/app/profiles');
+  await menu.getByRole('link', { name: '프로필', exact: true }).and(page.locator('[aria-current="page"]')).waitFor();
+  await page.waitForFunction(() => document.title.startsWith('프로필 · '));
+  await menu.getByRole('link', { name: '서버' }).click();
+  await page.getByRole('link', { name: '저장 공간' }).click();
+  await page.waitForURL('**/app/server?view=storage');
+  await button('뒤로').click();
+  await button('뒤로').click();
+  await page.waitForURL('**/app/profiles');
+  await button('앞으로').click();
+  await page.waitForURL('**/app/server');
+  // Without a mouse, from anywhere.
+  await page.keyboard.press('/');
+  await page.getByRole('dialog', { name: '이동' }).waitFor();
+  await page.keyboard.type('휴지통');
+  await page.getByRole('dialog').getByRole('link', { name: /휴지통/ }).first().waitFor();
+  await page.keyboard.press('Enter');
+  await page.waitForURL('**/app/cleanup?view=trash');
+});
+
+test('an address that is not at home says why a screen stays closed', async (t) => {
+  const { page } = await open(t, '/app/settings?view=apps', DESKTOP, { home: false });
+  // What opens there is shown instead.
+  await page.getByRole('link', { name: '알림' }).waitFor();
+  assert.equal(await page.getByRole('link', { name: '화면과 창' }).count(), 0);
+  await page.goto(page.url().replace(/settings.*/, 'gallery'));
+  await page.getByText('이 화면은 집에서만 열립니다').waitFor();
 });
 
 test('progress says what runs where, what waits and why, and what happened today', async (t) => {
   const { page } = await open(t, '/app');
   await page.getByText('컴퓨터 3대가 수집하고 있습니다.').waitFor();
-  const queue = page.getByRole('list', { name: '기다리는 일' }).getByRole('listitem');
+  const queue = page.getByRole('list', { name: '기다림' }).getByRole('listitem');
   assert.equal(await queue.count(), 8, 'a long queue leaves the rest in sight');
   await page.getByRole('button', { name: '42개 더 보기' }).click();
   assert.equal(await queue.count(), 50);
@@ -166,7 +233,7 @@ test('search, filters and further pages reach every profile', async (t) => {
   const { page } = await open(t, '/app/profiles');
   await rows(page).first().waitFor();
   assert.equal(await rows(page).count(), 100);
-  await page.getByRole('button', { name: /더 보기/ }).scrollIntoViewIfNeeded();
+  await page.getByRole('button', { name: /더 보기 \(/ }).scrollIntoViewIfNeeded();
   await page.waitForFunction(() => document.querySelectorAll('.sui-row').length >= 200);
   await page.getByLabel('프로필 찾기').fill('_0999');
   await page.getByText('프로필 1개').waitFor();
@@ -378,9 +445,10 @@ test('a change whose answer was lost is repeated as the same request', async (t)
 
 test('a new version is shown, and one that changes the database asks once', async (t) => {
   const { page, server } = await open(t, '/app');
+  await page.getByText('· 앱 0.00.12').first().waitFor();
+  await page.goto(`${server.url}/app/server`);
   await page.getByText('서버 0.00.12').waitFor();
   await page.getByText('DB 3').waitFor();
-  await page.getByText('· 클라이언트 0.00.12').first().waitFor();
   await page.getByText('최신 버전입니다.').waitFor();
   const next = { version: '0.00.13', build: 162, notes: ['갤러리 추가'], changes_database: true };
   server.state.update = { ...server.state.update, state: 'waiting_for_owner', next };
@@ -402,7 +470,7 @@ test('a new version is shown, and one that changes the database asks once', asyn
 });
 
 test('all work is stopped with one button and started again', async (t) => {
-  const { page, server } = await open(t, '/app/progress');
+  const { page, server } = await open(t, '/app/server');
   await page.getByRole('button', { name: '모두 멈추기' }).click();
   await page.getByRole('dialog').getByRole('button', { name: '멈추기', exact: true }).click();
   await page.getByText('하던 일을 마치고 있습니다').waitFor();
@@ -437,6 +505,6 @@ test('the committed build is the build of the sources', async (t) => {
   await promisify(execFile)(process.execPath, [script, fresh]);
   const list = async (dir) => [...(await readdir(dir)), ...(await readdir(join(dir, 'assets')))].sort();
   assert.deepEqual(await list(committed), await list(fresh));
-  for (const file of ['index.html', 'assets.rs'])
+  for (const file of ['index.html', 'pages.css', 'assets.rs'])
     assert.equal(await readFile(join(committed, file), 'utf8'), await readFile(join(fresh, file), 'utf8'));
 });

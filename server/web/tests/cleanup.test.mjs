@@ -70,7 +70,7 @@ test('only the files of the question move, and only after a yes', async (t) => {
   assert.equal(await copies.count(), 2);
   assert.equal(await copies.first().isChecked(), true);
 
-  await page.getByRole('radio', { name: '휴지통' }).click();
+  await page.getByRole('link', { name: '휴지통' }).click();
   await title(page, '휴지통 4장');
   await page.getByRole('button', { name: `${first.name} 되돌리기` }).click();
   await title(page, '휴지통 3장');
@@ -192,10 +192,6 @@ test('the last file of an opened photo goes only after a warning, and the photo 
 
 test('away from home there is nothing to tidy up', async (t) => {
   const { page } = await open(t, 'progress', DESKTOP, (state) => (state.home = false));
-  await button(page, '프로필').first().waitFor();
-  assert.equal(await button(page, '사진 정리').count(), 0);
-  // The old screens are closed there as well.
-  assert.equal(await page.getByRole('link', { name: '이전 관리 화면' }).count(), 0);
-  const { page: home } = await open(t, 'progress', DESKTOP);
-  await home.getByRole('link', { name: '이전 관리 화면' }).waitFor();
+  await page.getByRole('link', { name: '프로필' }).first().waitFor();
+  assert.equal(await page.getByRole('link', { name: '사진 정리' }).count(), 0);
 });

@@ -239,6 +239,10 @@
   gap: var(--space-8);
   margin-top: var(--space-10);
 }
+.sui-notice-actions .sui-button {
+  max-width: 100%;
+  white-space: normal;
+}
 /* Where there is room, what can be done stands beside the words and takes no line. */
 @container notice (min-width: 760px) {
   .sui-notice-body:has(> .sui-notice-actions) {

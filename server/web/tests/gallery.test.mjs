@@ -39,7 +39,7 @@ const caption = (page) => page.locator('.gal-caption');
 test('the gallery fits, its rows are straight, and it goes on to the last photo', async (t) => {
   for (const device of [DESKTOP, PHONE, { ...PHONE, viewport: { width: 320, height: 640 } }]) {
     const { page } = await open(t, '?view=all', device);
-    await title(page, '전체 349장');
+    await title(page, '전체, 349장');
     await tiles(page).first().waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
     const rows = await tiles(page).evaluateAll((all) => {
@@ -75,9 +75,9 @@ test('the gallery fits, its rows are straight, and it goes on to the last photo'
 
 test('views, folders and words narrow the list, and the address keeps them', async (t) => {
   const { page } = await open(t);
-  await title(page, '오늘 40장');
+  await title(page, '오늘, 40장');
   await page.getByRole('button', { name: /^캡션 없음/ }).click();
-  await title(page, '캡션 없음 15장');
+  await title(page, '캡션 없음, 15장');
   await tiles(page).getByText('캡션이 없습니다').first().waitFor();
   await button(page, '프로필 전체').click();
   await page.getByRole('radio', { name: /demo_minseo, demo_minseo.daily \(데모 민서\)/ }).click();
@@ -173,7 +173,7 @@ test('a new caption is asked for, called off, taken, and an earlier one brought 
 
 test('new photos are told and wait until the owner wants to see them', async (t) => {
   const { page, server, gallery } = await open(t, '?view=today', DESKTOP);
-  await title(page, '오늘 40장');
+  await title(page, '오늘, 40장');
   await page.clock.install();
   gallery.photos.unshift({ ...gallery.photos[0], id: 350 });
   server.state.progress.today.photos_saved += 1;
@@ -199,7 +199,8 @@ test('photos stay at home, and a photo nobody can draw says so', async (t) => {
   await page.goto(`${away.url}/app`);
   await page.getByText('실시간').waitFor();
   await page.waitForTimeout(300);
-  assert.equal(await page.getByRole('button', { name: '갤러리' }).count(), 0);
+  await page.getByRole('link', { name: '프로필' }).first().waitFor();
+  assert.equal(await page.getByRole('link', { name: '갤러리' }).count(), 0);
 
   const { page: home } = await open(t, '?view=today&photo=345', DESKTOP, (state) => state.gallery.broken.add(345));
   await home.getByText('이 사진을 보여 줄 수 없습니다').waitFor();

@@ -75,9 +75,16 @@
   gap: var(--space-8);
 }
 .web-name {
+  display: inline-flex;
+  align-items: center;
   color: inherit;
   font-weight: var(--weight-bold);
   text-decoration: none;
+}
+@media (pointer: coarse) {
+  .web-name {
+    min-height: var(--target);
+  }
 }
 .web-name:hover {
   text-decoration: underline;
@@ -111,6 +118,16 @@
 }
 .sui-panel-head > a {
   color: var(--text-2);
+}
+/* As high as a finger needs it, and the head of the panel stays as it was. */
+.sui-panel-head :is(h2, a) > a,
+.sui-panel-head > a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--target);
+  min-height: var(--target);
+  margin-block: calc(var(--space-10) * -1);
 }
 .sui-panel-head a:hover {
   text-decoration: underline;

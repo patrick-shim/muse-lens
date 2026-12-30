@@ -70,7 +70,7 @@ export function Captions({
         >
           <TextArea
             ref={area}
-            label={say('New caption')}
+            label={say('Caption being written')}
             rows={5}
             value={text}
             readOnly={busy}

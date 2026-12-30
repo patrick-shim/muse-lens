@@ -25,8 +25,19 @@ const PLACES = [
   ['/cleanup?view=trash', /되돌리기/, '아주 지울 사진 고르기'],
   ['/cleanup?view=nas', /마지막 결과/],
   ['/computers', /043 741/],
-  ['/settings', /컴퓨터의 앱/],
-  ['/settings', /컴퓨터의 앱/, '시간 바꾸기'],
+  ['/collections?view=now', /demo_haru_0001/],
+  ['/collections?view=history', /demo_/],
+  ['/server?view=health', /서버 0.00.12/],
+  ['/server?view=storage', /새 사진을 여기에 저장/],
+  ['/server?view=changes', /수집을 시작함/],
+  ['/settings?view=collecting', /컴퓨터에서/],
+  ['/settings?view=collecting', /컴퓨터에서/, '시간 바꾸기'],
+  ['/settings?view=range', /날짜와 포스트/],
+  ['/settings?view=captions', /캡션이 없는 사진/, '자세한 설정'],
+  ['/settings?view=apps', /화면과 창/],
+  ['/settings?view=logs', /로그/, '자세한 설정'],
+  ['/settings?view=security', /새 비밀번호/],
+  ['/progress', /컴퓨터 3대가/, '이동'],
 ];
 for (const [address, words, press] of PLACES)
   test(`the keyboard reaches everything: ${address || '/'} ${press ?? ''}`, async (t) => {

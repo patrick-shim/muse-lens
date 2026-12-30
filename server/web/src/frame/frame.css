@@ -14,7 +14,10 @@ html {
   z-index: 30;
   top: var(--space-8);
   left: var(--space-8);
-  padding: var(--space-10) var(--space-16);
+  display: flex;
+  align-items: center;
+  min-height: var(--target);
+  padding: 0 var(--space-16);
   border-radius: var(--radius-control);
   background: var(--ink);
   color: var(--on-ink);
@@ -162,6 +165,11 @@ html {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.frame-trail a {
+  min-width: var(--target);
+  line-height: calc(var(--target) - 2 * var(--space-4));
+  text-align: center;
+}
 .frame-trail a:hover {
   background: var(--surface-2);
 }
@@ -219,6 +227,8 @@ html {
   flex: none;
   display: flex;
   align-items: center;
+  justify-content: center;
+  min-width: var(--target);
   min-height: var(--target);
   padding: 0 2px;
   color: var(--text-2);
@@ -275,7 +285,7 @@ html {
 /* Less room: the menu keeps its drawings, and says its words to who points at them. */
 @media (min-width: 701px) and (max-width: 1100px) {
   .frame {
-    --frame-side: 66px;
+    --frame-side: calc(var(--target) + 2 * var(--space-12) + 1px);
   }
   .frame-brand,
   .frame-group a {

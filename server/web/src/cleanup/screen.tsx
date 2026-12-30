@@ -29,7 +29,7 @@ function SameView({ place }: Shown) {
   );
   return (
     <>
-      <Head place={place} title={list.page ? say('{count} identical photo|{count} identical photos', { count: list.page.total }) : say('Identical photos')} lead={say('No file moves unless you choose it.')} />
+      <Head place={place} title={list.page ? say('{count} photo is there twice or more|{count} photos are there twice or more', { count: list.page.total }) : say('Identical photos')} lead={say('No file moves unless you choose it.')} />
       <Same list={list} />
     </>
   );
