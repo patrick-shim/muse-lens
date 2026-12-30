@@ -1,6 +1,6 @@
 // What this app itself keeps and no other computer needs. Its settings are in `app-settings.ts`.
 import { isSituation, type Situation } from '../../../../../ui/src/words/words';
-import { UNREAD } from '../../../../../server/generated/situations';
+import { UNREAD } from '../../../../../ui/src/words/situations';
 import type { Missed, UnreadFile } from '../../shared/view';
 import { isFields, readSmall, writeSmall, type Unreadable } from './small-file';
 

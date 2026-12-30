@@ -15,6 +15,7 @@ import { accountName, pasted, said } from './manage-profiles/words';
 import type { ProfileFilter, useProfiles } from './profile-list';
 import { ProfileList } from './profiles';
 import type { ProfileRequests } from './requests';
+import { say } from '../words/say';
 
 export { accountName };
 
@@ -53,16 +54,16 @@ function NothingShown({
   onAdd?: () => void;
 }) {
   const [title, words] = search
-    ? ['찾는 프로필이 없습니다', '이름이나 폴더의 일부만 입력해도 됩니다.']
+    ? [say('No such profile'), say('A part of the name or folder is enough.')]
     : archived
-      ? ['뺀 프로필이 없습니다', '프로필을 빼면 여기에 남습니다.']
-      : ['프로필이 없습니다', '프로필 추가를 눌러 시작하세요.'];
+      ? [say('No removed profiles'), say('Profiles that you remove are kept here.')]
+      : [say('No profiles'), say('Press Add a profile to begin.')];
   return (
     <Empty icon={search ? 'search' : 'users'} title={title!}>
       <p>{words}</p>
       {search && onAdd && (
         <Button icon="plus" onClick={onAdd}>
-          {typed} 추가하기
+          {say('Add {name}', { name: typed ?? '' })}
         </Button>
       )}
     </Empty>
@@ -93,21 +94,21 @@ export function ManageProfiles(props: ManageProfilesProps) {
   return (
     <Page>
       <PageHead
-        title={list ? `프로필 ${count(list.total)}개` : '프로필'}
+        title={list ? say('{count} profile|{count} profiles', { count: count(list.total) }) : say('Profiles')}
         lead={
           filter === 'archived'
-            ? '수집에서 뺀 프로필입니다. 사진과 기록은 그대로 있고, 언제든 다시 넣을 수 있습니다.'
-            : '모두 수집할 때 우선순위가 높은 프로필부터 받습니다.'
+            ? say('These profiles were removed from collecting. Their photos and records are kept, and you can put them back at any time.')
+            : say('When all are collected, profiles with a higher priority come first.')
         }
       >
         <div ref={finder}>
           <TextField
             raised
             hideLabel
-            label="프로필 찾기"
+            label={say('Find a profile')}
             icon="search"
             type="search"
-            placeholder="이름, 폴더로 찾기"
+            placeholder={say('Find by name or folder')}
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
@@ -116,19 +117,19 @@ export function ManageProfiles(props: ManageProfilesProps) {
           />
         </div>
         <Button tone="primary" icon="plus" onClick={() => setEditing({ newName: '' })}>
-          프로필 추가
+          {say('Add a profile')}
         </Button>
       </PageHead>
       <div className="manage-bar">
         <Segmented<ProfileFilter>
-          label="보기"
+          label={say('Show')}
           value={filter}
           onChange={props.onFilter}
           options={[
-            { value: '', label: '전체' },
-            { value: 'on', label: '켜짐' },
-            { value: 'paused', label: '꺼짐' },
-            { value: 'archived', label: '뺀 프로필' },
+            { value: '', label: say('All') },
+            { value: 'on', label: say('On') },
+            { value: 'paused', label: say('Off') },
+            { value: 'archived', label: say('Removed') },
           ]}
         />
         <div className="manage-toast" role="status">
@@ -143,7 +144,7 @@ export function ManageProfiles(props: ManageProfilesProps) {
                     message.undo?.();
                   }}
                 >
-                  되돌리기
+                  {say('Undo')}
                 </button>
               )}
             </div>
@@ -163,7 +164,7 @@ export function ManageProfiles(props: ManageProfilesProps) {
         />
       ) : (
         <div className="manage-list" aria-busy={props.old}>
-          <ProfileList label="프로필">
+          <ProfileList label={say('Profiles')}>
             {list.profiles.map((profile) => (
               <ManagedRow
                 key={profile.id}
@@ -184,7 +185,7 @@ export function ManageProfiles(props: ManageProfilesProps) {
       {next && (
         <div ref={end} className="manage-more">
           <Button onClick={props.more} disabled={props.loading}>
-            더 보기 ({count(shown)} / {count(list?.total ?? 0)})
+            {say('Show more ({shown} / {all})', { shown: count(shown), all: count(list?.total ?? 0) })}
           </Button>
         </div>
       )}

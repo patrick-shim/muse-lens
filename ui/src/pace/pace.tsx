@@ -5,6 +5,7 @@ import type { HoursState, SpeedChange } from '../../../server/generated/web-v1';
 import { Button, IconButton, Segmented, Select, Switch, TimeField } from '../parts/controls';
 import { count } from '../words/format';
 import { Dialog, SettingRow } from '../parts/layout';
+import { say } from '../words/say';
 import { SPEEDS, countedNote, hoursNote, writtenTime, speedNote, zoneName, type Pace } from '../words/pace-words';
 
 type Change = (change: SpeedChange) => void;
@@ -29,29 +30,29 @@ function Hours({ hours, busy, onChange }: { hours: HoursState; busy: boolean; on
   const free = hours.free_until !== undefined;
   return (
     <>
-      <SettingRow title="받는 시간" note={hoursNote(hours)}>
+      <SettingRow title={say('Collecting hours')} note={hoursNote(hours)}>
         {hours.on && (
           <Button disabled={busy} onClick={() => setDraft([...hours.windows])}>
-            시간 바꾸기
+            {say('Change hours')}
           </Button>
         )}
-        <Switch label="정한 시간에만 받기" checked={hours.on} onChange={(on) => onChange({ hours: { on } })} />
+        <Switch label={say('Collect only at set hours')} checked={hours.on} onChange={(on) => onChange({ hours: { on } })} />
       </SettingRow>
-      <Dialog open={draft !== undefined} title="받는 시간" onClose={() => setDraft(undefined)}>
-        <p className="sui-muted">{zoneName(hours.zone)}입니다. 하루에 받는 양을 시간의 길이만큼 나누어 받습니다. 나머지 시간에는 인스타그램에 아무것도 요청하지 않습니다. 자정을 넘길 때는 00:00~02:00와 22:00~24:00처럼 둘로 나눕니다.</p>
+      <Dialog open={draft !== undefined} title={say('Collecting hours')} onClose={() => setDraft(undefined)}>
+        <p className="sui-muted">{say('Times are in {zone}. The posts of a day are spread over these hours by their length. Nothing is asked of Instagram at other times. For hours past midnight, enter two parts such as 00:00~02:00 and 22:00~24:00.', { zone: zoneName(hours.zone) })}</p>
         {draft?.map((window, at) => (
           <div key={at} className="sui-hours">
-            <Time label={`${at + 1}번째 시작`} value={window.from} from={at ? draft[at - 1]!.to + STEP : 0} to={window.to - STEP} onChange={(from) => change(at, { from })} />
+            <Time label={say('Start {number}', { number: at + 1 })} value={window.from} from={at ? draft[at - 1]!.to + STEP : 0} to={window.to - STEP} onChange={(from) => change(at, { from })} />
             <span>~</span>
-            <Time label={`${at + 1}번째 끝`} value={window.to} from={window.from + STEP} to={at + 1 < draft.length ? draft[at + 1]!.from - STEP : 1440} onChange={(to) => change(at, { to })} />
+            <Time label={say('End {number}', { number: at + 1 })} value={window.to} from={window.from + STEP} to={at + 1 < draft.length ? draft[at + 1]!.from - STEP : 1440} onChange={(to) => change(at, { to })} />
             {draft.length > 1 && (
-              <IconButton icon="x" label={`${at + 1}번째 시간 지우기`} onClick={() => setDraft(draft.filter((_, i) => i !== at))} />
+              <IconButton icon="x" label={say('Remove hours {number}', { number: at + 1 })} onClick={() => setDraft(draft.filter((_, i) => i !== at))} />
             )}
           </div>
         ))}
         {draft && draft.length < 6 && last <= 1440 - 2 * STEP && (
           <Button icon="plus" onClick={() => setDraft([...draft, { from: last + STEP, to: Math.min(1440, last + 3 * STEP) }])}>
-            시간 더하기
+            {say('Add hours')}
           </Button>
         )}
         <Button
@@ -62,22 +63,22 @@ function Hours({ hours, busy, onChange }: { hours: HoursState; busy: boolean; on
             setDraft(undefined);
           }}
         >
-          저장
+          {say('Save')}
         </Button>
         <div>
-          <strong>이때까지는 쉬지 않고 받기</strong>
-          <p className="sui-muted">작업하는 날처럼 잠시만 시간을 지키지 않을 때 씁니다. 최대 2주입니다.</p>
+          <strong>{say('Collect without rest until')}</strong>
+          <p className="sui-muted">{say('For a time when the hours should not count, such as a busy day. Up to 2 weeks.')}</p>
         </div>
         <div className="sui-hours">
           {free ? (
             <Button disabled={busy} onClick={() => onChange({ free: 'end' })}>
-              다시 시간 지키기
+              {say('Keep the hours again')}
             </Button>
           ) : (
             <>
-              <TimeField label="쉬지 않고 받을 마지막 때" value={until} onChange={setUntil} />
+              <TimeField label={say('End of collecting without rest')} value={until} onChange={setUntil} />
               <Button disabled={busy || writtenTime(until) === undefined} onClick={() => onChange({ free: { until: new Date(writtenTime(until)!).toISOString() } })}>
-                정하기
+                {say('Set')}
               </Button>
             </>
           )}
@@ -91,17 +92,17 @@ function Hours({ hours, busy, onChange }: { hours: HoursState; busy: boolean; on
 function Counted({ counted, busy, onChange }: { counted: NonNullable<Pace['counted']>; busy: boolean; onChange: Change }) {
   const [asked, setAsked] = useState(false);
   return (
-    <SettingRow title="오늘 센 수" note={countedNote(counted)}>
+    <SettingRow title={say('Counted today')} note={countedNote(counted)}>
       <Button disabled={busy} onClick={() => setAsked(true)}>
-        다시 세기
+        {say('Count again')}
       </Button>
       <Dialog
         open={asked}
-        title="오늘 센 수를 0으로 돌릴까요?"
+        title={say('Set today\'s count back to 0?')}
         onClose={() => setAsked(false)}
         footer={
           <>
-            <Button onClick={() => setAsked(false)}>그대로 두기</Button>
+            <Button onClick={() => setAsked(false)}>{say('Leave it')}</Button>
             <Button
               tone="primary"
               disabled={busy}
@@ -110,13 +111,13 @@ function Counted({ counted, busy, onChange }: { counted: NonNullable<Pace['count
                 setAsked(false);
               }}
             >
-              0부터 다시 세기
+              {say('Count again from 0')}
             </Button>
           </>
         }
       >
-        <p>모든 컴퓨터가 하루 한도를 처음부터 다시 씁니다. 하루에 더 많이 열수록 인스타그램이 요청을 막기 쉽습니다.</p>
-        <p className="sui-muted">한 시간 한도와, 요청이 막힌 뒤의 대기와 느려짐은 그대로입니다.</p>
+        <p>{say('All computers can use the whole daily limit again. The more posts are opened in a day, the more likely Instagram refuses requests.')}</p>
+        <p className="sui-muted">{say('The hourly limit, and the rest and slowdown after refused requests, stay as they are.')}</p>
       </Dialog>
     </SettingRow>
   );
@@ -129,11 +130,11 @@ export function PaceSettings({ pace, busy, onChange }: { pace: Pace; busy: boole
   });
   return (
     <>
-      <SettingRow title="하루 한도" note={speedNote(pace)}>
-        <Segmented label="하루 한도" value={pace.speed} onChange={(speed) => onChange({ speed })} options={options} />
+      <SettingRow title={say('Daily limit')} note={speedNote(pace)}>
+        <Segmented label={say('Daily limit')} value={pace.speed} onChange={(speed) => onChange({ speed })} options={options} />
         {pace.hours?.day_free_until && (
           <Button disabled={busy} onClick={() => onChange({ day: 'end' })}>
-            하루 한도 다시 지키기
+            {say('Keep the daily limit again')}
           </Button>
         )}
       </SettingRow>

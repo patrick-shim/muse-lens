@@ -12,6 +12,7 @@ name = "muselens"
 path = "src/main.rs"
 
 [dependencies]
+muselens-language.workspace = true
 chrono.workspace = true
 clap.workspace = true
 clap_complete.workspace = true

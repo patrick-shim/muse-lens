@@ -1,0 +1,160 @@
+//! The language of what a person reads. English stands in the code, and `ko/*.json` has the
+//! Korean for each phrase, so another language is one more folder. The screens read the same
+//! file for the words of `core`. Logs, names and codes are never translated.
+//!
+//! `{name}` in a phrase stands for a value. `one|many` has a form for exactly one and another for
+//! every other `{count}`; a language without the difference gives one form.
+use std::{
+    collections::HashMap,
+    fmt::Display,
+    sync::{
+        LazyLock,
+        atomic::{AtomicU8, Ordering},
+    },
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Language {
+    English,
+    Korean,
+}
+impl Language {
+    pub const ALL: [Self; 2] = [Self::English, Self::Korean];
+    /// As it stands in the settings and on the command line.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::English => "en",
+            Self::Korean => "ko",
+        }
+    }
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|each| each.name() == name)
+    }
+}
+
+/// Chooses the language of a program from the start, for example of the tests.
+pub const VARIABLE: &str = "MUSELENS_LANGUAGE";
+/// Without a choice. English takes its place once every text is translated.
+pub const DEFAULT: Language = Language::Korean;
+
+static SPOKEN: LazyLock<AtomicU8> = LazyLock::new(|| {
+    let chosen = std::env::var(VARIABLE).ok();
+    let language = chosen.as_deref().and_then(Language::named);
+    AtomicU8::new(language.unwrap_or(DEFAULT) as u8)
+});
+
+/// The language of this program from now on.
+pub fn speak(language: Language) {
+    SPOKEN.store(language as u8, Ordering::Relaxed);
+}
+pub fn spoken() -> Language {
+    if SPOKEN.load(Ordering::Relaxed) == Language::Korean as u8 {
+        Language::Korean
+    } else {
+        Language::English
+    }
+}
+
+const KOREAN: [&str; 1] = [include_str!("../ko/core.json")];
+static CATALOG: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
+    let read = |text| serde_json::from_str::<HashMap<_, _>>(text).unwrap_or_default();
+    KOREAN.into_iter().flat_map(read).collect()
+});
+
+/// The English phrase in the language of this program. One that nobody translated stays English.
+pub fn phrase(english: &'static str) -> &'static str {
+    match spoken() {
+        Language::English => english,
+        Language::Korean => CATALOG.get(english).map_or(english, String::as_str),
+    }
+}
+
+/// A phrase with its values. `say!` calls it.
+pub fn filled(english: &'static str, values: &[(&str, &dyn Display)]) -> String {
+    let words = phrase(english);
+    let of = |name: &str| values.iter().find(|(own, _)| *own == name);
+    let words = match words.split_once('|') {
+        Some((one, _)) if of("count").is_some_and(|(_, value)| value.to_string() == "1") => one,
+        Some((_, many)) => many,
+        None => words,
+    };
+    let mut said = String::with_capacity(words.len());
+    let mut rest = words;
+    // From left to right, so that a value with braces of its own is told as it is.
+    while let Some((before, name, after)) = rest.split_once('{').and_then(|(before, after)| {
+        after
+            .split_once('}')
+            .map(|(name, after)| (before, name, after))
+    }) {
+        said += before;
+        match of(name) {
+            Some((_, value)) => said += &value.to_string(),
+            None => said += &format!("{{{name}}}"),
+        }
+        rest = after;
+    }
+    said + rest
+}
+
+/// `say!("Saved")`, or `say!("Saved {count} photos", count = 3)` with a value for each name.
+#[macro_export]
+macro_rules! say {
+    ($english:literal $(,)?) => { $crate::phrase($english) };
+    ($english:literal, $($name:ident = $value:expr),+ $(,)?) => {
+        $crate::filled($english, &[$((stringify!($name), &$value)),+])
+    };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names(phrase: &str) -> Vec<&str> {
+        let mut names: Vec<_> = phrase
+            .split('{')
+            .skip(1)
+            .filter_map(|part| part.split_once('}').map(|(name, _)| name))
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        names
+    }
+
+    #[test]
+    fn every_phrase_is_translated_with_the_same_values() {
+        let count: usize = KOREAN
+            .into_iter()
+            .map(|text| {
+                serde_json::from_str::<HashMap<String, String>>(text)
+                    .unwrap()
+                    .len()
+            })
+            .sum();
+        assert!(count >= CATALOG.len() && !CATALOG.is_empty());
+        for (english, korean) in CATALOG.iter() {
+            assert!(!korean.trim().is_empty(), "{english}");
+            assert_eq!(names(english), names(korean), "{english}");
+        }
+    }
+
+    #[test]
+    fn a_phrase_takes_its_values_and_its_number() {
+        speak(Language::English);
+        assert_eq!(say!("Paused"), "Paused");
+        let photos = |count: u32| {
+            say!(
+                "{count} photo of {who}|{count} photos of {who}",
+                count = count,
+                who = "{count}"
+            )
+        };
+        assert_eq!(photos(1), "1 photo of {count}");
+        assert_eq!(photos(0), "0 photos of {count}");
+        assert_eq!(say!("{left} of {count}", count = 2), "{left} of 2");
+        speak(Language::Korean);
+        assert_eq!(say!("Paused"), "일시정지");
+        assert_eq!(say!("Nobody translated this"), "Nobody translated this");
+        assert_eq!(Language::named("ko"), Some(Language::Korean));
+        assert_eq!(Language::named("fr"), None);
+    }
+}

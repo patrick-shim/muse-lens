@@ -1,6 +1,6 @@
 // Words, numbers, times, and use from another folder.
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -10,20 +10,28 @@ import { build } from 'esbuild';
 const at = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 let dir;
 let words;
+let language;
+let say;
+let situations;
 let format;
 let profiles;
 before(async () => {
   dir = await mkdtemp(join(tmpdir(), 'muselens-ui-'));
   await build({
-    entryPoints: [at('src/words/words.ts'), at('src/words/format.ts'), at('src/profiles/manage-profiles/words.ts')],
+    entryPoints: [at('src/words/words.ts'), at('src/words/format.ts'), at('src/words/language.ts'), at('src/words/say.ts'), at('src/words/situations.ts'), at('src/profiles/manage-profiles/words.ts')],
     entryNames: '[dir]/[name]',
     outbase: at('src'),
     outdir: dir,
     bundle: true,
     format: 'esm',
+    // One language for all of them, as in a program.
+    splitting: true,
     outExtension: { '.js': '.mjs' },
   });
   words = await import(join(dir, 'words/words.mjs'));
+  language = await import(join(dir, 'words/language.mjs'));
+  ({ say } = await import(join(dir, 'words/say.mjs')));
+  situations = await import(join(dir, 'words/situations.mjs'));
   format = await import(join(dir, 'words/format.mjs'));
   profiles = await import(join(dir, 'profiles/manage-profiles/words.mjs'));
 });
@@ -204,4 +212,39 @@ test('an account is read from what was pasted as the server does, and the addres
   }
   for (const written of neither) assert.match(nameTrouble(written, true), /영문, 숫자/, written);
   assert.equal(nameTrouble('이름', false), undefined, 'not while it is still typed');
+});
+
+const HANGUL = /[가-힣]/;
+const sources = async () => {
+  const files = (await readdir(at('src'), { recursive: true })).filter((file) => /\.tsx?$/.test(file));
+  return Promise.all(files.map(async (file) => ({ file, text: await readFile(at(`src/${file}`), 'utf8') })));
+};
+const strings = (value) => (typeof value === 'string' ? [value] : value && typeof value === 'object' ? Object.values(value).flatMap(strings) : []);
+
+test('each language says the same phrase with its values and its number', (t) => {
+  t.after(() => language.speak('ko'));
+  const photos = (count) => say('{count} photo saved|{count} photos saved', { count });
+  assert.equal(photos(1), '저장 1장');
+  language.speak('en');
+  assert.deepEqual([photos(0), photos(1), photos('1,200')], ['0 photos saved', '1 photo saved', '1,200 photos saved']);
+  assert.equal(say('{what}: {count}', { what: '{count}', count: 2 }), '{count}: 2', 'a value is never read as a phrase');
+});
+
+test('a table of words follows the language', (t) => {
+  t.after(() => language.speak('ko'));
+  const tables = ['SITUATIONS', 'REFUSALS', 'STARTS', 'TRIALS', 'UNREAD', 'WAITS', 'NEWS', 'PROBLEMS', 'SKIPS', 'UNWRITTEN', 'NEXT_TRIES', 'PARTS'];
+  for (const name of tables) assert.deepEqual(strings(situations[name]).filter((text) => text.includes(' ') && !HANGUL.test(text)), [], `${name} has words that nobody translated`);
+  language.speak('en');
+  for (const name of tables) assert.deepEqual(strings(situations[name]).filter((text) => HANGUL.test(text)), [], name);
+});
+
+test('the catalog has what the code says, and nothing else', async () => {
+  const catalog = JSON.parse(await readFile(at('src/words/ko.json'), 'utf8'));
+  const code = await sources();
+  const korean = code.flatMap(({ file, text }) => text.split('\n').filter((line) => HANGUL.test(line.replace(/\/\/.*|\/?\*.*/, ''))).map((line) => `${file}: ${line.trim()}`));
+  assert.deepEqual(korean, [], 'Korean belongs into ko.json');
+  const all = code.map(({ text }) => text).join('\n').replaceAll("\\'", "'");
+  assert.deepEqual(Object.keys(catalog).filter((phrase) => !all.includes(phrase)), [], 'nothing says these');
+  const names = (phrase) => [...new Set(phrase.match(/\{\w+\}/g))].sort();
+  for (const [phrase, said] of Object.entries(catalog)) assert.deepEqual(names(said), names(phrase), phrase);
 });

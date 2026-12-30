@@ -1,5 +1,6 @@
 //! Words for a person about what only MuseLens knows. The rest is in `muselens_terminal::words`.
 use muselens_core::base::situations::{self, Situation, WHEN, Words};
+use muselens_language::phrase;
 pub use muselens_terminal::words::*;
 use serde_json::Value;
 
@@ -62,7 +63,7 @@ pub fn problem(row: &Value) -> String {
         return text(&row["kind"]);
     };
     let who = row["username"].as_str().unwrap_or_default();
-    let title = title.replace("{who}", &clean(who));
+    let title = situations::problem_title(&title, &clean(who));
     let told = told.replace("{count}", &text(&row["count"]));
     format!("{}. {told}", title.trim())
 }
@@ -82,7 +83,7 @@ pub fn situation(name: &Value) -> Option<String> {
         |situation| {
             let words = situation.words();
             let Words { title, doing, .. } = words;
-            let doing = doing.replace(WHEN, "때가 되면");
+            let doing = doing.replace(WHEN, phrase("when it is time"));
             format!("{title}. {doing} {}", words.here().unwrap_or_default())
                 .trim_end()
                 .to_owned()

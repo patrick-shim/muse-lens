@@ -1,0 +1,40 @@
+// The language of what a person reads. English stands in the code; a catalog has the Korean for
+// each phrase, so another language is one more file. `server/crates/language` does the same for
+// the server and the commands. Codes, names and logs are never translated.
+//
+// `{name}` in a phrase stands for a value. `one|many` has a form for exactly one and another for
+// every other `{count}`; a language without the difference gives one form.
+export type Language = 'en' | 'ko';
+
+/** Without a choice. English takes its place once every text is translated. */
+export const FIRST: Language = 'ko';
+let language: Language = FIRST;
+/** The language of this program from now on. What is shown already has to be drawn again. */
+export const speak = (chosen: Language) => void (language = chosen);
+export const spoken = () => language;
+
+type Names<P> = P extends `${string}{${infer Name}}${infer Rest}` ? Name | Names<Rest> : never;
+type Values<P> = [Names<P>] extends [never] ? [] : [values: Readonly<Record<Names<P>, string | number>>];
+type Catalog = Readonly<Record<string, string>>;
+
+function filled(words: string, values: Readonly<Record<string, string | number>> = {}) {
+  const [one, many] = words.split('|');
+  const form = many !== undefined && String(values.count) !== '1' ? many : one!;
+  return form.replace(/\{(\w+)\}/g, (hole, name: string) => (Object.hasOwn(values, name) ? String(values[name]) : hole));
+}
+
+/** Says the phrases of one catalog. One that is missing there, or that has other values, does not compile. */
+export const phrases =
+  <C extends Catalog>(korean: C) =>
+  <P extends keyof C & string>(english: P, ...[values]: Values<P>): string =>
+    filled(language === 'ko' ? korean[english]! : english, values);
+
+/** The same for words that are only known while the program runs. An unknown one stays as it is. */
+export const translated = (korean: Catalog, english: string): string => (language === 'ko' && Object.hasOwn(korean, english) ? korean[english]! : english);
+
+/** A table with words in it, which are always those of the present language. It has to be the same in each but for the words. */
+export function inEachLanguage<T extends object>(table: () => T): T {
+  const made: Partial<Record<Language, T>> = {};
+  const now = () => (made[language] ??= table());
+  return new Proxy(now(), { get: (_, name) => Reflect.get(now(), name) as unknown });
+}

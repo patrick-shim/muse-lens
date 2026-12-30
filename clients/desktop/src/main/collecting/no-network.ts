@@ -1,6 +1,6 @@
 // This computer has no network at all, so nothing is known about the server. The owner is told what is
 // wrong here, and is not sent to look after a server that may well be running.
-import { SITUATIONS } from '../../../../../server/generated/situations';
+import { SITUATIONS } from '../../../../../ui/src/words/situations';
 import type { AppView } from '../../shared/view';
 
 const HERE = 'network';

@@ -2,6 +2,7 @@ import type { HTMLAttributes, ReactNode } from 'react';
 import { classes } from '../base/classes';
 import { Icon, type IconName } from '../base/icons';
 import type { Words } from '../words/words';
+import { say } from '../words/say';
 
 export type Tone = 'ok' | 'warn' | 'bad';
 
@@ -196,7 +197,7 @@ export function Empty({
 }
 
 /** A place holder while something loads. */
-export function Skeleton({ label = '불러오는 중', height = 80 }) {
+export function Skeleton({ label = say('Loading'), height = 80 }) {
   return <div className="sui-skeleton" role="status" aria-label={label} style={{ height }} />;
 }
 

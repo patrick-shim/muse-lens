@@ -10,6 +10,7 @@ import { ProfileRow } from '../profiles';
 import { waiting } from '../../words/words';
 import type { ProfileChanges } from './changes';
 import { about, labelOf, PRIORITIES } from './words';
+import { say } from '../../words/say';
 
 /** What a computer does with a profile now. An older server only names the computer. */
 type Collecting = { computer?: string | null; photos_saved: number; post?: number | null; posts?: number | null };
@@ -18,6 +19,8 @@ function collecting({ work }: Profile): Collecting | undefined {
 }
 const postsDone = ({ post, posts }: Collecting) => (post != null && posts != null ? { value: post, max: posts } : undefined);
 
+const atWork = (computer?: string | null) => (computer ? say('Collecting on {computer}', { computer: plainName(computer) }) : say('Collecting'));
+
 function RowState({ profile, job: told, now }: { profile: Profile; job?: RunningJob; now: Date }) {
   const job: Collecting | undefined = told ?? collecting(profile);
   const posts = job && postsDone(job);
@@ -25,11 +28,12 @@ function RowState({ profile, job: told, now }: { profile: Profile; job?: Running
   if (job)
     return (
       <>
-        <b>{job.computer ? `${plainName(job.computer)}에서 수집 중` : '수집 중'}</b>
+        <b>{atWork(job.computer)}</b>
         <div className="sui-small sui-muted">
-          {posts && `포스트 ${count(posts.max)}개 중 ${count(posts.value)}개, `}저장 {count(job.photos_saved)}장
+          {posts && `${say('{done} of {all} posts', { done: count(posts.value), all: count(posts.max) })}, `}
+          {say('{count} photo saved|{count} photos saved', { count: count(job.photos_saved) })}
         </div>
-        <ProgressBar label={`${profile.username} 진행`} {...posts} />
+        <ProgressBar label={say('Progress of {name}', { name: profile.username })} {...posts} />
       </>
     );
   const work = profile.work;
@@ -39,7 +43,7 @@ function RowState({ profile, job: told, now }: { profile: Profile; job?: Running
   }
   if (profile.state === 'paused') return null;
   if (work && !work.waiting)
-    return <Tag tone="select">{work.computer ? `${plainName(work.computer)}에서 수집 중` : '수집 중'}</Tag>;
+    return <Tag tone="select">{atWork(work.computer)}</Tag>;
   return null;
 }
 /** The priority of a profile, changed without opening it. */
@@ -54,7 +58,7 @@ function PriorityPick({
 }) {
   return (
     <span className="manage-priority" data-priority={profile.priority}>
-      <Select hideLabel label={`${profile.username} 우선순위`} options={PRIORITIES} value={profile.priority} disabled={disabled} onChange={onChange} />
+      <Select hideLabel label={say('Priority of {name}', { name: profile.username })} options={PRIORITIES} value={profile.priority} disabled={disabled} onChange={onChange} />
       <Icon name="chevron-down" />
     </span>
   );
@@ -102,7 +106,7 @@ export function ManagedRow({
       <ProfileRow
         name={labelOf(profile)}
         {...(picture ? { avatar: picture } : {})}
-        detail={elsewhere ? `${elsewhere}에 있어 고를 수 없습니다` : on ? about(profile, now) : '꺼 둔 프로필입니다. 켜면 고를 수 있습니다'}
+        detail={elsewhere ? say('Cannot be chosen, as it is in {elsewhere}', { elsewhere }) : on ? about(profile, now) : say('This profile is off. Turn it on to choose it')}
         enabled={on && !elsewhere}
         selected={chosen}
         choosing={{ chosen, disabled: !on || elsewhere !== undefined || (choosing.full && !chosen) }}
@@ -114,8 +118,8 @@ export function ManagedRow({
           ) : (
             elsewhere &&
             onMove && (
-              <Button aria-label={`${profile.username} 이 묶음으로 옮기기`} disabled={choosing.full} onClick={() => onMove(profile.username)}>
-                이 묶음으로 옮기기
+              <Button aria-label={say('Move {name} to this set', { name: profile.username })} disabled={choosing.full} onClick={() => onMove(profile.username)}>
+                {say('Move to this set')}
               </Button>
             )
           )
@@ -136,11 +140,11 @@ export function ManagedRow({
         archived ? (
           <Button
             icon="rotate-ccw"
-            aria-label={`${profile.username} 다시 넣기`}
+            aria-label={say('Put {name} back', { name: profile.username })}
             disabled={busy}
             onClick={() => changes.restore(profile)}
           >
-            다시 넣기
+            {say('Put back')}
           </Button>
         ) : (
           <>

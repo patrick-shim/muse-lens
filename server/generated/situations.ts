@@ -4,7 +4,7 @@ import type { HealthPart, NextTry, PaceReason, ProblemKind, WaitReason } from '.
 export type Words = {
   tone: 'ok' | 'warn' | 'bad';
   title: string;
-  /** `{when}` stands for a time such as "07:20에". */
+  /** `{when}` stands for a time such as "at 07:20". */
   doing: string;
   /** Left out when there is nothing for the owner to do. */
   youCan?: string;
@@ -95,461 +95,461 @@ export type Situation =
 
 export const SITUATIONS: Record<Situation, Words> = {
   "again": {
-    "doing": "조금 뒤에 멈춘 곳부터 저절로 다시 해 봅니다. 받은 것은 그대로 있습니다.",
-    "title": "하던 일이 도중에 멈춰 잠시 쉽니다",
+    "doing": "It tries again by itself soon, from where it stopped. Everything collected is safe.",
+    "title": "The work stopped halfway, so the app is resting for a moment",
     "tone": "warn",
-    "youCan": "거듭 멈추면 까닭을 알려 드립니다."
+    "youCan": "If it keeps stopping, the app tells you why."
   },
   "cancelled": {
-    "doing": "다시 시작하지 않습니다. 저장한 사진은 그대로 있습니다.",
-    "title": "이 일은 취소됐습니다",
+    "doing": "It does not start again. The saved photos stay as they are.",
+    "title": "This work was canceled",
     "tone": "ok"
   },
   "captions_no_model": {
-    "doing": "캡션만 쉬고 사진은 계속 받습니다.",
-    "title": "Ollama에 사진을 볼 수 있는 모델이 없습니다",
+    "doing": "Only the captions wait, and photos are still collected.",
+    "title": "Ollama has no model that can see photos",
     "tone": "warn",
-    "youCan": "Ollama에서 사진을 볼 수 있는(vision) 모델을 하나 받은 뒤 다시 찾아 주세요."
+    "youCan": "Get a model that can see photos (vision) in Ollama, then search again."
   },
   "captions_no_ollama": {
-    "doing": "캡션만 쉬고 사진은 계속 받습니다.",
-    "title": "캡션을 쓰는 Ollama를 찾지 못했습니다",
+    "doing": "Only the captions wait, and photos are still collected.",
+    "title": "Ollama, which writes the captions, was not found",
     "tone": "warn",
-    "youCan": "ollama.com에서 Ollama를 설치해 켜 주세요. 이미 있다면 켜져 있는지 봐 주세요."
+    "youCan": "Install Ollama from ollama.com and start it. If you have it already, check that it is running."
   },
   "captions_no_server": {
-    "doing": "캡션만 쉬고 사진은 계속 받습니다. 다시 닿으면 남은 캡션을 저절로 이어서 씁니다.",
-    "onWindows": "서버가 켜져 있는데도 계속되면 이 PC가 서버와 같은 네트워크에 있는지 보고, 보안 프로그램이 MuseLens와 muselens-captions를 막지 않는지 봐 주세요.",
-    "title": "캡션 프로그램이 서버에 닿지 않습니다",
+    "doing": "Only the captions wait, and photos are still collected. The remaining captions go on by themselves once the server is reached again.",
+    "onWindows": "If this goes on while the server is on, check that this PC is on the same network as the server and that no security program blocks MuseLens or muselens-captions.",
+    "title": "The caption program cannot reach the server",
     "tone": "warn",
-    "youCan": "서버가 켜져 있는데도 계속되면 Mac의 시스템 설정, 개인정보 보호 및 보안, 로컬 네트워크에서 MuseLens와 muselens-captions를 켜 주세요."
+    "youCan": "If this goes on while the server is on, open System Settings on the Mac, then Privacy & Security, Local Network, and turn on MuseLens and muselens-captions."
   },
   "captions_setup_failed": {
-    "doing": "바뀐 것은 없습니다. 사진은 계속 받습니다.",
-    "title": "캡션 프로그램을 시작하지 못했습니다",
+    "doing": "Nothing was changed. Photos are still collected.",
+    "title": "The caption program could not be started",
     "tone": "warn",
-    "youCan": "잠시 뒤 다시 시작해 주세요. 되풀이되면 앱을 새로 설치해 주세요."
+    "youCan": "Try again in a moment. If it keeps happening, install the app again."
   },
   "check_screen": {
-    "doing": "확인이 끝날 때까지 멈춰 있습니다.",
-    "title": "인스타그램이 확인을 요청합니다",
+    "doing": "Collecting stands still until that is done.",
+    "title": "Instagram asks you to confirm something",
     "tone": "bad",
-    "youCan": "앱의 인스타그램 화면에서 직접 확인해 주세요."
+    "youCan": "Please confirm it yourself on the Instagram page in the app."
   },
   "computer_not_answering": {
-    "doing": "받은 것은 그대로 있습니다.",
-    "title": "수집하던 컴퓨터가 응답하지 않습니다",
+    "doing": "Everything collected is safe.",
+    "title": "The computer that was collecting does not answer",
     "tone": "warn",
-    "youCan": "그 컴퓨터가 켜져 있고 앱이 열려 있는지 확인해 주세요."
+    "youCan": "Check that the computer is on and that the app is open there."
   },
   "connection_code": {
-    "doing": "아직 연결하지 않았습니다.",
-    "title": "서버 주소를 읽지 못했습니다",
+    "doing": "Nothing is connected yet.",
+    "title": "The server address could not be read",
     "tone": "bad",
-    "youCan": "브라우저에서 서버 화면을 열고, 주소창의 주소를 http부터 복사해 주세요."
+    "youCan": "Open the server in a browser and copy the address from the address bar, starting with http."
   },
   "connection_declined": {
-    "doing": "연결하지 않았습니다.",
-    "title": "서버에서 이 컴퓨터의 연결을 거절했습니다",
+    "doing": "It was not connected.",
+    "title": "The server declined to connect this computer",
     "tone": "warn",
-    "youCan": "잘못 거절했으면 다시 연결해 주세요."
+    "youCan": "If that was a mistake, connect again."
   },
   "connection_expired": {
-    "doing": "연결하지 않았습니다.",
-    "title": "10분 안에 수락하지 않아 연결 요청이 끝났습니다",
+    "doing": "It was not connected.",
+    "title": "Nobody accepted the request within 10 minutes, so it ended",
     "tone": "warn",
-    "youCan": "다시 연결한 뒤, 서버 화면에서 같은 번호를 찾아 수락해 주세요."
+    "youCan": "Connect again, then find the same number on the server's screen and accept it."
   },
   "connection_refused": {
-    "doing": "서버에서 이 컴퓨터를 뺐거나, 넣은 코드가 맞지 않습니다.",
-    "title": "서버가 이 컴퓨터를 받아 주지 않습니다",
+    "doing": "The computer was removed on the server, or the code you entered is wrong.",
+    "title": "The server does not accept this computer",
     "tone": "bad",
-    "youCan": "서버 주소를 넣어 다시 연결해 주세요. 저장한 사진은 그대로 있습니다."
+    "youCan": "Enter the server address to connect again. The saved photos are safe."
   },
   "connections_full": {
-    "doing": "연결하지 않았습니다.",
-    "title": "연결을 기다리는 컴퓨터가 너무 많습니다",
+    "doing": "It was not connected.",
+    "title": "Too many computers are waiting to connect",
     "tone": "warn",
-    "youCan": "서버의 컴퓨터 화면에서 모르는 요청을 거절한 뒤 다시 연결해 주세요."
+    "youCan": "Decline the requests you do not know on the server's Computers screen, then connect again."
   },
   "database_away": {
-    "doing": "사진을 잃지 않도록 저장을 멈추고 계속 다시 연결해 봅니다. 받은 것은 그대로 있습니다.",
-    "title": "서버가 DB에 닿지 않습니다",
+    "doing": "Saving stopped so that no photo is lost, and the server keeps trying to connect. Everything collected is safe.",
+    "title": "The server cannot reach the database",
     "tone": "bad",
-    "youCan": "DB가 있는 컴퓨터가 켜져 있고 디스크에 공간이 남았는지 확인해 주세요. 그래도 안 되면 PostgreSQL이 켜져 있는지 봐 주세요."
+    "youCan": "Check that the computer with the database is on and has free disk space. If that does not help, check that PostgreSQL is running."
   },
   "detector_broken": {
-    "doing": "확인하지 못한 사진을 올리지 않도록 멈췄습니다.",
-    "title": "사람 확인이 작동하지 않습니다",
+    "doing": "The app stopped so that no unchecked photo is sent.",
+    "title": "The people check does not work",
     "tone": "bad",
-    "youCan": "앱을 다시 열어 주세요. 그래도 멈추면 앱의 파일이 깨진 것이니 앱을 새로 설치해 주세요."
+    "youCan": "Open the app again. If it still stops, a file of the app is damaged, so install the app again."
   },
   "disk_full": {
-    "doing": "사진을 잃지 않도록 멈췄습니다. 받은 것은 그대로 있고, 공간이 생기면 저절로 이어서 받습니다.",
-    "title": "이 컴퓨터에 남은 공간이 없습니다",
+    "doing": "The app stopped so that no photo is lost. Everything collected is safe, and it goes on by itself once there is space.",
+    "title": "This computer has no free space",
     "tone": "bad",
-    "youCan": "디스크 공간을 1GB 넘게 마련해 주세요. 몇 분이 지나도 그대로면 계속을 눌러 주세요."
+    "youCan": "Free up more than 1 GB of disk space. If nothing changes after a few minutes, press Continue."
   },
   "engine_again": {
-    "doing": "저절로 다시 시작해 멈춘 곳부터 이어서 받습니다. 받은 것은 그대로 있습니다.",
-    "title": "사진을 받는 프로그램이 갑자기 끝났습니다",
+    "doing": "It starts again by itself and goes on where it stopped. Everything collected is safe.",
+    "title": "The program that collects photos ended unexpectedly",
     "tone": "warn",
-    "youCan": "거듭 끝나면 멈추고 알려 드립니다."
+    "youCan": "If it keeps ending, the app stops and tells you."
   },
   "engine_ended": {
-    "doing": "저절로 이어지지 않아 멈췄습니다. 받은 것은 그대로 있습니다.",
-    "title": "사진을 받는 프로그램이 갑자기 끝났습니다",
+    "doing": "It could not go on by itself, so it stopped. Everything collected is safe.",
+    "title": "The program that collects photos ended unexpectedly",
     "tone": "bad",
-    "youCan": "앱을 다시 연 뒤 계속을 누르면 멈춘 곳부터 이어서 합니다."
+    "youCan": "Open the app again and press Continue to go on where it stopped."
   },
   "engine_silent": {
-    "doing": "이 컴퓨터의 앱에서 생긴 문제입니다. 서버가 멈췄다는 뜻은 아닙니다. 잠시 뒤에 다시 묻습니다.",
-    "title": "앱이 서버의 상태를 묻지 못했습니다",
+    "doing": "This is a problem of the app on this computer. It does not mean that the server stopped. The app asks again in a moment.",
+    "title": "The app could not ask how the server is",
     "tone": "warn",
-    "youCan": "계속 이 말이 보이면 앱을 다시 시작해 주세요."
+    "youCan": "If you keep seeing this, restart the app."
   },
   "files_unreadable": {
-    "doing": "망가뜨리지 않도록 멈췄습니다. 저장한 사진은 그대로 있습니다.",
-    "title": "앱이 이 컴퓨터에 둔 파일을 쓸 수 없습니다",
+    "doing": "It stopped so that nothing gets damaged. The saved photos are safe.",
+    "title": "The app cannot use its files on this computer",
     "tone": "bad",
-    "youCan": "앱을 다시 열어 보고, 그래도 안 되면 설정에서 서버와 다시 연결해 주세요."
+    "youCan": "Open the app again. If that does not help, connect to the server again in the settings."
   },
   "gave_up": {
-    "doing": "세 번 다시 해 봤고, 더는 스스로 시작하지 않습니다.",
-    "title": "인스타그램이 계속 요청을 막습니다",
+    "doing": "The app tried three more times and does not start by itself any more.",
+    "title": "Instagram keeps refusing requests",
     "tone": "bad",
-    "youCan": "하루쯤 둔 뒤에 직접 다시 시작해 주세요. 받던 곳부터 이어집니다."
+    "youCan": "Leave it for about a day, then start it yourself. It goes on where it stopped."
   },
   "hours": {
-    "doing": "정해 둔 시간에만 받습니다. {when} 자동으로 이어서 받습니다.",
-    "title": "지금은 쉬는 시간입니다",
+    "doing": "Photos are collected only at the hours that you set. It goes on by itself {when}.",
+    "title": "It is resting time now",
     "tone": "ok",
-    "youCan": "받는 시간은 설정에서 바꿀 수 있습니다."
+    "youCan": "You can change the hours in the settings."
   },
   "list_limited": {
-    "doing": "끝까지 읽었는지 알 수 없어 멈췄습니다. 받은 것은 그대로 있습니다.",
-    "title": "포스트가 정해 둔 목록의 한도보다 많습니다",
+    "doing": "The app cannot tell whether it read all of them, so it stopped. Everything collected is safe.",
+    "title": "There are more posts than the list may hold",
     "tone": "bad",
-    "youCan": "서버의 관리 화면에서 한 번에 읽는 포스트 수의 한도를 늘려 주세요. 다른 프로필은 지금도 받을 수 있습니다."
+    "youCan": "Raise the limit of posts read at once on the server's administration screen. Other profiles can be collected now."
   },
   "list_unread": {
-    "doing": "인스타그램이 느리거나 화면이 바뀌었습니다. 받은 것은 그대로 있습니다.",
-    "title": "포스트 목록을 읽지 못했습니다",
+    "doing": "Instagram is slow or its page has changed. Everything collected is safe.",
+    "title": "The list of posts could not be read",
     "tone": "bad",
-    "youCan": "계속을 누르면 다시 해 봅니다."
+    "youCan": "Press Continue to try again."
   },
   "network": {
-    "doing": "연결되면 멈춘 곳부터 이어서 합니다.",
-    "title": "인터넷 연결이 끊겼습니다",
+    "doing": "It goes on where it stopped once it is connected again.",
+    "title": "The internet connection was lost",
     "tone": "warn",
-    "youCan": "와이파이나 랜선을 확인해 주세요."
+    "youCan": "Please check the Wi-Fi or the network cable."
   },
   "network_away": {
-    "doing": "다시 연결되면 저절로 이어서 받습니다. 받은 것은 그대로 있습니다.",
-    "title": "인터넷 연결이 끊겼습니다",
+    "doing": "It goes on by itself once it is connected again. Everything collected is safe.",
+    "title": "The internet connection was lost",
     "tone": "warn",
-    "youCan": "오래 이어지면 이 컴퓨터의 인터넷 연결을 확인해 주세요."
+    "youCan": "If this goes on, check the internet connection of this computer."
   },
   "no_caption_computer": {
-    "doing": "캡션만 쉬고 사진은 계속 받습니다. 한 대가 돌아오면 캡션을 이어서 씁니다.",
-    "title": "캡션을 쓸 컴퓨터가 없습니다",
+    "doing": "Only the captions wait, and photos are still collected. Captions go on once a computer is back.",
+    "title": "No computer writes captions",
     "tone": "warn",
-    "youCan": "캡션 컴퓨터 한 대를 켜 주세요."
+    "youCan": "Please turn on a caption computer."
   },
   "no_folder": {
-    "doing": "사진을 어디에 둘지 몰라 받지 않습니다.",
-    "title": "이 프로필의 폴더가 정해져 있지 않습니다",
+    "doing": "The app does not know where to put the photos, so none are collected.",
+    "title": "This profile has no folder",
     "tone": "bad",
-    "youCan": "프로필 메뉴에서 폴더를 정한 뒤 다시 받아 주세요. 다른 프로필은 지금도 받을 수 있습니다."
+    "youCan": "Set a folder in the Profiles menu, then collect again. Other profiles can be collected now."
   },
   "no_profiles": {
-    "doing": "받을 프로필이 없어 시작하지 않았습니다.",
-    "title": "켜 둔 프로필이 없습니다",
+    "doing": "There is no profile to collect, so nothing was started.",
+    "title": "No profile is turned on",
     "tone": "bad",
-    "youCan": "프로필 메뉴에서 프로필을 추가하거나 다시 켜 주세요."
+    "youCan": "Add a profile in the Profiles menu, or turn one on again."
   },
   "not_connected": {
-    "doing": "아직 연결하지 않았습니다.",
-    "title": "서버에 연결하지 못했습니다",
+    "doing": "Nothing is connected yet.",
+    "title": "Could not connect to the server",
     "tone": "bad",
-    "youCan": "서버 주소를 확인하고 다시 연결해 주세요."
+    "youCan": "Check the server address and connect again."
   },
   "not_understood": {
-    "doing": "바뀌지 않았을 수 있습니다.",
-    "title": "앱이 이 요청을 처리하지 못했습니다",
+    "doing": "It may not have been changed.",
+    "title": "The app could not do this",
     "tone": "warn",
-    "youCan": "입력한 내용을 확인해 주세요. 되풀이되면 상태 화면에서 점검 보고서를 만들어 주세요."
+    "youCan": "Check what you entered. If it keeps happening, make a diagnostic report on the Status screen."
   },
   "other_computer": {
-    "doing": "같은 프로필을 두 번 받지 않습니다.",
-    "title": "다른 컴퓨터가 이 일을 하고 있습니다",
+    "doing": "No profile is collected twice.",
+    "title": "Another computer is doing this",
     "tone": "ok"
   },
   "other_login": {
-    "doing": "어느 계정으로 받을지 정할 때까지 멈춰 있습니다.",
-    "title": "인스타그램에 다른 계정으로 로그인되어 있습니다",
+    "doing": "Collecting stands still until you decide which account to use.",
+    "title": "Another account is signed in to Instagram",
     "tone": "bad",
-    "youCan": "이 계정으로 받으려면 계속을 눌러 주세요. 아니면 먼저 원래 계정으로 로그인해 주세요."
+    "youCan": "Press Continue to collect with this account. Otherwise sign in with the earlier account first."
   },
   "own_run_ending": {
-    "doing": "서버가 지난 연결을 정리하면, 2분 안에 멈춘 곳부터 저절로 이어서 받습니다.",
-    "title": "하던 수집을 이어받을 준비를 하고 있습니다",
+    "doing": "Once the server has closed the last connection, it goes on by itself where it stopped, within 2 minutes.",
+    "title": "Getting ready to take over the collection",
     "tone": "ok"
   },
   "pace": {
-    "doing": "{when} 자동으로 이어서 합니다.",
-    "title": "계정을 지키려고 천천히 가고 있습니다",
+    "doing": "It goes on by itself {when}.",
+    "title": "Going slowly to protect the account",
     "tone": "warn"
   },
   "pace_day": {
-    "doing": "인스타그램이 막은 것이 아니라, 계정을 지키려고 하루에 받는 양을 정해 두었습니다. {when} 자동으로 이어서 받습니다.",
-    "title": "하루에 받을 양을 다 받아 앱이 쉬는 중입니다",
+    "doing": "Instagram did not refuse anything. There is a limit for each day to protect the account. Collecting goes on by itself {when}.",
+    "title": "The day's posts are done, so the app is resting",
     "tone": "ok",
-    "youCan": "하루 양은 인스타그램 계정 하나로 세므로 프로필을 바꿔도 같습니다. 설정의 하루 한도에서 볼 수 있습니다."
+    "youCan": "The daily limit counts for the Instagram account, so another profile does not change it. You can see it under the daily limit in the settings."
   },
   "pace_day_lowered": {
-    "doing": "지금 막힌 것이 아닙니다. 전에 인스타그램이 요청을 막은 적이 있어, 계정을 지키려고 하루에 받는 양을 줄여 두었습니다. {when} 자동으로 이어서 받습니다.",
-    "title": "하루에 받을 양을 다 받아 앱이 쉬는 중입니다",
+    "doing": "Nothing is refused right now. Instagram refused requests before, so the daily limit was lowered to protect the account. Collecting goes on by itself {when}.",
+    "title": "The day's posts are done, so the app is resting",
     "tone": "ok",
-    "youCan": "하루 양은 인스타그램 계정 하나로 세므로 프로필을 바꿔도 같습니다. 문제없이 수집한 날이 7일 쌓일 때마다 두 배로 늘고, 길면 14일쯤 뒤에 원래 양으로 돌아옵니다."
+    "youCan": "The daily limit counts for the Instagram account, so another profile does not change it. It doubles after every 7 days of collecting without trouble, and is back to normal after about 14 days at most."
   },
   "page_again": {
-    "doing": "저절로 화면을 새로 열어 멈춘 곳부터 이어서 받습니다. 받은 것은 그대로 있습니다.",
-    "title": "인스타그램 화면이 갑자기 멈췄습니다",
+    "doing": "The app opens the page again by itself and goes on where it stopped. Everything collected is safe.",
+    "title": "The Instagram page stopped responding",
     "tone": "warn",
-    "youCan": "거듭 멈추면 쉬고 알려 드립니다."
+    "youCan": "If it keeps stopping, the app rests and tells you."
   },
   "page_changed": {
-    "doing": "포스트를 하나도 읽지 못해 멈췄습니다. 앱을 고쳐야 할 수 있습니다. 받은 것은 그대로 있습니다.",
-    "title": "인스타그램 화면이 바뀐 것 같습니다",
+    "doing": "Not a single post could be read, so the app stopped. The app may need a fix. Everything collected is safe.",
+    "title": "The Instagram page seems to have changed",
     "tone": "bad",
-    "youCan": "앱을 최신 버전으로 업데이트한 뒤 계속을 눌러 주세요. 그래도 같으면 앱이 고쳐진 뒤에 이어서 받을 수 있습니다."
+    "youCan": "Update the app to the newest version, then press Continue. If that does not help, collecting can go on once the app has been fixed."
   },
   "page_ended": {
-    "doing": "저절로 이어지지 않아 멈췄습니다. 받은 것은 그대로 있습니다.",
-    "title": "인스타그램 화면이 거듭 멈췄습니다",
+    "doing": "It could not go on by itself, so it stopped. Everything collected is safe.",
+    "title": "The Instagram page keeps stopping",
     "tone": "bad",
-    "youCan": "앱을 다시 연 뒤 계속을 누르면 멈춘 곳부터 이어서 합니다."
+    "youCan": "Open the app again and press Continue to go on where it stopped."
   },
   "paused": {
-    "doing": "받은 것은 그대로 있습니다.",
-    "title": "일시정지했습니다",
+    "doing": "Everything collected is safe.",
+    "title": "Collecting is paused",
     "tone": "ok",
-    "youCan": "계속을 누르면 이어서 합니다."
+    "youCan": "Press Continue to go on."
   },
   "posts_unread": {
-    "doing": "받은 사진은 모두 그대로 있습니다.",
-    "title": "읽지 못한 포스트가 있습니다",
+    "doing": "All collected photos are safe.",
+    "title": "Some posts could not be read",
     "tone": "bad",
-    "youCan": "계속을 누르면 남은 포스트를 다시 봅니다."
+    "youCan": "Press Continue to look at the remaining posts again."
   },
   "problem": {
-    "doing": "앱이 까닭을 알아내지 못했습니다. 받은 것은 그대로 있습니다.",
-    "title": "까닭을 알 수 없이 멈췄습니다",
+    "doing": "The app could not find out why. Everything collected is safe.",
+    "title": "It stopped for an unknown reason",
     "tone": "bad",
-    "youCan": "계속을 눌러 다시 해 주세요. 또 멈추면 다른 프로필을 먼저 받고, 상태 화면에서 점검 보고서를 만들어 주세요."
+    "youCan": "Press Continue to try again. If it stops again, collect another profile first and make a diagnostic report on the Status screen."
   },
   "profile_gone": {
-    "doing": "이름을 바꿨거나 없앤 프로필입니다. 받은 사진은 그대로 있습니다.",
-    "title": "인스타그램에 이 이름의 프로필이 없습니다",
+    "doing": "It was renamed or deleted. The collected photos are safe.",
+    "title": "There is no profile with this name on Instagram",
     "tone": "bad",
-    "youCan": "인스타그램에서 지금 이름을 확인하고, 프로필 메뉴에서 이 프로필의 이름을 바꿔 주세요."
+    "youCan": "Look up its present name on Instagram, then rename this profile in the Profiles menu."
   },
   "profile_off": {
-    "doing": "받다 만 것은 그대로 두었습니다.",
-    "title": "꺼 둔 프로필입니다",
+    "doing": "What was collected so far stays as it is.",
+    "title": "This profile is turned off",
     "tone": "ok",
-    "youCan": "프로필을 다시 켜면 이어서 합니다."
+    "youCan": "Turn the profile on again to go on."
   },
   "profile_private": {
-    "doing": "앱에 로그인한 계정이 팔로우해야 보입니다. 받은 사진은 그대로 있습니다.",
-    "title": "비공개 프로필이라 포스트를 볼 수 없습니다",
+    "doing": "Only followers can see them, so the account signed in to the app has to follow it. The collected photos are safe.",
+    "title": "This profile is private, so its posts cannot be seen",
     "tone": "bad",
-    "youCan": "팔로우가 받아들여진 뒤 이 프로필을 다시 받아 주세요."
+    "youCan": "Collect this profile again once the follow request was accepted."
   },
   "profile_replaced": {
-    "doing": "다른 사람이 이 이름을 쓰고 있을 수 있어서, 사진을 받지 않고 멈췄습니다.",
-    "title": "예전에 받은 포스트가 이 프로필에 하나도 없습니다",
+    "doing": "Somebody else may be using this name now, so the app stopped and collected nothing.",
+    "title": "None of the posts collected before are on this profile",
     "tone": "bad",
-    "youCan": "인스타그램에서 프로필을 확인해 주세요. 같은 사람이면 계속을 눌러 이어서 받고, 아니면 그 일을 멈추고 프로필 메뉴에서 이름을 바꿔 주세요."
+    "youCan": "Look at the profile on Instagram. If it is the same person, press Continue. If not, stop this work and change the name in the Profiles menu."
   },
   "rate_limit_stopped": {
-    "doing": "계정을 지키려고 멈췄고, 스스로 다시 시작하지 않습니다.",
-    "title": "인스타그램이 요청을 잠시 막았습니다",
+    "doing": "Collecting stopped to protect the account and does not start again by itself.",
+    "title": "Instagram is refusing requests for now",
     "tone": "bad",
-    "youCan": "몇 시간 둔 뒤에 계속을 눌러 주세요."
+    "youCan": "Leave it for a few hours, then press Continue."
   },
   "rest": {
-    "doing": "{when} 자동으로 이어서 합니다.",
-    "title": "잠깐 쉬는 시간입니다",
+    "doing": "It goes on by itself {when}.",
+    "title": "Taking a short rest",
     "tone": "ok"
   },
   "restricted": {
-    "doing": "수집을 멈췄고 자동으로 다시 시작하지 않습니다.",
-    "title": "인스타그램이 계정 사용을 제한했습니다",
+    "doing": "Collecting stopped and does not start again by itself.",
+    "title": "Instagram restricted the use of the account",
     "tone": "bad",
-    "youCan": "인스타그램의 안내를 확인한 뒤 계속을 눌러 주세요."
+    "youCan": "Read what Instagram says, then press Continue."
   },
   "saved_full": {
-    "doing": "멈춰 둔 일은 256개까지 둘 수 있어, 하던 일을 옮겨 두지 못했습니다. 받은 것은 그대로 있습니다.",
-    "title": "멈춰 둔 일이 가득 찼습니다",
+    "doing": "Up to 256 paused collections can be kept, so the present one could not be put aside. Everything collected is safe.",
+    "title": "There is no room for more paused work",
     "tone": "bad",
-    "youCan": "계속을 눌러 하던 일을 끝내 주세요. 끝나면 다른 프로필을 고를 수 있습니다."
+    "youCan": "Press Continue to finish the present work. After that you can choose another profile."
   },
   "saving": {
-    "doing": "받은 사진을 NAS에 넣는 중입니다.",
-    "title": "저장을 마무리하고 있습니다",
+    "doing": "The collected photos are being put on the NAS.",
+    "title": "Photos are still being saved",
     "tone": "ok"
   },
   "scheduled": {
-    "doing": "{when} 시작할 수 있습니다.",
-    "title": "정해진 시간을 기다립니다",
+    "doing": "It can start {when}.",
+    "title": "Waiting for the set time",
     "tone": "ok"
   },
   "server_away": {
-    "doing": "계속 다시 연결해 봅니다. 받은 것은 그대로 있습니다.",
-    "title": "서버에 닿지 않습니다",
+    "doing": "The app keeps trying to connect. Everything collected is safe.",
+    "title": "The server cannot be reached",
     "tone": "warn",
-    "youCan": "오래 이어지면 서버가 켜져 있고, 집 네트워크나 VPN에 연결돼 있는지 확인해 주세요."
+    "youCan": "If this goes on, check that the server is on and that you are connected to your home network or VPN."
   },
   "server_behind": {
-    "doing": "사진은 그대로 받습니다. 이 서버가 모르는 설정은 이 컴퓨터에만 남고, 보이지 않는 화면이 있을 수 있습니다.",
-    "title": "서버가 이 앱보다 이전 버전입니다",
+    "doing": "Photos are collected as before. Settings that this server does not know stay only on this computer, and some screens may be missing.",
+    "title": "The server is older than this app",
     "tone": "warn",
-    "youCan": "서버를 업데이트해 주세요."
+    "youCan": "Please update the server."
   },
   "server_busy": {
-    "doing": "오래 기다려도 차례가 오지 않아 멈췄습니다. 받은 것은 그대로 있습니다.",
-    "title": "서버가 앞의 일을 마치지 못했습니다",
+    "doing": "The app waited long for its turn and then stopped. Everything collected is safe.",
+    "title": "The server could not finish the work before this",
     "tone": "bad",
-    "youCan": "잠시 뒤에 계속을 눌러 주세요."
+    "youCan": "Press Continue in a moment."
   },
   "server_disagrees": {
-    "doing": "서버가 이 일을 이어 받지 않아 멈췄습니다. 받은 것은 그대로 있습니다.",
-    "title": "서버와 앱의 기록이 서로 맞지 않습니다",
+    "doing": "The server did not let this work go on, so it stopped. Everything collected is safe.",
+    "title": "The records of the server and the app do not match",
     "tone": "bad",
-    "youCan": "계속을 눌러 다시 해 주세요. 또 멈추면 다른 프로필을 먼저 받고, 상태 화면에서 점검 보고서를 만들어 주세요."
+    "youCan": "Press Continue to try again. If it stops again, collect another profile first and make a diagnostic report on the Status screen."
   },
   "server_lost": {
-    "doing": "받은 것은 그대로 있고 멈춰 있습니다.",
-    "title": "서버에 닿지 않습니다",
+    "doing": "Everything collected is safe, and the work stands still.",
+    "title": "The server cannot be reached",
     "tone": "bad",
-    "youCan": "서버가 켜져 있고, 집 네트워크나 VPN에 연결돼 있는지 확인한 뒤 다시 해 주세요."
+    "youCan": "Check that the server is on and that you are connected to your home network or VPN, then try again."
   },
   "server_moved": {
-    "doing": "서버의 주소가 바뀐 것 같습니다. 받은 것은 그대로 있습니다.",
-    "title": "서버가 이 주소로 온 요청을 받지 않습니다",
+    "doing": "The address of the server seems to have changed. Everything collected is safe.",
+    "title": "The server does not take requests at this address",
     "tone": "bad",
-    "youCan": "브라우저로 서버 화면이 열리는 주소를 확인하고, 설정에서 그 주소로 다시 연결해 주세요."
+    "youCan": "Find the address at which the server opens in a browser, then connect to it again in the settings."
   },
   "server_paused": {
-    "doing": "받은 것은 그대로 있습니다.",
-    "title": "서버에서 멈춰 둔 일입니다",
+    "doing": "Everything collected is safe.",
+    "title": "This work was paused on the server",
     "tone": "bad",
-    "youCan": "서버 화면에서 다시 시작해 주세요."
+    "youCan": "Please start it again on the server's screen."
   },
   "server_settings": {
-    "doing": "설정이 없거나 옛 버전의 것이라 새로 받지 않습니다. 받은 것은 그대로 있습니다.",
-    "title": "서버의 수집 설정이 준비되지 않았습니다",
+    "doing": "They are missing or from an old version, so nothing new is collected. Everything collected is safe.",
+    "title": "The collection settings of the server are not ready",
     "tone": "bad",
-    "youCan": "서버의 관리 화면에서 수집 설정을 새로 켜 주세요. 받다가 멈춘 프로필은 지금도 이어서 받을 수 있습니다."
+    "youCan": "Turn on new collection settings on the server's administration screen. Profiles that stopped halfway can still go on now."
   },
   "server_starting": {
-    "doing": "잠시 뒤에 저절로 이어서 합니다.",
-    "title": "서버가 켜지는 중입니다",
+    "doing": "It goes on by itself in a moment.",
+    "title": "The server is starting",
     "tone": "warn",
-    "youCan": "몇 분이 지나도 그대로면 서버의 기록을 확인해 주세요."
+    "youCan": "If nothing changes after a few minutes, look at the logs of the server."
   },
   "server_too_old": {
-    "doing": "인스타그램을 열지 않았고, 받은 것은 그대로 있습니다.",
-    "title": "서버가 이 앱보다 이전 버전입니다",
+    "doing": "Instagram was not opened, and everything collected is safe.",
+    "title": "The server is older than this app",
     "tone": "bad",
-    "youCan": "서버를 먼저 업데이트해 주세요."
+    "youCan": "Please update the server first."
   },
   "server_unread": {
-    "doing": "서버는 켜져 있지만 앱이 그 답을 이해하지 못했습니다. 잘못하신 것은 없고 받은 사진도 그대로 있으며, 저절로 다시 확인합니다.",
-    "title": "서버의 답을 읽지 못했습니다",
+    "doing": "The server is on, but the app did not understand its answer. You did nothing wrong, the collected photos are safe, and the app checks again by itself.",
+    "title": "The answer of the server could not be read",
     "tone": "bad",
-    "youCan": "계속되면 앱과 서버를 모두 새 버전으로 업데이트해 주세요."
+    "youCan": "If this goes on, update both the app and the server."
   },
   "sign_in": {
-    "doing": "로그인하면 멈춘 곳부터 이어서 합니다.",
-    "title": "인스타그램 로그인이 필요합니다",
+    "doing": "It goes on where it stopped once you have signed in.",
+    "title": "Please sign in to Instagram",
     "tone": "bad",
-    "youCan": "앱의 인스타그램 화면에서 로그인해 주세요."
+    "youCan": "Sign in on the Instagram page in the app."
   },
   "stopped": {
-    "doing": "스스로 다시 시작하지 않습니다.",
-    "title": "중지했습니다",
+    "doing": "It does not start again by itself.",
+    "title": "Stopped",
     "tone": "ok",
-    "youCan": "새 사진 받기를 누르면 다시 시작합니다."
+    "youCan": "Press Get new photos to start again."
   },
   "storage_away": {
-    "doing": "사진을 잃지 않도록 저장을 멈추고 NAS를 기다립니다.",
-    "title": "NAS에 닿지 않습니다",
+    "doing": "Saving stopped so that no photo is lost, and waits for the NAS.",
+    "title": "The NAS cannot be reached",
     "tone": "bad",
-    "youCan": "NAS가 켜져 있는지 확인해 주세요."
+    "youCan": "Please check that the NAS is on."
   },
   "storage_lost": {
-    "doing": "받은 것은 그대로 있고 멈춰 있습니다.",
-    "title": "NAS에 닿지 않습니다",
+    "doing": "Everything collected is safe, and the work stands still.",
+    "title": "The NAS cannot be reached",
     "tone": "bad",
-    "youCan": "NAS가 켜져 있는지 확인한 뒤 계속을 눌러 주세요."
+    "youCan": "Check that the NAS is on, then press Continue."
   },
   "storage_off": {
-    "doing": "사진을 둘 곳이 없어 받지 않습니다.",
-    "title": "NAS에 저장하기가 꺼져 있습니다",
+    "doing": "There is no place for the photos, so none are collected.",
+    "title": "Saving to the NAS is turned off",
     "tone": "bad",
-    "youCan": "서버 설정에서 저장을 켜 주세요."
+    "youCan": "Turn saving on in the server settings."
   },
   "storage_unclear": {
-    "doing": "저장소가 등록되지 않았거나 둘 이상 켜져 있어 받지 않습니다.",
-    "title": "사진을 저장할 곳이 하나로 정해져 있지 않습니다",
+    "doing": "No storage is registered, or more than one is turned on, so nothing is collected.",
+    "title": "There is not exactly one place to save photos",
     "tone": "bad",
-    "youCan": "서버의 관리 화면에서 저장소를 하나만 켠 뒤 새 사진 받기를 눌러 주세요."
+    "youCan": "Turn on exactly one storage on the server's administration screen, then press Get new photos."
   },
   "taken_over": {
-    "doing": "두 번 받지 않도록 이 컴퓨터는 멈췄습니다.",
-    "title": "다른 컴퓨터가 이 일을 이어받았습니다",
+    "doing": "This computer stopped so that nothing is collected twice.",
+    "title": "Another computer took over this work",
     "tone": "bad",
-    "youCan": "이 컴퓨터에서 받으려면 그 일이 끝난 뒤 계속을 눌러 주세요."
+    "youCan": "To collect on this computer, wait until that work is done, then press Continue."
   },
   "too_many_requests": {
-    "doing": "계정을 지키려고 쉽니다. {when} 자동으로 이어서 합니다.",
-    "title": "인스타그램이 요청을 잠시 막았습니다",
+    "doing": "Resting to protect the account. It goes on by itself {when}.",
+    "title": "Instagram is refusing requests for now",
     "tone": "warn"
   },
   "too_many_requests_open": {
-    "doing": "언제 이어서 할지는 서버가 아직 모릅니다.",
-    "title": "인스타그램이 요청을 잠시 막았습니다",
+    "doing": "The server does not know yet when it goes on.",
+    "title": "Instagram is refusing requests for now",
     "tone": "warn",
-    "youCan": "수집하던 컴퓨터의 앱에서 확인해 주세요."
+    "youCan": "Please look at the app on the computer that was collecting."
   },
   "turn": {
-    "doing": "서버가 앞의 일을 마치면 이어서 합니다.",
-    "title": "차례를 기다립니다",
+    "doing": "It goes on once the server has finished the work before this.",
+    "title": "It waits for its turn",
     "tone": "ok"
   },
   "unfinished_before": {
-    "doing": "같은 프로필을 두 번 받지 않습니다.",
-    "title": "이 프로필에는 받다 만 일이 있습니다",
+    "doing": "No profile is collected twice.",
+    "title": "This profile has unfinished work",
     "tone": "bad",
-    "youCan": "프로필 목록에서 이 프로필을 다시 골라 이어서 받아 주세요."
+    "youCan": "Choose this profile again in the list of profiles to go on."
   },
   "update_required": {
-    "doing": "새 버전으로 바꾸기 전에는 수집하지 않습니다.",
-    "title": "앱이 오래됐습니다",
+    "doing": "It does not collect until it is updated.",
+    "title": "This app is out of date",
     "tone": "bad",
-    "youCan": "앱을 업데이트해 주세요."
+    "youCan": "Please update the app."
   },
   "updating": {
-    "doing": "끝나면 멈춘 곳부터 자동으로 이어서 합니다.",
-    "title": "서버를 점검하거나 새 버전으로 바꾸고 있습니다",
+    "doing": "It goes on by itself where it stopped when that is done.",
+    "title": "The server is under maintenance or changing to a new version",
     "tone": "ok"
   },
   "waiting_for_computer": {
-    "doing": "앱이 수집하고 있거나 새로 시작하면 차례대로 합니다.",
-    "title": "수집할 컴퓨터를 기다립니다",
+    "doing": "It takes its turn when an app is collecting or starts to.",
+    "title": "Waiting for a computer to collect",
     "tone": "ok"
   }
 };
@@ -557,418 +557,418 @@ export const SITUATIONS: Record<Situation, Words> = {
 /** Why a request was not done, by the code of the answer. `unknown` is for every other code. */
 export const REFUSALS: Record<string, Words> & { unknown: Words } = {
   "another_question": {
-    "doing": "아직 아무것도 바꾸지 않았습니다.",
-    "title": "그사이 사라진 사진의 목록이 바뀌었습니다",
+    "doing": "Nothing was changed yet.",
+    "title": "The list of missing photos changed in the meantime",
     "tone": "warn",
-    "youCan": "새 목록을 보고 다시 답해 주세요."
+    "youCan": "Look at the new list and answer again."
   },
   "app_not_connected": {
-    "doing": "저장하지 않았습니다.",
-    "title": "앱이 아직 서버와 연결되지 않았습니다",
+    "doing": "It was not saved.",
+    "title": "The app is not connected to a server yet",
     "tone": "warn",
-    "youCan": "설정에서 서버를 연결해 주세요."
+    "youCan": "Connect to the server in the settings."
   },
   "app_refused": {
-    "doing": "저장하지 않았습니다.",
-    "title": "서버가 이 앱을 받아 주지 않습니다",
+    "doing": "It was not saved.",
+    "title": "The server does not accept this app",
     "tone": "bad",
-    "youCan": "설정에서 서버와 다시 연결해 주세요."
+    "youCan": "Connect to the server again in the settings."
   },
   "caption_changed": {
-    "doing": "덮어쓰지 않았습니다.",
-    "title": "그사이 캡션이 바뀌었습니다",
+    "doing": "Nothing was overwritten.",
+    "title": "The caption was changed in the meantime",
     "tone": "warn",
-    "youCan": "지금 캡션을 확인하고 다시 해 주세요."
+    "youCan": "Check the present caption and try again."
   },
   "computer_away": {
-    "doing": "아무것도 시키지 않았습니다. 앱이 꺼져 있거나 컴퓨터가 잠들었거나, 앱이 이전 버전입니다.",
-    "title": "그 컴퓨터의 앱이 지금 답하지 않습니다",
+    "doing": "Nothing was asked of it. The app is closed, the computer is asleep, or the app is an earlier version.",
+    "title": "The app on that computer does not answer now",
     "tone": "warn",
-    "youCan": "그 컴퓨터에서 앱을 켠 뒤 1분쯤 뒤에 다시 해 주세요."
+    "youCan": "Start the app on that computer and try again after about a minute."
   },
   "computer_name_taken": {
-    "doing": "이름을 바꾸지 않았습니다. 연결을 끊은 컴퓨터의 이름도 그 기록에 남아 있습니다.",
-    "title": "다른 컴퓨터가 이미 쓰는 이름입니다",
+    "doing": "The name was not changed. Computers that were disconnected keep their names in the records.",
+    "title": "Another computer has this name already",
     "tone": "warn",
-    "youCan": "다른 이름을 적어 주세요."
+    "youCan": "Enter another name."
   },
   "computer_there": {
-    "doing": "묶음은 그대로 두었습니다.",
-    "title": "그 컴퓨터의 앱이 방금까지 켜져 있었습니다",
+    "doing": "The set stays as it is.",
+    "title": "The app on that computer was open until just now",
     "tone": "warn",
-    "youCan": "그 컴퓨터에서 바꾸거나, 앱을 끄고 10분 뒤에 다시 해 주세요."
+    "youCan": "Change it on that computer, or close the app there and try again after 10 minutes."
   },
   "conflict": {
-    "doing": "저장하지 않았습니다.",
-    "title": "지금은 바꿀 수 없습니다",
+    "doing": "It was not saved.",
+    "title": "This cannot be changed now",
     "tone": "warn",
-    "youCan": "새로 고친 뒤 다시 해 주세요."
+    "youCan": "Refresh and try again."
   },
   "connection_request_ended": {
-    "doing": "그 컴퓨터는 연결하지 않았습니다.",
-    "title": "이 연결 요청은 이미 끝났습니다",
+    "doing": "The computer was not connected.",
+    "title": "This connection request has ended",
     "tone": "warn",
-    "youCan": "그 컴퓨터의 앱에서 연결을 다시 눌러 주세요."
+    "youCan": "Press Connect again in the app on that computer."
   },
   "copies_changed": {
-    "doing": "아무것도 옮기지 않았습니다.",
-    "title": "그사이 이 사진의 파일이 바뀌었습니다",
+    "doing": "Nothing was moved.",
+    "title": "The file of this photo was changed in the meantime",
     "tone": "warn",
-    "youCan": "목록을 다시 보고 골라 주세요."
+    "youCan": "Look at the list again and choose."
   },
   "database_unavailable": {
-    "doing": "저장됐는지 아직 알 수 없습니다. 서버가 계속 다시 연결해 봅니다.",
-    "title": "서버가 DB에 닿지 않습니다",
+    "doing": "It is not known yet whether it was saved. The server keeps trying to connect.",
+    "title": "The server cannot reach the database",
     "tone": "bad",
-    "youCan": "DB가 있는 컴퓨터가 켜져 있고 디스크에 공간이 남았는지 확인해 주세요."
+    "youCan": "Check that the computer with the database is on and has free disk space."
   },
   "engine_silent": {
-    "doing": "서버가 멈췄다는 뜻은 아닙니다. 바꾼 것이 저장되지 않았을 수 있습니다.",
-    "title": "앱에 문제가 생겨 서버에 묻지 못했습니다",
+    "doing": "It does not mean that the server stopped. Your change may not have been saved.",
+    "title": "A problem in the app kept it from asking the server",
     "tone": "warn",
-    "youCan": "다시 시도해 주세요. 계속되면 앱을 다시 시작해 주세요."
+    "youCan": "Try again. If this goes on, restart the app."
   },
   "file_in_use": {
-    "doing": "파일은 그대로 있습니다.",
-    "title": "다른 프로그램이 파일을 쓰고 있습니다",
+    "doing": "The file is safe.",
+    "title": "Another program is using the file",
     "tone": "warn",
-    "youCan": "잠시 뒤 다시 해 주세요."
+    "youCan": "Try again in a moment."
   },
   "file_missing": {
-    "doing": "옮기지 않았습니다.",
-    "title": "파일이 기록된 자리에 없습니다",
+    "doing": "It was not moved.",
+    "title": "The file is not in its recorded place",
     "tone": "warn",
-    "youCan": "다음 확인 때 서버가 기록을 NAS에 맞춥니다."
+    "youCan": "The next check brings the records in line with the NAS."
   },
   "folder_name_long": {
-    "doing": "저장하지 않았습니다. 암호화한 NAS 폴더에는 한글 47자, 영문 143자까지만 들어갑니다.",
-    "title": "폴더 이름이 너무 깁니다",
+    "doing": "It was not saved. An encrypted NAS folder takes names of up to 143 English letters, or 47 Korean ones.",
+    "title": "The folder name is too long",
     "tone": "warn",
-    "youCan": "더 짧은 폴더 이름을 써 주세요."
+    "youCan": "Use a shorter folder name."
   },
   "folder_retained": {
-    "doing": "저장하지 않았습니다.",
-    "title": "예전에 지운 프로필입니다",
+    "doing": "It was not saved.",
+    "title": "This profile was deleted before",
     "tone": "warn",
-    "youCan": "그때 쓰던 NAS 폴더 이름을 그대로 써 주세요."
+    "youCan": "Enter exactly the NAS folder name it had then."
   },
   "folder_taken": {
-    "doing": "저장하지 않았습니다.",
-    "title": "다른 프로필이 쓰는 폴더입니다",
+    "doing": "It was not saved.",
+    "title": "Another profile uses this folder",
     "tone": "warn",
-    "youCan": "다른 폴더 이름을 써 주세요."
+    "youCan": "Use another folder name."
   },
   "invalid_csrf": {
-    "doing": "저장하지 않았습니다.",
-    "title": "로그인이 끝났습니다",
+    "doing": "It was not saved.",
+    "title": "You are signed out",
     "tone": "warn",
-    "youCan": "다시 로그인해 주세요."
+    "youCan": "Please sign in again."
   },
   "invalid_request": {
-    "doing": "저장하지 않았습니다.",
-    "title": "입력한 내용을 받을 수 없습니다",
+    "doing": "It was not saved.",
+    "title": "What you entered cannot be accepted",
     "tone": "warn",
-    "youCan": "입력한 내용을 확인해 주세요."
+    "youCan": "Check what you entered."
   },
   "last_copy": {
-    "doing": "마지막 한 장이 될 수 있어 옮기지 않았습니다.",
-    "title": "NAS에서 남을 파일을 찾지 못했습니다",
+    "doing": "This may be the last one, so it was not moved.",
+    "title": "The file to keep was not found on the NAS",
     "tone": "warn",
-    "youCan": "남길 파일이 NAS에 있는지 확인해 주세요."
+    "youCan": "Check that the file to keep is on the NAS."
   },
   "last_place": {
-    "doing": "아무것도 옮기지 않았습니다.",
-    "title": "NAS에 남을 다른 파일을 확인하지 못했습니다",
+    "doing": "Nothing was moved.",
+    "title": "The other file that stays on the NAS could not be confirmed",
     "tone": "warn",
-    "youCan": "마지막 한 장이면 사진을 열어 휴지통으로 옮겨 주세요."
+    "youCan": "If this is the last one, open the photo and move it to the trash there."
   },
   "name_taken": {
-    "doing": "파일은 그대로 있습니다.",
-    "title": "같은 이름의 다른 파일이 있습니다",
+    "doing": "The file is safe.",
+    "title": "There is another file with the same name",
     "tone": "warn",
-    "youCan": "다시 하면 다른 이름으로 해 봅니다."
+    "youCan": "The next try uses another name."
   },
   "network": {
-    "doing": "바꾼 내용이 저장됐는지 아직 알 수 없습니다.",
-    "title": "서버에 닿지 않습니다",
+    "doing": "It is not known yet whether your change was saved.",
+    "title": "The server cannot be reached",
     "tone": "warn",
-    "youCan": "연결을 확인하고 다시 해 주세요."
+    "youCan": "Check the connection and try again."
   },
   "not_allowed": {
-    "doing": "파일은 그대로 있습니다.",
-    "title": "NAS가 이 파일을 옮기지 못하게 합니다",
+    "doing": "The file is safe.",
+    "title": "The NAS does not allow moving this file",
     "tone": "warn",
-    "youCan": "파일의 소유자와 권한을 확인해 주세요."
+    "youCan": "Check the owner and the permissions of the file."
   },
   "not_found": {
-    "doing": "바꾸지 않았습니다.",
-    "title": "이 항목이 더는 없습니다",
+    "doing": "Nothing was changed.",
+    "title": "This item no longer exists",
     "tone": "warn",
-    "youCan": "새로 고친 뒤 다시 해 주세요."
+    "youCan": "Refresh and try again."
   },
   "order_not_now": {
-    "doing": "아무것도 시키지 않았습니다. 그사이 멈췄거나, 다시 시작했거나, 이미 바뀌었습니다.",
-    "title": "그 컴퓨터는 지금 그 일을 할 것이 없습니다",
+    "doing": "Nothing was asked of it. It stopped, started again or changed already in the meantime.",
+    "title": "That computer has nothing to do for this now",
     "tone": "warn",
-    "youCan": "지금 상태를 보고 다시 골라 주세요."
+    "youCan": "Look at its present state and choose again."
   },
   "other_bytes": {
-    "doing": "바뀐 파일은 옮기지 않고 그대로 두었습니다.",
-    "title": "파일의 내용이 기록과 다릅니다",
+    "doing": "A changed file is not moved and stays where it is.",
+    "title": "The content of the file differs from the record",
     "tone": "warn",
-    "youCan": "다음 확인 때 서버가 기록을 NAS에 맞춥니다."
+    "youCan": "The next check brings the records in line with the NAS."
   },
   "password_too_simple": {
-    "doing": "바꾸지 않았습니다.",
-    "title": "새 비밀번호로 쓸 수 없습니다",
+    "doing": "Nothing was changed.",
+    "title": "This cannot be the new password",
     "tone": "warn",
-    "youCan": "앞뒤에 빈칸이 없이 14자 이상으로 정해 주세요."
+    "youCan": "Use at least 14 characters, without spaces at the beginning or end."
   },
   "photo_changed": {
-    "doing": "바뀐 파일은 보여 주지 않습니다.",
-    "title": "NAS의 사진이 기록과 다릅니다",
+    "doing": "A changed file is not shown.",
+    "title": "The photo on the NAS differs from the record",
     "tone": "warn",
-    "youCan": "다음 확인 때 서버가 기록을 NAS에 맞춥니다."
+    "youCan": "The next check brings the records in line with the NAS."
   },
   "photo_not_dropped": {
-    "doing": "이미 받았거나, 날짜가 수집 범위를 벗어난 사진입니다.",
-    "title": "지금은 받을 수 없는 사진입니다",
+    "doing": "It was collected already, or its date is outside the chosen dates.",
+    "title": "This photo cannot be collected now",
     "tone": "warn",
-    "youCan": "수집할 날짜를 확인해 주세요."
+    "youCan": "Check the dates to collect."
   },
   "photo_unreadable": {
-    "doing": "사진 파일은 그대로 있습니다.",
-    "title": "이 사진은 그림으로 보여 줄 수 없습니다",
+    "doing": "The photo file is safe.",
+    "title": "This photo cannot be shown as a picture",
     "tone": "warn",
-    "youCan": "원본을 내려받아 확인해 주세요."
+    "youCan": "Download the original to look at it."
   },
   "photos_unavailable": {
-    "doing": "사진과 기록은 그대로 있습니다.",
-    "title": "지금은 NAS에서 사진을 읽을 수 없습니다",
+    "doing": "Photos and records are safe.",
+    "title": "Photos cannot be read from the NAS now",
     "tone": "warn",
-    "youCan": "NAS가 켜져 있고 서버에 연결돼 있는지 확인한 뒤 다시 해 주세요."
+    "youCan": "Check that the NAS is on and connected to the server, then try again."
   },
   "place_changed": {
-    "doing": "옮기지 않았습니다.",
-    "title": "그사이 파일의 자리가 바뀌었습니다",
+    "doing": "It was not moved.",
+    "title": "The file was moved to another place in the meantime",
     "tone": "warn",
-    "youCan": "목록을 다시 보고 골라 주세요."
+    "youCan": "Look at the list again and choose."
   },
   "profile_archived": {
-    "doing": "저장하지 않았습니다.",
-    "title": "수집에서 뺀 프로필입니다",
+    "doing": "It was not saved.",
+    "title": "This profile was removed from collecting",
     "tone": "warn",
-    "youCan": "먼저 뺀 프로필에서 다시 넣어 주세요."
+    "youCan": "Put it back from the removed profiles first."
   },
   "profile_busy": {
-    "doing": "바꾸지 않았습니다.",
-    "title": "지금 수집 중인 프로필입니다",
+    "doing": "Nothing was changed.",
+    "title": "This profile is being collected",
     "tone": "warn",
-    "youCan": "수집을 멈추거나 끝난 뒤 다시 해 주세요."
+    "youCan": "Try again when the collection has stopped or finished."
   },
   "profile_changed": {
-    "doing": "덮어쓰지 않았습니다.",
-    "title": "그사이 다른 곳에서 바뀌었습니다",
+    "doing": "Nothing was overwritten.",
+    "title": "It was changed somewhere else in the meantime",
     "tone": "warn",
-    "youCan": "지금 값을 확인하고 다시 해 주세요."
+    "youCan": "Check the present value and try again."
   },
   "profile_exists": {
-    "doing": "저장하지 않았습니다.",
-    "title": "이미 있는 이름입니다",
+    "doing": "It was not saved.",
+    "title": "This name exists already",
     "tone": "warn",
-    "youCan": "목록에 없으면 뺀 프로필에서 다시 넣어 주세요."
+    "youCan": "If it is not in the list, put it back from the removed profiles."
   },
   "request_body_too_large": {
-    "doing": "저장하지 않았습니다.",
-    "title": "보낸 내용이 너무 큽니다",
+    "doing": "It was not saved.",
+    "title": "What you sent is too large",
     "tone": "warn",
-    "youCan": "내용을 줄여 주세요."
+    "youCan": "Make it shorter."
   },
   "request_timeout": {
-    "doing": "저장됐는지 아직 알 수 없습니다.",
-    "title": "서버의 답이 늦습니다",
+    "doing": "It is not known yet whether it was saved.",
+    "title": "The server is slow to answer",
     "tone": "warn",
-    "youCan": "새로 고쳐 확인해 주세요."
+    "youCan": "Refresh to check."
   },
   "server_too_old": {
-    "doing": "이 버전의 서버에서는 앱으로 프로필을 관리할 수 없습니다.",
-    "title": "서버가 이전 버전입니다",
+    "doing": "With this version of the server, profiles cannot be managed in the app.",
+    "title": "The server is an earlier version",
     "tone": "warn",
-    "youCan": "서버를 업데이트해 주세요."
+    "youCan": "Please update the server."
   },
   "service_unavailable": {
-    "doing": "잠시 뒤에 다시 됩니다.",
-    "title": "서버가 아직 준비 중입니다",
+    "doing": "It works again in a moment.",
+    "title": "The server is still getting ready",
     "tone": "warn",
-    "youCan": "조금 뒤에 다시 해 주세요."
+    "youCan": "Try again in a little while."
   },
   "set_changed": {
-    "doing": "덮어쓰지 않았습니다.",
-    "title": "그사이 이 묶음이 다른 곳에서 바뀌었습니다",
+    "doing": "Nothing was overwritten.",
+    "title": "This set was changed somewhere else in the meantime",
     "tone": "warn",
-    "youCan": "지금 묶음을 확인하고 다시 바꿔 주세요."
+    "youCan": "Check the present set and change it again."
   },
   "sets_full": {
-    "doing": "아무것도 바꾸지 않았습니다. 묶음은 한 대에 3개까지입니다.",
-    "title": "그 컴퓨터에 묶음을 옮길 빈 자리가 모자랍니다",
+    "doing": "Nothing was changed. A computer can have up to 3 sets.",
+    "title": "That computer has not enough room for the sets",
     "tone": "warn",
-    "youCan": "그 컴퓨터의 묶음을 비우거나 다른 컴퓨터를 골라 주세요."
+    "youCan": "Remove a set from that computer or choose another one."
   },
   "state_changed": {
-    "doing": "덮어쓰지 않았습니다.",
-    "title": "그사이 다른 곳에서 바뀌었습니다",
+    "doing": "Nothing was overwritten.",
+    "title": "It was changed somewhere else in the meantime",
     "tone": "warn",
-    "youCan": "새로 고친 뒤 다시 해 주세요."
+    "youCan": "Refresh and try again."
   },
   "too_many_attempts": {
-    "doing": "바꾸지 않았습니다.",
-    "title": "비밀번호를 너무 여러 번 틀렸습니다",
+    "doing": "Nothing was changed.",
+    "title": "The password was wrong too many times",
     "tone": "warn",
-    "youCan": "15분쯤 뒤에 다시 해 주세요."
+    "youCan": "Try again in about 15 minutes."
   },
   "too_many_streams": {
-    "doing": "잠시 뒤에 다시 연결합니다.",
-    "title": "열어 둔 화면이 너무 많습니다",
+    "doing": "It connects again in a moment.",
+    "title": "Too many screens are open",
     "tone": "warn",
-    "youCan": "쓰지 않는 탭을 닫아 주세요."
+    "youCan": "Close the tabs that you do not need."
   },
   "unauthorized": {
-    "doing": "저장하지 않았습니다.",
-    "title": "로그인이 끝났습니다",
+    "doing": "It was not saved.",
+    "title": "You are signed out",
     "tone": "warn",
-    "youCan": "다시 로그인해 주세요."
+    "youCan": "Please sign in again."
   },
   "unfinished_jobs": {
-    "doing": "바꾸지 않았습니다.",
-    "title": "아직 끝나지 않은 일이 있습니다",
+    "doing": "Nothing was changed.",
+    "title": "Some work is not finished yet",
     "tone": "warn",
-    "youCan": "일이 끝나거나 취소한 뒤 다시 해 주세요."
+    "youCan": "Try again when the work is finished or canceled."
   },
   "unknown": {
-    "doing": "저장됐는지 확실하지 않습니다.",
-    "title": "요청을 처리하지 못했습니다",
+    "doing": "It is not certain whether it was saved.",
+    "title": "This could not be done",
     "tone": "bad",
-    "youCan": "새로 고친 뒤 다시 해 주세요."
+    "youCan": "Refresh and try again."
   },
   "unreadable": {
-    "doing": "파일은 그대로 있습니다.",
-    "title": "NAS에서 파일을 읽지 못했습니다",
+    "doing": "The file is safe.",
+    "title": "The file could not be read from the NAS",
     "tone": "warn",
-    "youCan": "파일의 권한을 확인하고 다시 해 주세요."
+    "youCan": "Check the permissions of the file and try again."
   },
   "wrong_password": {
-    "doing": "바꾸지 않았습니다.",
-    "title": "지금 비밀번호가 맞지 않습니다",
+    "doing": "Nothing was changed.",
+    "title": "The current password is wrong",
     "tone": "warn",
-    "youCan": "다시 입력해 주세요."
+    "youCan": "Please enter it again."
   }
 };
 
 /** Why the app does not start at all. */
 export const STARTS: Record<string, Words> = {
   "folder_closed": {
-    "doing": "로그인과 하던 작업을 저장할 수 없어서 앱을 켜지 않았습니다.",
-    "title": "앱 데이터 폴더에 쓸 수 없습니다",
+    "doing": "Sign-ins and unfinished work could not be saved, so the app did not start.",
+    "title": "The app's data folder cannot be written",
     "tone": "bad",
-    "youCan": "앱 데이터 폴더를 읽고 쓸 수 있게 권한을 바꾼 뒤 다시 켜 주세요."
+    "youCan": "Give the app permission to read and write its data folder, then start it again."
   },
   "folder_elsewhere": {
-    "doing": "앱 데이터는 이 컴퓨터의 디스크에 있어야 안전해서 앱을 켜지 않았습니다.",
-    "title": "앱 데이터 폴더가 네트워크에 있습니다",
+    "doing": "The app's data is only safe on a disk of this computer, so the app did not start.",
+    "title": "The app's data folder is on a network",
     "tone": "bad",
-    "youCan": "앱 데이터를 이 컴퓨터의 디스크에 두고 다시 켜 주세요."
+    "youCan": "Put the app's data on a disk of this computer and start the app again."
   },
   "folder_too_long": {
-    "doing": "Windows에서는 경로가 이렇게 길면 로그인이 저장되지 않아 앱을 켜지 않았습니다.",
-    "title": "앱 데이터 폴더의 경로가 너무 깁니다",
+    "doing": "On Windows, sign-ins cannot be saved with a path this long, so the app did not start.",
+    "title": "The path of the app's data folder is too long",
     "tone": "bad",
-    "youCan": "앱 데이터를 더 짧은 경로에 두고 다시 켜 주세요."
+    "youCan": "Put the app's data at a shorter path and start the app again."
   }
 };
 
 /** Why a trial of the line for doubtful photos ended early. `failed` is for every other name. */
 export const TRIALS: Record<string, Words> & { failed: Words } = {
   "app_not_connected": {
-    "doing": "살펴볼 사진을 서버에서 받지 못했습니다.",
-    "title": "앱이 아직 서버와 연결되지 않았습니다",
+    "doing": "The photos to look at could not be loaded from the server.",
+    "title": "The app is not connected to a server yet",
     "tone": "warn",
-    "youCan": "설정에서 서버를 연결해 주세요."
+    "youCan": "Connect to the server in the settings."
   },
   "app_refused": {
-    "doing": "살펴볼 사진을 서버에서 받지 못했습니다.",
-    "title": "서버가 이 앱을 받아 주지 않습니다",
+    "doing": "The photos to look at could not be loaded from the server.",
+    "title": "The server does not accept this app",
     "tone": "bad",
-    "youCan": "설정에서 서버와 다시 연결해 주세요."
+    "youCan": "Connect to the server again in the settings."
   },
   "detector_broken": {
-    "doing": "결과를 믿을 수 없어 살펴보기를 멈췄습니다.",
-    "title": "이 컴퓨터의 사람 확인이 작동하지 않습니다",
+    "doing": "The results cannot be trusted, so the review stopped.",
+    "title": "The people check of this computer does not work",
     "tone": "bad",
-    "youCan": "앱을 다시 열고 다시 살펴봐 주세요."
+    "youCan": "Open the app again, then review again."
   },
   "failed": {
-    "doing": "저장된 사진과 설정은 그대로입니다.",
-    "title": "살펴보기가 끝까지 가지 못했습니다",
+    "doing": "The saved photos and the settings are unchanged.",
+    "title": "The review could not be finished",
     "tone": "bad",
-    "youCan": "잠시 뒤에 다시 살펴봐 주세요."
+    "youCan": "Review again in a moment."
   },
   "server_away": {
-    "doing": "살펴보기를 멈췄습니다. 지금까지 본 사진은 그대로 볼 수 있습니다.",
-    "title": "서버에 닿지 않습니다",
+    "doing": "The review stopped. You can still see the photos reviewed so far.",
+    "title": "The server cannot be reached",
     "tone": "warn",
-    "youCan": "서버가 켜져 있는지 확인하고 다시 살펴봐 주세요."
+    "youCan": "Check that the server is on, then review again."
   },
   "server_too_old": {
-    "doing": "이 버전의 서버는 살펴볼 사진을 내주지 못합니다.",
-    "title": "서버가 이전 버전입니다",
+    "doing": "This version of the server cannot give the photos to look at.",
+    "title": "The server is an earlier version",
     "tone": "warn",
-    "youCan": "서버를 업데이트한 뒤 다시 해 주세요."
+    "youCan": "Update the server, then try again."
   },
   "storage_away": {
-    "doing": "살펴보기를 멈췄습니다. 지금까지 본 사진은 그대로 볼 수 있습니다.",
-    "title": "서버가 NAS에 닿지 못합니다",
+    "doing": "The review stopped. You can still see the photos reviewed so far.",
+    "title": "The server cannot reach the NAS",
     "tone": "warn",
-    "youCan": "NAS가 켜져 있는지 확인하고 다시 살펴봐 주세요."
+    "youCan": "Check that the NAS is on, then review again."
   }
 };
 
 /** Which file of the app could not be read as it started, and what it started from. */
 export const UNREAD: Record<string, Words> = {
   "counts_before": {
-    "doing": "바로 전에 적어 둔 숫자로 시작했습니다. 받은 사진과 수집에는 영향이 없습니다.",
-    "title": "진행 상황을 적어 둔 파일을 읽지 못했습니다",
+    "doing": "The app started with the numbers written just before. Photos and collecting are not affected.",
+    "title": "The file with the progress could not be read",
     "tone": "warn",
-    "youCan": "수집 화면의 장 수가 조금 다를 수 있습니다. 따로 하실 일은 없습니다."
+    "youCan": "The number of photos on the Collect screen may be slightly off. You do not need to do anything."
   },
   "counts_lost": {
-    "doing": "수집 화면의 장 수와 걸린 시간을 처음부터 다시 셉니다. 받은 사진과 수집에는 영향이 없습니다.",
-    "title": "진행 상황을 적어 둔 파일을 읽지 못했습니다",
+    "doing": "The number of photos and the time on the Collect screen start again from zero. Photos and collecting are not affected.",
+    "title": "The file with the progress could not be read",
     "tone": "warn",
-    "youCan": "따로 하실 일은 없습니다."
+    "youCan": "You do not need to do anything."
   },
   "settings_before": {
-    "doing": "바로 전에 저장한 설정으로 시작했습니다. 서버에 연결되면 서버에 있는 설정에 맞춥니다.",
-    "title": "앱의 설정 파일을 읽지 못했습니다",
+    "doing": "The app started with the settings saved just before. Once connected, it takes the settings from the server.",
+    "title": "The settings file of the app could not be read",
     "tone": "warn",
-    "youCan": "마지막에 바꾼 설정이 그대로인지 설정 화면에서 확인해 주세요."
+    "youCan": "Check on the Settings screen whether your last change is still there."
   },
   "settings_lost": {
-    "doing": "기본 설정으로 시작했습니다. 서버에 연결되면 서버에 있는 설정을 다시 가져옵니다.",
-    "title": "앱의 설정 파일을 읽지 못했습니다",
+    "doing": "The app started with the default settings. Once connected, it gets the settings from the server again.",
+    "title": "The settings file of the app could not be read",
     "tone": "warn",
-    "youCan": "연결한 뒤에도 예전과 다르면 설정 화면에서 다시 골라 주세요."
+    "youCan": "If they are still different after connecting, choose them again on the Settings screen."
   },
   "work_before": {
-    "doing": "바로 전에 적어 둔 내용으로 시작했습니다. 받은 사진은 그대로입니다.",
-    "title": "하던 일을 적어 둔 파일을 읽지 못했습니다",
+    "doing": "The app started with what was written just before. The collected photos are safe.",
+    "title": "The file with the unfinished work could not be read",
     "tone": "warn",
-    "youCan": "멈춰 둔 수집이 다시 이어지거나 하던 수집이 멈춰 있지 않은지 수집 화면에서 확인해 주세요."
+    "youCan": "Check on the Collect screen that no paused collection has started again and that none has stopped."
   },
   "work_lost": {
-    "doing": "하던 수집이 있었는지 몰라서 저절로 이어 가지 않습니다. 받은 사진은 그대로입니다.",
-    "title": "하던 일을 적어 둔 파일을 읽지 못했습니다",
+    "doing": "The app does not know whether it was collecting, so it does not go on by itself. The collected photos are safe.",
+    "title": "The file with the unfinished work could not be read",
     "tone": "warn",
-    "youCan": "하던 수집이 있었다면 수집 화면에서 다시 시작해 주세요. 멈춘 곳부터 이어집니다."
+    "youCan": "If it was collecting, start it again on the Collect screen. It goes on where it stopped."
   }
 };
 
@@ -976,101 +976,101 @@ export const UNREAD: Record<string, Words> = {
 export const WAITS: Record<WaitReason, Record<'timed' | 'open', { label: string; situation: Situation }>> = {
   "archive_unavailable": {
     "open": {
-      "label": "NAS 기다림",
+      "label": "Waiting for the NAS",
       "situation": "storage_away"
     },
     "timed": {
-      "label": "NAS 기다림",
+      "label": "Waiting for the NAS",
       "situation": "storage_away"
     }
   },
   "computer_not_answering": {
     "open": {
-      "label": "컴퓨터 응답 없음",
+      "label": "Computer not answering",
       "situation": "computer_not_answering"
     },
     "timed": {
-      "label": "컴퓨터 응답 없음",
+      "label": "Computer not answering",
       "situation": "computer_not_answering"
     }
   },
   "paused": {
     "open": {
-      "label": "일시정지",
+      "label": "Paused",
       "situation": "paused"
     },
     "timed": {
-      "label": "일시정지",
+      "label": "Paused",
       "situation": "paused"
     }
   },
   "profile_off": {
     "open": {
-      "label": "꺼진 프로필",
+      "label": "Profile off",
       "situation": "profile_off"
     },
     "timed": {
-      "label": "꺼진 프로필",
+      "label": "Profile off",
       "situation": "profile_off"
     }
   },
   "rate_limited": {
     "open": {
-      "label": "요청 제한",
+      "label": "Requests refused",
       "situation": "too_many_requests_open"
     },
     "timed": {
-      "label": "요청 제한, {when} 재개",
+      "label": "Requests refused, resumes {when}",
       "situation": "too_many_requests"
     }
   },
   "restricted": {
     "open": {
-      "label": "계정 제한",
+      "label": "Account restricted",
       "situation": "restricted"
     },
     "timed": {
-      "label": "계정 제한",
+      "label": "Account restricted",
       "situation": "restricted"
     }
   },
   "saving": {
     "open": {
-      "label": "저장 마무리 중",
+      "label": "Finishing the saving",
       "situation": "saving"
     },
     "timed": {
-      "label": "저장 마무리 중",
+      "label": "Finishing the saving",
       "situation": "saving"
     }
   },
   "scheduled": {
     "open": {
-      "label": "시작 예정",
+      "label": "Not started yet",
       "situation": "scheduled"
     },
     "timed": {
-      "label": "{when} 시작",
+      "label": "Starts {when}",
       "situation": "scheduled"
     }
   },
   "signed_out": {
     "open": {
-      "label": "로그인 필요",
+      "label": "Sign-in needed",
       "situation": "sign_in"
     },
     "timed": {
-      "label": "로그인 필요",
+      "label": "Sign-in needed",
       "situation": "sign_in"
     }
   },
   "waiting_for_computer": {
     "open": {
-      "label": "차례 기다림",
+      "label": "Waiting for its turn",
       "situation": "waiting_for_computer"
     },
     "timed": {
-      "label": "차례 기다림",
+      "label": "Waiting for its turn",
       "situation": "waiting_for_computer"
     }
   }
@@ -1102,135 +1102,135 @@ export const CLAIM_WAITS = {
 /** What the engine did. `{count}` stands for the number that comes with it. */
 export const NEWS = {
   "all_saved": {
-    "text": "받은 사진이 모두 저장된 것을 확인했습니다",
+    "text": "Confirmed that all collected photos are saved",
     "tone": "ok"
   },
   "begun": {
-    "text": "수집을 시작했습니다",
+    "text": "Collecting started",
     "tone": "ok"
   },
   "clock_off": {
-    "text": "이 컴퓨터의 시계가 서버와 {count}분 다릅니다. 서버의 시각으로 계산해 계속 받습니다",
+    "text": "The clock of this computer is {count} min off from the server's. Collecting goes on by the time of the server",
     "tone": "warn"
   },
   "connected": {
-    "text": "서버에 연결했습니다",
+    "text": "Connected to the server",
     "tone": "ok"
   },
   "gone_passed": {
-    "text": "인스타그램에 없는 프로필이라 다음 프로필로 넘어갔습니다",
+    "text": "This profile is not on Instagram, so the next one follows",
     "tone": "warn"
   },
   "list_again": {
-    "text": "포스트 목록을 다시 여는 중",
+    "text": "Opening the list of posts again",
     "tone": "ok"
   },
   "list_passed": {
-    "text": "포스트 목록을 읽지 못해 다음 프로필로 넘어갔습니다",
+    "text": "The list of posts could not be read, so the next profile follows",
     "tone": "warn"
   },
   "list_read": {
-    "text": "포스트 목록을 읽었습니다. {count}개를 확인합니다",
+    "text": "Read the list of posts. Posts to check: {count}",
     "tone": "ok"
   },
   "nothing_new": {
-    "text": "새로 올라온 포스트가 없습니다",
+    "text": "There are no new posts",
     "tone": "ok"
   },
   "notice_unclear": {
-    "text": "인스타그램이 까닭 없이 나중에 다시 하라고 해서, 10분 쉬고 한 번 더 봅니다",
+    "text": "Instagram asked to try again later without saying why, so the app rests for 10 minutes and looks once more",
     "tone": "warn"
   },
   "photo_kept": {
-    "text": "{count}번째 사진은 NAS에 이미 있습니다",
+    "text": "Photo {count} is on the NAS already",
     "tone": "ok"
   },
   "photo_known": {
-    "text": "{count}번째 사진은 이미 있어서 넘어갔습니다",
+    "text": "Passed over photo {count}, as it is there already",
     "tone": "ok"
   },
   "photo_no_person": {
-    "text": "{count}번째 사진은 사람이 없어 저장하지 않았습니다",
+    "text": "Photo {count} shows no person, so it was not saved",
     "tone": "ok"
   },
   "photo_sent": {
-    "text": "{count}번째 사진을 NAS로 보냈습니다",
+    "text": "Sent photo {count} to the NAS",
     "tone": "ok"
   },
   "post_known": {
-    "text": "이미 받은 포스트라 넘어갔습니다",
+    "text": "Passed over a post that was collected before",
     "tone": "ok"
   },
   "post_later": {
-    "text": "포스트 하나를 나중에 다시 보기로 했습니다",
+    "text": "Put a post aside for later",
     "tone": "warn"
   },
   "post_of_others": {
-    "text": "다른 사람의 포스트라 넘어갔습니다",
+    "text": "Passed over a post by somebody else",
     "tone": "ok"
   },
   "post_opened": {
-    "text": "포스트를 열었습니다",
+    "text": "Opened a post",
     "tone": "ok"
   },
   "post_skipped": {
-    "text": "열 수 없는 포스트를 건너뛰었습니다",
+    "text": "Skipped a post that cannot be opened",
     "tone": "warn"
   },
   "post_unread": {
-    "text": "포스트 하나를 읽지 못해 나중에 다시 봅니다",
+    "text": "Could not read a post, so it is looked at again later",
     "tone": "warn"
   },
   "private_passed": {
-    "text": "비공개 프로필이라 다음 프로필로 넘어갔습니다",
+    "text": "This profile is private, so the next one follows",
     "tone": "warn"
   },
   "profile_passed": {
-    "text": "끄거나 뺐거나 다른 컴퓨터가 맡은 프로필이라 다음 프로필로 넘어갔습니다",
+    "text": "This profile is off, removed or taken by another computer, so the next one follows",
     "tone": "ok"
   },
   "rest_passed": {
-    "text": "이 프로필의 남은 포스트는 다음에 다시 보기로 하고 다음 프로필로 넘어갔습니다",
+    "text": "The remaining posts of this profile are left for another time, and the next profile follows",
     "tone": "warn"
   },
   "rests": {
-    "text": "계정을 지키려고 잠깐 쉬는 중",
+    "text": "Taking a short rest to protect the account",
     "tone": "ok"
   },
   "review_asked": {
-    "text": "인스타그램이 확인을 요청했습니다",
+    "text": "Instagram asked you to confirm something",
     "tone": "warn"
   },
   "server_awaited": {
-    "text": "서버의 답을 기다리는 중",
+    "text": "Waiting for the answer of the server",
     "tone": "warn"
   },
   "server_renewed": {
-    "text": "서버가 새 버전으로 바뀌는 동안 기다립니다",
+    "text": "Waiting while the server changes to a new version",
     "tone": "ok"
   },
   "video": {
-    "text": "{count}번째는 영상이라 넘어갔습니다",
+    "text": "Item {count} is a video, so it was passed over",
     "tone": "ok"
   },
   "wait_taken": {
-    "text": "다른 컴퓨터가 이어받았거나 취소된 수집이라 이 컴퓨터는 그만 기다립니다",
+    "text": "Another computer took this over or it was canceled, so this computer stops waiting",
     "tone": "ok"
   },
   "whose_passed": {
-    "text": "다른 사람의 것이 됐을 수 있는 프로필이라, 답을 주실 때까지 다음 프로필로 넘어갑니다",
+    "text": "This profile may belong to somebody else now, so the next one follows until you answer",
     "tone": "warn"
   },
   "woke": {
-    "text": "잠자기에서 깨어나 이어서 하는 중",
+    "text": "Going on after waking from sleep",
     "tone": "ok"
   },
   "work_damaged": {
-    "text": "깨져서 읽을 수 없는 지난 작업의 기록을 따로 치웠습니다. 다시 시작하면 처음부터 확인하고, 이미 있는 사진은 다시 저장하지 않습니다",
+    "text": "Put aside a damaged record of earlier work that could not be read. The next start checks from the beginning and does not save photos twice",
     "tone": "warn"
   },
   "work_unknown": {
-    "text": "서버에 없는 지난 작업의 기록을 치웠습니다. 다시 시작하면 처음부터 확인하고, 이미 있는 사진은 다시 저장하지 않습니다",
+    "text": "Cleared the record of earlier work that the server does not have. The next start checks from the beginning and does not save photos twice",
     "tone": "warn"
   }
 } as const;
@@ -1250,152 +1250,152 @@ export const PROBLEMS: Record<
   { title: string; text: string; tone: Words['tone']; toldAfter: number | null }
 > = {
   "archive": {
-    "text": "{count}곳에 문제가 있습니다.",
-    "title": "NAS 저장소를 확인할 수 없습니다",
+    "text": "Places with a problem: {count}.",
+    "title": "The NAS storage cannot be confirmed",
     "toldAfter": 30,
     "tone": "bad"
   },
   "archive_check_failed": {
-    "text": "이어서 {count}번 실패했습니다. 사진과 기록은 그대로이고 수집도 계속됩니다. NAS가 켜져 있고 서버에 연결되어 있는지 본 뒤, 사진 정리의 'NAS 확인'에서 지금 확인을 눌러 주세요. 한 번 끝나면 사라집니다.",
-    "title": "NAS 확인을 끝내지 못하고 있습니다",
+    "text": "Failures in a row: {count}. Photos and records are fine, and collecting goes on. Check that the NAS is on and connected to the server, then press Check now under 'NAS check' on the Tidy screen. This disappears after one finished check.",
+    "title": "The NAS check cannot be finished",
     "toldAfter": 0,
     "tone": "warn"
   },
   "archive_full": {
-    "text": "{count}GB 남았습니다. 다 차면 새 사진은 서버에서 기다리고, NAS에 공간이 생기면 스스로 이어서 저장합니다. 이미 저장한 사진은 그대로입니다.",
-    "title": "NAS가 거의 찼습니다",
+    "text": "{count} GB left. When it is full, new photos wait on the server and are saved by themselves once there is space. The saved photos are safe.",
+    "title": "The NAS is almost full",
     "toldAfter": 0,
     "tone": "warn"
   },
   "archive_of_another": {
-    "text": "사진이 어긋나지 않도록 이 서버는 저장을 멈췄습니다. 되살리기 전의 옛 서버라면 끄세요. 이 서버가 맞으면 서버 컴퓨터에서 muselens-ops archive-owner --take를 실행하세요.",
-    "title": "이 NAS에는 다른 서버가 저장하고 있습니다",
+    "text": "This server stopped saving so that the photos stay consistent. If this is the old server from before a restore, turn it off. If this is the right one, run muselens-ops archive-owner --take on the server computer.",
+    "title": "Another server is saving to this NAS",
     "toldAfter": 0,
     "tone": "bad"
   },
   "archive_slow": {
-    "text": "사진 한 장을 저장하는 데 {count}초쯤 걸립니다. 사진은 차례로 모두 저장됩니다. NAS가 백업이나 디스크 점검, 큰 파일 복사를 하는 중이면 끝난 뒤 빨라집니다. 오래 그대로면 NAS의 관리 화면에서 디스크에 문제가 없는지 봐 주세요.",
-    "title": "NAS가 평소보다 많이 느립니다",
+    "text": "Saving one photo takes about {count} seconds. All photos are saved one after another. If the NAS is making a backup, checking its disks or copying large files, it gets faster afterwards. If this lasts long, look for disk problems in the administration of the NAS.",
+    "title": "The NAS is much slower than usual",
     "toldAfter": 30,
     "tone": "warn"
   },
   "backup_copy_overdue": {
-    "text": "서버에 있는 백업은 그대로입니다. NAS가 켜져 있고 서버에 연결되어 있는지, 빈 자리가 있는지 확인해 주세요. 다음 백업 때 밀린 것까지 다시 복사하고, 되면 사라집니다.",
-    "title": "DB 백업을 두 번째 자리에 복사하지 못하고 있습니다",
+    "text": "The backups on the server are fine. Check that the NAS is on, connected to the server and has free space. The next backup copies everything that is missing, and then this disappears.",
+    "title": "The database backup cannot be copied to its second place",
     "toldAfter": 0,
     "tone": "warn"
   },
   "backup_overdue": {
-    "text": "사진과 DB는 그대로이고 수집도 계속됩니다. 서버의 백업 작업과 백업을 두는 디스크를 확인해 주세요. 백업이 되면 사라집니다.",
-    "title": "DB 백업이 이틀 넘게 없습니다",
+    "text": "Photos and the database are fine, and collecting goes on. Check the backup job of the server and the disk that holds the backups. This disappears after the next backup.",
+    "title": "There has been no database backup for more than two days",
     "toldAfter": 0,
     "tone": "warn"
   },
   "backup_unproven": {
-    "text": "쓰는 DB와 사진은 그대로입니다. 서버 컴퓨터에서 muselens-ops backup --rehearse를 실행하면 까닭을 알 수 있습니다. 한 번 되살아나면 사라집니다.",
-    "title": "백업을 시험 삼아 되살리지 못했습니다",
+    "text": "The database in use and the photos are fine. Run muselens-ops backup --rehearse on the server computer to find out why. This disappears after one successful restore.",
+    "title": "A test to restore a backup failed",
     "toldAfter": 0,
     "tone": "warn"
   },
   "chosen_late": {
-    "text": "{count}개 프로필이 예정일을 3일 넘겼습니다. 맡은 컴퓨터의 앱을 켜면 바로 받습니다. 켤 수 없으면 다른 컴퓨터에서 맡거나 전체 수집을 시작해 주세요.",
-    "title": "골라 둔 프로필을 며칠째 받지 못했습니다",
+    "text": "Profiles more than 3 days late: {count}. They are collected as soon as you start the app on their computer. If you cannot, take them on another computer or start a collection of all profiles.",
+    "title": "Chosen profiles have not been collected for days",
     "toldAfter": 0,
     "tone": "warn"
   },
   "damaged_files": {
-    "text": "파일 {count}개의 내용이 저장했을 때와 다릅니다. 어느 파일인지는 사진 정리의 'NAS 확인'에 있습니다. 백업에 있으면 그 파일로 바꿔 주세요.",
-    "title": "NAS에 깨진 사진이 있습니다",
+    "text": "Files whose content differs from what was saved: {count}. You find them under 'NAS check' on the Tidy screen. If your backup has them, put those files back.",
+    "title": "There are damaged photos on the NAS",
     "toldAfter": 0,
     "tone": "warn"
   },
   "damaged_photos": {
-    "text": "{count}장이 열리지 않습니다. 백업에 있으면 그 파일로 바꿔 주세요. 없으면 깨진 파일을 지워 주세요. 다음 수집 때 다시 받습니다. 서버가 스스로 지우거나 덮어쓰지는 않습니다.",
-    "title": "{who} 사진이 NAS에서 깨졌습니다",
+    "text": "Photos that cannot be opened: {count}. If your backup has them, put those files back. If not, delete the damaged files, and the next collection gets them again. The server never deletes or overwrites them by itself.",
+    "title": "Photos are damaged on the NAS ({who})",
     "toldAfter": 0,
     "tone": "warn"
   },
   "database_certificate": {
-    "text": "{count}일 남았습니다. 만료되면 DB에 연결하지 못해 수집과 저장, 백업이 멈출 수 있습니다.",
-    "title": "DB 인증서를 새로 바꿔야 합니다",
+    "text": "Days left: {count}. After that the database cannot be reached, and collecting, saving and backups may stop.",
+    "title": "The database certificate has to be replaced",
     "toldAfter": 0,
     "tone": "warn"
   },
   "database_certificate_ended": {
-    "text": "DB에 연결하지 못해 수집과 저장, 백업이 멈출 수 있습니다. 인증서를 새로 바꾸면 사라집니다.",
-    "title": "DB 인증서가 만료되었습니다",
+    "text": "The database cannot be reached, so collecting, saving and backups may stop. This disappears once the certificate is replaced.",
+    "title": "The database certificate has expired",
     "toldAfter": 0,
     "tone": "bad"
   },
   "database_full": {
-    "text": "사진을 잃지 않도록 저장을 멈추고 기다립니다. 그 컴퓨터에서 쓰지 않는 파일을 지우면 스스로 이어서 합니다. DB의 파일은 지우지 마세요. 그래도 그대로면 PostgreSQL이 켜져 있는지 확인해 주세요.",
-    "title": "DB가 있는 컴퓨터의 디스크가 가득 찼습니다",
+    "text": "Saving stopped so that no photo is lost. Delete files that you do not need on that computer, and it goes on by itself. Do not delete files of the database. If that does not help, check that PostgreSQL is running.",
+    "title": "The disk of the computer with the database is full",
     "toldAfter": 0,
     "tone": "bad"
   },
   "database_read_only": {
-    "text": "사진을 잃지 않도록 저장을 멈추고 기다립니다. DB가 복구 중이면 끝난 뒤 스스로 이어서 합니다. 오래 그대로면 DB가 읽기 전용으로 바뀌었는지 확인해 주세요.",
-    "title": "DB가 새 기록을 받지 않습니다",
+    "text": "Saving stopped so that no photo is lost. If the database is being restored, it goes on by itself afterwards. If this lasts long, check whether the database was set to read-only.",
+    "title": "The database takes no new records",
     "toldAfter": 0,
     "tone": "bad"
   },
   "database_unsafe": {
-    "text": "정전이 되면 방금 저장한 기록을 잃거나 DB가 깨질 수 있습니다. PostgreSQL의 fsync, full_page_writes, synchronous_commit을 모두 on으로 되돌리면 사라집니다.",
-    "title": "DB가 디스크에 다 쓰기 전에 저장했다고 답합니다",
+    "text": "A power cut could lose the newest records or damage the database. This disappears once fsync, full_page_writes and synchronous_commit of PostgreSQL are all set back to on.",
+    "title": "The database reports data as saved before it is on the disk",
     "toldAfter": 0,
     "tone": "warn"
   },
   "failed_job": {
-    "text": "최근 7일에 {count}번. 다음 수집이 성공하면 사라집니다.",
-    "title": "{who} 수집이 실패했습니다",
+    "text": "Failures in the last 7 days: {count}. This disappears after the next successful collection.",
+    "title": "Collecting failed ({who})",
     "toldAfter": null,
     "tone": "warn"
   },
   "failed_photos": {
-    "text": "최근 7일에 {count}장. 다음 수집 때 스스로 다시 받고, 저장되면 사라집니다. 계속 남으면 서버 기록에 이유가 있습니다.",
-    "title": "{who} 사진을 저장하지 못했습니다",
+    "text": "Photos in the last 7 days: {count}. They are collected again next time, and this disappears once they are saved. If it stays, the logs of the server say why.",
+    "title": "Photos could not be saved ({who})",
     "toldAfter": null,
     "tone": "warn"
   },
   "kept_names": {
-    "text": "{count}장. 다른 프로그램이 쓰는 중이거나 권한이 없어 옛 이름 그대로 두었습니다. 사진은 포스트에 연결되어 있고, 이름은 스스로 다시 바꿔 봅니다.",
-    "title": "이름을 바꾸지 못한 사진이 있습니다",
+    "text": "Photos: {count}. Another program is using them or permission is missing, so they keep their old names. They are linked to their posts, and the server tries to rename them again by itself.",
+    "title": "Some photos could not be renamed",
     "toldAfter": null,
     "tone": "warn"
   },
   "missing_files": {
-    "text": "파일 {count}개가 제자리에 없습니다. 직접 지웠는지 사진 정리의 'NAS 확인'에서 알려 주세요. 답할 때까지 기록은 그대로 둡니다.",
-    "title": "NAS에서 사진이 많이 사라졌습니다",
+    "text": "Files that are not in their place: {count}. Say under 'NAS check' on the Tidy screen whether you deleted them. The records stay as they are until you answer.",
+    "title": "Many photos are missing from the NAS",
     "toldAfter": 0,
     "tone": "warn"
   },
   "records_broken": {
-    "text": "{count}건. 사진은 NAS에 그대로 있고, 서버가 스스로 고치거나 지우지는 않습니다. 어느 기록인지는 서버에서 muselens server database verify로 볼 수 있습니다. 맞으면 사라집니다.",
-    "title": "DB의 기록이 서로 맞지 않습니다",
+    "text": "Records: {count}. The photos are safe on the NAS, and the server does not repair or delete anything by itself. To see which records, run muselens server database verify on the server. This disappears once they match.",
+    "title": "Records in the database contradict each other",
     "toldAfter": 0,
     "tone": "warn"
   },
   "server_disk_full": {
-    "text": "{count}GB 남았습니다. 다 차면 새 사진을 받지 못하고 백업이 멈춥니다. 서버에서 쓰지 않는 파일을 지우면 사라집니다.",
-    "title": "서버의 디스크가 거의 찼습니다",
+    "text": "{count} GB left. When it is full, no new photos are taken and backups stop. This disappears once you delete files on the server that you do not need.",
+    "title": "The disk of the server is almost full",
     "toldAfter": 0,
     "tone": "bad"
   },
   "skipped_posts": {
-    "text": "최근 24시간에 {count}개. 인스타그램 화면이 바뀌었거나 연결이 나쁠 수 있습니다. 대부분은 다음 수집 때 스스로 다시 열고, 나머지는 프로필 화면에서 그 프로필을 열고 다시 받을 수 있습니다.",
-    "title": "건너뛴 포스트가 갑자기 늘었습니다",
+    "text": "Posts in the last 24 hours: {count}. The Instagram page may have changed, or the connection is bad. Most of them are opened again in the next collection. For the others, open the profile on the Profiles screen and collect them again.",
+    "title": "Suddenly many more posts are skipped",
     "toldAfter": null,
     "tone": "warn"
   },
   "small_photos": {
-    "text": "최근 24시간에 받은 사진 가운데 {count}장이 평소보다 작습니다. 인스타그램이 작은 파일을 주고 있을 수 있습니다. 사진은 안전하게 저장되어 있고, 큰 파일은 나중에 다시 받을 수 있습니다.",
-    "title": "받은 사진이 평소보다 작습니다",
+    "text": "Photos in the last 24 hours that are smaller than usual: {count}. Instagram may be giving small files. They are saved safely, and the large files can be collected later.",
+    "title": "Photos are smaller than usual",
     "toldAfter": null,
     "tone": "warn"
   },
   "work_stuck": {
-    "text": "{count}장이 한 시간 넘게 기다립니다. 사진은 서버에 있어 없어지지 않습니다. NAS에 남은 공간이 있는지 먼저 봐 주세요. 공간이 있는데도 계속되면 서버를 다시 켜 주세요.",
-    "title": "사진이 NAS에 저장되지 않고 기다립니다",
+    "text": "Photos waiting for more than an hour: {count}. They are on the server and are not lost. First check that the NAS has free space. If it has and this goes on, restart the server.",
+    "title": "Photos are waiting and not saved to the NAS",
     "toldAfter": 0,
     "tone": "bad"
   }
@@ -1403,58 +1403,58 @@ export const PROBLEMS: Record<
 
 /** Why a post could not be collected with all of its photos. */
 export const SKIPS: Record<string, string> = {
-  "analysis_failed": "사람이 있는지 확인하지 못했습니다",
-  "carousel_incomplete": "여러 장 중 일부를 넘겨 보지 못했습니다",
-  "download_failed": "사진을 내려받지 못했습니다",
-  "media_unavailable": "사진을 찾지 못했습니다",
-  "membership_unavailable": "이 프로필의 포스트인지 볼 수 없었습니다",
-  "membership_unverified": "이 프로필의 포스트인지 확인하지 못했습니다",
-  "navigation_failed": "포스트가 열리지 않았습니다",
-  "ownership_unverified": "다른 사람이 올린 포스트입니다",
-  "publication_unavailable": "지워졌거나 볼 수 없는 포스트입니다"
+  "analysis_failed": "Could not check whether a person is shown",
+  "carousel_incomplete": "Some of several photos could not be reached",
+  "download_failed": "The photo could not be downloaded",
+  "media_unavailable": "No photo was found",
+  "membership_unavailable": "Could not see whether the post belongs to this profile",
+  "membership_unverified": "Could not confirm that the post belongs to this profile",
+  "navigation_failed": "The post did not open",
+  "ownership_unverified": "The post is by somebody else",
+  "publication_unavailable": "The post was deleted or cannot be seen"
 };
 
 /** Why no caption came of a photo. `format` is for every other name that begins so, `unknown` for the rest. */
 export const UNWRITTEN: Record<string, string> & { format: string; unknown: string } = {
-  "analysis_error": "사진에 사람이 있는지 확인하지 못했습니다",
-  "format": "글이 캡션의 형식에 맞지 않습니다",
-  "format_charset": "영어가 아닌 글자가 섞였습니다",
-  "format_empty": "모델이 글을 쓰지 않았습니다",
-  "format_length_limit": "글이 너무 길어 중간에 끊겼습니다",
-  "format_long": "글이 너무 깁니다",
-  "format_repeat": "같은 문장을 되풀이합니다",
-  "format_short": "글이 너무 짧습니다",
-  "format_tokens": "글이 너무 깁니다",
-  "incompatible": "캡션 컴퓨터의 답을 읽지 못했습니다",
-  "inference": "캡션 컴퓨터가 답을 끝내지 못했습니다",
-  "late": "사진을 가져오는 데 너무 오래 걸립니다",
-  "model": "캡션 컴퓨터가 답을 끝내지 못했습니다",
-  "no_person": "사진에 사람이 보이지 않아 저절로 쓰지 않습니다",
-  "not_fetched": "서버에서 사진을 가져오다가 연결이 끊겼습니다",
-  "not_ready": "사진 파일의 확인이 아직 끝나지 않았습니다",
-  "not_sent": "캡션 컴퓨터에 사진을 보내지 못했습니다",
-  "unavailable": "NAS에서 사진 파일을 읽지 못했습니다",
-  "unconfirmed": "서버가 캡션을 저장하지 못했습니다",
-  "unknown": "캡션을 쓰지 못했습니다",
-  "waiting": "캡션 차례를 기다립니다"
+  "analysis_error": "Could not check whether the photo shows a person",
+  "format": "The text does not have the form of a caption",
+  "format_charset": "It contains letters that are not English",
+  "format_empty": "The model wrote nothing",
+  "format_length_limit": "The text was too long and was cut off",
+  "format_long": "The text is too long",
+  "format_repeat": "It repeats the same sentence",
+  "format_short": "The text is too short",
+  "format_tokens": "The text is too long",
+  "incompatible": "The answer of the caption computer could not be read",
+  "inference": "The caption computer did not finish its answer",
+  "late": "Getting the photo takes too long",
+  "model": "The caption computer did not finish its answer",
+  "no_person": "The photo shows no person, so no caption is written automatically",
+  "not_fetched": "The connection was lost while getting the photo from the server",
+  "not_ready": "The photo file has not been checked yet",
+  "not_sent": "The photo could not be sent to the caption computer",
+  "unavailable": "The photo could not be read from the NAS",
+  "unconfirmed": "The server could not save the caption",
+  "unknown": "The caption could not be written",
+  "waiting": "Waiting for its turn to get a caption"
 };
 
 /** When such a post is opened again. */
 export const NEXT_TRIES: Record<NextTry, string> = {
-  "later": "한 달 안에 여러 번 실패해 쉬고 있습니다",
-  "never": "다시 받지 않습니다",
-  "next_run": "다음 수집 때 다시 받습니다",
-  "on_request": "다시 받기를 누르면 받습니다",
-  "outside_dates": "수집할 기간 밖의 포스트입니다"
+  "later": "It rests after several failures within a month",
+  "never": "It is not collected again",
+  "next_run": "It is collected again next time",
+  "on_request": "Press Collect again to get it",
+  "outside_dates": "The post is outside the chosen dates"
 };
 
 /** What the parts of the server are called. */
 export const PARTS: Record<HealthPart, string> = {
   "archive": "NAS",
-  "backup": "백업",
-  "captions": "캡션",
-  "database": "DB",
-  "server": "서버"
+  "backup": "Backup",
+  "captions": "Captions",
+  "database": "Database",
+  "server": "Server"
 };
 
 /** The same for a situation. One that is not here is never notified of. */

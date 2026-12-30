@@ -3,6 +3,7 @@ import { Avatar } from './display';
 import { TextField } from './controls';
 import { Icon } from '../base/icons';
 import { radioKeys } from '../base/keys';
+import { say } from '../words/say';
 
 export type PickerItem = {
   /** Unique, and what `onPick` gives back. */
@@ -52,10 +53,10 @@ export function Picker({
       )}
       {items.length > MANY && (
         <TextField
-          label={`${label} 찾기`}
+          label={say('Find: {label}', { label })}
           hideLabel
           icon="search"
-          placeholder="이름이나 폴더로 찾기"
+          placeholder={say('Find by name or folder')}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
@@ -108,7 +109,7 @@ export function Picker({
             </button>
           </Fragment>
         ))}
-        {shown.length === 0 && <p className="sui-picker-none">찾는 이름이 없습니다.</p>}
+        {shown.length === 0 && <p className="sui-picker-none">{say('No such name.')}</p>}
       </div>
     </div>
   );

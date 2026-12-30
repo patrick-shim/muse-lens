@@ -6,198 +6,198 @@ said! {
     /// answers, and `Unknown` is for every other code.
     Refusal {
         Unknown "unknown" Bad
-            "요청을 처리하지 못했습니다"
-            "저장됐는지 확실하지 않습니다."
-            youcan "새로 고친 뒤 다시 해 주세요.";
+            "This could not be done"
+            "It is not certain whether it was saved."
+            youcan "Refresh and try again.";
         Network "network" Warn
-            "서버에 닿지 않습니다"
-            "바꾼 내용이 저장됐는지 아직 알 수 없습니다."
-            youcan "연결을 확인하고 다시 해 주세요.";
+            "The server cannot be reached"
+            "It is not known yet whether your change was saved."
+            youcan "Check the connection and try again.";
         RequestTimeout "request_timeout" Warn
-            "서버의 답이 늦습니다"
-            "저장됐는지 아직 알 수 없습니다."
-            youcan "새로 고쳐 확인해 주세요.";
+            "The server is slow to answer"
+            "It is not known yet whether it was saved."
+            youcan "Refresh to check.";
         ServiceUnavailable "service_unavailable" Warn
-            "서버가 아직 준비 중입니다"
-            "잠시 뒤에 다시 됩니다."
-            youcan "조금 뒤에 다시 해 주세요.";
+            "The server is still getting ready"
+            "It works again in a moment."
+            youcan "Try again in a little while.";
         DatabaseAway "database_unavailable" Bad
-            "서버가 DB에 닿지 않습니다"
-            "저장됐는지 아직 알 수 없습니다. 서버가 계속 다시 연결해 봅니다."
-            youcan "DB가 있는 컴퓨터가 켜져 있고 디스크에 공간이 남았는지 확인해 주세요.";
+            "The server cannot reach the database"
+            "It is not known yet whether it was saved. The server keeps trying to connect."
+            youcan "Check that the computer with the database is on and has free disk space.";
         InvalidCsrf "invalid_csrf" Warn
-            "로그인이 끝났습니다" "저장하지 않았습니다." youcan "다시 로그인해 주세요.";
+            "You are signed out" "It was not saved." youcan "Please sign in again.";
         Unauthorized "unauthorized" Warn
-            "로그인이 끝났습니다" "저장하지 않았습니다." youcan "다시 로그인해 주세요.";
+            "You are signed out" "It was not saved." youcan "Please sign in again.";
         WrongPassword "wrong_password" Warn
-            "지금 비밀번호가 맞지 않습니다" "바꾸지 않았습니다." youcan "다시 입력해 주세요.";
+            "The current password is wrong" "Nothing was changed." youcan "Please enter it again.";
         PasswordTooSimple "password_too_simple" Warn
-            "새 비밀번호로 쓸 수 없습니다"
-            "바꾸지 않았습니다."
-            youcan "앞뒤에 빈칸이 없이 14자 이상으로 정해 주세요.";
+            "This cannot be the new password"
+            "Nothing was changed."
+            youcan "Use at least 14 characters, without spaces at the beginning or end.";
         TooManyAttempts "too_many_attempts" Warn
-            "비밀번호를 너무 여러 번 틀렸습니다" "바꾸지 않았습니다." youcan "15분쯤 뒤에 다시 해 주세요.";
+            "The password was wrong too many times" "Nothing was changed." youcan "Try again in about 15 minutes.";
         InvalidRequest "invalid_request" Warn
-            "입력한 내용을 받을 수 없습니다"
-            "저장하지 않았습니다."
-            youcan "입력한 내용을 확인해 주세요.";
+            "What you entered cannot be accepted"
+            "It was not saved."
+            youcan "Check what you entered.";
         RequestBodyTooLarge "request_body_too_large" Warn
-            "보낸 내용이 너무 큽니다" "저장하지 않았습니다." youcan "내용을 줄여 주세요.";
+            "What you sent is too large" "It was not saved." youcan "Make it shorter.";
         Conflict "conflict" Warn
-            "지금은 바꿀 수 없습니다"
-            "저장하지 않았습니다."
-            youcan "새로 고친 뒤 다시 해 주세요.";
+            "This cannot be changed now"
+            "It was not saved."
+            youcan "Refresh and try again.";
         StateChanged "state_changed" Warn
-            "그사이 다른 곳에서 바뀌었습니다"
-            "덮어쓰지 않았습니다."
-            youcan "새로 고친 뒤 다시 해 주세요.";
+            "It was changed somewhere else in the meantime"
+            "Nothing was overwritten."
+            youcan "Refresh and try again.";
         NotFound "not_found" Warn
-            "이 항목이 더는 없습니다"
-            "바꾸지 않았습니다."
-            youcan "새로 고친 뒤 다시 해 주세요.";
+            "This item no longer exists"
+            "Nothing was changed."
+            youcan "Refresh and try again.";
         UnfinishedJobs "unfinished_jobs" Warn
-            "아직 끝나지 않은 일이 있습니다"
-            "바꾸지 않았습니다."
-            youcan "일이 끝나거나 취소한 뒤 다시 해 주세요.";
+            "Some work is not finished yet"
+            "Nothing was changed."
+            youcan "Try again when the work is finished or canceled.";
         ProfileChanged "profile_changed" Warn
-            "그사이 다른 곳에서 바뀌었습니다"
-            "덮어쓰지 않았습니다."
-            youcan "지금 값을 확인하고 다시 해 주세요.";
+            "It was changed somewhere else in the meantime"
+            "Nothing was overwritten."
+            youcan "Check the present value and try again.";
         ProfileExists "profile_exists" Warn
-            "이미 있는 이름입니다"
-            "저장하지 않았습니다."
-            youcan "목록에 없으면 뺀 프로필에서 다시 넣어 주세요.";
+            "This name exists already"
+            "It was not saved."
+            youcan "If it is not in the list, put it back from the removed profiles.";
         ProfileBusy "profile_busy" Warn
-            "지금 수집 중인 프로필입니다"
-            "바꾸지 않았습니다."
-            youcan "수집을 멈추거나 끝난 뒤 다시 해 주세요.";
+            "This profile is being collected"
+            "Nothing was changed."
+            youcan "Try again when the collection has stopped or finished.";
         CaptionChanged "caption_changed" Warn
-            "그사이 캡션이 바뀌었습니다"
-            "덮어쓰지 않았습니다."
-            youcan "지금 캡션을 확인하고 다시 해 주세요.";
+            "The caption was changed in the meantime"
+            "Nothing was overwritten."
+            youcan "Check the present caption and try again.";
         ConnectionRequestEnded "connection_request_ended" Warn
-            "이 연결 요청은 이미 끝났습니다"
-            "그 컴퓨터는 연결하지 않았습니다."
-            youcan "그 컴퓨터의 앱에서 연결을 다시 눌러 주세요.";
+            "This connection request has ended"
+            "The computer was not connected."
+            youcan "Press Connect again in the app on that computer.";
         ComputerNameTaken "computer_name_taken" Warn
-            "다른 컴퓨터가 이미 쓰는 이름입니다"
-            "이름을 바꾸지 않았습니다. 연결을 끊은 컴퓨터의 이름도 그 기록에 남아 있습니다."
-            youcan "다른 이름을 적어 주세요.";
+            "Another computer has this name already"
+            "The name was not changed. Computers that were disconnected keep their names in the records."
+            youcan "Enter another name.";
         ComputerAway "computer_away" Warn
-            "그 컴퓨터의 앱이 지금 답하지 않습니다"
-            "아무것도 시키지 않았습니다. 앱이 꺼져 있거나 컴퓨터가 잠들었거나, 앱이 이전 버전입니다."
-            youcan "그 컴퓨터에서 앱을 켠 뒤 1분쯤 뒤에 다시 해 주세요.";
+            "The app on that computer does not answer now"
+            "Nothing was asked of it. The app is closed, the computer is asleep, or the app is an earlier version."
+            youcan "Start the app on that computer and try again after about a minute.";
         OrderNotNow "order_not_now" Warn
-            "그 컴퓨터는 지금 그 일을 할 것이 없습니다"
-            "아무것도 시키지 않았습니다. 그사이 멈췄거나, 다시 시작했거나, 이미 바뀌었습니다."
-            youcan "지금 상태를 보고 다시 골라 주세요.";
+            "That computer has nothing to do for this now"
+            "Nothing was asked of it. It stopped, started again or changed already in the meantime."
+            youcan "Look at its present state and choose again.";
         SetsFull "sets_full" Warn
-            "그 컴퓨터에 묶음을 옮길 빈 자리가 모자랍니다"
-            "아무것도 바꾸지 않았습니다. 묶음은 한 대에 3개까지입니다."
-            youcan "그 컴퓨터의 묶음을 비우거나 다른 컴퓨터를 골라 주세요.";
+            "That computer has not enough room for the sets"
+            "Nothing was changed. A computer can have up to 3 sets."
+            youcan "Remove a set from that computer or choose another one.";
         SetChanged "set_changed" Warn
-            "그사이 이 묶음이 다른 곳에서 바뀌었습니다"
-            "덮어쓰지 않았습니다."
-            youcan "지금 묶음을 확인하고 다시 바꿔 주세요.";
+            "This set was changed somewhere else in the meantime"
+            "Nothing was overwritten."
+            youcan "Check the present set and change it again.";
         ComputerThere "computer_there" Warn
-            "그 컴퓨터의 앱이 방금까지 켜져 있었습니다"
-            "묶음은 그대로 두었습니다."
-            youcan "그 컴퓨터에서 바꾸거나, 앱을 끄고 10분 뒤에 다시 해 주세요.";
+            "The app on that computer was open until just now"
+            "The set stays as it is."
+            youcan "Change it on that computer, or close the app there and try again after 10 minutes.";
         PhotoUnreadable "photo_unreadable" Warn
-            "이 사진은 그림으로 보여 줄 수 없습니다"
-            "사진 파일은 그대로 있습니다."
-            youcan "원본을 내려받아 확인해 주세요.";
+            "This photo cannot be shown as a picture"
+            "The photo file is safe."
+            youcan "Download the original to look at it.";
         PhotoChanged "photo_changed" Warn
-            "NAS의 사진이 기록과 다릅니다"
-            "바뀐 파일은 보여 주지 않습니다."
-            youcan "다음 확인 때 서버가 기록을 NAS에 맞춥니다.";
+            "The photo on the NAS differs from the record"
+            "A changed file is not shown."
+            youcan "The next check brings the records in line with the NAS.";
         PhotosAway "photos_unavailable" Warn
-            "지금은 NAS에서 사진을 읽을 수 없습니다"
-            "사진과 기록은 그대로 있습니다."
-            youcan "NAS가 켜져 있고 서버에 연결돼 있는지 확인한 뒤 다시 해 주세요.";
+            "Photos cannot be read from the NAS now"
+            "Photos and records are safe."
+            youcan "Check that the NAS is on and connected to the server, then try again.";
         CopiesChanged "copies_changed" Warn
-            "그사이 이 사진의 파일이 바뀌었습니다"
-            "아무것도 옮기지 않았습니다."
-            youcan "목록을 다시 보고 골라 주세요.";
+            "The file of this photo was changed in the meantime"
+            "Nothing was moved."
+            youcan "Look at the list again and choose.";
         AnotherQuestion "another_question" Warn
-            "그사이 사라진 사진의 목록이 바뀌었습니다"
-            "아직 아무것도 바꾸지 않았습니다."
-            youcan "새 목록을 보고 다시 답해 주세요.";
+            "The list of missing photos changed in the meantime"
+            "Nothing was changed yet."
+            youcan "Look at the new list and answer again.";
         LastPlace "last_place" Warn
-            "NAS에 남을 다른 파일을 확인하지 못했습니다"
-            "아무것도 옮기지 않았습니다."
-            youcan "마지막 한 장이면 사진을 열어 휴지통으로 옮겨 주세요.";
+            "The other file that stays on the NAS could not be confirmed"
+            "Nothing was moved."
+            youcan "If this is the last one, open the photo and move it to the trash there.";
         FileMissing "file_missing" Warn
-            "파일이 기록된 자리에 없습니다"
-            "옮기지 않았습니다."
-            youcan "다음 확인 때 서버가 기록을 NAS에 맞춥니다.";
+            "The file is not in its recorded place"
+            "It was not moved."
+            youcan "The next check brings the records in line with the NAS.";
         OtherBytes "other_bytes" Warn
-            "파일의 내용이 기록과 다릅니다"
-            "바뀐 파일은 옮기지 않고 그대로 두었습니다."
-            youcan "다음 확인 때 서버가 기록을 NAS에 맞춥니다.";
+            "The content of the file differs from the record"
+            "A changed file is not moved and stays where it is."
+            youcan "The next check brings the records in line with the NAS.";
         FileUnreadable "unreadable" Warn
-            "NAS에서 파일을 읽지 못했습니다"
-            "파일은 그대로 있습니다."
-            youcan "파일의 권한을 확인하고 다시 해 주세요.";
+            "The file could not be read from the NAS"
+            "The file is safe."
+            youcan "Check the permissions of the file and try again.";
         FileInUse "file_in_use" Warn
-            "다른 프로그램이 파일을 쓰고 있습니다"
-            "파일은 그대로 있습니다."
-            youcan "잠시 뒤 다시 해 주세요.";
+            "Another program is using the file"
+            "The file is safe."
+            youcan "Try again in a moment.";
         NameTaken "name_taken" Warn
-            "같은 이름의 다른 파일이 있습니다"
-            "파일은 그대로 있습니다."
-            youcan "다시 하면 다른 이름으로 해 봅니다.";
+            "There is another file with the same name"
+            "The file is safe."
+            youcan "The next try uses another name.";
         LastCopy "last_copy" Warn
-            "NAS에서 남을 파일을 찾지 못했습니다"
-            "마지막 한 장이 될 수 있어 옮기지 않았습니다."
-            youcan "남길 파일이 NAS에 있는지 확인해 주세요.";
+            "The file to keep was not found on the NAS"
+            "This may be the last one, so it was not moved."
+            youcan "Check that the file to keep is on the NAS.";
         MoveNotAllowed "not_allowed" Warn
-            "NAS가 이 파일을 옮기지 못하게 합니다"
-            "파일은 그대로 있습니다."
-            youcan "파일의 소유자와 권한을 확인해 주세요.";
+            "The NAS does not allow moving this file"
+            "The file is safe."
+            youcan "Check the owner and the permissions of the file.";
         PlaceChanged "place_changed" Warn
-            "그사이 파일의 자리가 바뀌었습니다"
-            "옮기지 않았습니다."
-            youcan "목록을 다시 보고 골라 주세요.";
+            "The file was moved to another place in the meantime"
+            "It was not moved."
+            youcan "Look at the list again and choose.";
         PhotoNotDropped "photo_not_dropped" Warn
-            "지금은 받을 수 없는 사진입니다"
-            "이미 받았거나, 날짜가 수집 범위를 벗어난 사진입니다."
-            youcan "수집할 날짜를 확인해 주세요.";
+            "This photo cannot be collected now"
+            "It was collected already, or its date is outside the chosen dates."
+            youcan "Check the dates to collect.";
         ProfileArchived "profile_archived" Warn
-            "수집에서 뺀 프로필입니다"
-            "저장하지 않았습니다."
-            youcan "먼저 뺀 프로필에서 다시 넣어 주세요.";
+            "This profile was removed from collecting"
+            "It was not saved."
+            youcan "Put it back from the removed profiles first.";
         FolderTaken "folder_taken" Warn
-            "다른 프로필이 쓰는 폴더입니다"
-            "저장하지 않았습니다."
-            youcan "다른 폴더 이름을 써 주세요.";
+            "Another profile uses this folder"
+            "It was not saved."
+            youcan "Use another folder name.";
         FolderNameLong "folder_name_long" Warn
-            "폴더 이름이 너무 깁니다"
-            "저장하지 않았습니다. 암호화한 NAS 폴더에는 한글 47자, 영문 143자까지만 들어갑니다."
-            youcan "더 짧은 폴더 이름을 써 주세요.";
+            "The folder name is too long"
+            "It was not saved. An encrypted NAS folder takes names of up to 143 English letters, or 47 Korean ones."
+            youcan "Use a shorter folder name.";
         FolderRetained "folder_retained" Warn
-            "예전에 지운 프로필입니다"
-            "저장하지 않았습니다."
-            youcan "그때 쓰던 NAS 폴더 이름을 그대로 써 주세요.";
+            "This profile was deleted before"
+            "It was not saved."
+            youcan "Enter exactly the NAS folder name it had then.";
         AppNotConnected "app_not_connected" Warn
-            "앱이 아직 서버와 연결되지 않았습니다"
-            "저장하지 않았습니다."
-            youcan "설정에서 서버를 연결해 주세요.";
+            "The app is not connected to a server yet"
+            "It was not saved."
+            youcan "Connect to the server in the settings.";
         EngineSilent "engine_silent" Warn
-            "앱에 문제가 생겨 서버에 묻지 못했습니다"
-            "서버가 멈췄다는 뜻은 아닙니다. 바꾼 것이 저장되지 않았을 수 있습니다."
-            youcan "다시 시도해 주세요. 계속되면 앱을 다시 시작해 주세요.";
+            "A problem in the app kept it from asking the server"
+            "It does not mean that the server stopped. Your change may not have been saved."
+            youcan "Try again. If this goes on, restart the app.";
         AppRefused "app_refused" Bad
-            "서버가 이 앱을 받아 주지 않습니다"
-            "저장하지 않았습니다."
-            youcan "설정에서 서버와 다시 연결해 주세요.";
+            "The server does not accept this app"
+            "It was not saved."
+            youcan "Connect to the server again in the settings.";
         ServerTooOld "server_too_old" Warn
-            "서버가 이전 버전입니다"
-            "이 버전의 서버에서는 앱으로 프로필을 관리할 수 없습니다."
-            youcan "서버를 업데이트해 주세요.";
+            "The server is an earlier version"
+            "With this version of the server, profiles cannot be managed in the app."
+            youcan "Please update the server.";
         TooManyStreams "too_many_streams" Warn
-            "열어 둔 화면이 너무 많습니다"
-            "잠시 뒤에 다시 연결합니다."
-            youcan "쓰지 않는 탭을 닫아 주세요.";
+            "Too many screens are open"
+            "It connects again in a moment."
+            youcan "Close the tabs that you do not need.";
     }
 }

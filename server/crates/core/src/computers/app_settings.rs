@@ -17,6 +17,7 @@ use crate::{
         ComputerSettings, SettingsOfComputers,
     },
 };
+use muselens_language::phrase;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use uuid::Uuid;
@@ -67,7 +68,7 @@ pub struct AppSetting {
     pub name: &'static str,
     pub kind: Kind,
     default: Default,
-    pub words: &'static str,
+    words: &'static str,
     pub applies: Applies,
 }
 
@@ -79,84 +80,84 @@ pub const APP_SETTINGS: &[AppSetting] = &[
         name: "theme",
         kind: Kind::Words(&["system", "light", "dark"]),
         default: Default::Word("system"),
-        words: "화면 밝기",
+        words: "Appearance",
         applies: Applies::AtOnce,
     },
     AppSetting {
         name: "ticker",
         kind: Kind::Switch,
         default: Default::Switch(true),
-        words: "메뉴 아래 계기판 보기",
+        words: "Show the ticker below the menu",
         applies: Applies::AtOnce,
     },
     AppSetting {
         name: "notify",
         kind: Kind::Switch,
         default: Default::Switch(true),
-        words: "수집이 끝나면 알림 받기",
+        words: "Notify me when collecting is done",
         applies: Applies::AtOnce,
     },
     AppSetting {
         name: "auto_minimize",
         kind: Kind::Minutes(&[0, 1, 3, 5]),
         default: Default::Number(1),
-        words: "쓰지 않으면 창 최소화하기",
+        words: "Minimize the window when it is not used",
         applies: Applies::AtOnce,
     },
     AppSetting {
         name: "start_minimized",
         kind: Kind::Switch,
         default: Default::Switch(true),
-        words: "최소화된 채로 켜기",
+        words: "Start minimized",
         applies: Applies::NextStart,
     },
     AppSetting {
         name: "auto_resume",
         kind: Kind::Switch,
         default: Default::Switch(true),
-        words: "켜면 자동으로 이어서 수집",
+        words: "Go on collecting when the app starts",
         applies: Applies::NextStart,
     },
     AppSetting {
         name: "detailed_tracing",
         kind: Kind::Switch,
         default: Default::Switch(false),
-        words: "자세한 기록 남기기",
+        words: "Keep detailed logs",
         applies: Applies::NextJob,
     },
     AppSetting {
         name: "send_logs",
         kind: Kind::Switch,
         default: Default::Switch(true),
-        words: "기록을 서버로 보내기",
+        words: "Send logs to the server",
         applies: Applies::AtOnce,
     },
     AppSetting {
         name: "log_level",
         kind: Kind::Words(&["debug", "info", "warn", "error"]),
         default: Default::Word("info"),
-        words: "서버로 보낼 기록의 정도",
+        words: "Level of the logs sent to the server",
         applies: Applies::AtOnce,
     },
     AppSetting {
         name: "log_keep_mb",
         kind: Kind::Megabytes(&[10, 20, 50, 100]),
         default: Default::Number(20),
-        words: "서버에 닿지 않을 때 모아 둘 크기(MB)",
+        words: "Size of the logs kept while the server is away (MB)",
         applies: Applies::AtOnce,
     },
     AppSetting {
         name: "caption_computers",
         kind: Kind::CaptionComputers,
         default: Default::CaptionComputers,
-        words: "캡션을 쓰는 컴퓨터",
+        words: "Computers that write captions",
         applies: Applies::AtOnce,
     },
     AppSetting {
         name: "ollama_address",
         kind: Kind::OwnAddress,
         default: Default::Word(OWN_OLLAMA),
-        words: "캡션을 처음 켤 때 이 컴퓨터의 Ollama를 찾을 주소",
+        words: "Address of Ollama on this computer when captions are first turned on",
         applies: Applies::AtOnce,
     },
     // The model that wrote the best captions in our own comparison.
@@ -164,7 +165,7 @@ pub const APP_SETTINGS: &[AppSetting] = &[
         name: "caption_model",
         kind: Kind::Model,
         default: Default::Word("qwen4:35b-a3b"),
-        words: "캡션을 처음 켤 때 먼저 권할 모델",
+        words: "Model suggested when captions are first turned on",
         applies: Applies::AtOnce,
     },
     // It protects the account, so it is on no screen and can only be made longer.
@@ -172,7 +173,7 @@ pub const APP_SETTINGS: &[AppSetting] = &[
         name: "limit_rest_hours",
         kind: Kind::Hours(&[8, 12, 16, 24]),
         default: Default::Number(8),
-        words: "인스타그램이 막으면 쉬는 시간. 이어서 또 막히면 두 배, 세 배로 쉼",
+        words: "Hours of rest when Instagram refuses requests. The next refusals in a row double and triple it",
         applies: Applies::AtOnce,
     },
 ];
@@ -180,6 +181,10 @@ pub const APP_SETTINGS: &[AppSetting] = &[
 impl AppSetting {
     pub fn named(name: &str) -> Option<&'static Self> {
         APP_SETTINGS.iter().find(|setting| setting.name == name)
+    }
+    /// What it is called.
+    pub fn words(&self) -> &'static str {
+        phrase(self.words)
     }
     pub fn default(&self) -> Value {
         match self.default {

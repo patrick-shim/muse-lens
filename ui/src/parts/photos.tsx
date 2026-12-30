@@ -3,6 +3,7 @@
 import { useState, type ButtonHTMLAttributes, type ImgHTMLAttributes, type ReactNode, type Ref } from 'react';
 import { classes } from '../base/classes';
 import { Icon, type IconName } from '../base/icons';
+import { say } from '../words/say';
 
 type PhotoProps = Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'> & {
   /** Nothing while there is no picture yet. */
@@ -20,7 +21,7 @@ export function Photo({ src, alt = '', whole = false, icon = 'images', none, cla
   const [failed, setFailed] = useState<string>();
   if (!src || src === failed)
     return (
-      <span className="sui-photo-none" {...(alt && !none ? { role: 'img', 'aria-label': '보여 줄 수 없는 사진' } : {})}>
+      <span className="sui-photo-none" {...(alt && !none ? { role: 'img', 'aria-label': say('A photo that cannot be shown') } : {})}>
         <Icon name={icon} />
         {none}
       </span>
@@ -96,7 +97,7 @@ export function PhotoCards({ children }: { children: ReactNode }) {
 export function PhotoCard({ src, out = false, onOpen, children }: { src: string; out?: boolean; onOpen: () => void; children: ReactNode }) {
   return (
     <figure className="sui-card" data-out={out ? '' : undefined}>
-      <PhotoButton lazy src={src} label="크게 보기" onClick={onOpen} />
+      <PhotoButton lazy src={src} label={say('Enlarge')} onClick={onOpen} />
       <figcaption>{children}</figcaption>
     </figure>
   );

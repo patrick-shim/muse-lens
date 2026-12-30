@@ -1,7 +1,7 @@
 // Where the app cannot keep its data it does not start, before Chromium or the server learns of it.
 // The rule is `refused` in `server/crates/core/src/computers/app_folder.rs`; `muselens app start` asks it too.
 import { execFileSync } from 'node:child_process';
-import { STARTS } from '../../../../../server/generated/situations';
+import { STARTS } from '../../../../../ui/src/words/situations';
 
 /** Not started for a reason that the owner is told. */
 export class StartRefused extends Error {

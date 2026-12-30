@@ -8,8 +8,12 @@
   "large": {},
   "layers": [
     {
-      "of": "server/crates/core/",
+      "of": "server/crates/language/",
       "may": []
+    },
+    {
+      "of": "server/crates/core/",
+      "may": ["server/crates/language/"]
     },
     {
       "of": "server/crates/logs/",
@@ -18,7 +22,8 @@
     {
       "of": "server/crates/contract-gen/",
       "may": [
-        "server/crates/core/"
+        "server/crates/core/",
+        "server/crates/language/"
       ]
     },
     {
@@ -49,6 +54,7 @@
       "of": "server/crates/cli/",
       "may": [
         "server/crates/core/",
+        "server/crates/language/",
         "server/crates/logs/",
         "server/crates/terminal/"
       ]
@@ -112,7 +118,8 @@
     {
       "of": "ui/src/",
       "may": [
-        "server/generated/"
+        "server/generated/",
+        "server/crates/language/ko/core.json"
       ]
     },
     {

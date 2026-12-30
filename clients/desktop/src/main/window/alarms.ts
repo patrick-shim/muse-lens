@@ -1,7 +1,7 @@
 // What the owner is notified of: only what does not pass by itself, once it has lasted as long as
 // `server/crates/core/src/base/situations.rs` says, and not again until it was over for a while.
 // Everything else is on the screens and in the log.
-import { PROBLEMS, TOLD_AFTER } from '../../../../../server/generated/situations';
+import { PROBLEMS, TOLD_AFTER } from '../../../../../ui/src/words/situations';
 import { serverProblem, situation, type Situation } from '../../../../../ui/src/words/words';
 import type { AppView, Screen } from '../../shared/view';
 import { isFields, readSmall, writeSmall } from '../base/small-file';
