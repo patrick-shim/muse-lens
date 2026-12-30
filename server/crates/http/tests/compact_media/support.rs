@@ -380,9 +380,13 @@ impl Harness {
         reply.expect(StatusCode::OK);
         (reply.json(), key, request)
     }
+    /// The whole list of the profile, unless the server still has it from the run before.
     pub async fn discover(&self, client: &Client, claim: &Value, codes: &[&str]) -> Value {
+        let Some(scan) = whole_list(claim) else {
+            return Value::Null;
+        };
         let mut body = lease(claim);
-        body["scan"] = json!({"mode":"bootstrap","pass_number":1,"batch_sequence":1,"final_batch":true,"reached_end":true,"coverage_incomplete":false});
+        body["scan"] = scan;
         body["posts"]=json!(codes.iter().enumerate().map(|(index,code)|json!({"shortcode":code,"canonical_url":format!("https://www.instagram.com/p/{code}/"),"position":index+1,"pin_state":"unpinned","membership_state":"verified"})).collect::<Vec<_>>());
         let reply = self
             .api(
@@ -608,6 +612,19 @@ pub struct Client {
     pub id: Uuid,
     pub token: String,
     pub capabilities: Value,
+}
+/// How an app reads a list in one go. One that was read to its end is not read again, and one
+/// that was cut off is read from its top.
+pub fn whole_list(claim: &Value) -> Option<Value> {
+    let kept = &claim["resume_discovery"];
+    if kept["state"] == "closed" {
+        return None;
+    }
+    let mut scan = json!({"mode":"bootstrap","pass_number":1,"batch_sequence":1,"final_batch":true,"reached_end":true,"coverage_incomplete":false});
+    if !kept.is_null() {
+        scan["restart_checkpoint"] = json!(true);
+    }
+    Some(scan)
 }
 pub fn lease(claim: &Value) -> Value {
     json!({"run_id":claim["run_id"],"lease_token":claim["lease_token"],"fence_generation":claim["fence_generation"]})
