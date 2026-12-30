@@ -281,6 +281,9 @@ both directions. Every save still checks the file itself afterwards.
 - New posts come first. Posts that were opened again follow within the shared pace, a
   limited number in one run, so that many missing photos neither block new posts nor load
   the account.
+- A new post that three runs left for later, the first of them a day ago or more, is skipped
+  with the last reason, so that its job can end. A run that ended at the limit for lists says
+  nothing about the post and does not count.
 - A post that a run skipped is opened again by the same rule and within the same limits. A
   download, analysis, publication, media or carousel failure may pass, so the next runs try
   again, also for skips recorded earlier. After 5 tries in 30 days the post rests, and after

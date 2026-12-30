@@ -15,14 +15,17 @@ use crate::{
 use chrono::{DateTime, NaiveDate, Utc};
 use muselens_core::{
     Error, Result,
-    base::refusals::Refusal,
+    base::{
+        limits::{LEFT_IN_VAIN, LEFT_IN_VAIN_HOURS},
+        refusals::Refusal,
+    },
     contracts::{Validate, discovery::*},
     photos::media::MAX_CAROUSEL_ASSETS,
     services::control::{MutationReply, Posts},
     setup::configuration::{PostSelection, ValidatedConfiguration},
 };
 use serde_json::json;
-use sqlx::{PgConnection, PgPool, Postgres, Row, Transaction};
+use sqlx::{Connection, PgConnection, PgPool, Postgres, Row, Transaction};
 use uuid::Uuid;
 
 mod resume;
@@ -48,6 +51,87 @@ async fn selected(
         .fetch_one(&mut **transaction)
         .await
         .map_err(crate::database_error)
+}
+/// Whether this run left a new post for later once too often.
+async fn left_in_vain(
+    connection: &mut PgConnection,
+    job_id: Uuid,
+    run_id: Uuid,
+    post_id: i64,
+) -> Result<bool> {
+    let enough: Option<bool> =
+        sqlx::query_scalar(include_str!("../../sql/compact/posts/left_in_vain.sql"))
+            .bind(run_id)
+            .bind(post_id)
+            .bind(job_id)
+            .bind(LEFT_IN_VAIN)
+            .bind(LEFT_IN_VAIN_HOURS)
+            .fetch_one(connection)
+            .await
+            .map_err(crate::database_error)?;
+    Ok(enough == Some(true))
+}
+/// A post that a job goes on without. The next checks decide when it is opened again.
+struct AcquisitionSkip<'a> {
+    job_id: Uuid,
+    agent_id: Uuid,
+    run_id: Uuid,
+    fence_generation: i64,
+    post_id: i64,
+    shortcode: &'a str,
+    stage: PostDeferRequestStage,
+    reason: PostDeferRequestReason,
+    attempts: i64,
+}
+impl AcquisitionSkip<'_> {
+    /// False when photos of the post are still on their way. Then nothing of this may be kept.
+    async fn save(&self, tx: &mut Transaction<'_, Postgres>) -> Result<bool> {
+        recover_unsubmitted_post(
+            tx,
+            self.job_id,
+            self.agent_id,
+            self.run_id,
+            self.fence_generation,
+            self.post_id,
+            UnsubmittedDisposition::Skip,
+        )
+        .await?;
+        let active: bool = sqlx::query_scalar(include_str!(
+            "../../sql/compact/posts/acquisition_skip_active.sql"
+        ))
+        .bind(self.job_id)
+        .bind(self.post_id)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(crate::database_error)?;
+        if active {
+            return Ok(false);
+        }
+        sqlx::query(include_str!("../../sql/compact/posts/posts_2.sql"))
+            .bind(self.stage.as_str())
+            .bind(self.reason.as_str())
+            .bind(self.job_id)
+            .bind(self.post_id)
+            .execute(&mut **tx)
+            .await
+            .map_err(crate::database_error)?;
+        record(
+            tx,
+            AuditEvent {
+                actor_type: "agent",
+                actor_id: &self.agent_id.to_string(),
+                action: "post.acquisition_skip",
+                target_type: "job",
+                target_id: Some(&self.job_id.to_string()),
+                detail: json!({"run_id": self.run_id, "fence_generation": self.fence_generation,
+                "post_id": self.post_id, "shortcode": self.shortcode, "stage": self.stage,
+                "reason": self.reason, "attempts": self.attempts,
+                "post_skip_contract": 2}),
+            },
+        )
+        .await?;
+        Ok(true)
+    }
 }
 #[async_trait::async_trait]
 impl Posts for PostRepository {
@@ -99,44 +183,23 @@ impl Posts for PostRepository {
                     "Post is not eligible for an acquisition skip.",
                 )
             })?;
-        recover_unsubmitted_post(
-            &mut tx,
+        let skip = AcquisitionSkip {
             job_id,
             agent_id,
-            request.run_id,
-            request.fence_generation,
+            run_id: request.run_id,
+            fence_generation: request.fence_generation,
             post_id,
-            UnsubmittedDisposition::Skip,
-        )
-        .await?;
-        let active: bool = sqlx::query_scalar(include_str!(
-            "../../sql/compact/posts/acquisition_skip_active.sql"
-        ))
-        .bind(job_id)
-        .bind(post_id)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(crate::database_error)?;
-        if active {
+            shortcode,
+            stage: request.stage,
+            reason: request.reason,
+            attempts: request.attempts,
+        };
+        if !skip.save(&mut tx).await? {
             return Err(Error::refused(
                 Refusal::PostSettling,
                 "Accepted photo work must settle before this post can be skipped.",
             ));
         }
-        sqlx::query(include_str!("../../sql/compact/posts/posts_2.sql"))
-            .bind(request.stage.as_str())
-            .bind(request.reason.as_str())
-            .bind(job_id)
-            .bind(post_id)
-            .execute(&mut *tx)
-            .await
-            .map_err(crate::database_error)?;
-        record(&mut tx, AuditEvent { actor_type: "agent", actor_id: &agent_id.to_string(),
-            action: "post.acquisition_skip", target_type: "job", target_id: Some(&job_id.to_string()),
-            detail: json!({"run_id": request.run_id, "fence_generation": request.fence_generation,
-                "post_id": post_id, "shortcode": shortcode, "stage": request.stage,
-                "reason": request.reason, "attempts": request.attempts,
-                "post_skip_contract": 2}) }).await?;
         let response = PostSkipResponse {
             post_id,
             shortcode: shortcode.to_owned(),
@@ -397,6 +460,27 @@ impl Posts for PostRepository {
             .execute(&mut *transaction)
             .await
             .map_err(crate::database_error)?;
+        if left_in_vain(&mut transaction, job_id, request.run_id, post_id).await? {
+            let skip = AcquisitionSkip {
+                job_id,
+                agent_id,
+                run_id: request.run_id,
+                fence_generation: request.fence_generation,
+                post_id,
+                shortcode,
+                stage,
+                reason,
+                attempts: LEFT_IN_VAIN,
+            };
+            let mut attempt = transaction.begin().await.map_err(crate::database_error)?;
+            // With photos of it still on their way it waits for one more run.
+            if skip.save(&mut attempt).await? {
+                attempt.commit().await.map_err(crate::database_error)?;
+            } else {
+                attempt.rollback().await.map_err(crate::database_error)?;
+            }
+        }
+        // The app learns of the skip from the list when the job goes on.
         let response = PostDeferResponse {
             post_id,
             shortcode: shortcode.into(),

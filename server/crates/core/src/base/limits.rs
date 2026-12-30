@@ -51,6 +51,10 @@ pub const REOPENED_UNLISTED_IN_ONE_RUN: i64 = 2;
 pub const REOPENED_IN_VAIN: i64 = 5;
 pub const REOPENED_IN_VAIN_DAYS: i32 = 30;
 pub const REOPENED_IN_VAIN_AT_ALL: i64 = 10;
+/// So many runs leave a new post for later, the first of them so many hours ago, until it is
+/// skipped. Otherwise a post that fails every time would keep its profile from ever being done.
+pub const LEFT_IN_VAIN: i64 = 3;
+pub const LEFT_IN_VAIN_HOURS: i32 = 24;
 /// So many skipped posts in one day, and one of so many that were opened, are no accident.
 pub const SKIPPED_IN_ONE_DAY: u64 = 10;
 pub const SKIPPED_ONE_OF: u64 = 5;
