@@ -38,7 +38,8 @@ package/bin/muselens-ops units --home "$HOME/muselens" | sudo sh                
 ```
 
 Then open the address that
-`prepare` told and sign in. The apps ask for a connection there.
+`prepare` told and sign in. The apps ask for a connection there. `install` also says how to
+[lock the backups](#locking-the-backups).
 
 `prepare` makes
 

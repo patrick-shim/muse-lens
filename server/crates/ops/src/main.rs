@@ -590,9 +590,17 @@ async fn install(home: &Path, package: &Path, yes: Consent, out: &Out) -> Done {
         json!({"home": home, "build": build, "folders_to_make": missing}),
     )?;
     installation.run().await.map_err(failure)?;
+    let locks = backup::key_command::is_locking(&settings);
     out.tell(
-        &json!({"result": "server-installed", "build": build}),
-        || format!("server-installed build {build}"),
+        &json!({"result": "server-installed", "build": build, "backups_locked": locks}),
+        || {
+            let next = format!(
+                "\nnext, to lock the backups: {0}/bin/muselens-ops --project-root {0}/current --environment-file {0}/settings/operator.env recovery-key --show",
+                home.display()
+            );
+            let next = if locks { "" } else { &next };
+            format!("server-installed build {build}{next}")
+        },
     );
     Ok(())
 }
