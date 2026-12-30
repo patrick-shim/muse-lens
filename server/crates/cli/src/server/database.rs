@@ -68,7 +68,7 @@ impl Target {
     fn fields(&self) -> Result<Fields, Failure> {
         let password = self
             .runtime_password_file
-            .as_ref()
+            .as_deref()
             .map(secret)
             .transpose()?;
         Ok(vec![

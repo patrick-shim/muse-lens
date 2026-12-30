@@ -2,30 +2,28 @@
   "name": "MuseLens",
   "repository": "patrick-shim/muse-lens",
   "branch": "main",
-  "stage": "0.00.54",
+  "stage": "0.00.55",
   "client": {
-    "version": "0.00.54",
-    "build": 223,
+    "version": "0.00.55",
+    "build": 224,
     "contract": {
       "number": 1,
       "accepts_from": 1
     },
     "asks_below": 164,
     "notes": [
-      "느린 회선에서 새 버전을 받다가 30초마다 끊기지 않습니다. 설치에 실패하면 곧 한 번 더 해 보고, 그 까닭을 기록에 남깁니다.",
-      "Windows에서 설치 기록이 없어진 앱도 지우지 않고 그 자리에 다시 설치할 수 있습니다.",
-      "Windows가 업데이트 프로그램에 관리자 권한을 요구해 업데이트가 시작되지 않던 것을 고쳤습니다. 이 일을 겪은 컴퓨터는 이번 한 번만 설치 파일로 설치해 주세요."
+      "서버 0.00.55에 맞춘 버전입니다. 앱에서 바뀐 것은 없습니다."
     ]
   },
   "server": {
-    "version": "0.00.54",
-    "build": 223,
+    "version": "0.00.55",
+    "build": 224,
     "contract": {
       "number": 1,
       "accepts_from": 1
     },
     "notes": [
-      "30초보다 오래 걸리는 답을 중간에 끊지 않습니다. 느린 회선에서 앱의 새 버전을 받을 때 생기던 문제입니다."
+      "관리자 비밀번호를 서버의 설정 화면과 muselens server password set으로 바꿀 수 있습니다. 바꾸면 모든 브라우저에서 다시 로그인하고, 연결된 컴퓨터는 그대로입니다."
     ]
   },
   "database": {

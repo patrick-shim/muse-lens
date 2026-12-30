@@ -18,15 +18,58 @@ fn endpoint(host: &str, port: u16) -> Result<()> {
     Ok(())
 }
 
-fn private_directory(dir: &Path) -> Result<(File, &std::ffi::OsStr)> {
-    let (directory, _) = protected_parent(&dir.join("pending.dsn"))?;
+fn private(directory: &File) -> Result<()> {
     let metadata = directory
         .metadata()
         .map_err(|_| Error::invalid("The setup directory is unavailable."))?;
     if metadata.uid() != rustix::process::geteuid().as_raw() || metadata.mode() & 0o077 != 0 {
         return Err(Error::invalid("The setup directory must be owner-only."));
     }
+    Ok(())
+}
+
+fn private_directory(dir: &Path) -> Result<(File, &std::ffi::OsStr)> {
+    let (directory, _) = protected_parent(&dir.join("pending.dsn"))?;
+    private(&directory)?;
     Ok((directory, std::ffi::OsStr::new("pending.dsn")))
+}
+
+/// Puts a private text in the place of the one before, which stays whole when this fails.
+fn publish(directory: &File, name: &std::ffi::OsStr, payload: &str) -> Result<()> {
+    let temporary = format!(".pending-{}.tmp", uuid::Uuid::new_v4());
+    let fd = rustix::fs::openat(
+        directory,
+        temporary.as_str(),
+        OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::from_raw_mode(0o600),
+    )
+    .map_err(|_| Error::unavailable("The private text could not be prepared."))?;
+    let mut file = File::from(fd);
+    let written = file
+        .write_all(payload.as_bytes())
+        .and_then(|()| file.sync_all());
+    let result = written
+        .map_err(|_| Error::unavailable("The private text could not be saved."))
+        .and_then(|()| {
+            rustix::fs::renameat(directory, temporary.as_str(), directory, name)
+                .map_err(|_| Error::unavailable("The private text could not be published."))
+        })
+        .and_then(|()| {
+            directory
+                .sync_all()
+                .map_err(|_| Error::unavailable("The private text could not be synchronized."))
+        });
+    if result.is_err() {
+        let _ = rustix::fs::unlinkat(directory, temporary.as_str(), rustix::fs::AtFlags::empty());
+    }
+    result
+}
+
+/// Keeps a private text for [`read_protected_text`]. Its folder has to be private too.
+pub fn keep_protected_text(path: &Path, text: &str) -> Result<()> {
+    let (directory, name) = protected_parent(path)?;
+    private(&directory)?;
+    publish(&directory, name, text)
 }
 
 fn pending(directory: &File) -> Result<Option<String>> {
@@ -138,35 +181,7 @@ impl ProtectedDatabaseConfig {
         if payload.len() > 16_384 {
             return Err(Error::invalid("The pending connection exceeds its bounds."));
         }
-        let temporary = format!(".pending-{}.tmp", uuid::Uuid::new_v4());
-        let fd = rustix::fs::openat(
-            &directory,
-            temporary.as_str(),
-            OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-            Mode::from_raw_mode(0o600),
-        )
-        .map_err(|_| Error::unavailable("The pending connection could not be prepared."))?;
-        let mut file = File::from(fd);
-        let written = file
-            .write_all(payload.as_bytes())
-            .and_then(|()| file.sync_all());
-        let result = written
-            .map_err(|_| Error::unavailable("The pending connection could not be saved."))
-            .and_then(|()| {
-                rustix::fs::renameat(&directory, temporary.as_str(), &directory, name).map_err(
-                    |_| Error::unavailable("The pending connection could not be published."),
-                )
-            })
-            .and_then(|()| {
-                directory.sync_all().map_err(|_| {
-                    Error::unavailable("The pending connection could not be synchronized.")
-                })
-            });
-        if result.is_err() {
-            let _ =
-                rustix::fs::unlinkat(&directory, temporary.as_str(), rustix::fs::AtFlags::empty());
-        }
-        result
+        publish(&directory, name, &payload)
     }
 
     /// Return only the validated pending endpoint; never open the active DSN.

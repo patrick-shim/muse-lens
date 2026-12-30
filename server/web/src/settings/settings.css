@@ -12,3 +12,13 @@
   font-size: var(--size-16);
   font-weight: var(--weight-bold);
 }
+.set-password {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-14);
+  max-width: 420px;
+  margin-top: var(--space-14);
+}
+.set-password > .sui-field {
+  width: 100%;
+}

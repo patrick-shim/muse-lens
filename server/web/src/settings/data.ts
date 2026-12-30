@@ -1,7 +1,7 @@
 // What the server keeps for the computers. One address each: what holds now, and a change of it.
 import { useEffect, useRef, useState } from 'react';
 import { isProblem, useSpaced, type Problem } from 'muselens-ui';
-import type { PhotoChoiceChange, PhotoChoiceState, SettingsOfComputers, SpeedChange, SpeedState } from '../../../generated/web-v1';
+import type { PasswordChanged, PhotoChoiceChange, PhotoChoiceState, SettingsOfComputers, SpeedChange, SpeedState } from '../../../generated/web-v1';
 import { change, get } from '../base/api';
 
 /** The answer to a change is what holds after it. */
@@ -57,3 +57,21 @@ export function useSettings() {
   };
 }
 export type SettingsNow = ReturnType<typeof useSettings>;
+
+/** Every session ends with the password, so a new one leads to signing in. */
+export function usePassword() {
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<Problem>();
+  const ask = async (current: string, next: string) => {
+    setBusy(true);
+    try {
+      await change<PasswordChanged>('POST', '/web/v1/password', { current, new: next });
+      location.assign('/login?next=/app/settings');
+    } catch (error) {
+      if (!isProblem(error)) throw error;
+      setRefused(error);
+      setBusy(false);
+    }
+  };
+  return { busy, refused, change: ask };
+}

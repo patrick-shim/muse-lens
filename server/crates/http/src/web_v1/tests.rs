@@ -82,6 +82,9 @@ impl AdminSessions for Fake {
     async fn revoke_admin_session(&self, _: &str) -> Result<()> {
         Ok(())
     }
+    async fn admin_password_changed(&self, _: &str) -> Result<()> {
+        Ok(())
+    }
 }
 
 fn profile() -> Profile {
@@ -1084,4 +1087,40 @@ async fn a_phone_is_added_once_tried_and_removed() {
     )
     .await;
     assert_eq!(status, 422);
+}
+
+#[tokio::test]
+async fn the_password_changes_only_for_whoever_knows_the_one_before() {
+    let f = fixture();
+    let ask = |current: &str, new: &str| {
+        json!({"request_id": REQUEST, "current": current, "new": new}).to_string()
+    };
+    for (body, status, code) in [
+        (
+            ask("fixture-admin-secret", "too short"),
+            422,
+            "password_too_simple",
+        ),
+        (
+            ask("wrong", "a password that is long"),
+            403,
+            "wrong_password",
+        ),
+        // This server has no place for another one.
+        (
+            ask("fixture-admin-secret", "a password that is long"),
+            503,
+            "service_unavailable",
+        ),
+    ] {
+        let (got, answer) = send(
+            &f.router,
+            "POST",
+            "/web/v1/password",
+            Sent::default(),
+            &body,
+        )
+        .await;
+        assert_eq!((got, answer["code"].as_str()), (status, Some(code)));
+    }
 }

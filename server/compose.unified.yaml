@@ -29,6 +29,8 @@ services:
       MUSELENS_POSTGRES_CA_FILE: /run/trust/${MUSELENS_POSTGRES_HOST}.crt
       MUSELENS_ADMIN_USERNAME: ${MUSELENS_ADMIN_USERNAME:?Admin account required}
       MUSELENS_ADMIN_PASSWORD_FILE: /run/secrets/admin_password
+      # One that the owner chose in the settings. It holds until the file above gets another.
+      MUSELENS_ADMIN_PASSWORD_CHOSEN_FILE: /var/lib/muselens/database/admin_password
       MUSELENS_SESSION_SECRET_FILE: /run/secrets/session_secret
       MUSELENS_TOKEN_DERIVATION_SECRET_FILE: /run/secrets/token_derivation_secret
       MUSELENS_STAGING_ROOT: /var/lib/muselens/staging

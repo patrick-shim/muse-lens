@@ -211,6 +211,7 @@ home         POST /web/v1/computers/{id}/disconnect
 home         GET /web/v1/app-settings
 home         GET /web/v1/app-settings/history
 home         POST /web/v1/app-settings
+home         POST /web/v1/password
 home         GET /web/v1/speed
 home         POST /web/v1/speed
 home         GET /app/settings

@@ -29,6 +29,14 @@ said! {
             "로그인이 끝났습니다" "저장하지 않았습니다." youcan "다시 로그인해 주세요.";
         Unauthorized "unauthorized" Warn
             "로그인이 끝났습니다" "저장하지 않았습니다." youcan "다시 로그인해 주세요.";
+        WrongPassword "wrong_password" Warn
+            "지금 비밀번호가 맞지 않습니다" "바꾸지 않았습니다." youcan "다시 입력해 주세요.";
+        PasswordTooSimple "password_too_simple" Warn
+            "새 비밀번호로 쓸 수 없습니다"
+            "바꾸지 않았습니다."
+            youcan "앞뒤에 빈칸이 없이 14자 이상으로 정해 주세요.";
+        TooManyAttempts "too_many_attempts" Warn
+            "비밀번호를 너무 여러 번 틀렸습니다" "바꾸지 않았습니다." youcan "15분쯤 뒤에 다시 해 주세요.";
         InvalidRequest "invalid_request" Warn
             "입력한 내용을 받을 수 없습니다"
             "저장하지 않았습니다."

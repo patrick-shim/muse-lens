@@ -3,6 +3,7 @@
 //! has a method here, now only [`SignIn::password`], and ends in the same [`SignIn::open`].
 mod addresses;
 mod limiter;
+mod password;
 use crate::{HttpError, HttpResult};
 pub use addresses::Addresses;
 use axum::http::{HeaderMap, StatusCode, header};
@@ -14,6 +15,7 @@ use muselens_core::{
     base::security::{self, LOGIN_CSRF_COOKIE, SESSION_COOKIE},
     services::control::{AdminSession, AdminSessions},
 };
+pub use password::AdminPassword;
 use sha2::Sha256;
 use std::{
     sync::Arc,
@@ -23,10 +25,10 @@ use std::{
 /// How long a form for signing in can be sent.
 pub(crate) const FORM_SECONDS: i64 = 900;
 
-/// The one administrator, as the settings of the installation name it.
+/// The one administrator.
 pub struct Administrator {
     pub username: String,
-    pub password: String,
+    pub password: Arc<AdminPassword>,
     /// Signs what the browser gets.
     pub secret: Vec<u8>,
 }
@@ -118,7 +120,7 @@ impl SignIn {
             } => return Ok(Attempt::Held { retry_after, now }),
         };
         let valid_username = security::constant_time_text(username, &self.who.username);
-        let valid_password = security::constant_time_text(password, &self.who.password);
+        let valid_password = security::constant_time_text(password, &self.who.password.now()?);
         if valid_username & valid_password {
             self.limiter.succeeded()?;
             return Ok(Attempt::Proven);
@@ -147,6 +149,16 @@ impl SignIn {
     pub(crate) async fn close(&self, holder: &Holder) -> HttpResult<()> {
         Ok(self.sessions.revoke_admin_session(&holder.session).await?)
     }
+    /// After this no session is open any more.
+    pub(crate) async fn change_password(&self, holder: &Holder, password: &str) -> HttpResult<()> {
+        self.who.password.change(password)?;
+        tracing::info!(event = "admin_password_changed");
+        // It holds already, so a database that is away does not make it a failure.
+        if let Err(error) = self.sessions.admin_password_changed(&holder.username).await {
+            tracing::warn!(event = "admin_password_not_recorded", error_type = %error.code);
+        }
+        Ok(())
+    }
     /// Proves later that this holder was shown exactly these parts.
     pub(crate) fn shown(
         &self,
@@ -172,7 +184,8 @@ impl SignIn {
     fn identity(&self, token: &str) -> HttpResult<String> {
         let mut mac = self.mac()?;
         mac.update(b"admin-session-repository-token-v1\0");
-        for part in [&self.who.username, &self.who.password] {
+        let password = self.who.password.now()?;
+        for part in [self.who.username.as_str(), &password] {
             mac.update(&(part.len() as u64).to_be_bytes());
             mac.update(part.as_bytes());
         }

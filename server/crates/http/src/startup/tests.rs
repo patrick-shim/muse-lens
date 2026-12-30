@@ -40,7 +40,8 @@ async fn a_changed_waiting_page_keeps_the_limit_on_sign_in_attempts() {
     .unwrap();
     let outside =
         boundary::authority(&url::Url::parse(&settings.admin_public_url).unwrap()).unwrap();
-    let setup = database_setup(&settings).unwrap();
+    let setup =
+        database_setup(&settings, Arc::new(AdminPassword::read(&settings).unwrap())).unwrap();
     let post = |router: axum::Router| {
         let outside = outside.clone();
         let origin = settings.admin_public_url.clone();

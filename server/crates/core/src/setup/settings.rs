@@ -306,6 +306,8 @@ impl ApiProcessSettings {
 pub struct ProfileProcessSettings {
     pub database: DatabaseProcessSettings,
     pub admin_password_file: PathBuf,
+    /// Where one that the owner chose is kept. `None`: it cannot be changed here.
+    pub admin_password_chosen_file: Option<PathBuf>,
     pub session_secret_file: PathBuf,
     pub admin_username: String,
     pub base_url: String,
@@ -350,6 +352,10 @@ impl ProfileProcessSettings {
             bind_address,
             port,
             admin_password_file: path(values, "MUSELENS_ADMIN_PASSWORD_FILE", None)?,
+            admin_password_chosen_file: values
+                .contains_key("MUSELENS_ADMIN_PASSWORD_CHOSEN_FILE")
+                .then(|| path(values, "MUSELENS_ADMIN_PASSWORD_CHOSEN_FILE", None))
+                .transpose()?,
             session_secret_file: path(values, "MUSELENS_SESSION_SECRET_FILE", None)?,
             admin_username: admin_username.to_owned(),
             archive: values

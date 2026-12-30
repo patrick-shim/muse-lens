@@ -25,6 +25,7 @@ use muselens_core::contracts::gallery::{
 };
 use muselens_core::contracts::logs::{LogBatch, LogsTaken};
 use muselens_core::contracts::maintenance::{Maintenance, MaintenanceChange};
+use muselens_core::contracts::password::{PasswordChange, PasswordChanged};
 use muselens_core::contracts::phones::{PhoneAdd, PhoneChange, Phones};
 use muselens_core::contracts::records_check::RecordsCheck;
 use muselens_core::contracts::updates::{AgreeToUpdate, AppUpdates, ServerUpdate};
@@ -73,6 +74,8 @@ pub fn registry() -> Registry {
     registry.request::<AppSettingsChange>();
     registry.response::<SettingsOfComputers>();
     registry.request::<SettingsChange>();
+    registry.request::<PasswordChange>();
+    registry.response::<PasswordChanged>();
     registry.response::<AppSettingHistory>();
     registry.response::<Chosen>();
     registry.request::<ChosenChange>();

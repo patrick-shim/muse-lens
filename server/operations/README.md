@@ -175,6 +175,21 @@ The rule behind it and the exits are in `AGENTS.md`, "Command line and logs".
 `muselens licenses` prints the licenses of the software that comes with the image.
 `muselens-notices` collects them from the dependencies when the image is built.
 
+### The password of the administrator
+
+Change it under "설정" in the screens of the server, or:
+
+```sh
+docker exec -i CONTAINER muselens server password set --new-password-file -   # reads it from the keyboard or a pipe
+```
+
+It holds at once and ends every session; connected computers stay connected. The server keeps it in
+`MUSELENS_DATABASE_SETTINGS_DIR/admin_password`, which only its user can read, and leaves the file
+named by `MUSELENS_ADMIN_PASSWORD_FILE` as it is.
+
+Who forgot it writes a new one into that file and restarts the container. A changed file always wins
+over the password that was chosen before.
+
 ## Logs
 
 Everything the services and the apps say goes to the standard output of the container. What the

@@ -38,6 +38,9 @@ impl AdminSessions for SessionProbe {
         self.revoked.lock().unwrap().push(session.into());
         Ok(())
     }
+    async fn admin_password_changed(&self, _: &str) -> muselens_core::Result<()> {
+        Ok(())
+    }
 }
 /// The administrator `name`, whose password is the same word.
 pub(crate) fn sign_in(sessions: Arc<dyn AdminSessions>, name: &str) -> SignIn {
@@ -51,7 +54,7 @@ pub(crate) fn with(
 ) -> SignIn {
     let who = Administrator {
         username: username.into(),
-        password: password.into(),
+        password: AdminPassword::fixed(password, None),
         secret: secret.into(),
     };
     let terms = Terms {
@@ -200,4 +203,33 @@ fn an_address_is_home_or_outside_and_nothing_else() {
         assert_eq!(sent.is_ok(), ours, "{value}");
     }
     assert!(now.same_origin(&HeaderMap::new()).is_ok());
+}
+
+#[tokio::test]
+async fn a_new_password_holds_at_once_and_after_a_restart_and_ends_the_sessions() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().canonicalize().unwrap();
+    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let kept = root.join("admin_password");
+    let sessions = Arc::new(SessionProbe::of("admin"));
+    let mut door = sign_in(sessions.clone(), "admin");
+    door.who.password = AdminPassword::fixed("the first password", Some(kept.clone()));
+    let h = headers(&[(header::COOKIE, "ig_control_session=browser-token")]);
+    let holder = door.holder(&h).await.unwrap();
+
+    door.change_password(&holder, "one that is chosen")
+        .await
+        .unwrap();
+    let proven = |password| matches!(door.password("admin", password), Ok(Attempt::Proven));
+    assert!(proven("one that is chosen") && !proven("the first password"));
+    // The same cookie asks for another session now, and that one was never opened.
+    assert_ne!(door.identity("browser-token").unwrap(), holder.session);
+
+    let mode = std::fs::metadata(&kept).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+    let text = std::fs::read_to_string(&kept).unwrap();
+    let holds = |installed| muselens_core::setup::admin_password::holding(installed, Some(&text));
+    assert_eq!(holds("the first password"), "one that is chosen");
+    assert_eq!(holds("one after forgetting"), "one after forgetting");
 }
