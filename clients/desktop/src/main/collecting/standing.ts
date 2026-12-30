@@ -8,6 +8,6 @@ export function works(host: Host | undefined) {
   return !!run && (isActive(run) || run.retryAt !== undefined);
 }
 
-/** No work goes on or waits, and nothing is asked about the connection. */
+/** No work goes on, and nothing is asked about the connection. Work that rests does not mind a question. */
 export const quiet = (state: HostState | undefined) =>
-  state !== undefined && !state.run.retryAt && !['checking', 'enrolling'].includes(state.connection.phase) && !isActive(state.run);
+  state !== undefined && !['checking', 'enrolling'].includes(state.connection.phase) && !isActive(state.run);

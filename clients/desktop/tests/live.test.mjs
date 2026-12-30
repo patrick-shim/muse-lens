@@ -602,7 +602,7 @@ test('there is one answer to whether the server is there', () => {
   assert.deepEqual(seen(state({ run: rests }), away), ['problem', 'server_lost', false]);
   // The run finds out by itself.
   assert.deepEqual(seen(state({ run: { phase: 'working', progress } }), away), ['connected', undefined, true]);
-  // During a rest the host does not ask again.
+  // During a rest the host asks again only now and then.
   assert.deepEqual(seen(state({ run: rests, connection: lost }), undefined, 2, 1), ['connected', undefined, true]);
   assert.deepEqual(seen(state({ run: rests, connection: lost }), undefined, 1, 2), ['problem', 'server_lost', false]);
 });

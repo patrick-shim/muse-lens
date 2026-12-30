@@ -15,10 +15,10 @@ const LOST = ['server_lost', 'storage_lost', 'engine_ended', 'page_ended', 'netw
 const ENDS = [...LOST.map((situation) => () => lost(situation)), ...['pace_limit', 'pace_rest', 'app_update'].map((rest) => (pick) => paused(rest, pick([900, 1_234, 60, 1, 0])))];
 
 /** The app with all that goes on by itself in it. `own` and `files` are what stays on the disk. */
-function whole(t, { own, settings, ...more }) {
+function whole(t, { own, settings, updater, ...more }) {
   let backend;
   const a = app(t, { ...more, publish: (state) => backend?.publish(state) });
-  backend = new EngineBackend({ own, settings });
+  backend = new EngineBackend({ own, settings, updater });
   backend.host = { setHandsOn() {}, controller: a.controller };
   return Object.assign(a, { backend });
 }
@@ -99,6 +99,42 @@ test('work that its owner paused never goes on by itself', async (t) => {
     await a.controller.close();
     end(a);
   }
+});
+
+test('an app that rests finds a server that was away when it began, and rests on', async (t) => {
+  const kept = { files: new Map(), own: new Own(), settings: new AppSettings() };
+  let a = whole(t, { ...kept, results: [paused('pace_limit', 5 * 3_600), null] });
+  await a.open();
+  await a.resume();
+  const ends = a.controller.state.run.retryAt;
+  assert.ok(ends);
+  await a.controller.close();
+  end(a);
+  // The new version of the app is only kept when the server answers it within five minutes.
+  let connected = 0;
+  const updater = { ended: [], view() {}, consider() {}, server() {}, connected: () => connected++ };
+  const { results } = a.state;
+  a = whole(t, { ...kept, results, updater });
+  a.state.offline = true;
+  await a.open();
+  await a.time.advance(20_000);
+  assert.deepEqual([a.controller.state.connection.phase, connected], ['error', 0]);
+  a.state.offline = false;
+  await a.time.advance(minute);
+  await a.settle();
+  assert.equal(a.controller.state.connection.phase, 'ready');
+  assert.ok(connected > 0);
+  assert.equal(a.controller.state.run.retryAt, ends);
+  assert.equal(a.state.results.length, 1, 'it began too early');
+  // It is asked no more once it answered.
+  const asked = a.state.calls.length;
+  await a.time.advance(hour);
+  assert.equal(a.state.calls.length, asked);
+  await a.time.advance(5 * hour);
+  await a.settle();
+  assert.deepEqual(a.state.results, []);
+  await a.controller.close();
+  end(a);
 });
 
 test('a run is asked once to make way for the next version, however often the updater looks', async (t) => {
