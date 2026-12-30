@@ -140,6 +140,8 @@ pub fn problem(kind: ProblemKind) -> ProblemWords {
                 "사진을 잃지 않도록 저장을 멈추고 기다립니다. DB가 복구 중이면 끝난 뒤 스스로 이어서 합니다. 오래 그대로면 DB가 읽기 전용으로 바뀌었는지 확인해 주세요.",
             ),
         ),
+        ProblemKind::RecordsBroken => records_broken(),
+        ProblemKind::DatabaseUnsafe => database_unsafe(),
         ProblemKind::KeptNames => words(
             "이름을 못 바꾼 사진",
             "이름을 바꾸지 못한 사진이 있습니다",
@@ -259,6 +261,26 @@ pub fn problem(kind: ProblemKind) -> ProblemWords {
     }
 }
 
+const fn records_broken() -> ProblemWords {
+    ProblemWords {
+        label: "맞지 않는 기록",
+        title: "DB의 기록이 서로 맞지 않습니다",
+        text: "{count}건. 사진은 NAS에 그대로 있고, 서버가 스스로 고치거나 지우지는 않습니다. 어느 기록인지는 서버에서 muselens server database verify로 볼 수 있습니다. 맞으면 사라집니다.",
+        tone: Tone::Warn,
+        part: Some(HealthPart::Database),
+        told_after: Some(AT_ONCE),
+    }
+}
+const fn database_unsafe() -> ProblemWords {
+    ProblemWords {
+        label: "DB가 정전에 약함",
+        title: "DB가 디스크에 다 쓰기 전에 저장했다고 답합니다",
+        text: "정전이 되면 방금 저장한 기록을 잃거나 DB가 깨질 수 있습니다. PostgreSQL의 fsync, full_page_writes, synchronous_commit을 모두 on으로 되돌리면 사라집니다.",
+        tone: Tone::Warn,
+        part: Some(HealthPart::Database),
+        told_after: Some(AT_ONCE),
+    }
+}
 const fn chosen_late() -> ProblemWords {
     ProblemWords {
         label: "늦은 선택 수집",

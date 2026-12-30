@@ -18,7 +18,10 @@ use muselens_postgres::{
     archive::{
         library_checks::LibraryChecks, moves::ArchiveMoves, part_facts::PartFactsRepository,
     },
-    base::connection::{DatabasePolicy, PgPool},
+    base::{
+        connection::{DatabasePolicy, PgPool},
+        promises,
+    },
     collection::{
         archive_checks::ArchiveChecks, chosen::ChosenRepository, reopened_posts::RecentPosts,
     },
@@ -111,6 +114,7 @@ pub(crate) struct Records {
     pub(crate) library: LibraryChecks,
     pub(crate) chosen: ChosenRepository,
     pub(crate) parts: PartFactsRepository,
+    pub(crate) pool: PgPool,
 }
 impl Records {
     pub(crate) fn of(pool: &PgPool) -> Self {
@@ -122,6 +126,7 @@ impl Records {
             library: LibraryChecks::new(pool.clone()),
             chosen: ChosenRepository::new(pool.clone()),
             parts: PartFactsRepository::new(pool.clone()),
+            pool: pool.clone(),
         }
     }
 }
@@ -192,10 +197,16 @@ impl Health {
             library,
             chosen,
             parts,
+            pool,
         } = records;
         let mut checks: Vec<Box<dyn Check>> = vec![
             Box::new(Certificate(policy)),
             Box::new(Refusals),
+            Box::new(Durability(pool.clone())),
+            Box::new(Promises {
+                records: Arc::new(promises::Records::new(pool)),
+                settles: SETTLES,
+            }),
             Box::new(Names(moves)),
             Box::new(Skips(posts.clone())),
             Box::new(Sizes(posts)),

@@ -3424,6 +3424,16 @@
           "const": "chosen_late",
           "description": "Profiles that a computer collects from by itself, and it did not come for days.",
           "type": "string"
+        },
+        {
+          "const": "records_broken",
+          "description": "`count` records do not agree with each other.",
+          "type": "string"
+        },
+        {
+          "const": "database_unsafe",
+          "description": "The database was told not to wait for its disk, so a power cut can cost records.",
+          "type": "string"
         }
       ]
     },

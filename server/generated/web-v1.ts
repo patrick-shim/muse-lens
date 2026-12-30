@@ -1002,7 +1002,7 @@ export interface Problem {
   username?: string | null;
 }
 
-export type ProblemKind = "failed_job" | "failed_photos" | "archive" | "database_certificate" | "database_certificate_ended" | "database_full" | "database_read_only" | "kept_names" | "backup_overdue" | "server_disk_full" | "archive_full" | "work_stuck" | "skipped_posts" | "damaged_photos" | "missing_files" | "damaged_files" | "small_photos" | "archive_slow" | "backup_copy_overdue" | "archive_check_failed" | "chosen_late";
+export type ProblemKind = "failed_job" | "failed_photos" | "archive" | "database_certificate" | "database_certificate_ended" | "database_full" | "database_read_only" | "kept_names" | "backup_overdue" | "server_disk_full" | "archive_full" | "work_stuck" | "skipped_posts" | "damaged_photos" | "missing_files" | "damaged_files" | "small_photos" | "archive_slow" | "backup_copy_overdue" | "archive_check_failed" | "chosen_late" | "records_broken" | "database_unsafe";
 
 export interface Profile {
   folder?: string | null;
