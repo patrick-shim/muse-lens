@@ -1,0 +1,38 @@
+name: Install with the guide
+on:
+  push:
+    branches: [claude/project-thread-mkgp8z]
+permissions:
+  contents: read
+concurrency:
+  group: trial-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  server:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: ubuntu-24.04, image: 'https://cloud-images.ubuntu.com/releases/noble/release/ubuntu-24.04-server-cloudimg-amd64.img', photos: disk, keep: yes }
+          - { name: ubuntu-26.04, image: 'https://cloud-images.ubuntu.com/releases/resolute/release/ubuntu-26.04-server-cloudimg-amd64.img', photos: nas }
+          - { name: ubuntu-22.04, image: 'https://cloud-images.ubuntu.com/releases/jammy/release/ubuntu-22.04-server-cloudimg-amd64.img', photos: disk }
+          - { name: debian-12, image: 'https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-generic-amd64.qcow2', photos: nas }
+          - { name: debian-13, image: 'https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-amd64.qcow2', photos: disk }
+    name: server ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - run: bash trial/machine.sh '${{ matrix.image }}'
+      - run: python3 -u trial/server.py '${{ matrix.name }}' '${{ matrix.photos }}'
+        working-directory: ${{ github.workspace }}
+      - if: matrix.keep && !cancelled()
+        run: |
+          ssh -i ~/trial/key -o StrictHostKeyChecking=no root@192.168.0.10 'fstrim -av; poweroff' || true
+          for i in $(seq 60); do sudo pgrep qemu-system || break; sleep 2; done
+          sudo chown "$USER" ~/trial/disk.qcow2
+          qemu-img convert -c -O qcow2 ~/trial/disk.qcow2 ~/trial/server.qcow2; ls -la ~/trial
+      - if: matrix.keep && !cancelled()
+        uses: actions/upload-artifact@v4
+        with: { name: trial-server, path: ~/trial/server.qcow2, retention-days: 1, compression-level: 0 }
