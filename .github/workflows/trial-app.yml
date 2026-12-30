@@ -1,0 +1,29 @@
+name: Install the app with the guide
+on:
+  push:
+    branches: [claude/project-thread-mkgp8z]
+    paths: ['trial/app-*', .github/workflows/trial-app.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: trial-app-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  mac:
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - run: bash trial/app-mac.sh
+  windows:
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false }
+      - shell: pwsh
+        run: ./trial/app-windows.ps1

@@ -2,6 +2,7 @@ name: Install with the guide
 on:
   push:
     branches: [claude/project-thread-mkgp8z]
+    paths: [trial/machine.sh, trial/server.py, trial/browser.mjs, .github/workflows/trial.yml]
 permissions:
   contents: read
 concurrency:
