@@ -17,6 +17,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { persist-credentials: false }
+      - name: The disk of the server
+        run: |
+          mkdir -p ~/trial; cd ~/trial
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=trial-server&per_page=1" --jq '.artifacts[0].workflow_run.id')
+          gh run download "$run" -R "$GITHUB_REPOSITORY" -n trial-server -D . ; ls -la
+        env: { GH_TOKEN: '${{ github.token }}' }
       - run: bash trial/app-mac.sh
   windows:
     strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
@@ -25,5 +31,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { persist-credentials: false }
+      - if: matrix.os == 'windows-2025'
+        shell: bash
+        run: |
+          mkdir -p ~/trial; cd ~/trial
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=trial-server&per_page=1" --jq '.artifacts[0].workflow_run.id')
+          gh run download "$run" -R "$GITHUB_REPOSITORY" -n trial-server -D . ; ls -la
+          choco install qemu -y --no-progress | tail -3
+          (npm init -y && npm i playwright) >/dev/null 2>&1
+          nohup bash "$GITHUB_WORKSPACE/trial/app-server.sh" ~/trial > ~/server.log 2>&1 &
+          sleep 2
+        env: { GH_TOKEN: '${{ github.token }}', RUNNER_TRACKING_ID: '' }
       - shell: pwsh
         run: ./trial/app-windows.ps1

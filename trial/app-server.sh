@@ -2,7 +2,6 @@
 # The server of the other trial, awake again at the same address on this Mac or PC.
 set -uxo pipefail
 work=$1; cd "$work"; chmod 600 key
-run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=trial-server&per_page=1" --jq '.artifacts[0].workflow_run.id'); echo "server of $run"
 case $(uname -s) in
   Darwin) sudo ifconfig lo0 alias 192.168.0.10/32; q=qemu-system-x86_64; speed='-accel tcg,thread=multi,tb-size=1024 -cpu max' ;;
   *) netsh interface ipv4 add address "Loopback Pseudo-Interface 1" 192.168.0.10 255.255.255.255; q='/c/Program Files/qemu/qemu-system-x86_64.exe'; speed='-accel whpx,kernel-irqchip=off -accel tcg,thread=multi -cpu qemu64' ;;

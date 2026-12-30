@@ -3,6 +3,12 @@ set -uxo pipefail
 n=0
 look() { sleep "${2:-3}"; n=$((n+1)); screencapture -x s.png; sips -s format jpeg -s formatOptions 50 -Z 1400 s.png --out s.jpg >/dev/null; { set +x; } 2>/dev/null; echo "@@SHOT $n-$1 $(base64 -i s.jpg | tr -d '\n')"; set -x; }
 ask() { perl -e 'alarm 25; exec @ARGV' osascript "$@" 2>&1; }
+swiftc -O trial/app-hand.swift -o ~/hand || exit 1; hand() { ~/hand "$@"; }
+here=$PWD
+mkdir -p ~/trial
+(cd ~/trial && brew install -q qemu >/dev/null 2>&1; bash "$here/trial/app-server.sh" ~/trial) > ~/server.log 2>&1 &
+server=$!
+(cd ~/trial && npm init -y && npm i playwright) >/dev/null 2>&1; cp trial/app-accept.mjs ~/trial/
 sudo dscl . -passwd /Users/runner trial-pass-1
 cd ~/Downloads || exit 1
 curl -fsSLO https://github.com/patrick-shim/muse-lens/releases/download/0.00.81/MuseLens-0.00.81-mac-arm64.dmg
@@ -15,31 +21,18 @@ ask -e 'tell application "System Events" to tell process "CoreServicesUIAgent" t
 ask -e 'tell application "System Events" to tell process "CoreServicesUIAgent" to click button "Done" of window 1'
 look closed
 open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension"; look settings 10
-cat > press.applescript <<'X'
-on run argv
-  tell application "System Events" to tell process "System Settings"
-    set frontmost to true
-    repeat with e in (entire contents of window 1)
-      try
-        if role of e is "AXButton" and (name of e as text) is (item 1 of argv) then
-          try
-            perform action "AXScrollToVisible" of e
-          end try
-          delay 1
-          click e
-          return "clicked"
-        end if
-      end try
-    end repeat
-  end tell
-  return "not there"
-end run
-X
-perl -e 'alarm 120; exec @ARGV' osascript press.applescript 'Open Anyway'; look open-anyway 5
-ask -e 'tell application "System Events" to get name of every process whose visible is true'
-ask -e 'tell application "System Events" to tell process "CoreServicesUIAgent" to get name of every button of window 1'
-ask -e 'tell application "System Events" to tell process "CoreServicesUIAgent" to click button "Open Anyway" of window 1'
-look asks-password 5
-ask -e 'tell application "System Events" to keystroke "trial-pass-1"'; ask -e 'tell application "System Events" to key code 36'
-look opened 15
-pgrep -fl MuseLens
+hand wheel 800 500 60; look settings-end; hand read | tail -25
+hand press 'Open Anyway'; look open-anyway 4; hand read | grep -vE '^[0-9]+,[0-9]+ .{1,3}$' | head -40
+hand press 'Open Anyway'; look asks-password 4
+hand type trial-pass-1; hand key 36; look opened 20; pgrep -fl MuseLens | head -3
+hand read
+hand press 'Move to Applications Folder' && look moved 10
+wait $server; tail -5 ~/server.log
+osascript -e 'tell application "System Settings" to quit' -e 'tell application "Finder" to close every window'
+look app; hand read
+hand press Connect; look connect; hand read
+hand type http://192.168.0.10:8081; look typed; hand press 'Ask to connect'; look asked 6; hand read
+cd ~/trial; w() { node app-accept.mjs http://192.168.0.10:8081 "$(cat password)" "$1"; }
+w accept; look connected 8; hand read
+hand press 'Add a profile'; look add-profile; hand read
+pgrep -fl MuseLens | head -20; ls -la ~/Library/Application\ Support/MuseLens

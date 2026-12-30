@@ -15,6 +15,17 @@ function Look($what, $wait = 3) {
 }
 Add-Type -Name M -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f,uint x,uint y,uint d,int e);'
 function Click($x, $y) { [W.M]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -m 300; [W.M]::mouse_event(2,0,0,0,0); [W.M]::mouse_event(4,0,0,0,0); Write-Host "click $x $y" }
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$A = [Windows.Automation.AutomationElement]
+function All { $A::RootElement.FindAll('Children', [Windows.Automation.Condition]::TrueCondition) | ? { $_.Current.Name -match 'MuseLens|Setup|Instagram' -and $_.Current.Name -notmatch 'hosted-compute' } |
+  % { $_.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) } }
+function Read-App { All | % { $c = $_.Current; if ($c.Name) { "$($c.ControlType.ProgrammaticName -replace 'ControlType.') | $($c.Name)" } } | select -Unique -First 90 | % { Write-Host "  $_" } }
+function Press($name) {
+  for ($i = 0; $i -lt 6; $i++) {
+    $e = All | ? { $_.Current.Name -match "^$name" -and $_.Current.ControlType.ProgrammaticName -match 'Button|Hyperlink|TabItem|Custom' } | select -First 1
+    if ($e) { $r = $e.Current.BoundingRectangle; Click ([int]($r.X + $r.Width / 2)) ([int]($r.Y + $r.Height / 2)); Write-Host "pressed $($e.Current.Name)"; return }
+    Start-Sleep 3 }
+  Write-Host "NOT ON THE SCREEN: $name" }
 Get-ComputerInfo OsName, OsVersion | Out-String | Write-Host; whoami
 Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' | Select EnableLUA, ConsentPromptBehaviorAdmin | Out-String | Write-Host
 Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer' | Select SmartScreenEnabled | Out-String | Write-Host
@@ -25,8 +36,16 @@ Set-Content -Path $f -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3`
 if ((Get-CimInstance Win32_OperatingSystem).Caption -match '11') { 1..4 | % { Click 867 657; Start-Sleep 4 }; Look after-privacy 10 }
 explorer.exe $f
 Look warning 10; Click 298 224; Look more-info 3; Click 590 551; Look run-anyway 8
-Look installer-2 15; Look installer-3 30; Look installer-4 40
+Read-App; Press 'Install'; Look installing 5; Look installed 30; Read-App; Look app 20; Read-App
 Get-ChildItem "$env:LOCALAPPDATA\Programs", "$env:LOCALAPPDATA" -ErrorAction 0 | ? Name -match 'Muse' | Out-String | Write-Host
 Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction 0 | Select DisplayName, DisplayVersion, InstallLocation | Out-String | Write-Host
 Get-Process | ? ProcessName -match 'muse|scrapper' | Select ProcessName, Path | Out-String | Write-Host
+if (Test-Path "$HOME\trial\server.qcow2") {
+  for ($i = 0; $i -lt 70; $i++) { if (Get-Content "$HOME\server.log" | sls 'SERVER AWAKE|Slirp|exit 1') { break }; Start-Sleep 10 }
+  Get-Content "$HOME\server.log" -Tail 12 | Write-Host
+  Press 'Connect'; Look connect; Read-App
+  [Windows.Forms.SendKeys]::SendWait('http://192.168.0.10:8081'); Look typed; Press 'Ask to connect'; Look asked 6; Read-App
+  Push-Location "$HOME\trial"; Copy-Item "$PSScriptRoot\app-accept.mjs" .; node app-accept.mjs http://192.168.0.10:8081 (Get-Content password -Raw).Trim() accept; Pop-Location
+  Look connected 8; Read-App; Press 'Add a profile'; Look add-profile; Read-App
+}
 exit 0
