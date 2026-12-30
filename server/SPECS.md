@@ -105,6 +105,21 @@ Apps open the gallery at the home address, the one in their enrollment (**target
 When that address cannot be reached, the app says that the gallery opens at home or over
 the VPN.
 
+### Encryption at home
+
+The program that the apps talk to opens the one published port. It ends the encryption and hands
+on to the gateway inside the container, with the address of the visitor in the PROXY protocol. The
+gateway believes that only from the container itself.
+
+- `http` and `https` share the port, so no address, firewall rule or enrollment changes, and
+  neither side has to be updated first.
+- The server makes its key once, in the folder that the database settings lie in, and never replaces
+  one that it cannot read. Without a usable key it says `server_key_unusable` in its logs and goes on
+  without encryption.
+- An app sends its own key only after the server vouched for the key of the connection with what
+  both know already. [API.md](API.md#encryption) has the steps.
+- Browsers use the owner's domain, whose proxy has a certificate that they know.
+
 ## Connecting a computer (target)
 
 There is no code to create in advance.
@@ -1461,6 +1476,8 @@ These choices were compared and tested before this text was fixed.
   15 trials. With it, in none.
 - The address decides what opens. The edge can hide the visitor's address, so a rule on
   that address could open the gallery outside.
+- The program ends the encryption itself, not the gateway. The gateway cannot take both kinds on
+  one port, and a second port would need a rule in the firewall of every home.
 - One new table. Everything else fits in the present ones.
 - **An edit does not take a post away from a photo that is still there.** The same photo
   can belong to posts of several people. Editing the copy in one folder must not change

@@ -5,6 +5,7 @@ use muselens_core::{
     computers::connecting::{
         ComputerDesk, ConnectionDesk, ConnectionKey, machine_hash, six_digits,
     },
+    computers::server_identity::{ComputerKeys as _, stored_hash},
     contracts::{
         agents::{AgentHeartbeatRequest, EnrollmentRequest, EnrollmentRequestOsName},
         computers::{ConnectedComputer, ConnectionAsk, ConnectionState},
@@ -133,6 +134,11 @@ async fn a_computer_asks_and_is_connected_once_the_owner_accepted() {
     assert_eq!(state(&one).await, (Accepted, Some(added)));
     assert_ne!(added, before.agent_id);
     assert!(opens(added, &key).await && opens(before.agent_id, &before.agent_token).await);
+    // The server vouches for itself with the keys that open something now.
+    let kept = desk.stored(before.agent_id).await.unwrap();
+    assert_eq!(kept, [stored_hash(&before.agent_token)]);
+    assert_eq!(desk.stored(added).await.unwrap(), [stored_hash(&key)]);
+    assert!(desk.stored(one.request).await.unwrap().is_empty());
     assert!(!opens(before.agent_id, &key).await);
     let ended = desk.decline(one.request, "owner").await.unwrap_err();
     assert_eq!(ended.code, "connection_request_ended");
@@ -300,6 +306,7 @@ async fn a_machine_that_was_wiped_goes_on_as_the_computer_that_it_was() {
         .revoke_agent(copy, Default::default(), "owner")
         .await
         .unwrap();
+    assert!(desk.stored(copy).await.unwrap().is_empty());
     ago(30).await;
     let (back, ..) = connects("Fresh", 44, 7_001, None).await;
     assert!(back == mac || back == copy);

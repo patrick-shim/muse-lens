@@ -51,7 +51,11 @@ fn structured_limit(policy: &Ingress, request: &Request) -> usize {
     };
     let signing_in = matches!(
         path,
-        "/api/v1/agents/enroll" | "/api/v1/connections" | "/login" | "/storage/database"
+        "/api/v1/agents/enroll"
+            | "/api/v1/connections"
+            | "/api/v1/server-key"
+            | "/login"
+            | "/storage/database"
     );
     if signing_in || !request.headers().contains_key(credential) {
         policy.max_json_bytes.min(BEFORE_SIGN_IN_BYTES)
@@ -66,7 +70,14 @@ pub(super) fn left_behind(path: &str, headers: &HeaderMap, server: Contract) -> 
     let Some(path) = path.strip_prefix("/api/v1/") else {
         return false;
     };
-    let open = ["updates", "connections", "logs", "health", "agents"];
+    let open = [
+        "updates",
+        "connections",
+        "server-key",
+        "logs",
+        "health",
+        "agents",
+    ];
     let first = path.split('/').next().unwrap_or_default();
     if open.contains(&first) || first == "jobs" && path.ends_with("/status") {
         return false;

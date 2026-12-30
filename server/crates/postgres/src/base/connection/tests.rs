@@ -129,6 +129,18 @@ fn service_publication_is_private_durable_and_never_overwrites() {
 }
 
 #[test]
+fn a_kept_text_closes_the_folder_that_others_could_look_into() {
+    let (_directory, path) = private_directory();
+    let folder = path.join("settings");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let kept = folder.join("server_key");
+    super::keep_protected_text(&kept, "a private text").unwrap();
+    assert_eq!(folder.metadata().unwrap().mode() & 0o777, 0o700);
+    assert_eq!(read_protected_text(&kept, 1, 64).unwrap(), "a private text");
+}
+
+#[test]
 fn database_credentials_enforce_exact_role_tls_and_unique_fields() {
     let (_directory, path) = private_directory();
     let secret = path.join("database.dsn");

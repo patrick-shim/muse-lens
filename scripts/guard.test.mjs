@@ -72,7 +72,7 @@ test('a commit with something private is stopped, and what is stopped is not rep
 
 test('git leaves out by itself what the kinds of the guard are', (t) => {
   const { git } = checkout(t);
-  for (const file of ['.env', 'a/server.env', 'a/x.pem', 'a/x.crt', 'a/schema_dsn', 'a/x.dump', 'a/x.sqlite3', 'a/x.log', 'b/Cookies', 'b/Local Storage/x', 'x.zip', 'secrets/a', 'backups/a', 'bootstrap.toml', 'a/recovery-keys.json', 'x.har'])
+  for (const file of ['.env', 'a/server.env', 'a/x.pem', 'a/x.crt', 'a/schema_dsn', 'a/x.dump', 'a/x.sqlite3', 'a/x.log', 'b/Cookies', 'b/Local Storage/x', 'x.zip', 'secrets/a', 'backups/a', 'bootstrap.toml', 'a/recovery-keys.json', 'a/server_key', 'x.har'])
     assert.equal(git('check-ignore', '-q', file).status, 0, file);
   assert.equal(git('check-ignore', '-q', '.env.example').status, 1);
 });

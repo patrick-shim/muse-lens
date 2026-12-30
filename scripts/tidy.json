@@ -127,7 +127,7 @@
     "server/crates/postgres/src": ["base", "captions", "archive", "photos", "profiles", "collection", "computers", "screens"],
     "server/crates/cli/src": ["shared", "app", "server"],
     "server/crates/media/src": ["base", "pictures", "storage", "mover", "publishing", "library", "worker"],
-    "server/crates/http/src": ["base", "api", "boundary", "sign_in", "phones", "health", "web", "web_v1", "startup"],
+    "server/crates/http/src": ["base", "door", "api", "boundary", "sign_in", "phones", "health", "web", "web_v1", "startup"],
     "server/crates/ops/src": ["base", "readiness", "observation", "backup", "update", "beginning"],
     "clients/engine/src": ["base", "platform", "waiting", "app", "records", "server", "pace", "photos", "instagram", "campaign", "upkeep", "captions", "commands"],
     "clients/desktop/src/main": ["base", "server", "photos", "captions", "logs", "upkeep", "collecting", "window", "requests"],
@@ -140,7 +140,7 @@
   },
   "fixed": [
     {
-      "value": ":800[01]|:8080",
+      "value": ":800[012]|:8080",
       "in": ["server/Dockerfile", "server/crates/cli/src/server/client.rs", "server/scripts/unified-runtime.sh"],
       "why": "Inside the container of the server. Other computers use MUSELENS_HTTP_PORT."
     },

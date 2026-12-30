@@ -48,6 +48,21 @@ impl Validate for ConnectionReply {
     const NAME: &'static str = "ConnectionReply";
 }
 
+/// A connected computer asks which key for encryption is that of its server. It says nothing that
+/// others must not hear.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ServerKeyAsk {
+    pub agent_id: Uuid,
+    /// 32 random bytes in hexadecimal digits.
+    pub nonce: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct ServerKeyReply {
+    /// One for each key that the computer has here, see `computers/server_identity.rs`.
+    pub answers: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ConnectedComputer {
     pub id: Uuid,

@@ -58,6 +58,7 @@ pgpass
 credentials.json
 github-token
 admin_password
+server_key
 recovery-keys.json
 session_secret
 token_derivation_secret

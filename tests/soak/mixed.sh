@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Before an app or a server is put into use: a short collection with the app in use and the server
 # of this checkout, one with the app of this checkout and the server in use, and an update of the
-# server in the middle of a collection. What each side may say to the other is only proven by both.
+# server in the middle of a collection, and back. What each side may say to the other is only proven by both.
 #   bash tests/soak/mixed.sh --server 195 --app 188    # the builds in use, or commits
 # Each version is built once and kept in MUSELENS_MIXED (~/.cache/muselens-mixed), and the
 # collections take a few minutes. Linux: xvfb-run is used by itself.
@@ -94,6 +94,7 @@ image "$now"; image "$server"; suite "$now"; suite "$app"
 collects 'the app in use with the next server' "$app" "$now" --patience 120 --scenarios collect,stop
 collects 'the next app with the server in use' "$now" "$server" --patience 120 --scenarios collect,stop
 collects 'the app in use while its server is updated' "$app" "$server" --next-image "muselens-soak-mixed:$now" --next-source "$kept/$now" --scenarios updated-server
+collects 'the next app while its server goes back' "$now" "$now" --next-image "muselens-soak-mixed:$server" --next-source "$kept/$server" --scenarios updated-server
 # What is no longer in use goes, so that this does not grow.
 for each in "$kept"/*/; do
     each=$(basename "$each")

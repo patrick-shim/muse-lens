@@ -84,7 +84,7 @@ owner=$(docker run --rm --entrypoint /usr/bin/id "$image" -u)
 # A Mac would add a `._` file for each one that has notes of its own.
 COPYFILE_DISABLE=1 tar -C "$work" -c private trust staging updates database archive |
     docker run --rm -i --user 0 --network none --entrypoint /bin/sh -v "$name:/work" "$image" \
-        -c "tar -C /work --no-same-owner -x && chown -R $owner /work && chmod 700 /work/private /work/staging /work/archive/.instagram-tmp && chmod 600 /work/private/*"
+        -c "tar -C /work --no-same-owner -x && chown -R $owner /work && chmod 700 /work/private /work/database /work/staging /work/archive/.instagram-tmp && chmod 600 /work/private/*"
 part() { echo "type=volume,src=$name,dst=$2,volume-subpath=$1"; }
 archive=$(part archive /archive)
 if [[ -n ${ARCHIVE_MIB:-} ]]; then

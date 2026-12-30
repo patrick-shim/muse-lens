@@ -15,6 +15,7 @@ use muselens_core::{
     computers::connecting::{
         ComputerDesk, ConnectionDesk, before_under, request_ended, six_digits,
     },
+    computers::server_identity::ComputerKeys,
     contracts::computers::{
         ConnectedComputer, ConnectionAsk, ConnectionReply, ConnectionState, KnownComputer,
         WaitingComputer,
@@ -43,6 +44,12 @@ const IS_WAITING: &str =
 const RENAME: &str = "UPDATE library.clients SET name=$2 WHERE id=$1 AND kind='desktop'
  AND NOT EXISTS(SELECT FROM library.clients other WHERE other.kind='desktop' AND other.id<>$1
   AND library.portable_key(other.name)=library.portable_key($2))";
+/// The keys that open something now, as `LOOKUP` of the agents has it.
+const KEYS: &str = "SELECT key.token_sha256 FROM library.clients key
+ JOIN library.clients computer ON computer.id=key.client_id
+ WHERE key.kind='credential' AND key.client_id=$1 AND key.revoked_at IS NULL
+  AND (key.expires_at IS NULL OR key.expires_at>clock_timestamp())
+  AND computer.kind='desktop' AND computer.revoked_at IS NULL AND computer.enabled";
 const IS_COMPUTER: &str =
     "SELECT EXISTS(SELECT FROM library.clients WHERE kind='desktop' AND id=$1)";
 
@@ -128,6 +135,16 @@ impl ConnectionDesk for Connections {
             .await
             .map_err(database_error)?;
         self.state(request, key_sha256).await
+    }
+}
+#[async_trait::async_trait]
+impl ComputerKeys for Connections {
+    async fn stored(&self, computer: Uuid) -> Result<Vec<Vec<u8>>> {
+        sqlx::query_scalar(KEYS)
+            .bind(computer)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(database_error)
     }
 }
 #[async_trait::async_trait]

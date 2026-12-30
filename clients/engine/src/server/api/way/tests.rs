@@ -1,0 +1,232 @@
+//! A server that encrypts, one from before, and somebody between.
+use super::*;
+use muselens_core::computers::server_identity::{stored_hash, vouch};
+use std::{
+    net::SocketAddr,
+    sync::atomic::{AtomicU8, Ordering},
+};
+use tokio::{
+    io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
+    net::{TcpListener, TcpStream},
+};
+use tokio_rustls::TlsAcceptor;
+
+const COMPUTER: Uuid = Uuid::from_u128(0x11111111_2222_4333_8444_555555555555);
+fn credential() -> String {
+    format!("iga1.{COMPUTER}.{}", "f".repeat(48))
+}
+/// What the server is right now.
+const ENCRYPTS: u8 = 0;
+const FROM_BEFORE: u8 = 1;
+const BETWEEN: u8 = 2;
+const KEYLESS: u8 = 3;
+const DATABASE_AWAY: u8 = 4;
+
+struct Server {
+    address: SocketAddr,
+    is: Arc<AtomicU8>,
+    /// The way and the path of every request, and whether the key of the computer came along.
+    heard: Arc<Mutex<Vec<(bool, String, bool)>>>,
+}
+impl Server {
+    async fn start(is: u8) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let server = Self {
+            address: listener.local_addr().unwrap(),
+            is: Arc::new(AtomicU8::new(is)),
+            heard: Arc::default(),
+        };
+        let (is, heard) = (server.is.clone(), server.heard.clone());
+        let (keys, hash) = key();
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                let (is, heard, keys) = (is.load(Ordering::SeqCst), heard.clone(), keys.clone());
+                tokio::spawn(async move {
+                    let mut first = [0];
+                    stream.peek(&mut first).await.unwrap();
+                    if first[0] == 0x16 && is != FROM_BEFORE {
+                        if let Ok(stream) = keys.accept(stream).await {
+                            answer(stream, true, is, &hash, &heard).await;
+                        }
+                    } else {
+                        answer(stream, false, is, &hash, &heard).await;
+                    }
+                });
+            }
+        });
+        server
+    }
+    fn client(&self) -> ApiClient {
+        let server = format!("http://{}", self.address);
+        ApiClient::new(&server, Some(COMPUTER), Some(credential())).unwrap()
+    }
+    fn heard(&self) -> Vec<(bool, String, bool)> {
+        std::mem::take(&mut *self.heard.lock().unwrap())
+    }
+}
+fn key() -> (TlsAcceptor, ServerKeyHash) {
+    use rcgen::PublicKeyData as _;
+    let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
+    let envelope = rcgen::CertificateParams::default()
+        .self_signed(&key)
+        .unwrap();
+    let secret = rustls::pki_types::PrivatePkcs8KeyDer::from(key.serialize_der());
+    let config = rustls::ServerConfig::builder_with_provider(Arc::new(default_provider()))
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(vec![envelope.der().clone()], secret.into())
+        .unwrap();
+    let hash = Sha256::digest(key.subject_public_key_info()).into();
+    (TlsAcceptor::from(Arc::new(config)), hash)
+}
+async fn answer(
+    mut stream: impl AsyncRead + AsyncWrite + Unpin,
+    encrypted: bool,
+    is: u8,
+    hash: &ServerKeyHash,
+    heard: &Mutex<Vec<(bool, String, bool)>>,
+) {
+    let mut request = Vec::new();
+    let mut part = [0; 4096];
+    let (head, body) = loop {
+        let count = stream.read(&mut part).await.unwrap_or(0);
+        if count == 0 {
+            return;
+        }
+        request.extend_from_slice(&part[..count]);
+        if request[0] == 0x16 {
+            // As the gateway of a version from before.
+            let refused = b"HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n400 Bad Request";
+            let _ = stream.write_all(refused).await;
+            return;
+        }
+        let text = String::from_utf8_lossy(&request).into_owned();
+        if let Some((head, body)) = text.split_once("\r\n\r\n") {
+            let head = head.to_ascii_lowercase();
+            let length = head.split("content-length: ").nth(1);
+            let length = length
+                .and_then(|it| it.lines().next()?.parse().ok())
+                .unwrap_or(0);
+            if body.len() >= length {
+                break (head, body.to_owned());
+            }
+        }
+    };
+    let path = head.split(' ').nth(1).unwrap().to_owned();
+    let with_key = head.contains("authorization: ");
+    heard
+        .lock()
+        .unwrap()
+        .push((encrypted, path.clone(), with_key));
+    let (status, body) = match (path.as_str(), is) {
+        (PATH, KEYLESS) => (404, json!({})),
+        (PATH, DATABASE_AWAY) => (503, json!({})),
+        (PATH, is) => {
+            let asked: ServerKeyAsk = serde_json::from_str(&body).unwrap();
+            let nonce = hex::decode(asked.nonce).unwrap().try_into().unwrap();
+            // Somebody between hands on what the server says of its own key.
+            let own = if is == BETWEEN { &[9; 32] } else { hash };
+            let answer = vouch(&stored_hash(&credential()), asked.agent_id, &nonce, own);
+            (200, json!({"answers": [hex::encode(answer)]}))
+        }
+        _ => (200, json!({"ok": true})),
+    };
+    let body = body.to_string();
+    let answer = format!(
+        "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let _ = stream.write_all(answer.as_bytes()).await;
+    let _ = stream.shutdown().await;
+}
+async fn ask(client: &ApiClient) -> Result<Option<Value>> {
+    let path = "/api/v1/updates";
+    client.request(Method::GET, path, None, None, false).await
+}
+fn was(encrypted: bool, path: &str, with_key: bool) -> (bool, String, bool) {
+    (encrypted, path.to_owned(), with_key)
+}
+
+#[tokio::test]
+async fn the_key_of_the_computer_goes_out_after_the_server_showed_its_own() {
+    let server = Server::start(ENCRYPTS).await;
+    let client = server.client();
+    ask(&client).await.unwrap();
+    ask(&client.clone()).await.unwrap();
+    let asked = was(true, "/api/v1/updates", true);
+    assert_eq!(
+        server.heard(),
+        [was(true, PATH, false), asked.clone(), asked]
+    );
+}
+#[tokio::test]
+async fn a_server_from_before_and_one_that_went_back_are_reached_too() {
+    let server = Server::start(FROM_BEFORE).await;
+    let plain = was(false, "/api/v1/updates", true);
+    ask(&server.client()).await.unwrap();
+    assert_eq!(server.heard(), std::slice::from_ref(&plain));
+
+    server.is.store(ENCRYPTS, Ordering::SeqCst);
+    let client = server.client();
+    ask(&client).await.unwrap();
+    server.heard();
+    server.is.store(FROM_BEFORE, Ordering::SeqCst);
+    // One request is lost, as whenever a server starts again. The callers repeat it.
+    assert_eq!(ask(&client).await.unwrap_err().kind, Kind::Transport);
+    ask(&client).await.unwrap();
+    assert_eq!(server.heard(), [plain]);
+}
+#[tokio::test]
+async fn somebody_between_gets_no_key() {
+    let server = Server::start(BETWEEN).await;
+    let client = server.client();
+    for _ in 0..2 {
+        assert_eq!(ask(&client).await.unwrap_err().kind, Kind::Transport);
+    }
+    let asked = was(true, PATH, false);
+    assert_eq!(server.heard(), [asked.clone(), asked]);
+}
+#[tokio::test]
+async fn a_server_that_cannot_show_its_key_now_is_asked_again() {
+    let server = Server::start(DATABASE_AWAY).await;
+    let client = server.client();
+    let (shows, plain) = (was(true, PATH, false), was(false, "/api/v1/updates", true));
+    ask(&client).await.unwrap();
+    assert_eq!(server.heard(), [shows.clone(), plain.clone()]);
+    server.is.store(ENCRYPTS, Ordering::SeqCst);
+    ask(&client).await.unwrap();
+    assert_eq!(
+        server.heard(),
+        [shows.clone(), was(true, "/api/v1/updates", true)]
+    );
+
+    server.is.store(KEYLESS, Ordering::SeqCst);
+    let client = server.client();
+    ask(&client).await.unwrap();
+    ask(&client).await.unwrap();
+    assert_eq!(server.heard(), [shows, plain.clone(), plain]);
+}
+#[tokio::test]
+async fn nobody_there_is_not_a_reason_to_go_without_encryption() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let server = Server {
+        address: listener.local_addr().unwrap(),
+        is: Arc::default(),
+        heard: Arc::default(),
+    };
+    let first = tokio::spawn(async move {
+        let (stream, _): (TcpStream, _) = listener.accept().await.unwrap();
+        let mut first = [0];
+        stream.peek(&mut first).await.unwrap();
+        (first[0], listener)
+    });
+    assert_eq!(
+        ask(&server.client()).await.unwrap_err().kind,
+        Kind::Transport
+    );
+    let (first, listener) = first.await.unwrap();
+    assert_eq!(first, 0x16);
+    let more = tokio::time::timeout(Duration::from_millis(100), listener.accept());
+    assert!(more.await.is_err(), "it was tried without");
+}

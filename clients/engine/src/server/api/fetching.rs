@@ -40,7 +40,7 @@ impl ApiClient {
         largest: usize,
     ) -> Result<(u16, header::HeaderMap, Vec<u8>)> {
         let unreachable = |_| Error::new(Kind::Transport);
-        let request = self.client.request(method, self.url(path));
+        let request = self.way.request(method, path).await?;
         let mut request = if path == PROBE {
             request
         } else {
@@ -54,7 +54,13 @@ impl ApiClient {
                 .header(header::CONTENT_TYPE, "application/json; charset=utf-8")
                 .body(muselens_core::base::canonical::to_string(body)?);
         }
-        let mut response = request.send().await.map_err(unreachable)?;
+        let mut response = match request.send().await {
+            Ok(response) => response,
+            Err(error) => {
+                self.way.lost().await;
+                return Err(unreachable(error));
+            }
+        };
         let headers = std::mem::take(response.headers_mut());
         let status = response.status().as_u16();
         let mut bytes = Vec::new();
@@ -81,7 +87,7 @@ impl ApiClient {
         let lost = |_| Error::new(Kind::Transport).at_stage(ApiStage::Transport);
         validate_path(path)?;
         let mut request = self
-            .signed(self.client.get(self.url(path)))?
+            .signed(self.way.request(Method::GET, path).await?)?
             .timeout(WHOLE)
             .header(header::ACCEPT_ENCODING, "identity")
             .header(header::USER_AGENT, "muselens-native-client/1");
