@@ -151,3 +151,20 @@ test('a computer is disconnected only after a second question', async (t) => {
   assert.equal(await connected.getByText('작업 PC').count(), 0);
   assert.deepEqual(asked(), [['disconnect', undefined]]);
 });
+
+test('a computer says how it stands, and is asked to pause from here', async (t) => {
+  const said = { stands: 'working', words: '받는 중', takes: ['pause', 'of_a_newer_app'] };
+  const { page, state, asked } = await open(t, { prepare: ({ computers }) => (computers.facts.computers[1].said = said) });
+  const pc = page.getByRole('list', { name: '연결된 컴퓨터' }).getByRole('listitem').filter({ hasText: '작업 PC' });
+  await pc.getByText('받는 중').waitFor();
+  assert.equal(await page.getByRole('button', { name: '일시정지' }).count(), 1, 'only of the one that takes it');
+  await pc.getByRole('button', { name: '일시정지' }).click();
+  await pc.getByText('일시정지하는 중').waitFor();
+  assert.equal(await pc.getByRole('button', { name: '일시정지' }).count(), 0, 'it is asked once');
+  assert.deepEqual(asked().map(([step]) => step), ['order']);
+  const { computers } = state.computers.facts;
+  Object.assign(computers[1], { said, ordered: { order: 'pause', state: 'unheard', at: new Date().toISOString() } });
+  await pc.getByText('작업 PC의 답이 없어 일시정지를 하지 않았습니다').waitFor();
+  Object.assign(computers[1], { said: { stands: 'needs_you', words: '로그인 필요', takes: [] }, ordered: null });
+  await pc.getByText('로그인 필요').waitFor();
+});

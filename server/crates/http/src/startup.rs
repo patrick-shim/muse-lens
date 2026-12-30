@@ -161,6 +161,9 @@ pub async fn api_application(
         max_json_bytes: settings.max_json_bytes,
         max_upload_bytes: settings.max_upload_bytes as i64,
     };
+    let (board, hears) = pg::computers::board::SharedBoard::new(pool.clone());
+    tokio::spawn(hears);
+    let board = Arc::new(board);
     let profiles = web_v1::app_router(web_v1::AppProfiles {
         agents: Arc::clone(&state.agents),
         profiles: Arc::new(pg::profiles::directory::ProfileRepository::new(
@@ -173,6 +176,7 @@ pub async fn api_application(
         captions: Arc::new(pg::captions::caption_claims::CaptionRepository::new(
             pool.clone(),
         )),
+        board: board.clone(),
         health: Arc::new(Health::start(
             Records::of(&pool),
             DatabasePolicy::from(&settings.database),
@@ -203,6 +207,7 @@ pub async fn api_application(
         computers: Arc::new(pg::computers::agents::AgentAdministrationRepository::new(
             pool.clone(),
         )),
+        board,
     }))
     .merge(web_v1::chosen_router(web_v1::AppChosen {
         agents: Arc::clone(&state.agents),
@@ -331,6 +336,9 @@ async fn administration(
     let desk: Arc<dyn MaintenanceDesk> = Arc::new(
         pg::base::maintenance::MaintenanceRepository::new(pool.clone()),
     );
+    let (board, hears) = pg::computers::board::SharedBoard::new(pool.clone());
+    tokio::spawn(hears);
+    let board = Arc::new(board);
     let progress: Arc<dyn ProgressReader> = Arc::new(WithHealth {
         work: Arc::new(pg::screens::progress::ProgressRepository::new(pool.clone())),
         health: Health::start(
@@ -341,6 +349,7 @@ async fn administration(
             settings.archive_root.as_deref(),
             Arc::clone(&desk),
         ),
+        board: board.clone(),
     });
     let phones = Phones::start(
         Arc::new(pg::computers::phones::PhoneRepository::new(pool.clone())),
@@ -387,6 +396,7 @@ async fn administration(
         agents: Arc::new(pg::computers::agents::AgentAdministrationRepository::new(
             pool.clone(),
         )),
+        board,
     };
     let gallery = web_v1::GalleryState {
         page: page_state.clone(),

@@ -1,15 +1,18 @@
-//! What a connected computer changes about itself at the server: its name, and that it is
-//! connected at all. It comes in with its own key, so it can do neither to another one.
+//! What a connected computer says of itself and changes about itself at the server: how its work
+//! stands, its name, and that it is connected at all. It comes in with its own key, so it can do
+//! none of it to another one. That one it can only ask for what its owner can press there.
 use super::{ApiResult, profiles::body};
 use crate::api::authenticated;
 use axum::{
     Json, Router,
-    extract::{Request, State},
+    extract::{Path, Request, State},
     routing::{post, put},
 };
 use muselens_core::{
     collection::chosen::Leaves,
+    computers::board::{Asker, ComputerBoard},
     contracts::computers::{LeaveServer, OwnName, ServerLeft},
+    contracts::orders::{GivenOrder, OrderComputer, SayState, StateHeard},
     services::control::{AgentAdministration, Agents, AuthenticationMode},
 };
 use serde::de::DeserializeOwned;
@@ -20,6 +23,7 @@ use uuid::Uuid;
 pub struct OwnComputer {
     pub agents: Arc<dyn Agents>,
     pub computers: Arc<dyn AgentAdministration>,
+    pub board: Arc<dyn ComputerBoard>,
 }
 
 /// Open at home only like all of `/api/v1`.
@@ -27,6 +31,8 @@ pub fn own_computer_router(state: OwnComputer) -> Router {
     Router::new()
         .route("/api/v1/computers/own/name", put(name))
         .route("/api/v1/computers/own/disconnect", post(disconnect))
+        .route("/api/v1/computers/own/state", put(state_of))
+        .route("/api/v1/computers/{id}/order", post(order))
         .with_state(state)
 }
 
@@ -56,4 +62,27 @@ async fn disconnect(
         .revoke_agent(own, Leaves::Stay, &own.to_string())
         .await?;
     Ok(Json(ServerLeft { disconnected: true }))
+}
+
+async fn state_of(State(app): State<OwnComputer>, request: Request) -> ApiResult<Json<StateHeard>> {
+    let (own, said): (_, SayState) = asked(&app, request).await?;
+    let order = app.board.say(own, said).await?;
+    Ok(Json(StateHeard { order }))
+}
+
+async fn order(
+    State(app): State<OwnComputer>,
+    Path(id): Path<Uuid>,
+    request: Request,
+) -> ApiResult<Json<StateHeard>> {
+    let (own, wish): (_, OrderComputer) = asked(&app, request).await?;
+    app.board
+        .order(id, wish.request_id, wish.order, Asker::Computer(own))
+        .await?;
+    Ok(Json(StateHeard {
+        order: Some(GivenOrder {
+            id: wish.request_id,
+            order: wish.order,
+        }),
+    }))
 }

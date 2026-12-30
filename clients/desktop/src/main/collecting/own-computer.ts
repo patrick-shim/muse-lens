@@ -6,6 +6,7 @@ import type { AppView, Command, CommandAnswer, Feature, ProfileAnswer } from '..
 import type { Own } from '../base/own';
 import type { AskServer } from '../server/server-routes';
 import { problemWords } from './engine-view';
+import type { OtherComputers } from './order-computer';
 import { DONE, type Orders } from './orders';
 import { cutOff, UNCONNECTED } from './refusals';
 import type { Said } from './said';
@@ -18,6 +19,7 @@ type Parts = {
   own: Own;
   orders: Orders;
   said: Said;
+  others: OtherComputers;
   /** The server knows something else of the computers now. */
   news: () => Promise<void>;
 };
@@ -25,7 +27,7 @@ type Parts = {
 const RUNS = '사진을 받는 중에는 연결을 끊을 수 없습니다. 먼저 일시정지해 주세요.';
 const LEFT = '서버와 연결을 끊었습니다. 저장한 사진은 그대로 있습니다. 다시 쓰려면 서버 주소로 연결을 요청하고 서버에서 수락해 주세요.';
 
-function whyNot({ status, body }: ProfileAnswer): string {
+export function whyNot({ status, body }: ProfileAnswer): string {
   if (!status) return problemWords('server_lost');
   const code = String((body as { code?: unknown } | null | undefined)?.code);
   const { title, youCan } = requestProblem(status === 401 ? 'app_refused' : code);
@@ -39,13 +41,15 @@ export function changesOwnComputer(command: Command, parts: Parts): Promise<Comm
       return names(command.name, parts);
     case 'disconnect':
       return leaves(parts);
+    case 'order-computer':
+      return parts.others.order(command.computer, command.order);
     default:
       return undefined;
   }
 }
 
 /** Why the server cannot be asked for it now. */
-function stands(feature: Feature, { host, can, said }: Parts): CommandAnswer | undefined {
+export function stands(feature: Feature, { host, can, said }: Pick<Parts, 'host' | 'can' | 'said'>): CommandAnswer | undefined {
   const controller = host()?.controller;
   if (!controller?.enrolled) return said.refuse(...UNCONNECTED);
   if (controller.state.connection.phase !== 'ready') return said.refuse(cutOff(controller.state));

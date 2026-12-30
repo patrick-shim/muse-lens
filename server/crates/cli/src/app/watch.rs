@@ -227,6 +227,29 @@ pub(super) fn own_name(computers: &Value) -> Option<String> {
     own["name"].as_str().map(str::to_owned)
 }
 
+pub(super) fn computer<'a>(computers: &'a Value, id: &str) -> Option<&'a Value> {
+    computers.as_array()?.iter().find(|row| row["id"] == id)
+}
+/// The number of the one computer beside this one that `wanted` names.
+pub(super) fn other_computer(computers: &Value, wanted: &str) -> Result<String, Failure> {
+    let named = |row: &&Value| row["name"] == wanted || row["id"] == wanted;
+    let rows = computers.as_array().map_or(&[][..], Vec::as_slice);
+    let found: Vec<_> = rows.iter().filter(named).collect();
+    let refused = |code, words: String| Err(Failure::new(Exit::Refused, code, words));
+    match found[..] {
+        [one] if one["own"] == true => refused(
+            "own_computer",
+            "이 컴퓨터에는 시키지 않아도 됩니다. muselens app pause, resume, update install을 쓰세요."
+                .into(),
+        ),
+        [one] => Ok(one["id"].as_str().unwrap_or_default().to_owned()),
+        _ => refused(
+            "unknown_computer",
+            format!("컴퓨터 가운데 {wanted}이(가) 없거나 여럿입니다."),
+        ),
+    }
+}
+
 /// Each computer as the row on the collect screen shows it, in its words.
 pub(super) fn computers(computers: &Value) -> String {
     let name = |row: &Value| {

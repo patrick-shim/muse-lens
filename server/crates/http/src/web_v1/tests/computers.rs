@@ -7,6 +7,7 @@ use crate::{
 use muselens_core::{
     collection::chosen::Leaves,
     computers::{
+        board::{Board, News, news_of},
         connecting::{ComputerDesk, ConnectionDesk, ConnectionKey, request_ended},
         numbers::{Numbers, Offers},
     },
@@ -108,6 +109,7 @@ async fn only_the_owner_answers_a_computer_that_asks() {
         page: state(Arc::new(Fake::default()), 1).0,
         desk: desk.clone(),
         agents: desk.clone(),
+        board: Arc::new(NoBoard),
     });
     let nobody = || Sent {
         session: false,
@@ -174,6 +176,7 @@ async fn the_owner_says_what_becomes_of_the_sets_of_a_computer_that_leaves() {
         page: state(Arc::new(Fake::default()), 1).0,
         desk: desk.clone(),
         agents: desk.clone(),
+        board: Arc::new(NoBoard),
     });
     let other = Uuid::from_u128(7);
     for (sets, wanted) in [
@@ -201,6 +204,7 @@ async fn the_owner_names_a_computer() {
         page: state(Arc::new(Fake::default()), 1).0,
         desk: desk.clone(),
         agents: desk.clone(),
+        board: Arc::new(NoBoard),
     });
     let path = format!("/web/v1/computers/{ONE}/name");
     let ask = async |sent, body: Value| send(&router, "POST", &path, sent, &body.to_string()).await;
@@ -224,6 +228,7 @@ async fn a_connected_computer_changes_only_itself() {
     let router = own_computer_router(OwnComputer {
         agents: Arc::new(Fake::default()),
         computers: desk.clone(),
+        board: Arc::new(NoBoard),
     });
     let (name, leave) = (
         "/api/v1/computers/own/name",
@@ -255,6 +260,103 @@ async fn a_connected_computer_changes_only_itself() {
             format!("name {COMPUTER}  거실 Mac  {COMPUTER}"),
             format!("disconnect {COMPUTER} Stay {COMPUTER}"),
         ]
+    );
+}
+
+/// One process with a board of its own, which writes down who asks whom.
+#[derive(Default)]
+struct Here(Board, Mutex<Vec<String>>);
+#[async_trait]
+impl ComputerBoard for Here {
+    async fn say(&self, computer: Uuid, said: SayState) -> Result<Option<GivenOrder>> {
+        for news in news_of(computer, said)? {
+            self.0.hear(news, Utc::now());
+        }
+        Ok(self.0.waiting(computer, Utc::now()))
+    }
+    async fn order(
+        &self,
+        computer: Uuid,
+        id: Uuid,
+        order: ComputerOrder,
+        asker: Asker<'_>,
+    ) -> Result<()> {
+        self.0.takes(computer, order, Utc::now())?;
+        self.1.lock().unwrap().push(format!("{asker:?} {order:?}"));
+        let given = GivenOrder { id, order };
+        self.0.hear(News::Asked(computer, given), Utc::now());
+        Ok(())
+    }
+    fn said(&self, computer: Uuid) -> Option<ComputerSaid> {
+        self.0.said(computer, Utc::now())
+    }
+    fn last_order(&self, computer: Uuid) -> Option<LastOrder> {
+        self.0.last(computer, Utc::now())
+    }
+    fn mark(&self) -> String {
+        self.0.mark(Utc::now())
+    }
+}
+
+#[tokio::test]
+async fn a_computer_says_its_state_and_gets_what_others_ask_of_it() {
+    let (desk, board) = (Arc::new(Desk::default()), Arc::new(Here::default()));
+    let apps = own_computer_router(OwnComputer {
+        agents: Arc::new(Fake::default()),
+        computers: desk.clone(),
+        board: board.clone(),
+    });
+    let page = computer_routes().with_state(ComputersState {
+        page: state(Arc::new(Fake::default()), 1).0,
+        desk: desk.clone(),
+        agents: desk,
+        board: board.clone(),
+    });
+    let state = "/api/v1/computers/own/state";
+    let says = async |body: Value| from_app(&apps, "PUT", state, true, &body.to_string()).await;
+    let working = json!({"stands":"working","words":"받는 중","takes":["pause"]});
+    let nobody = from_app(&apps, "PUT", state, false, &working.to_string()).await;
+    assert_eq!(nobody.0, 401);
+    let mut wrong = working.clone();
+    wrong["words"] = json!("a\nb");
+    assert_eq!(says(wrong).await.0, 422);
+
+    let order = format!("/web/v1/computers/{COMPUTER}/order");
+    let asks = |what: &str| json!({"request_id": REQUEST, "order": what}).to_string();
+    let owner = async |body: &str| send(&page, "POST", &order, Sent::default(), body).await;
+    let (status, refused) = owner(&asks("pause")).await;
+    assert_eq!((status, &refused["code"]), (409, &json!("computer_away")));
+    assert_eq!(says(working.clone()).await, (200, json!({})));
+    let (status, refused) = owner(&asks("resume")).await;
+    assert_eq!((status, &refused["code"]), (409, &json!("order_not_now")));
+    assert_eq!(owner(&asks("quit")).await.0, 422);
+    let stranger = Sent {
+        session: false,
+        ..Sent::default()
+    };
+    let nobody = send(&page, "POST", &order, stranger, &asks("pause")).await;
+    assert_eq!(nobody.0, 401);
+
+    assert_eq!(owner(&asks("pause")).await.0, 200);
+    let given = json!({"order":{"id":REQUEST,"order":"pause"}});
+    assert_eq!(says(working.clone()).await, (200, given.clone()));
+    let mut paused = json!({"stands":"stopped","words":"일시정지","takes":["resume"]});
+    paused["ended"] = json!({"id": REQUEST, "done": true});
+    assert_eq!(says(paused).await, (200, json!({})));
+    // An app asks in the same way, with its own key.
+    let order = format!("/api/v1/computers/{COMPUTER}/order");
+    let resume = json!({"request_id": ONE, "order": "resume"}).to_string();
+    assert_eq!(from_app(&apps, "POST", &order, false, &resume).await.0, 401);
+    let given = json!({"order":{"id":ONE,"order":"resume"}});
+    assert_eq!(
+        from_app(&apps, "POST", &order, true, &resume).await,
+        (200, given)
+    );
+    let asked = board.1.lock().unwrap().join(", ");
+    let computer = COMPUTER;
+    assert_eq!(
+        asked,
+        format!("Owner(\"fixture-admin\") Pause, Computer({computer}) Resume")
     );
 }
 

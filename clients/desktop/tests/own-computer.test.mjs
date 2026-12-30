@@ -79,6 +79,16 @@ test('this computer leaves the server, and that is told as no fault, also after 
   assert.match(again.backend.view().engine.joining.problem, /받아 주지 않습니다/);
 });
 
+test('the server of before at another address is told as that, once', async (t) => {
+  const it = await app(t);
+  it.publish({ phase: 'enrolling' });
+  assert.equal(it.backend.view().engine.joining.moved, undefined);
+  it.publish({ phase: 'ready', moved: true, server: 'http://192.168.0.20:8081' });
+  const { said, engine } = it.backend.view();
+  assert.match(said, /서버의 새 주소로 바꿨습니다/);
+  assert.deepEqual([engine.joining.moved, engine.joining.server], [true, 'http://192.168.0.20:8081']);
+});
+
 test('it stays connected while it collects, and when the server did not hear of it', async (t) => {
   const busy = await app(t, { run: { phase: 'working' } });
   const refused = await busy.backend.command({ type: 'disconnect' });

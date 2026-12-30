@@ -20,6 +20,7 @@ mod json;
 pub mod logs;
 pub mod maintenance;
 pub mod media;
+pub mod orders;
 pub mod pace;
 pub mod password;
 pub mod phones;

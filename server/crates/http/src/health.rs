@@ -11,6 +11,7 @@ use disks::{Disks, GIGABYTE, rooms};
 use muselens_core::{
     Error, Result,
     base::retry::Backoff,
+    computers::board::ComputerBoard,
     contracts::web::{Problem, ProblemKind, Progress, ServerHealth},
     services::web_views::{HealthReader, MaintenanceDesk, ProgressReader, WatchKind, Watermarks},
 };
@@ -300,10 +301,11 @@ impl HealthReader for Health {
     }
 }
 
-/// The progress of the work together with the health of the server.
+/// The progress of the work together with the health of the server and what the computers say.
 pub(crate) struct WithHealth {
     pub(crate) work: Arc<dyn ProgressReader>,
     pub(crate) health: Health,
+    pub(crate) board: Arc<dyn ComputerBoard>,
 }
 #[async_trait]
 impl ProgressReader for WithHealth {
@@ -312,6 +314,9 @@ impl ProgressReader for WithHealth {
         progress.problems.splice(0..0, self.health.found());
         progress.health = parts(&self.health.facts().await?, &progress.problems, Utc::now());
         progress.problems = said(progress.problems);
+        for computer in &mut progress.computers {
+            computer.said = computer.id.and_then(|id| self.board.said(id));
+        }
         Ok(progress)
     }
     async fn watermarks(&self) -> Result<Watermarks> {
@@ -320,6 +325,7 @@ impl ProgressReader for WithHealth {
             (WatchKind::Progress, "health".to_owned()),
             format!("{:?}", *self.health.found.borrow()),
         );
+        marks.insert((WatchKind::Progress, "said".to_owned()), self.board.mark());
         Ok(marks)
     }
 }
@@ -424,6 +430,7 @@ mod tests {
         let health = WithHealth {
             work: Arc::new(Nothing),
             health: Health::with(known.clone(), checks),
+            board: Arc::new(crate::web_v1::NoBoard),
         };
         let shown = async || health.progress().await.unwrap().problems;
         tokio::time::sleep(Duration::from_secs(1)).await;

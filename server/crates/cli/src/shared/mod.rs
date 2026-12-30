@@ -3,6 +3,7 @@ pub(crate) mod checks;
 pub(crate) mod hours;
 pub(crate) mod licenses;
 pub(crate) mod logs;
+pub(crate) mod orders;
 pub(crate) mod profiles;
 pub(crate) mod show;
 pub(crate) mod speed;

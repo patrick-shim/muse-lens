@@ -26,6 +26,7 @@ use muselens_core::contracts::gallery::{
 };
 use muselens_core::contracts::logs::{LogBatch, LogsTaken};
 use muselens_core::contracts::maintenance::{Maintenance, MaintenanceChange};
+use muselens_core::contracts::orders::{OrderComputer, SayState, StateHeard};
 use muselens_core::contracts::password::{PasswordChange, PasswordChanged};
 use muselens_core::contracts::phones::{PhoneAdd, PhoneChange, Phones};
 use muselens_core::contracts::records_check::RecordsCheck;
@@ -104,6 +105,9 @@ pub fn registry() -> Registry {
     registry.request::<NameComputer>();
     registry.request::<OwnName>();
     registry.request::<LeaveServer>();
+    registry.request::<SayState>();
+    registry.response::<StateHeard>();
+    registry.request::<OrderComputer>();
     registry.response::<ServerLeft>();
     registry.response::<SamePage>();
     registry.response::<SamePlan>();
@@ -164,6 +168,9 @@ pub fn apps() -> Registry {
     registry.request::<OwnName>();
     registry.response::<OwnName>();
     registry.request::<LeaveServer>();
+    registry.request::<SayState>();
+    registry.response::<StateHeard>();
+    registry.request::<OrderComputer>();
     registry.response::<ServerLeft>();
     registry
 }

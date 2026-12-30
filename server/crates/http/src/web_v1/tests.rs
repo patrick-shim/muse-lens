@@ -23,8 +23,10 @@ use muselens_core::{
     },
     captions::training::Outcome,
     collection::pace::{Logins, Speed},
+    computers::board::{Asker, ComputerBoard},
     contracts::agents::*,
     contracts::captions::{CaptionClaimWish, CaptionEnd, CaptionOffer},
+    contracts::orders::{ComputerOrder, ComputerSaid, GivenOrder, LastOrder, SayState},
     contracts::web::{
         CaptionCounts, ComputerNow, ComputerWork, ComputersNow, HealthPart, HealthTone, HoursState,
         LargerPhotos, PartHealth, PhotoChoice, PhotoChoiceChange, PhotoChoiceState, PhotoSample,
@@ -221,6 +223,27 @@ fn photo_choice(choice: PhotoChoice) -> PhotoChoiceState {
     }
 }
 
+/// Nobody says anything.
+pub(crate) struct NoBoard;
+#[async_trait]
+impl ComputerBoard for NoBoard {
+    async fn say(&self, _: Uuid, _: SayState) -> Result<Option<GivenOrder>> {
+        unreachable!()
+    }
+    async fn order(&self, _: Uuid, _: Uuid, _: ComputerOrder, _: Asker<'_>) -> Result<()> {
+        unreachable!()
+    }
+    fn said(&self, _: Uuid) -> Option<ComputerSaid> {
+        None
+    }
+    fn last_order(&self, _: Uuid) -> Option<LastOrder> {
+        None
+    }
+    fn mark(&self) -> String {
+        String::new()
+    }
+}
+
 #[async_trait]
 impl LibraryOverview for Fake {
     async fn computers(&self, asking: Uuid) -> Result<ComputersNow> {
@@ -233,6 +256,8 @@ impl LibraryOverview for Fake {
             last_seen: None,
             waiting: None,
             work: None,
+            said: None,
+            ordered: None,
         };
         let work = ComputerWork {
             username: "sample.account".into(),

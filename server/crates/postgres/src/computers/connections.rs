@@ -115,6 +115,8 @@ fn computer(row: &PgRow) -> Result<ConnectedComputer> {
         sets: 0,
         since: time(row, "created_at")?.into(),
         last_seen: stored::<Option<DateTime<Utc>>>(row, "last_seen_at")?.map(Into::into),
+        said: None,
+        ordered: None,
     })
 }
 

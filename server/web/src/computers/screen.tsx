@@ -6,6 +6,8 @@ import {
   ButtonLink,
   Dialog,
   Icon,
+  ORDERS,
+  STAND_TONES,
   Notice,
   Page,
   PageHead,
@@ -18,9 +20,12 @@ import {
   ago,
   count,
   fileSize,
+  isOrder,
+  orderFailed,
+  orderWaits,
   until,
 } from 'muselens-ui';
-import type { Computers, ConnectedComputer, Installer, WaitingComputer } from '../../../generated/web-v1';
+import type { ComputerOrder, Computers, ConnectedComputer, Installer, WaitingComputer } from '../../../generated/web-v1';
 import { NotRead, Refused } from '../base/reading';
 import type { ComputersNow } from './data';
 
@@ -115,7 +120,18 @@ function Instead({ one, others, busy, onAccept }: { one: WaitingComputer; others
   );
 }
 
-function Row({ one, onName, onDisconnect, onSets }: { one: ConnectedComputer; onName?: () => void; onDisconnect?: () => void; /** Its sets stayed with it. */ onSets?: () => void }) {
+/** What the app on it says of itself, and what became of what was asked of it. */
+function Now({ one: { name, said, ordered } }: { one: ConnectedComputer }) {
+  const failed = orderFailed(name, ordered);
+  return (
+    <>
+      {said && <Status tone={STAND_TONES[said.stands] ?? 'off'}>{orderWaits(ordered) ?? said.words}</Status>}
+      {failed && <span className="sui-small web-pace">{failed}</span>}
+    </>
+  );
+}
+
+function Row({ one, busy, onOrder, onName, onDisconnect, onSets }: { one: ConnectedComputer; busy?: boolean; onOrder?: (order: ComputerOrder) => void; onName?: () => void; onDisconnect?: () => void; /** Its sets stayed with it. */ onSets?: () => void }) {
   return (
     <li>
       <div>
@@ -124,22 +140,32 @@ function Row({ one, onName, onDisconnect, onSets }: { one: ConnectedComputer; on
           {system(one)}, {one.last_seen ? `마지막으로 본 때: ${ago(new Date(one.last_seen))}` : '아직 온 적이 없습니다'}
           {setsOf(one)}
         </span>
+        {onOrder && <Now one={one} />}
       </div>
-      {onName && (
-        <Button tone="quiet" onClick={onName}>
-          이름 바꾸기
-        </Button>
-      )}
-      {onDisconnect && (
-        <Button tone="quiet" onClick={onDisconnect}>
-          연결 끊기
-        </Button>
-      )}
-      {onSets && (
-        <Button tone="quiet" onClick={onSets}>
-          묶음 옮기기
-        </Button>
-      )}
+      <div className="cmp-does">
+        {onOrder &&
+          !orderWaits(one.ordered) &&
+          one.said?.takes.filter(isOrder).map((order) => (
+            <Button key={order} icon={ORDERS[order].icon} disabled={busy} onClick={() => onOrder(order)}>
+              {ORDERS[order].name}
+            </Button>
+          ))}
+        {onName && (
+          <Button tone="quiet" onClick={onName}>
+            이름 바꾸기
+          </Button>
+        )}
+        {onDisconnect && (
+          <Button tone="quiet" onClick={onDisconnect}>
+            연결 끊기
+          </Button>
+        )}
+        {onSets && (
+          <Button tone="quiet" onClick={onSets}>
+            묶음 옮기기
+          </Button>
+        )}
+      </div>
     </li>
   );
 }
@@ -205,7 +231,7 @@ export function ComputersScreen({ now }: { now: ComputersNow }) {
             {connected.length ? (
               <ul className="web-list" aria-label="연결된 컴퓨터">
                 {connected.map((one) => (
-                  <Row key={one.id} one={one} onName={() => setNaming(one)} onDisconnect={() => setLeaving(one)} />
+                  <Row key={one.id} one={one} busy={busy} onOrder={(order) => void send(`${one.id}/order`, { order })} onName={() => setNaming(one)} onDisconnect={() => setLeaving(one)} />
                 ))}
               </ul>
             ) : (

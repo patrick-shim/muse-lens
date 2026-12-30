@@ -106,6 +106,9 @@ test('the computers stand above the collection, and without news of others the s
   assert.deepEqual(await row.getByRole('listitem').allInnerTexts().then((all) => all.map((text) => text.replace(/\s+/g, ' '))), [
     'MacBook 이 컴퓨터 받는 중 하루 151 / 212개', '랩톱 받는 중 소라 283 / 1,112개', '작업실 PC 받는 중 지우 3 / 350개',
   ]);
+  await page.getByRole('button', { name: '작업실 PC: 일시정지' }).click();
+  assert.equal(await row.getByRole('button').count(), 1, 'only of the one that takes it');
+  assert.deepEqual(await sent(page), [{ type: 'order-computer', computer: 'b', order: 'pause' }]);
   // It is told once what is received now.
   assert.equal(await page.locator('.strip-now').count(), 0);
   // Alone, or with a server from before this.

@@ -31,7 +31,8 @@ export class ComputerDesk {
     if (step === 'name') {
       if (facts.computers.some((of) => of.id !== id && of.name === body.name)) return { status: 409, body: { code: 'computer_name_taken', message: '', retryable: false } };
       facts.computers.find((of) => of.id === id).name = body.name;
-    } else if (step === 'disconnect') Object.assign(facts.computers.find((of) => of.id === id), { connected: false, ...(body.sets_to || body.sets_end ? { sets: 0 } : {}) });
+    } else if (step === 'order') Object.assign(facts.computers.find((of) => of.id === id), { ordered: { order: body.order, state: 'waiting', at: ago(0) } });
+    else if (step === 'disconnect') Object.assign(facts.computers.find((of) => of.id === id), { connected: false, ...(body.sets_to || body.sets_end ? { sets: 0 } : {}) });
     else {
       const asked = facts.waiting.find((of) => of.request === id);
       if (!asked) return { status: 409, body: { code: 'connection_request_ended', message: '', retryable: false } };

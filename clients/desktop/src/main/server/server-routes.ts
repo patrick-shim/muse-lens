@@ -9,6 +9,8 @@ export const ROUTES = [
   'GET /computers',
   'PUT /computers/own/name',
   'POST /computers/own/disconnect',
+  'PUT /computers/own/state',
+  'POST /computers/{id}/order',
   'GET /captions',
   'GET /photo-choice',
   'PUT /photo-choice',
@@ -30,12 +32,13 @@ export const VERSION = { method: 'GET', path: '/healthz' } as const;
 /** Where the screens of the server open, and with which key. No route: the engine finds it out. */
 export const SCREENS = { method: 'GET', path: 'screens' } as const;
 
+type Filled<Path> = Path extends `${infer Before}{id}${infer After}` ? `${Before}${string}${After}` : Path;
 type Request<Route> = Route extends `GET ${infer Path}`
-  ? { method: 'GET'; path: Path; body?: never }
+  ? { method: 'GET'; path: Filled<Path>; body?: never }
   : Route extends `PUT ${infer Path}`
-    ? { method: 'PUT'; path: Path; body: Record<string, unknown> }
+    ? { method: 'PUT'; path: Filled<Path>; body: Record<string, unknown> }
     : Route extends `POST ${infer Path}`
-      ? { method: 'POST'; path: Path; body: Record<string, unknown> }
+      ? { method: 'POST'; path: Filled<Path>; body: Record<string, unknown> }
       : never;
 export type ServerRequest = Request<(typeof ROUTES)[number]>;
 export type AskServer = (request: ServerRequest) => Promise<ProfileAnswer>;

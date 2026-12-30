@@ -66,7 +66,9 @@ fn app_settings() -> Value {
 fn computers() -> Value {
     json!({"address":"http://home.invalid","waiting":[{"request":JOB,"digits":"012345","name":"Mac","os_name":"macos",
         "app_version":"0.0.0","asked_at":"2026-01-02T03:04:05Z","until":"2026-01-02T03:14:05Z","known":{"id":ID,"name":"Mac"}}],
-        "computers":[{"id":ID,"name":"Mac","os_name":"macos","app_version":"0.0.0","connected":true,"since":"2026-01-02T03:04:05Z"}],
+        "computers":[{"id":ID,"name":"Mac","os_name":"macos","app_version":"0.0.0","connected":true,"since":"2026-01-02T03:04:05Z",
+            "said":{"stands":"working","words":"받는 중","takes":["pause"]},
+            "ordered":{"order":"pause","state":"done","at":"2026-01-02T03:04:05Z"}}],
         "installers":[{"os_name":"windows","version":"0.0.0","file":"Setup.exe","bytes":7}]})
 }
 
@@ -359,6 +361,9 @@ const COMMANDS: &[&str] = &[
     "computers decline 012345",
     "computers code --label Mac --minutes 5",
     "computers edit Mac --rename Desk",
+    "computers pause Mac",
+    "computers resume Mac",
+    "computers update Mac",
     "computers revoke Mac --yes",
     "computers revoke Mac --sets-end --yes",
     "app-settings list",

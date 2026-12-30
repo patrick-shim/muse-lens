@@ -94,7 +94,8 @@ pub(super) enum Command {
         #[arg(long)]
         done: bool,
     },
-    /// 서버에 연결하기. 확인 번호가 나오면 서버 화면이나 muselens server computers accept로 수락합니다
+    /// 서버에 연결하기. 확인 번호가 나오면 서버 화면이나 muselens server computers accept로 수락합니다.
+    /// 전에 연결한 서버의 주소만 바뀌었으면 번호 없이 바로 이어집니다
     Connect {
         /// 브라우저로 서버 화면을 여는 주소
         #[arg(required_unless_present_any = ["code_file", "stop"], conflicts_with = "code_file")]
@@ -207,8 +208,12 @@ pub(super) enum Command {
     },
     /// 이 컴퓨터가 지금 얼마나 바쁜지: CPU, GPU, 메모리, 디스크, 네트워크. 잴 수 없는 것은 빼고 보여 줍니다
     Machine,
-    /// 연결된 컴퓨터마다 지금 받는 프로필과, 포스트 몇 개 가운데 몇 개까지 했는지. 서버에 바로 물어봅니다
-    Computers,
+    /// 연결된 컴퓨터마다 지금 받는 프로필과, 포스트 몇 개 가운데 몇 개까지 했는지. 서버에 바로 물어봅니다.
+    /// 다른 컴퓨터에 일시정지, 이어서 하기, 업데이트를 시킬 수도 있습니다
+    Computers {
+        #[command(subcommand)]
+        order: Option<Order>,
+    },
     /// 서버, DB, NAS, 백업, 캡션이 지금 어떤지와, 알려야 할 문제
     Health,
     /// 앱, 엔진, 서버, 캡션 컴퓨터, 기다리는 까닭, 버전, 최근 오류를 한 번에 점검하고, 상태와 기록을

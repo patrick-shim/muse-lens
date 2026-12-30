@@ -8,6 +8,8 @@ import type { AskServer } from './server-routes';
 
 /** Each question starts a program. The other apps tell the server no more often how far they are. */
 const EVERY = 20_000;
+/** An order to one of them is waited for. */
+const SOON = 4_000;
 /** A server that does not know the question is asked again when it was replaced, or after this. */
 const SELDOM = 10 * 60_000;
 /** An older answer says nothing about now any more. */
@@ -47,6 +49,10 @@ export class Computers {
     return name && plainName(name) === name ? name : undefined;
   }
 
+  get #waits() {
+    return this.#found?.some(({ ordered }) => ordered?.state === 'waiting');
+  }
+
   /** Another server, or one that is there again. */
   again() {
     this.#turn += 1;
@@ -57,7 +63,7 @@ export class Computers {
 
   /** Call often while somebody looks. It asks the server when it is time. */
   async look() {
-    if (!this.#asking && ticks.now() - this.#asked >= (this.#behind ? SELDOM : EVERY)) await this.now();
+    if (!this.#asking && ticks.now() - this.#asked >= (this.#behind ? SELDOM : this.#waits ? SOON : EVERY)) await this.now();
   }
 
   /** Asks at once, or waits for the answer that is on its way. */

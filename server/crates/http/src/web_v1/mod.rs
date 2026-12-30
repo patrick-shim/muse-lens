@@ -228,3 +228,5 @@ pub(crate) fn home_routes() -> Routes<WebV1State> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::NoBoard;

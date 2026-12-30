@@ -1,6 +1,6 @@
 // What the screens, the tray and the notifications show, and what the owner can ask for.
 // `EngineBackend` produces this. The screens know nothing else.
-import type { Chosen, ChosenOfComputer, Every, HoursChange, HoursState, PartHealth, PhotoChoice, Problem, Profile, Speed, SpeedState } from '../../../../server/generated/web-v1';
+import type { Chosen, ChosenOfComputer, ComputerOrder, Every, HoursChange, HoursState, LastOrder, PartHealth, PhotoChoice, Problem, Profile, Speed, SpeedState } from '../../../../server/generated/web-v1';
 import type { Situation } from '../../../../ui/src/words/words';
 
 export type RunState = 'idle' | 'working' | 'paused' | 'waiting' | 'needs_you' | 'done';
@@ -84,7 +84,7 @@ export type Pause = { situation: 'pace' | 'rest' | 'too_many_requests'; from: nu
 export type Theme = 'system' | 'light' | 'dark';
 
 /** What a server may be able to do that one from before could not: `core/src/base/features.rs`. */
-export type Feature = 'name_computer' | 'leave_server';
+export type Feature = 'name_computer' | 'leave_server' | 'say_state' | 'order_computer';
 
 export type AppView = {
   version: string;
@@ -194,6 +194,10 @@ export type ComputerView = {
   total?: number;
   /** When it was heard of last, in epoch milliseconds. */
   seen?: number;
+  /** What it can be asked to do from here just now. */
+  takes?: readonly ComputerOrder[];
+  /** What it was asked to do last, from wherever, for some minutes. */
+  ordered?: LastOrder;
 };
 
 /** As the server tells it. Its clock counts for all of the times. */
@@ -532,6 +536,8 @@ export type Command =
   | { type: 'enroll-stop' }
   /** What the server and the other computers call this one. */
   | { type: 'computer-name'; name: string }
+  /** Another connected computer does it as if somebody pressed it there. */
+  | { type: 'order-computer'; computer: string; order: ComputerOrder }
   /** The server takes this computer no longer, until its owner accepts it again. */
   | { type: 'disconnect' }
   /** Pauses and puts the work aside, so another profile can be chosen. */
@@ -558,6 +564,8 @@ export interface Joining {
   digits?: string;
   /** The request is taken back, which takes a moment. */
   givingUp?: boolean;
+  /** The last request found the server of before at another address. */
+  moved?: true;
   /** Why the last request came to nothing, also while a connection of before still stands. */
   problem?: string;
 }

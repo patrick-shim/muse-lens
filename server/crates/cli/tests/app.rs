@@ -126,6 +126,9 @@ const COMMANDS: &[&str] = &[
     "auto-minimize off",
     "auto-minimize 3",
     "computers",
+    "computers pause b",
+    "computers resume b",
+    "computers update b",
     "health",
     "window",
     "window open",
@@ -164,7 +167,7 @@ fn view(state: &str) -> Value {
         "settings":{"autoResume":true,"autoMinimize":3,"theme":"dark"},
         "trial":{"state":"ended"},"choice":{"choice":"any_trace","judged":{"all":3,"any_trace":2,"person":1}},
         "engine":{"connection":"connected","selected":"fixture",
-            "joining":{"needed":false,"busy":state=="working","computer":"desk","server":"http://nas.home:8081","digits":"012345"},
+            "joining":{"needed":false,"busy":state=="working","computer":"desk","server":"http://nas.home:8081","digits":"012345","moved":state=="moved"},
             "captions":{"use":{"state":"writing","tone":"ok","text":"fixture writes","computer":"Fixture PC","model":"fixture:8b","why":"Mac: off"},"computers":[{"slot":1,"address":"http://c:1","model":"m","status":"s"}],"limit":null,
                 "given_up":[{"id":386113,"reason":"글이 너무 깁니다","text":"Too long","at":5}],"given_up_total":1},
             "captionOffers":[{"name":"","address":"http://10.0.0.2:11434","model":"m","changed":false}]},
@@ -221,7 +224,8 @@ async fn answer(request: Value, state: &str, stream: &mut (impl AsyncWriteExt + 
         "computers" => {
             let own = json!({"id":"a","name":"Fixture Mac","own":true,"state":"idle","words":"받는 일이 없습니다","seen":1_700_000_000_000_i64});
             let other = json!({"id":"b","name":"Fixture PC","own":false,"state":"working","words":"받는 중",
-                "profile":"fixture","folder":"Fixture","done":3,"total":350});
+                "profile":"fixture","folder":"Fixture","done":3,"total":350,
+                "ordered":{"order":"pause","state":if state == "cut" {"refused"} else {"done"},"words":"없는 일입니다."}});
             say(json!({"ok":true,"computers":[own, other]})).await;
         }
         "dropped" => {
@@ -407,6 +411,24 @@ async fn every_computer_is_told_with_its_work() {
 }
 
 #[tokio::test]
+async fn another_computer_is_asked_by_its_name_and_its_answer_is_told() {
+    let app = App::new("done");
+    let (_, text) = app.run(false, "computers pause b").await;
+    assert!(
+        text.contains("Fixture PC의 수집을 일시정지했습니다."),
+        "{text}"
+    );
+    let asked = json!({"type":"order-computer","computer":"b","order":"pause"});
+    assert_eq!(app.commands().last().unwrap(), &asked);
+    for (wrong, code) in [("a", "own_computer"), ("nobody", "unknown_computer")] {
+        let (_, text) = app.run(true, &format!("computers pause {wrong}")).await;
+        assert!(text.contains(code), "{text}");
+    }
+    let (_, text) = App::new("cut").run(true, "computers pause b").await;
+    assert!(text.contains("없는 일입니다."), "{text}");
+}
+
+#[tokio::test]
 async fn requests_carry_what_was_written() {
     let app = App::new("done");
     app.run(true, "collect @Fixture").await;
@@ -419,6 +441,9 @@ async fn requests_carry_what_was_written() {
         shown.contains("012345") && shown.contains("http://nas.home:8081"),
         "{shown}"
     );
+    assert!(shown.contains(r#""moved":false"#), "{shown}");
+    let (_, shown) = App::new("moved").run(false, "connect nas.home:8081").await;
+    assert!(shown.contains("새 주소(http://nas.home:8081)"), "{shown}");
     app.run(true, "connect --stop").await;
     app.run(true, "captions limit --none").await;
     app.run(true, "captions retry").await;

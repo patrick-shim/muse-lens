@@ -1,5 +1,6 @@
-import { Avatar, Icon, ProgressBar, count } from '../../../../../ui/src';
+import { Avatar, Icon, IconButton, ORDERS, ProgressBar, count } from '../../../../../ui/src';
 import type { ComputerView } from '../../shared/view';
+import { ask } from '../parts/bridge';
 
 /** This computer and the others beside each other: whom each collects from, and how far it is. */
 export function Computers({ computers }: { computers: readonly ComputerView[] }) {
@@ -12,7 +13,7 @@ export function Computers({ computers }: { computers: readonly ComputerView[] })
   );
 }
 
-function Computer({ name, own, state, words, profile, folder, face, done, total }: ComputerView) {
+function Computer({ id, takes, name, own, state, words, profile, folder, face, done, total }: ComputerView) {
   const who = folder ?? profile;
   return (
     <li data-own={own ? '' : undefined} data-state={state}>
@@ -51,6 +52,9 @@ function Computer({ name, own, state, words, profile, folder, face, done, total 
           </p>
         )}
       </div>
+      {takes?.map((order) => (
+        <IconButton key={order} icon={ORDERS[order].icon} label={`${name}: ${ORDERS[order].name}`} onClick={() => ask({ type: 'order-computer', computer: id, order })} />
+      ))}
     </li>
   );
 }

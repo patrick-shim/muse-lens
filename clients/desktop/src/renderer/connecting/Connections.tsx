@@ -72,7 +72,7 @@ function Server({ view, open, onClose }: Shown) {
             다시 확인
           </Button>
           {view.serverCan?.includes('name_computer') && <OwnName key={view.engine.joining.computer} name={view.engine.joining.computer} />}
-          <SettingRow title="서버 주소 바꾸기" note="서버를 옮겼거나 다른 서버를 쓸 때 바꿉니다. 새로 연결될 때까지 지금 연결은 그대로 있습니다.">
+          <SettingRow title="서버 주소 바꾸기" note="서버의 주소가 바뀌었거나 다른 서버를 쓸 때 바꿉니다. 같은 서버면 수락 없이 바로 이어지고, 새로 연결될 때까지 지금 연결은 그대로 있습니다.">
             <Button disabled={view.run.state === 'working'} onClick={() => setMoving(true)}>
               바꾸기
             </Button>

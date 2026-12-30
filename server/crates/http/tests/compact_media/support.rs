@@ -199,6 +199,7 @@ impl Harness {
             agents: state.agents.clone(),
             library: Arc::new(LibraryRepository::new(pool.clone())),
             captions: Arc::new(CaptionRepository::new(pool.clone())),
+            board: Arc::new(muselens_postgres::computers::board::SharedBoard::new(pool.clone()).0),
             health: Arc::new(NoHealth),
             updates: state.updates.clone(),
             originals: Some(web_v1::Originals::new(FilesystemArchive {

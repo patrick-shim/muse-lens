@@ -16,6 +16,7 @@ const HEALTH: &str = "/api/v1/health";
 const COMPUTERS: &str = "/api/v1/computers";
 const OWN_NAME: &str = "/api/v1/computers/own/name";
 const LEAVE: &str = "/api/v1/computers/own/disconnect";
+const STATE: &str = "/api/v1/computers/own/state";
 const CAPTIONS: &str = "/api/v1/captions";
 const CHOICE: &str = "/api/v1/photo-choice";
 const SPEED: &str = "/api/v1/speed";
@@ -41,6 +42,13 @@ pub struct Request {
     pub body: Option<Value>,
 }
 
+/// Whether it asks another computer for something. A computer is known by its number alone.
+fn orders(path: &str) -> bool {
+    path.strip_prefix(COMPUTERS)
+        .and_then(|rest| rest.strip_prefix('/')?.strip_suffix("/order"))
+        .is_some_and(|id| uuid::Uuid::try_parse(id).is_ok_and(|one| one.to_string() == id))
+}
+
 /// The method, if this is a request of a screen of the app.
 fn allowed(method: &str, path: &str, has_body: bool) -> Option<Method> {
     match (method, path, has_body) {
@@ -51,10 +59,11 @@ fn allowed(method: &str, path: &str, has_body: bool) -> Option<Method> {
         ) => {
             return Some(Method::GET);
         }
-        ("PUT", CHOICE | SPEED | SETTINGS | CHOSEN | PICKED | OWN_NAME, true) => {
+        ("PUT", CHOICE | SPEED | SETTINGS | CHOSEN | PICKED | OWN_NAME | STATE, true) => {
             return Some(Method::PUT);
         }
         ("POST", LOGS | PASSED | LEFT | LEAVE, true) => return Some(Method::POST),
+        ("POST", _, true) if orders(path) => return Some(Method::POST),
         _ => {}
     }
     let rest = path.strip_prefix(ROOT)?;

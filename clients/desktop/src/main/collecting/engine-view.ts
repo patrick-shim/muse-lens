@@ -198,7 +198,7 @@ export function askedInVain({ connection: { phase, situation, refusal, bootstrap
 
 /** Why there is no connection yet, where the code is put in. `before`: why asking came to nothing before the app was opened again. `left`: the owner disconnected it, which is no problem to tell. */
 function joining({ connection }: HostState, computer: string, before?: Situation, left?: boolean): Joining {
-  const { phase, situation, bootstrapSelected, server, digits, givingUp, refusal } = connection;
+  const { phase, situation, bootstrapSelected, server, digits, givingUp, refusal, moved } = connection;
   const busy = phase === 'enrolling';
   // The answer to what was asked last says more than what is left of the connection.
   const last = bootstrapSelected || busy ? undefined : before;
@@ -210,6 +210,7 @@ function joining({ connection }: HostState, computer: string, before?: Situation
     busy,
     computer,
     server,
+    ...(moved && !busy ? { moved } : {}),
     ...(busy && givingUp ? { givingUp } : busy && digits ? { digits } : {}),
     ...(tells && !(left && why === 'connection_refused') ? { problem: problemWords(why && why !== 'problem' ? why : 'not_connected') } : {}),
   };

@@ -2,7 +2,8 @@ import { COMPUTER } from '../../host/base/computer';
 import { isActive } from '../../host/base/run-presentation';
 import { ticks } from '../../host/base/ticks';
 import type { Host, HostState, Live } from '../../host/base/types';
-import type { AppView, Command, CommandAnswer, ProfileRequest } from '../../shared/view';
+import { ownState } from '../../shared/computers';
+import type { AppView, Command, CommandAnswer, Feature, ProfileRequest } from '../../shared/view';
 import { TRIALS } from '../../../../../server/generated/situations';
 import { Own } from '../base/own';
 import { CaptionChanges } from '../captions/caption-changes';
@@ -18,6 +19,7 @@ import { Computers } from '../server/computers';
 import { Directory } from '../server/directory';
 import { Health } from '../server/health';
 import { Library } from '../server/library';
+import { Telling } from '../server/telling';
 import { ServerVersions } from '../server/versions';
 import type { Updater } from '../upkeep/updater';
 import { ByHand } from './by-hand';
@@ -32,7 +34,8 @@ import { InTurn } from './in-turn';
 import { LivePhotos } from './live-photos';
 import { Login } from './login';
 import { chooses, DONE, NOTHING, Orders } from './orders';
-import { changesOwnComputer } from './own-computer';
+import { COMMANDS, ELSEWHERE, OtherComputers } from './order-computer';
+import { changesOwnComputer, stands, whyNot } from './own-computer';
 import { OwnersPage } from './owners-page';
 import type { Parts } from './parts';
 import { isCutOff, noScreen, UNCONNECTED } from './refusals';
@@ -44,6 +47,7 @@ import { goesBack, wayBack } from './way-back';
 import { wholeView, type Known } from './whole-view';
 
 /** How often the program that writes captions is looked at. It only reads small files. */
+const MOVED = '서버의 새 주소로 바꿨습니다. 전에 연결한 그 서버라 다시 수락하지 않아도 됩니다.';
 const LOOK = 1_000;
 const PREPARES = '서버에서 설정을 받고 있습니다. 받으면 바로 시작합니다.';
 /** No address and no code of a server is longer. */
@@ -81,6 +85,8 @@ export class EngineBackend {
   readonly #bySchedule: BySchedule;
   readonly #health: Health;
   readonly #computers: Computers;
+  readonly #telling: Telling;
+  readonly #others: OtherComputers;
   readonly #seen: () => boolean;
   readonly #dropped: Dropped | undefined;
   readonly #trial: PhotoTrial | undefined;
@@ -106,7 +112,7 @@ export class EngineBackend {
   /** Until when the last seen wait for a limit goes. */
   #limited: string | undefined;
 
-  constructor({ updater, ask = async () => ({ status: 0 }), askLibrary = async () => ({ status: 0 }), askVersion = async () => ({ status: 0 }), pictures, judged, dropped, trial, settings = new AppSettings(), own = new Own(), collections = new Collections(), network = () => true, seen = () => true, room = async () => true, report = async () => false, openServer = async () => undefined, logs }: Parts = {}) {
+  constructor({ updater, ask = async () => ({ status: 0 }), askLibrary = async () => ({ status: 0 }), askVersion = async () => ({ status: 0 }), pictures, judged, dropped, trial, settings = new AppSettings(), own = new Own(), collections = new Collections(), network = () => true, seen = () => true, room = async () => true, report = async () => false, openServer = async () => undefined, ordered = (command) => this.command(command), logs }: Parts = {}) {
     this.#updater = updater;
     this.#versions = new ServerVersions(askVersion, () => {
       this.#updater?.server(this.#versions.now.serverBuild);
@@ -199,13 +205,34 @@ export class EngineBackend {
     this.#computers = new Computers(askLibrary, () => {
       const called = this.#computers.own;
       if (called) this.#own.change({ called });
+      this.#others.follow();
       this.#emit();
+    });
+    const can = (feature: Feature) => this.#versions.now.can?.includes(feature) ?? false;
+    this.#others = new OtherComputers({
+      ask: askLibrary,
+      said: this.#said,
+      computers: () => this.view().computers,
+      refused: () => stands('order_computer', { host, can, said: this.#said }),
+      why: whyNot,
+      news: () => this.#computers.now(),
+    });
+    this.#telling = new Telling({
+      ask: askLibrary,
+      heard: () => this.#phase === 'ready' && can('say_state'),
+      state: () => ownState(this.view()),
+      carry: async (order) => {
+        const answer = await ordered(COMMANDS[order]);
+        if (answer.ok) this.tell(ELSEWHERE[order]);
+        return answer;
+      },
     });
     this.#ownComputer = {
       ask: askLibrary,
       host,
       view: () => this.view(),
-      can: (feature) => this.#versions.now.can?.includes(feature) ?? false,
+      can,
+      others: this.#others,
       own,
       orders: this.#orders,
       said: this.#said,
@@ -293,9 +320,11 @@ export class EngineBackend {
       void this.#schedule.begin();
       this.#health.again();
       this.#computers.again();
+      this.#telling.again();
       this.#own.change({ left: undefined });
       this.#versions.begin();
       void this.#settings.connected();
+      if (this.#phase === 'enrolling' && state.connection.moved) this.tell(MOVED);
     }
     if (phase === 'enrolling' && this.#phase !== 'enrolling') this.#settings.connects();
     if (phase === 'error' && this.#phase !== 'error') this.#lost = ticks.now();
@@ -331,6 +360,7 @@ export class EngineBackend {
     // Also while the connection is lost, as the answer says what of the server is away.
     if (host.controller.enrolled) void this.#health.look();
     if (host.controller.enrolled && this.#seen()) void this.#computers.look();
+    void this.#telling.look();
     if (this.#phase === 'ready') {
       this.#captions.follow();
       void this.#library.look();

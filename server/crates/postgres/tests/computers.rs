@@ -2,6 +2,7 @@
 //! and its key opens the server from then on. A computer with a key of before stays connected.
 use muselens_core::{
     ErrorKind,
+    computers::board::{Asker, ComputerBoard as _},
     computers::connecting::{
         ComputerDesk, ConnectionDesk, ConnectionKey, machine_hash, six_digits,
     },
@@ -10,11 +11,13 @@ use muselens_core::{
     contracts::{
         agents::{AgentHeartbeatRequest, EnrollmentRequest, EnrollmentRequestOsName},
         computers::{ConnectedComputer, ConnectionAsk, ConnectionState, NumberSaid},
+        orders::{ComputerOrder, ComputerStands, GivenOrder, OrderEnded, OrderState, SayState},
     },
     services::control::{AgentAdministration, Agents, AuthenticationMode},
 };
 use muselens_postgres::computers::{
     agents::{AgentAdministrationRepository, AgentRepository},
+    board::SharedBoard,
     connections::Connections,
 };
 use serde_json::json;
@@ -325,6 +328,7 @@ async fn a_machine_that_was_wiped_goes_on_as_the_computer_that_it_was() {
     assert_eq!(named(back).await.name, "Bought");
     a_computer_with_the_name_of_an_earlier_app_gets_its_own(&pool).await;
     a_computer_gets_another_name_and_leaves_by_itself(&pool).await;
+    what_one_process_hears_the_other_knows(&pool).await;
 }
 
 /// Not a test of its own: the one before counts the computers.
@@ -496,4 +500,59 @@ async fn a_computer_gets_another_name_and_leaves_by_itself(pool: &PgPool) {
     // It comes back as the computer that it was.
     let (back, _) = connects("Desk 2", 73).await;
     assert_eq!((back, called(own).await), (own, ("Desk 2".into(), true)));
+}
+
+/// The apps speak to one process of the server and its owner to another. Both know the same.
+async fn what_one_process_hears_the_other_knows(pool: &PgPool) {
+    let (apps, first) = SharedBoard::new(pool.clone());
+    let (screens, second) = SharedBoard::new(pool.clone());
+    let listening = [tokio::spawn(first), tokio::spawn(second)];
+    let computer = Uuid::new_v4();
+    let says = |ended| SayState {
+        stands: ComputerStands::Working,
+        words: "받는 중".into(),
+        takes: vec![ComputerOrder::Pause],
+        ended,
+    };
+    let until = async |there: &dyn Fn() -> bool| {
+        for _ in 0..100 {
+            // It speaks again and again, as the first word may come before anybody listens.
+            apps.say(computer, says(None)).await.unwrap();
+            if there() {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        panic!("the other process never heard of it");
+    };
+    until(&|| screens.said(computer).is_some()).await;
+    assert_eq!(screens.mark(), apps.mark());
+
+    let id = Uuid::new_v4();
+    let order = ComputerOrder::Pause;
+    for _ in 0..2 {
+        // The same request again is the same order.
+        let asked = screens.order(computer, id, order, Asker::Owner("owner"));
+        asked.await.unwrap();
+    }
+    until(&|| apps.last_order(computer).is_some()).await;
+    let given = apps.say(computer, says(None)).await.unwrap();
+    assert_eq!(given, Some(GivenOrder { id, order }));
+    let ended = OrderEnded {
+        id,
+        done: true,
+        words: None,
+    };
+    assert_eq!(apps.say(computer, says(Some(ended))).await.unwrap(), None);
+    until(&|| screens.last_order(computer).unwrap().state == OrderState::Done).await;
+    let told: Vec<String> = sqlx::query_scalar(
+        "SELECT concat_ws(' ',detail->>'actor_type',detail->'detail'->>'order') FROM library.events
+         WHERE event_type='audit' AND detail->>'action'='agent.order' AND detail->>'target_id'=$1",
+    )
+    .bind(computer.to_string())
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert_eq!(told, ["admin pause"]);
+    listening.iter().for_each(tokio::task::JoinHandle::abort);
 }

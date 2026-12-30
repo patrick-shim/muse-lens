@@ -94,7 +94,8 @@ test('progress says what runs where, what waits and why, and what happened today
 test('a computer that waits for the pace says why and when it goes on', async (t) => {
   const { page, server } = await open(t, '/app');
   await page.getByText('40 / 212').waitFor();
-  const [mac, pc] = server.state.progress.computers;
+  const [mac, pc, laptop] = server.state.progress.computers;
+  laptop.said = { stands: 'needs_you', words: '로그인 필요', takes: [] };
   const at = new Date(Date.now() + 3_600_000);
   mac.waiting = { reason: 'rest', until: at.toISOString() };
   pc.waiting = { reason: 'stopped' };
@@ -104,6 +105,7 @@ test('a computer that waits for the pace says why and when it goes on', async (t
   const text = await page.locator('main').innerText();
   assert.ok(text.includes('인스타그램이 계속 요청을 막습니다'));
   assert.ok(text.includes('쉬는 중'));
+  assert.ok(text.includes('로그인 필요'), 'the computer says it of itself');
   assert.ok(!/slow_down|stopped|limit/.test(text), 'no raw code');
   // A day that is full stays the reason in its last hour, and a short limit is not told as one.
   const soon = new Date(Date.now() + 40 * 60_000).toISOString();

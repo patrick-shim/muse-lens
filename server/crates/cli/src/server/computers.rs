@@ -4,6 +4,7 @@ use crate::{
     outcome::{Done, Exit, Failure, Out, agreed},
     shared::{
         computer_name,
+        orders::{self, Order},
         show::{self, text},
     },
 };
@@ -63,6 +64,8 @@ pub(super) enum Computers {
         #[arg(long, value_name = "이름", value_parser = computer_name)]
         rename: String,
     },
+    #[command(flatten)]
+    Order(Order),
     /// 연결 끊기. 다시 쓰려면 그 컴퓨터의 앱에서 다시 연결합니다
     Revoke {
         /// 이름이나 번호
@@ -123,6 +126,7 @@ fn listed(facts: &Value) -> String {
             ("시스템", &|row| text(&row["os_name"])),
             ("앱", &|row| text(&row["app_version"])),
             ("연결됨", &|row| text(&row["connected"])),
+            ("지금", &|row| text(&row["said"]["words"])),
             ("묶음", &|row| text(&row["sets"])),
             ("마지막", &|row| match &row["last_seen"] {
                 // It was accepted and never came, as one that gave up while the server was away.
@@ -151,6 +155,28 @@ fn waiting(facts: &Value) -> String {
         rows(&facts["waiting"]),
     );
     format!("{address}\n{table}")
+}
+
+/// Asks a connected computer for something, and tells what became of it.
+async fn order(server: &Server, facts: &Value, wish: Order, out: &Out) -> Done {
+    let (computer, order) = wish.parts();
+    let connected = rows(&facts["computers"])
+        .iter()
+        .filter(|row| row["connected"] == true);
+    let id = known(connected, &computer)?["id"].clone();
+    let body = json!({"request_id": Uuid::new_v4(), "order": order});
+    server
+        .to(routes::COMPUTER_ORDER)
+        .id(id.as_str().unwrap_or_default())
+        .json(body)
+        .done()
+        .await?;
+    orders::answered(order, out, async || {
+        let facts = server.to(routes::COMPUTERS).done().await?;
+        let row = rows(&facts["computers"]).iter().find(|row| row["id"] == id);
+        Ok(row.cloned().unwrap_or_default())
+    })
+    .await
 }
 
 pub(super) async fn run(server: &Server, command: Computers, out: &Out) -> Done {
@@ -261,6 +287,7 @@ pub(super) async fn run(server: &Server, command: Computers, out: &Out) -> Done 
                 )
             });
         }
+        Computers::Order(wish) => order(server, &facts, wish, out).await?,
         Computers::Revoke {
             computer,
             sets_to,

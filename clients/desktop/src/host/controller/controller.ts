@@ -361,7 +361,10 @@ export class Controller {
       };
     }
     delete this.state.connection.digits;
-    if (mode === 'enroll') delete this.state.connection.refusal;
+    if (mode === 'enroll') {
+      delete this.state.connection.refusal;
+      delete this.state.connection.moved;
+    }
     if (looks.includes(mode)) {
       this.state.connection.phase = mode === 'enroll' ? 'enrolling' : 'checking';
       this.state.connection.message =

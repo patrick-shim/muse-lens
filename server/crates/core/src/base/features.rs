@@ -21,4 +21,8 @@ features! {
     NameComputer "name_computer";
     /// `POST /api/v1/computers/own/disconnect`.
     LeaveServer "leave_server";
+    /// `PUT /api/v1/computers/own/state`, and `said` of every computer.
+    SayState "say_state";
+    /// `POST /api/v1/computers/{id}/order`, for a computer that says its state.
+    OrderComputer "order_computer";
 }

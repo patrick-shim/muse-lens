@@ -21,6 +21,9 @@ muselens app choose --all <profile>
 muselens app collect --all --rest --switch --timeout= --wait <profiles>
 muselens app computer-name <name>
 muselens app computers
+muselens app computers pause <computer>!
+muselens app computers resume <computer>!
+muselens app computers update <computer>!
 muselens app connect --code-file= --name= --stop <address>
 muselens app detailed-tracing <state>=on|off
 muselens app disconnect --yes
@@ -96,7 +99,10 @@ muselens server computers decline <digits>!
 muselens server computers edit --rename=! <computer>!
 muselens server computers installer --replace <file>! <system>=macos|windows!
 muselens server computers list
+muselens server computers pause <computer>!
+muselens server computers resume <computer>!
 muselens server computers revoke --sets-end --sets-to= --yes <computer>!
+muselens server computers update <computer>!
 muselens server computers waiting
 muselens server config
 muselens server config activate <revision>!

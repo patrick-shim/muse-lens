@@ -174,6 +174,8 @@ export interface DesktopState extends CaptionState {
     givingUp?: boolean;
     /** Why the last request came to nothing. A connection of before still stands then. */
     refusal?: Situation;
+    /** The last request found the server of before at another address. Nobody had to accept anything. */
+    moved?: true;
     /** The app was closed while this computer waited to be accepted, and it still asks for that. */
     asksOn?: boolean;
   };

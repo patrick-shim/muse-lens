@@ -65,6 +65,23 @@ fn only_the_routes_of_the_screens_can_be_asked() {
 }
 
 /// The app and this engine are tested alone, so only this sees that they do not agree.
+const ONE: &str = "11111111-2222-4333-8444-555555555555";
+
+#[test]
+fn another_computer_is_named_by_its_number_alone() {
+    let order = |id: &str| allowed("POST", &format!("/api/v1/computers/{id}/order"), true);
+    assert!(order(ONE).is_some());
+    for wrong in [
+        "",
+        "own",
+        "../photos",
+        "%2e%2e",
+        "{11111111-2222-4333-8444-555555555555}",
+    ] {
+        assert!(order(wrong).is_none(), "{wrong}");
+    }
+}
+
 #[test]
 fn every_route_of_the_app_can_be_asked() {
     let source = include_str!("../../../../desktop/src/main/server/server-routes.ts");
@@ -82,7 +99,7 @@ fn every_route_of_the_app_can_be_asked() {
     );
     assert!(routes.contains(&("GET", "/health")));
     for (method, path) in routes {
-        let path = format!("/api/v1{path}");
+        let path = format!("/api/v1{path}").replace("{id}", ONE);
         assert!(
             allowed(method, &path, method != "GET").is_some(),
             "{method} {path}"

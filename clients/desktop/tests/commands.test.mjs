@@ -35,6 +35,7 @@ const RIGHT = [
   { type: 'caption-name', address: 'http://10.0.0.2:11434', name: '' },
   { type: 'computer-name', name: '거실 Mac' },
   { type: 'disconnect' },
+  { type: 'order-computer', computer: '11111111-2222-4333-8444-555555555555', order: 'pause' },
   { type: 'photo-choice', choice: 'person' },
   { type: 'photo-choice', choice: 'any_trace', from: 0.2 },
   { type: 'speed', speed: 'slow' },

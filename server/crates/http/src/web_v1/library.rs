@@ -13,6 +13,7 @@ use axum::{
 };
 use muselens_core::{
     Error, ErrorKind,
+    computers::board::ComputerBoard,
     contracts::captions::{
         CaptionClaimWish, CaptionClaimed, CaptionFinish, CaptionFinished, CaptionOffers,
     },
@@ -90,6 +91,8 @@ pub struct AppLibrary {
     pub agents: Arc<dyn Agents>,
     pub library: Arc<dyn LibraryOverview>,
     pub captions: Arc<dyn CaptionWork>,
+    /// What the computers say of themselves.
+    pub board: Arc<dyn ComputerBoard>,
     /// How the server itself does.
     pub health: Arc<dyn HealthReader>,
     pub updates: Updates,
@@ -152,7 +155,12 @@ async fn computers(
     headers: HeaderMap,
 ) -> ApiResult<Json<ComputersNow>> {
     let asking = app.computer(&headers, AuthenticationMode::ReadOnly).await?;
-    Ok(Json(app.library.computers(asking).await?))
+    let mut now = app.library.computers(asking).await?;
+    for computer in &mut now.computers {
+        computer.said = app.board.said(computer.id);
+        computer.ordered = app.board.last_order(computer.id);
+    }
+    Ok(Json(now))
 }
 
 async fn captions(

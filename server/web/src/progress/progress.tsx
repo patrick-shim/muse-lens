@@ -12,6 +12,7 @@ import {
   ProblemNotice,
   ProblemPanel,
   ProgressBar,
+  STAND_TONES,
   Skeleton,
   Stat,
   Status,
@@ -151,6 +152,14 @@ function Waiting({ job, now }: { job: WaitingJob; now: Date }) {
   );
 }
 
+/** Its own words know more than the records, as that it needs a login or was paused. */
+function standing({ online, said, waiting }: Computer, busy: boolean): { tone: 'ok' | 'warn' | 'off'; words: string } {
+  if (said) return { tone: STAND_TONES[said.stands] ?? 'off', words: said.words };
+  if (!online) return { tone: 'off', words: '꺼짐' };
+  if (waiting) return { tone: 'warn', words: '쉬는 중' };
+  return { tone: 'ok', words: busy ? '수집 중' : '켜져 있음' };
+}
+
 function Computers({ computers, running, now, atHome }: { computers: readonly Computer[]; running: readonly RunningJob[]; now: Date; atHome: boolean }) {
   const busy = new Set(running.map((job) => job.computer));
   return (
@@ -183,15 +192,7 @@ function Computers({ computers, running, now, atHome }: { computers: readonly Co
                   {computer.version && ` · 클라이언트 ${computer.version}`}
                 </span>
               </div>
-              <Status tone={!computer.online ? 'off' : computer.waiting ? 'warn' : 'ok'}>
-                {!computer.online
-                  ? '꺼짐'
-                  : computer.waiting
-                    ? '쉬는 중'
-                    : busy.has(computer.name)
-                      ? '수집 중'
-                      : '켜져 있음'}
-              </Status>
+              <Status tone={standing(computer, busy.has(computer.name)).tone}>{standing(computer, busy.has(computer.name)).words}</Status>
             </li>
           ))}
         </ul>
