@@ -2,17 +2,17 @@
   "name": "MuseLens",
   "repository": "patrick-shim/muse-lens",
   "branch": "main",
-  "stage": "0.00.57",
+  "stage": "0.00.58",
   "client": {
-    "version": "0.00.57",
-    "build": 226,
+    "version": "0.00.58",
+    "build": 227,
     "contract": {
       "number": 1,
       "accepts_from": 1
     },
     "asks_below": 164,
     "notes": [
-      "받는 시간과 일정을 서버의 시간대로 보여 줍니다. 한국에서 쓰는 화면은 그대로입니다."
+      "처음 연결한 앱은 서버의 설정을 받은 뒤에 첫 사진을 받기 시작합니다."
     ]
   },
   "server": {

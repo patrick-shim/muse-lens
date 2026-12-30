@@ -45,6 +45,8 @@ type Parts = {
   /** The host knows something new that it tells only a moment later. */
   read(state: HostState): void;
   trace(): Promise<void>;
+  /** What a new app needs before its first work. */
+  prepared(): Promise<void>;
   /** Work is about to begin. */
   begins(): void;
   changed(): void;
@@ -294,6 +296,7 @@ export class Orders {
       }
     }
     if (BEGINS.includes(command.type)) {
+      await this.#parts.prepared();
       this.#parts.begins();
       await this.#parts.trace();
     }

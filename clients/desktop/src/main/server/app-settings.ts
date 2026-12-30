@@ -147,6 +147,15 @@ export class AppSettings {
     return this.sync();
   }
 
+  /** Before work begins: a new app has what its server set for all computers, or has asked in vain.
+   * One that had it once does not wait. */
+  async received(most = 10_000) {
+    if (this.#computer !== null || this.#unknown) return;
+    let late: NodeJS.Timeout | undefined;
+    await Promise.race([this.sync(), new Promise((done) => (late = setTimeout(done, most)))]);
+    clearTimeout(late);
+  }
+
   /** Sends what the server does not have and takes what it says. Without an answer all stays. */
   sync(): Promise<void> {
     this.#again = true;

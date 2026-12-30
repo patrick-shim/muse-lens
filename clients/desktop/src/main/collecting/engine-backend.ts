@@ -124,6 +124,7 @@ export class EngineBackend {
         this.#followed.follow(this.#state, this.#running);
       },
       trace: () => this.#trace(),
+      prepared: () => settings.received(),
       // The work needs the page, whoever asked for it to go on.
       begins: () => this.#byHand.end(),
       changed,

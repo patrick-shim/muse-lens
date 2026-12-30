@@ -67,6 +67,30 @@ test('it starts with the defaults and takes what the server says', async (t) => 
   assert.deepEqual([again.values.theme, again.values.auto_minimize], ['dark', 5]);
 });
 
+test('a new app waits for the settings of its server before its first work, and only then', async (t) => {
+  const file = join(folder(t), 'settings.json');
+  const server = new Server();
+  server.all.limit_rest_hours = 24;
+  let go;
+  server.slow = () => new Promise((done) => (go = done));
+  const settings = new AppSettings(file, server.ask);
+  void settings.connected();
+  let begun = false;
+  const first = settings.received().then(() => (begun = true));
+  await new Promise((done) => setTimeout(done, 20));
+  assert.equal(begun, false);
+  go();
+  await first;
+  assert.deepEqual([settings.values.limit_rest_hours, server.asked.length], [24, 1]);
+  // They are kept, so nothing is asked before the next work, nor after the next start.
+  await settings.received();
+  await new AppSettings(file, server.ask).received();
+  assert.equal(server.asked.length, 1);
+  // Without an answer it does not wait for ever.
+  server.slow = () => new Promise(() => undefined);
+  await new AppSettings(undefined, server.ask).received(20);
+});
+
 test('a change counts at once, and is sent when the server is there again', async (t) => {
   const file = join(folder(t), 'settings.json');
   const server = new Server();
