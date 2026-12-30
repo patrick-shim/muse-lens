@@ -204,9 +204,9 @@ export async function startServer({ folder, name, image, port, profiles, muselen
       ),
     /** Photos that the server does not try any more. */
     givenUp: () => server.rows("SELECT kind, state, count(*) AS tasks FROM processing_tasks WHERE kind IN ('verify','publish') AND state IN ('failed','quarantined') GROUP BY 1, 2"),
-    output: () => run('docker', ['logs', '--tail', '60', container]).then(({ stdout, stderr }) => stdout + stderr),
+    output: () => run('docker', ['logs', '--tail', '60', container], { maxBuffer: 1 << 26 }).then(({ stdout, stderr }) => stdout + stderr),
     /** Whether the server wrote this code down at any time, not only in its last lines. */
-    told: (code) => run('docker', ['logs', container]).then(({ stdout, stderr }) => (stdout + stderr).includes(code)),
+    told: (code) => run('docker', ['logs', container], { maxBuffer: 256 * 1024 * 1024 }).then(({ stdout, stderr }) => (stdout + stderr).includes(code)),
     /** Every line that the programs of the server wrote, with those that it took from the apps. */
     lines: async () => {
       const { stdout } = await run('docker', ['logs', container], { maxBuffer: 256 * 1024 * 1024 });

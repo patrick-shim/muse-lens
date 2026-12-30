@@ -26,6 +26,7 @@ export async function run({ site, app, server, captions, account }) {
 
     // The text of the owner counts until they choose another one.
     const mine = 'my own words for this photo';
+    captions.byOwner.add(id);
     assert.equal((await gallery('caption', 'set', String(id), mine)).caption.text, mine);
     assert.ok((await gallery('caption', 'length', mine)).tokens > 0);
     const before = captions.asked;
