@@ -49,6 +49,21 @@ for (const [state, screen, press] of PLACES)
     assert.deepEqual(await keyboardTroubles(page), []);
   });
 
+test('the gallery is in the menu, and the screen of the app stays as it is', async (t) => {
+  const page = await open(t, all.idle);
+  const gallery = { type: 'server-screen', screen: 'gallery' };
+  await menu(page, '상태').click();
+  await sent(page);
+  await menu(page, '갤러리').click();
+  assert.deepEqual(await sent(page), [gallery]);
+  await page.keyboard.press('Control+7');
+  assert.deepEqual(await sent(page), [gallery]);
+  assert.equal(await menu(page, '상태').getAttribute('aria-current'), 'page');
+  // The others keep the keys that they had.
+  await page.keyboard.press('Control+6');
+  assert.equal(await menu(page, '설정').getAttribute('aria-current'), 'page');
+});
+
 test('this computer gets another name, and leaves the server only after a second question', async (t) => {
   const page = await open(t, all.newer);
   await menu(page, '설정').click();
