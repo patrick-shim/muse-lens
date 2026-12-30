@@ -20,12 +20,14 @@ export async function run({ site, app, server, captions, account }) {
     site.open(account, [['person'], ['person']]);
     await app.finish('collect', account);
     await captions.written(server);
+    const saved = Date.now();
     const photos = (await today()).filter((photo) => !known.has(photo.id));
     assert.equal(photos.length, 2);
     const [{ id }] = photos;
 
     // The text of the owner counts until they choose another one.
     const mine = 'my own words for this photo';
+    captions.byOwner.add(id);
     assert.equal((await gallery('caption', 'set', String(id), mine)).caption.text, mine);
     assert.ok((await gallery('caption', 'length', mine)).tokens > 0);
     const before = captions.asked;
@@ -38,7 +40,8 @@ export async function run({ site, app, server, captions, account }) {
     assert.deepEqual([now.caption.id, now.offered], [shown.offered.id, undefined]);
 
     // Nobody looked at it before it was taken away. The server had made the small picture by itself.
-    await until('the small pictures', 180, () => server.told('thumbnails_ready'));
+    // An earlier scenario may have had some too: only one after these photos counts.
+    await until('the small pictures', 180, async () => (await server.lines()).some(({ event, timestamp }) => event === 'thumbnails_ready' && Date.parse(timestamp) > saved));
     const [{ folder: person, name }] = now.places;
     const [here, away] = [`${person}/${name}`, `${person}/away-${name}`];
     await server.byHand('mv', here, away);

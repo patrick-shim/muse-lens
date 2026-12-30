@@ -22,6 +22,8 @@ export async function long(world, { hours, path, scenarios, seed, stopping }) {
   const known = new Set();
   let numbers = 0;
   let failedInARow = 0;
+  /** Whether the server has its next version already. It may refuse the app of before. */
+  let serverIsNext = false;
   /** Whether the app can be looked into now. */
   let open = false;
   const group = new Map(Object.entries(TROUBLES).flatMap(([name, some]) => some.map((one) => [one, name])));
@@ -68,6 +70,7 @@ export async function long(world, { hours, path, scenarios, seed, stopping }) {
     await app.kill().catch(() => {});
     await server.mend();
     await app.start({ open });
+    if (serverIsNext) await app.update(next, { open });
     await app.run(['hours', '--off']);
     await captions.start();
     for (const account of accounts) {
@@ -140,9 +143,14 @@ export async function long(world, { hours, path, scenarios, seed, stopping }) {
   const update = async (what) => {
     const account = accounts[updates++ % accounts.length];
     const title = { server: '수집 도중 서버를 업데이트', app: '수집 도중 앱을 업데이트', both: '수집 도중 서버와 앱을 차례로 업데이트' }[what];
-    await turn('update', `update-${what}`, title, () => updated({ ...world, account }, what, next));
+    let refused = false;
+    await turn('update', `update-${what}`, title, async () => {
+      serverIsNext ||= what !== 'app';
+      ({ refused } = await updated({ ...world, account }, what, next));
+    });
+    if (refused) tell('   the server takes no work of the app of before, which was replaced at once');
     if (what !== 'app') await versions().catch(() => {});
-    if (what !== 'server' && !run.turns.at(-1).error && world.nextName) run.versions.app = `${world.versions.app.split(' → ')[0]} → ${world.nextName}`;
+    if ((what !== 'server' || refused) && !run.turns.at(-1).error && world.nextName) run.versions.app = `${world.versions.app.split(' → ')[0]} → ${world.nextName}`;
   };
   for (const [stretch, { kind, until }] of stretches(hours).entries()) {
     if (over(until)) continue;

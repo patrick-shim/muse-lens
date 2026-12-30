@@ -70,8 +70,8 @@ bash tests/soak/long.sh --hours 0.5              # a rehearsal, which cannot jud
   before any comes twice.
 - **Updates** come at the beginning of each stretch with trouble, while photos are on their way: the server, then
   the app. The first ones lead from `--from` to this checkout, later ones install the same version
-  again. The files of the app are exchanged by the test, as by somebody who installs it by hand. That the
-  updater fetches, checks and installs a package is not tried here.
+  again. A server that takes no work of the app of before is all right: the app then follows at once.
+  The files of the app are exchanged by the test, which starts it as the updater does. That the updater fetches, checks and installs a package is not tried here.
 - **After every turn** the books are compared, and what the app, the server and the database hold is
   written down. A failure does not end the run: its logs are kept, everything is put right, and it
   goes on with new profiles. It only ends when it could not be put right.
