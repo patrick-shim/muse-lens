@@ -28,7 +28,7 @@ use muselens_postgres::{
     screens::progress::ProgressRepository,
 };
 use muselens_release::{Shelf, shelf::Rehearsal};
-use parts::{Backup, Facts, parts};
+use parts::{Backup, Facts, parts, said};
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
@@ -295,7 +295,7 @@ impl HealthReader for Health {
         problems.extend(self.known.problems().await?);
         Ok(ServerHealth {
             parts: parts(&self.facts().await?, &problems, Utc::now()),
-            problems,
+            problems: said(problems),
         })
     }
 }
@@ -311,6 +311,7 @@ impl ProgressReader for WithHealth {
         let mut progress = self.work.progress().await?;
         progress.problems.splice(0..0, self.health.found());
         progress.health = parts(&self.health.facts().await?, &progress.problems, Utc::now());
+        progress.problems = said(progress.problems);
         Ok(progress)
     }
     async fn watermarks(&self) -> Result<Watermarks> {
@@ -388,6 +389,7 @@ mod tests {
             count,
             at: DateTime::from_timestamp(day * 86_400, 0).map(Into::into),
             files: Vec::new(),
+            said: None,
         };
         let small = |count| vec![problem(ProblemKind::SmallPhotos, None, count, 0)];
         assert_eq!(news(&[], &small(95)), (small(95), 0));
@@ -445,6 +447,9 @@ mod tests {
         }
         let told = health.health.health().await.unwrap();
         assert_eq!((told.parts.len(), told.problems.len()), (5, 1));
+        // An app from before this kind has its words and when to notify from here.
+        let words = told.problems[0].said.as_ref().unwrap();
+        assert!(!words.title.is_empty() && words.told_after.is_some());
         assert!(asked() <= before + 1);
         tokio::time::sleep(FRESH).await;
         shown().await;

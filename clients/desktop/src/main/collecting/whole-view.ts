@@ -114,8 +114,9 @@ function begun({ said, own, settings, library, directory, photos, goingOn, pictu
       return { name, ...(seconds === undefined ? {} : { seconds }) };
     }),
     directory: directory.profiles,
-    computer,
+    computer: own.state.called ?? computer,
     unconnected: own.state.unconnected,
+    left: own.state.left,
     beside,
     away: goingOn.away,
     settings: shown(settings.values),
@@ -202,8 +203,9 @@ function showPage(view: AppView, { run, browser }: HostState, host: Host | undef
 }
 
 function showVersions(view: AppView, { versions, behind }: Known) {
-  const { contract, ...found } = versions.now;
+  const { contract, can, ...found } = versions.now;
   Object.assign(view, found);
+  if (can?.length) view.serverCan = can;
   const mismatch = (contract && apart(CLIENT_CONTRACT, contract)) ?? (behind() ? 'server_behind' : undefined);
   if (mismatch) view.mismatch = mismatch;
 }

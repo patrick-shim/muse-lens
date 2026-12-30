@@ -175,6 +175,28 @@ pub struct DisconnectComputer {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub sets_end: bool,
 }
+/// Gives a computer another name.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NameComputer {
+    pub request_id: Uuid,
+    pub name: String,
+}
+/// A connected computer names itself. The answer has the name as it is kept.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OwnName {
+    pub name: String,
+}
+/// A connected computer disconnects itself. Its sets stay until the owner says what becomes of
+/// them. To come back it asks again, and is the same computer.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LeaveServer {}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ServerLeft {
+    pub disconnected: bool,
+}
 /// Declines a request.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

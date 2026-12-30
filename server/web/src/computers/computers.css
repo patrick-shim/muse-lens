@@ -22,6 +22,10 @@
 .cmp-asking .cln-actions {
   margin-top: var(--space-16);
 }
+.cmp-naming {
+  display: grid;
+  gap: var(--space-16);
+}
 .cmp-none {
   display: flex;
   align-items: center;

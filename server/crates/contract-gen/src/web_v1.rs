@@ -17,7 +17,8 @@ use muselens_core::contracts::cleanup::{
     ToTrash, TrashPage,
 };
 use muselens_core::contracts::computers::{
-    AcceptComputer, ComputerAction, Computers, DisconnectComputer,
+    AcceptComputer, ComputerAction, Computers, DisconnectComputer, LeaveServer, NameComputer,
+    OwnName, ServerLeft,
 };
 use muselens_core::contracts::gallery::{
     CaptionAsk, CaptionChanged, CaptionChoose, CaptionLength, CaptionMeasure, CaptionSave,
@@ -100,6 +101,10 @@ pub fn registry() -> Registry {
     registry.request::<AcceptComputer>();
     registry.request::<ComputerAction>();
     registry.request::<DisconnectComputer>();
+    registry.request::<NameComputer>();
+    registry.request::<OwnName>();
+    registry.request::<LeaveServer>();
+    registry.response::<ServerLeft>();
     registry.response::<SamePage>();
     registry.response::<SamePlan>();
     registry.response::<SimilarPage>();
@@ -156,5 +161,9 @@ pub fn apps() -> Registry {
     registry.response::<CaptionFinished>();
     registry.response::<AppUpdates>();
     registry.response::<AssetReceiptSnapshot>();
+    registry.request::<OwnName>();
+    registry.response::<OwnName>();
+    registry.request::<LeaveServer>();
+    registry.response::<ServerLeft>();
     registry
 }

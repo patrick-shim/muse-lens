@@ -64,6 +64,7 @@ pub(super) fn certificate_problem(end: DateTime<Utc>, now: DateTime<Utc>) -> Opt
         count,
         at: Some(end.into()),
         files: Vec::new(),
+        said: None,
     })
 }
 
@@ -92,6 +93,7 @@ fn refusal_problem(refusal: Option<Refusal>) -> Option<Problem> {
         count: 1,
         at: None,
         files: Vec::new(),
+        said: None,
     })
 }
 
@@ -143,6 +145,7 @@ fn records_problem(found: &RecordsCheck) -> Option<Problem> {
         count: found.broken,
         at: None,
         files: Vec::new(),
+        said: None,
     })
 }
 
@@ -160,6 +163,7 @@ impl Check for Durability {
             count: 1,
             at: None,
             files: Vec::new(),
+            said: None,
         };
         let safe = durability::is_safe(&self.0).await?;
         Ok(Some(problem).filter(|_| !safe).into_iter().collect())
@@ -180,6 +184,7 @@ impl Check for Names {
             count,
             at: None,
             files: Vec::new(),
+            said: None,
         };
         Ok(Some(problem).filter(|_| count > 0).into_iter().collect())
     }
@@ -252,6 +257,7 @@ fn backup_problem(
         count: 1,
         at: last.map(Into::into),
         files: Vec::new(),
+        said: None,
     })
 }
 
@@ -271,6 +277,7 @@ fn copy_problem(
         count: 1,
         at: copied.map(Into::into),
         files: Vec::new(),
+        said: None,
     })
 }
 
@@ -286,6 +293,7 @@ fn unproven_problem(known: &Rehearsal, now: DateTime<Utc>) -> Option<Problem> {
         count: 1,
         at: known.proven.clone(),
         files: Vec::new(),
+        said: None,
     })
 }
 
@@ -334,6 +342,7 @@ impl Check for Chosen {
             count,
             at: Some(since),
             files: Vec::new(),
+            said: None,
         };
         Ok(late.map(problem).into_iter().collect())
     }
@@ -362,6 +371,7 @@ fn sizes_problem(small: u64, new: u64) -> Option<Problem> {
         count: small,
         at: None,
         files: Vec::new(),
+        said: None,
     })
 }
 pub(super) struct Damaged(pub(super) ArchiveChecks);
@@ -385,6 +395,7 @@ fn skips_problem(skipped: u64, opened: u64) -> Option<Problem> {
         count: skipped,
         at: None,
         files: Vec::new(),
+        said: None,
     })
 }
 
@@ -419,6 +430,7 @@ fn slow_problem(count: u64, took: Duration) -> Option<Problem> {
         count: took.as_secs(),
         at: None,
         files: Vec::new(),
+        said: None,
     })
 }
 
@@ -461,6 +473,7 @@ impl Check for Photos {
                 count,
                 at: Some(since.into()),
                 files: Vec::new(),
+                said: None,
             })
             .into_iter()
             .collect())

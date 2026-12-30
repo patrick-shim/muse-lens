@@ -208,6 +208,7 @@ home         GET /web/v1/computers/installers/{file}
 home         POST /web/v1/computers/requests/{id}/accept
 home         POST /web/v1/computers/requests/{id}/decline
 home         POST /web/v1/computers/{id}/disconnect
+home         POST /web/v1/computers/{id}/name
 home         GET /web/v1/app-settings
 home         GET /web/v1/app-settings/history
 home         POST /web/v1/app-settings

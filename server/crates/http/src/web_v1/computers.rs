@@ -12,7 +12,9 @@ use muselens_core::{
     Error,
     collection::chosen::Leaves,
     computers::connecting::ComputerDesk,
-    contracts::computers::{AcceptComputer, ComputerAction, Computers, DisconnectComputer},
+    contracts::computers::{
+        AcceptComputer, ComputerAction, Computers, DisconnectComputer, NameComputer,
+    },
     services::control::AgentAdministration,
 };
 use std::sync::Arc;
@@ -49,6 +51,7 @@ pub(crate) fn routes() -> Routes<ComputersState> {
         .post("/web/v1/computers/requests/{id}/accept", accept)
         .post("/web/v1/computers/requests/{id}/decline", decline)
         .post("/web/v1/computers/{id}/disconnect", disconnect)
+        .post("/web/v1/computers/{id}/name", name)
 }
 
 async fn list(State(s): State<ComputersState>, headers: HeaderMap) -> ApiResult<Json<Computers>> {
@@ -98,5 +101,14 @@ async fn disconnect(
         _ => return Err(Error::invalid("The sets cannot go there.").into()),
     };
     s.agents.revoke_agent(id, sets, &who).await?;
+    s.now().await
+}
+async fn name(
+    State(s): State<ComputersState>,
+    Path(id): Path<Uuid>,
+    request: Request,
+) -> ApiResult<Json<Computers>> {
+    let (who, input) = asked(&s.page, request, |input: &NameComputer| input.request_id).await?;
+    s.agents.name_agent(id, &input.name, &who).await?;
     s.now().await
 }

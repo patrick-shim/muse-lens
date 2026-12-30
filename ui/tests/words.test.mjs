@@ -183,6 +183,10 @@ test('a problem that this page does not know yet has words too', () => {
   const said = words.serverProblem({ kind: 'from_a_newer_server', username: null, count: 3, at: null });
   assert.equal(said.title, '서버에 문제가 있습니다');
   assert.match(said.text, /새로 고치면/);
+  const told = { label: '겹친 사진', title: '{who} 사진이 겹칩니다', text: '{count}장을 살펴봐 주세요.' };
+  assert.deepEqual(words.serverProblem({ kind: 'from_a_newer_server', username: null, count: 3000, at: null, said: told }), { title: '사진이 겹칩니다', text: '3,000장을 살펴봐 주세요.' });
+  assert.equal(words.waiting('of_a_newer_server').label, '기다리는 중');
+  assert.ok(words.paceWait('of_a_newer_server').title);
   assert.match(words.serverProblem({ kind: 'work_stuck', username: null, count: 3, at: null }).text, /^3장/);
 });
 

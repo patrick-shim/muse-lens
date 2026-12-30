@@ -6,7 +6,7 @@ use crate::{
         heard::HEARD_AT,
     },
     collection::chosen,
-    computers::agents::{ends_before, known_machine, lock_work},
+    computers::agents::{RENAME, ends_before, known_machine, lock_work},
     database_error, rule_error,
 };
 use chrono::{DateTime, Utc};
@@ -44,10 +44,6 @@ const NUMBERS: &str = "SELECT capabilities FROM library.clients WHERE id=$1 AND 
 const IS_WAITING: &str =
     "SELECT EXISTS(SELECT FROM library.clients WHERE id=$1 AND kind='enrollment'
  AND protocol_version IS NOT NULL AND revoked_at IS NULL AND expires_at>clock_timestamp())";
-/// As it is called now, unless another one has that name. Then it keeps its own.
-const RENAME: &str = "UPDATE library.clients SET name=$2 WHERE id=$1 AND kind='desktop'
- AND NOT EXISTS(SELECT FROM library.clients other WHERE other.kind='desktop' AND other.id<>$1
-  AND library.portable_key(other.name)=library.portable_key($2))";
 /// The keys that open something now, as `LOOKUP` of the agents has it.
 const KEYS: &str = "SELECT key.token_sha256 FROM library.clients key
  JOIN library.clients computer ON computer.id=key.client_id
@@ -283,7 +279,8 @@ impl ComputerDesk for Connections {
             .map_err(rule_error)?;
         let computer = computer.ok_or_else(request_ended)?;
         if let Some(row) = asked.filter(|_| first && same.is_some()) {
-            // Another machine may take the place of the one that was sold.
+            // Another machine may take the place of the one that was sold. It keeps the name of
+            // that one when a third has its own.
             sqlx::query(RENAME)
                 .bind(computer)
                 .bind(stored::<String>(&row, "name")?)

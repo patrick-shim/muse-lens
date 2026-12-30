@@ -196,6 +196,7 @@ mod tests {
             count: 3,
             at: None,
             files: Vec::new(),
+            said: None,
         }
     }
     fn tags(alarms: &mut PhoneAlarms, seen: Seen, now: i64) -> Vec<String> {

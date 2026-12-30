@@ -210,6 +210,7 @@ impl ArchiveChecks {
                     count,
                     at: Some(row.get::<DateTime<Utc>, _>("finished_at").into()),
                     files,
+                    said: None,
                 })
             })
             .collect()

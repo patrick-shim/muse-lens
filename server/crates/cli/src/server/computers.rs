@@ -2,7 +2,10 @@
 use super::{client::Server, files, routes};
 use crate::{
     outcome::{Done, Exit, Failure, Out, agreed},
-    shared::show::{self, text},
+    shared::{
+        computer_name,
+        show::{self, text},
+    },
 };
 use muselens_terminal::Consent;
 use serde_json::{Value, json};
@@ -51,6 +54,14 @@ pub(super) enum Computers {
         /// 몇 분 동안 쓸 수 있는지
         #[arg(long, value_name = "분", default_value_t = 15, value_parser = clap::value_parser!(u32).range(1..=1440))]
         minutes: u32,
+    },
+    /// 이름 바꾸기. 서버 화면과 모든 앱에 이 이름으로 보입니다
+    Edit {
+        /// 지금 이름이나 번호
+        computer: String,
+        /// 새 이름, 64자까지. 다른 컴퓨터가 쓰는 이름은 쓸 수 없습니다
+        #[arg(long, value_name = "이름", value_parser = computer_name)]
+        rename: String,
     },
     /// 연결 끊기. 다시 쓰려면 그 컴퓨터의 앱에서 다시 연결합니다
     Revoke {
@@ -227,6 +238,27 @@ pub(super) async fn run(server: &Server, command: Computers, out: &Out) -> Done 
                 .await?;
             out.tell(&facts, || {
                 format!("{}을(를) 거절했습니다.", text(&asked["name"]))
+            });
+        }
+        Computers::Edit { computer, rename } => {
+            let connected = rows(&facts["computers"])
+                .iter()
+                .filter(|row| row["connected"] == true);
+            let known = known(connected, &computer)?;
+            let mut body = once();
+            body["name"] = json!(rename);
+            let facts = server
+                .to(routes::COMPUTER_NAME)
+                .id(&id(known, "id"))
+                .json(body)
+                .done()
+                .await?;
+            out.tell(&facts, || {
+                format!(
+                    "{}의 이름을 {}(으)로 바꿨습니다.",
+                    text(&known["name"]),
+                    show::clean(&rename)
+                )
             });
         }
         Computers::Revoke {

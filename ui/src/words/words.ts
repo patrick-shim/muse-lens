@@ -47,8 +47,11 @@ export function reason(which: Situation): string {
   return [...sentences, youCan].filter(Boolean).join(' ');
 }
 
+const UNKNOWN_WAIT = { tone: 'ok', label: '기다리는 중', title: '차례를 기다립니다', doing: '{when} 이어서 합니다.' } as const satisfies Words & { label: string };
 /** The words for a waiting job, with a `label` that fits in a list. */
 export function waiting(reason: WaitReason, when?: Date, now?: Date): Words & { label: string } {
+  // A newer server can have a reason that this app or page does not know. It waits all the same.
+  if (!Object.hasOwn(WAITS, reason)) return { ...UNKNOWN_WAIT, doing: at(UNKNOWN_WAIT.doing, when, now) };
   const shown = WAITS[reason][when ? 'timed' : 'open'];
   return { label: at(shown.label, when, now), ...situation(shown.situation, when, now) };
 }
@@ -65,7 +68,7 @@ const LIMITS: Record<Limited, Situation> = { day: 'pace_day', day_lowered: 'pace
 
 /** Why the shared pace makes a computer wait. `limit` is which one it is, if the server says so. */
 export function paceWait(reason: PaceReason, when?: Date, now?: Date, limit?: Limited | null): Words {
-  const why = reason !== 'limit' ? PACE_WAITS[reason] : limit ? LIMITS[limit] : paceLimit(when, now);
+  const why = reason !== 'limit' ? (Object.hasOwn(PACE_WAITS, reason) ? PACE_WAITS[reason] : PACE_WAITS.rest) : limit ? LIMITS[limit] : paceLimit(when, now);
   return situation(why, when, now);
 }
 
@@ -78,8 +81,8 @@ export function newsLine(news: News, number = 0): { tone: Words['tone']; text: s
 const UNKNOWN_PROBLEM = { title: '서버에 문제가 있습니다', text: '이 화면을 새로 고치면 무슨 일인지 보입니다.' };
 /** What is wrong with the server or its work. */
 export function serverProblem(problem: Problem): { title: string; text: string } {
-  // A newer server can tell a page that is still open of a problem it does not know.
-  const { title, text } = Object.hasOwn(PROBLEMS, problem.kind) ? PROBLEMS[problem.kind] : UNKNOWN_PROBLEM;
+  // A server from before 0.00.70 sends no words, and a newer one can have a problem that this does not know.
+  const { title, text } = problem.said ?? (Object.hasOwn(PROBLEMS, problem.kind) ? PROBLEMS[problem.kind] : UNKNOWN_PROBLEM);
   return {
     title: title.replace('{who}', problem.username ?? '').trim(),
     text: text.replace('{count}', count(problem.count)),

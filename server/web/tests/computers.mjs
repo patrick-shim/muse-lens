@@ -28,7 +28,10 @@ export class ComputerDesk {
   change(path, body) {
     const { facts } = this;
     const [, id, step] = path.match(/([0-9a-f-]{36})\/(\w+)$/);
-    if (step === 'disconnect') Object.assign(facts.computers.find((of) => of.id === id), { connected: false, ...(body.sets_to || body.sets_end ? { sets: 0 } : {}) });
+    if (step === 'name') {
+      if (facts.computers.some((of) => of.id !== id && of.name === body.name)) return { status: 409, body: { code: 'computer_name_taken', message: '', retryable: false } };
+      facts.computers.find((of) => of.id === id).name = body.name;
+    } else if (step === 'disconnect') Object.assign(facts.computers.find((of) => of.id === id), { connected: false, ...(body.sets_to || body.sets_end ? { sets: 0 } : {}) });
     else {
       const asked = facts.waiting.find((of) => of.request === id);
       if (!asked) return { status: 409, body: { code: 'connection_request_ended', message: '', retryable: false } };

@@ -21,9 +21,11 @@ command check-connection
 command close-instagram
 command collect
 command collect-chosen
+command computer-name
 command count-anew
 command day-limit
 command detailed-tracing
+command disconnect
 command dismiss
 command enroll
 command enroll-stop

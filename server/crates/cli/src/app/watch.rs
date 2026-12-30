@@ -218,6 +218,15 @@ pub(super) fn machine(reading: &Value) -> String {
     .join("\n")
 }
 
+/// What the server calls this one.
+pub(super) fn own_name(computers: &Value) -> Option<String> {
+    let own = computers
+        .as_array()?
+        .iter()
+        .find(|row| row["own"] == true)?;
+    own["name"].as_str().map(str::to_owned)
+}
+
 /// Each computer as the row on the collect screen shows it, in its words.
 pub(super) fn computers(computers: &Value) -> String {
     let name = |row: &Value| {

@@ -75,6 +75,16 @@ test('problems of the server: only those that need the owner, each once, without
   assert.doesNotMatch(JSON.stringify(a.told), /demo_|\{who\}|\{count\}/);
 });
 
+test('a problem from after this app is told when the server says so, in its words', () => {
+  const a = alarms();
+  const words = { label: '새 문제', title: '새로 생긴 문제입니다', text: '살펴봐 주세요.' };
+  const problems = [problem('duplicates_wait', { said: { ...words, told_after: 30 } }), problem('only_shown', { said: words })];
+  a.during({ run: works, health: { parts: [], problems } }, 20);
+  assert.deepEqual(a.told, []);
+  a.during({ run: works, health: { parts: [], problems } }, 60);
+  assert.deepEqual(a.told, [{ key: 'duplicates_wait', title: words.title, body: words.text, screen: 'health' }]);
+});
+
 test('the check of the NAS is told once, and not beside a NAS that is away', () => {
   const failed = problem('archive_check_failed', { count: 2 });
   const beside = alarms();

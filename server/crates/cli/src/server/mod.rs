@@ -239,6 +239,7 @@ async fn health(server: &Server, out: &Out) -> Done {
         "commit": alive["commit"],
         "made": alive["made"],
         "database": alive["database"],
+        "can": alive["can"],
         "ready": true,
     });
     out.tell(&facts, || {

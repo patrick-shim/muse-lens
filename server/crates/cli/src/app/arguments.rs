@@ -1,16 +1,8 @@
 //! What can be asked of the app on the command line.
 use super::*;
-use crate::shared::hours::HoursChange;
+use crate::shared::{computer_name, hours::HoursChange};
 use muselens_terminal::{Consent, Wait};
 
-/// As the field of the window takes it.
-fn computer_name(name: &str) -> Result<String, String> {
-    if (1..=64).contains(&name.encode_utf16().count()) {
-        Ok(name.to_owned())
-    } else {
-        Err("이름은 1자부터 64자까지입니다".into())
-    }
-}
 #[derive(clap::Args)]
 pub struct AppArguments {
     /// 앱의 데이터 폴더. 적지 않으면 설치한 앱의 폴더
@@ -119,6 +111,18 @@ pub(super) enum Command {
     },
     /// 서버 연결 확인
     Check,
+    /// 이 컴퓨터를 서버에서 빼기. 받는 중이면 먼저 일시정지합니다. 저장한 사진은 그대로 있고, 다시 쓰려면
+    /// connect로 연결을 요청합니다
+    Disconnect {
+        #[command(flatten)]
+        yes: Consent,
+    },
+    /// 서버와 다른 컴퓨터에 보이는 이 컴퓨터의 이름
+    ComputerName {
+        /// 새 이름, 64자까지. 적지 않으면 지금 것을 보여 줍니다
+        #[arg(value_parser = computer_name)]
+        name: Option<String>,
+    },
     /// 인스타그램에서 로그아웃. 새 로그인은 앱 창에서 직접 합니다
     SwitchAccount {
         #[command(flatten)]
