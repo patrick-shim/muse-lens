@@ -1,5 +1,5 @@
 #!/bin/bash
-# The existing native roles share one deployment unit. Only Caddy binds externally.
+# The existing native roles share one deployment unit. Only the door of core-apis binds externally.
 set -euo pipefail
 # Without it, Caddy would take every caller for the outside proxy, or none.
 : "${MUSELENS_TRUSTED_EDGE_ADDRESS:?The setting MUSELENS_TRUSTED_EDGE_ADDRESS is missing.}"
@@ -22,11 +22,15 @@ shutdown() {
     exit "$1"
 }
 trap 'shutdown 0' INT TERM
-MUSELENS_LISTEN_PORT=8000 muselens-core-apis &
+# Everybody comes to 8080, which core-apis opens. It hands on to the gateway what is said there.
+MUSELENS_DOOR_ADDRESS=0.0.0.0:8080 MUSELENS_DOOR_LEADS_TO=127.0.0.1:8002 \
+    MUSELENS_SERVER_KEY_FILE=/var/lib/muselens/database/server_key \
+    MUSELENS_LISTEN_PORT=8000 muselens-core-apis &
 children+=("$!")
 MUSELENS_LISTEN_PORT=8001 muselens-profile-manager &
 children+=("$!")
-caddy run --config /etc/caddy/Caddyfile --adapter caddyfile &
+MUSELENS_GATEWAY_ADDRESS=127.0.0.1 MUSELENS_GATEWAY_PORT=8002 \
+    caddy run --config /etc/caddy/Caddyfile --adapter caddyfile &
 children+=("$!")
 # Keep Storage available until an admin registers the archive. Check all
 # critical children while the worker waits. Never run concurrent workers.

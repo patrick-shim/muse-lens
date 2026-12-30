@@ -2,6 +2,7 @@
 pub mod api;
 pub mod base;
 pub mod boundary;
+pub mod door;
 mod health;
 mod phones;
 pub mod sign_in;

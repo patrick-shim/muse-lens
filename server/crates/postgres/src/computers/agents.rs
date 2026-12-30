@@ -10,9 +10,8 @@ use crate::{
 };
 use chrono::{DateTime, TimeDelta, Utc};
 use muselens_core::collection::chosen::Leaves;
-use muselens_core::computers::connecting::{
-    HEARD_WITHIN, better_name, parse_credential, told_machine,
-};
+use muselens_core::computers::connecting::{HEARD_WITHIN, better_name, told_machine};
+use muselens_core::computers::server_identity::stored_hash;
 use muselens_core::names::computer_names::shown_name;
 use muselens_core::services::control::{
     AgentRecord, AuthenticatedAgent, AuthenticationMode, MutationReply,
@@ -158,14 +157,6 @@ impl muselens_core::services::control::AgentAdministration for AgentAdministrati
         )
         .await?;
         transaction.commit().await.map_err(crate::database_error)
-    }
-}
-/// What the database keeps of a key. That of a computer which was accepted without a code is
-/// the hash of the key alone, as its request carried it.
-fn stored_hash(token: &str) -> Vec<u8> {
-    match parse_credential(token) {
-        Ok((_, key)) => key.hash().to_vec(),
-        Err(_) => hash_token(token).to_vec(),
     }
 }
 #[derive(Clone)]

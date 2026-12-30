@@ -5,9 +5,13 @@ use super::{
     *,
 };
 use muselens_core::{
-    base::limits::CONNECTION_REQUEST_LIFETIME,
-    computers::connecting::{ConnectionKey, parse_credential, six_digits},
-    contracts::computers::{ConnectionAsk, ConnectionReply, ConnectionState},
+    base::{limits::CONNECTION_REQUEST_LIFETIME, security::random_bytes},
+    computers::{
+        connecting::{ConnectionKey, parse_credential, six_digits},
+        numbers::{Numbers, sealed},
+        server_identity::{ServerKeyHash, hash_of},
+    },
+    contracts::computers::{ConnectionAsk, ConnectionReply, ConnectionState, NumberSaid},
 };
 
 const AGAIN: Duration = Duration::from_secs(2);
@@ -32,6 +36,24 @@ struct Asked {
     version: u8,
     server: String,
     body: ConnectionAsk,
+    #[serde(default)]
+    way: Asking,
+}
+/// How it goes to the server.
+#[derive(Clone, Default, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Asking {
+    /// Nothing went out yet.
+    New,
+    /// To a server from before the encryption. So did every request of an app from before.
+    #[default]
+    Plain,
+    Encrypted {
+        /// The key of the server, in hexadecimal digits.
+        key: String,
+        /// The hash of its number, which it shows once it has that of this computer.
+        sealed: String,
+    },
 }
 struct Request {
     asked: Asked,
@@ -51,9 +73,7 @@ impl Request {
         .then_some(Self { asked, credential })
     }
     fn new(parent: &Path, server: &str, runtime: &Runtime) -> Result<Self> {
-        let mut random = [0; 32];
-        rand::RngCore::fill_bytes(&mut rand::rng(), &mut random);
-        let key = ConnectionKey::new(random);
+        let key = ConnectionKey::new(random_bytes());
         let request = Uuid::new_v4();
         let credential = key.credential(request);
         let asked = Asked {
@@ -67,15 +87,62 @@ impl Request {
                 app_version: muselens_core::CLIENT_VERSION.to_owned(),
                 protocol_version: 1,
                 capabilities: runtime.capabilities(),
+                number: None,
             },
+            way: Asking::New,
         };
         bootstrap::write_token(&parent.join(KEY), &credential)?;
-        bootstrap::atomic_private(
-            &parent.join(REQUEST),
-            muselens_core::base::canonical::to_string(&asked)?.as_bytes(),
-            true,
-        )?;
-        Ok(Self { asked, credential })
+        let new = Self { asked, credential };
+        new.keep(parent)?;
+        Ok(new)
+    }
+    fn keep(&self, parent: &Path) -> Result<()> {
+        let text = muselens_core::base::canonical::to_string(&self.asked)?;
+        bootstrap::atomic_private(&parent.join(REQUEST), text.as_bytes(), true)
+    }
+    /// Finds out how to ask, before the first question.
+    async fn choose_way(&mut self, parent: &Path) -> Result<()> {
+        if !matches!(self.asked.way, Asking::New) {
+            return Ok(());
+        }
+        self.asked.way = match ApiClient::offered(&self.asked.server).await? {
+            None => Asking::Plain,
+            Some((offers, key)) => {
+                let offer = offers
+                    .offer
+                    .ok_or_else(|| Error::new(Kind::ConnectionsFull))?;
+                // Only now: the server has shown first that its own is chosen.
+                self.asked.body.number = Some(NumberSaid {
+                    offer: offer.offer,
+                    number: hex::encode(random_bytes::<32>()),
+                });
+                Asking::Encrypted {
+                    key: hex::encode(key),
+                    sealed: offer.sealed,
+                }
+            }
+        };
+        self.keep(parent)
+    }
+    fn server_key(&self) -> Result<Option<ServerKeyHash>> {
+        match &self.asked.way {
+            Asking::Encrypted { key, .. } => Ok(Some(hash_of(key)?)),
+            _ => Ok(None),
+        }
+    }
+    fn client(&self) -> Result<ApiClient> {
+        ApiClient::asking(&self.asked.server, &self.credential, self.server_key()?)
+    }
+    /// The server that the request was made with is there no more: it went back to a version
+    /// without encryption, or has another key.
+    async fn lost_its_server(&self) -> bool {
+        let Ok(Some(key)) = self.server_key() else {
+            return false;
+        };
+        match ApiClient::offered(&self.asked.server).await {
+            Ok(now) => now.is_none_or(|(_, now)| now != key),
+            Err(_) => false,
+        }
     }
     /// It was asked so long ago that the server has ended it, whoever closed the app meanwhile.
     fn overdue(parent: &Path) -> bool {
@@ -89,7 +156,10 @@ impl Request {
     }
     /// How the server answers without being asked anew: which computer this is, if it is one.
     async fn once(&self, method: Method) -> Result<Option<Uuid>> {
-        let client = ApiClient::asking(&self.asked.server, &self.credential)?;
+        if matches!(self.asked.way, Asking::New) {
+            return Ok(None);
+        }
+        let client = self.client()?;
         let id = self.asked.body.request_id;
         let key = (method != Method::GET).then_some(id);
         let path = format!("{PATH}/{id}");
@@ -105,9 +175,25 @@ impl Request {
         let told = tokio::time::timeout(FAREWELL, self.once(Method::DELETE)).await;
         told.ok()?.ok()?
     }
-    fn digits(&self) -> Result<String> {
+    /// `reply`: the first one, with the number of the server.
+    fn digits(&self, reply: &ConnectionReply) -> Result<String> {
         let (request, key) = parse_credential(&self.credential)?;
-        Ok(six_digits(request, &key.hash()))
+        let (Asking::Encrypted { sealed: shown, .. }, Some(said), Some(server_key)) =
+            (&self.asked.way, &self.asked.body.number, self.server_key()?)
+        else {
+            return Ok(six_digits(request, &key.hash()));
+        };
+        let server = hash_of(reply.number.as_deref().unwrap_or_default())?;
+        // Else it has chosen its number after it saw the one of this computer.
+        if hex::encode(sealed(said.offer, &server)) != *shown {
+            return Err(Error::new(Kind::ConnectionExpired));
+        }
+        let numbers = Numbers {
+            computer: hash_of(&said.number)?,
+            server,
+            key: server_key,
+        };
+        Ok(numbers.digits(request, &key.hash()))
     }
 }
 /// The server will not hear of this request any more.
@@ -192,6 +278,7 @@ pub(super) async fn ask_to_connect(
                 let agent_id = request.once(Method::GET).await?;
                 return agent_id.ok_or_else(|| Error::new(Kind::ConnectionExpired));
             }
+            request.choose_way(parent).await?;
             answered(&request, pipe, &mut shown).await
         };
         let answer = tokio::select! {
@@ -245,21 +332,21 @@ pub(super) async fn ask_to_connect(
 /// Asks until the owner answered, and tells which computer this is now.
 /// `shown` says whether the owner of this computer saw the number.
 async fn answered(request: &Request, pipe: &NativePipe, shown: &mut bool) -> Result<Uuid> {
-    let client = ApiClient::asking(&request.asked.server, &request.credential)?;
+    let client = request.client()?;
     let id = request.asked.body.request_id;
     let body = serde_json::to_value(&request.asked.body).map_err(crate::base::error::protocol)?;
     let read = ConnectionReply::decode;
-    let first = client
+    let first = match client
         .ask(Method::POST, PATH, Some(&body), Some(id), read)
         .await
-        .map_err(|error| {
-            // It does not know this way to connect yet.
-            if error.is_missing_route() {
-                Error::new(Kind::ServerTooOld)
-            } else {
-                error
-            }
-        })?;
+    {
+        // It does not know this way to connect yet.
+        Err(error) if error.is_missing_route() => return Err(Error::new(Kind::ServerTooOld)),
+        Err(error) if error.kind == Kind::Transport && request.lost_its_server().await => {
+            return Err(Error::new(Kind::ConnectionExpired));
+        }
+        first => first?,
+    };
     let mut reply = Some(first);
     let began = std::time::Instant::now();
     loop {
@@ -267,7 +354,7 @@ async fn answered(request: &Request, pipe: &NativePipe, shown: &mut bool) -> Res
             match (reply.state, reply.agent_id) {
                 (ConnectionState::Waiting, _) if *shown => {}
                 (ConnectionState::Waiting, _) => {
-                    pipe.connecting(&request.digits()?).await?;
+                    pipe.connecting(&request.digits(&reply)?).await?;
                     *shown = true;
                 }
                 (ConnectionState::Accepted, Some(agent_id)) => return Ok(agent_id),

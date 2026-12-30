@@ -4,6 +4,7 @@ mod connections;
 mod exchange;
 mod jobs;
 mod logs;
+mod server_key;
 mod uploads;
 use crate::{HttpError, HttpResult, base::updates::Updates};
 use axum::{
@@ -38,6 +39,7 @@ pub(crate) use exchange::authenticated;
 use exchange::*;
 use jobs::*;
 pub use logs::{LogsState, logs_router};
+pub use server_key::{ServerKeyState, server_key_router};
 use uploads::*;
 
 /// Each dependency exposes one capability; tests can substitute it without SQL or a filesystem.
@@ -62,6 +64,7 @@ pub const ROUTES: &[(&str, &str)] = &[
     ("POST", "/api/v1/connections"),
     ("GET", "/api/v1/connections/{id}"),
     ("DELETE", "/api/v1/connections/{id}"),
+    ("POST", "/api/v1/server-key"),
     ("GET", "/api/v1/agents/{agent_id}/status"),
     ("GET", "/api/v1/agents/{agent_id}/profiles"),
     ("POST", "/api/v1/agents/{agent_id}/heartbeat"),

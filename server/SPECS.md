@@ -105,6 +105,21 @@ Apps open the gallery at the home address, the one in their enrollment (**target
 When that address cannot be reached, the app says that the gallery opens at home or over
 the VPN.
 
+### Encryption at home
+
+The program that the apps talk to opens the one published port. It ends the encryption and hands
+on to the gateway inside the container, with the address of the visitor in the PROXY protocol. The
+gateway believes that only from the container itself.
+
+- `http` and `https` share the port, so no address, firewall rule or enrollment changes, and
+  neither side has to be updated first.
+- The server makes its key once, in the folder that the database settings lie in, and never replaces
+  one that it cannot read. Without a usable key it says `server_key_unusable` in its logs and goes on
+  without encryption.
+- An app sends its own key only after the server vouched for the key of the connection with what
+  both know already. [API.md](API.md#encryption) has the steps.
+- Browsers use the owner's domain, whose proxy has a certificate that they know.
+
 ## Connecting a computer (target)
 
 There is no code to create in advance.
@@ -113,7 +128,8 @@ There is no code to create in advance.
    sends a request with its own request ID, computer name, system, version, supported
    features and only the SHA-256 of the key.
 2. The app and the server page show the same six-digit number. Each computes it from
-   the request ID and the key hash.
+   the request ID, the key hash, the key of the encrypted connection and a number that each side
+   picked. Somebody between the two makes the numbers differ.
 3. The owner compares the numbers and presses Accept or Decline on the home address.
 4. The app is asking every two seconds and starts working. The key was never in a reply,
    so a lost reply needs no repair.
@@ -143,7 +159,8 @@ Two routes carry this. `POST /api/v1/connections` takes the request ID, key hash
 system, version, protocol and capabilities. `GET /api/v1/connections/{id}` takes the key as
 bearer and answers waiting, accepted with the computer ID, declined or expired. After
 acceptance the app signs every call with `iga2.{request ID}.{key}`. Older `iga1` keys keep
-working. The six digits are the first four bytes of
+working. Between an app and a server that both encrypt, [API.md](API.md#connecting-with-encryption)
+has how the six digits come about. Otherwise they are the first four bytes of
 SHA-256(`muselens-connect-v1` | 0 | request ID bytes | key hash bytes), read as a big-endian
 number modulo 1,000,000 and padded with zeros.
 
@@ -1461,6 +1478,8 @@ These choices were compared and tested before this text was fixed.
   15 trials. With it, in none.
 - The address decides what opens. The edge can hide the visitor's address, so a rule on
   that address could open the gallery outside.
+- The program ends the encryption itself, not the gateway. The gateway cannot take both kinds on
+  one port, and a second port would need a rule in the firewall of every home.
 - One new table. Everything else fits in the present ones.
 - **An edit does not take a post away from a photo that is still there.** The same photo
   can belong to posts of several people. Editing the copy in one folder must not change

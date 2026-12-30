@@ -26,6 +26,13 @@
 	}
 	servers {
 		protocols h1
+		# The program in front of it says who the visitor is, in crates/http/src/door.rs. Nobody else
+		# may.
+		listener_wrappers {
+			proxy_protocol {
+				allow 127.0.0.1/32
+			}
+		}
 		trusted_proxies static {$MUSELENS_TRUSTED_EDGE_ADDRESS}
 		trusted_proxies_strict
 		max_header_size 64KB
@@ -114,8 +121,8 @@
 	header ?Referrer-Policy same-origin
 }
 
-http://{$MUSELENS_SITE_HOST}:8080 {
-	bind 0.0.0.0
+http://{$MUSELENS_SITE_HOST}:{$MUSELENS_GATEWAY_PORT:8080} {
+	bind {$MUSELENS_GATEWAY_ADDRESS:0.0.0.0}
 	encode zstd gzip
 	# The home address never answers what came through the outside proxy, whatever host
 	# name it carries. "route" keeps this check ahead of every handler below.
@@ -151,8 +158,8 @@ http://{$MUSELENS_SITE_HOST}:8080 {
 }
 
 # Only the trusted edge may present the public administration host.
-http://{$MUSELENS_ADMIN_FQDN}:8080 {
-	bind 0.0.0.0
+http://{$MUSELENS_ADMIN_FQDN}:{$MUSELENS_GATEWAY_PORT:8080} {
+	bind {$MUSELENS_GATEWAY_ADDRESS:0.0.0.0}
 	encode zstd gzip
 	@private_protocol path /api /api/* /healthz /readyz /schema* /openapi.json /docs* /redoc*
 	handle @private_protocol {
@@ -169,8 +176,8 @@ http://{$MUSELENS_ADMIN_FQDN}:8080 {
 	import security_headers
 }
 
-http://:8080 {
-	bind 0.0.0.0
+http://:{$MUSELENS_GATEWAY_PORT:8080} {
+	bind {$MUSELENS_GATEWAY_ADDRESS:0.0.0.0}
 	header -Server
 	respond "" 421
 }

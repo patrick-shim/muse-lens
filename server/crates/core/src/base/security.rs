@@ -22,6 +22,11 @@ pub fn verify_constant_time(left: &[u8], right: &[u8]) -> bool {
 pub fn constant_time_text(left: &str, right: &str) -> bool {
     verify_constant_time(left.as_bytes(), right.as_bytes())
 }
+pub fn random_bytes<const N: usize>() -> [u8; N] {
+    let mut value = [0; N];
+    rand::rng().fill_bytes(&mut value);
+    value
+}
 pub fn random_token(bytes: usize) -> String {
     let mut value = vec![0_u8; bytes];
     rand::rng().fill_bytes(&mut value);

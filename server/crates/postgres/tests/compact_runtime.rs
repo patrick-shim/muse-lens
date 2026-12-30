@@ -673,8 +673,9 @@ async fn uncertain_photos_are_switched_on_and_back() {
         app_version: "1".into(),
         protocol_version: 1,
         capabilities: capabilities(&config),
+        number: None,
     };
-    desk.ask(&asked).await.unwrap();
+    desk.ask(&asked, None).await.unwrap();
     let same = desk.accept(request, Some(agents[2].id), "fixture").await;
     assert_eq!(same.unwrap(), agents[2].id);
     let again = claim_value(

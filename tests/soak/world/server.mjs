@@ -55,10 +55,14 @@ export async function startServer({ folder, name, image, port, profiles, muselen
     page: (path) => fetch(`${server.address}${path}`),
     /** Its last answer. */
     ask: async (...words) => (await server.answers(...words)).at(-1),
-    ready: () => until('the server', 120, () => server.ask('health').then(() => true, async () => {
-      if ((await docker('inspect', '--format', '{{.State.Status}}', container)).trim() === 'exited') throw new Error('the server ended by itself');
-      return false;
-    })),
+    async ready() {
+      await until('the server', 120, () => server.ask('health').then(() => true, async () => {
+        if ((await docker('inspect', '--format', '{{.State.Status}}', container)).trim() === 'exited') throw new Error('the server ended by itself');
+        return false;
+      }));
+      // It works without its key too, and nothing else here would tell that nothing is encrypted.
+      if ((await docker('logs', container)).includes('server_key_unusable')) throw new Error('the server has no key to encrypt with');
+    },
     /** The rules that a new server begins with, put into use as its owner does. */
     async rules() {
       const file = join(folder, 'rules.json');

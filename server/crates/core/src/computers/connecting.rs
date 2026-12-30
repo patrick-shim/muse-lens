@@ -3,6 +3,7 @@
 use crate::{
     Error, Result,
     base::refusals::Refusal,
+    computers::numbers::Numbers,
     contracts::computers::{ConnectedComputer, ConnectionAsk, ConnectionReply, WaitingComputer},
     names::{
         computer_names::{is_placeholder, shown_name},
@@ -52,13 +53,17 @@ pub fn parse_credential(text: &str) -> Result<(Uuid, ConnectionKey)> {
     read().ok_or_else(|| Error::unauthorized("Malformed computer credential."))
 }
 
-/// The number that the app and the server page show.
+/// The number that the app and the server page show when one of them does not know encryption.
+/// Otherwise it is that of `numbers`.
 pub fn six_digits(request: Uuid, key_hash: &[u8; 32]) -> String {
     let digest = Sha256::new()
         .chain_update(b"muselens-connect-v1\0")
         .chain_update(request.as_bytes())
         .chain_update(key_hash)
         .finalize();
+    six_of(&digest)
+}
+pub(super) fn six_of(digest: &[u8]) -> String {
     let number = u32::from_be_bytes([digest[0], digest[1], digest[2], digest[3]]);
     format!("{:06}", number % 1_000_000)
 }
@@ -103,8 +108,13 @@ pub fn better_name(now: &str, capabilities: &serde_json::Value) -> Option<String
 /// Where a computer asks to be connected, and hears the answer.
 #[async_trait]
 pub trait ConnectionDesk: Send + Sync {
-    /// Asking again with the same request and key changes nothing.
-    async fn ask(&self, asked: &ConnectionAsk) -> Result<ConnectionReply>;
+    /// Asking again with the same request and key changes nothing. A computer that said a number
+    /// needs `numbers`, or only hears of a request that is there already.
+    async fn ask(
+        &self,
+        asked: &ConnectionAsk,
+        numbers: Option<&Numbers>,
+    ) -> Result<ConnectionReply>;
     async fn state(&self, request: Uuid, key_sha256: &[u8; 32]) -> Result<ConnectionReply>;
     /// The computer asks no longer. One that was accepted already hears that instead.
     async fn withdraw(&self, request: Uuid, key_sha256: &[u8; 32]) -> Result<ConnectionReply>;

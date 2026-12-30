@@ -65,9 +65,12 @@ fn publish(directory: &File, name: &std::ffi::OsStr, payload: &str) -> Result<()
     result
 }
 
-/// Keeps a private text for [`read_protected_text`]. Its folder has to be private too.
+/// Keeps a private text for [`read_protected_text`]. Its folder has to be private too, and one of
+/// this user that others may look into, as `mkdir` makes it, is closed to them.
 pub fn keep_protected_text(path: &Path, text: &str) -> Result<()> {
     let (directory, name) = protected_parent(path)?;
+    // One that is not of this user stays as it is, and is refused below.
+    let _ = rustix::fs::fchmod(&directory, Mode::from_raw_mode(0o700));
     private(&directory)?;
     publish(&directory, name, text)
 }

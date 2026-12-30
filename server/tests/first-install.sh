@@ -137,6 +137,7 @@ if [[ -n $package ]]; then
     }
     server=$(docker ps -q --filter label=com.docker.compose.project=muselens)
     said=$(docker exec "$server" muselens server --json overview 2>&1) || fail "the first sign-in: $said"
+    curl --silent --show-error --fail --insecure --tlsv1.3 --output /dev/null "https://$address:$port/healthz" || fail 'nothing is encrypted'
     for ((i = 0; i < 90; i++)); do
         state=$(sql "SELECT verification_status FROM library.storage_roots")
         [[ $state != healthy ]] || break
