@@ -39,6 +39,7 @@ const FIELDS: &[(&str, Kind)] = &[
     ("state", Text(64)),
     ("timed_out", Switch),
     // What it was.
+    ("became", Text(16)),
     ("blamed", Text(64)),
     ("category", Text(64)),
     ("disposition", Text(64)),
@@ -90,6 +91,7 @@ const FIELDS: &[(&str, Kind)] = &[
     ("records", Number),
     ("refused", Number),
     ("retry_delay_seconds", Number),
+    ("running", Number),
     ("slide", Number),
     ("tasks", Number),
     ("unseen", Number),

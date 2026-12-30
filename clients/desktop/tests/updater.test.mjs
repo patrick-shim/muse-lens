@@ -266,11 +266,30 @@ test('a version that the server gets ready is looked for sooner, also when the s
     a.updater.answered(coming);
     a.updater.answered(answer);
     const before = a.calls().length;
-    later(1);
+    later(0.5);
     assert.equal(a.calls().length, before);
-    later(1);
+    later(0.5);
     await until(() => a.calls().length === before + 1 && a.updater.view().state === 'latest');
   }
+});
+
+test('a server that was renewed is asked at once', async (t) => {
+  const a = app(t, { ready: false });
+  a.updater.look();
+  await until(() => a.updater.view().state === 'latest');
+  for (const [build, calls] of [[undefined, 1], [160, 1], [160, 1], [161, 2]]) {
+    a.updater.server(build);
+    a.updater.tick();
+    await until(() => a.calls().length === calls);
+  }
+});
+
+test('an update that failed before this version is only among the past ones', (t) => {
+  const a = app(t);
+  a.note('last.json', { build: 152, version: '0.00.10', problem: 'needs_administrator', at: '2027-01-01T00:00:00Z', failures: 3 });
+  a.updater.tick();
+  assert.equal(a.updater.view().title, '새 버전이 있는지 곧 확인합니다');
+  assert.equal(a.updater.ended.length, 1);
 });
 
 test('a release is told of while its bytes come', async (t) => {

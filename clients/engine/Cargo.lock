@@ -1273,7 +1273,7 @@ dependencies = [
 
 [[package]]
 name = "muselens-core"
-version = "0.0.57"
+version = "0.0.58"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -1299,7 +1299,7 @@ dependencies = [
 
 [[package]]
 name = "muselens-logs"
-version = "0.0.57"
+version = "0.0.58"
 dependencies = [
  "chrono",
  "muselens-core",
@@ -1311,7 +1311,7 @@ dependencies = [
 
 [[package]]
 name = "muselens-release"
-version = "0.0.57"
+version = "0.0.58"
 dependencies = [
  "clap",
  "ed25519-dalek",

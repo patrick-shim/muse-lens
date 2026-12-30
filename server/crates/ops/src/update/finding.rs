@@ -12,6 +12,15 @@ impl Updater<'_> {
         memory.checked_at = Some(Utc::now());
         memory.forget_passing_problem();
         let Some(published) = published else {
+            if memory.looked_at.take().is_some() {
+                tracing::warn!(
+                    event = "release_missing",
+                    "GitHub names no complete release"
+                );
+                memory
+                    .save(&self.updates())
+                    .map_err(|_| UpdateProblem::NotFitting)?;
+            }
             return Ok(None);
         };
         let manifest = Manifest::open(&published.manifest, &published.signature, &self.keys)
@@ -21,6 +30,18 @@ impl Updater<'_> {
             })?;
         let server = manifest.server();
         let present = memory.installed.build;
+        // GitHub may still name the release before for a minute after a new one was published.
+        if memory.looked_at.replace(manifest.number()) != Some(manifest.number()) {
+            tracing::info!(
+                event = "release_named",
+                build = manifest.number(),
+                running = present,
+                "GitHub names another release than before"
+            );
+            memory
+                .save(&self.updates())
+                .map_err(|_| UpdateProblem::NotFitting)?;
+        }
         let stock = memory.apps.is_none_or(|apps| apps < manifest.build);
         // An app goes only with a server that is at least the one it was published with.
         if server.build < present || (server.build == present && !stock) {
@@ -73,6 +94,12 @@ impl Updater<'_> {
             })
             .collect();
         for package in missing {
+            tracing::info!(
+                event = "release_fetched",
+                build = manifest.number(),
+                bytes = package.bytes,
+                "A file of the release is being fetched"
+            );
             self.tell(memory, UpdateState::Fetching, next)
                 .map_err(|_| UpdateProblem::NotFitting)?;
             let path = candidate.folder.join(&package.file);

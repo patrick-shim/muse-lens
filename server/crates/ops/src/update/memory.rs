@@ -69,6 +69,9 @@ pub struct Memory {
     /// Since when new work is held back for a build.
     #[serde(default)]
     pub(super) held: Option<(i64, DateTime<Utc>)>,
+    /// The release that GitHub named last, so that the log tells only of another one.
+    #[serde(default)]
+    pub(super) looked_at: Option<i64>,
     /// What this pass gets ready for the apps.
     #[serde(skip)]
     pub(super) coming: Option<ComingApp>,
@@ -88,6 +91,7 @@ impl Memory {
             checked_at: None,
             mismatch: None,
             held: None,
+            looked_at: None,
             coming: None,
         }
     }
