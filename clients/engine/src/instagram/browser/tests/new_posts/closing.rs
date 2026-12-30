@@ -57,15 +57,6 @@ async fn a_known_last_post_needs_no_further_moves() {
 }
 
 #[tokio::test]
-async fn an_older_server_does_not_keep_the_scan_open() {
-    let mut page = Page::new(tiles("Post", 160), 12);
-    page.names = Some(200);
-    let mut world = World::new(page, Server::knowing(&tiles("Post", 160)));
-    world.sends_covered = false;
-    assert!(world.scan().await.unwrap().coverage_closed);
-}
-
-#[tokio::test]
 async fn a_refused_note_does_not_end_the_job() {
     let mut page = Page::new(tiles("Post", 160), 12);
     page.names = Some(200);
@@ -263,9 +254,9 @@ async fn posts_of_a_list_that_never_closed_tell_whose_the_profile_is() {
                 .collect(),
         )
     };
-    for (ready, open_list) in [(true, false), (false, true)] {
+    for ready in [true, false] {
         let mut world = World::new(Page::new(tiles("Other", 400), 12), Server::default());
-        (world.ready, world.open_list, world.same_person) = (ready, open_list, false);
+        (world.ready, world.same_person) = (ready, false);
         world.known = names(5);
         let error = world.scan().await.err().unwrap();
         assert_eq!(error.kind, Kind::ProfileReplaced);
@@ -283,8 +274,8 @@ async fn posts_of_a_list_that_never_closed_tell_whose_the_profile_is() {
     (world.same_person, world.known) = (false, names(90));
     world.server().covered = tiles("Gone", 3).into_iter().map(|tile| tile.code).collect();
     assert!(world.scan().await.is_ok());
-    // An earlier server sends none, and two may have been deleted.
-    for known in [None, names(2)] {
+    // None are known, or two that may have been deleted.
+    for known in [names(0), names(2)] {
         let mut world = World::new(Page::new(tiles("New", 20), 12), Server::default());
         (world.same_person, world.known) = (false, known);
         assert!(world.scan().await.is_ok());
@@ -297,7 +288,7 @@ async fn a_list_that_is_another_one_after_the_first_posts_is_asked_about() {
     let mut page = Page::new(tiles("Post", 400), 12);
     page.keep = Some(3.0 * VIEWPORT);
     let mut world = World::new(page, Server::default());
-    (world.ready, world.open_list, world.same_person) = (false, true, false);
+    (world.ready, world.same_person) = (false, false);
     world.meanwhile = |page| {
         page.tiles = tiles("Other", 200);
         page.names = Some(200);

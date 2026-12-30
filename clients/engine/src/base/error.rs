@@ -173,7 +173,7 @@ impl Error {
                 _ => Kind::Protocol,
             };
             let mut error = Self::new(kind).at_stage(ApiStage::Response);
-            // An older server. Still no answer about the request, only for the message.
+            // Still no answer about the request, only for the message.
             error.missing_route = code == "route_not_found";
             return error;
         }

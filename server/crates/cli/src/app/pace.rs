@@ -95,7 +95,7 @@ impl App<'_> {
             return Err(Failure::new(
                 Exit::Refused,
                 "not_known",
-                "받는 시간을 아직 알지 못합니다. 서버에 연결되었는지, 서버가 0.00.16 이상인지 확인하세요.",
+                "받는 시간을 아직 알지 못합니다. 서버에 연결되었는지 확인하세요.",
             ));
         }
         self.out

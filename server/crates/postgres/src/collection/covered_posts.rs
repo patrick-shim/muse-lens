@@ -31,22 +31,6 @@ pub(crate) async fn known_posts(
         .map_err(crate::database_error)
 }
 
-/// Recorded with the claim of an app that uses the covered posts.
-pub(crate) async fn negotiated(
-    connection: &mut PgConnection,
-    job_id: Uuid,
-    run_id: Uuid,
-) -> Result<bool> {
-    sqlx::query_scalar(include_str!(
-        "../../sql/compact/discovery/covered_contract.sql"
-    ))
-    .bind(job_id.to_string())
-    .bind(run_id.to_string())
-    .fetch_one(connection)
-    .await
-    .map_err(crate::database_error)
-}
-
 #[derive(sqlx::FromRow)]
 struct StartedJob {
     id: Uuid,

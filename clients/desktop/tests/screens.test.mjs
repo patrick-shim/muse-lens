@@ -28,7 +28,7 @@ const focused = (page) => page.evaluate(() => document.activeElement?.getAttribu
 
 const DROPPED = [{ src: 'data:,', score: 0.2, profile: 'demo_haru', post: 'p1', slide: 1, at: Date.now(), asked: false }];
 const plan = (computer, name, usernames, more = {}) => ({ computer, set: 1, name, removed: false, every: 'two_weeks', profiles: usernames.map((username, i) => ({ id: i + 1, username, left: false })), due_at: '2027-01-11T15:00:00Z', due: false, late: false, ...more });
-const planned = (own, others = []) => ({ ...all.idle, schedule: { most: 10, sets: 3, now: '2026-12-29T00:00:00Z', busy: false, mine: own ? [own].flat() : [], others } });
+const planned = (own, others = []) => ({ ...all.idle, schedule: { most: 10, sets: 3, anywhere: true, now: '2026-12-29T00:00:00Z', busy: false, mine: own ? [own].flat() : [], others, picked: [] } });
 all.scheduled = planned(plan('a', '거실 Mac', ['demo_haru']), [plan('b', '작업실 PC', ['demo_minseo'])]);
 all.newer = { ...all.idle, serverCan: ['name_computer', 'leave_server'] };
 /** In the settings. The status at the top has the word too, and only leads there. */
@@ -303,7 +303,6 @@ test('a profile that two computers have is marked with both, and what became of 
 
 test('everything on the card is changed right there: what is received now, and the sets of every computer', async (t) => {
   const view = planned(plan('a', '거실 Mac', ['demo_yuna', 'demo_seoa']), [plan('b', '다른 PC', ['demo_haru', 'demo_minseo'])]);
-  view.schedule.anywhere = true;
   const was = ['demo_jiwoo', 'demo_haru'];
   view.engine = { ...view.engine, chosen: { at: 1, all: 2, over: false, names: was, left: was, missed: [] } };
   view.run = { ...all.working.run, state: 'working', profile: 'demo_jiwoo' };
