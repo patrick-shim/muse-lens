@@ -14,7 +14,7 @@ pub const CLIENT_CONTRACT: Contract = Contract {
 };
 pub const SERVER_CONTRACT: Contract = Contract {
     number: 2,
-    accepts_from: 1,
+    accepts_from: 2,
 };
 /// What people read.
 pub const PRODUCT_NAME: &str = "MuseLens";

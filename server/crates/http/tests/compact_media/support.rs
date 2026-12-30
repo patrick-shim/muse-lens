@@ -311,7 +311,7 @@ impl Harness {
             .await
             .unwrap();
         let policy = self.config.analysis_policy().unwrap();
-        let capabilities = json!({"browsers":["webkit"],"client_processing_contracts":[1],"profile_scope_contracts":[1],"pace_contracts":[1],"content_hashes":["sha256","sha512","blake3"],"model_manifests":[policy.model_manifest_sha256],"analysis_policy_contracts":[2],"analysis_providers":["onnx_cpu"]});
+        let capabilities = json!({"browsers":["webkit"],"client_processing_contracts":[1],"profile_scope_contracts":[1],"pace_contracts":[1],"content_hashes":["sha256","sha512","blake3"],"model_manifests":[policy.model_manifest_sha256],"analysis_policy_contracts":[2],"analysis_providers":["onnx_cpu"],"contract":muselens_core::CLIENT_CONTRACT});
         let enrollment=self.api("POST","/api/v1/agents/enroll",None,Some(Uuid::new_v4()),Some(json!({"name":name,"os_name":"macos","app_version":"fixture","protocol_version":1,"capabilities":capabilities,"enrollment_code":code}))).await;
         enrollment.expect(StatusCode::CREATED);
         let value = enrollment.json();
