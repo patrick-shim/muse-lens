@@ -72,8 +72,9 @@ for name in ('server.env', 'operator.env'):
 chosen = {os.path.realpath(os.path.join(folder, 'admin_password')) for folder in
           [os.path.join(settings, 'database-settings')] + [value for key, value in values if key == 'MUSELENS_DATABASE_SETTINGS_DIR' and value.startswith('/')]}
 # The keys that open the backups must not lie on the disk where the copies of the backups are.
-# Also a part of them that an interrupted change left, and an older file that was moved away.
-keys = ('recovery-keys', '.recovery-keys')
+# Also a part of them that an interrupted change left, and an older file that was moved away. What
+# an interrupted change of any secret left may hold the password that was chosen.
+keys = ('recovery-keys', '.recovery-keys', '.pending-')
 def take(path, why):
     if os.path.realpath(path) in chosen or os.path.basename(path).startswith(keys) or os.path.basename(os.path.realpath(path)).startswith(keys):
         return

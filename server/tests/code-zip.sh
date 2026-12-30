@@ -18,6 +18,7 @@ echo 'password=hunter2-dsn' > "$work/elsewhere/schema dsn"
 echo 'hunter2-admin' > "$settings/admin_password"
 echo 'chosen' > "$settings/database-settings/chosen"
 for one in recovery-keys.json .recovery-keys.x1Y2z3 recovery-keys.json.broken; do echo 'hunter2-recovery' > "$settings/$one"; done
+echo 'hunter2-chosen' > "$settings/.pending-x1Y2z3.tmp"
 echo 'hunter2-chosen' > "$settings/database-settings/admin_password"
 printf 'MUSELENS_CODE_BACKUP_DIR=%s\nMUSELENS_ADMIN_PASSWORD_FILE=%s\n' "$nas" "$settings/admin_password" > "$settings/server.env"
 printf '# x\nMUSELENS_POSTGRES_SCHEMA_DSN_FILE=%s\nMUSELENS_POSTGRES_CA_FILE=%s\nMUSELENS_BACKUP_DIR=%s\n' \
