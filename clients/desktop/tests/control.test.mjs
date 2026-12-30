@@ -54,6 +54,7 @@ async function running(t) {
     view: () => backend.view(),
     trial: (from) => ({ from: from ?? null }),
     dropped: () => ({ photos: [{ post: 'p' }] }),
+    computers: async () => backend.computers,
     subscribe: (listener) => backend.subscribe(listener),
     open: (screen) => opened.push(screen ?? 'window'),
     quit: () => opened.push('quit'),
@@ -83,6 +84,11 @@ test('the channel takes what the screen takes, and nothing else', async (t) => {
   assert.equal(backend.view().run.state, 'paused');
   assert.equal((await ask({ ask: 'command', command: { type: 'pause' } })).code, 'nothing_to_do');
   assert.deepEqual(await ask({ ask: 'dropped' }), { ok: true, photos: [{ post: 'p' }] });
+  // A server from before this tells nothing of its computers.
+  const none = await ask({ ask: 'computers' });
+  assert.deepEqual([none.ok, none.code], [false, 'no_computers']);
+  backend.computers = [{ id: 'a', name: 'Mac', own: true, state: 'idle', words: '', face: 'app://muselens/photo/kept/a/1.jpg' }];
+  assert.deepEqual(await ask({ ask: 'computers' }), { ok: true, computers: [{ id: 'a', name: 'Mac', own: true, state: 'idle', words: '' }] });
   assert.deepEqual(await ask({ ask: 'trial' }), { ok: true, from: null });
   assert.deepEqual(await ask({ ask: 'trial', from: 0.2 }), { ok: true, from: 0.2 });
   for (const from of [0, 1.1, '0.2', null]) assert.equal((await ask({ ask: 'trial', from })).code, 'unknown_request');

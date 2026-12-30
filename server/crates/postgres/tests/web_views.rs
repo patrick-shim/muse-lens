@@ -12,15 +12,17 @@ use muselens_core::{
     services::{
         control::{AdminSessions, Pace, ProfileSettings, Profiles},
         web_views::{
-            Caller, Change, ChangeOutcome, ProfileDirectory, ProfileFilter, ProgressReader,
-            WatchKind,
+            Caller, Change, ChangeOutcome, LibraryOverview, ProfileDirectory, ProfileFilter,
+            ProgressReader, WatchKind,
         },
     },
 };
 use muselens_postgres::{
-    archive::part_facts::PartFactsRepository, collection::pace::PaceRepository,
-    computers::admin_sessions::AdminSessionRepository, profiles::directory::ProfileRepository,
-    screens::progress::ProgressRepository,
+    archive::part_facts::PartFactsRepository,
+    collection::pace::PaceRepository,
+    computers::admin_sessions::AdminSessionRepository,
+    profiles::directory::ProfileRepository,
+    screens::{library::LibraryRepository, progress::ProgressRepository},
 };
 use serde_json::json;
 use sqlx::{
@@ -593,6 +595,78 @@ INSERT INTO library.receipts(kind,agent_id,created_at,job_id,asset_id,created_ru
  FROM (VALUES(1,'awaiting_upload'),(2,'awaiting_analysis'),(3,'deferred_error')) v(n,state);
 "#;
 
+/// Two more computers beside the Mac that collects. One of them is closed.
+async fn every_computer_is_told_with_its_work(pool: &PgPool, owner: &PgPool) {
+    let [mac, pc, laptop] = [1, 3, 4]
+        .map(|n| Uuid::parse_str(&format!("90000000-0000-4000-8000-00000000000{n}")).unwrap());
+    sqlx::query(
+        "INSERT INTO library.clients(id,kind,name,os_name,app_version,protocol_version,enabled,created_at,last_seen_at)
+         SELECT id,'desktop',name,'windows','0.00.15',1,true,clock_timestamp(),clock_timestamp()-ago
+         FROM (VALUES($1,'Fixture PC',interval '0'),($2,'Fixture Laptop',interval '1 day')) v(id,name,ago)",
+    )
+    .bind(pc)
+    .bind(laptop)
+    .execute(owner)
+    .await
+    .unwrap();
+    let had = async |run: i32, job: i32, state: &str, error: Option<&str>| {
+        sqlx::query(
+            "INSERT INTO library.job_runs(id,job_id,attempt_number,agent_id,browser_name,resolved_config,resolved_config_sha256,
+               storage_snapshot,state,fence_generation,lease_token_sha256,lease_expires_at,progress,started_at,last_heartbeat_at,
+               finished_at,error_type,browser_slot)
+             VALUES(('92000000-0000-4000-8000-0000000001'||lpad($1::text,2,'0'))::uuid,('91000000-0000-4000-8000-00000000000'||$2)::uuid,
+               50+$1,$3,'chromium','{}','x','{}',$4,50+$1,sha256(('run'||$1)::bytea),clock_timestamp(),
+               '{\"phase\":\"posts\",\"post\":96,\"total\":350}',clock_timestamp(),clock_timestamp(),clock_timestamp(),$5,1)",
+        )
+        .bind(run)
+        .bind(job)
+        .bind(pc)
+        .bind(state)
+        .bind(error)
+        .execute(owner)
+        .await
+        .unwrap();
+    };
+    let library = LibraryRepository::new(pool.clone());
+    let now = async || {
+        let all = library.computers(mac).await.unwrap().computers;
+        let own: Vec<_> = all.iter().filter(|one| one.own).map(|one| one.id).collect();
+        assert_eq!(own, [mac]);
+        move |id| all.iter().find(|one| one.id == id).unwrap().clone()
+    };
+
+    let of = now().await;
+    let work = of(mac).work.unwrap();
+    assert_eq!((&*work.username, &*work.folder), ("progress.run", "run"));
+    assert_eq!(
+        (work.reason, work.post, work.posts),
+        (None, Some(7), Some(9)),
+        "the furthest run counts"
+    );
+    assert_eq!((of(pc).online, of(pc).work), (true, None));
+
+    // Instagram stops it, and its work waits.
+    had(1, 2, "released", Some("RateLimited")).await;
+    let of = now().await;
+    let work = of(pc).work.unwrap();
+    assert_eq!(
+        (&*work.username, work.reason, work.post, work.posts),
+        (
+            "progress.limit",
+            Some(WaitReason::RateLimited),
+            Some(96),
+            Some(350)
+        )
+    );
+    assert!(work.until.is_some());
+    assert_eq!((of(laptop).online, of(laptop).work), (false, None));
+    assert_eq!(of(mac).work.unwrap().username, "progress.run");
+
+    // What it left before its last work, which has ended, is no longer what it does.
+    had(2, 3, "failed", Some("Media")).await;
+    assert_eq!(now().await(pc).work, None);
+}
+
 #[tokio::test]
 #[ignore = "Requires explicit disconnected PostgreSQL 18 compact fixture socket"]
 #[expect(clippy::too_many_lines, reason = "one story, told in order")]
@@ -818,6 +892,8 @@ async fn progress_says_what_runs_what_waits_and_what_went_wrong() {
     .unwrap();
     assert_ne!(reader.watermarks().await.unwrap()[&job], before[&job]);
     assert!(before.contains_key(&(WatchKind::Profile, "9001".to_owned())));
+
+    every_computer_is_told_with_its_work(&pool, &owner).await;
 
     // A computer that stopped answering leaves its job waiting.
     sqlx::query(

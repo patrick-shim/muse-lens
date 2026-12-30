@@ -177,4 +177,6 @@ fn the_key_stays_and_a_broken_one_is_never_replaced() {
         std::fs::read_to_string(&file).unwrap().trim(),
         broken.trim()
     );
+    let (one, other) = (ServerKey::passing().unwrap(), ServerKey::passing().unwrap());
+    assert_ne!(one.hash, other.hash);
 }

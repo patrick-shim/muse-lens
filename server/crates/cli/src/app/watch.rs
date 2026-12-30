@@ -218,6 +218,38 @@ pub(super) fn machine(reading: &Value) -> String {
     .join("\n")
 }
 
+/// Each computer as the row on the collect screen shows it, in its words.
+pub(super) fn computers(computers: &Value) -> String {
+    let name = |row: &Value| {
+        let own = if row["own"] == true {
+            " (이 컴퓨터)"
+        } else {
+            ""
+        };
+        text(&row["name"]) + own
+    };
+    let profile = |row: &Value| match (&row["folder"], &row["profile"]) {
+        (Value::String(folder), Value::String(name)) if folder != name => {
+            format!("{} ({})", show::clean(name), show::clean(folder))
+        }
+        (_, name) => text(name),
+    };
+    let posts = |row: &Value| match (&row["done"], &row["total"]) {
+        (_, Value::Null) => "-".to_owned(),
+        (done, total) => format!("{} / {total}개", done.as_u64().unwrap_or(0)),
+    };
+    show::table(
+        &[
+            ("컴퓨터", &name),
+            ("하는 일", &|row| text(&row["words"])),
+            ("프로필", &profile),
+            ("포스트", &posts),
+            ("마지막 연결", &|row| moment(&row["seen"])),
+        ],
+        computers.as_array().map_or(&[], Vec::as_slice),
+    )
+}
+
 /// The server as the app knows it: each part, and below them what is wrong.
 pub(super) fn health(health: &Value) -> String {
     let list = |name: &str| health[name].as_array().cloned().unwrap_or_default();

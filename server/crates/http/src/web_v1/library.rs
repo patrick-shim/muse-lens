@@ -17,8 +17,8 @@ use muselens_core::{
         CaptionClaimWish, CaptionClaimed, CaptionFinish, CaptionFinished, CaptionOffers,
     },
     contracts::web::{
-        CaptionCounts, PhotoChoiceChange, PhotoChoiceState, PhotoSample, ServerHealth, SpeedChange,
-        SpeedState,
+        CaptionCounts, ComputersNow, PhotoChoiceChange, PhotoChoiceState, PhotoSample,
+        ServerHealth, SpeedChange, SpeedState,
     },
     photos::media::ByteIdentity,
     services::{
@@ -122,6 +122,7 @@ impl AppLibrary {
 pub fn library_router(state: AppLibrary) -> Router {
     Router::new()
         .route("/api/v1/health", get(health))
+        .route("/api/v1/computers", get(computers))
         .route("/api/v1/captions", get(captions))
         .route("/api/v1/captions/waiting", get(waiting))
         .route("/api/v1/photos/{id}/caption/claim", post(claim))
@@ -144,6 +145,14 @@ async fn health(
     // Both read nothing but the database. Everywhere else an outage has one code, as the
     // apps that are installed know no other.
     told.await.map_err(ApiError::of_the_database)
+}
+
+async fn computers(
+    State(app): State<AppLibrary>,
+    headers: HeaderMap,
+) -> ApiResult<Json<ComputersNow>> {
+    let asking = app.computer(&headers, AuthenticationMode::ReadOnly).await?;
+    Ok(Json(app.library.computers(asking).await?))
 }
 
 async fn captions(

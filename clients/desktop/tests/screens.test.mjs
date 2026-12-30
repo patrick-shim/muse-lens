@@ -35,7 +35,7 @@ const PLACES = [
   ['library'], ['login'], ['paused'], ['refused'], ['problem'], ['idle'], ['unconnected'], ['unread'],
   ['working', '캡션'], ['working', '프로필'], ['health', '상태'], ['working', '기록'], ['working', '설정'], ['unconnected', '설정'],
   ['idle', '설정', '시간 바꾸기'], ['idle', '설정', '버전과 업데이트'], ['idle', '설정', '서버'], ['idle', '설정', '인스타그램'],
-  ['idle', '설정', '받지 않은 사진 보기'], ['idle', '설정', '기준 자세히 정하기'], ['idle', '프로필', '프로필 추가'], ['idle', '프로필', '여러 개 골라 받기'], ['scheduled', '프로필'], ['scheduled', '프로필', '바꾸기'],
+  ['idle', '설정', '받지 않은 사진 보기'], ['idle', '설정', '기준 자세히 정하기'], ['idle', '프로필', '프로필 추가'], ['idle', '프로필', '여러 개 골라 받기'], ['scheduled', '프로필'], ['scheduled', '프로필', '바꾸기'], ['computers'],
 ];
 for (const [state, screen, press] of PLACES)
   test(`the keyboard reaches everything: ${[state, screen, press].filter(Boolean).join(', ')}`, async (t) => {
@@ -77,6 +77,22 @@ test('a new owner is led from the first screen to the first photo, without a poi
   const [added] = await sent(page);
   assert.equal(added.method, 'POST');
   assert.equal(added.body.username, 'demo_haru');
+});
+
+test('the computers stand above the collection, and without news of others the screen is as before', async (t) => {
+  const page = await open(t, all.computers);
+  const row = page.getByRole('list', { name: '컴퓨터마다 하는 일' });
+  assert.deepEqual(await row.getByRole('listitem').allInnerTexts().then((all) => all.map((text) => text.replace(/\s+/g, ' '))), [
+    'MacBook 이 컴퓨터 받는 중 하루 151 / 212개', '랩톱 받는 중 소라 283 / 1,112개', '작업실 PC 받는 중 지우 3 / 350개',
+  ]);
+  // It is told once what is received now.
+  assert.equal(await page.locator('.strip-now').count(), 0);
+  // Alone, or with a server from before this.
+  for (const computers of [all.computers.computers.slice(0, 1), undefined]) {
+    await page.evaluate((next) => window.show(next), { ...all.computers, computers });
+    await row.waitFor({ state: 'detached' });
+    assert.equal(await page.locator('.strip-now').count(), 1);
+  }
 });
 
 test('settings stay open when nothing was connected there', async (t) => {

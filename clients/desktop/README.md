@@ -52,6 +52,7 @@ muselens app collect ACCOUNT --wait --timeout 600
 muselens app logs --follow             # once they arrive in the central log: warnings, errors, and what came before an error
 muselens app logs --job JOB            # one job, with the number that the server has for it
 source <(muselens completions zsh)     # Tab writes the rest of a command; also bash, fish, powershell
+muselens app computers                 # what each connected computer collects, and how far it is
 muselens app machine                   # what the ticker below the menu tells of this computer
 muselens app photo-trial start --count 500 --wait   # judges saved photos on this computer
 muselens app photo-trial show --from 0.2            # what that line would save
@@ -126,6 +127,7 @@ packagers lie in `clients/{mac,windows}` (`DesktopClient/scripts/package.mjs`,
 | `src/main/photos/dropped.ts` | Small pictures of the photos that were not saved because nobody was seen in them: the last 300, for two weeks, only on this computer, and which of them the owner asked for |
 | `src/main/base/machine.ts` | How busy the computer is, for the ticker below the menu: the engine measures (`machine`), only while the window shows |
 | `src/main/server/directory.ts` | The profiles of the server: held list, changes through the engine (`--profile-request`) |
+| `src/main/server/computers.ts`, `src/shared/computers.ts` | What each connected computer collects, for the row on the collect screen: asked every 20 seconds while the window shows, and by `muselens app computers`. A server from before this has no answer, and the screen is as it was |
 | `src/main/window/presence.ts` | Whether the window is open: only the owner opens it, and it is minimized after a time without use. What the app and its pages do is no use |
 | `src/main/window/server-screens.ts` | The screens of the server in a window of their own: only with the key that the server vouched for just before, without anything of the app, and leading nowhere else. A server from before this, or one that went back to such a version, opens in the browser |
 | `src/main/main.ts`, `main-window.ts`, `bridge.ts`, `tray.ts` | Start and end of the app; its window and menu; what the screens may ask for; menu bar or tray, sleep blocker |

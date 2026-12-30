@@ -100,7 +100,7 @@ await build({
     'upkeep/data-copy', 'upkeep/second-start', 'upkeep/start-refused',
     'window/alarms', 'window/presence', 'window/screen-again',
   ].map((n) => at(`src/main/${n}.ts`)).concat(
-    ['presentation', 'collecting', 'history', 'icons', 'line', 'ticker'].map((n) => at(`src/shared/${n}.ts`)),
+    ['presentation', 'collecting', 'computers', 'history', 'icons', 'line', 'ticker'].map((n) => at(`src/shared/${n}.ts`)),
   ),
   outdir: at('out/test'),
   entryNames: '[name]',

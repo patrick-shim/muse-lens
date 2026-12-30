@@ -1,6 +1,7 @@
 //! A computer asks to be connected and hears what the owner answered. Whoever asks has shown
 //! nothing yet, so only the request itself and its key count here.
 use super::*;
+use crate::base::updates::Updates;
 use muselens_core::{
     base::refusals::Refusal,
     computers::{
@@ -8,7 +9,7 @@ use muselens_core::{
         numbers::{Numbers, Offers},
         server_identity::hash_of,
     },
-    contracts::computers::{ConnectionAsk, NumberOffer, NumberOffers},
+    contracts::computers::{ConnectionAsk, ConnectionState, NumberOffer, NumberOffers},
 };
 
 #[derive(Clone)]
@@ -58,7 +59,17 @@ async fn ask(State(s): State<ConnectionsState>, request: Request) -> HttpResult<
                 key: offers.key,
             })
         }
-        _ => None,
+        // Its digits say nothing of the key of this server, so whoever stands between could have
+        // made them. A request that is there already goes on.
+        (None, Some(_)) => {
+            let key = hash_of(&asked.key_sha256)?;
+            let reply = s.desk.state(asked.request_id, &key).await?;
+            if reply.state == ConnectionState::Expired {
+                return Err(Updates::too_old().into());
+            }
+            return Ok(said(reply));
+        }
+        (_, None) => None,
     };
     Ok(said(s.desk.ask(&asked, numbers.as_ref()).await?))
 }
