@@ -68,7 +68,7 @@ export async function startServer({ folder, name, image, port, profiles, muselen
         return false;
       }));
       // It works without its key too, and nothing else here would tell that nothing is encrypted.
-      if ((await docker('logs', container)).includes('server_key_unusable')) throw new Error('the server has no key to encrypt with');
+      if (await server.told('server_key_unusable')) throw new Error('the server has no key to encrypt with');
     },
     /** The rules that a new server begins with, put into use as its owner does. */
     async rules() {
