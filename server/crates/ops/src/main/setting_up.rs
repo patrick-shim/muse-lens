@@ -86,13 +86,33 @@ pub(super) async fn install(home: &Path, package: &Path, yes: Consent, out: &Out
     out.tell(
         &json!({"result": "server-installed", "build": build, "backups_locked": locks}),
         || {
-            let next = format!(
-                "\nnext, to lock the backups: {0}/bin/muselens-ops --project-root {0}/current --environment-file {0}/settings/operator.env recovery-key --show",
-                home.display()
-            );
-            let next = if locks { "" } else { &next };
+            let next = to_lock(&home, locks);
             format!("server-installed build {build}{next}")
         },
     );
     Ok(())
+}
+/// What is left to do after an installation, while nobody kept the recovery key.
+fn to_lock(home: &Path, locks: bool) -> String {
+    if locks {
+        return String::new();
+    }
+    format!(
+        "\nnext, to lock the backups: {0}/bin/muselens-ops --project-root {0}/current --environment-file {0}/settings/operator.env recovery-key --show",
+        home.display()
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_installation_tells_how_to_lock_the_backups_until_they_are() {
+        let home = Path::new("/home/sample/muselens");
+        assert_eq!(to_lock(home, true), "");
+        let told = to_lock(home, false);
+        let line = told.split_once(": ").unwrap().1;
+        assert!(Arguments::read(&line.split(' ').map(Into::into).collect::<Vec<_>>()).is_ok());
+    }
 }
