@@ -1,7 +1,7 @@
 // An update while photos are on their way: of the server, of the app, and of both one after the other.
-// The app is replaced as by somebody who installs it by hand, and who has the work go on afterwards.
+// The files of the app are exchanged here, and it is started as its updater starts it.
 // `refused` is whether the server took no more work of the app of before, so that it was replaced as well.
-// That its own updater gives the work back first and takes it up by itself has tests in the app.
+// That the updater gives the work back first has tests in the app.
 
 export async function updated({ site, server, app, captions, account }, what, next) {
   site.open(account, Array.from({ length: 8 }, () => ['person', 'person']));
@@ -14,8 +14,12 @@ export async function updated({ site, server, app, captions, account }, what, ne
     await app.update(next);
     // The system starts the program for captions again, by now the one of this version.
     captions.kill();
-    await app.reached(({ state }) => ['paused', 'waiting', 'working'].includes(state), 'the work of before the update', 60);
-    if ((await app.status()).run.state === 'paused') await app.ask(['resume']);
+    // It goes on by itself. Versions before 0.00.72 wait for their owner, which the report tells.
+    const goesOn = await app.reached(({ state }) => ['waiting', 'working', 'done'].includes(state), 'the work of before the update', 60).then(() => true, () => false);
+    if (!goesOn) {
+      app.hands.push('stood still after the update');
+      await app.ask(['resume']);
+    }
   }
   await app.settle(account);
   // What the earlier version saved is known to this one.

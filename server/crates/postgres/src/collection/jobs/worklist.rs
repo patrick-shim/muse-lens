@@ -1,9 +1,6 @@
 //! How far a job is, and which of its posts are left to open.
 use super::JobRepository;
-use crate::{
-    base::leases::{self, LeaseIdentity},
-    collection::run_contracts::{open_list, ownership_skip_enabled, post_skip_enabled},
-};
+use crate::base::leases::{self, LeaseIdentity};
 use chrono::{DateTime, Utc};
 use muselens_core::{
     Error, Result,
@@ -102,25 +99,16 @@ pub(super) async fn job_worklist(
             )
         })?;
     if session.get::<Uuid, _>("run_id") != request.run_id
-        || !(session.get::<bool, _>("discovery_closed")
-            || session.get::<bool, _>("reached_end")
-            || open_list(&mut transaction, job_id, request.run_id).await?)
         || session
             .get::<Option<DateTime<Utc>>, _>("browser_sealed_at")
             .is_some()
     {
         return Err(Error::refused(
             Refusal::ListUnfinished,
-            "A worklist requires this run's stable-bottom or closed unsealed discovery.",
+            "A worklist requires this run's unsealed discovery.",
         ));
     }
     let post_skips = request.post_skips == Some(true);
-    if post_skips && !post_skip_enabled(&mut transaction, job_id, request.run_id).await? {
-        return Err(Error::refused(
-            Refusal::SkipsNotAgreed,
-            "This run did not negotiate acquisition skips.",
-        ));
-    }
     let acquisition_skipped: i64 =
         sqlx::query_scalar(include_str!("../../../sql/compact/jobs/jobs_27.sql"))
             .bind(job_id)
@@ -134,12 +122,6 @@ pub(super) async fn job_worklist(
         ));
     }
     let ownership_skips = request.ownership_skips == Some(true);
-    if ownership_skips && !ownership_skip_enabled(&mut transaction, job_id, request.run_id).await? {
-        return Err(Error::refused(
-            Refusal::SkipsNotAgreed,
-            "This run did not negotiate ownership skips.",
-        ));
-    }
     let counts = sqlx::query(include_str!("../../../sql/compact/jobs/jobs_28.sql"))
         .bind(job_id)
         .fetch_one(&mut *transaction)

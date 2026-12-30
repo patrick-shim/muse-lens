@@ -545,12 +545,12 @@ test('the photos judged last show what each choice saves', (t) => {
   assert.equal(judged.read('app://muselens/judged/../x'), undefined);
 });
 
-test('a refused choice of photos says why, and an old server has none', async () => {
-  const answers = { GET: { status: 200, body: { choice: 'person', any_trace_from: 0.291, person_from: 0.4 } }, PUT: { status: 409, body: { code: 'conflict', message: 'Active work blocks processing configuration activation.' } } };
+test('a refused choice of photos says why', async () => {
+  const answers = { GET: { status: 200, body: { choice: 'person', any_trace_from: 0.291, person_from: 0.4 } }, PUT: { status: 409, body: { code: 'conflict', message: 'The configuration changed meanwhile.' } } };
   const library = new Library(async ({ method, path }) => (path === '/captions' ? { status: 404 } : answers[method]), () => {});
   await library.begin();
   assert.deepEqual([library.choice.choice, library.counts], ['person', undefined]);
-  assert.match(await library.choose('any_trace'), /받는 중에는 바꿀 수 없습니다/);
+  assert.match(await library.choose('any_trace'), /다른 곳에서 설정을 함께 바꾸고 있습니다/);
   assert.equal(library.choosing, undefined);
   answers.PUT = { status: 409, body: { code: 'conflict', message: 'The settings of @demo_haru do not fit the configuration for new work.' } };
   assert.match(await library.choose('any_trace'), /@demo_haru/);
@@ -565,7 +565,7 @@ test('a refused choice of photos says why, and an old server has none', async ()
   assert.equal(await library.choose('any_trace', 0.2), undefined);
   assert.deepEqual([asked, library.choice.any_trace_from], [[{ choice: 'any_trace', any_trace_from: 0.2 }], 0.2]);
   answers.PUT = { status: 422, body: { code: 'invalid_request' } };
-  assert.match(await library.choose('any_trace', 0.1), /이전 버전이면 업데이트/);
+  assert.match(await library.choose('any_trace', 0.1), /받아들이지 않았습니다/);
 });
 
 test('a choice of photos made on another computer shows here, and one made here is sent in any case', async () => {

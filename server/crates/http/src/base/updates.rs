@@ -17,7 +17,7 @@ use muselens_core::{
         refusals::Refusal,
     },
     contracts::computers::Installer,
-    contracts::updates::{AppUpdates, CAPABILITY, ServerUpdate, UpdateState, UpdateStatus},
+    contracts::updates::{AppUpdates, ServerUpdate, UpdateState, UpdateStatus},
 };
 use muselens_release::{Manifest, Shelf, Target};
 use serde_json::Value;
@@ -81,14 +81,9 @@ impl Updates {
         }
     }
 
-    /// Refuse a job to an app that knows how to wait for the update. An older app would
-    /// take the refusal for a failure, so it gets its job and the update waits. The word of
-    /// the owner holds for every app.
-    pub(crate) async fn admit_job(&self, capabilities: &Value) -> Result<()> {
-        let knows = capabilities[CAPABILITY]
-            .as_array()
-            .is_some_and(|versions| versions.iter().any(|version| version.as_u64() == Some(1)));
-        if knows && self.update_holds_work() || self.stands_still().await? {
+    /// Refuse a job while an update waits for its turn or the owner looks after the server.
+    pub(crate) async fn admit_job(&self) -> Result<()> {
+        if self.holds_work().await? {
             return Err(Error::refused(
                 Refusal::ServerUpdating,
                 "The server is about to be updated or looked after. Work goes on afterwards.",
@@ -299,8 +294,7 @@ mod tests {
     async fn the_word_of_the_owner_holds_everything_back() {
         for still in [true, false] {
             let updates = Updates::default().with_maintenance(Arc::new(Desk(still.into())));
-            // An app that does not know how to wait gets no work either.
-            let refused = updates.admit_job(&json!({})).await.err();
+            let refused = updates.admit_job().await.err();
             assert_eq!(
                 refused.map(|error| error.code).as_deref(),
                 still.then_some(SERVER_UPDATING)
@@ -311,11 +305,10 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn work_is_held_back_only_for_a_living_updater_and_from_apps_that_wait() {
+    async fn work_is_held_back_only_for_a_living_updater() {
         let folder = tempfile::tempdir().unwrap();
-        let (new, old) = (json!({CAPABILITY:[1]}), json!({"pace_contracts":[1]}));
         let none = Updates::default();
-        assert!(none.admit_job(&new).await.is_ok() && none.admits_captions().await.unwrap());
+        assert!(none.admit_job().await.is_ok() && none.admits_captions().await.unwrap());
         assert_eq!(
             none.for_apps().await.unwrap(),
             AppUpdates {
@@ -333,23 +326,15 @@ mod tests {
             (0, UpdateState::UpToDate, false),
         ] {
             let updates = told(folder.path(), ago, state, None);
-            assert_eq!(
-                updates.admit_job(&new).await.is_err(),
-                held,
-                "{state:?} {ago}"
-            );
+            assert_eq!(updates.admit_job().await.is_err(), held, "{state:?} {ago}");
             assert_eq!(updates.admits_captions().await.unwrap(), !held);
             let said = updates.for_apps().await.unwrap();
             assert_eq!(said.make_way, held);
             let comes = held;
             assert_eq!(said.coming.map(|app| app.build), comes.then_some(162));
-            assert!(updates.admit_job(&old).await.is_ok());
         }
         let updates = told(folder.path(), 0, UpdateState::WaitingForWork, None);
-        assert_eq!(
-            updates.admit_job(&new).await.unwrap_err().code,
-            SERVER_UPDATING
-        );
+        assert_eq!(updates.admit_job().await.unwrap_err().code, SERVER_UPDATING);
     }
 
     #[test]
@@ -359,7 +344,7 @@ mod tests {
             accepts_from,
         };
         let app = json!({"contract":{"number":3,"accepts_from":1}});
-        // Every app until 0.00.15 tells no number.
+        // An app that tells no number speaks the first one.
         for (told, accepts_from, code) in [
             (&json!({}), 1, None),
             (&json!({}), 2, Some(APP_TOO_OLD)),

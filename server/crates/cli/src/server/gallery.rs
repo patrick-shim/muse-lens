@@ -9,6 +9,7 @@ use crate::{
     shared::show::{self, text},
 };
 use muselens_core::base::situations;
+use muselens_language::say;
 use muselens_terminal::Pages;
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -16,91 +17,92 @@ use uuid::Uuid;
 
 #[derive(clap::Subcommand)]
 pub(super) enum Gallery {
-    /// 사진 목록, 새것부터. 한 폴더의 모든 사진은 최근 포스트부터
+    /// Photos, newest first. All photos of one folder are in the order of their posts
     List(List),
-    /// 오늘, 최근 7일, 캡션 없는 사진 등이 몇 장인지
+    /// How many photos are from today, from the last 7 days, without a caption and so on
     Counts,
-    /// 캡션이 없는 사진이 이유별로 몇 장인지. 그 사진은 list --view without-caption --reason
+    /// How many photos have no caption, by reason. To see them: list --view without-caption
+    /// --reason
     Missing,
-    /// 폴더마다 몇 장이고 어떤 프로필인지
+    /// How many photos each folder has, and for which profile
     Folders,
-    /// 사진 한 장의 자리, 포스트, 캡션
+    /// Where one photo is, its post and its captions
     Show {
-        /// 사진 번호. 목록에 있습니다
+        /// Number of the photo, from the list
         photo: i64,
     },
-    /// 사진을 파일로 저장
+    /// Save the photo as a file
     Save {
-        /// 사진 번호. 목록에 있습니다
+        /// Number of the photo, from the list
         photo: i64,
-        /// 저장할 파일
+        /// File to save to
         file: PathBuf,
-        /// 원본 대신 작은 그림
+        /// The small picture instead of the original
         #[arg(long, value_parser = ["400", "1600"])]
         size: Option<String>,
-        /// 이미 있는 파일을 바꾸기
+        /// Replace a file that is there
         #[arg(long)]
         replace: bool,
     },
-    /// 캡션
+    /// Captions
     #[command(subcommand)]
     Caption(Caption),
 }
 
 #[derive(clap::Args)]
 pub(super) struct List {
-    /// 어떤 사진을 볼지
+    /// Which photos to show
     #[arg(long, default_value = "all", value_parser = ["today", "week", "month", "all",
         "without-caption", "corrected", "added", "removed"])]
     view: String,
-    /// 이 폴더의 사진만
+    /// Only photos of this folder
     #[arg(long)]
     folder: Option<String>,
-    /// 이 이유로 캡션이 없는 사진만. 이유의 이름은 missing에 있습니다
+    /// Only photos without a caption for this reason. missing has the names of the reasons
     #[arg(long)]
     reason: Option<String>,
-    /// 캡션에 이 낱말이 모두 있는 사진만
+    /// Only photos with all these words in the caption
     #[arg(long)]
     search: Option<String>,
-    /// 앞 목록이 알려 준 다음 자리
+    /// The next place, as the list before told it
     #[arg(long)]
     cursor: Option<String>,
     #[command(flatten)]
     pages: Pages,
-    /// 한 쪽에 몇 장
+    /// How many photos on a page
     #[arg(long, default_value_t = 60, value_parser = clap::value_parser!(u16).range(1..=200))]
     limit: u16,
 }
 
 #[derive(clap::Subcommand)]
 pub(super) enum Caption {
-    /// 직접 쓴 캡션으로 바꾸기. 지금 것은 이전 캡션으로 남습니다
+    /// Write a caption yourself. The present one is kept as an earlier caption
     Set {
-        /// 사진 번호. 목록에 있습니다
+        /// Number of the photo, from the list
         photo: i64,
-        /// 새 캡션
+        /// New caption
         text: String,
     },
-    /// 이 글이 학습에 알맞은 길이인지 보기. 저장하지 않습니다
+    /// See whether a text has a good length for training. It is not saved
     Length {
-        /// 캡션으로 쓸 글
+        /// Text for a caption
         text: String,
     },
-    /// 이전 캡션이나 새 캡션을 쓰기. 지금 캡션의 번호면 그대로 둡니다
+    /// Use an earlier or a new caption. With the number of the present one it stays
     Choose {
-        /// 사진 번호. 목록에 있습니다
+        /// Number of the photo, from the list
         photo: i64,
-        /// 캡션 번호. show에 있습니다
+        /// Number of the caption, from show
         caption: i64,
     },
-    /// 새 캡션을 부탁하기. 지금 것은 고를 때까지 그대로입니다
+    /// Ask for a new caption. The present one stays until you choose
     Rewrite {
-        /// 사진 번호. 목록에 있습니다
+        /// Number of the photo, from the list
         photo: i64,
     },
-    /// 아직 시작하지 않은 부탁을 거두기
+    /// Take back a request that has not begun
     Cancel {
-        /// 사진 번호. 목록에 있습니다
+        /// Number of the photo, from the list
         photo: i64,
     },
 }
@@ -118,12 +120,12 @@ pub(super) async fn run(server: &Server, command: Gallery, out: &Out) -> Done {
             out.tell(&facts, || {
                 show::table(
                     &[
-                        ("사진", &|row| text(&row["photos"])),
-                        ("이유", &|row| {
+                        (say!("Photos"), &|row| text(&row["photos"])),
+                        (say!("Reason"), &|row| {
                             let reason = row["reason"].as_str().unwrap_or_default();
                             situations::unwritten(reason).to_owned()
                         }),
-                        ("이름", &|row| text(&row["reason"])),
+                        (say!("Its name"), &|row| text(&row["reason"])),
                     ],
                     facts["reasons"].as_array().map_or(&[], Vec::as_slice),
                 )
@@ -135,9 +137,9 @@ pub(super) async fn run(server: &Server, command: Gallery, out: &Out) -> Done {
             out.tell(&facts, || {
                 show::table(
                     &[
-                        ("폴더", &|row| text(&row["folder"])),
-                        ("사진", &|row| text(&row["photos"])),
-                        ("프로필", &|row| {
+                        (say!("Folder"), &|row| text(&row["folder"])),
+                        (say!("Photos"), &|row| text(&row["photos"])),
+                        (say!("Profiles"), &|row| {
                             let names = row["usernames"].as_array().into_iter().flatten();
                             names.map(text).collect::<Vec<_>>().join(", ")
                         }),
@@ -179,20 +181,21 @@ async fn list(server: &Server, wanted: List, out: &Out) -> Done {
         out.tell(&page, || {
             let table = show::table(
                 &[
-                    ("번호", &|row| text(&row["id"])),
-                    ("폴더", &|row| text(&row["folder"])),
-                    ("프로필", &|row| text(&row["username"])),
-                    ("게시일", &|row| text(&row["posted_on"])),
-                    ("캡션", &|row| {
+                    (say!("Number"), &|row| text(&row["id"])),
+                    (say!("Folder"), &|row| text(&row["folder"])),
+                    (say!("Profile"), &|row| text(&row["username"])),
+                    (say!("Published"), &|row| text(&row["posted_on"])),
+                    (say!("Caption"), &|row| {
                         text(&row["caption"]).chars().take(60).collect()
                     }),
                 ],
                 page["photos"].as_array().map_or(&[], Vec::as_slice),
             );
             match page["next_cursor"].as_str() {
-                Some(next) => format!(
-                    "{table}다음: --cursor {}",
-                    show::clean(&format!("{next:?}"))
+                Some(next) => say!(
+                    "{table}Next: --cursor {place}",
+                    place = show::clean(&format!("{next:?}")),
+                    table
                 ),
                 None => table,
             }
@@ -242,7 +245,11 @@ async fn save(
     let bytes = files::keep(request, &file, replace).await?;
     let facts = json!({"photo": photo, "file": file.display().to_string(), "bytes": bytes});
     out.tell(&facts, || {
-        format!("저장했습니다: {} ({}바이트)", file.display(), bytes)
+        say!(
+            "Saved: {file} ({bytes} bytes)",
+            file = file.display(),
+            bytes
+        )
     });
     Ok(())
 }
@@ -264,8 +271,15 @@ async fn caption(server: &Server, command: Caption, out: &Out) -> Done {
             let body = json!({"request_id": Uuid::new_v4(), "text": text});
             let length = request.json(body).done().await?;
             out.tell(&length, || match length["tokens"].as_u64() {
-                Some(tokens) => format!("길이 {tokens}, 학습에는 {}까지", length["most"]),
-                None => "영어가 아닌 글자가 있어 길이를 셀 수 없습니다.".to_owned(),
+                Some(tokens) => say!(
+                    "Length {tokens}, up to {most} for training",
+                    most = length["most"],
+                    tokens
+                ),
+                None => say!(
+                    "The length cannot be counted because it has letters that are not English."
+                )
+                .to_owned(),
             });
             return Ok(());
         }
@@ -274,7 +288,7 @@ async fn caption(server: &Server, command: Caption, out: &Out) -> Done {
                 return Err(Failure::new(
                     Exit::Refused,
                     "empty_caption",
-                    "캡션을 적어 주세요.",
+                    say!("Write a caption."),
                 ));
             }
             let body = json!({"shown": shown(photo).await?, "text": text});

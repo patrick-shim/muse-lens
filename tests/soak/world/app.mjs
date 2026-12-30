@@ -79,7 +79,7 @@ export class App {
     await this.quit();
     await until('the end of the app', 60, () => !existsSync(this.#control) || !this.#runs(), 200);
     this.#install(version);
-    await this.start(how);
+    await this.start({ ...how, updated: true });
   }
 
   /** How a command ended and what it said: { code, answers }. */
@@ -101,8 +101,8 @@ export class App {
     return answers.at(-1);
   }
   status() { return this.ask(['status']); }
-  /** With `open`, `inside()` can look into it. */
-  start({ open = false } = {}) {
+  /** With `open`, `inside()` can look into it. `updated`: as the updater starts a new version. */
+  start({ open = false, updated = false } = {}) {
     const { main, pages } = this.looks;
     // Chromium finds every address on this computer, so nothing of the test can leave it.
     return this.ask([
@@ -110,6 +110,7 @@ export class App {
       ...(open ? [`--inspect=127.0.0.1:${main}`, `--remote-debugging-port=${pages}`] : []),
       '--no-proxy-server', this.#trusted,
       `--host-resolver-rules=MAP *:443 127.0.0.1:${this.#sitePort}, MAP * 127.0.0.1`, join(this.#clients, 'desktop'),
+      ...(updated ? ['--updated', '--hidden'] : []),
     ]);
   }
   /** With a new code of the server, as for a new computer. */

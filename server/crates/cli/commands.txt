@@ -1,4 +1,4 @@
-muselens --json
+muselens --json --language=en|ko
 muselens app
 muselens app auto-minimize <minutes>=off|1|3|5
 muselens app auto-resume <state>=on|off

@@ -120,7 +120,7 @@ impl World {
         let agents = AgentRepository::new(pool.clone(), 1, vec![42; 64]).unwrap();
         let enrolled = agents
             .enroll_agent(
-                &EnrollmentRequest::decode(json!({"name":format!("discovery {}",Uuid::new_v4()),"os_name":"macos","app_version":"fixture","protocol_version":1,"capabilities":capabilities(&config,true),"enrollment_code":code})).unwrap(),
+                &EnrollmentRequest::decode(json!({"name":format!("discovery {}",Uuid::new_v4()),"os_name":"macos","app_version":"fixture","protocol_version":1,"capabilities":capabilities(&config),"enrollment_code":code})).unwrap(),
                 Uuid::new_v4(),
             )
             .await
@@ -166,7 +166,7 @@ impl World {
             unopened: HashSet::new(),
             published: HashMap::new(),
             handled: HashSet::new(),
-            continues: false,
+            reads_anew: false,
         }
     }
     pub(super) async fn activate(&self, rescan: bool) {
@@ -193,17 +193,14 @@ impl World {
             .unwrap();
     }
 }
-pub(super) fn capabilities(config: &ValidatedConfiguration, covered: bool) -> Value {
-    let mut value = json!({"browser":"chrome","browsers":["chrome"],"client_processing_contracts":[1],"profile_scope_contracts":[1],"pace_contracts":[1],"content_hashes":["sha256","sha512","blake3"],"model_manifests":[config.analysis_policy().unwrap().model_manifest_sha256],"analysis_policy_contracts":[2,3],"analysis_providers":["onnx_cpu"],"post_skip_contracts":[2,1],"queued_profile_selection_contracts":[1]});
-    if covered {
-        value["covered_posts_contracts"] = json!([1]);
-    }
-    value
+/// What an app of today says it can do.
+pub(super) fn capabilities(config: &ValidatedConfiguration) -> Value {
+    json!({"browser":"chrome","browsers":["chrome"],"client_processing_contracts":[1],"profile_scope_contracts":[1],"pace_contracts":[1],"content_hashes":["sha256","sha512","blake3"],"model_manifests":[config.analysis_policy().unwrap().model_manifest_sha256],"analysis_policy_contracts":[2,3],"analysis_providers":["onnx_cpu"],"post_skip_contracts":[2,1],"queued_profile_selection_contracts":[1],"covered_posts_contracts":[1],"known_posts_contracts":[1],"resume_discovery_contracts":[1],"open_list_contracts":[1],"ownership_skip_contracts":[1],"claim_readiness_contracts":[1],"claim_conflict_reasons":true})
 }
 pub(super) fn lease(claim: &ClaimResponse) -> Value {
     json!({"run_id":claim.run_id,"lease_token":claim.lease_token,"fence_generation":claim.fence_generation})
 }
-/// What the claim tells an app that asked for covered posts.
+/// The covered posts that the claim lists.
 pub(super) fn covered(claim: &ClaimResponse) -> Option<HashSet<String>> {
     let value = serde_json::to_value(claim).unwrap();
     let list = value.get("covered_posts")?.as_array().unwrap().clone();
@@ -226,8 +223,9 @@ pub(super) struct Profile<'a> {
     pub(super) published: HashMap<String, DateTime<Utc>>,
     /// Collected or skipped, by any run.
     pub(super) handled: HashSet<String>,
-    /// The app goes on where an earlier run stopped, also in a list without an end.
-    pub(super) continues: bool,
+    /// The earlier runs were made with another browser. Its reading of the list is not one to go
+    /// on with, so the next run reads the list itself.
+    pub(super) reads_anew: bool,
 }
 impl Profile<'_> {
     pub(super) async fn overrides(&self, value: Value) {
@@ -238,13 +236,16 @@ impl Profile<'_> {
             .await
             .unwrap();
     }
-    pub(super) async fn claim(&self, campaign: Uuid, covered: bool) -> ClaimResponse {
+    pub(super) async fn claim(&self, campaign: Uuid) -> ClaimResponse {
         let world = self.world;
-        let mut capabilities = capabilities(&world.config, covered);
-        if self.continues {
-            capabilities["resume_discovery_contracts"] = json!([1]);
-            capabilities["open_list_contracts"] = json!([1]);
+        if self.reads_anew {
+            sqlx::query("UPDATE library.job_runs SET browser_name='webkit' WHERE job_id IN (SELECT id FROM library.jobs WHERE campaign_id=$1)")
+                .bind(campaign)
+                .execute(&world.pool)
+                .await
+                .unwrap();
         }
+        let capabilities = capabilities(&world.config);
         let request = ClaimRequest::decode(json!({"campaign_id":campaign,"browser_preference":"chrome","profile_username":self.name,"capabilities":capabilities})).unwrap();
         match world
             .jobs
@@ -429,7 +430,7 @@ impl Profile<'_> {
             self.handled.insert(code.into());
         }
     }
-    /// A run of an app that knows covered posts, on the posts that `feed` returns after
+    /// A run on the posts that `feed` returns after
     /// the claim, `per_load` at a time.
     pub(super) async fn run_on(
         &mut self,
@@ -438,7 +439,7 @@ impl Profile<'_> {
         until: Until,
         feed: impl FnOnce() -> Vec<Post>,
     ) -> Run {
-        let claim = self.claim(campaign, true).await;
+        let claim = self.claim(campaign).await;
         let feed = feed();
         self.published
             .extend(feed.iter().map(|post| (post.code.clone(), post.published)));
@@ -599,7 +600,7 @@ impl Profile<'_> {
     }
     /// What the next run would be told, without a run.
     pub(super) async fn next(&self) -> (String, HashSet<String>) {
-        let claim = self.claim(Uuid::new_v4(), true).await;
+        let claim = self.claim(Uuid::new_v4()).await;
         self.give_up(&claim).await;
         (
             claim.head_sync.bootstrap_status.as_str().to_owned(),

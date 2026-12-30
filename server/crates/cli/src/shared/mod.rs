@@ -14,6 +14,6 @@ pub(crate) fn computer_name(name: &str) -> Result<String, String> {
     if (1..=64).contains(&name.encode_utf16().count()) {
         Ok(name.to_owned())
     } else {
-        Err("이름은 1자부터 64자까지입니다".into())
+        Err(muselens_language::say!("a name has 1 to 64 characters").into())
     }
 }

@@ -113,14 +113,6 @@ pub struct ClaimRequest {
     #[serde(default)]
     pub profile_username: Option<String>,
 }
-impl ClaimRequest {
-    /// Whether the app knows this version of an addition to the contract.
-    pub fn speaks(&self, addition: &str, version: u64) -> bool {
-        self.capabilities[addition]
-            .as_array()
-            .is_some_and(|known| known.iter().any(|known| known.as_u64() == Some(version)))
-    }
-}
 impl Validate for ClaimRequest {
     const NAME: &'static str = "ClaimRequest";
 }

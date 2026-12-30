@@ -192,7 +192,7 @@ export interface DesktopState extends CaptionState {
     /** For the log: the field of a message that could not be read. */
     misfit?: string;
     retryAt?: string;
-    /** Why the shared pace makes this run wait. Absent when an older server or the page said so. */
+    /** Why the shared pace makes this run wait. Absent when the page said so. */
     waitReason?: 'pace_limit' | 'pace_rest' | 'pace_slow_down' | 'pace_stopped' | 'app_update';
     claimWait?: ClaimWaitReason;
     startedAt: string | null;

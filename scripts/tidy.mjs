@@ -23,8 +23,32 @@ const CODE = /\.(rs|ts|tsx|cts|js|mjs|css|sh|mm)$/;
 
 const UNDER_TEST = /#\[cfg\([^\]]*\btest\b[^\]]*\)\]\s*(?:#\[[^\]]*\]\s*)*$/;
 
+const HANGUL = /[가-힣]/;
+/** What a person reads stands in English in the code and has its Korean in a catalog. */
+function unspoken(plain, files, { in: folders, but }) {
+  const wrong = but.filter(({ file }) => !HANGUL.test(plain.get(file) ?? '')).map(({ file }) => `${file} has no Korean any more: take it out of "translated"`);
+  const done = [...plain].filter(([file]) => CODE.test(file) && folders.some((folder) => file.startsWith(folder)) && !but.some((one) => one.file === file));
+  for (const [file, text] of done)
+    for (const line of text.split('\n'))
+      if (HANGUL.test(line.replace(/^\s*(?:\/\/[^/!]|\*).*|\s\/\/ .*/, '').replace(/'[가-힣]'/g, ''))) wrong.push(`${file} says in Korean what belongs into a catalog: ${line.trim().slice(0, 60)}`);
+  const catalogs = [...files].filter(([file]) => /^server\/crates\/language\/ko\/\w+\.json$/.test(file)).map(([file, text]) => [file, Object.keys(JSON.parse(text))]);
+  if (!catalogs.length) return wrong;
+  const known = new Set(catalogs.flatMap(([, phrases]) => phrases));
+  // As the compiler reads them: a text goes on after a backslash, and an explanation over lines.
+  const plainly = (text) => text.replace(/\\\n\s*/g, '').replace(/\n\s*\/\/\/ (?=\S)/g, ' ').replace(/\\n/g, '\n').replace(/\\(["\\])/g, '$1');
+  const rust = [...plain].filter(([file]) => file.endsWith('.rs'));
+  for (const [file, text] of rust)
+    for (const [, phrase] of text.matchAll(/\bsay!\(\s*"((?:[^"\\]|\\[^])*)"/g))
+      if (!file.startsWith('server/crates/language/') && !known.has(plainly(phrase))) wrong.push(`${file} says what no catalog has: ${plainly(phrase).slice(0, 60)}`);
+  // An explanation of a command is said by its help.
+  const said = rust.map(([file]) => plainly(files.get(file))).join('\n');
+  for (const [file, phrases] of catalogs)
+    for (const phrase of phrases) if (!said.includes(phrase)) wrong.push(`${file} has what nothing says: ${phrase.slice(0, 60)}`);
+  return wrong;
+}
+
 /** Everything that is wrong in a repository, one line each. */
-export function untidy(root, { idle, large, lines, layers, fixed, looks, tied = {}, order = {} }) {
+export function untidy(root, { idle, large, lines, layers, fixed, looks, tied = {}, order = {}, translated = { in: [], but: [] } }) {
   const names = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 }).split('\0');
   const files = new Map(
     names
@@ -109,6 +133,7 @@ export function untidy(root, { idle, large, lines, layers, fixed, looks, tied = 
       else wrong.push(`${file} holds ${value}: read it from the settings`);
     }
   }
+  wrong.push(...unspoken(plain, files, translated));
   for (const one of fixed) if (!used.has(one)) wrong.push(`"${one.value}" is in no code any more: take it out of "fixed"`);
 
   // ---- Scripts that a person starts, by COMMANDS.md ----

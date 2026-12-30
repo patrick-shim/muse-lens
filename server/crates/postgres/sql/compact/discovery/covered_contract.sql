@@ -1,1 +1,0 @@
-SELECT EXISTS(SELECT 1 FROM library.events WHERE event_type='audit' AND detail->>'action'='job.claim' AND detail->>'target_type'='job' AND detail->>'target_id'=$1 AND detail->'detail'->>'run_id'=$2 AND detail->'detail'->'covered_posts_contract'='1'::jsonb)

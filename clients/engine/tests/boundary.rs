@@ -5,8 +5,13 @@
 use serde_json::Value;
 use std::{collections::BTreeSet, fs, path::PathBuf};
 
-/// The contract, the form of the records and that of the releases.
-const SHARED_WITH_THE_SERVER: [&str; 3] = ["muselens-core", "muselens-logs", "muselens-release"];
+/// The contract, the language, the form of the records and that of the releases.
+const SHARED_WITH_THE_SERVER: [&str; 4] = [
+    "muselens-core",
+    "muselens-language",
+    "muselens-logs",
+    "muselens-release",
+];
 
 fn clients() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")

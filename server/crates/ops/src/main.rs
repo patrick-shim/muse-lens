@@ -10,7 +10,7 @@ use muselens_ops::{
     readiness::{contracts, probes, secrets},
 };
 use muselens_terminal::{
-    Consent, korean,
+    Consent, Speech, help,
     outcome::{Done, Exit, Failure, Out, agreed, wants_json},
 };
 use serde_json::json;
@@ -255,6 +255,7 @@ fn own_home() -> Option<PathBuf> {
 async fn main() -> std::process::ExitCode {
     let out = Out::to(Box::new(std::io::stdout()));
     let written: Vec<_> = std::env::args_os().collect();
+    Speech::hear(&written);
     let arguments = match Arguments::read(&written) {
         Ok(arguments) => arguments,
         Err(error) if !error.use_stderr() => {

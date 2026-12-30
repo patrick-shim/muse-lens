@@ -1,6 +1,7 @@
 //! Words for a person about what only MuseLens knows. The rest is in `muselens_terminal::words`.
 use muselens_core::base::situations::{self, Situation, WHEN, Words};
 use muselens_language::phrase;
+use muselens_language::say;
 pub use muselens_terminal::words::*;
 use serde_json::Value;
 
@@ -30,17 +31,17 @@ pub fn health(parts: &[Value]) -> String {
         )
     };
     let tone = |row: &Value| match row["tone"].as_str() {
-        Some("ok") => "정상".to_owned(),
-        Some("warn") => "주의".to_owned(),
-        Some("bad") => "문제".to_owned(),
+        Some("ok") => say!("OK").to_owned(),
+        Some("warn") => say!("Take care").to_owned(),
+        Some("bad") => say!("Problem").to_owned(),
         _ => text(&row["tone"]),
     };
     table(
         &[
-            ("부분", &name),
-            ("상태", &tone),
-            ("내용", &|row| text(&row["text"])),
-            ("언제", &|row| text(&row["at"])),
+            (say!("Part"), &name),
+            (say!("State"), &tone),
+            (say!("What"), &|row| text(&row["text"])),
+            (say!("When"), &|row| text(&row["at"])),
         ],
         parts,
     )

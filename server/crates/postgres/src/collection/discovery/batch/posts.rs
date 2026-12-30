@@ -22,7 +22,6 @@ impl Batch<'_> {
         .bind(self.profile_id)
         .bind(self.job_id)
         .bind(&post.shortcode)
-        .bind(self.ownership_skips)
         .fetch_optional(&mut **transaction)
         .await
         .map_err(database_error)?;
@@ -159,9 +158,6 @@ impl Batch<'_> {
         transaction: &mut Transaction<'_, Postgres>,
         scan_id: i64,
     ) -> Result<()> {
-        if self.post_skip_contract.is_some() {
-            apply_remembered_acquisition_skips(transaction, self.job_id, scan_id).await?;
-        }
-        Ok(())
+        apply_remembered_acquisition_skips(transaction, self.job_id, scan_id).await
     }
 }

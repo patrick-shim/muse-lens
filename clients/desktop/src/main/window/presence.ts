@@ -20,6 +20,8 @@ export type PresenceNeeds = {
   signingIn(): boolean;
   putAway(why: 'owner' | 'unused' | 'command'): void;
 };
+/** Whether a window is open, and how long it stays so without use. */
+export type WindowState = { open: boolean; seconds_left?: number };
 type Input = { type: string; x?: number; y?: number; globalX?: number; globalY?: number; modifiers?: string[] };
 
 /**
@@ -142,6 +144,11 @@ export class Presence {
     if (!minutes || !this.isOpen) return undefined;
     const patience = this.#needs.signingIn() ? Math.max(SIGNING_IN, minutes) : minutes;
     return Math.max(0, patience * 60_000 - (Date.now() - this.#used));
+  }
+
+  get state(): WindowState {
+    const { isOpen, left } = this;
+    return { open: isOpen, ...(left === undefined ? {} : { seconds_left: Math.ceil(left / 1000) }) };
   }
 
   /** Whether the time stands still. */

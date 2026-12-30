@@ -18,7 +18,6 @@
   "screens/library.rs photo_sample": { "reads": ["photo_locations"], "why": "only when the owner looks at a sample of the photos" },
   "collection/pace.rs POSTS_OPENED": { "reads": ["job_posts"], "why": "once for a login that a server up to 0.00.14 used last" },
   "discovery/known_posts.sql": { "reads": ["posts"], "why": "once before a profile is collected whose list never closed. With 12,000 posts it reads only those of that one" },
-  "jobs/jobs_14.sql": { "reads": ["job_posts"], "why": "once before a profile is collected. With 600 profiles it reads only the runs of that one" },
   "collection/reopened_posts.rs choose": { "reads": ["job_posts", "posts"], "why": "once before a profile is collected. With 600 profiles it reads only the runs of that one, and a day of all runs" },
   "collection/reopened_posts.rs list": { "reads": ["job_posts", "posts"], "why": "only when the owner looks at the posts without all of their photos" },
   "collection/reopened_posts.rs ask": { "reads": ["job_posts", "posts"], "why": "only when the owner asks for a post again" },

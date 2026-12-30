@@ -9,11 +9,6 @@ impl Runner {
         stage: &str,
         reason: &str,
     ) -> Result<bool> {
-        if !matches!(work.job.post_skip_contract, Some(1 | 2))
-            || (stage == "membership" && work.job.post_skip_contract != Some(2))
-        {
-            return Err(Error::new(Kind::Protocol));
-        }
         let mut body = lease_body(work.job);
         body["stage"] = json!(stage);
         body["reason"] = json!(reason);
@@ -73,9 +68,6 @@ impl Runner {
         work: &Work<'_>,
         shortcode: &str,
     ) -> Result<()> {
-        if work.job.ownership_skip_contract != Some(1) {
-            return Err(Error::new(Kind::Protocol));
-        }
         let mut body = lease_body(work.job);
         body["stage"] = json!("ownership");
         body["reason"] = json!("ownership_unverified");

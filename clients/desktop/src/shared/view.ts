@@ -1,6 +1,6 @@
 // What the screens, the tray and the notifications show, and what the owner can ask for.
 // `EngineBackend` produces this. The screens know nothing else.
-import type { Chosen, ChosenOfComputer, ComputerOrder, Every, HoursChange, HoursState, LastOrder, PartHealth, PhotoChoice, Problem, Profile, Speed, SpeedState } from '../../../../server/generated/web-v1';
+import type { Chosen, ComputerOrder, Every, HoursChange, HoursState, LastOrder, PartHealth, PhotoChoice, Problem, Profile, Speed, SpeedState } from '../../../../server/generated/web-v1';
 import type { Situation } from '../../../../ui/src/words/words';
 
 export type RunState = 'idle' | 'working' | 'paused' | 'waiting' | 'needs_you' | 'done';
@@ -201,15 +201,7 @@ export type ComputerView = {
 };
 
 /** As the server tells it. Its clock counts for all of the times. */
-export type ScheduleView = Omit<Chosen, 'elsewhere' | 'picked' | 'mine' | 'sets' | 'anywhere'> & {
-  /** The sets of this computer by their numbers. `own` is the first of them. */
-  mine: ChosenOfComputer[];
-  /** So many can it have. An earlier server knows one. */
-  sets: number;
-  /** An earlier server does not tell it. */
-  picked?: Chosen['picked'];
-  /** The sets of the other computers can be changed here. An earlier server cannot do that. */
-  anywhere?: boolean;
+export type ScheduleView = Omit<Chosen, 'elsewhere'> & {
   /** Being saved on the server. */
   busy: boolean;
   /** The owner paused: a turn that comes does not begin before the owner has something collected. */
@@ -217,12 +209,10 @@ export type ScheduleView = Omit<Chosen, 'elsewhere' | 'picked' | 'mine' | 'sets'
 };
 
 /** The server holds it for all computers, from their next step on Instagram. */
-export type SpeedView = Omit<SpeedState, 'offers' | 'hours'> & {
+export type SpeedView = Omit<SpeedState, 'offers'> & {
   /** Being changed on the server. */
   busy: boolean;
   offers: readonly SpeedState['offers'][number][];
-  /** An earlier server knows no hours. */
-  hours?: HoursState;
 };
 export type { HoursState };
 

@@ -141,19 +141,18 @@ async fn an_interrupted_scan_leaves_a_gap_that_the_next_one_fills() {
 }
 
 #[tokio::test]
-async fn a_complete_pass_and_a_server_without_the_list_go_to_the_end() {
-    for (ready, sends_covered, mode) in [(false, true, "bootstrap"), (true, false, "head")] {
-        let known = tiles("Known", 90);
-        let feed = [tiles("New", 2), known.clone()].concat();
-        let mut world = World::new(Page::new(feed, 24), Server::knowing(&known));
-        world.ready = ready;
-        world.sends_covered = sends_covered;
-        let work = world.scan().await.unwrap();
-        assert!(work.reached_end);
-        assert_eq!(work.coverage_closed, mode == "head");
-        assert_eq!(world.server().seen.len(), 92);
-        assert_eq!(world.server().modes, HashSet::from([mode.to_owned()]));
-    }
+async fn a_complete_pass_goes_to_the_end() {
+    let known = tiles("Known", 90);
+    let feed = [tiles("New", 2), known.clone()].concat();
+    let mut world = World::new(Page::new(feed, 24), Server::knowing(&known));
+    world.ready = false;
+    let work = world.scan().await.unwrap();
+    assert!(work.reached_end && !work.coverage_closed);
+    assert_eq!(world.server().seen.len(), 92);
+    assert_eq!(
+        world.server().modes,
+        HashSet::from(["bootstrap".to_owned()])
+    );
 }
 
 #[tokio::test]
@@ -162,7 +161,6 @@ async fn the_first_posts_of_a_new_profile_come_before_its_whole_list() {
     page.keep = Some(3.0 * VIEWPORT);
     let mut world = World::new(page, Server::default());
     world.ready = false;
-    world.open_list = true;
     world.meanwhile = |page| {
         page.tiles.insert(0, tile("Newer"));
         page.names = Some(401);
@@ -185,7 +183,6 @@ async fn posts_removed_meanwhile_do_not_hide_missing_ones_at_the_end() {
     page.stall = Stall::UntilReloaded(188);
     let mut world = World::new(page, Server::default());
     world.ready = false;
-    world.open_list = true;
     world.meanwhile = |page| {
         page.tiles.drain(..12);
         page.names = Some(188);
@@ -200,15 +197,13 @@ async fn posts_removed_meanwhile_do_not_hide_missing_ones_at_the_end() {
 #[tokio::test]
 async fn other_lists_are_read_in_one_go() {
     let known = tiles("Post", 400);
-    for (posts, server, open_list, ready) in [
-        // A short list, an earlier server, only saved posts at the top, a scan for new posts.
-        (140, Server::default(), true, false),
-        (400, Server::default(), false, false),
-        (400, Server::knowing(&known), true, false),
-        (400, Server::knowing(&known[60..]), true, true),
+    for (posts, server, ready) in [
+        // A short list, only saved posts at the top, a scan for new posts.
+        (140, Server::default(), false),
+        (400, Server::knowing(&known), false),
+        (400, Server::knowing(&known[60..]), true),
     ] {
         let mut world = World::new(Page::new(tiles("Post", posts), 12), server);
-        world.open_list = open_list;
         world.ready = ready;
         let work = world.scan().await.unwrap();
         assert!(world.first.lock().unwrap().is_empty());

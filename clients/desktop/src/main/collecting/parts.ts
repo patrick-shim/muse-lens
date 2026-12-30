@@ -40,4 +40,6 @@ export type Parts = {
   logs?: Pick<CentralLog, 'view'>;
   /** Whether its disk has room for the work. */
   room?: () => Promise<boolean>;
+  /** The updater ended the app and started it again. */
+  renewed?: boolean;
 };

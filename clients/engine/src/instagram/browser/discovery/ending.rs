@@ -230,11 +230,10 @@ impl Pass<'_> {
     }
 
     /// Without a number to compare with, or far below it, a scan for new posts
-    /// stays open instead: another one follows, and nothing is lost. Without a
-    /// list of known posts every scan ends like this, so it settles.
+    /// stays open instead: another one follows, and nothing is lost. With
+    /// nothing covered every scan ends like this, so it settles.
     fn can_settle(&self, end: &End) -> bool {
         self.reading.scan == ScanMode::Everything
-            || self.reading.job.covered_posts.is_none()
             || (self.reading.covered.is_empty() && end.shortfall == Shortfall::Unknown)
             || !matches!(end.shortfall, Shortfall::Unknown | Shortfall::Far)
     }

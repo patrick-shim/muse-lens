@@ -81,15 +81,8 @@ pub(super) async fn resume(
                 "Post was not accepted by this scan generation.",
             )
         })?;
-    let post_skips = request.post_skips == Some(true);
-    if post_skips && !post_skip_enabled(&mut transaction, job_id, request.run_id).await? {
-        return Err(Error::refused(
-            Refusal::SkipsNotAgreed,
-            "This run did not negotiate acquisition skips.",
-        ));
-    }
     let response = if state.get::<String, _>("job_state") == "acquisition_skipped" {
-        skipped(&mut transaction, &state, job_id, shortcode, request).await?
+        skipped(&state, shortcode, request)?
     } else if is_over_the_limit(&mut transaction, &state, (job_id, request.run_id)).await? {
         leave_for_the_next_job(&mut transaction, &state, job_id, shortcode).await?
     } else {
@@ -106,11 +99,9 @@ pub(super) async fn resume(
     idempotency::accept(transaction, &mutation, response).await
 }
 
-/// This job skipped the post. An app that knows of skips hears why.
-async fn skipped(
-    transaction: &mut Transaction<'_, Postgres>,
+/// This job skipped the post. An app that asks for skips hears why.
+fn skipped(
     state: &PgRow,
-    job_id: Uuid,
     shortcode: &str,
     request: &PostResumeRequest,
 ) -> Result<PostResumeResponse> {
@@ -119,15 +110,6 @@ async fn skipped(
         return Err(Error::refused(
             Refusal::SkipsNotAgreed,
             "This post requires acquisition skip support.",
-        ));
-    }
-    if (state.get::<String, _>("membership_state") == "unresolved"
-        || state.get::<String, _>("defer_stage") == "membership")
-        && post_skip_contract(transaction, job_id, request.run_id).await? != Some(2)
-    {
-        return Err(Error::refused(
-            Refusal::SkipsNotAgreed,
-            "This post requires membership ignore support.",
         ));
     }
     Ok(PostResumeResponse {
@@ -282,7 +264,6 @@ async fn found(
     let ownership_skip_eligible = job_state == "discovered"
         && date_action.is_none()
         && slides.is_empty()
-        && ownership_skip_enabled(transaction, job_id, request.run_id).await?
         && lock_ownership_skip_candidate(transaction, job_id, request.run_id, shortcode)
             .await?
             .is_some();

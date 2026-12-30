@@ -1,6 +1,6 @@
 [package]
 name = "muselens-client-engine"
-version = "0.0.71"
+version = "0.0.72"
 edition = "2024"
 rust-version = "1.90"
 publish = false
@@ -23,7 +23,7 @@ path = "../../tests/soak/helpers/processor.rs"
 required-features = ["soak"]
 
 [dependencies]
-rusqlite = { version = "=0.32.1", features = ["bundled"] }
+rusqlite = { version = "=0.41.0", features = ["bundled", "fallible_uint"] }
 base64 = "=0.22.1"
 muselens-core = { path = "../../server/crates/core" }
 muselens-logs = { path = "../../server/crates/logs" }

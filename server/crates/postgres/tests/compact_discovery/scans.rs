@@ -66,7 +66,7 @@ pub(super) async fn the_server_checks_the_stop_rule(world: &World) {
             .map(|(post, _)| post.clone())
             .collect();
         assert_eq!(profile.run(&known).await.mode, "bootstrap", "{why}");
-        let claim = profile.claim(Uuid::new_v4(), true).await;
+        let claim = profile.claim(Uuid::new_v4()).await;
         assert_eq!(claim.head_sync.bootstrap_status.as_str(), "ready", "{why}");
         assert_eq!(covered(&claim), Some(codes(&known)), "{why}");
         let scan = json!({"mode":"head","pass_number":1,"reload_id":null,"batch_sequence":1,"final_batch":true,"reached_end":false,"coverage_incomplete":false});
@@ -80,9 +80,12 @@ pub(super) async fn an_interrupted_scan_covers_nothing(world: &World) {
     let mut profile = world.profile("interrupted").await;
     let feed = posts("Stop", 60);
     let campaign = Uuid::new_v4();
-    for until in [Until::Loading, Until::Worked(20)] {
+    for (until, mode) in [
+        (Until::Loading, "bootstrap"),
+        (Until::Worked(20), "continued"),
+    ] {
         let run = profile.run_on(campaign, 12, until, || feed.clone()).await;
-        assert_eq!(run.mode, "bootstrap");
+        assert_eq!(run.mode, mode);
         assert_eq!(covered(&run.claim), Some(HashSet::new()));
     }
     let run = profile
@@ -103,7 +106,7 @@ pub(super) async fn an_interrupted_scan_covers_nothing(world: &World) {
         .run_on(campaign, 12, Until::Worked(3), || grown.clone())
         .await;
     assert_eq!(run.mode, "head");
-    let claim = profile.claim(campaign, true).await;
+    let claim = profile.claim(campaign).await;
     let mut expected = codes(&feed);
     expected.extend(codes(&grown[..3]));
     assert_eq!(covered(&claim), Some(expected));
@@ -114,7 +117,6 @@ pub(super) async fn an_interrupted_scan_covers_nothing(world: &World) {
 /// the list from the top, and only its end covers the posts.
 pub(super) async fn a_list_without_an_end_gives_its_posts(world: &World) {
     let mut profile = world.profile("open_list").await;
-    profile.continues = true;
     profile.skips.insert("Open0001".into());
     let feed = posts("Open", 60);
     let campaign = Uuid::new_v4();
@@ -136,10 +138,10 @@ pub(super) async fn a_list_without_an_end_gives_its_posts(world: &World) {
         assert_eq!(run.claim.head_sync.bootstrap_status.as_str(), "partial");
     }
     assert_eq!(profile.handled, found.into_iter().collect());
-    // Another app version on the same computer reads from the top, as before.
-    profile.continues = false;
-    let claim = profile.claim(campaign, true).await;
-    assert!(claim.resume_discovery.is_none() && claim.open_list_contract.is_none());
+    // Another browser on the same computer reads from the top.
+    profile.reads_anew = true;
+    let claim = profile.claim(campaign).await;
+    assert!(claim.resume_discovery.is_none());
     let mut body = lease(&claim);
     body["limit"] = json!(200);
     body["post_skips"] = json!(true);
@@ -153,11 +155,11 @@ pub(super) async fn a_list_without_an_end_gives_its_posts(world: &World) {
         .await;
     assert!(refused.is_err());
     profile.release(&claim).await;
-    profile.continues = true;
+    profile.reads_anew = false;
     let run = profile
         .run_on(campaign, 12, Until::Loading, || feed.clone())
         .await;
-    assert!(run.claim.resume_discovery.is_some());
+    assert!(run.claim.resume_discovery.is_none());
     let run = profile
         .run_on(campaign, 12, Until::Done, || feed.clone())
         .await;
@@ -229,7 +231,7 @@ pub(super) async fn a_post_limit_leaves_no_gap(world: &World) {
     profile
         .run_on(campaign, 12, Until::Worked(5), || grown.clone())
         .await;
-    let claim = profile.claim(campaign, true).await;
+    let claim = profile.claim(campaign).await;
     assert_eq!(covered(&claim), Some(codes(&feed)));
     profile.give_up(&claim).await;
     let run = profile.run(&grown).await;
@@ -240,7 +242,8 @@ pub(super) async fn a_post_limit_leaves_no_gap(world: &World) {
     assert_eq!(profile.next().await.1, codes(&grown));
 }
 
-/// The posts that the second scan of a job adds do not undo its first one.
+/// The posts that the second scan of a job adds do not undo its first one. A job is scanned twice
+/// when its next run uses another browser.
 pub(super) async fn a_limited_job_scans_twice(world: &World) {
     for (name, known) in [("twice_new", 60), ("twice_first", 0)] {
         let mut profile = world.profile(name).await;
@@ -260,6 +263,7 @@ pub(super) async fn a_limited_job_scans_twice(world: &World) {
         late.code = format!("{name}Late");
         late.published += Duration::days(1);
         feed.insert(0, late);
+        profile.reads_anew = true;
         let run = profile
             .run_on(campaign, 24, Until::Done, || feed.clone())
             .await;
@@ -299,7 +303,7 @@ pub(super) async fn a_date_range_can_move(world: &World) {
         .run_on(campaign, 12, Until::Worked(3), || feed.clone())
         .await;
     assert_eq!((run.mode, run.loaded), ("bootstrap", 100));
-    let claim = profile.claim(campaign, true).await;
+    let claim = profile.claim(campaign).await;
     assert_eq!(claim.head_sync.bootstrap_status.as_str(), "partial");
     profile.give_up(&claim).await;
     let mut limited = range(90, 0);
@@ -354,7 +358,7 @@ pub(super) async fn a_requested_full_pass_is_repeated_until_one_closes(world: &W
         let campaign = Uuid::new_v4();
         let run = profile.run_on(campaign, 12, until, || feed.clone()).await;
         assert_eq!(run.mode, "full_rescan");
-        let claim = profile.claim(campaign, true).await;
+        let claim = profile.claim(campaign).await;
         profile.give_up(&claim).await;
         world.activate(false).await;
         assert_eq!(profile.next().await.0, "partial");

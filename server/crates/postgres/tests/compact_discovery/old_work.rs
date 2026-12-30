@@ -189,16 +189,7 @@ impl<'a> Museum<'a> {
         profile: Option<&str>,
         kept: Option<&[Uuid]>,
     ) -> Result<ClaimResponse, String> {
-        let mut capable = capabilities(&self.world.config, true);
-        for addition in [
-            "resume_discovery_contracts",
-            "open_list_contracts",
-            "ownership_skip_contracts",
-            "claim_readiness_contracts",
-        ] {
-            capable[addition] = json!([1]);
-        }
-        capable["claim_conflict_reasons"] = json!(true);
+        let mut capable = capabilities(&self.world.config);
         if let Some(kept) = kept {
             capable["kept_campaigns"] = json!(kept);
         }
@@ -483,7 +474,6 @@ pub(super) async fn an_old_list_is_finished(world: &World) {
                 museum.clear().await;
                 let name = museum.next_name();
                 let mut profile = world.profile(&name).await;
-                profile.continues = true;
                 let mut feed = posts(&format!("{name}x").replace('_', ""), 30);
                 profile.skips.insert(feed[2].code.clone());
                 let campaign = Uuid::new_v4();

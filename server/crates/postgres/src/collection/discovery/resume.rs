@@ -32,8 +32,6 @@ pub(crate) struct DiscoveryReclaim<'a> {
     pub(crate) cutoff: DateTime<Utc>,
     pub(crate) configuration: &'a ValidatedConfiguration,
     pub(crate) storage: &'a Value,
-    /// The app also continues a list that it has not read to the end.
-    pub(crate) open_list: bool,
 }
 
 #[derive(sqlx::FromRow)]
@@ -58,7 +56,6 @@ pub(crate) async fn reclaim_checkpoint(
     .bind(reclaim.job_id)
     .bind(reclaim.agent_id)
     .bind(reclaim.fence)
-    .bind(reclaim.open_list)
     .fetch_optional(&mut **transaction)
     .await
     .map_err(database_error)?;
@@ -204,6 +201,7 @@ pub(crate) async fn reclaim_checkpoint(
             "The retained discovery checkpoint changed.",
         ));
     }
+    crate::collection::reopened_posts::rest(transaction, reclaim.job_id, reclaim.run_id).await?;
     reactivate_older_deferrals(transaction, reclaim.job_id, reclaim.run_id).await?;
     Ok(Some(ResumeDiscovery {
         mode,

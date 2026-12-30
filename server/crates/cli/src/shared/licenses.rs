@@ -1,6 +1,7 @@
 //! The licenses of what comes with MuseLens. `muselens-notices` writes the file when the
 //! program is built; it lies in the app or in the server image, near this program.
 use crate::outcome::{Done, Exit, Failure, Out};
+use muselens_language::say;
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
@@ -35,7 +36,9 @@ pub(crate) fn run(out: &Out) -> Done {
         return Err(Failure::new(
             Exit::Refused,
             "no_notices",
-            "이 프로그램 곁에 라이선스 파일이 없습니다. 설치한 앱이나 서버에서 실행해 주세요.",
+            say!(
+                "There are no license files beside this program. Run it from the installed app or the server."
+            ),
         ));
     };
     out.tell(&json!({"file": file, "text": text}), || text.clone());

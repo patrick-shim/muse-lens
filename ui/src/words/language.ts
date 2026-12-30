@@ -18,7 +18,8 @@ type Values<P> = [Names<P>] extends [never] ? [] : [values: Readonly<Record<Name
 type Catalog = Readonly<Record<string, string>>;
 
 function filled(words: string, values: Readonly<Record<string, string | number>> = {}) {
-  const [one, many] = words.split('|');
+  // Without a count, a `|` is only itself.
+  const [one, many] = 'count' in values ? words.split('|') : [words];
   const form = many !== undefined && String(values.count) !== '1' ? many : one!;
   return form.replace(/\{(\w+)\}/g, (hole, name: string) => (Object.hasOwn(values, name) ? String(values[name]) : hole));
 }

@@ -12,6 +12,7 @@ use crate::{
 };
 use chrono::{Local, Utc};
 use muselens_core::{base::security::for_report, computers::app_folder};
+use muselens_language::say;
 use serde_json::{Map, Value, json};
 use std::{
     fmt::Write as _,
@@ -90,8 +91,8 @@ fn state(view: &Value) -> Value {
 /// The app itself, from how it answered.
 fn app(answer: &Result<Value, Failure>) -> Check {
     match answer {
-        Ok(_) => Check::new("앱", Some(true), "켜져 있습니다"),
-        Err(failure) => Check::new("앱", Some(false), failure.message.clone()),
+        Ok(_) => Check::new(say!("App"), Some(true), say!("It is running")),
+        Err(failure) => Check::new(say!("App"), Some(false), failure.message.clone()),
     }
 }
 
@@ -110,9 +111,9 @@ fn engine(view: &Value) -> Check {
         silent.and_then(show::situation),
         view["health"]["at"].is_number(),
     ) {
-        (Some(why), _) => Check::new("엔진", Some(false), why),
-        (None, true) => Check::new("엔진", Some(true), "답하고 있습니다"),
-        (None, false) => Check::new("엔진", None, "아직 물은 것이 없습니다"),
+        (Some(why), _) => Check::new(say!("Engine"), Some(false), why),
+        (None, true) => Check::new(say!("Engine"), Some(true), say!("It answers")),
+        (None, false) => Check::new(say!("Engine"), None, say!("Nothing was asked of it yet")),
     }
 }
 
@@ -122,18 +123,18 @@ fn server(view: &Value) -> Check {
         Some(why) => format!("{connection}. {why}"),
         None => connection,
     };
-    Check::new("서버 연결", well, text)
+    Check::new(say!("Connection to the server"), well, text)
 }
 
 /// The parts of the server that are not well, and the problems that it tells of.
 fn health(view: &Value) -> Check {
     let health = &view["health"];
     if let Some(trouble) = show::situation(&health["trouble"]) {
-        return Check::new("서버 상태", Some(false), trouble);
+        return Check::new(say!("State of the server"), Some(false), trouble);
     }
     let list = |name: &str| health[name].as_array().cloned().unwrap_or_default();
     if list("parts").is_empty() {
-        return Check::new("서버 상태", None, "아직 모릅니다");
+        return Check::new(say!("State of the server"), None, say!("Not known yet"));
     }
     let wrong: Vec<String> = list("parts")
         .iter()
@@ -143,30 +144,30 @@ fn health(view: &Value) -> Check {
         .collect();
     if wrong.is_empty() {
         Check::new(
-            "서버 상태",
+            say!("State of the server"),
             Some(true),
-            "서버, DB, NAS, 백업에 문제가 없습니다",
+            say!("Nothing is wrong with the server, the database, the NAS and the backup"),
         )
     } else {
-        Check::new("서버 상태", Some(false), wrong.join(" · "))
+        Check::new(say!("State of the server"), Some(false), wrong.join(" · "))
     }
 }
 
 fn captions(view: &Value) -> Check {
-    const NAME: &str = "캡션 컴퓨터";
+    let name = say!("Caption computers");
     let captions = &view["engine"]["captions"];
     let stuck = captions["stuck"] == true || captions["no_server"] == true;
     if let Some(using) = watch::caption_use(captions) {
         // `off` is a computer that rests because no photo waits.
         let trouble = captions["use"]["tone"] == "warn";
-        return Check::new(NAME, Some(!stuck && !trouble), using);
+        return Check::new(name, Some(!stuck && !trouble), using);
     }
     let computers = captions["computers"]
         .as_array()
         .cloned()
         .unwrap_or_default();
     if computers.is_empty() {
-        return Check::new(NAME, None, "정해 둔 컴퓨터가 없습니다");
+        return Check::new(name, None, say!("No computer was chosen"));
     }
     let each: Vec<String> = computers
         .iter()
@@ -180,7 +181,7 @@ fn captions(view: &Value) -> Check {
             )
         })
         .collect();
-    Check::new(NAME, Some(!stuck), each.join(", "))
+    Check::new(name, Some(!stuck), each.join(", "))
 }
 
 /// What is done now, or why nothing is and until when.
@@ -191,22 +192,22 @@ fn work(view: &Value) -> Check {
         let _ = write!(words, ". {why}");
     }
     if run["until"].is_number() {
-        let _ = write!(words, " 끝나는 때: {}", watch::ends(&run["until"]));
+        words += &say!(" Until: {time}", time = watch::ends(&run["until"]));
     }
     if let Some(refusal) = watch::refusal(&run["refusal"]) {
-        let _ = write!(words, ". 인스타그램에서 받은 오류: {refusal}");
+        words += &say!(". Error from Instagram: {refusal}", refusal);
     }
-    Check::new("하는 일", Some(run["state"] != "needs_you"), words)
+    Check::new(say!("Now"), Some(run["state"] != "needs_you"), words)
 }
 
 fn versions(view: &Value) -> Check {
-    let mut words = format!(
-        "클라이언트 {} (빌드 {})",
-        text(&view["version"]),
-        text(&view["build"])
+    let mut words = say!(
+        "Client {version} (build {build})",
+        version = text(&view["version"]),
+        build = text(&view["build"])
     );
     for (name, value) in [
-        ("서버", &view["serverVersion"]),
+        (say!("Server"), &view["serverVersion"]),
         ("DB", &view["databaseVersion"]),
     ] {
         if !value.is_null() {
@@ -222,7 +223,7 @@ fn versions(view: &Value) -> Check {
         let _ = write!(words, ". {why}");
     }
     Check::new(
-        "버전",
+        say!("Versions"),
         Some(mismatch.is_none() && update["state"] != "failed"),
         words,
     )
@@ -231,7 +232,8 @@ fn versions(view: &Value) -> Check {
 /// Only when a file of the app could not be read.
 fn unread(view: &Value) -> Option<Check> {
     let files = watch::unread(view);
-    (!files.is_empty()).then(|| Check::new("앱의 파일", Some(false), files.join(" · ")))
+    (!files.is_empty())
+        .then(|| Check::new(say!("Files of the app"), Some(false), files.join(" · ")))
 }
 
 fn write(folder: &Path, content: &str) -> io::Result<PathBuf> {
@@ -273,14 +275,14 @@ async fn ask(folder: &Path, what: &str) -> Result<Value, Failure> {
     let answer = channel::ask(folder, json!({"ask": what}));
     tokio::time::timeout(ANSWER, answer)
         .await
-        .map_err(|_| Failure::away("앱이 켜져 있지만 답하지 않습니다."))?
+        .map_err(|_| Failure::away(say!("The app is running but does not answer.")))?
 }
 
 pub(super) async fn run(folder: &Path, out: &Out) -> Done {
     if !folder.join("Operations").is_dir() {
-        return Err(Failure::away(
-            "이 컴퓨터에서 앱을 쓴 적이 없어 점검할 것이 없습니다.",
-        ));
+        return Err(Failure::away(say!(
+            "The app was never used on this computer, so there is nothing to check."
+        )));
     }
     let answer = ask(folder, "view").await;
     let mut checks = vec![app(&answer)];
@@ -298,30 +300,30 @@ pub(super) async fn run(folder: &Path, out: &Out) -> Done {
         checks.extend(unread(&view));
         let machine = ask(folder, "machine").await;
         let machine = machine.map(|answer| for_report(&answer["reading"]));
-        let _ = write!(
-            more,
-            "\n\n== 하는 일 ==\n{}\n\n== 서버 ==\n{}\n\n== 버전 ==\n{}\n\n== 이 컴퓨터 ==\n{}\n\n== 상태 (JSON) ==\n{:#}",
-            watch::words(&view),
-            watch::health(&view["health"]),
-            watch::version(&view),
-            machine.map_or_else(
-                |failure| failure.message,
-                |machine| watch::machine(&machine)
-            ),
-            view
+        let machine = machine.map_or_else(
+            |failure| failure.message,
+            |machine| watch::machine(&machine),
         );
+        for (title, text) in [
+            (say!("Now"), watch::words(&view)),
+            (say!("Server"), watch::health(&view["health"])),
+            (say!("Versions"), watch::version(&view)),
+            (say!("This computer"), machine),
+            (say!("State (JSON)"), format!("{view:#}")),
+        ] {
+            let _ = write!(more, "\n\n== {title} ==\n{text}");
+        }
     }
     let (found, errors) = checks::records(&app_folder::logs(folder));
     checks.push(errors);
     let summary = checks::summary(&checks);
-    let mut content = format!(
-        "MuseLens 점검 보고서\n만든 때: {}\n운영체제: {} {}\n\n\
-         이 파일은 이 컴퓨터에만 있고 어디로도 보내지 않았습니다. 비밀번호, 토큰, 쿠키, 주소의 서명 값, 사진은\n\
-         들어 있지 않습니다. 프로필 이름, 폴더 경로, 집 안의 서버 주소는 들어 있으니 다른 사람에게 줄 때 살펴보세요.\n\n\
-         == 요약 ==\n{summary}{more}\n\n== 기록 ==\n",
-        show::when(Utc::now()),
-        std::env::consts::OS,
-        std::env::consts::ARCH,
+    let mut content = say!(
+        "MuseLens check report\nMade at: {time}\nSystem: {system} {processor}\n\nThis file is only on this computer and was not sent anywhere. It holds no passwords, tokens, cookies,\nsignatures of addresses or photos. It does hold names of profiles, paths of folders and the address\nof the server at home, so look through it before you give it to somebody.\n\n== Summary ==\n{summary}{more}\n\n== Logs ==\n",
+        time = show::when(Utc::now()),
+        system = std::env::consts::OS,
+        processor = std::env::consts::ARCH,
+        summary,
+        more
     );
     for entry in &found {
         content += &logs::line(entry);
@@ -331,7 +333,11 @@ pub(super) async fn run(folder: &Path, out: &Out) -> Done {
     match write(folder, &content) {
         Ok(file) => {
             out.tell(&json!({"checks": facts, "file": file}), || {
-                format!("{summary}\n\n보고서: {}", file.display())
+                say!(
+                    "{summary}\n\nReport: {file}",
+                    file = file.display(),
+                    summary
+                )
             });
             Ok(())
         }
@@ -339,9 +345,10 @@ pub(super) async fn run(folder: &Path, out: &Out) -> Done {
         Err(error) => Err(Failure::new(
             Exit::Refused,
             "not_written",
-            format!(
-                "{summary}\n\n보고서 파일을 쓰지 못했습니다: {}",
-                crate::shared::show::why(&error)
+            say!(
+                "{summary}\n\nThe report file could not be written: {why}",
+                why = crate::shared::show::why(&error),
+                summary
             ),
         )
         .with(json!({"checks": facts}))),

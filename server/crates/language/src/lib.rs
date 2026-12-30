@@ -55,7 +55,12 @@ pub fn spoken() -> Language {
     }
 }
 
-const KOREAN: [&str; 1] = [include_str!("../ko/core.json")];
+const KOREAN: [&str; 4] = [
+    include_str!("../ko/core.json"),
+    include_str!("../ko/terminal.json"),
+    include_str!("../ko/cli.json"),
+    include_str!("../ko/ops.json"),
+];
 static CATALOG: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
     let read = |text| serde_json::from_str::<HashMap<_, _>>(text).unwrap_or_default();
     KOREAN.into_iter().flat_map(read).collect()
@@ -69,13 +74,24 @@ pub fn phrase(english: &'static str) -> &'static str {
     }
 }
 
+/// The words that a phrase has in the language of this program, for those that are only known
+/// while it runs, such as a help that clap has put together. None when it is not translated.
+pub fn translated(english: &str) -> Option<&'static str> {
+    match spoken() {
+        Language::English => None,
+        Language::Korean => CATALOG.get(english).map(String::as_str),
+    }
+}
+
 /// A phrase with its values. `say!` calls it.
 pub fn filled(english: &'static str, values: &[(&str, &dyn Display)]) -> String {
     let words = phrase(english);
     let of = |name: &str| values.iter().find(|(own, _)| *own == name);
-    let words = match words.split_once('|') {
-        Some((one, _)) if of("count").is_some_and(|(_, value)| value.to_string() == "1") => one,
-        Some((_, many)) => many,
+    // Without a count, a `|` is only itself, for example in a command to be copied.
+    let forms = of("count").zip(words.split_once('|'));
+    let words = match forms {
+        Some(((_, count), (one, _))) if count.to_string() == "1" => one,
+        Some((_, (_, many))) => many,
         None => words,
     };
     let mut said = String::with_capacity(words.len());
@@ -96,13 +112,15 @@ pub fn filled(english: &'static str, values: &[(&str, &dyn Display)]) -> String 
     said + rest
 }
 
-/// `say!("Saved")`, or `say!("Saved {count} photos", count = 3)` with a value for each name.
+/// `say!("Saved")`, or `say!("{count} photos of {who}", count = 3, who)` with a value for each name.
 #[macro_export]
 macro_rules! say {
     ($english:literal $(,)?) => { $crate::phrase($english) };
-    ($english:literal, $($name:ident = $value:expr),+ $(,)?) => {
-        $crate::filled($english, &[$((stringify!($name), &$value)),+])
+    ($english:literal, $($name:ident $(= $value:expr)?),+ $(,)?) => {
+        $crate::filled($english, &[$((stringify!($name), $crate::say!(@value $name $(= $value)?))),+])
     };
+    (@value $name:ident = $value:expr) => { &$value };
+    (@value $name:ident) => { &$name };
 }
 
 #[cfg(test)]
@@ -122,15 +140,13 @@ mod tests {
 
     #[test]
     fn every_phrase_is_translated_with_the_same_values() {
-        let count: usize = KOREAN
+        // The same phrase may stand in several files, but always with the same words.
+        for (english, korean) in KOREAN
             .into_iter()
-            .map(|text| {
-                serde_json::from_str::<HashMap<String, String>>(text)
-                    .unwrap()
-                    .len()
-            })
-            .sum();
-        assert!(count >= CATALOG.len() && !CATALOG.is_empty());
+            .flat_map(|text| serde_json::from_str::<HashMap<String, String>>(text).unwrap())
+        {
+            assert_eq!(CATALOG[&english], korean, "{english}");
+        }
         for (english, korean) in CATALOG.iter() {
             assert!(!korean.trim().is_empty(), "{english}");
             assert_eq!(names(english), names(korean), "{english}");
@@ -151,6 +167,7 @@ mod tests {
         assert_eq!(photos(1), "1 photo of {count}");
         assert_eq!(photos(0), "0 photos of {count}");
         assert_eq!(say!("{left} of {count}", count = 2), "{left} of 2");
+        assert_eq!(say!("{ops} units | sh", ops = "x"), "x units | sh");
         speak(Language::Korean);
         assert_eq!(say!("Paused"), "일시정지");
         assert_eq!(say!("Nobody translated this"), "Nobody translated this");

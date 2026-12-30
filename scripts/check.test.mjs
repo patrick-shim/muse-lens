@@ -10,7 +10,8 @@ import { closure, modules } from './uses.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const { layers } = JSON.parse(readFileSync(join(root, 'scripts/tidy.json'), 'utf8'));
-const server = execFileSync('bash', [join(root, 'scripts/check-server.sh'), 'list'], { encoding: 'utf8' }).trim().split('\n');
+// Only root has the last three in the list of the script.
+const server = [...new Set([...execFileSync('bash', [join(root, 'scripts/check-server.sh'), 'list'], { encoding: 'utf8' }).trim().split('\n'), 'backup', 'update', 'first'])];
 const tracked = execFileSync('git', ['-C', root, '-c', 'core.quotePath=false', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8', maxBuffer: 1 << 26 }).split('\0').filter((file) => file && existsSync(join(root, file)));
 const sources = new Map(tracked.map((file) => [file, readable(file) ? readFileSync(join(root, file), 'utf8') : '']));
 const all = checks(layers, server, sources);
@@ -52,6 +53,8 @@ test('a change runs what it touches and leaves out the rest', () => {
   has('scripts/publish.sh', ['publish', 'scripts'], ['engine:pace', 'cuts']);
   // What only a screen shows has nothing to do with how photos are saved, and what saves them has.
   has('server/crates/postgres/src/screens/administration.rs', ['typed:compact_runtime', 'tests:postgres', 'plans'], ['typed:gallery', 'cuts', 'arrivals', 'backup', 'update', 'zips', 'engine:base']);
+  // They only do what a trait of core asks for, and nobody names them.
+  has('server/crates/postgres/src/screens/photo_catalog.rs', ['typed:compact_runtime', 'tests:postgres'], ['typed:chosen', 'cuts', 'engine:base']);
   // The health of the server tells the progress, and every server that runs has its health.
   has('server/crates/postgres/src/screens/progress.rs', ['typed:web_views', 'tests:postgres', 'plans', 'slides', 'cuts'], ['typed:gallery', 'backup', 'update', 'zips', 'engine:base']);
   has('server/crates/postgres/src/collection/jobs.rs', ['cuts', 'arrivals', 'crowd', 'typed:compact_runtime'], ['typed:gallery', 'typed:phones', 'backup']);
@@ -96,16 +99,19 @@ test('the paths in the code say what uses what', () => {
     'a/low.rs': 'pub mod one;\npub mod two;\n',
     'a/low/one.rs': 'pub struct Shelf;\n#[cfg(test)]\nmod tests {\n    use crate::high::top;\n}\n',
     'a/low/two.rs': 'use super::one::Shelf;\nimpl Shelf {\n    pub fn count(&self) {}\n}\n',
+    'a/low/three.rs': 'use super::one::Shelf;\nimpl b::Sums for Shelf {\n    fn sum(&self) {}\n}\n',
     'a/high/top.rs': 'use crate::{\n    low::{one as first, two::{self}},\n};\n',
     'b/lib.rs': 'fn f(shelf: muselens_a::low::one::Shelf) { shelf.count() }\n',
+    'c/lib.rs': 'fn f(shelf: muselens_a::low::one::Shelf) { shelf.sum() }\n',
   }));
-  const graph = modules({ a: 'a', b: 'b' }, files);
+  const graph = modules({ a: 'a', b: 'b', c: 'c' }, files);
   const from = (name, tests) => [...closure(graph, [name], tests)].sort();
   assert.deepEqual(from('a/high/top'), ['a/high/top', 'a/low', 'a/low/one', 'a/low/two']);
   assert.deepEqual(from('a/low/one', false), ['a/low/one']);
   assert.deepEqual(from('a/low/one'), ['a/high/top', 'a/low', 'a/low/one', 'a/low/two']);
-  // It names only the type, and calls what another module adds to it.
+  // It names only the type, and calls what another module adds to it, also for a trait.
   assert.deepEqual(from('b'), ['a/low', 'a/low/one', 'a/low/two', 'b']);
+  assert.deepEqual(from('c'), ['a/low', 'a/low/one', 'a/low/three', 'c']);
 });
 
 test('only what the script of the server calls ok is done', () => {
