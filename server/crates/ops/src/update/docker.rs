@@ -235,7 +235,7 @@ impl Host for DockerHost<'_> {
 
     async fn back_up(&self, kept: bool) -> Result<()> {
         let path = if kept {
-            backup::create_before_change(self.settings).await?
+            backup::create_before_change(self.settings).await?.path
         } else {
             backup::create_scheduled(self.settings).await?.path
         };

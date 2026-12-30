@@ -5,11 +5,14 @@ pub(super) struct VerifiedBackup {
     pub(super) path: PathBuf,
     pub(super) manifest: BackupManifest,
 }
-pub async fn restore_list(settings: &DeploymentSettings, path: &Path) -> Result<()> {
-    let dump = Keys::of(settings)?.open(open_private(path, MAX_BACKUP_BYTES)?)?;
+/// Reads a dump from its beginning to its end, with every record in it, and writes nothing.
+pub async fn read_through(settings: &DeploymentSettings, path: &Path) -> Result<()> {
+    let dump = sealing::open(settings, open_private(path, MAX_BACKUP_BYTES)?)?;
     let arguments = process::arguments(&[
         "run",
         "--rm",
+        "--log-driver",
+        "none",
         "--interactive",
         "--read-only",
         "--cap-drop",
@@ -32,10 +35,9 @@ pub async fn restore_list(settings: &DeploymentSettings, path: &Path) -> Result<
         ),
         &settings.postgres_client_image,
         "pg_restore",
-        "--list",
+        "--file=/dev/null",
     ]);
-    // All of it is read, though the list stands at its beginning: so it opens to the end.
-    process::docker_in(&arguments, Duration::from_secs(600), dump).await
+    process::docker_in(&arguments, Duration::from_secs(3600), dump).await
 }
 pub async fn verify(settings: &DeploymentSettings, path: &Path) -> Result<PathBuf> {
     Ok(verified_set(settings, path).await?.path)
@@ -133,7 +135,7 @@ pub(super) async fn whole_set(
             "The backup checksum does not match its immutable evidence.",
         ));
     }
-    restore_list(settings, path).await?;
+    read_through(settings, path).await?;
     Ok(VerifiedBackup {
         path: path.to_owned(),
         manifest,

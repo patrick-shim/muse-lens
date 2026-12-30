@@ -343,6 +343,7 @@ async fn work(
             before_change,
         } => {
             let mut copied = None;
+            let mut locked = None;
             let path = if let Some(path) = verify {
                 backup::verify(&settings, &path).await?
             } else if scheduled {
@@ -386,18 +387,27 @@ async fn work(
                 } else {
                     backup::copies::none_expected(&settings);
                 }
+                locked = Some(made.locked);
                 made.path
             } else if before_change {
-                backup::create_before_change(&settings).await?
+                let made = backup::create_before_change(&settings).await?;
+                locked = Some(made.locked);
+                made.path
             } else {
-                backup::create(&settings).await?
+                let made = backup::create(&settings).await?;
+                locked = Some(made.locked);
+                made.path
             };
             tracing::info!(
                 event = "backup_made",
                 copied,
+                locked,
                 "The backup is whole and checked"
             );
             let mut facts = json!({"result": "backup-ok", "path": path});
+            if let Some(locked) = locked {
+                facts["locked"] = locked.into();
+            }
             if let Some(copied) = copied {
                 facts["copied"] = copied.into();
             }

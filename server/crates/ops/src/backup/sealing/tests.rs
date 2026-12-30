@@ -126,6 +126,24 @@ fn a_new_key_leaves_the_backups_of_the_old_one_readable() {
     assert_eq!(opened(&keys, &after).unwrap(), b"after");
 }
 #[test]
+fn an_old_key_that_is_entered_only_opens() {
+    let (old, place) = (place(), place());
+    let theirs = old.locking();
+    let before = old.write("before", &sealed(&theirs, b"before"));
+    let mut keys = place.locking();
+    let current = keys.locked_to();
+    keys.make().unwrap();
+    let waiting = keys.shown().unwrap().to_owned();
+    keys.enter(theirs.shown().unwrap()).unwrap();
+    let mut keys = place.keys();
+    assert_eq!(keys.locked_to(), current);
+    assert_eq!(keys.shown(), Some(waiting.as_str()));
+    assert_eq!(opened(&keys, &before).unwrap(), b"before");
+    keys.saved(&end(&keys)).unwrap();
+    assert_eq!(keys.shown(), Some(waiting.as_str()));
+    assert_ne!(keys.locked_to(), current);
+}
+#[test]
 fn another_computer_opens_it_with_the_key_that_was_kept() {
     let (old, new) = (place(), place());
     let keys = old.locking();

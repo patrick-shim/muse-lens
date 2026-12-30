@@ -543,7 +543,13 @@ muselens-ops … recovery-key                        # whether they are, and wit
 - Nothing is locked before `--saved`. Backups from before stay as they are and can still be read.
 - `--new` makes another key, which takes over once `--saved` confirms it. Keep the older one too, as
   the older backups need it.
+- When the key is gone from the server while locked backups lie there, a new backup is still made, but
+  it is **not locked**, and the run says so as an error (`backup_not_locked`). The answer with
+  `--json` tells `locked` each time. Enter the kept key again to go on.
+- When `recovery-keys.json` is broken, no backup is made until it is moved away and the kept key is
+  entered. Backups that are not locked can be checked and restored all the while.
 - `--enter-file FILE` gives a kept key to another computer, `-` reads it from the keyboard or a pipe.
+  Beside a key that is in use it only opens older backups: new ones stay locked with the key in use.
 - The files are those of [age](https://age-encryption.org): `age --decrypt --identity KEYFILE x.dump`
   opens one without this program. SHA-256 and `sha256sum -c` are of the locked file.
 - A program from before this command neither reads nor counts nor removes locked backups, and makes

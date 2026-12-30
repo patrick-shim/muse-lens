@@ -19,6 +19,8 @@ use std::{
 
 /// Beside the settings, in a folder that only the operator can read.
 const FILE: &str = "recovery-keys.json";
+/// How the file begins while it is being written. The copy of the settings leaves out all of these.
+const UNFINISHED: &str = ".recovery-keys.";
 const LOCK: &str = ".recovery-keys.lock";
 const LIMIT: u64 = 65_536;
 const HEADER: &[u8] = b"age-encryption.org/";
@@ -42,11 +44,13 @@ impl Kept {
 #[derive(Default, Serialize, Deserialize)]
 struct Kepts {
     version: u32,
-    /// The oldest first. None is ever taken out, as backups may need it.
+    /// The newest of them that is kept elsewhere locks. None is ever taken out, as backups may need it.
     keys: Vec<Kept>,
 }
 fn broken() -> Error {
-    Error::broken("The file with the recovery keys cannot be read.")
+    Error::broken(
+        "The file with the recovery keys (recovery-keys.json beside the settings) cannot be read. Move it away and enter the key that you kept: muselens-ops recovery-key --enter-file FILE",
+    )
 }
 
 /// The recovery keys of this server.
@@ -129,7 +133,7 @@ impl Keys {
             return Ok(());
         }
         let key = Identity::generate().to_string();
-        self.add(key.expose_secret().to_owned(), None)
+        self.add(self.kept.len(), key.expose_secret().to_owned(), None)
     }
     /// The owner types the end of the key from where it is kept.
     pub fn saved(&mut self, end: &str) -> Result<()> {
@@ -148,7 +152,8 @@ impl Keys {
             }
         })
     }
-    /// A key that comes from where it was kept, on a computer that does not have it.
+    /// A key that comes from where it was kept, on a computer that does not have it. Beside
+    /// other keys it only opens what it locked: the one in use, and one that waits, stay so.
     pub fn enter(&mut self, key: &str) -> Result<()> {
         let key = key.trim().to_ascii_uppercase();
         let identity = Identity::from_str(&key).map_err(|_| {
@@ -162,15 +167,18 @@ impl Keys {
                 });
             }
         }
-        self.add(key, Some(Utc::now()))
+        self.add(0, key, Some(Utc::now()))
     }
-    fn add(&mut self, key: String, saved_at: Option<DateTime<Utc>>) -> Result<()> {
+    fn add(&mut self, place: usize, key: String, saved_at: Option<DateTime<Utc>>) -> Result<()> {
         self.change(|kept| {
-            kept.push(Kept {
-                key,
-                made_at: Utc::now(),
-                saved_at,
-            });
+            kept.insert(
+                place,
+                Kept {
+                    key,
+                    made_at: Utc::now(),
+                    saved_at,
+                },
+            );
         })
     }
     /// Whole or not at all: a part of this file would lose every backup.
@@ -189,7 +197,10 @@ impl Keys {
             keys: kept.clone(),
         })
         .map_err(|_| Error::internal("Encoding failed."))?;
-        let mut file = tempfile::NamedTempFile::new_in(&self.folder).map_err(failed)?;
+        let mut file = tempfile::Builder::new()
+            .prefix(UNFINISHED)
+            .tempfile_in(&self.folder)
+            .map_err(failed)?;
         file.write_all(&text).map_err(failed)?;
         file.as_file().sync_all().map_err(failed)?;
         file.persist(self.folder.join(FILE))
@@ -239,6 +250,15 @@ impl Keys {
         let count = opened.read(&mut first).map_err(unread)?;
         first.truncate(count);
         Ok(Box::new(std::io::Cursor::new(first).chain(opened)))
+    }
+}
+/// Reads a dump. The keys are only asked for when it is locked, so what is open stays readable
+/// also when their file is broken.
+pub fn open(settings: &DeploymentSettings, mut file: File) -> Result<Box<dyn Read + Send>> {
+    if is_locked(&mut file)? {
+        Keys::of(settings)?.open(file)
+    } else {
+        Ok(Box::new(file))
     }
 }
 /// Whether a file is locked, by its first bytes. It is at its beginning again afterwards.

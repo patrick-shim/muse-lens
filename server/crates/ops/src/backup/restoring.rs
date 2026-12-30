@@ -96,7 +96,7 @@ async fn load(
             "--no-owner",
             "--no-acl",
         ]));
-        let dump = Keys::of(settings)?.open(open_private(&set.path, MAX_BACKUP_BYTES)?)?;
+        let dump = sealing::open(settings, open_private(&set.path, MAX_BACKUP_BYTES)?)?;
         process::docker_in(&arguments, Duration::from_secs(3600), dump).await
     }
     .await;

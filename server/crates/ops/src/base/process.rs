@@ -90,20 +90,21 @@ pub async fn docker(arguments: &[OsString], timeout: Duration) -> Result<Vec<u8>
 }
 
 /// Hands `take` what the command writes, however much it is. It counts only when the command
-/// ended well too.
+/// ended well too. `arguments` begin with `run`, here and in `docker_in`.
 pub async fn docker_out(
     arguments: &[OsString],
     timeout: Duration,
     take: impl FnOnce(File) -> Result<()> + Send + 'static,
 ) -> Result<()> {
-    let mut command = quiet(OsStr::new("docker"), arguments);
+    let (name, arguments) = named(arguments);
+    let mut command = quiet(OsStr::new("docker"), &arguments);
     command.stdout(Stdio::piped());
     let mut child = started(command)?;
     let written = child
         .stdout
         .take()
         .and_then(|pipe| pipe.into_owned_fd().ok());
-    piped(child, written, timeout, take).await
+    ended(&name, piped(child, written, timeout, take).await).await
 }
 
 /// Gives the command `from` to read. All of `from` is read, also when the command has enough
@@ -113,14 +114,15 @@ pub async fn docker_in(
     timeout: Duration,
     mut from: Box<dyn Read + Send>,
 ) -> Result<()> {
-    let mut command = quiet(OsStr::new("docker"), arguments);
+    let (name, arguments) = named(arguments);
+    let mut command = quiet(OsStr::new("docker"), &arguments);
     command.stdin(Stdio::piped());
     let mut child = started(command)?;
     let read = child
         .stdin
         .take()
         .and_then(|pipe| pipe.into_owned_fd().ok());
-    piped(child, read, timeout, move |pipe| {
+    let done = piped(child, read, timeout, move |pipe| {
         let mut pipe = Some(pipe);
         let mut part = vec![0; 64 * 1024];
         loop {
@@ -141,7 +143,25 @@ pub async fn docker_in(
             }
         }
     })
-    .await
+    .await;
+    ended(&name, done).await
+}
+
+/// Gives the container of a `run` a name, to end it by.
+fn named(arguments: &[OsString]) -> (String, Vec<OsString>) {
+    let name = format!("muselens-ops-{}", uuid::Uuid::new_v4());
+    let mut arguments = arguments.to_vec();
+    arguments.splice(1..1, ["--name".into(), OsString::from(&name)]);
+    (name, arguments)
+}
+/// Ending the command does not end its container, which would go on and hold its locks in the
+/// database.
+async fn ended(name: &str, done: Result<()>) -> Result<()> {
+    if done.is_err() {
+        let remove = self::arguments(&["rm", "--force", "--volumes", name]);
+        let _ = docker(&remove, Duration::from_secs(60)).await;
+    }
+    done
 }
 
 async fn piped(

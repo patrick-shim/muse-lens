@@ -124,6 +124,20 @@ grep -q '"format_version":3.*"locked_to":"age1' "$newest.manifest.json" || fail 
 [[ $(stat -c '%a %u' "$work/private/recovery-keys.json") == "600 $uid" ]] || fail 'the file of the key'
 ops --verify "$newest" >/dev/null || fail 'the locked backup was not verified'
 
+echo '== a key that is gone or broken is told, and what is open stays readable'
+kept=$work/private/recovery-keys.json
+mv "$kept" "$work/private/away"
+open=$(made 2> "$work/error") || fail 'a backup without the key'
+grep -q 'NOT locked' "$work/error" || { cat "$work/error"; fail 'nobody is told that the new backup is not locked'; }
+[[ $(head -c 5 "$open") == PGDMP ]] || fail 'the backup without a key'
+if ops --verify "$newest" >/dev/null 2>&1; then fail 'a locked backup was verified without its key'; fi
+install -o $uid -g $uid -m 600 <(echo '{"vers') "$kept"
+ops --verify "$open" >/dev/null || fail 'a broken key file keeps an open backup from being read'
+if ops > "$work/error" 2>&1; then fail 'a backup beside a broken key file'; fi
+grep -q 'Move it away' "$work/error" || { cat "$work/error"; fail 'what to do with a broken key file'; }
+mv "$work/private/away" "$kept"
+rm "$open" "$open".*
+
 echo '== a new PostgreSQL gets the lost database back by one command'
 before=$(inventory | run_sql)
 new_address=$range.11

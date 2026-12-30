@@ -48,9 +48,9 @@ fn shown(keys: &Keys) -> (Value, String) {
     let key = keys.shown().unwrap_or_default();
     let waits = keys.state().waits;
     let next = if waits {
-        "\nKeep it in a password manager, then: muselens-ops recovery-key --saved LAST-SIX-CHARACTERS"
+        "\nKeep it in a password manager, then: muselens-ops recovery-key --saved LAST-SIX-CHARACTERS\nIf this server and the key are both lost, nobody can open the locked backups."
     } else {
-        ""
+        "\nIf this server and the key are both lost, nobody can open the locked backups."
     };
     (
         json!({"result": "recovery-key", "key": key, "waits": waits}),
@@ -61,7 +61,9 @@ fn shown(keys: &Keys) -> (Value, String) {
 fn state(keys: &Keys) -> Result<(Value, String)> {
     let state = keys.state();
     let locks = match (&state.locked_to, state.waits) {
-        (Some(key), false) => format!("backups are locked to {key}"),
+        (Some(key), false) => format!(
+            "backups are locked to {key}. If this server and the key are both lost, nobody can open them"
+        ),
         (Some(key), true) => format!("backups are locked to {key}, a new key waits for --saved"),
         (None, true) => "backups are not locked, the key waits for --saved".into(),
         (None, false) => "backups are not locked, begin with --show".into(),

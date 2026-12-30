@@ -45,7 +45,7 @@ use publication::*;
 use sealing::Keys;
 use verification::*;
 
-pub use creation::{ScheduledBackup, create, create_before_change, create_scheduled};
+pub use creation::{MadeBackup, create, create_before_change, create_scheduled};
 pub use verification::verify;
 
 const MAX_BACKUP_BYTES: u64 = 1024 * 1024 * 1024 * 1024;

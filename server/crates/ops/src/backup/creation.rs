@@ -9,9 +9,12 @@ pub(super) enum Origin {
     Change,
     Schedule,
 }
-/// A verified scheduled set and the number of older ones that could not be proven whole.
-pub struct ScheduledBackup {
+/// A verified set, and what is worth telling about it.
+pub struct MadeBackup {
     pub path: PathBuf,
+    /// Only the recovery key opens it.
+    pub locked: bool,
+    /// Older scheduled ones that could not be proven whole.
     pub unverified_sets: usize,
     /// Remains of killed runs that this account could not clear.
     pub uncleared_leftovers: usize,
@@ -19,19 +22,19 @@ pub struct ScheduledBackup {
     pub noted: bool,
 }
 /// A backup an operator asked for. Nothing ever removes it.
-pub async fn create(settings: &DeploymentSettings) -> Result<PathBuf> {
-    Ok(create_set(settings, Origin::Operator).await?.path)
+pub async fn create(settings: &DeploymentSettings) -> Result<MadeBackup> {
+    create_set(settings, Origin::Operator).await
 }
 /// The one that a change of the database goes back to. Nothing removes it here either. The
 /// change waits for it, so copying it is left to a later step.
-pub async fn create_before_change(settings: &DeploymentSettings) -> Result<PathBuf> {
-    Ok(create_set(settings, Origin::Change).await?.path)
+pub async fn create_before_change(settings: &DeploymentSettings) -> Result<MadeBackup> {
+    create_set(settings, Origin::Change).await
 }
 /// The daily backup: create, verify, then keep the newest scheduled sets.
-pub async fn create_scheduled(settings: &DeploymentSettings) -> Result<ScheduledBackup> {
+pub async fn create_scheduled(settings: &DeploymentSettings) -> Result<MadeBackup> {
     create_set(settings, Origin::Schedule).await
 }
-async fn create_set(settings: &DeploymentSettings, origin: Origin) -> Result<ScheduledBackup> {
+async fn create_set(settings: &DeploymentSettings, origin: Origin) -> Result<MadeBackup> {
     let directory = Directory::open(&settings.backup_directory, true, true)?;
     let alone = directory.lock_exclusive();
     if alone.is_err() {
@@ -65,8 +68,15 @@ async fn create_set(settings: &DeploymentSettings, origin: Origin) -> Result<Sch
             .write_service_file(&service, "muselens_core")?;
         let keys = Keys::of(settings)?;
         let locked_to = keys.locked_to();
+        if locked_to.is_none() && any_locked(&directory)? {
+            // An open backup is better than none, but nobody may believe that it is locked.
+            tracing::error!(
+                event = "backup_not_locked",
+                "Older backups are locked, but the recovery key is gone from this server: the new backup is NOT locked. Enter the key that you kept: muselens-ops recovery-key --enter-file FILE"
+            );
+        }
         let state = copy_database(settings, &service, keys, pending.writer()?).await?;
-        restore_list(settings, &pending_path).await?;
+        read_through(settings, &pending_path).await?;
         let digest = checksum_file(&pending_path, pending.open_verified(MAX_BACKUP_BYTES)?)?;
         let manifest = BackupManifest {
             format_version: BackupManifest::version(locked_to.as_ref()),
@@ -103,10 +113,24 @@ async fn create_set(settings: &DeploymentSettings, origin: Origin) -> Result<Sch
             .note_backup(&verified.manifest.created_at.into())
             .is_ok()
     });
-    Ok(ScheduledBackup {
+    Ok(MadeBackup {
         path: verified.path,
+        locked: verified.manifest.locked_to.is_some(),
         unverified_sets,
         uncleared_leftovers,
         noted,
     })
+}
+/// Whether a set that lies here is locked, by what its manifest says.
+fn any_locked(directory: &Directory) -> Result<bool> {
+    #[derive(Deserialize)]
+    struct Lock {
+        locked_to: Option<String>,
+    }
+    Ok(bound::names(directory)?
+        .iter()
+        .filter(|name| name.ends_with(".dump.manifest.json"))
+        .filter_map(|name| read_private(&directory.path().join(name), 1_048_576).ok())
+        .filter_map(|text| serde_json::from_slice::<Lock>(&text).ok())
+        .any(|lock| lock.locked_to.is_some()))
 }
