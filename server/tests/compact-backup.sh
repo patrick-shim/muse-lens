@@ -88,6 +88,8 @@ grep -q 'another database version' "$work/error" || { cat "$work/error"; fail 'w
 cp -p "$work/manifest" "$newest.manifest.json"
 
 echo '== the newest set restores with equal content'
+# The fixture numbers its settings itself.
+run_sql -c "SELECT setval('library.settings_id_seq',100)" >/dev/null
 run_sql -c "INSERT INTO library.clients(kind,name,os_name,protocol_version,created_at,enabled) VALUES('desktop','fixture','macos',1,now(),true)"
 newest=$(made --scheduled) || fail 'a backup with a computer'
 inventory() {
@@ -326,15 +328,24 @@ chmod 755 "$work/bin/docker"
 if operator_path="$work/bin:$PATH" rehearse > "$work/said"; then fail 'a trial without a container'; fi
 rm "$work/bin/docker"
 [[ $(cat "$note") == "$proven" ]] || fail 'a trial that could not be made says that the backup is broken'
-# Whole by its digests and with its list, but the records end in the middle.
 cut=$work/backups/cut
 as_operator mkdir -m 700 "$cut"
 for end in '' .sha256 .manifest.json; do mv "$manual$end" "$cut/"; as_operator cp -p "$cut/${manual##*/}$end" "$manual$end"; done
+digested() {
+    local old new
+    old=$(cut -c 1-64 "$manual.sha256") new=$(sha256sum < "$manual" | cut -c 1-64)
+    sed -i "s/$old/$new/" "$manual.sha256" "$manual.manifest.json"
+}
+# Its digests are right, but the records end in the middle.
 truncate -s $(($(stat -c %s "$manual") / 2)) "$manual"
-old=$(cut -c 1-64 "$manual.sha256") new=$(sha256sum < "$manual" | cut -c 1-64)
-sed -i "s/$old/$new/" "$manual.sha256" "$manual.manifest.json"
-ops --verify "$manual" >/dev/null || fail 'the set has to look whole'
+digested
+if ops --verify "$manual" >/dev/null 2>&1; then fail 'half of the records were verified'; fi
 if rehearse "$manual" > "$work/said"; then fail 'half of the records passed the trial'; fi
+# Every record can be read, but the tables for them are not there.
+docker exec "$name" pg_dump -U postgres --format=custom --data-only muselens_db > "$manual"
+digested
+ops --verify "$manual" >/dev/null || fail 'the set has to look whole'
+if rehearse "$manual" > "$work/said"; then fail 'records without tables passed the trial'; fi
 grep -q 'could not be restored' "$work/said" || { cat "$work/said"; fail 'why the trial failed'; }
 for end in '' .sha256 .manifest.json; do mv "$cut/${manual##*/}$end" "$manual$end"; done
 rmdir "$cut"
