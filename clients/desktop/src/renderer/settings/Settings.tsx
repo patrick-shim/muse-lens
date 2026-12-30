@@ -9,6 +9,9 @@ import { Enroll } from '../connecting/Enroll';
 import { useEscape } from '../parts/hooks';
 import { PhotoChoice } from './PhotoChoice';
 import { PhotoLine } from './PhotoLine';
+import { settingWords } from '../../../../../ui/src/words/app-settings';
+import { LANGUAGES, nameOf } from '../../../../../ui/src/words/language';
+import { say } from '../../shared/words/say';
 
 export function Settings({ view, onCollect }: { view: AppView; /** The sign-in is on the collect screen. */ onCollect: () => void }) {
   const { engine, choice, trial } = view;
@@ -23,10 +26,10 @@ export function Settings({ view, onCollect }: { view: AppView; /** The sign-in i
   if (page === 'dropped') return <DroppedPhotos profiles={view.directory} found={view.dropped ?? 0} now={engine.photos.counts.noPerson} onBack={back} />;
   return (
     <main className="settings-page" data-screen="">
-      <PageHead title="설정" lead="아무것도 바꾸지 않아도 잘 동작합니다." />
+      <PageHead title={say('Settings')} lead={say('It works well without changing anything.')} />
       {view.mismatch && <ProblemNotice words={situation(view.mismatch)} />}
       {engine.joining.needed && (
-        <Panel title="서버 연결">
+        <Panel title={say('Connection to the server')}>
           <Enroll joining={engine.joining} />
         </Panel>
       )}
@@ -45,13 +48,13 @@ export function Settings({ view, onCollect }: { view: AppView; /** The sign-in i
 
 function Collecting({ view: { speed, settings } }: { view: AppView }) {
   return (
-    <Panel title="수집">
+    <Panel title={say('Collection')}>
       {speed && <PaceSettings pace={speed} busy={speed.busy} onChange={(change) => paceCommands(change).forEach(ask)} />}
-      <SettingRow title={platform() === 'windows' ? 'PC를 켜면 자동으로 이어서 수집' : 'Mac을 켜면 자동으로 이어서 수집'} note="앱이 저절로 켜져 하던 수집을 이어서 합니다. 일시정지한 수집은 그대로 둡니다.">
-        <Switch label="켜면 자동으로 이어서 수집" checked={settings.autoResume} onChange={(on) => ask({ type: 'auto-resume', on })} />
+      <SettingRow title={platform() === 'windows' ? say('Go on collecting when the PC starts') : say('Go on collecting when the Mac starts')} note={say('The app starts by itself and goes on with the collection it was at. A paused collection stays paused.')}>
+        <Switch label={say('Go on collecting after a start')} checked={settings.autoResume} onChange={(on) => ask({ type: 'auto-resume', on })} />
       </SettingRow>
-      <SettingRow title="수집이 끝나면 알림 받기">
-        <Switch label="수집이 끝나면 알림 받기" checked={settings.notify} onChange={(on) => ask({ type: 'notify', on })} />
+      <SettingRow title={say('Notify when collecting has ended')}>
+        <Switch label={say('Notify when collecting has ended')} checked={settings.notify} onChange={(on) => ask({ type: 'notify', on })} />
       </SettingRow>
     </Panel>
   );
@@ -59,27 +62,30 @@ function Collecting({ view: { speed, settings } }: { view: AppView }) {
 
 function Looks({ view: { settings } }: { view: AppView }) {
   return (
-    <Panel title="창과 화면">
-      <SettingRow title="화면 모양">
+    <Panel title={say('Window and look')}>
+      <SettingRow title={say('Appearance')}>
         <Segmented
-          label="화면 모양"
+          label={say('Appearance')}
           value={settings.theme}
           onChange={(theme) => ask({ type: 'theme', theme })}
           options={[
-            { value: 'system', label: '시스템' },
-            { value: 'light', label: '밝게' },
-            { value: 'dark', label: '어둡게' },
+            { value: 'system', label: say('System') },
+            { value: 'light', label: say('Light') },
+            { value: 'dark', label: say('Dark') },
           ]}
         />
       </SettingRow>
-      <SettingRow title="최소화된 채로 켜기" note="켜거나 새 버전으로 바뀔 때 창이 저절로 올라오지 않습니다.">
-        <Switch label="최소화된 채로 켜기" checked={settings.startMinimized} onChange={(on) => ask({ type: 'start-minimized', on })} />
+      <SettingRow title={settingWords('language')}>
+        <Segmented label={settingWords('language')} value={settings.language} onChange={(language) => ask({ type: 'language', language })} options={LANGUAGES.map((value) => ({ value, label: nameOf(value) }))} />
       </SettingRow>
-      <SettingRow title="쓰지 않으면 창 최소화하기" note="창만 내려가고 수집은 계속합니다.">
-        <Segmented label="쓰지 않으면 창 최소화하기" value={String(settings.autoMinimize)} onChange={(value) => ask({ type: 'auto-minimize', minutes: MINUTES.find((m) => String(m) === value)! })} options={MINUTES.map((m) => ({ value: String(m), label: m ? `${m}분` : '안 함' }))} />
+      <SettingRow title={say('Start minimized')} note={say('The window does not come up by itself when the app starts or changes to a new version.')}>
+        <Switch label={say('Start minimized')} checked={settings.startMinimized} onChange={(on) => ask({ type: 'start-minimized', on })} />
       </SettingRow>
-      <SettingRow title="메뉴 아래 계기판 보기">
-        <Switch label="메뉴 아래 계기판 보기" checked={settings.ticker} onChange={(on) => ask({ type: 'ticker', on })} />
+      <SettingRow title={say('Minimize the window when it is not used')} note={say('Only the window goes down, and collecting goes on.')}>
+        <Segmented label={say('Minimize the window when it is not used')} value={String(settings.autoMinimize)} onChange={(value) => ask({ type: 'auto-minimize', minutes: MINUTES.find((m) => String(m) === value)! })} options={MINUTES.map((m) => ({ value: String(m), label: m ? say('{minutes} min', { minutes: m }) : say('Never') }))} />
+      </SettingRow>
+      <SettingRow title={say('Show the instruments below the menu')}>
+        <Switch label={say('Show the instruments below the menu')} checked={settings.ticker} onChange={(on) => ask({ type: 'ticker', on })} />
       </SettingRow>
     </Panel>
   );
@@ -87,19 +93,19 @@ function Looks({ view: { settings } }: { view: AppView }) {
 
 function Kept({ view: { settings } }: { view: AppView }) {
   return (
-    <Panel title="사진과 기록">
-      <SettingRow title="저장한 사진" note="서버의 갤러리를 엽니다.">
+    <Panel title={say('Photos and records')}>
+      <SettingRow title={say('Saved photos')} note={say('Opens the gallery of the server.')}>
         <Button icon="external-link" onClick={() => ask({ type: 'server-screen', screen: 'gallery' })}>
-          갤러리 열기
+          {say('Open the gallery')}
         </Button>
       </SettingRow>
-      <SettingRow title="서버 화면" note="진행 상황, 사진 정리, 연결된 컴퓨터, 서버의 설정을 봅니다.">
+      <SettingRow title={say('Server screens')} note={say('Progress, photo cleanup, connected computers and the settings of the server.')}>
         <Button icon="external-link" onClick={() => ask({ type: 'server-screen', screen: 'progress' })}>
-          서버 화면 열기
+          {say('Open the server screens')}
         </Button>
       </SettingRow>
-      <SettingRow title="자세한 기록 남기기" note="문제의 원인을 찾을 때만 켭니다. 다음 수집부터 남깁니다.">
-        <Switch label="자세한 기록 남기기" checked={settings.detailedTracing} onChange={(on) => ask({ type: 'detailed-tracing', on })} />
+      <SettingRow title={say('Keep detailed logs')} note={say('Turn this on only to find the cause of a problem. It counts from the next collection on.')}>
+        <Switch label={say('Keep detailed logs')} checked={settings.detailedTracing} onChange={(on) => ask({ type: 'detailed-tracing', on })} />
       </SettingRow>
     </Panel>
   );

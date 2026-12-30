@@ -6,6 +6,7 @@ import { SITUATIONS } from '../../../../../ui/src/words/situations';
 import type { HealthView } from '../../shared/view';
 import { failedHere } from './directory';
 import type { AskServer } from './server-routes';
+import { say } from '../../shared/words/say';
 
 /** Each question starts a program. One that was away is looked for sooner. */
 const EVERY = 60_000;
@@ -85,7 +86,7 @@ export class Health {
     if (failedHere(answer)) return { ...at, trouble: 'engine_silent', parts: [], problems: [] };
     if (status === 503)
       return (body as { code?: unknown } | undefined)?.code === 'database_unavailable'
-        ? without('database_away', 'database', { part: 'server', tone: 'ok', text: '켜져 있습니다' })
+        ? without('database_away', 'database', { part: 'server', tone: 'ok', text: say('It is on') })
         : without('server_starting', 'server');
     if (status === 0 || status === 502 || status === 504) return without('server_away', 'server');
     // A server from before this, or one that does not know this computer.

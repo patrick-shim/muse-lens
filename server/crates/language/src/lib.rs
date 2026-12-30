@@ -21,7 +21,7 @@ pub enum Language {
 impl Language {
     pub const ALL: [Self; 2] = [Self::English, Self::Korean];
     /// As it stands in the settings and on the command line.
-    pub fn name(self) -> &'static str {
+    pub const fn name(self) -> &'static str {
         match self {
             Self::English => "en",
             Self::Korean => "ko",
@@ -37,11 +37,16 @@ pub const VARIABLE: &str = "MUSELENS_LANGUAGE";
 /// Without a choice. English takes its place once every text is translated.
 pub const DEFAULT: Language = Language::Korean;
 
-static SPOKEN: LazyLock<AtomicU8> = LazyLock::new(|| {
-    let chosen = std::env::var(VARIABLE).ok();
-    let language = chosen.as_deref().and_then(Language::named);
-    AtomicU8::new(language.unwrap_or(DEFAULT) as u8)
-});
+/// What the environment of this program asks for.
+pub fn asked() -> Option<Language> {
+    std::env::var(VARIABLE)
+        .ok()
+        .as_deref()
+        .and_then(Language::named)
+}
+
+static SPOKEN: LazyLock<AtomicU8> =
+    LazyLock::new(|| AtomicU8::new(asked().unwrap_or(DEFAULT) as u8));
 
 /// The language of this program from now on.
 pub fn speak(language: Language) {

@@ -22,7 +22,7 @@ use axum::{
 use muselens_core::{
     Error, Result,
     base::retry::Backoff,
-    computers::{numbers::Offers, server_identity::ServerKeyHash},
+    computers::{app_settings::AppSettingsStore, numbers::Offers, server_identity::ServerKeyHash},
     services::{
         control::Readiness,
         web_views::{MaintenanceDesk, ProgressReader},
@@ -161,6 +161,10 @@ pub async fn api_application(
         max_json_bytes: settings.max_json_bytes,
         max_upload_bytes: settings.max_upload_bytes as i64,
     };
+    let app_settings: Arc<dyn AppSettingsStore> = Arc::new(
+        pg::computers::app_settings::AppSettingsRepository::new(pool.clone()),
+    );
+    tokio::spawn(crate::speech::follow(Arc::clone(&app_settings)));
     let (board, hears) = pg::computers::board::SharedBoard::new(pool.clone());
     tokio::spawn(hears);
     let board = Arc::new(board);
@@ -198,9 +202,7 @@ pub async fn api_application(
     }))
     .merge(web_v1::settings_router(web_v1::AppsOwnSettings {
         agents: Arc::clone(&state.agents),
-        settings: Arc::new(pg::computers::app_settings::AppSettingsRepository::new(
-            pool.clone(),
-        )),
+        settings: app_settings,
     }))
     .merge(web_v1::own_computer_router(web_v1::OwnComputer {
         agents: Arc::clone(&state.agents),
@@ -316,6 +318,10 @@ async fn administration(
     let desk: Arc<dyn MaintenanceDesk> = Arc::new(
         pg::base::maintenance::MaintenanceRepository::new(pool.clone()),
     );
+    let app_settings: Arc<dyn AppSettingsStore> = Arc::new(
+        pg::computers::app_settings::AppSettingsRepository::new(pool.clone()),
+    );
+    tokio::spawn(crate::speech::follow(Arc::clone(&app_settings)));
     let (board, hears) = pg::computers::board::SharedBoard::new(pool.clone());
     tokio::spawn(hears);
     let board = Arc::new(board);
@@ -343,9 +349,7 @@ async fn administration(
                 pool.clone(),
             )),
             progress,
-            settings: Arc::new(pg::computers::app_settings::AppSettingsRepository::new(
-                pool.clone(),
-            )),
+            settings: app_settings,
             updates: crate::base::updates::Updates::new(settings.updates.as_deref()),
             maintenance: desk,
             phones,

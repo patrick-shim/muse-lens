@@ -47,6 +47,15 @@ export const APP_SETTINGS = {
     ],
     "words": "Keep detailed logs"
   },
+  "language": {
+    "applies": "at_once",
+    "default": "ko",
+    "values": [
+      "en",
+      "ko"
+    ],
+    "words": "Language"
+  },
   "limit_rest_hours": {
     "applies": "at_once",
     "default": 8,

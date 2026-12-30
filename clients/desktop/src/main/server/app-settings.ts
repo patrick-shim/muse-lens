@@ -7,6 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { APP_SETTINGS, type AppSettingName } from '../../../../../server/generated/app-settings';
 import type { AppSettings as Answer, AppSettingsChange, AppSettingWish, CaptionComputers } from '../../../../../server/generated/web-v1';
+import { speak } from '../../../../../ui/src/words/language';
 import type { AppView } from '../../shared/view';
 import { modelName, ownAddress } from '../../host/base/chosen';
 import { ticks } from '../../host/base/ticks';
@@ -42,6 +43,7 @@ const DEFAULTS = Object.fromEntries(NAMES.map((name) => [name, APP_SETTINGS[name
 /** The names on the screen, which are also those of the files from before the server had them. */
 const SHOWN = {
   theme: 'theme',
+  language: 'language',
   autoResume: 'auto_resume',
   notify: 'notify',
   ticker: 'ticker',
@@ -275,6 +277,8 @@ export class AppSettings {
     if (!known || !accepts(known, value)) return false;
     // The server writes the parts of a list in another order.
     if (!isDeepStrictEqual(this.#values[known], value)) this.#values = { ...this.#values, [known]: value };
+    // Before anybody hears of the change, or it would be told in the language from before.
+    if (known === 'language') speak(this.#values.language);
     if (own) this.#own.add(known);
     else this.#own.delete(known);
     return true;

@@ -88,7 +88,7 @@ function Captions({ apps }: All) {
 }
 
 function Apps({ apps }: All) {
-  return <AppsPanel title={say('Look and window')} names={['theme', 'start_minimized', 'auto_minimize', 'ticker']} apps={apps} whose={useWhose(apps)} />;
+  return <AppsPanel title={say('Look and window')} names={['language', 'theme', 'start_minimized', 'auto_minimize', 'ticker']} apps={apps} whose={useWhose(apps)} />;
 }
 
 function Logs({ apps }: All) {

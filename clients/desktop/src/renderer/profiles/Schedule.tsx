@@ -3,9 +3,10 @@
 import { useState } from 'react';
 import type { ChosenOfComputer } from '../../../../../server/generated/web-v1';
 import { Button, Dialog, IconButton, Panel, Tag, profileLabel } from '../../../../../ui/src';
-import { freeSet, placesOf, setOf, without, type Part, type Share } from '../../shared/schedule-words';
+import { STATES, freeSet, placesOf, setOf, without, type Part, type Share } from '../../shared/schedule-words';
 import type { AppView, ScheduleView } from '../../shared/view';
-import { ask, here as called } from '../parts/bridge';
+import { ask, platform } from '../parts/bridge';
+import { say } from '../../shared/words/say';
 
 export type Changed = Pick<ChosenOfComputer, 'set' | 'every' | 'profiles'> & { /** One of another computer. */ of?: { computer: string; name: string } };
 /** `from`: it is of another computer. */
@@ -27,20 +28,20 @@ export function Schedule({ schedule, all, view, onChange, onComing }: { schedule
   };
   return (
     <div className="said">
-      <Panel title="컴퓨터마다 고른 프로필">
+      <Panel title={say('Profiles chosen on each computer')}>
         <div className="shares">
           {all.map((share) => (
             <section key={share.computer} aria-label={share.name}>
               <h3>
                 <Tag tone={share.here ? 'select' : 'other'}>{share.name}</Tag>
-                {(share.gone || share.quiet) && <Tag tone="warn">{share.gone ? '연결을 끊은 컴퓨터' : share.quiet}</Tag>}
+                {(share.gone || share.quiet) && <Tag tone="warn">{share.gone ? say('Disconnected computer') : share.quiet}</Tag>}
               </h3>
               {share.parts.map((part) => (
                 <div key={part.note} className="share">
                   <div className="share-head">
                     <b>{part.note}</b>
                     <span>
-                      {part.profiles.length}/{schedule.most}개
+                      {say('{chosen}/{most}', { chosen: part.profiles.length, most: schedule.most })}
                     </span>
                     {part.set && (
                       <span className="sui-muted">
@@ -51,32 +52,32 @@ export function Schedule({ schedule, all, view, onChange, onComing }: { schedule
                   </div>
                   <ul aria-label={`${share.name}, ${part.note}`}>
                     {part.profiles.map((one) => (
-                      <li key={one.name} data-state={one.state === '받는 중' ? 'now' : one.state === '끝남' ? 'done' : undefined}>
+                      <li key={one.name} data-state={one.state === 'collecting' ? 'now' : one.state === 'ended' ? 'done' : undefined}>
                         {label(one.name)}
-                        {one.state && <small>{one.state}</small>}
+                        {one.state && <small>{STATES[one.state]}</small>}
                         {one.also.length > 0 && (
-                          <Button className="share-twice" title="어디에서 뺄지 고르기" onClick={() => setTwice(one.name)}>
-                            {one.also.join(', ')}도 고름
+                          <Button className="share-twice" title={say('Choose where to take it out')} onClick={() => setTwice(one.name)}>
+                            {say('Also on {computers}', { computers: one.also.join(', ') })}
                           </Button>
                         )}
-                        {without(view, share, part, one.name) && <IconButton icon="x" label={`${label(one.name)} ${part.note}에서 빼기`} disabled={busy} onClick={() => takeOut(share, part, one.name)} />}
+                        {without(view, share, part, one.name) && <IconButton icon="x" label={say('Take {name} out: {place}', { name: label(one.name), place: part.note })} disabled={busy} onClick={() => takeOut(share, part, one.name)} />}
                       </li>
                     ))}
                   </ul>
                 </div>
               ))}
-              {share.here && !mine.length && <p className="sui-muted">프로필을 묶음에 넣어 두면 정한 주기마다 저절로 받습니다. 앱이 켜져 있어야 합니다.</p>}
-              {share.here && schedule.paused && mine.length > 0 && <p className="sui-muted">일시정지했습니다. 다시 시작할 때까지 차례가 와도 받지 않습니다.</p>}
+              {share.here && !mine.length && <p className="sui-muted">{say('Put profiles into a set, and they are collected by themselves at the interval you choose. The app has to be running.')}</p>}
+              {share.here && schedule.paused && mine.length > 0 && <p className="sui-muted">{say('It is paused. Until you start again, nothing is collected when it is due.')}</p>}
               {share.here && (
                 <div className="share-do">
                   {mine.length > 0 && (schedule.paused || !['working', 'waiting'].includes(view.run.state)) && (
-                    <Button onClick={() => ask({ type: schedule.paused ? 'resume' : 'pause' })}>{schedule.paused ? '다시 시작' : '차례가 와도 받지 않기'}</Button>
+                    <Button onClick={() => ask({ type: schedule.paused ? 'resume' : 'pause' })}>{schedule.paused ? say('Start again') : say('Do not collect when due')}</Button>
                   )}
                   {free === undefined ? (
-                    <small className="sui-muted">한 컴퓨터에 묶음은 {sets}개까지입니다</small>
+                    <small className="sui-muted">{say('A computer can have up to {sets} sets', { sets })}</small>
                   ) : (
                     <Button icon="calendar-clock" disabled={busy} onClick={() => onChange({ set: free, every: 'two_weeks', profiles: [] })}>
-                      {mine.length ? '묶음 하나 더 만들기' : '묶음 만들기'}
+                      {mine.length ? say('Make another set') : say('Make a set')}
                     </Button>
                   )}
                 </div>
@@ -85,8 +86,8 @@ export function Schedule({ schedule, all, view, onChange, onComing }: { schedule
           ))}
         </div>
       </Panel>
-      <Dialog open={ending !== undefined} title={ending?.from ? `${ending.from}의 묶음 ${ending.set}, 지울까요?` : `묶음 ${ending?.set ?? ''}, 그만 받을까요?`} onClose={() => setEnding(undefined)}>
-        <p className="sui-muted">이 묶음만 없어집니다. 받은 사진은 그대로 있고, 이 프로필들은 다시 전체 수집에서 받습니다.</p>
+      <Dialog open={ending !== undefined} title={ending?.from ? say('Delete set {number} of {computer}?', { computer: ending.from, number: ending.set }) : say('Stop collecting set {number}?', { number: ending?.set ?? '' })} onClose={() => setEnding(undefined)}>
+        <p className="sui-muted">{say('Only this set goes away. The collected photos stay as they are, and these profiles are collected again with all others.')}</p>
         <Button
           tone="primary"
           disabled={busy}
@@ -95,11 +96,11 @@ export function Schedule({ schedule, all, view, onChange, onComing }: { schedule
             setEnding(undefined);
           }}
         >
-          {ending?.from ? '지우기' : '그만 받기'}
+          {ending?.from ? say('Delete') : say('Stop collecting')}
         </Button>
       </Dialog>
-      <Dialog open={twice !== undefined} title={`${twice ? label(twice) : ''}, 어디에서 뺄까요?`} onClose={() => setTwice(undefined)}>
-        <p className="sui-muted">뺀 곳에서만 받지 않습니다. 받은 사진은 그대로 있습니다.</p>
+      <Dialog open={twice !== undefined} title={say('Where should {name} be taken out?', { name: twice ? label(twice) : '' })} onClose={() => setTwice(undefined)}>
+        <p className="sui-muted">{say('It is no longer collected only where you take it out. The collected photos stay as they are.')}</p>
         {twice &&
           placesOf(all, twice).map(({ share, part }) =>
             without(view, share, part, twice) ? (
@@ -111,11 +112,11 @@ export function Schedule({ schedule, all, view, onChange, onComing }: { schedule
                   takeOut(share, part, twice);
                 }}
               >
-                {share.name}, {part.note}에서 빼기
+                {say('Take out: {computer}, {place}', { computer: share.name, place: part.note })}
               </Button>
             ) : (
               <p key={share.computer + part.note} className="sui-muted">
-                {share.name}, {part.note}: 그 컴퓨터의 앱에서 뺄 수 있습니다.
+                {say('{computer}, {place}: it can be taken out in the app on that computer.', { computer: share.name, place: part.note })}
               </p>
             ),
           )}
@@ -134,12 +135,11 @@ function ends({ from, away, computer, set, every, profiles }: Ending): Parameter
 function PartDo({ schedule, view, share: { computer, name, here }, part: { set }, onChange, onComing, onEnd }: { schedule: ScheduleView; view: AppView; share: Share; part: Part; onChange: (set: Changed) => void; onComing: (left: readonly string[]) => void; onEnd: (set: Ending) => void }) {
   const { busy, others } = schedule;
   const { chosen } = view.engine;
-  const thisOne = called();
   if (!set)
     return here && chosen?.left.length ? (
       <div className="share-do">
         <Button disabled={busy} onClick={() => onComing(chosen.left)}>
-          바꾸기
+          {say('Change')}
         </Button>
       </div>
     ) : null;
@@ -150,16 +150,16 @@ function PartDo({ schedule, view, share: { computer, name, here }, part: { set }
   return (
     <div className="share-do">
       <Button disabled={busy} onClick={() => onEnd({ ...one, ...(here ? {} : { from: name }) })}>
-        {here ? '그만 받기' : '지우기'}
+        {here ? say('Stop collecting') : say('Delete')}
       </Button>
       {left && (
         <Button disabled={busy || freeSet(schedule) === undefined} onClick={() => ask({ type: 'schedule-left', computer, set: left.set, take: true })}>
-          {`${thisOne}${thisOne.endsWith('PC') ? '로' : '으로'} 가져오기`}
+          {platform() === 'windows' ? say('Move to this PC') : say('Move to this Mac')}
         </Button>
       )}
       {plan && (
         <Button disabled={busy} onClick={() => onChange({ ...plan, ...(here ? {} : { of: { computer, name } }) })}>
-          바꾸기
+          {say('Change')}
         </Button>
       )}
     </div>

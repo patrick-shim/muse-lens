@@ -64,6 +64,13 @@ impl App<'_> {
             None => self.setting(name, "on").await,
         }
     }
+    /// Chooses one of a few words, or tells which one it is.
+    async fn choice(&self, what: &str, word: Option<String>) -> Done {
+        match word {
+            Some(word) => self.once(json!({"type": what, what: word})).await,
+            None => self.setting(what, what).await,
+        }
+    }
     /// One setting as it is now, for a program under the name `key`.
     async fn setting(&self, name: &str, key: &str) -> Done {
         let value = self.view().await?["settings"][name].take();
@@ -77,6 +84,8 @@ impl App<'_> {
                 say!("It minimizes after {minutes} minutes without use.", minutes)
             }
             Value::String(theme) => match theme.as_str() {
+                "en" => say!("en: English.").into(),
+                "ko" => say!("ko: Korean.").into(),
                 "system" => say!("system: like the settings of the computer.").into(),
                 "light" => say!("light: bright colors.").into(),
                 "dark" => say!("dark: dark colors.").into(),
@@ -470,8 +479,8 @@ pub async fn run(arguments: AppArguments, out: &Out) -> Done {
         }
         Command::Update(Update::Look) => app.once(json!({"type": "update-look"})).await,
         Command::Update(Update::Install) => app.once(json!({"type": "update-now"})).await,
-        Command::Theme { theme: None } => app.setting("theme", "theme").await,
-        Command::Theme { theme } => app.once(json!({"type": "theme", "theme": theme})).await,
+        Command::Language { language } => app.choice("language", language).await,
+        Command::Theme { theme } => app.choice("theme", theme).await,
         Command::Gallery => {
             app.once(json!({"type": "server-screen", "screen": "gallery"}))
                 .await

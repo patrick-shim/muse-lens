@@ -4,7 +4,7 @@
 //! In the end every photo is on the NAS exactly once, and nothing is left that nobody ends.
 use super::{
     random::{Random, noise},
-    support::{Client, Harness, PRIVATE_HOST, Reply, lease, request},
+    support::{Client, Harness, PRIVATE_HOST, Reply, lease, request, whole_list},
 };
 use axum::{body::Body, http::StatusCode};
 use futures_util::future::join_all;
@@ -141,10 +141,10 @@ impl Computer<'_> {
                     "position":index+1,"pin_state":"unpinned","membership_state":"verified"})
             })
             .collect();
-        let scan = json!({"mode":"bootstrap","pass_number":1,"batch_sequence":1,"final_batch":true,
-            "reached_end":true,"coverage_incomplete":false});
-        self.say(claim, "discoveries", json!({"scan":scan,"posts":posts}))
-            .await?;
+        if let Some(scan) = whole_list(claim) {
+            self.say(claim, "discoveries", json!({"scan":scan,"posts":posts}))
+                .await?;
+        }
         let work = self
             .say(claim, "worklist", json!({"post_skips":true}))
             .await?;

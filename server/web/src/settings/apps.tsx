@@ -1,7 +1,7 @@
 // The settings of the apps, for all computers and for one of them. The generated list says which
 // there are, so one that is new there does not compile here until it has a place.
 import { useEffect, useState, type ReactNode } from 'react';
-import { Button, Panel, Segmented, Select, SettingRow, settingWords, Switch, TextField, inEachLanguage } from 'muselens-ui';
+import { Button, Panel, Segmented, Select, SettingRow, nameOf, settingWords, Switch, TextField, inEachLanguage, type Language } from 'muselens-ui';
 import { APP_SETTINGS, type AppSettingName } from '../../../generated/app-settings';
 import type { AppSettingValue, ComputerSettings } from '../../../generated/web-v1';
 import { say } from '../words/say';
@@ -23,6 +23,7 @@ type Way = {
 const WAYS: Readonly<Record<AppSettingName, Way>> = inEachLanguage(() => ({
   auto_resume: { note: say('After a restart or an update it goes on where it stopped.') },
   notify: { note: say('The computer itself tells when a collection is done or needs you.') },
+  language: { label: (value) => nameOf(value as Language), note: say('What is chosen for all computers is the language of these pages, too.') },
   theme: { label: (value) => THEMES[String(value)] ?? String(value) },
   start_minimized: { note: say('The window does not come up by itself when the app starts or gets a new version.') },
   auto_minimize: { label: (value) => (value === 0 ? say('Never') : say('{minutes} min', { minutes: String(value) })), note: say('Only the window goes down. Collecting goes on.') },
@@ -115,9 +116,9 @@ export function AppRows({ names, apps: { facts, change }, whose: { computers, co
     const note = [WAYS[name].note, WHEN[APP_SETTINGS[name].applies], place(name, held)].filter(Boolean).join(' ');
     return (
       <SettingRow key={name} title={title} note={note}>
-        <Value name={name} title={title} value={held.value} onChange={(value) => change(name, value, computer?.id)} />
+        <Value name={name} title={title} value={held.value} onChange={(value) => void change(name, value, computer?.id)} />
         {computer && held.from === 'computer' && (
-          <Button tone="quiet" onClick={() => change(name, null, computer.id)}>
+          <Button tone="quiet" onClick={() => void change(name, null, computer.id)}>
             {say('As all computers')}
           </Button>
         )}

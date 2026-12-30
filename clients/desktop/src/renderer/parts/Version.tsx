@@ -2,6 +2,8 @@ import { Button, Facts, Icon, PRODUCT_NAME, type IconName } from '../../../../..
 import type { AppView, UpdateView } from '../../shared/view';
 import { ask } from './bridge';
 import { logo } from './logo';
+import { inEachLanguage, locale } from '../../../../../ui/src/words/language';
+import { say } from '../../shared/words/say';
 
 const LOOKS: Record<UpdateView['state'], IconName> = {
   unknown: 'clock',
@@ -12,21 +14,21 @@ const LOOKS: Record<UpdateView['state'], IconName> = {
   failed: 'triangle-alert',
 };
 /** Before this computer is connected, nobody can tell. */
-const NOBODY: UpdateView = { state: 'unknown', title: '아직 새 버전을 받지 않습니다', text: '서버와 연결하면 스스로 최신 버전으로 바뀝니다.', now: false, look: false };
+const NOBODY = inEachLanguage((): UpdateView => ({ state: 'unknown', title: say('New versions do not come yet'), text: say('Once the server is connected, the app changes to the newest version by itself.'), now: false, look: false }));
 
 /** While its version is not known. */
-const SERVER = { connected: '버전을 모릅니다', checking: '확인하는 중', problem: '닿지 않습니다', unread: '답을 읽지 못했습니다', needs_code: '연결하면 보입니다' } as const;
+const SERVER = inEachLanguage(() => ({ connected: say('Version not known'), checking: say('Checking'), problem: say('Not reached now'), unread: say('The answer could not be read'), needs_code: say('Shown once connected') }));
 
 /** The command line shows all that are kept. */
 const SHOWN = 3;
-const day = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const day = inEachLanguage(() => new Intl.DateTimeFormat(locale(), { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }));
 
 /** A number and, small beside it, its build: one version is built many times. */
 function Made({ version, build, at }: { version: string; build: number | undefined; at: number | undefined }) {
   return (
     <>
       {version}
-      {build !== undefined && <span className="made" title={at === undefined ? undefined : `${day.format(at)}에 만듦`}> 빌드 {build}</span>}
+      {build !== undefined && <span className="made" title={at === undefined ? undefined : say('made on {day}', { day: day.format(at) })}> {say('build {build}', { build })}</span>}
     </>
   );
 }
@@ -37,11 +39,11 @@ export function Version({ view }: { view: AppView }) {
   const fresh = state === 'ready' || state === 'fetching' || state === 'installing';
   return (
     <>
-      <button className="version" popoverTarget="version-card" data-state={state} aria-label={`버전 ${view.version}${fresh || state === 'failed' ? `, ${view.update!.title}` : ''}`} title="버전 정보">
+      <button className="version" popoverTarget="version-card" data-state={state} aria-label={say('Version {version}{more}', { version: view.version, more: fresh || state === 'failed' ? `, ${view.update!.title}` : '' })} title={say('About this version')}>
         {view.version}
         {fresh && <i />}
       </button>
-      <section id="version-card" className="version-card" popover="auto" aria-label="버전 정보">
+      <section id="version-card" className="version-card" popover="auto" aria-label={say('About this version')}>
         <VersionFacts view={view} />
       </section>
     </>
@@ -59,7 +61,7 @@ export function VersionFacts({ view }: { view: AppView }) {
         <div>
           <b>{view.version}</b>
           <span>
-            {PRODUCT_NAME}, 빌드 {view.build}
+            {say('{product}, build {build}', { product: PRODUCT_NAME, build: view.build })}
           </span>
         </div>
       </header>
@@ -72,15 +74,15 @@ export function VersionFacts({ view }: { view: AppView }) {
           <p>{update.text}</p>
           {update.now && (
             <Button tone="primary" onClick={() => ask({ type: 'update-now' })}>
-              지금 바꾸기
+              {say('Change now')}
             </Button>
           )}
-          {update.look && <Button onClick={() => ask({ type: 'update-look' })}>지금 확인</Button>}
+          {update.look && <Button onClick={() => ask({ type: 'update-look' })}>{say('Check now')}</Button>}
         </div>
       </div>
       {!!view.updates?.length && (
         <div className="version-notes">
-          <h3>지난 업데이트</h3>
+          <h3>{say('Earlier updates')}</h3>
           <ul>
             {view.updates.slice(0, SHOWN).map(({ at, title, text, worked }) => (
               <li key={at}>
@@ -92,7 +94,7 @@ export function VersionFacts({ view }: { view: AppView }) {
       )}
       {view.notes.length > 0 && (
         <div className="version-notes">
-          <h3>이번 버전에서 바뀐 것</h3>
+          <h3>{say('New in this version')}</h3>
           <ul>
             {view.notes.map((note) => (
               <li key={note}>{note}</li>
@@ -104,8 +106,8 @@ export function VersionFacts({ view }: { view: AppView }) {
         way="ends"
         className="version-parts"
         facts={[
-          { label: '클라이언트', value: <Made version={view.version} build={view.build} at={view.made} /> },
-          { label: '서버', value: view.serverVersion ? <Made version={view.serverVersion} build={view.serverBuild} at={view.serverMade} /> : <span>{SERVER[connection]}</span> },
+          { label: say('Client'), value: <Made version={view.version} build={view.build} at={view.made} /> },
+          { label: say('Server'), value: view.serverVersion ? <Made version={view.serverVersion} build={view.serverBuild} at={view.serverMade} /> : <span>{SERVER[connection]}</span> },
           { label: 'DB', value: view.databaseVersion ?? <span>{SERVER[connection]}</span> },
         ]}
       />
@@ -117,9 +119,9 @@ export function VersionFacts({ view }: { view: AppView }) {
 export function VersionLine({ view }: { view: AppView }) {
   return (
     <span className="version-line">
-      <span className="own">클라이언트 <Made version={view.version} build={view.build} at={view.made} /> · </span>
-      서버 <Made version={view.serverVersion ?? '모름'} build={view.serverBuild} at={view.serverMade} />
-      <span className="database"> · DB {view.databaseVersion ?? '모름'}</span>
+      <span className="own">{say('Client')} <Made version={view.version} build={view.build} at={view.made} /> · </span>
+      {say('Server')} <Made version={view.serverVersion ?? say('unknown')} build={view.serverBuild} at={view.serverMade} />
+      <span className="database"> · DB {view.databaseVersion ?? say('unknown')}</span>
     </span>
   );
 }

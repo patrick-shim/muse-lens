@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Button, ButtonLink, Notice, requestProblem, speak, until, useNow, useProfiles, type ProfileFilter } from 'muselens-ui';
+import { Button, ButtonLink, LANGUAGES, Notice, requestProblem, speak, until, useNow, useProfiles, type ProfileFilter } from 'muselens-ui';
 import 'muselens-ui/font.css';
 import 'muselens-ui/styles.css';
 import './app.css';
@@ -180,4 +180,7 @@ function App() {
   );
 }
 
+// The page tells which language the server speaks.
+const told = LANGUAGES.find((one) => one === document.documentElement.lang);
+if (told) speak(told);
 createRoot(document.getElementById('root')!).render(<App />);

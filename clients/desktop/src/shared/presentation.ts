@@ -1,67 +1,69 @@
 // What the tray, the Dock or taskbar and the notifications say for a view. Pure, so the
 // rules of "Menu bar and notification area" are tested without a window.
-import { count, countdown, profileLabel, until } from '../../../../ui/src/words/format';
+import { atTime, count, countdown, profileLabel, until } from '../../../../ui/src/words/format';
+import { inEachLanguage } from '../../../../ui/src/words/language';
 import { PHOTO_CHOICES, situation, type Situation } from '../../../../ui/src/words/words';
 import type { PhotoChoice, SpeedChange } from '../../../../server/generated/web-v1';
 import { CLIENT_BUILD, PRODUCT_NAME, CLIENT_VERSION } from './release';
 import type { AppView, Choice, Command, RefusalView, Run } from './view';
+import { say } from './words/say';
 
 export { SPEEDS, hoursNote, writtenTime, speedNote } from '../../../../ui/src/words/pace-words';
 export { PHOTO_CHOICES };
 
 /** Why a wait with a known end waits, in brackets behind that time. */
-const RESTS: Partial<Record<Situation, string>> = {
-  too_many_requests: '인스타그램이 막아 계정 보호 중',
-  pace_day_lowered: '하루 양을 다 받아 앱이 쉬는 중',
-  pace: '계정 보호 중',
-  pace_day: '하루 양을 다 받아 앱이 쉬는 중',
-  rest: '잠깐 쉬는 중',
-  hours: '정해 둔 쉬는 시간',
-};
+const RESTS = inEachLanguage<Partial<Record<Situation, string>>>(() => ({
+  too_many_requests: say('protecting the account, because Instagram refused requests'),
+  pace_day_lowered: say('resting, because the limit of the day is used up'),
+  pace: say('protecting the account'),
+  pace_day: say('resting, because the limit of the day is used up'),
+  rest: say('a short rest'),
+  hours: say('outside your collecting hours'),
+}));
 /** `20:43에 자동으로 이어집니다 (계정 보호 중, 지금부터 7:58:12 남음)` */
 export function goesOn(situation: Situation | undefined, when: number, now: number): string {
   const why = situation && RESTS[situation];
-  return `${goesOnAt(when, now)} (${why ? `${why}, ` : ''}지금부터 ${countdown((when - now) / 1000)} 남음)`;
+  return say('{goesOn} ({why}{left} left)', { goesOn: goesOnAt(when, now), why: why ? `${why}, ` : '', left: countdown((when - now) / 1000) });
 }
 /** The same time without the rest of it, for a place that shows a clock beside it. */
-export const goesOnAt = (when: number, now: number) => `${until(new Date(when), new Date(now))}에 자동으로 이어집니다`;
+export const goesOnAt = (when: number, now: number) => say('It goes on by itself {when}', { when: atTime(new Date(when), new Date(now)) });
 /** What goes on then, when it is not the photos yet. */
 export const listsNote = ({ postsFrom }: NonNullable<Run['lists']>, now: number) =>
-  postsFrom === undefined ? '이때는 포스트 목록부터 이어서 읽습니다.' : `이때는 포스트 목록만 이어서 읽고, 사진은 ${until(new Date(postsFrom), new Date(now))}부터 받습니다.`;
+  postsFrom === undefined ? say('It then goes on reading the list of posts first.') : say('It then goes on reading only the list of posts, and photos come from {when} on.', { when: until(new Date(postsFrom), new Date(now)) });
 /** How much of the day is used up. It counts for the login, whatever profile is chosen. */
-export const dayNote = ({ opened, most }: NonNullable<Run['day']>) => `최근 24시간에 포스트 ${count(opened)}개를 열어 하루 양 ${count(most)}개를 다 썼습니다.`;
+export const dayNote = ({ opened, most }: NonNullable<Run['day']>) => say('In the last 24 hours {opened} posts were opened, which uses up the {most} of a day.', { opened: count(opened), most: count(most) });
 /** Where the owner answers what Instagram asks on another site. */
 export const elsewhereNote = ({ site, opens }: NonNullable<Run['elsewhere']>) =>
   opens
-    ? `인스타그램이 다른 사이트(${site})에서 확인하라고 합니다. 인스타그램 화면 직접 열기를 누르면 그 화면이 여기에 열려 바로 마칠 수 있습니다.`
-    : `인스타그램이 다른 사이트(${site})에서 확인하라고 합니다. 앱은 안전을 위해 이 사이트를 열지 않습니다. 인스타그램 앱이나 쓰시는 웹브라우저에서 같은 계정으로 로그인해 확인을 마친 뒤 계속을 눌러 주세요.`;
+    ? say('Instagram asks you to confirm on another site ({site}). Press ‘Open the Instagram page yourself’, and that page opens here so that you can finish it right away.', { site })
+    : say('Instagram asks you to confirm on another site ({site}). To be safe, the app does not open that site. Sign in with the same account in the Instagram app or your web browser, confirm there, then press Continue.', { site });
 /** Why the hours need not be set aside. */
-export const onceNote = (day: NonNullable<Run['day']>, from: number, now = Date.now()) => `${dayNote(day)} 쉬는 시간을 건너뛰어도 사진은 ${until(new Date(from), new Date(now))}부터 받습니다.`;
+export const onceNote = (day: NonNullable<Run['day']>, from: number, now = Date.now()) => say('{day} Even without the collecting hours, photos come only from {when} on.', { day: dayNote(day), when: until(new Date(from), new Date(now)) });
 /** What a collection that is begun now can do, when it is not the photos yet. */
 export function beginNote({ day, begins }: Pick<Run, 'day' | 'begins'>, now: number): string {
   if (!begins) return '';
   const time = (when: number) => until(new Date(when), new Date(now));
   const { listsFrom: lists, postsFrom: posts, rests } = begins;
-  const why = day ? `${dayNote(day)} 프로필을 바꿔도 같습니다.` : lists && !rests ? '지금은 정해 둔 쉬는 시간입니다.' : '계정을 지키려고 앱이 잠시 쉬는 중입니다.';
-  const then = !lists ? `지금 시작하면 포스트 목록만 읽고, 사진은 ${time(posts)}부터 받습니다.` : lists < posts ? `지금 시작하면 포스트 목록은 ${time(lists)}부터 읽고, 사진은 ${time(posts)}부터 받습니다.` : `지금 시작하면 ${time(posts)}부터 받습니다.`;
+  const why = day ? say('{day} Another profile does not change that.', { day: dayNote(day) }) : lists && !rests ? say('It is outside your collecting hours now.') : say('The app rests for a while to protect your account.');
+  const then = !lists ? say('If you start now, it only reads the list of posts, and photos come from {when} on.', { when: time(posts) }) : lists < posts ? say('If you start now, it reads the list of posts from {lists} on, and photos come from {posts} on.', { lists: time(lists), posts: time(posts) }) : say('If you start now, it collects from {when} on.', { when: time(posts) });
   return `${why} ${then}`;
 }
 /** What Instagram answered. Only what was really received. */
 export function refusalNote({ at, source, said, retryAfter, over }: RefusalView, now = Date.now()): string {
-  const answer = source === 'notice' ? '요청이 너무 많다는 안내 화면' : `HTTP 429 (Too Many Requests)${source === 'photo' ? ', 사진을 받을 때' : ''}`;
+  const answer = source === 'notice' ? say('a page that says there are too many requests') : `HTTP 429 (Too Many Requests)${source === 'photo' ? say(', while getting a photo') : ''}`;
   const time = (when: number) => until(new Date(when), new Date(now));
   // It is not why the app rests now, so it must not read like news.
-  if (over) return `인스타그램이 마지막으로 막은 때: ${time(at)} (${answer}). 이 앱에서 그 뒤로 막힌 적은 없습니다.`;
-  return [`인스타그램에서 받은 오류: ${answer}`, said && `“${said}”`, `${time(at)}에 받음`, retryAfter && retryAfter > at && `인스타그램이 말한 시각 ${time(retryAfter)}`].filter(Boolean).join(' · ');
+  if (over) return say('Last refused by Instagram: {when} ({answer}). This app was not refused since then.', { when: time(at), answer });
+  return [say('Error from Instagram: {answer}', { answer }), said && `“${said}”`, say('received {when}', { when: atTime(new Date(at), new Date(now)) }), retryAfter && retryAfter > at && say('time given by Instagram: {when}', { when: time(retryAfter) })].filter(Boolean).join(' · ');
 }
 const choiceLabel = (choice: PhotoChoice) => PHOTO_CHOICES.find((c) => c.value === choice)!.label;
 /** Work keeps the choice it began with, so with another one it is told when that begins to hold. */
 export function choiceNote(work: PhotoChoice, running: boolean, everyone: boolean): string {
-  const kept = `시작할 때 고른 ‘${choiceLabel(work)}’ 기준`;
-  return `${everyone ? '다음 프로필부터' : '다음 수집부터'} 적용됩니다. ${running ? `지금 받는 프로필은 ${kept}으로 끝까지 받습니다.` : `멈춘 일을 이어서 받으면 ${kept}을 그대로 씁니다.`}`;
+  const kept = say('the choice ‘{choice}’ from its start', { choice: choiceLabel(work) });
+  return say('It counts {from}. {present}', { from: everyone ? say('from the next profile on') : say('from the next collection on'), present: running ? say('The profile that is being collected now keeps {kept} to its end.', { kept }) : say('Stopped work keeps {kept} when it goes on.', { kept }) });
 }
 /** The same beside the work itself. */
-export const workChoice = ({ choice }: AppView) => (choice?.note && choice.work ? `받을 사진은 시작할 때 고른 ‘${choiceLabel(choice.work)}’ 기준입니다.` : undefined);
+export const workChoice = ({ choice }: AppView) => (choice?.note && choice.work ? say('Photos to collect: the choice ‘{choice}’ from its start.', { choice: choiceLabel(choice.work) }) : undefined);
 
 export type IconForm = 'idle' | 'working' | 'waiting' | 'needs-you';
 
@@ -78,18 +80,18 @@ export function sentence(view: AppView, now = new Date()): string {
   const when = run.until === undefined ? undefined : new Date(run.until);
   switch (run.state) {
     case 'working':
-      if (run.pause) return `쉬는 중, ${until(new Date(run.pause.until), now)}에 이어서 합니다`;
-      return `${who} ${run.postsTotal === undefined ? '포스트 찾는 중' : `포스트 ${count(run.postsDone)}/${count(run.postsTotal)}`}`.trim();
+      if (run.pause) return say('Resting, goes on {when}', { when: atTime(new Date(run.pause.until), now) });
+      return `${who} ${run.postsTotal === undefined ? say('looking for posts') : say('posts {done}/{all}', { done: count(run.postsDone), all: count(run.postsTotal) })}`.trim();
     case 'paused':
-      return '일시정지했습니다';
+      return say('It is paused');
     case 'waiting':
-      return when ? `${until(when, now)}에 이어서 합니다` : '기다리고 있습니다';
+      return when ? say('Goes on {when}', { when: atTime(when, now) }) : say('Waiting for now');
     case 'needs_you':
       return situation(run.situation ?? 'sign_in').title;
     case 'done':
-      return `새 사진 ${count(view.saved)}장을 저장했습니다`;
+      return say('{count} new photo saved|{count} new photos saved', { count: count(view.saved) });
     case 'idle':
-      return view.engine.connection !== 'connected' ? '서버 연결을 확인해 주세요' : '할 일이 없습니다';
+      return view.engine.connection !== 'connected' ? say('Check the connection to the server') : say('Nothing to do');
   }
 }
 
@@ -104,25 +106,25 @@ export type MenuAction = 'open' | 'pause' | 'resume' | 'collect' | 'cancel-wait'
 export type MenuEntry = { label: string; action?: MenuAction; apart?: true };
 
 /** The one way the version is written. `release.json` holds both numbers. */
-export const versionText = `${CLIENT_VERSION} (빌드 ${CLIENT_BUILD})`;
+export const versionText = () => say('{version} (build {build})', { version: CLIENT_VERSION, build: CLIENT_BUILD });
 
 /** At most eight entries. The first is a sentence about the present state. */
 export function menuEntries(view: AppView, now = new Date()): MenuEntry[] {
   const { state } = view.run;
   const entries: MenuEntry[] = [
     { label: plainSentence(view, now) },
-    { label: `${PRODUCT_NAME} 열기`, action: 'open', apart: true },
+    { label: say('Open {product}', { product: PRODUCT_NAME }), action: 'open', apart: true },
   ];
-  if (state === 'working' || state === 'waiting') entries.push({ label: '일시정지', action: 'pause' });
+  if (state === 'working' || state === 'waiting') entries.push({ label: say('Pause'), action: 'pause' });
   if ((state === 'paused' || state === 'needs_you') && view.engine.unfinished?.canResume !== false)
-    entries.push({ label: '계속', action: 'resume' });
-  if (state === 'waiting') entries.push({ label: '자동으로 이어서 하기 취소', action: 'cancel-wait' });
-  if (state === 'idle' || state === 'done') entries.push({ label: '새 사진 받기', action: 'collect' });
+    entries.push({ label: say('Continue'), action: 'resume' });
+  if (state === 'waiting') entries.push({ label: say('Do not go on by itself'), action: 'cancel-wait' });
+  if (state === 'idle' || state === 'done') entries.push({ label: say('Get new photos'), action: 'collect' });
   entries.push(
-    { label: '갤러리', action: 'server-screen', apart: true },
-    { label: '설정', action: 'settings' },
-    { label: `버전 ${versionText}`, apart: true },
-    { label: '종료', action: 'quit' },
+    { label: say('Gallery'), action: 'server-screen', apart: true },
+    { label: say('Settings'), action: 'settings' },
+    { label: say('Version {version}', { version: versionText() }), apart: true },
+    { label: say('Quit'), action: 'quit' },
   );
   return entries;
 }
@@ -141,7 +143,7 @@ export function longRunEnded(before: AppView, after: AppView, now = Date.now()) 
   if (after.settings.notify && after.run.state === 'done' && before.run.state === 'working') {
     const { startedAt = now, elapsed = 0 } = before.run;
     if (elapsed + now - startedAt > LONG_RUN)
-      return { title: '수집이 끝났습니다', body: `새 사진 ${count(after.saved)}장을 저장했습니다.` };
+      return { title: say('Collecting has ended'), body: say('{count} new photo was saved|{count} new photos were saved', { count: count(after.saved) }) };
   }
   return undefined;
 }
@@ -152,13 +154,13 @@ export const keepsAwake = ({ run, trial }: Pick<AppView, 'run' | 'trial'>) => ru
 /** The one thing to do next, for the large button and its key. Nothing while no profile is known. */
 export function mainAction({ run, engine }: AppView): { label: string; icon: 'pause' | 'play' | 'rotate-ccw'; command: Command; off: boolean } | undefined {
   if (run.state === 'working' || run.state === 'waiting')
-    return { label: run.step === 'stop' ? '멈추는 중' : '일시정지', icon: 'pause', command: { type: 'pause' }, off: run.step === 'stop' };
+    return { label: run.step === 'stop' ? say('Stopping') : say('Pause'), icon: 'pause', command: { type: 'pause' }, off: run.step === 'stop' };
   const off = engine.connection !== 'connected' || engine.switching;
-  if (engine.unfinished?.canRetry) return { label: '다시 시도', icon: 'rotate-ccw', command: { type: 'retry' }, off };
-  if (engine.unfinished) return { label: '계속', icon: 'play', command: { type: 'resume' }, off: off || !engine.unfinished.canResume };
-  if (run.state === 'paused') return { label: '계속', icon: 'play', command: { type: 'resume' }, off: true };
+  if (engine.unfinished?.canRetry) return { label: say('Try again'), icon: 'rotate-ccw', command: { type: 'retry' }, off };
+  if (engine.unfinished) return { label: say('Continue'), icon: 'play', command: { type: 'resume' }, off: off || !engine.unfinished.canResume };
+  if (run.state === 'paused') return { label: say('Continue'), icon: 'play', command: { type: 'resume' }, off: true };
   if (engine.connection === 'needs_code' || (engine.connection === 'connected' && engine.choices.length < 2)) return undefined;
-  return { label: '새 사진 받기', icon: 'play', command: { type: 'collect' }, off };
+  return { label: say('Get new photos'), icon: 'play', command: { type: 'collect' }, off };
 }
 
 /**
@@ -192,7 +194,7 @@ export const holding = ({ state }: AppView['run']) => state === 'working' || sta
 
 /** What taking up another profile does with the present work. */
 export const changing = ({ until }: AppView['run']) =>
-  `지금 일은 여기까지 보관하고, 나중에 이어서 받습니다.${until === undefined ? '' : ' 쉬는 시간은 모든 컴퓨터가 함께 쓰므로, 새 프로필도 그 시간이 지난 뒤에 받습니다.'}`;
+  say('The present work is kept as it is and can go on later.{rest}', { rest: until === undefined ? '' : say(' All computers share the rest, so the new profile is collected after it, too.') });
 
 /** How many things of the server are not as they should be, for the menu. */
 export function worries(health: AppView['health']) {

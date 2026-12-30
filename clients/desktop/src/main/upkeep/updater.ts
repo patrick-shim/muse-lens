@@ -7,6 +7,7 @@ import type { Socket } from 'node:net';
 import { join } from 'node:path';
 import type { UpdateEnd, UpdateView } from '../../shared/view';
 import { ended, type Last, note, type Problem, read, UpdateHistory, WHY } from './update-history';
+import { say } from '../../shared/words/say';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -303,55 +304,55 @@ export class Updater {
   view(): UpdateView | undefined {
     if (this.#trial)
       return {
-        state: 'installing', now: false, look: false, title: '새 버전이 잘 되는지 보는 중입니다',
-        text: '서버에 닿으면 끝납니다. 몇 분 안에 닿지 않거나 지금 앱을 끝내시면 앞 버전으로 돌아갑니다.',
+        state: 'installing', now: false, look: false, title: say('Checking whether the new version works'),
+        text: say('It is done once the server is reached. If that takes more than a few minutes, or if you quit the app now, it goes back to the version before.'),
       };
     const offer = this.#offer;
     if (!offer) return this.#nothingNew();
-    const notes = offer.notes.length ? ` 바뀐 점: ${offer.notes.join(', ')}` : '';
+    const notes = offer.notes.length ? say(' New: {notes}', { notes: offer.notes.join(', ') }) : '';
     const { version } = offer;
     const look = false;
     if (this.#installing || this.#wanted === offer.build) {
       const work = this.#installing ? 'none' : this.#needs.work();
-      const text = { none: '', run: '하던 수집을 잠깐 멈추고 바꿉니다. ', captions: '쓰고 있는 캡션이 끝나면 바꿉니다. ' }[work];
-      return { state: 'installing', version, title: `${version} 버전으로 바꾸는 중입니다`, now: false, look, text: `${text}앱이 잠시 닫혔다가 1분쯤 뒤에 스스로 다시 열립니다.` };
+      const text = { none: '', run: say('Collecting stops for a moment for the change. '), captions: say('It changes once the present caption is written. ') }[work];
+      return { state: 'installing', version, title: say('Changing to version {version}', { version }), now: false, look, text: say('{before}The app closes for a moment and opens again by itself in about a minute.', { before: text }) };
     }
     const last = this.#failed();
     const cannot = this.#cannot;
-    const why = cannot ? `${WHY[cannot.why]}${cannot.why === 'cannot_move' ? '' : ' 지금 버전은 그대로 잘 동작합니다.'}` : last && `${WHY[last.problem ?? 'not_installed']} 지금 버전은 그대로 잘 동작합니다.`;
+    const why = cannot ? `${WHY[cannot.why]}${cannot.why === 'cannot_move' ? '' : say(' The present version works as before.')}` : last && say('{why} The present version works as before.', { why: WHY[last.problem ?? 'not_installed'] });
     if (why) {
-      const next = cannot ? (cannot.why === 'cannot_move' ? '' : ` ${this.#unbegun > 1 ? '하루' : '한 시간'} 뒤에 다시 해 봅니다.`) : offer.asks ? ' 다시 누르시면 한 번 더 해 봅니다.' : last && last.failures < TRIES ? ` ${rest(last) === DAY ? '하루쯤' : '한 시간쯤'} 뒤에 다시 해 봅니다.` : ' 더는 스스로 해 보지 않습니다.';
-      return { state: 'failed', version, title: `${version} 버전으로 바꾸지 못했습니다`, now: cannot?.why !== 'cannot_move', look, text: `${why}${next}` };
+      const next = cannot ? (cannot.why === 'cannot_move' ? '' : say(' It tries again in {time}.', { time: this.#unbegun > 1 ? say('a day') : say('an hour') })) : offer.asks ? say(' Press again to try once more.') : last && last.failures < TRIES ? say(' It tries again in {time}.', { time: rest(last) === DAY ? say('about a day') : say('about an hour') }) : say(' It no longer tries by itself.');
+      return { state: 'failed', version, title: say('Could not change to version {version}', { version }), now: cannot?.why !== 'cannot_move', look, text: `${why}${next}` };
     }
-    return { state: 'ready', version, title: `${version} 버전이 나왔습니다`, now: true, look, text: `${offer.asks ? '이번 버전은 누르셔야 바뀝니다.' : '컴퓨터를 쓰지 않을 때 스스로 바꿉니다.'} 잘 안 되면 지금 버전으로 저절로 돌아옵니다.${notes}` };
+    return { state: 'ready', version, title: say('Version {version} is here', { version }), now: true, look, text: say('{when} If it does not work well, it goes back to the present version by itself.{notes}', { when: offer.asks ? say('This version changes only when you press.') : say('It changes by itself while the computer is not used.'), notes }) };
   }
 
   #nothingNew(): UpdateView | undefined {
     if (this.#fetching)
-      return { state: 'fetching', version: this.#fetching, title: `${this.#fetching} 버전을 받는 중입니다`, text: '받는 동안에도 하던 일은 계속합니다.', now: false, look: false };
+      return { state: 'fetching', version: this.#fetching, title: say('Getting version {version}', { version: this.#fetching }), text: say('Everything goes on meanwhile.'), now: false, look: false };
     if (!this.#needs.enrolled()) return undefined;
-    if (this.#asked) return { state: 'unknown', title: '새 버전이 있는지 확인하는 중입니다', text: '하던 일은 계속합니다.', now: false, look: false };
+    if (this.#asked) return { state: 'unknown', title: say('Looking for a new version'), text: say('Everything goes on.'), now: false, look: false };
     const look = !this.#looking;
     switch (this.#looked) {
       case 'latest':
-        return { state: 'latest', title: '최신 버전입니다', text: '새 버전이 게시되면 서버가 몇 분 안에 먼저 바뀌고, 앱은 컴퓨터를 쓰지 않을 때 저절로 바뀝니다.', now: false, look };
+        return { state: 'latest', title: say('This is the newest version'), text: say('When a new version is published, the server changes first within minutes, and the app changes by itself while the computer is not used.'), now: false, look };
       case 'coming':
-        return { state: 'fetching', version: this.#coming ?? '', title: `${this.#coming} 버전을 서버가 준비하는 중입니다`, text: '준비가 끝나면 앱이 저절로 받습니다. 하던 일은 계속합니다.', now: false, look };
+        return { state: 'fetching', version: this.#coming ?? '', title: say('The server is preparing version {version}', { version: this.#coming ?? '' }), text: say('Once it is ready, the app gets it by itself. Everything goes on.'), now: false, look };
       case 'off':
-        return { state: 'unknown', title: '스스로 바뀌지 않는 앱입니다', text: '새 버전은 직접 설치해야 합니다.', now: false, look: false };
+        return { state: 'unknown', title: say('This app does not update itself'), text: say('New versions have to be installed by hand.'), now: false, look: false };
       case 'failed':
         if (this.#trouble === 'no_space')
-          return { state: 'unknown', title: '새 버전을 받지 못했습니다', text: '디스크에 빈 공간이 모자랍니다. 공간을 비우시면 몇 분 안에 다시 받습니다.', now: false, look };
-        return { state: 'unknown', title: '새 버전을 확인하지 못했습니다', text: '몇 분 안에 다시 확인합니다.', now: false, look };
+          return { state: 'unknown', title: say('The new version could not be fetched'), text: say('There is not enough free space on the disk. Once you free some, it is fetched within minutes.'), now: false, look };
+        return { state: 'unknown', title: say('Could not look for a new version'), text: say('It looks again within minutes.'), now: false, look };
       case 'none': {
         const last = this.#last();
         // Until the first look nobody knows whether that version is still the one to have.
         // One before this version is over, and stands among the past ones only.
         if (last?.problem && last.problem !== 'closed' && last.build > this.#needs.build) {
           const { title, text } = ended(last);
-          return { state: 'failed', title, text: `${text} 지금 버전은 그대로 잘 동작합니다. 새 버전이 있는지 곧 다시 확인합니다.`, now: false, look };
+          return { state: 'failed', title, text: say('{text} The present version works as before. It looks for a new version again soon.', { text }), now: false, look };
         }
-        return { state: 'unknown', title: '새 버전이 있는지 곧 확인합니다', text: '앱을 켜고 1분 뒤에 처음 확인합니다.', now: false, look };
+        return { state: 'unknown', title: say('It looks for a new version soon'), text: say('It looks for the first time one minute after the app was opened.'), now: false, look };
       }
     }
   }

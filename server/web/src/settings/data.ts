@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { isProblem, type Problem } from 'muselens-ui';
 import type { PasswordChanged, PhotoChoiceChange, PhotoChoiceState, SettingsOfComputers, SpeedChange, SpeedState } from '../../../generated/web-v1';
+import type { AppSettingName } from '../../../generated/app-settings';
 import { change } from '../base/api';
 import { useKept } from '../base/kept';
 
@@ -15,8 +16,11 @@ export function useSettings() {
     apps: {
       ...apps,
       /** Without a computer for all of them. `null` leaves it to the next place. */
-      change: (name: string, value: unknown, computer?: string) =>
-        void apps.send({ settings: { [name]: value }, ...(computer ? { computer } : {}) }),
+      change: async (name: AppSettingName, value: unknown, computer?: string) => {
+        const done = await apps.send({ settings: { [name]: value }, ...(computer ? { computer } : {}) });
+        // The server writes the language into the page.
+        if (done && name === 'language' && !computer) location.reload();
+      },
     },
   };
 }

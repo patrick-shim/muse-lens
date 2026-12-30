@@ -17,6 +17,7 @@ import { EVERY, holders, placeElsewhere, shares } from '../../shared/schedule-wo
 import { ask, here, requests } from '../parts/bridge';
 import { useChosen, useDirectory } from '../parts/hooks';
 import { Schedule } from './Schedule';
+import { say } from '../../shared/words/say';
 
 /** The same screen as on the server, reached with the key of this computer. */
 export function Profiles({ view, adding, onSettings, onCollect }: { view: AppView; /** With the form for a new one open. */ adding: boolean; onSettings: () => void; onCollect: () => void }) {
@@ -50,17 +51,17 @@ export function Profiles({ view, adding, onSettings, onCollect }: { view: AppVie
             actions={
               settings ? (
                 <Button icon="settings-2" onClick={onSettings}>
-                  설정 열기
+                  {say('Open Settings')}
                 </Button>
               ) : (
                 <Button icon="refresh-cw" onClick={() => read(true)}>
-                  다시 읽기
+                  {say('Read again')}
                 </Button>
               )
             }
           >
             {problem.code === 'network'
-              ? '집 네트워크나 VPN에 연결돼 있는지 확인해 주세요. 연결되면 저절로 다시 읽습니다.'
+              ? say('Check that you are connected to the network at home or to the VPN. Once connected, it reads again by itself.')
               : problem.code === 'server_too_old'
                 ? `${words.doing} ${words.youCan}`
                 : words.youCan}
@@ -78,13 +79,13 @@ export function Profiles({ view, adding, onSettings, onCollect }: { view: AppVie
         extra={({ username }) => {
           const choice = view.engine.choices.find(({ name }) => name === username);
           const place = schedule && !choice?.stopped ? placeElsewhere(schedule, username) : undefined;
-          return choice && <Take view={view} choice={choice} place={place} onTake={(held) => orAsk(`이제 ${choice.folder ?? choice.name} 프로필을 받을까요?`, held, () => take(choice))} />;
+          return choice && <Take view={view} choice={choice} place={place} onTake={(held) => orAsk(say('Collect {name} now?', { name: choice.folder ?? choice.name }), held, () => take(choice))} />;
         }}
         held={({ username }) => {
           const by = held.get(username) ?? [];
           return (
             <>
-              {by.length > 1 && <Tag tone="warn">{by.length}대가 겹쳐 고름</Tag>}
+              {by.length > 1 && <Tag tone="warn">{say('Chosen on {count} computers', { count: by.length })}</Tag>}
               {by.map(({ computer, name, here, note }) => (
                 <Tag key={computer} tone={here ? 'select' : 'other'}>
                   {name}, {note}
@@ -107,7 +108,7 @@ export function Profiles({ view, adding, onSettings, onCollect }: { view: AppVie
             <Several
               view={view}
               several={several}
-              onTake={(names) => orAsk(`이제 고른 프로필 ${count(names.length)}개를 받을까요?`, holding(view.run), () => takeAll(names))}
+              onTake={(names) => orAsk(say('Collect the {profiles} chosen profiles now?', { profiles: count(names.length) }), holding(view.run), () => takeAll(names))}
             />
           )
         }
@@ -122,7 +123,7 @@ export function Profiles({ view, adding, onSettings, onCollect }: { view: AppVie
           <>
             <p className="sui-muted">{changing(view.run)}</p>
             <Button tone="primary" icon="play" onClick={asked.go}>
-              바꾸기
+              {say('Change')}
             </Button>
           </>
         )}
@@ -138,23 +139,23 @@ function Several({ view: { engine, run, schedule }, several, onTake }: { view: A
     return (
       <div className="manage-tools">
         <Button icon="check" onClick={() => begin()}>
-          여러 개 골라 받기
+          {say('Choose several to collect')}
         </Button>
       </div>
     );
   const { names, moved, set, was } = now;
   const off = !names.length || engine.connection !== 'connected';
-  const many = names.length ? `${count(names.length)}/${MOST_CHOSEN}개를 골랐습니다. ${full ? '여기까지 고를 수 있습니다' : '고른 순서대로 받습니다'}` : `받을 프로필을 고르세요. ${MOST_CHOSEN}개까지 됩니다`;
-  const place = set ? `${set.of ? `${set.of.name}의 ` : ''}묶음 ${set.number}: ` : was ? '지금 받기: ' : '';
+  const many = names.length ? say('{chosen}/{most} chosen. {note}', { chosen: count(names.length), most: MOST_CHOSEN, note: full ? say('That is the most') : say('They are collected in the order you chose') }) : say('Choose the profiles to collect, up to {most}', { most: MOST_CHOSEN });
+  const place = set ? `${set.of ? say('Set {number} of {computer}', { computer: set.of.name, number: set.number }) : say('Set {number}', { number: set.number })}: ` : was ? `${say('Collect now')}: ` : '';
   const label = (name: string) => profileLabel(name, engine.choices.find((choice) => choice.name === name)?.folder);
   return (
-    <div className="manage-tools" role="group" aria-label="받을 프로필 고르기">
+    <div className="manage-tools" role="group" aria-label={say('Choose profiles to collect')}>
       <b role="status">
         {place}
         {many}
       </b>
-      {set && <Segmented label="받는 주기" value={set.every} onChange={rhythm} options={EVERY} />}
-      <Button onClick={end}>그만두기</Button>
+      {set && <Segmented label={say('Interval')} value={set.every} onChange={rhythm} options={EVERY} />}
+      <Button onClick={end}>{say('Cancel')}</Button>
       {set ? (
         <Button
           tone="primary"
@@ -165,7 +166,7 @@ function Several({ view: { engine, run, schedule }, several, onTake }: { view: A
             end();
           }}
         >
-          묶음 저장
+          {say('Save the set')}
         </Button>
       ) : was ? (
         <Button
@@ -177,20 +178,20 @@ function Several({ view: { engine, run, schedule }, several, onTake }: { view: A
             end();
           }}
         >
-          이대로 받기
+          {say('Collect these')}
         </Button>
       ) : (
         <Button tone="primary" icon="play" disabled={off || engine.switching || run.step === 'stop'} onClick={() => onTake(names)}>
-          고른 프로필만 받기
+          {say('Collect only the chosen profiles')}
         </Button>
       )}
       {names.length > 0 && (
-        <ol className="share-order" aria-label="받는 순서">
+        <ol className="share-order" aria-label={say('Order')}>
           {names.map((name, at) => (
             <li key={name}>
-              {at > 0 && <IconButton icon="chevron-left" label={`${label(name)} 앞으로`} onClick={() => sooner(name)} />}
+              {at > 0 && <IconButton icon="chevron-left" label={say('Move {name} forward', { name: label(name) })} onClick={() => sooner(name)} />}
               {at + 1}. {label(name)}
-              <IconButton icon="x" label={`${label(name)} 빼기`} onClick={() => toggle(name)} />
+              <IconButton icon="x" label={say('Take out {name}', { name: label(name) })} onClick={() => toggle(name)} />
             </li>
           ))}
         </ol>
@@ -202,10 +203,10 @@ function Several({ view: { engine, run, schedule }, several, onTake }: { view: A
 /** Collects from this profile now. */
 function Take({ view: { run, engine }, choice, place, onTake }: { view: AppView; choice: Choice; /** Another computer has it there. */ place: string | undefined; onTake: (held: boolean) => void }) {
   const held = holding(run);
-  if (held && run.profile === choice.name) return <Tag tone="select">{run.state === 'waiting' ? '쉬는 중' : '받는 중'}</Tag>;
-  const words = choice.stopped ? '이어서 받기' : '지금 받기';
+  if (held && run.profile === choice.name) return <Tag tone="select">{run.state === 'waiting' ? say('Resting') : say('Collecting now')}</Tag>;
+  const words = choice.stopped ? say('Go on collecting') : say('Collect now');
   return (
-    <Button tone="quiet" icon="play" aria-label={`${profileLabel(choice.name, choice.folder)} ${words}`} {...(place ? { title: `${place}에 있어 여기서 지금 받을 수 없습니다` } : {})} disabled={place !== undefined || engine.connection !== 'connected' || engine.switching || run.step === 'stop'} onClick={() => onTake(held)}>
+    <Button tone="quiet" icon="play" aria-label={`${profileLabel(choice.name, choice.folder)} ${words}`} {...(place ? { title: say('{place}, so it cannot be collected here now', { place }) } : {})} disabled={place !== undefined || engine.connection !== 'connected' || engine.switching || run.step === 'stop'} onClick={() => onTake(held)}>
       {words}
     </Button>
   );

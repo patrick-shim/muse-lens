@@ -5,6 +5,7 @@ use axum::{
     http::{StatusCode, Uri, header},
     response::{Html, IntoResponse, Redirect, Response},
 };
+use muselens_language::{Language, spoken};
 
 include!("../../../../web/dist/assets.rs");
 
@@ -26,6 +27,12 @@ pub(crate) const SCREENS: [&str; 9] = [
     "/app/settings",
 ];
 
+/// The page tells its program which language the server speaks.
+fn page_in(language: Language) -> String {
+    let told = format!("<html lang=\"{}\">", language.name());
+    PAGE.replacen("<html lang=\"ko\">", &told, 1)
+}
+
 /// Every screen is one page. Without a session it leads to signing in and back.
 pub(super) async fn page(
     State(s): State<WebV1State>,
@@ -33,7 +40,7 @@ pub(super) async fn page(
     headers: axum::http::HeaderMap,
 ) -> Response {
     match signed_in(&s, &headers).await {
-        Ok(_) => Html(PAGE).into_response(),
+        Ok(_) => Html(page_in(spoken())).into_response(),
         Err(ApiError(error))
             if matches!(
                 error.status,
@@ -65,5 +72,18 @@ pub(super) async fn asset(Path(name): Path<String>) -> Response {
     match ASSETS.iter().find(|(file, _, _)| *file == name) {
         Some((_, kind, content)) => ([(header::CONTENT_TYPE, *kind)], *content).into_response(),
         None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_page_tells_the_language_of_the_server() {
+        for language in Language::ALL {
+            let told = format!("<html lang=\"{}\">", language.name());
+            assert_eq!(page_in(language).matches(&told).count(), 1);
+        }
     }
 }

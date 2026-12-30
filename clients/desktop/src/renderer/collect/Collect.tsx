@@ -28,6 +28,7 @@ import { NowPhoto, Rest } from './NowPhoto';
 import { Resting } from './Resting';
 import { Strip } from './Strip';
 import { useRoomy, type Place } from '../parts/hooks';
+import { say } from '../../shared/words/say';
 
 type Go = (to: Place) => void;
 
@@ -62,13 +63,13 @@ export function Collect({ view, go }: { view: AppView; go: Go }) {
       >
         <CaptionUse engine={engine} onOpen={() => go('captions')} />
         {canStop && (
-          <Button icon="square" disabled={run.step === 'stop' || engine.switching} title="멈추고 다른 프로필을 고릅니다. 나중에 이어서 받을 수 있습니다." onClick={() => ask({ type: 'stop' })}>
-            중지
+          <Button icon="square" disabled={run.step === 'stop' || engine.switching} title={say('Stop and choose another profile. This one can go on later.')} onClick={() => ask({ type: 'stop' })}>
+            {say('Stop')}
           </Button>
         )}
         {canSkip && (
-          <Button icon="play" disabled={view.speed?.busy ?? false} title="다음 받는 시간이 시작될 때까지만 쉬지 않고 받습니다. 하루에 받는 양은 그대로입니다." onClick={() => ask({ type: 'free', until: 'once' })}>
-            이번 한 번만 지금 받기
+          <Button icon="play" disabled={view.speed?.busy ?? false} title={say('Collect without rest only until the next collecting hours begin. The amount for a day stays the same.')} onClick={() => ask({ type: 'free', until: 'once' })}>
+            {say('Collect now, just this once')}
           </Button>
         )}
         {main && (
@@ -85,8 +86,8 @@ export function Collect({ view, go }: { view: AppView; go: Go }) {
       ))}
       {nothing && ['needs_code', 'connected'].includes(engine.connection) && <FirstSteps view={view} go={go} />}
       {nothing && engine.connection === 'checking' && (
-        <Empty icon="server" title="서버에 연결하는 중입니다">
-          <p>연결되면 프로필이 여기에 보입니다.</p>
+        <Empty icon="server" title={say('Connecting to the server')}>
+          <p>{say('The profiles appear here once it is connected.')}</p>
         </Empty>
       )}
 
@@ -105,7 +106,7 @@ export function Collect({ view, go }: { view: AppView; go: Go }) {
               title={
                 <>
                   <Icon name={signIn ? 'hand' : 'lock'} />
-                  인스타그램 화면
+                  {say('Instagram page')}
                   <span>{page}</span>
                 </>
               }
@@ -114,12 +115,12 @@ export function Collect({ view, go }: { view: AppView; go: Go }) {
               {engine.pageOpen ? <BrowserSlot /> : <Opening run={run} engine={engine} who={who} />}
             </Panel>
           ) : (
-            <Panel title="최근에 저장한 사진" className="latest">
+            <Panel title={say('Photos saved lately')} className="latest">
               {photos.latest.length > 0 ? (
-                <PhotoTiles label={`${who}의 최근 사진 ${photos.latest.length}장`} photos={photos.latest} />
+                <PhotoTiles label={say('Latest photos of {who}: {photos}', { who, photos: photos.latest.length })} photos={photos.latest} />
               ) : (
-                <Empty icon="images" title="아직 보여 줄 사진이 없습니다">
-                  <p>새 사진을 받으면 저장되는 대로 여기에 보입니다.</p>
+                <Empty icon="images" title={say('There are no photos to show yet')}>
+                  <p>{say('New photos appear here as soon as they are saved.')}</p>
                 </Empty>
               )}
             </Panel>
@@ -168,15 +169,15 @@ function Told({ notice: { tone, icon, title, words, action }, go }: { notice: Sc
 function PageUse({ engine: { byHand, instagram }, children }: { engine: EngineView; children: ReactNode }) {
   return (
     <span className="page-use">
-      {byHand === 'soon' ? <span className="page-doing">하던 사진을 마무리하고 엽니다</span> : children}
+      {byHand === 'soon' ? <span className="page-doing">{say('It opens after the present photo is finished')}</span> : children}
       {byHand ? (
         <Button {...(byHand === 'open' ? { icon: 'check' as const } : {})} onClick={() => ask({ type: 'close-instagram' })}>
-          {byHand === 'open' ? '다 했습니다' : '열지 않기'}
+          {byHand === 'open' ? say('Done with the page') : say('Do not open')}
         </Button>
       ) : (
         instagram !== 'away' && (
-          <Button icon="hand" title="받는 일을 잠시 멈추고 이 화면을 직접 누르고 입력합니다." onClick={() => ask({ type: 'open-instagram' })}>
-            <span className="page-use-words">직접 열기</span>
+          <Button icon="hand" title={say('Pause collecting for a moment, to click and type on this page yourself.')} onClick={() => ask({ type: 'open-instagram' })}>
+            <span className="page-use-words">{say('Open it yourself')}</span>
           </Button>
         )
       )}
@@ -186,8 +187,8 @@ function PageUse({ engine: { byHand, instagram }, children }: { engine: EngineVi
 
 function PageDoing({ words, still }: { words: string | undefined; still: boolean }) {
   return (
-    <span className="page-doing" title="보기만 할 수 있습니다. 수집을 방해하지 않도록 눌러도 움직이지 않게 막아 두었습니다." data-live={words && !still ? '' : undefined}>
-      {words ? <b key={words}>{words}</b> : '보기 전용'}
+    <span className="page-doing" title={say('You can only look. Clicks do nothing, so that collecting is not disturbed.')} data-live={words && !still ? '' : undefined}>
+      {words ? <b key={words}>{words}</b> : say('View only')}
     </span>
   );
 }
@@ -195,7 +196,7 @@ function PageDoing({ words, still }: { words: string | undefined; still: boolean
 /** Before the page is there, its place says what is waited for. */
 function Opening({ run, engine, who }: { run: Run; engine: EngineView; who: string }) {
   return (
-    <ol className="opening" aria-label="시작하는 중">
+    <ol className="opening" aria-label={say('Starting')}>
       {opening(run, engine, who).map(({ words, state }, index) => (
         <li key={index} data-state={state}>
           <span aria-hidden="true">{state === 'done' ? <Icon name="check" /> : index + 1}</span>
@@ -209,16 +210,16 @@ function Opening({ run, engine, who }: { run: Run; engine: EngineView; who: stri
 function Profiles({ view: { engine }, onProfiles }: { view: AppView; onProfiles: () => void }) {
   const add = (
     <Button tone="quiet" icon="plus" onClick={onProfiles}>
-      프로필 추가
+      {say('Add a profile')}
     </Button>
   );
   return (
-    <Panel title="프로필" className="next" action={add}>
+    <Panel title={say('Profile')} className="next" action={add}>
       <Picker
-        label="프로필"
+        label={say('Profile')}
         items={offered(engine)}
         value={engine.selected}
-        locked={engine.switching ? '하던 일을 옮겨 두고 있습니다.' : undefined}
+        locked={engine.switching ? say('The present work is being put aside.') : undefined}
         onPick={(name) => ask(name ? { type: 'select-profile', name } : { type: 'all-profiles' })}
       />
     </Panel>

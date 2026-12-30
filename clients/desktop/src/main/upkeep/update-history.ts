@@ -2,6 +2,8 @@
 // last one only, in `last.json`, so this keeps the ones before.
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import type { UpdateEnd } from '../../shared/view';
+import { inEachLanguage } from '../../../../../ui/src/words/language';
+import { say } from '../../shared/words/say';
 
 export type Problem =
   | 'not_genuine' | 'no_space' | 'not_allowed' | 'needs_administrator' | 'not_installed' | 'did_not_start' | 'no_server' | 'closed' | 'cannot_move';
@@ -10,17 +12,17 @@ export type Last = { build: number; version: string; problem: Problem | null; at
 /** `stayed`: not even the way back worked, so the new version runs on. */
 type Kept = Last & { stayed?: boolean };
 
-export const WHY: Record<Problem, string> = {
-  not_genuine: '받은 파일이 게시된 것과 달랐습니다.',
-  no_space: '디스크에 빈 공간이 모자랐습니다.',
-  not_allowed: '컴퓨터가 앱을 바꾸는 것을 막았습니다. Mac에서는 시스템 설정의 개인정보 보호 및 보안에서 앱 관리를 허용해 주세요.',
-  needs_administrator: 'Windows가 업데이트 프로그램에 관리자 권한을 요구해 시작하지 못했습니다. 설치 파일을 받아 한 번 직접 설치해 주세요.',
-  not_installed: '새 버전을 설치하지 못했습니다.',
-  did_not_start: '새 버전이 열리지 않았습니다.',
-  no_server: '새 버전이 서버에 닿지 못했습니다.',
-  closed: '확인이 끝나기 전에 새 버전이 닫혔습니다.',
-  cannot_move: '앱이 응용 프로그램 폴더에 있어야 스스로 바꿀 수 있습니다.',
-};
+export const WHY = inEachLanguage((): Record<Problem, string> => ({
+  not_genuine: say('The file that came was not the published one.'),
+  no_space: say('There was not enough free space on the disk.'),
+  not_allowed: say('The computer did not let the app be changed. On a Mac, allow App Management in System Settings under Privacy & Security.'),
+  needs_administrator: say('Windows asked for administrator rights for the updater, so it could not start. Download the installer and run it once yourself.'),
+  not_installed: say('The new version could not be installed.'),
+  did_not_start: say('The new version did not open.'),
+  no_server: say('The new version could not reach the server.'),
+  closed: say('The new version was closed before the check had ended.'),
+  cannot_move: say('The app has to be in the Applications folder to update itself.'),
+}));
 /** With these the new version was in place already, and the one before came back. */
 const CAME_BACK: readonly Problem[] = ['did_not_start', 'no_server', 'closed'];
 const KEPT = 10;
@@ -44,10 +46,10 @@ export function note(path: string, text: string) {
 
 /** One end in words. A package that could not even be read has no version. */
 export function ended({ version, problem, at, stayed }: Kept): UpdateEnd {
-  const name = version ? `${version} 버전` : '새 버전';
+  const name = version ? say('version {version}', { version }) : say('the new version');
   const time = Date.parse(at);
-  if (!problem) return { worked: true, at: time, title: `${name}으로 바뀌었습니다`, text: '서버에 닿는 것까지 확인했습니다.' };
-  const title = stayed ? `${name}에서 되돌리지 못해 그대로 씁니다` : CAME_BACK.includes(problem) ? `${name}에서 앞 버전으로 돌아왔습니다` : `${name}으로 바꾸지 못했습니다`;
+  if (!problem) return { worked: true, at: time, title: say('Changed to {name}', { name }), text: say('It was checked that the server is reached.') };
+  const title = stayed ? say('It could not go back from {name}, so that stays in use', { name }) : CAME_BACK.includes(problem) ? say('It went back from {name} to the version before', { name }) : say('It could not change to {name}', { name });
   return { worked: false, at: time, title, text: WHY[problem] };
 }
 
