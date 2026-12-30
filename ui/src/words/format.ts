@@ -32,12 +32,14 @@ const two = (value: number) => String(value).padStart(2, '0');
 
 export const date = (when: Date) =>
   `${when.getFullYear()}년 ${when.getMonth() + 1}월 ${when.getDate()}일`;
+export const monthDay = (when: Date) => `${when.getMonth() + 1}월 ${when.getDate()}일`;
+export const dayAndTime = (when: Date) => `${monthDay(when)} ${two(when.getHours())}:${two(when.getMinutes())}`;
 /** A day in little room. An earlier year is told without the day. */
 export function shortDate(when: Date, now = new Date()) {
   const days = daysBetween(when, now);
   if (days === 0) return '오늘';
   if (days === 1) return '어제';
-  return when.getFullYear() === now.getFullYear() ? `${when.getMonth() + 1}월 ${when.getDate()}일` : `${when.getFullYear()}년 ${when.getMonth() + 1}월`;
+  return when.getFullYear() === now.getFullYear() ? monthDay(when) : `${when.getFullYear()}년 ${when.getMonth() + 1}월`;
 }
 
 /** A time that is coming: `07:20`, `내일 07:20`, `1월 3일 07:20`. */
@@ -46,7 +48,7 @@ export function until(when: Date, now = new Date()) {
   const days = daysBetween(now, when);
   if (days === 0) return time;
   if (days === 1) return `내일 ${time}`;
-  return `${when.getMonth() + 1}월 ${when.getDate()}일 ${time}`;
+  return `${monthDay(when)} ${time}`;
 }
 
 /** A time that has passed: `방금`, `5분 전`, `3시간 전`, `어제`, `3일 전`, a date. */

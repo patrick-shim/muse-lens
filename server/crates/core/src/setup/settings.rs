@@ -9,7 +9,7 @@ use std::{
 use url::Url;
 use uuid::Uuid;
 
-use crate::{Error, Result};
+use crate::{Error, Result, base::zone};
 
 const MAX_UPLOAD_BYTES: u64 = 52_428_800;
 const MAX_JSON_BYTES: u64 = 1_048_576;
@@ -248,6 +248,7 @@ fn staging_root(values: &BTreeMap<String, String>) -> Result<PathBuf> {
 
 impl ApiProcessSettings {
     pub fn from_map(values: &BTreeMap<String, String>) -> Result<Self> {
+        zone::checked(values.get(zone::NAME).map(String::as_str))?;
         let database = DatabaseProcessSettings::from_map(values)?;
         let (bind_address, port) = listener(values)?;
         Ok(Self {
@@ -337,6 +338,7 @@ pub struct ProfileProcessSettings {
 
 impl ProfileProcessSettings {
     pub fn from_map(values: &BTreeMap<String, String>) -> Result<Self> {
+        zone::checked(values.get(zone::NAME).map(String::as_str))?;
         let database = DatabaseProcessSettings::from_map(values)?;
         let (bind_address, port) = listener(values)?;
         let admin_username = required(values, "MUSELENS_ADMIN_USERNAME")?;
@@ -435,6 +437,7 @@ pub struct WorkerProcessSettings {
 
 impl WorkerProcessSettings {
     pub fn from_map(values: &BTreeMap<String, String>) -> Result<Self> {
+        zone::checked(values.get(zone::NAME).map(String::as_str))?;
         let database = DatabaseProcessSettings::from_map(values)?;
         let archive = ArchiveSettings::from_map(values)?;
         let worker_name = value(values, "MUSELENS_WORKER_NAME", "archive-worker-1");

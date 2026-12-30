@@ -6,7 +6,7 @@ import type { PhotoChoice, SpeedChange } from '../../../../server/generated/web-
 import { CLIENT_BUILD, PRODUCT_NAME, CLIENT_VERSION } from './release';
 import type { AppView, Choice, Command, RefusalView, Run } from './view';
 
-export { SPEEDS, hoursNote, koreanTime, speedNote } from '../../../../ui/src/words/pace-words';
+export { SPEEDS, hoursNote, writtenTime, speedNote } from '../../../../ui/src/words/pace-words';
 export { PHOTO_CHOICES };
 
 /** Why a wait with a known end waits, in brackets behind that time. */

@@ -43,7 +43,7 @@ pub(super) enum Archive {
         /// 몇 시간마다 빠르게 확인할지: 1, 2, 3, 4, 6, 8, 12, 24
         #[arg(long, value_name = "시간")]
         every: Option<u8>,
-        /// 모든 파일을 다시 읽기 시작할 시각 (한국 시간), 예: 03:00
+        /// 모든 파일을 다시 읽기 시작할 시각 (서버의 시간대), 예: 03:00
         #[arg(long, value_name = "HH:MM", value_parser = clock)]
         full_at: Option<u16>,
     },
@@ -140,10 +140,11 @@ fn planned(facts: &Value) -> String {
     let schedule = &facts["schedule"];
     let at = schedule["full_at"].as_u64().unwrap_or_default();
     let times = format!(
-        "{}시간마다 빠르게, 날마다 {:02}:{:02}에 모든 파일을 (한국 시간)",
+        "{}시간마다 빠르게, 날마다 {:02}:{:02}에 모든 파일을 ({})",
         text(&schedule["every_hours"]),
         at / 60,
-        at % 60
+        at % 60,
+        crate::shared::time::zone_of(&facts["zone"])
     );
     if schedule["on"] == true {
         format!(

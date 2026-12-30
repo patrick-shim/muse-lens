@@ -6,6 +6,7 @@ use crate::base::{
 };
 use muselens_core::{
     Error, Result,
+    base::zone,
     setup::{admin_password, settings::trusted_certificate},
 };
 use muselens_postgres::base::connection::DatabaseRole;
@@ -172,6 +173,7 @@ fn lines(wishes: &Wishes, reached: &Reached, archive: Uuid) -> (Lines, Lines) {
     let mut server = both.clone();
     server.extend([
         ("MUSELENS_UPDATES_DIR", folder("updates")),
+        (zone::NAME, wishes.time_zone.clone()),
         ("MUSELENS_DATABASE_SETTINGS_DIR", file("database-settings")),
         ("MUSELENS_STANDALONE_RUNTIME_DSN_FILE", runtime.clone()),
         ("MUSELENS_BACKUP_DIR", folder("backups")),

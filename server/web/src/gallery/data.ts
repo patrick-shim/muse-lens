@@ -117,20 +117,17 @@ function useList(question: Question) {
   };
 }
 
-/** The day in Korea, by which the server counts the photos of today. */
-const today = () => new Date().toLocaleDateString('sv', { timeZone: 'Asia/Seoul' });
-
 /** Counting takes the database a second or two, so not at every photo that arrives. */
 const COUNTED_AGAIN = 30_000;
 
 /** `arrived` is any number that grows with the photos of today. */
 function useCounts(arrived: number | undefined) {
-  const [counts, setCounts] = useState<GalleryCounts & { day: string }>();
+  const [counts, setCounts] = useState<GalleryCounts>();
   const last = useRef(0);
   const read = useCallback(async () => {
     last.current = Date.now();
     try {
-      setCounts({ ...(await get<GalleryCounts>('/web/v1/photos/counts')), day: today() });
+      setCounts(await get<GalleryCounts>('/web/v1/photos/counts'));
     } catch (error) {
       // The list itself says what is wrong. Without counts only the numbers are missing.
       known(error);

@@ -68,7 +68,7 @@ enum Command {
     AppSettings(app_settings::AppSettings),
     /// 하루 한도의 단계(보수, 중간, 공격적)와 오늘 센 수. 모든 컴퓨터에 함께 적용됩니다
     Speed(speed::Speed),
-    /// 하루 중 받는 시간(한국 시간). 모든 컴퓨터에 적용됩니다
+    /// 하루 중 받는 시간(서버의 시간대). 모든 컴퓨터에 적용됩니다
     Hours(HoursChange),
     /// 저장할 사진: any_trace는 사람이 조금이라도 보이면, person은 사람이 분명할 때만
     PhotoChoice(speed::PhotoChoice),

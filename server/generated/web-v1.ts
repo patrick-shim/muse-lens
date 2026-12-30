@@ -96,6 +96,8 @@ export interface ArchiveCheck {
   question?: CheckQuestion | null;
   running?: RunningCheck | null;
   schedule: CheckSchedule;
+  /** Of the times in the schedule. */
+  zone: string;
 }
 
 /** Ask for a new caption, or call that off. */
@@ -141,7 +143,7 @@ export interface CaptionComputers {
 export interface CaptionCounts {
   /** Photos on the NAS that still get a caption. */
   waiting: number;
-  /** Written by a model since midnight in Korea. */
+  /** Written by a model since midnight where the server is. */
   written_today: number;
 }
 
@@ -244,7 +246,7 @@ export interface CheckReport {
   unseen: number;
 }
 
-/** When the check runs by itself, in the time of Korea. */
+/** When the check runs by itself, in the time zone of the server. */
 export interface CheckSchedule {
   /** A quick one each so many hours, counted from the full one, which is also a quick one. */
   every_hours: number;
@@ -611,6 +613,8 @@ export interface GalleryCounts {
   added: number;
   all: number;
   corrected: number;
+  /** The day that is today for the server. */
+  day: string;
   month: number;
   removed: number;
   today: number;
@@ -648,7 +652,7 @@ export interface GalleryPhoto {
   width?: number | null;
 }
 
-/** Which photos a list shows. The days are those of Korea. */
+/** Which photos a list shows. The days are those of the server. */
 export type GalleryView = "all" | "today" | "week" | "month" | "without_caption" | "corrected" | "added" | "removed";
 
 export type HealthPart = "database" | "backup" | "server" | "archive" | "captions";
@@ -661,7 +665,7 @@ export interface HoursChange {
   windows?: Window[] | null;
 }
 
-/** The hours of the day in which the owner wants to collect, in the time of Korea. */
+/** The hours of the day in which the owner wants to collect, in the time zone of the server. */
 export interface HoursState {
   /** Until then the posts of 24 hours are not limited. Every other limit stays. */
   day_free_until?: string | null;
@@ -671,6 +675,8 @@ export interface HoursState {
   /** Only while nothing is collected because of the hours. */
   opens_at?: string | null;
   windows: Window[];
+  /** Of the windows. A server from before 0.00.57 does not tell it: Asia/Seoul. */
+  zone?: string | null;
 }
 
 export interface Installer {
@@ -1370,7 +1376,7 @@ export interface ToTrash {
   request_id: string;
 }
 
-/** Counts since midnight in Korea. */
+/** Counts since midnight where the server is. */
 export interface TodayCounts {
   photos_failed: number;
   photos_saved: number;
@@ -1452,7 +1458,7 @@ export interface WaitingJob {
   username: string;
 }
 
-/** Minutes since midnight in Korea. It ends on the same day, at the latest at midnight. */
+/** Minutes since midnight in the time zone of the server. It ends on the same day, at the latest at midnight. */
 export interface Window {
   from: number;
   to: number;

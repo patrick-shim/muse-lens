@@ -16,7 +16,7 @@ pub enum CheckKind {
     Preview,
 }
 
-/// When the check runs by itself, in the time of Korea.
+/// When the check runs by itself, in the time zone of the server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CheckSchedule {
@@ -162,6 +162,8 @@ pub struct CheckQuestion {
 /// `GET /web/v1/archive-check`, and the answer to every change below it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ArchiveCheck {
+    /// Of the times in the schedule.
+    pub zone: String,
     pub schedule: CheckSchedule,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_quick: Option<Timestamp>,

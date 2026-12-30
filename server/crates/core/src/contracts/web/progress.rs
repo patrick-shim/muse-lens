@@ -78,7 +78,7 @@ pub struct ServerHealth {
     pub problems: Vec<Problem>,
 }
 
-/// Counts since midnight in Korea.
+/// Counts since midnight where the server is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TodayCounts {
     pub photos_saved: u64,
@@ -133,6 +133,6 @@ pub struct Progress {
 pub struct CaptionCounts {
     /// Photos on the NAS that still get a caption.
     pub waiting: u64,
-    /// Written by a model since midnight in Korea.
+    /// Written by a model since midnight where the server is.
     pub written_today: u64,
 }

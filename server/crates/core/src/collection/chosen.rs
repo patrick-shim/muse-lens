@@ -7,11 +7,10 @@
 //! next turn is counted from the day on which the last of them was done.
 use crate::{
     Error, Result,
-    base::refusals::Refusal,
+    base::{refusals::Refusal, zone::here},
     contracts::chosen::{Chosen, ChosenChange, ChosenLeft, ChosenNow, ChosenPassed, Every},
 };
 use chrono::{DateTime, Days, Months, NaiveTime, Utc};
-use chrono_tz::Asia::Seoul;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -28,10 +27,10 @@ pub const LATE: i64 = 3 * 86_400;
 pub const SILENT: i64 = 2 * 3_600;
 
 impl Every {
-    /// The beginning of that day in Korea. A month after the 31st is the last day of the next.
+    /// The beginning of that day where the server is. A month after the 31st is the last day of the next.
     fn after(self, done: i64) -> i64 {
         let done_at = DateTime::<Utc>::from_timestamp(done, 0).unwrap_or_default();
-        let day = done_at.with_timezone(&Seoul).date_naive();
+        let day = done_at.with_timezone(&here().0).date_naive();
         let next = match self {
             Self::Week => day.checked_add_days(Days::new(7)),
             Self::TwoWeeks => day.checked_add_days(Days::new(14)),
@@ -39,7 +38,7 @@ impl Every {
         };
         next.and_then(|day| {
             day.and_time(NaiveTime::MIN)
-                .and_local_timezone(Seoul)
+                .and_local_timezone(here().0)
                 .earliest()
         })
         .map_or(done, |at| at.timestamp())

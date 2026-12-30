@@ -47,7 +47,7 @@ pub(super) struct ScheduleChange {
 
 fn told(schedule: &Value) -> String {
     let when =
-        |at: &Value| crate::shared::time::in_korea(at).unwrap_or_else(|| "알 수 없는 때".into());
+        |at: &Value| crate::shared::time::shown(at).unwrap_or_else(|| "알 수 없는 때".into());
     let one = |computer: &Value, name: &str| {
         let every = EVERY
             .iter()
