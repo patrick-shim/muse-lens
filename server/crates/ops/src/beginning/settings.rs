@@ -243,10 +243,9 @@ pub(super) fn write(wishes: &Wishes, reached: &Reached, archive: Uuid) -> Result
         put(file_of(role), &credential(reached, role))?;
     }
     let random = || hex::encode(rand::random::<[u8; 12]>());
-    put(
-        "admin_password",
-        &wishes.password.clone().unwrap_or_else(random),
-    )?;
+    // With an end of its line: people read it with `cat`, and the prompt would stick to it.
+    let password = wishes.password.clone().unwrap_or_else(random);
+    put("admin_password", &format!("{password}\n"))?;
     put("session_secret", &secret())?;
     put("token_derivation_secret", &secret())?;
     match &wishes.database {
