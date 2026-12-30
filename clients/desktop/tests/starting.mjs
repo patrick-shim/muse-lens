@@ -82,8 +82,8 @@ esac
     await until('a look for updates', () => called('update-look'));
     await writeFile(published, '');
     if (how === 'returned') {
-      // It is offered again, but not by itself before a day has passed.
-      await page.getByText('하루쯤 뒤에 다시').filter({ visible: true }).first().waitFor();
+      // It is offered again, but not by itself before an hour has passed.
+      await page.getByText('한 시간쯤 뒤에 다시').filter({ visible: true }).first().waitFor();
       await idle(3600);
       await new Promise((done) => setTimeout(done, 3000));
       assert.equal(called('update-install'), false, 'the version that did not work came again');

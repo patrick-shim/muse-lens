@@ -6,7 +6,9 @@ use super::{
 };
 use crate::platform::windows::programs::{done, system};
 use std::{
-    env, fs, io,
+    env,
+    ffi::OsString,
+    fs, io,
     os::windows::process::CommandExt,
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -63,6 +65,15 @@ fn copy(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// The last lines of what the setup program wrote about its work.
+fn end_of(story: &Path) -> String {
+    const LINES: usize = 40;
+    let bytes = fs::read(story).unwrap_or_default();
+    let text = String::from_utf8_lossy(&bytes);
+    let lines: Vec<_> = text.lines().collect();
+    lines[lines.len().saturating_sub(LINES)..].join("\n")
+}
+
 impl Machine for Setup {
     fn prepare(&self, _package: &Path, _build: i64) -> Step {
         remove(&self.kept)?;
@@ -79,11 +90,16 @@ impl Machine for Setup {
         Ok(rename(&partial, &self.kept)?)
     }
     fn replace(&self, package: &Path, _build: i64) -> Step {
+        let story = self.work.join("setup.log");
+        let mut log = OsString::from("/LOG=");
+        log.push(&story);
+        let mut again = true;
         for _ in 0..12 {
             // A virus scanner looks at a program before it may start.
             let status = patiently(|| {
                 Command::new(package)
                     .args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"])
+                    .arg(&log)
                     .stdin(Stdio::null())
                     .stdout(Stdio::null())
                     .status()
@@ -93,11 +109,16 @@ impl Machine for Setup {
                 // Its last processes end a little after the app.
                 Some(STILL_RUNNING) => sleep(Duration::from_secs(5)),
                 other => {
-                    eprintln!("The setup program ended with {other:?}");
-                    return Err(Problem::NotInstalled);
+                    eprintln!("The setup program ended with {other:?}. {}", end_of(&story));
+                    // Another program may have held a file for a moment.
+                    if !std::mem::take(&mut again) {
+                        return Err(Problem::NotInstalled);
+                    }
+                    sleep(Duration::from_secs(20));
                 }
             }
         }
+        eprintln!("A part of the app still runs.");
         Err(Problem::NotInstalled)
     }
     /// The setup program takes the app apart and puts it together again. When the power goes
@@ -214,6 +235,17 @@ mod tests {
         assert!(setup.replace(&package, 1).is_ok());
         assert!(begun.elapsed() >= HELD);
         scanner.join().unwrap();
+    }
+
+    #[test]
+    fn the_last_words_of_the_setup_are_kept() {
+        let folder = tempfile::tempdir().unwrap();
+        let story = folder.path().join("setup.log");
+        let lines: Vec<_> = (1..=100).map(|line| format!("line {line}")).collect();
+        fs::write(&story, lines.join("\r\n")).unwrap();
+        let end = end_of(&story);
+        assert!(end.starts_with("line 61\n") && end.ends_with("line 100"));
+        assert_eq!(end_of(&folder.path().join("none")), "");
     }
 
     #[test]

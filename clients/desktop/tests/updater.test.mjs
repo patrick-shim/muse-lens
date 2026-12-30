@@ -127,15 +127,20 @@ test('a run is asked for a pause first, and captions are waited for', async (t) 
   await until(() => (a.updater.consider(), a.at.quits));
 });
 
-test('a version that did not work waits a day, three times at most, and can be wanted', async (t) => {
+test('a version that did not work waits an hour and then a day, three times at most, and can be wanted', async (t) => {
   const a = app(t);
   const last = { build: 161, version: '0.00.12', problem: 'no_server', at: '2027-01-01T00:00:00Z', failures: 1 };
   a.note('last.json', last);
-  a.at.now += 3_600_000;
+  a.at.now += 3_500_000;
   a.updater.answered(ready);
   assert.deepEqual(a.calls(), []);
   assert.deepEqual([a.updater.view().state, a.updater.view().now], ['failed', true]);
-  assert.match(a.updater.view().text, /서버에 닿지 못했습니다.*하루쯤 뒤/);
+  assert.match(a.updater.view().text, /서버에 닿지 못했습니다.*한 시간쯤 뒤/);
+  a.note('last.json', { ...last, failures: 2 });
+  a.at.now += 3_600_000;
+  a.updater.consider();
+  assert.match(a.updater.view().text, /하루쯤 뒤/);
+  assert.deepEqual(a.calls(), []);
   a.note('last.json', { ...last, failures: 3 });
   a.at.now += 3 * 86_400_000;
   a.updater.consider();

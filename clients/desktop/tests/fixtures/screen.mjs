@@ -20,7 +20,7 @@ const UPDATES = {
   latest: { state: 'latest', title: '최신 버전입니다', text: '새 버전이 나오면 컴퓨터를 쓰지 않을 때 저절로 바뀝니다.', now: false, look: true },
   fetching: { state: 'fetching', version: NEXT, title: `${NEXT} 버전을 받는 중입니다`, text: '받는 동안에도 하던 일은 계속합니다.', now: false, look: false },
   ready: { state: 'ready', version: NEXT, title: `${NEXT} 버전이 나왔습니다`, text: '컴퓨터를 쓰지 않을 때 스스로 바꿉니다. 잘 안 되면 지금 버전으로 저절로 돌아옵니다. 바뀐 점: 더 빨라짐', now: true, look: false },
-  failed: { state: 'failed', version: NEXT, title: `${NEXT} 버전으로 바꾸지 못했습니다`, text: '새 버전이 서버에 닿지 못했습니다. 지금 버전은 그대로 잘 동작합니다. 하루쯤 뒤에 다시 해 봅니다.', now: true, look: false },
+  failed: { state: 'failed', version: NEXT, title: `${NEXT} 버전으로 바꾸지 못했습니다`, text: '새 버전이 서버에 닿지 못했습니다. 지금 버전은 그대로 잘 동작합니다. 한 시간쯤 뒤에 다시 해 봅니다.', now: true, look: false },
 };
 // How the last ones ended, as they stand under every card.
 const ENDS = [

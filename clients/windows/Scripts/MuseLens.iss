@@ -71,7 +71,7 @@ Type: filesandordirs; Name: "{app}\locales"
 Filename: "{app}\resources\helpers\muselens-engine.exe"; Parameters: "caption-home ""{localappdata}\MuseLens"" forget"; Flags: runhidden; RunOnceId: "Captions"
 
 [UninstallDelete]
-Type: files; Name: "{app}\muselens.exe.old"
+Type: files; Name: "{app}\muselens.exe.old*"
 
 [Files]
 Source: "{#PackageRoot}\x64\MuseLens-win32-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: not IsArm64
@@ -150,6 +150,21 @@ begin
   end;
 end;
 
+{ A command line that is still open keeps its file, which would stop the installation. Windows lets
+  a running program be moved. A later installation removes it. }
+procedure MoveCommandLine;
+var
+  Number: Integer;
+  Aside: String;
+begin
+  for Number := 1 to 9 do begin
+    Aside := ExpandConstant('{app}\muselens.exe.old');
+    if Number > 1 then Aside := Aside + IntToStr(Number);
+    DeleteFile(Aside);
+    if not FileExists(Aside) and RenameFile(ExpandConstant('{app}\resources\helpers\muselens.exe'), Aside) then exit;
+  end;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   InstalledBuild: Cardinal;
@@ -169,10 +184,7 @@ begin
   end else if FileExists(ExpandConstant('{app}\MuseLens.exe')) then
     Result := '이 컴퓨터에 있는 {#ProductName}의 버전을 알 수 없어 설치하지 않았습니다. Windows 설정에서 그 앱을 제거한 뒤 다시 설치해 주세요.';
   if Result <> '' then exit;
-  { A command line that is still open keeps its file, which would stop the installation.
-    Windows lets a running program be moved, and the next installation removes it. }
-  DeleteFile(ExpandConstant('{app}\muselens.exe.old'));
-  RenameFile(ExpandConstant('{app}\resources\helpers\muselens.exe'), ExpandConstant('{app}\muselens.exe.old'));
+  MoveCommandLine;
 end;
 
 function InitializeUninstall: Boolean;

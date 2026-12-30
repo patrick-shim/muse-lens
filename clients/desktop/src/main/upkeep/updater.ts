@@ -15,6 +15,8 @@ const LOOK_EVERY = 10 * MINUTE;
 const COMING_EVERY = 2 * MINUTE;
 const HOUR = 60 * MINUTE;
 const TRIES = 3;
+/** The first time it may only have been a bad moment. */
+const rest = ({ failures }: Last) => (failures > 1 ? DAY : HOUR);
 
 type Look = 'none' | 'latest' | 'coming' | 'off' | 'failed';
 /** `asks`: the system will ask the owner something afterwards, so the owner has to be there. */
@@ -294,7 +296,7 @@ export class Updater {
     const cannot = this.#cannot;
     const why = cannot ? `${WHY[cannot.why]}${cannot.why === 'cannot_move' ? '' : ' 지금 버전은 그대로 잘 동작합니다.'}` : last && `${WHY[last.problem ?? 'not_installed']} 지금 버전은 그대로 잘 동작합니다.`;
     if (why) {
-      const next = cannot ? (cannot.why === 'cannot_move' ? '' : ' 한 시간 뒤에 다시 해 봅니다.') : offer.asks ? ' 다시 누르시면 한 번 더 해 봅니다.' : last && last.failures < TRIES ? ' 하루쯤 뒤에 다시 해 봅니다.' : ' 더는 스스로 해 보지 않습니다.';
+      const next = cannot ? (cannot.why === 'cannot_move' ? '' : ' 한 시간 뒤에 다시 해 봅니다.') : offer.asks ? ' 다시 누르시면 한 번 더 해 봅니다.' : last && last.failures < TRIES ? ` ${rest(last) === DAY ? '하루쯤' : '한 시간쯤'} 뒤에 다시 해 봅니다.` : ' 더는 스스로 해 보지 않습니다.';
       return { state: 'failed', version, title: `${version} 버전으로 바꾸지 못했습니다`, now: cannot?.why !== 'cannot_move', look, text: `${why}${next}` };
     }
     return { state: 'ready', version, title: `${version} 버전이 나왔습니다`, now: true, look, text: `${offer.asks ? '이번 버전은 누르셔야 바뀝니다.' : '컴퓨터를 쓰지 않을 때 스스로 바꿉니다.'} 잘 안 되면 지금 버전으로 저절로 돌아옵니다.${notes}` };
@@ -351,7 +353,7 @@ export class Updater {
   /** Not again by itself for now. */
   #held() {
     const last = this.#failed();
-    return !!last && (last.failures >= TRIES || this.#now() - Date.parse(last.at) < DAY);
+    return !!last && (last.failures >= TRIES || this.#now() - Date.parse(last.at) < rest(last));
   }
 
   #start(flags: string[]): ChildProcess {
