@@ -22,7 +22,7 @@ function All { $A::RootElement.FindAll('Children', [Windows.Automation.Condition
 function Read-App { All | % { $c = $_.Current; if ($c.Name) { "$($c.ControlType.ProgrammaticName -replace 'ControlType.') | $($c.Name)" } } | select -Unique -First 90 | % { Write-Host "  $_" } }
 function Press($name) {
   for ($i = 0; $i -lt 6; $i++) {
-    $e = All | ? { $_.Current.Name -match "^$name" -and $_.Current.ControlType.ProgrammaticName -match 'Button|Hyperlink|TabItem|Custom' } | select -First 1
+    $e = All | ? { $_.Current.Name -match "^$name" -and $_.Current.ControlType.ProgrammaticName -match 'Button|Hyperlink|TabItem|Custom|Pane' } | select -First 1
     if ($e) { $r = $e.Current.BoundingRectangle; Click ([int]($r.X + $r.Width / 2)) ([int]($r.Y + $r.Height / 2)); Write-Host "pressed $($e.Current.Name)"; return }
     Start-Sleep 3 }
   Write-Host "NOT ON THE SCREEN: $name" }
@@ -34,14 +34,15 @@ $d = "$HOME\Downloads"; mkdir $d -Force | Out-Null; $f = "$d\MuseLens-Windows-Se
 curl.exe -fsSL -o $f https://github.com/patrick-shim/muse-lens/releases/latest/download/MuseLens-Windows-Setup.exe
 Set-Content -Path $f -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3`r`nHostUrl=https://github.com/"   # as a browser marks it
 if ((Get-CimInstance Win32_OperatingSystem).Caption -match '11') { 1..4 | % { Click 867 657; Start-Sleep 4 }; Look after-privacy 10 }
+Get-Process wsl -ErrorAction 0 | Stop-Process -Force -ErrorAction 0
 explorer.exe $f
 Look warning 10; Click 298 224; Look more-info 3; Click 590 551; Look run-anyway 8
-Read-App; Press 'Install'; Look installing 5; Look installed 30; Read-App; Look app 20; Read-App
+Read-App; Press 'Install'; Look installing 5; Look installed 30; Read-App; Get-Process wsl -ErrorAction 0 | Stop-Process -Force -ErrorAction 0; Look app 20; Read-App
 Get-ChildItem "$env:LOCALAPPDATA\Programs", "$env:LOCALAPPDATA" -ErrorAction 0 | ? Name -match 'Muse' | Out-String | Write-Host
 Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction 0 | Select DisplayName, DisplayVersion, InstallLocation | Out-String | Write-Host
 Get-Process | ? ProcessName -match 'muse|scrapper' | Select ProcessName, Path | Out-String | Write-Host
 if (Test-Path "$HOME\trial\server.qcow2") {
-  for ($i = 0; $i -lt 70; $i++) { if (Get-Content "$HOME\server.log" | sls 'SERVER AWAKE|Slirp|exit 1') { break }; Start-Sleep 10 }
+  for ($i = 0; $i -lt 130; $i++) { if (Get-Content "$HOME\server.log" | sls 'SERVER AWAKE|Slirp|exit 1') { break }; Start-Sleep 10 }
   Get-Content "$HOME\server.log" -Tail 12 | Write-Host
   Press 'Connect'; Look connect; Read-App
   [Windows.Forms.SendKeys]::SendWait('http://192.168.0.10:8081'); Look typed; Press 'Ask to connect'; Look asked 6; Read-App

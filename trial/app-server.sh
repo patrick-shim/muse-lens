@@ -9,5 +9,5 @@ esac
 nohup "$q" -machine q35 $speed -smp 3 -m 3072 -display none -serial file:serial.log \
   -drive file=server.qcow2,if=virtio -device virtio-net-pci,netdev=n,mac=52:54:00:12:34:56 \
   -netdev user,id=n,net=192.168.0.0/24,host=192.168.0.2,dns=192.168.0.3,dhcpstart=192.168.0.10,hostfwd=tcp:192.168.0.10:8081-192.168.0.10:8081,hostfwd=tcp:127.0.0.1:2222-192.168.0.10:22 > qemu.log 2>&1 &
-for i in $(seq 90); do curl -fsS -m 5 http://192.168.0.10:8081/healthz && echo "SERVER AWAKE after $((i*8))s" && exit 0; sleep 8; done
-tail -5 qemu.log; tail -c 2000 serial.log; exit 1
+for i in $(seq 130); do curl -sS -m 5 2>/dev/null http://192.168.0.10:8081/healthz && echo "SERVER AWAKE after ${SECONDS}s" && exit 0; sleep 8; done
+tail -5 qemu.log; tail -c 6000 serial.log; exit 1

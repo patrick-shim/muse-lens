@@ -22,7 +22,7 @@ switch a[1] {
 case "read": for (t, b) in words() { print("\(Int(b.midX)),\(Int(b.midY)) \(t)") }
 case "press": // text [which one, from the end when negative]
   let hits = words().filter { a.count > 3 && a[3] == "in" ? $0.0.contains(a[2]) : $0.0.trimmingCharacters(in: .whitespaces) == a[2] }
-  guard let h = hits.last else { print("NOT ON THE SCREEN: \(a[2])"); exit(1) }
+  guard let h = (a.contains("left") ? hits.min { $0.1.midX < $1.1.midX } : hits.last) else { print("NOT ON THE SCREEN: \(a[2])"); exit(1) }
   print("click \(a[2]) at \(Int(h.1.midX)),\(Int(h.1.midY))"); click(CGPoint(x: h.1.midX, y: h.1.midY))
 case "at": click(CGPoint(x: Double(a[2])!, y: Double(a[3])!))
 case "wheel":

@@ -22,8 +22,8 @@ ask -e 'tell application "System Events" to tell process "CoreServicesUIAgent" t
 look closed
 open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension"; look settings 10
 hand wheel 800 500 60; look settings-end; hand read | tail -25
-hand press 'Open Anyway'; look open-anyway 4; hand read | grep -vE '^[0-9]+,[0-9]+ .{1,3}$' | head -40
-hand press 'Open Anyway'; look asks-password 4
+hand press 'Open Anyway'; look open-anyway 15; hand read | grep -vE '^[0-9]+,[0-9]+ .{1,3}$' | head -40
+hand press 'Open Anyway' left; look asks-password 6; hand read | grep -iE 'password|user|enter|allow|modify'
 hand type trial-pass-1; hand key 36; look opened 20; pgrep -fl MuseLens | head -3
 hand read
 hand press 'Move to Applications Folder' && look moved 10
