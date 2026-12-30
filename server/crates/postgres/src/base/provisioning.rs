@@ -10,6 +10,10 @@ use std::{path::Path, time::Duration};
 
 const VACANT: &str = include_str!("../../sql/compact/setup/vacant.sql");
 const GRANTS: &str = include_str!("../../sql/compact/grants.sql");
+/// The tables of MuseLens alone. A plain ANALYZE also tries those of PostgreSQL itself, and warns
+/// of each one that the owner of ours may not read.
+const ANALYZE: &str = "SELECT 'ANALYZE '||string_agg(oid::regclass::text,',' ORDER BY oid)
+ FROM pg_class WHERE relnamespace='library'::regnamespace AND relkind IN ('r','p','m')";
 /// Every PostgreSQL has it, also one that nobody used yet.
 const FIRST_DATABASE: &str = "postgres";
 
@@ -235,8 +239,12 @@ pub async fn open(owner: &PgPool) -> Result<()> {
         .await
         .map_err(crate::database_error)?;
     transaction.commit().await.map_err(crate::database_error)?;
+    let statement: String = sqlx::query_scalar(ANALYZE)
+        .fetch_one(owner)
+        .await
+        .map_err(crate::database_error)?;
     owner
-        .execute("ANALYZE")
+        .execute(statement.as_str())
         .await
         .map_err(crate::database_error)?;
     Ok(())
