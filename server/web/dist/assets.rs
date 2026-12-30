@@ -462,9 +462,9 @@ pub(crate) const ASSETS: &[(&str, &str, &[u8])] = &[
         include_bytes!("assets/WantedSansVariable.split.91-5APESTMT.woff2"),
     ),
     (
-        "app-CU4INTHQ.js",
+        "app-ZKQXI3DX.js",
         "text/javascript; charset=utf-8",
-        include_bytes!("assets/app-CU4INTHQ.js"),
+        include_bytes!("assets/app-ZKQXI3DX.js"),
     ),
     (
         "app-ZTOXJMLV.css",

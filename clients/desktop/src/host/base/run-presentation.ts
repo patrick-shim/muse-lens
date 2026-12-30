@@ -28,8 +28,3 @@ export function isClaimWait(run: DesktopState['run']): boolean {
 export function isActive(run: { readonly phase: string }): boolean {
   return ['starting', 'working', 'stopping'].includes(run.phase);
 }
-
-/** A run that only waits for the server, or for its turn, lets the computer sleep. */
-export function keepsAwake(run: DesktopState['run']): boolean {
-  return isActive(run) && !isClaimWait(run);
-}

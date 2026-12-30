@@ -41,7 +41,7 @@ impl ApiClient {
             policy.receipt,
             policy.response_binding.as_ref(),
         )?;
-        let content = self.url(&format!("/api/v1/uploads/{upload}/content"));
+        let content = format!("/api/v1/uploads/{upload}/content");
         let mut attempt = 0;
         let mut slept = AfterSleep::new();
         loop {
@@ -54,35 +54,43 @@ impl ApiClient {
                 json!({"operation":"upload.content","attempt":attempt,"byte_size":payload.len()}),
                 None,
             );
-            let response = self
-                .signed(self.client.put(&content))?
-                .header("Idempotency-Key", key.to_string())
-                .header(REQUEST, key.to_string())
-                .header("X-Job-ID", job.job_id.to_string())
-                .header("X-Run-ID", job.run_id.to_string())
-                .header("X-Lease-Token", &job.lease_token)
-                .header("X-Fence-Generation", job.fence_generation.to_string())
-                .header("X-Content-SHA256", &identity.sha256)
-                .header(header::CONTENT_TYPE, mime)
-                .header(header::CONTENT_LENGTH, payload.len())
-                .header(header::ACCEPT, "application/json")
-                .header(header::ACCEPT_ENCODING, "identity")
-                .body(payload.as_ref().clone())
-                .send()
-                .await;
-            let status = response
-                .as_ref()
-                .ok()
-                .map(|response| response.status().as_u16());
+            // One that cannot begin is tried again like one that got lost.
+            let begun = self.way.request(Method::PUT, &content).await;
+            let request = match begun {
+                Ok(request) => Some(
+                    self.signed(request)?
+                        .header("Idempotency-Key", key.to_string())
+                        .header(REQUEST, key.to_string())
+                        .header("X-Job-ID", job.job_id.to_string())
+                        .header("X-Run-ID", job.run_id.to_string())
+                        .header("X-Lease-Token", &job.lease_token)
+                        .header("X-Fence-Generation", job.fence_generation.to_string())
+                        .header("X-Content-SHA256", &identity.sha256)
+                        .header(header::CONTENT_TYPE, mime)
+                        .header(header::CONTENT_LENGTH, payload.len())
+                        .header(header::ACCEPT, "application/json")
+                        .header(header::ACCEPT_ENCODING, "identity")
+                        .body(payload.as_ref().clone()),
+                ),
+                Err(_) => None,
+            };
+            let response = match request {
+                Some(request) => request.send().await.ok(),
+                None => None,
+            };
+            let status = response.as_ref().map(|response| response.status().as_u16());
             let result = match response {
-                Ok(response) => {
+                Some(response) => {
                     wake::answered(sent, told_at(&response));
                     let status = response.status().as_u16();
                     decode_response(response, false)
                         .await
                         .map_err(|error| error.at_http_response(status))
                 }
-                Err(_) => Err(Error::new(Kind::Transport).at_stage(ApiStage::Transport)),
+                None => {
+                    self.way.lost().await;
+                    Err(Error::new(Kind::Transport).at_stage(ApiStage::Transport))
+                }
             }
             .map_err(|error| error.of_request(key));
             let mut facts = json!({"operation":"upload.content","phase":"response","attempt":attempt,"outcome":if result.is_ok(){"pending"}else{"failed"}});

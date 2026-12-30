@@ -170,6 +170,12 @@ impl Storage {
     }
 }
 impl ArchiveStorage for Storage {
+    fn owner(&self) -> Result<Option<Uuid>> {
+        Ok(None)
+    }
+    fn belongs_to(&self, _: Uuid) -> Result<()> {
+        Ok(())
+    }
     fn prove_writable(&self) -> Result<()> {
         Ok(())
     }

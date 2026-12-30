@@ -233,7 +233,8 @@ async fn introduce(
             (pending, body)
         }
     };
-    let answer = ApiClient::enrollment(&code.server)?
+    let answer = ApiClient::enrollment(&code.server)
+        .await?
         .ask(
             Method::POST,
             "/api/v1/agents/enroll",

@@ -2,6 +2,7 @@
 mod fetching;
 mod mutation;
 mod upload;
+mod way;
 mod wire;
 use crate::{
     app::bootstrap::{self, Bootstrap},
@@ -16,13 +17,15 @@ use chrono::{DateTime, Utc};
 use futures_util::StreamExt;
 use muselens_core::{
     base::contract::{self, Contract},
-    contracts::Validate,
+    computers::server_identity::ServerKeyHash,
+    contracts::{Validate, computers::NumberOffers},
 };
 pub use mutation::*;
 use reqwest::{Client, Method, RequestBuilder, header};
 use serde_json::{Value, json};
 use std::{sync::Arc, time::Duration};
 use uuid::Uuid;
+use way::Way;
 use wire::*;
 pub use wire::{required, typed};
 
@@ -39,11 +42,10 @@ const REACH: Duration = Duration::from_secs(6);
 
 #[derive(Clone)]
 pub struct ApiClient {
-    client: Client,
+    way: Arc<Way>,
     trace: Option<Arc<crate::app::pipe::NativePipe>>,
     pub agent_id: Option<Uuid>,
     token: Option<String>,
-    server: String,
 }
 impl ApiClient {
     pub fn enrolled(b: &Bootstrap) -> Result<Self> {
@@ -64,37 +66,41 @@ impl ApiClient {
             login,
         ))
     }
-    pub fn enrollment(server: &str) -> Result<Self> {
-        Self::new(server, None, None)
+    pub async fn enrollment(server: &str) -> Result<Self> {
+        let new = Self::new(server, None, None)?;
+        new.way.encrypts().await?;
+        Ok(new)
     }
-    /// A computer that asks to be connected, with the key that it will have then.
-    pub fn asking(server: &str, credential: &str) -> Result<Self> {
-        Self::new(server, None, Some(credential.to_owned()))
+    /// A computer that asks to be connected, with the key that it will have then. `key`: that of
+    /// the server, if the request was made with encryption.
+    pub fn asking(server: &str, credential: &str, key: Option<ServerKeyHash>) -> Result<Self> {
+        Ok(Self {
+            way: Arc::new(Way::asking(server, key)?),
+            ..Self::new(server, None, Some(credential.to_owned()))?
+        })
+    }
+    /// The number that a server picked for a computer that is about to ask, and its key.
+    pub async fn offered(server: &str) -> Result<Option<(NumberOffers, ServerKeyHash)>> {
+        Way::new(server, None)?.offered().await
     }
     /// Whether anybody answers at an address that was just typed, and soon.
     pub async fn answers(server: &str) -> Result<()> {
         let asked = Self::new(server, None, None)?;
-        let request = asked.client.get(asked.url(PROBE)).timeout(REACH);
+        let request = asked.way.request(Method::GET, PROBE).await?;
         request
+            .timeout(REACH)
             .send()
             .await
             .map(drop)
             .map_err(|_| Error::new(Kind::Transport).at_stage(ApiStage::Transport))
     }
     fn new(server: &str, agent_id: Option<Uuid>, token: Option<String>) -> Result<Self> {
-        let client = Client::builder()
-            .no_proxy()
-            .redirect(reqwest::redirect::Policy::none())
-            .timeout(Duration::from_secs(30))
-            .connect_timeout(Duration::from_secs(10))
-            .build()
-            .map_err(|_| Error::new(Kind::Transport))?;
+        let known = agent_id.zip(token.clone());
         Ok(Self {
-            client,
+            way: Arc::new(Way::new(server, known)?),
             trace: None,
             agent_id,
             token,
-            server: server.to_owned(),
         })
     }
     pub fn with_trace(mut self, pipe: Arc<crate::app::pipe::NativePipe>) -> Self {
@@ -113,18 +119,21 @@ impl ApiClient {
             );
         }
     }
+    /// Of no computer, so nothing that needs one goes out.
+    #[cfg(all(test, unix))]
+    pub(crate) fn nobody(server: &str) -> Result<Self> {
+        Self::new(server, None, None)
+    }
     #[cfg(test)]
     pub(crate) fn loopback(address: std::net::SocketAddr, agent: Uuid) -> Self {
         assert!(address.ip().is_loopback());
-        Self::new(
-            &format!("http://{address}"),
-            Some(agent),
-            Some(format!("iga1.{agent}.{}", "f".repeat(48))),
-        )
-        .unwrap()
-    }
-    pub(crate) fn url(&self, path: &str) -> String {
-        format!("{}{path}", self.server)
+        let server = format!("http://{address}");
+        let key = format!("iga1.{agent}.{}", "f".repeat(48));
+        Self {
+            // The peer of a test does not encrypt, and counts who comes.
+            way: Arc::new(Way::new(&server, None).unwrap()),
+            ..Self::new(&server, Some(agent), Some(key)).unwrap()
+        }
     }
     /// The one place that says which computer asks. A server that wants another proof, such as
     /// a signature, gets it here.
@@ -172,9 +181,15 @@ impl ApiClient {
             return Err(Error::new(Kind::Protocol));
         }
         let profile_catalog = method == Method::GET && body.is_none();
-        let mut request = self
-            .client
-            .request(method, self.url(path))
+        let number = key.unwrap_or_else(Uuid::new_v4);
+        let operation = trace_operation(path, body);
+        let begun = self.way.request(method, path).await;
+        let mut request = begun
+            .map_err(|error| {
+                let facts = json!({"operation":operation,"phase":"request","kind":"processing","outcome":"failed"});
+                self.trace("fail", json!({}), facts, None);
+                error.of_request(number)
+            })?
             .header(header::ACCEPT, "application/json")
             .header(header::ACCEPT_ENCODING, "identity")
             .header(header::USER_AGENT, "muselens-native-client/1");
@@ -197,10 +212,8 @@ impl ApiClient {
                 .header(header::CONTENT_TYPE, "application/json; charset=utf-8")
                 .body(encoded);
         }
-        let number = key.unwrap_or_else(Uuid::new_v4);
         request = request.header(REQUEST, number.to_string());
         let context = key.map_or_else(|| json!({}), |key| json!({"mutation_id":key}));
-        let operation = trace_operation(path, body);
         let started = std::time::Instant::now();
         self.trace(
             "begin",
@@ -215,6 +228,7 @@ impl ApiClient {
                 response
             }
             Err(_) => {
+                self.way.lost().await;
                 self.trace("fail",context,json!({"operation":operation,"phase":"response","kind":"processing","outcome":"failed"}),Some(started.elapsed()));
                 return Err(Error::new(Kind::Transport)
                     .at_stage(ApiStage::Transport)

@@ -182,3 +182,31 @@ fn exact_candidate_takes_precedence_over_profile_folder_order() {
     assert_eq!(found.filename, "candidate.jpg");
     assert_eq!(found.adoption_source.as_deref(), Some("catalog"));
 }
+
+#[test]
+fn the_archive_names_one_server_and_a_damaged_name_is_nobodys() {
+    let root = tempfile::TempDir::new().unwrap();
+    let archive = FilesystemArchive {
+        staging_root: root.path().into(),
+        archive_root: root.path().into(),
+        archive_uuid: Uuid::new_v4(),
+        require_mount: false,
+    };
+    assert!(archive.owner().is_err(), "this is not the archive");
+    assert!(archive.belongs_to(Uuid::new_v4()).is_err());
+    std::fs::write(
+        root.path().join(ARCHIVE_SENTINEL),
+        archive.archive_uuid.to_string(),
+    )
+    .unwrap();
+    assert_eq!(archive.owner().unwrap(), None);
+    for server in [Uuid::new_v4(), Uuid::new_v4()] {
+        archive.belongs_to(server).unwrap();
+        assert_eq!(archive.owner().unwrap(), Some(server));
+    }
+    assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 2);
+    for damage in ["", "somebody", &"x".repeat(500)] {
+        std::fs::write(root.path().join(ARCHIVE_OWNER), damage).unwrap();
+        assert_eq!(archive.owner().unwrap(), Some(Uuid::nil()));
+    }
+}

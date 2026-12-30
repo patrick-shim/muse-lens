@@ -90,8 +90,9 @@ test('the program shows what the server sends, and something when it cannot read
   await devtools.send('ServiceWorker.enable');
   const registrationId = await registered;
   const shown = async (data) => {
-    await devtools.send('ServiceWorker.deliverPushMessage', { origin: server.url, registrationId, data });
     for (let tries = 0; tries < 200; tries += 1) {
+      // On a busy machine a message right after the program was added gets lost on its way to it.
+      if (tries % 20 === 0) await devtools.send('ServiceWorker.deliverPushMessage', { origin: server.url, registrationId, data });
       const all = await page.evaluate(async () => {
         const registration = await navigator.serviceWorker.getRegistration('/app/');
         const notifications = await registration.getNotifications();

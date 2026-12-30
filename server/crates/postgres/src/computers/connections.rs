@@ -15,6 +15,10 @@ use muselens_core::{
     computers::connecting::{
         ComputerDesk, ConnectionDesk, before_under, request_ended, six_digits,
     },
+    computers::{
+        numbers::Numbers,
+        server_identity::{ComputerKeys, hash_of},
+    },
     contracts::computers::{
         ConnectedComputer, ConnectionAsk, ConnectionReply, ConnectionState, KnownComputer,
         WaitingComputer,
@@ -35,6 +39,7 @@ const WITHDRAW: &str = "UPDATE library.clients SET expires_at=clock_timestamp()
   AND revoked_at IS NULL AND expires_at>clock_timestamp()";
 const ACCEPTED_AS: &str = "SELECT client_id FROM library.clients WHERE kind='credential' AND id=$1";
 const ASKED: &str = "SELECT name,capabilities,created_at FROM library.clients WHERE id=$1 AND kind='enrollment' AND protocol_version IS NOT NULL";
+const NUMBERS: &str = "SELECT capabilities FROM library.clients WHERE id=$1 AND token_sha256=$2 AND kind='enrollment'";
 /// Its first answer. What an accepted one collects by now goes on when somebody presses twice.
 const IS_WAITING: &str =
     "SELECT EXISTS(SELECT FROM library.clients WHERE id=$1 AND kind='enrollment'
@@ -43,6 +48,12 @@ const IS_WAITING: &str =
 const RENAME: &str = "UPDATE library.clients SET name=$2 WHERE id=$1 AND kind='desktop'
  AND NOT EXISTS(SELECT FROM library.clients other WHERE other.kind='desktop' AND other.id<>$1
   AND library.portable_key(other.name)=library.portable_key($2))";
+/// The keys that open something now, as `LOOKUP` of the agents has it.
+const KEYS: &str = "SELECT key.token_sha256 FROM library.clients key
+ JOIN library.clients computer ON computer.id=key.client_id
+ WHERE key.kind='credential' AND key.client_id=$1 AND key.revoked_at IS NULL
+  AND (key.expires_at IS NULL OR key.expires_at>clock_timestamp())
+  AND computer.kind='desktop' AND computer.revoked_at IS NULL AND computer.enabled";
 const IS_COMPUTER: &str =
     "SELECT EXISTS(SELECT FROM library.clients WHERE kind='desktop' AND id=$1)";
 
@@ -53,6 +64,21 @@ pub struct Connections {
 impl Connections {
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
+    }
+    /// How a request stands, with the number that it got first.
+    async fn asked_before(&self, request: Uuid, key: &[u8; 32]) -> Result<ConnectionReply> {
+        let mut reply = self.state(request, key).await?;
+        if reply.state == ConnectionState::Waiting {
+            let kept: Option<serde_json::Value> = sqlx::query_scalar(NUMBERS)
+                .bind(request)
+                .bind(key.as_slice())
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(database_error)?;
+            let numbers = Numbers::kept(&kept.unwrap_or_default())?;
+            reply.number = numbers.map(|numbers| hex::encode(numbers.server));
+        }
+        Ok(reply)
     }
     /// Adds which computer it is now.
     async fn reply(&self, request: Uuid, answer: &str) -> Result<ConnectionReply> {
@@ -67,7 +93,11 @@ impl Connections {
         } else {
             None
         };
-        Ok(ConnectionReply { state, agent_id })
+        Ok(ConnectionReply {
+            state,
+            agent_id,
+            number: None,
+        })
     }
 }
 fn stored<'r, T: sqlx::Decode<'r, sqlx::Postgres> + sqlx::Type<sqlx::Postgres>>(
@@ -94,21 +124,32 @@ fn computer(row: &PgRow) -> Result<ConnectedComputer> {
 
 #[async_trait::async_trait]
 impl ConnectionDesk for Connections {
-    async fn ask(&self, asked: &ConnectionAsk) -> Result<ConnectionReply> {
-        let key = hex::decode(&asked.key_sha256)
-            .map_err(|_| Error::invalid("Request validation failed."))?;
+    async fn ask(
+        &self,
+        asked: &ConnectionAsk,
+        numbers: Option<&Numbers>,
+    ) -> Result<ConnectionReply> {
+        let key = hash_of(&asked.key_sha256)?;
+        if asked.number.is_some() && numbers.is_none() {
+            return self.asked_before(asked.request_id, &key).await;
+        }
+        let mut capabilities = asked.capabilities.clone();
+        Numbers::keep(numbers, &mut capabilities);
         let answer: String =
             sqlx::query_scalar("SELECT library.request_connection($1,$2,$3,$4,$5,$6,$7)")
                 .bind(asked.request_id)
-                .bind(key)
+                .bind(key.as_slice())
                 .bind(shown_name(&asked.name))
                 .bind(shown_name(&asked.os_name))
                 .bind(shown_name(&asked.app_version))
                 .bind(asked.protocol_version as i32)
-                .bind(&asked.capabilities)
+                .bind(&capabilities)
                 .fetch_one(&self.pool)
                 .await
                 .map_err(rule_error)?;
+        if asked.number.is_some() && answer == "waiting" {
+            return self.asked_before(asked.request_id, &key).await;
+        }
         self.reply(asked.request_id, &answer).await
     }
     async fn state(&self, request: Uuid, key_sha256: &[u8; 32]) -> Result<ConnectionReply> {
@@ -128,6 +169,16 @@ impl ConnectionDesk for Connections {
             .await
             .map_err(database_error)?;
         self.state(request, key_sha256).await
+    }
+}
+#[async_trait::async_trait]
+impl ComputerKeys for Connections {
+    async fn stored(&self, computer: Uuid) -> Result<Vec<Vec<u8>>> {
+        sqlx::query_scalar(KEYS)
+            .bind(computer)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(database_error)
     }
 }
 #[async_trait::async_trait]
@@ -163,6 +214,7 @@ impl ComputerDesk for Connections {
                     (stored(row, "id")?, stored(row, "token_sha256")?);
                 let key = <&[u8; 32]>::try_from(key.as_slice())
                     .map_err(|_| Error::broken("Stored connection data is invalid."))?;
+                let numbers = Numbers::kept(&stored(row, "capabilities")?)?;
                 let name: String = stored(row, "name")?;
                 let same = |id| computers.iter().find(|computer| computer.id == id);
                 let named = |computer: &&ConnectedComputer| before_under(&name, &computer.name);
@@ -177,7 +229,10 @@ impl ComputerDesk for Connections {
                     });
                 Ok(WaitingComputer {
                     request,
-                    digits: six_digits(request, key),
+                    digits: numbers.map_or_else(
+                        || six_digits(request, key),
+                        |numbers| numbers.digits(request, key),
+                    ),
                     name,
                     os_name: stored::<Option<_>>(row, "os_name")?.unwrap_or_default(),
                     app_version: stored::<Option<_>>(row, "app_version")?.unwrap_or_default(),

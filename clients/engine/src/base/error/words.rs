@@ -11,6 +11,7 @@ pub(super) fn known_server_code(code: &str) -> bool {
             | "conflict"
             | "acquisition_skip_pending"
             | "service_unavailable"
+            | "database_unavailable"
             | "photos_unavailable"
             | "internal_error"
             | "browser_busy"

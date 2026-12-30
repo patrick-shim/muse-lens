@@ -2,7 +2,7 @@
 
 use std::{
     collections::BTreeMap,
-    net::IpAddr,
+    net::{IpAddr, SocketAddr},
     path::{Component, PathBuf},
 };
 
@@ -213,6 +213,35 @@ pub struct ApiProcessSettings {
     pub updates: Option<PathBuf>,
     /// The photos that this process may read. Without it no app gets one.
     pub archive: Option<ArchiveSettings>,
+    /// Without it another program takes what comes from outside.
+    pub door: Option<DoorSettings>,
+}
+
+/// The one port of the server, for encrypted and plain connections, and the gateway behind it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DoorSettings {
+    pub listens_at: SocketAddr,
+    pub leads_to: SocketAddr,
+    /// The key of the server. It is made when it is not there.
+    pub key_file: PathBuf,
+}
+impl DoorSettings {
+    fn from_map(values: &BTreeMap<String, String>) -> Result<Option<Self>> {
+        const LISTENS_AT: &str = "MUSELENS_DOOR_ADDRESS";
+        if !values.contains_key(LISTENS_AT) {
+            return Ok(None);
+        }
+        let address = |key| {
+            required(values, key)?
+                .parse()
+                .map_err(|_| Error::invalid("The address of the door is invalid."))
+        };
+        Ok(Some(Self {
+            listens_at: address(LISTENS_AT)?,
+            leads_to: address("MUSELENS_DOOR_LEADS_TO")?,
+            key_file: path(values, "MUSELENS_SERVER_KEY_FILE", None)?,
+        }))
+    }
 }
 
 /// Where the photo archive is mounted, and which one it has to be.
@@ -299,6 +328,7 @@ impl ApiProcessSettings {
                 .contains_key("MUSELENS_ARCHIVE_UUID")
                 .then(|| ArchiveSettings::from_map(values))
                 .transpose()?,
+            door: DoorSettings::from_map(values)?,
         })
     }
 }

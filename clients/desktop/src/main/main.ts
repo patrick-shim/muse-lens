@@ -199,6 +199,8 @@ function createUpdater() {
     makeWay: () => controller()?.makeWay(),
     inUse,
     visible,
+    startsAway: () => engine?.view().settings.startMinimized ?? true,
+    leaves: (version) => notify(`${version} 버전으로 바꾸고 있습니다`, '앱이 잠시 닫혔다가 1분쯤 뒤에 스스로 다시 열립니다. 직접 켜지 않으셔도 됩니다.'),
     asks: (version) => notify(`새 버전 ${version}이 있습니다`, '이번 버전은 직접 누르셔야 바뀝니다. 설정의 업데이트를 열어 주세요.', 'settings'),
     gaveUp: (version, why) => notify(`새 버전 ${version}으로 바꾸지 못했습니다`, `${why} 지금 버전은 그대로 잘 동작합니다.`, 'settings'),
     log: (level, fields) => log?.write(level, fields),
@@ -403,14 +405,16 @@ async function start() {
 
   // The window comes first, so nothing that is slow or asks for something leaves the owner
   // without one.
-  const away = settings.values.start_minimized || (startedAlone() && !RESTARTED.some((flag) => process.argv.includes(flag))) || process.argv.includes('--hidden');
+  const [restarted, hidden, wished] = [RESTARTED.some((flag) => process.argv.includes(flag)), process.argv.includes('--hidden'), process.argv.includes('--show')];
+  // The owner pressed for the update and waits for the window. The choice is for ordinary starts.
+  const away = hidden || (restarted ? !wished && settings.values.start_minimized : settings.values.start_minimized || startedAlone());
   const loaded = host.loadURL(PAGE);
   await Promise.race([loaded, new Promise((done) => setTimeout(done, 5_000))]);
   times.done('page');
   // After an update the window is where it was before. The app works without one just as well.
   // One that was never shown is minimized without a flash. The owner may have opened it already.
   if (away) visible() || presence.putAway('command');
-  else if (RESTARTED.some((flag) => process.argv.includes(flag))) host.showInactive();
+  else if (restarted) host.showInactive();
   else host.show();
 
   machine = new Machine({

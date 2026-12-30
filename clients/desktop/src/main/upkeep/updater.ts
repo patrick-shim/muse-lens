@@ -37,6 +37,10 @@ export type Needs = {
   inUse(): boolean;
   /** Whether the window is on screen, so that the new version looks the same. */
   visible(): boolean;
+  /** The owner wants the window out of the way at a start that nobody asked for. */
+  startsAway(): boolean;
+  /** The app closes for a version that the owner pressed for, and comes back by itself. */
+  leaves(version: string): void;
   /** A version is here that only the owner's click installs. */
   asks(version: string): void;
   /** The version could not be put in place, and only the owner can change that. */
@@ -87,6 +91,8 @@ export class Updater {
   #cannot: { why: Problem; until: number } | undefined;
   /** The build that the owner clicked. The click counts for no other one. */
   #wanted: number | undefined;
+  /** The window was there when the owner pressed. It may be put away while work still ends. */
+  #watched = false;
   #installing = false;
   #closed = false;
   #nextLook = 0;
@@ -119,8 +125,9 @@ export class Updater {
     if (!existsSync(this.#file('trial.json'))) return;
     this.#trial = read<{ build: number }>(this.#file('trial.json'))?.build === this.#needs.build;
     this.#note('running', String(process.pid));
-    // After a power cut nobody else decides about the trial. Otherwise this ends at once.
-    this.#start(['--resume']).on('error', console.error);
+    // After a power cut nobody else decides about the trial, and nobody waits for a window.
+    // Otherwise this ends at once.
+    this.#start(['--resume', '--hidden']).on('error', console.error);
   }
 
   start(every = MINUTE / 2, first = MINUTE) {
@@ -164,6 +171,7 @@ export class Updater {
   /** The owner does not want to wait for a good moment. */
   install() {
     this.#wanted = this.#offer?.build;
+    this.#watched = this.#needs.visible();
     this.consider();
   }
 
@@ -304,7 +312,7 @@ export class Updater {
     if (this.#installing || this.#wanted === offer.build) {
       const work = this.#installing ? 'none' : this.#needs.work();
       const text = { none: '', run: '하던 수집을 잠깐 멈추고 바꿉니다. ', captions: '쓰고 있는 캡션이 끝나면 바꿉니다. ' }[work];
-      return { state: 'installing', version, title: `${version} 버전으로 바꾸는 중입니다`, now: false, look, text: `${text}끝나면 앱이 저절로 다시 열립니다.` };
+      return { state: 'installing', version, title: `${version} 버전으로 바꾸는 중입니다`, now: false, look, text: `${text}앱이 잠시 닫혔다가 1분쯤 뒤에 스스로 다시 열립니다.` };
     }
     const last = this.#failed();
     const cannot = this.#cannot;
@@ -409,7 +417,8 @@ export class Updater {
       this.#needs.changed();
     };
     try {
-      const helper = this.#start(this.#needs.visible() ? [] : ['--hidden']);
+      const pressed = this.#wanted === this.#offer?.build;
+      const helper = this.#start((pressed ? this.#watched : this.#needs.visible() && !this.#needs.startsAway()) ? [] : ['--hidden']);
       this.#cannot = undefined;
       const refused = () => failed('cannot_move');
       helper.once('error', (error) => failed(reason(error), error));
@@ -419,6 +428,7 @@ export class Updater {
       helper.stdout?.once('data', () => {
         helper.off('exit', refused);
         this.#needs.log('INFO', { code: 'update_begins', version: this.#offer?.version, build: this.#offer?.build });
+        if (pressed && this.#offer) this.#needs.leaves(this.#offer.version);
         this.#needs.quit();
       });
     } catch (error: unknown) {

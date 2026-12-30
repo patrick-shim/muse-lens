@@ -39,9 +39,8 @@ fn state() -> DatabaseState {
         migration_ledger: vec![compact_baseline()],
     }
 }
-#[test]
-fn native_manifest_denies_unknown_fields_and_duplicate_identity() {
-    let manifest = BackupManifest {
+pub(super) fn manifest() -> BackupManifest {
+    BackupManifest {
         format_version: 1,
         created_at: Utc::now(),
         backup_file: "media-proof.dump".into(),
@@ -49,8 +48,12 @@ fn native_manifest_denies_unknown_fields_and_duplicate_identity() {
         expected_baseline: compact_baseline(),
         database_state: state(),
         locked_to: None,
-    };
-    let mut value = serde_json::to_value(manifest).unwrap();
+        settings: None,
+    }
+}
+#[test]
+fn native_manifest_denies_unknown_fields_and_duplicate_identity() {
+    let mut value = serde_json::to_value(manifest()).unwrap();
     value["unexpected"] = "private-marker".into();
     assert!(serde_json::from_value::<BackupManifest>(value).is_err());
 }
@@ -68,6 +71,7 @@ fn publication_fixture(directory: &Directory, name: &str) -> (PendingFile, Strin
         expected_baseline: compact_baseline(),
         database_state: state(),
         locked_to: None,
+        settings: None,
     };
     (pending, digest, manifest)
 }

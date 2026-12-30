@@ -162,6 +162,29 @@ fn look(command: &Command, words: &str, shared: &Command, wrong: &mut Vec<String
     }
 }
 
+/// What is no longer, or not yet, in the kept list of commands. Others have these in their own
+/// programs: before 1.00.00 a changed line is a decision, and after it a line may only be added.
+/// `MUSELENS_WRITE=1` writes the list anew.
+pub fn changed(commands: &Command, list: &std::path::Path) -> std::io::Result<Vec<String>> {
+    let now = written(commands);
+    if std::env::var_os("MUSELENS_WRITE").is_some() {
+        std::fs::write(list, &now)?;
+    }
+    let kept = std::fs::read_to_string(list)?;
+    let only = |here: &str, there: &str, what: &str| -> Vec<String> {
+        let there: Vec<&str> = there.lines().collect();
+        here.lines()
+            .filter(|line| !there.contains(line))
+            .map(|line| format!("{what}: {line}"))
+            .collect()
+    };
+    Ok([
+        only(&kept, &now, "gone or changed"),
+        only(&now, &kept, "not in the list yet"),
+    ]
+    .concat())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -90,7 +90,7 @@ pub async fn docker(arguments: &[OsString], timeout: Duration) -> Result<Vec<u8>
 }
 
 /// Hands `take` what the command writes, however much it is. It counts only when the command
-/// ended well too. `arguments` begin with `run`, here and in `docker_in`.
+/// ended well too. The container of a `run` ends with it, here and in `docker_in`.
 pub async fn docker_out(
     arguments: &[OsString],
     timeout: Duration,
@@ -104,7 +104,7 @@ pub async fn docker_out(
         .stdout
         .take()
         .and_then(|pipe| pipe.into_owned_fd().ok());
-    ended(&name, piped(child, written, timeout, take).await).await
+    ended(name.as_deref(), piped(child, written, timeout, take).await).await
 }
 
 /// Gives the command `from` to read. All of `from` is read, also when the command has enough
@@ -144,20 +144,23 @@ pub async fn docker_in(
         }
     })
     .await;
-    ended(&name, done).await
+    ended(name.as_deref(), done).await
 }
 
-/// Gives the container of a `run` a name, to end it by.
-fn named(arguments: &[OsString]) -> (String, Vec<OsString>) {
+/// Gives the container of a `run` a name, to end it by. That of an `exec` has an owner.
+fn named(arguments: &[OsString]) -> (Option<String>, Vec<OsString>) {
+    if arguments.first().is_none_or(|first| first != "run") {
+        return (None, arguments.to_vec());
+    }
     let name = format!("muselens-ops-{}", uuid::Uuid::new_v4());
     let mut arguments = arguments.to_vec();
     arguments.splice(1..1, ["--name".into(), OsString::from(&name)]);
-    (name, arguments)
+    (Some(name), arguments)
 }
 /// Ending the command does not end its container, which would go on and hold its locks in the
 /// database.
-async fn ended(name: &str, done: Result<()>) -> Result<()> {
-    if done.is_err() {
+async fn ended(name: Option<&str>, done: Result<()>) -> Result<()> {
+    if let (Some(name), Err(_)) = (name, &done) {
         let remove = self::arguments(&["rm", "--force", "--volumes", name]);
         let _ = docker(&remove, Duration::from_secs(60)).await;
     }

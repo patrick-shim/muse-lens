@@ -18,9 +18,33 @@ pub struct ConnectionAsk {
     pub app_version: String,
     pub protocol_version: i64,
     pub capabilities: serde_json::Value,
+    /// With a server that made an offer. See `computers/numbers.rs`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<NumberSaid>,
 }
 impl Validate for ConnectionAsk {
     const NAME: &'static str = "ConnectionAsk";
+}
+
+/// The number that a computer picked after it saw the offer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NumberSaid {
+    pub offer: Uuid,
+    /// 32 random bytes in hexadecimal digits, as every number and hash here.
+    pub number: String,
+}
+/// Before a computer asks: the server picked a number, and shows its hash.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct NumberOffer {
+    pub offer: Uuid,
+    pub sealed: String,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct NumberOffers {
+    /// None after too many requests.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offer: Option<NumberOffer>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,9 +67,27 @@ pub struct ConnectionReply {
     /// Which computer it is now, once it is accepted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_id: Option<Uuid>,
+    /// The number of the offer, for a computer that said its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<String>,
 }
 impl Validate for ConnectionReply {
     const NAME: &'static str = "ConnectionReply";
+}
+
+/// A connected computer asks which key for encryption is that of its server. It says nothing that
+/// others must not hear.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ServerKeyAsk {
+    pub agent_id: Uuid,
+    /// 32 random bytes in hexadecimal digits.
+    pub nonce: String,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct ServerKeyReply {
+    /// One for each key that the computer has here, see `computers/server_identity.rs`.
+    pub answers: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

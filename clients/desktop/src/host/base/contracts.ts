@@ -5,7 +5,6 @@ import type { Refusal } from '../instagram/refusal';
 
 /** A profile that could not be collected from, and why. */
 export type Passed = { name: string; situation: Situation };
-export type Route = 'workspace' | 'activity' | 'settings';
 export type Phase =
   | 'idle'
   | 'starting'

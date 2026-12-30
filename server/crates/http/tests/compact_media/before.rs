@@ -26,6 +26,8 @@ mod crowded;
 mod damaged;
 #[path = "lost.rs"]
 mod lost;
+#[path = "restored.rs"]
+mod restored;
 #[path = "searching.rs"]
 mod searching;
 #[path = "slides.rs"]

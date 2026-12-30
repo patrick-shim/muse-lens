@@ -1,6 +1,6 @@
 [package]
 name = "muselens-client-engine"
-version = "0.0.58"
+version = "0.0.60"
 edition = "2024"
 rust-version = "1.90"
 publish = false
@@ -40,6 +40,7 @@ url = "=2.5.7"
 regex = "=1.12.2"
 rand = "=0.9.2"
 reqwest = { version = "=0.12.24", default-features = false, features = ["rustls-tls-native-roots", "stream"] }
+rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std"] }
 tokio = { version = "=1.47.1", features = ["full"] }
 futures-util = "=0.3.31"
 image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
@@ -66,6 +67,8 @@ windows-sys = { version = "=0.61.2", features = [
 [dev-dependencies]
 tokio = { version = "=1.47.1", features = ["test-util"] }
 tempfile = "=3.23.0"
+rcgen = { version = "=0.14.12", default-features = false, features = ["pem", "ring"] }
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring"] }
 
 [lints.rust]
 unsafe_code = "deny"

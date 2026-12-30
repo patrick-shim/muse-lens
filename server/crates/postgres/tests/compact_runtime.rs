@@ -168,8 +168,10 @@ async fn compact_repository_runtime_contracts() {
         )
         .await
         .unwrap();
-    WorkerRegistry::new(pool.clone(), "compact-fixture".into(), "fixture".into())
-        .mark_archive_healthy(archive)
+    let registry = WorkerRegistry::new(pool.clone(), "compact-fixture".into(), "fixture".into());
+    let (life, _) = registry.admit_archive(archive, None).await.unwrap();
+    registry
+        .admit_archive(archive, Some(life.id))
         .await
         .unwrap();
     assert_eq!(archives.list_server_archives().await.unwrap().len(), 1);
@@ -671,8 +673,9 @@ async fn uncertain_photos_are_switched_on_and_back() {
         app_version: "1".into(),
         protocol_version: 1,
         capabilities: capabilities(&config),
+        number: None,
     };
-    desk.ask(&asked).await.unwrap();
+    desk.ask(&asked, None).await.unwrap();
     let same = desk.accept(request, Some(agents[2].id), "fixture").await;
     assert_eq!(same.unwrap(), agents[2].id);
     let again = claim_value(

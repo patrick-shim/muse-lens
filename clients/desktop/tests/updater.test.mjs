@@ -38,7 +38,7 @@ else {
 }
 `,
   );
-  const at = { work: 'none', inUse: false, visible: false, now: Date.parse('2027-01-01'), quits: 0, asked: 0, told: [], gaveUp: [], logged: [], ...more };
+  const at = { work: 'none', inUse: false, visible: false, now: Date.parse('2027-01-01'), quits: 0, asked: 0, told: [], left: [], gaveUp: [], logged: [], ...more };
   const data = join(home, 'data');
   const folder = `${data}-updates`;
   mkdirSync(folder);
@@ -49,6 +49,8 @@ else {
     makeWay: () => at.asked++,
     inUse: () => at.inUse,
     visible: () => at.visible,
+    startsAway: () => at.away ?? true,
+    leaves: (version) => at.left.push(version),
     asks: (version) => at.told.push(version),
     gaveUp: (version, why) => at.gaveUp.push([version, why]),
     log: (level, fields) => at.logged.push([level, fields.code, fields.problem]),
@@ -86,7 +88,19 @@ test('nothing happens while the owner uses the app, unless it is wanted', async 
   assert.match(a.updater.view().text, /빨라짐/);
   a.updater.install();
   await until(() => a.at.quits);
+  // The window that the owner looked at is there again.
   assert.match(a.calls()[0], / 160$/);
+  assert.deepEqual(a.at.left, ['0.00.12']);
+});
+
+test('a window that nobody looks at comes back as the owner wants it at a start', async (t) => {
+  for (const [away, call] of [[true, / 160 --hidden$/], [false, / 160$/]]) {
+    const a = app(t, { visible: true, away });
+    a.updater.answered(ready);
+    await until(() => a.at.quits);
+    assert.match(a.calls()[0], call);
+    assert.deepEqual(a.at.left, []);
+  }
 });
 
 test('a release that needs the owner waits for the click', async (t) => {
@@ -224,7 +238,7 @@ test('a new version says that it runs, and that it works once the server answere
   assert.equal(existsSync(join(a.folder, 'works')), false);
   a.updater.connected();
   assert.equal(readFileSync(join(a.folder, 'works'), 'utf8'), '160');
-  await until(() => a.calls().some((c) => c.endsWith(' 160 --resume')));
+  await until(() => a.calls().some((c) => c.endsWith(' 160 --resume --hidden')));
   a.updater.close();
   assert.equal(existsSync(join(a.folder, 'closed')), false);
 
@@ -358,4 +372,14 @@ test('nothing is asked before this computer is connected', (t) => {
   none.look();
   assert.equal(none.view(), undefined);
   assert.deepEqual(a.calls(), []);
+});
+
+test('the window that the owner pressed in comes back, also when it was put away meanwhile', async (t) => {
+  const a = app(t, { visible: true, work: 'captions' });
+  a.updater.answered(ready);
+  a.updater.install();
+  a.at.visible = false;
+  a.at.work = 'none';
+  await until(() => (a.updater.consider(), a.at.quits));
+  assert.match(a.calls().at(-1), / 160$/);
 });

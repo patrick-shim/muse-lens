@@ -4670,6 +4670,25 @@
         "title": "Name",
         "type": "string"
       },
+      "number": {
+        "additionalProperties": false,
+        "properties": {
+          "number": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "offer": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "offer",
+          "number"
+        ],
+        "title": "Number",
+        "type": "object"
+      },
       "os_name": {
         "maxLength": 64,
         "minLength": 1,
@@ -4715,6 +4734,11 @@
         ],
         "default": null,
         "title": "Agent Id"
+      },
+      "number": {
+        "pattern": "^[0-9a-f]{64}$",
+        "title": "Number",
+        "type": "string"
       },
       "state": {
         "enum": [

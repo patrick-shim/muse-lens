@@ -245,7 +245,7 @@ start because `admin_password` in that folder cannot be read starts again withou
 
 A server from before 0.00.55 knows only the password of the installation. When one comes back, by itself or
 by hand, sign in with that one; the chosen one holds again with the next newer server. The
-zips with the secrets have only the one of the installation, too.
+zips with the secrets and the locked backups have only the one of the installation, too.
 
 ## Logs
 
@@ -383,6 +383,7 @@ unified/
                              before the first one, and not there with a program that notes none
   updates/shared/backup-copied  the same for the newest backup with a copy in the second folder.
                              Not there without a second folder
+  updates/shared/backup-rehearsed.json  whether the newest backup could be restored for a trial
   updates/answers            the owner's answer (the only folder that the container writes)
   updates/memory.json        what the updater has to remember, with updates/inbox and updates/work
 ```
@@ -528,6 +529,20 @@ counted nor removed; the run reports how many there are. Each run first removes 
 left: unfinished scheduled dumps and its private working folder. What it cannot remove is reported
 and never stops a backup.
 
+### Trying a backup
+
+Once a month, after a daily backup, the newest one is restored for a trial, and each night until that
+works. It takes the way of `restore`, into a PostgreSQL that is made for it in Docker, that no network
+reaches and that is removed afterwards. The database in use and the backups stay as they are. When a
+backup could not be restored, or none was tried for 45 days, the server and the apps tell it.
+
+```sh
+muselens-ops … backup --rehearse                # the newest daily one, now
+muselens-ops … backup --rehearse SET.dump       # this one, for example a copy that was brought back
+```
+
+It needs room on the disk of Docker: twelve times the dump and 2 GiB. With less it is not tried.
+
 ### Locking the backups
 
 ```sh
@@ -541,6 +556,8 @@ muselens-ops … recovery-key                        # whether they are, and wit
   asking for it. When that computer is lost, only the key that you kept opens the backups. **Without
   it nobody can.** The zip with the settings on the NAS therefore leaves it out.
 - Nothing is locked before `--saved`. Backups from before stay as they are and can still be read.
+- A locked backup of an installed server also holds its settings and secrets, locked with the same key, so
+  one copy of a backup and the key are enough [for another computer](#a-server-computer-that-is-lost).
 - `--new` makes another key, which takes over once `--saved` confirms it. Keep the older one too, as
   the older backups need it.
 - When the key is gone from the server while locked backups lie there, a new backup is still made, but
@@ -613,8 +630,27 @@ every server that ran is [on the NAS](#the-code-of-what-runs).
 `pg_restore` by hand is not enough: the rights to the database itself are not in a backup, and the
 server then stops at its start with `Unexpected runtime role permissions.`
 
+Everybody has to be let in again: one that was sent away after the backup would otherwise be back. The
+apps ask for it by themselves, and the owner accepts them in the server. `--keep-computers` leaves the
+computers of the backup connected, for when none was sent away since.
+
 Then start the server and compare: `muselens server database verify` reads whether the records agree
-with each other, and `muselens server archive check --preview` what the NAS has that they do not.
+with each other, and `muselens server archive check --preview` what the NAS has that they do not. No
+photo is changed by it, and none is downloaded twice: what the NAS has is taken into the records.
+
+### Which server stores photos
+
+Only one at a time. The file `.muselens-server` at the root of the photo folder names it. A restored
+database takes the folder, so the server from before stores nothing any more when its computer
+is switched on again. It says so in its screens and waits.
+
+```sh
+muselens-ops … archive-owner           # this server, another one, or nobody yet
+muselens-ops … archive-owner --take    # this one from now on
+```
+
+A server that already stores stops at its next look at the folder, within a minute. Never delete the
+file while two servers run: the first one to look would take the folder.
 
 ### A server computer that is lost
 
@@ -630,10 +666,19 @@ First see what is lost, because the two ways differ in one step:
 | PostgreSQL too | restore the newest backup, step 4 |
 
 1. Make sure that the old computer is off and stays off. Two servers must never work on the same
-   database and NAS.
+   database. When that one was restored, the old server [leaves the NAS alone](#which-server-stores-photos).
 2. On the new computer install what is named at the top of this page, make the operator account and connect the shares of the NAS where they were: the photos, the second folder of the backups, and
    the folder of `MUSELENS_CODE_BACKUP_DIR`.
-3. Put the settings back. The newest `muselens-server_..._secrets.zip` holds every file with its
+3. Put the settings back, as the operator account. With a locked backup, or a copy of one:
+
+   ```sh
+   muselens-ops restore-settings --backup <newest>.dump --key-file -          # looks, changes nothing
+   muselens-ops restore-settings --backup <newest>.dump --key-file - --yes    # puts them where they were
+   ```
+
+   It asks for [the recovery key](#locking-the-backups), gives it to the server again, and never replaces a file
+   that is there. Look at the files that it names outside the folder of the settings before you say `--yes`.
+   The password that was chosen on the screen is in no copy: sign in with the one of the installation and choose again. Else the newest `muselens-server_..._secrets.zip` holds every file with its
    whole path, and `unzip -z` prints the rights and the owner of each. Without that zip make new secrets with `init-secrets`
    and a `.env` from [env.example](../env.example); then every app has to be connected again.
 
@@ -650,7 +695,8 @@ First see what is lost, because the two ways differ in one step:
 4. Get the package of the server that ran last. Its code is in the zip beside the secrets. Unpacked:
    `bash server/scripts/package-server.sh server.tar`, about ten minutes and 5 GB. Or take `server.tar` of that published release.
    `mkdir package && tar -xf server.tar -C package` gives the program, `package/bin/muselens-ops`.
-   Give it [the recovery key](#locking-the-backups) with `recovery-key --enter-file -` when the backups are locked.
+   When the backups are locked and the settings came from the zip, give it [the recovery
+   key](#locking-the-backups) with `recovery-key --enter-file -`.
    Only when PostgreSQL was lost too, use it now for [the database](#a-database-that-is-lost).
 5. Install the server. Without `--yes` it only looks: at the settings, the NAS and the schema of the database.
 

@@ -368,7 +368,7 @@ async fn gateway_strips_untrusted_forwarding_and_requires_the_exact_public_edge(
     assert!(
         warnings.len() == 1
             && warnings[0]["logger"] == "admin"
-            && warnings[0]["msg"] == "admin endpoint disabled",
+            && warnings[0]["message"] == "admin endpoint disabled",
         "Only the exact expected admin-disabled security state may be logged as a warning"
     );
 }

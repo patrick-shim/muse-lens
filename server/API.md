@@ -271,14 +271,54 @@ wider, and the old file stays on the NAS. A photo that the owner brought or edit
 and with `[]` every photo is asked for once. Nothing to ask for gives 409 `no_smaller_photo`. A
 post leaves the list when a run took what there was, also when nothing was wider.
 
+## Encryption
+
+The home address takes `http` and `https` on the same port, told apart by the first byte. TLS 1.3
+only. The certificate is made by the server itself, so its names and its issuer say nothing. A
+connected computer finds out as follows whether the key in it is the one of its server:
+
+1. It opens the encrypted connection, remembers the SHA-256 of the public key
+   (`SubjectPublicKeyInfo`) as `server`, and sends no credential yet.
+2. It sends `POST /api/v1/server-key` with its `agent_id` and a `nonce` of 32 random bytes in hex.
+3. The server answers for each key that this computer has now, usually one:
+   `HMAC-SHA256(stored, "muselens-server-key-v1" | 0 | agent_id | nonce | server)` in hex. `stored` is the
+   hash that the server keeps of the agent token: of the whole token, or of the key alone in `iga2`.
+4. When one of them fits, the token goes out, over connections with this key only.
+
+A client that hears no TLS from the server, or `404`, has an earlier server before it and goes on
+with `http`. It asks again after two minutes. An answer that does not fit is somebody else, and
+nothing is sent. Nor is it after any other status, as while the database is away, or without an
+answer for this computer: the client passes that on as the reason and asks again the next time. A computer that brings a connection code asks for `agent_id` zero and goes on encrypted
+without an answer that fits, so that nobody hears the code who only listens. Neither side keeps anything of this: the key may change, and an app or a server may
+go back to an earlier version, without a new connection.
+
+### Connecting with encryption
+
+A computer that is not connected yet cannot have the key of the server vouched for. The owner does
+that by comparing the six digits, which depend on this key too:
+
+1. `POST /api/v1/connections/offers`: the server picks a number and shows only
+   `sealed = SHA-256("muselens-number-v1" | 0 | offer | number)`. An offer is good once, for two minutes.
+2. The computer picks its own number and asks with `number: {offer, number}` in the
+   `ConnectionAsk`. The reply carries the number of the server.
+3. The computer checks it against `sealed`. Both sides show the first four bytes of
+   `SHA-256("muselens-connect-v2" | 0 | request ID | key hash | server | number of the computer | number of the server)`,
+   made into six digits as before. `server` is the hash from [Encryption](#encryption).
+
+Asking again with the same body gives the same number. When the server knows neither the request
+nor the offer any more, it answers `expired`, and the computer begins anew. A server without the first
+route is one from before, and the digits are those of request ID and key hash alone.
+
 ## Routes
 
-All routes except enrollment and `/api/v1/connections` require the agent bearer token.
+All routes except enrollment, `/api/v1/connections` and `/api/v1/server-key` require the agent bearer token.
 
 | Method | Path | Idempotent | Purpose |
 |---|---|---:|---|
 | `POST` | `/api/v1/agents/enroll` | Yes | Exchange a one-time enrollment code for an agent identity and token. |
 | `POST` | `/api/v1/connections` | Yes | A computer asks to be connected, knowing only the address: its own request ID, the SHA-256 of a key that it keeps, and its name. The owner accepts it on the server. Five wait at once, each for ten minutes. |
+| `POST` | `/api/v1/server-key` | No | Before a connected computer sends its key: `{agent_id, nonce}`, answered by `{answers}`, which vouch for the key of the encrypted connection. See [Encryption](#encryption). Empty for a computer that is not connected. |
+| `POST` | `/api/v1/connections/offers` | No | Before a computer asks, over an encrypted connection: `{offer: {offer, sealed}}`, or `{}` after 30 in ten minutes. See [Connecting with encryption](#connecting-with-encryption). |
 | `GET` | `/api/v1/connections/{id}` | No | What the owner answered, for the bearer token `iga2.{id}.{key}`: `waiting`, `accepted` with `agent_id`, `declined`, `expired`, `full` or `refused`. Once accepted the same token is the key of the computer, sent with its `X-Agent-ID`. |
 | `DELETE` | `/api/v1/connections/{id}` | Yes | The computer asks no longer, with the same token. Answers like the GET: `expired` once it is gone, or `accepted` when the owner was first. |
 | `GET` | `/api/v1/agents/{agent_id}/status` | No | Validate agent connectivity and protocol version. |

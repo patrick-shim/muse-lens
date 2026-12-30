@@ -7,6 +7,7 @@ use crate::{
     api::{self, ApiState},
     base::routers::{self, Screens},
     boundary::{self, Ingress},
+    door::{Door, ServerKey},
     health::{Health, Records, WithHealth},
     phones::Phones,
     sign_in::{Addresses, AdminPassword, Administrator, SignIn, Terms},
@@ -16,17 +17,20 @@ use axum::{
     extract::{Request, State},
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
 };
 use muselens_core::{
     Error, Result,
     base::retry::Backoff,
+    computers::{numbers::Offers, server_identity::ServerKeyHash},
     services::{
         control::Readiness,
         web_views::{MaintenanceDesk, ProgressReader},
     },
+    setup::process,
     setup::settings::{
-        ApiProcessSettings, ArchiveSettings, ProfileProcessSettings, logs_arrive, logs_folder,
+        ApiProcessSettings, ArchiveSettings, DoorSettings, ProfileProcessSettings, logs_arrive,
+        logs_folder,
     },
 };
 use muselens_media::storage::thumbnails::{FREE, Thumbnails};
@@ -36,9 +40,7 @@ use muselens_postgres::{
         DatabasePolicy, DatabaseRole, ProtectedDatabaseConfig, connect_pool, read_protected_text,
     },
 };
-use std::{
-    collections::BTreeMap, ffi::OsString, future::Future, path::Path, sync::Arc, time::Duration,
-};
+use std::{collections::BTreeMap, future::Future, path::Path, sync::Arc, time::Duration};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     sync::watch,
@@ -90,39 +92,6 @@ fn start_logs(
     )
     .map_err(|_| Error::internal("Service tracing could not be initialized."))
 }
-fn muselens_environment(
-    values: impl IntoIterator<Item = (OsString, OsString)>,
-) -> Result<BTreeMap<String, String>> {
-    let mut result = BTreeMap::new();
-    for (key, value) in values {
-        let key = match key.into_string() {
-            Ok(key) => key,
-            Err(key) if key.to_string_lossy().starts_with("MUSELENS_") => {
-                return Err(Error::invalid(
-                    "A service configuration name is not valid UTF-8.",
-                ));
-            }
-            Err(_) => continue,
-        };
-        if key.starts_with("MUSELENS_") {
-            let value = value
-                .into_string()
-                .map_err(|_| Error::invalid("A service configuration value is not valid UTF-8."))?;
-            result.insert(key, value);
-        }
-    }
-    Ok(result)
-}
-fn command_arguments(values: impl IntoIterator<Item = OsString>) -> Result<Vec<String>> {
-    values
-        .into_iter()
-        .map(|value| {
-            value
-                .into_string()
-                .map_err(|_| Error::invalid("A service command argument is not valid UTF-8."))
-        })
-        .collect()
-}
 fn originals(staging: &Path, archive: ArchiveSettings) -> web_v1::Originals {
     web_v1::Originals::new(muselens_media::storage::FilesystemArchive {
         staging_root: staging.to_owned(),
@@ -132,7 +101,10 @@ fn originals(staging: &Path, archive: ArchiveSettings) -> web_v1::Originals {
     })
 }
 /// Compose the client API using validated role settings and concrete adapters.
-pub async fn api_application(settings: &ApiProcessSettings) -> Result<axum::Router> {
+pub async fn api_application(
+    settings: &ApiProcessSettings,
+    server: Option<ServerKeyHash>,
+) -> Result<axum::Router> {
     let config = ProtectedDatabaseConfig::from_secret_file(
         &settings.database.dsn_file,
         DatabasePolicy::from(&settings.database),
@@ -233,6 +205,14 @@ pub async fn api_application(settings: &ApiProcessSettings) -> Result<axum::Rout
     let connections = api::connections_router(api::ConnectionsState {
         desk: Arc::new(pg::computers::connections::Connections::new(pool.clone())),
         protocol_version: state.protocol_version,
+        offers: server.map(|key| Arc::new(Offers::new(key))),
+    });
+    // Without a key nothing answers there, as on a server from before.
+    let server_key = server.map_or_else(axum::Router::new, |server| {
+        api::server_key_router(api::ServerKeyState {
+            keys: Arc::new(pg::computers::connections::Connections::new(pool.clone())),
+            server,
+        })
     });
     let logs = api::logs_router(api::LogsState::new(
         Arc::clone(&state.agents),
@@ -242,6 +222,7 @@ pub async fn api_application(settings: &ApiProcessSettings) -> Result<axum::Rout
     let router = api::router(state)
         .merge(logs)
         .merge(connections)
+        .merge(server_key)
         .merge(profiles)
         .merge(boundary::health_routes(Arc::new(ApiReadiness {
             database: pg::base::readiness::ReadinessRepository::new(pool),
@@ -468,15 +449,36 @@ async fn shutdown() {
         wait_for_ctrl_c().await;
     }
 }
+/// The screens and the apps that are connected without encryption work without the key too, so
+/// one that cannot be used does not keep the server from starting.
+fn server_key(settings: &DoorSettings) -> Option<ServerKey> {
+    ServerKey::kept(&settings.key_file)
+        .inspect_err(|_| tracing::error!(event = "server_key_unusable"))
+        .ok()
+}
+async fn stopping(mut stopped: watch::Receiver<bool>) {
+    let _ = stopped.wait_for(|stopped| *stopped).await;
+}
+async fn left(door: Option<tokio::task::JoinHandle<()>>) {
+    if let Some(door) = door {
+        let _ = door.await;
+    }
+}
 pub async fn run(is_api: bool) -> Result<()> {
-    let values = muselens_environment(std::env::vars_os())?;
-    let args = command_arguments(std::env::args_os().skip(1))?;
+    let values = process::environment(std::env::vars_os())?;
+    let args = process::arguments(std::env::args_os().skip(1))?;
     let check = match args.as_slice() {
         [] => false,
         [arg] if arg == "--healthcheck" => true,
         _ => return Err(Error::invalid("The service command is invalid.")),
     };
     let (stop, stopped) = watch::channel(false);
+    tokio::spawn(async move {
+        shutdown().await;
+        stop.send_replace(true);
+    });
+    let mut door = None;
+    let ended = stopped.clone();
     let (address, port, service) = if is_api {
         let s = ApiProcessSettings::from_map(&values)?;
         start_logs(is_api, &s.log_level, &values, check)?;
@@ -484,17 +486,30 @@ pub async fn run(is_api: bool) -> Result<()> {
             return healthcheck(&s.bind_address, s.port, &s.base_url).await;
         }
         let (address, port) = (s.bind_address.clone(), s.port);
+        let key = s.door.as_ref().and_then(server_key);
+        if let Some(settings) = &s.door {
+            // The administration is behind it too, and does not wait for what this program needs.
+            let opened = Door::open(settings, key.as_ref()).await?;
+            door = Some(tokio::spawn(opened.serve(stopping(stopped.clone()))));
+        }
+        let server = key.map(|key| key.hash);
         let settings = Arc::new(s);
         let waiting = Arc::clone(&settings);
-        let service = recovering(
+        let composed = recovering(
             move || {
                 let settings = Arc::clone(&settings);
-                async move { api_application(&settings).await }
+                async move { api_application(&settings, server).await }
             },
             move |reason| waiting_api(&waiting, reason),
             Backoff::new(RECOVERY_FIRST_DELAY, RECOVERY_MAX_DELAY),
-        )
-        .await?;
+        );
+        let service = tokio::select! {
+            service = composed => service?,
+            () = stopping(ended.clone()) => {
+                left(door).await;
+                return Ok(());
+            }
+        };
         (address, port, service)
     } else {
         let s = ProfileProcessSettings::from_map(&values)?;
@@ -508,7 +523,7 @@ pub async fn run(is_api: bool) -> Result<()> {
         let password = Arc::new(AdminPassword::read(&settings)?);
         let setup = database_setup(&settings, Arc::clone(&password))?;
         let waiting_setup = setup.clone();
-        let service = recovering(
+        let composed = recovering(
             move || {
                 let settings = Arc::clone(&settings);
                 let setup = setup.clone();
@@ -518,21 +533,25 @@ pub async fn run(is_api: bool) -> Result<()> {
             },
             move |reason| waiting_administration(&waiting, waiting_setup.clone(), reason),
             Backoff::new(RECOVERY_FIRST_DELAY, RECOVERY_MAX_DELAY),
-        )
-        .await?;
+        );
+        let service = tokio::select! {
+            service = composed => service?,
+            () = stopping(ended.clone()) => {
+                left(door).await;
+                return Ok(());
+            }
+        };
         (address, port, service)
     };
     let listener = tokio::net::TcpListener::bind((address.as_str(), port))
         .await
         .map_err(|_| Error::unavailable("The service listener could not be opened."))?;
     tracing::info!(event = "service_ready");
+    // Open event streams end with it too. They would otherwise keep the service from stopping.
     let served = axum::serve(listener, service.router)
-        .with_graceful_shutdown(async move {
-            shutdown().await;
-            // Open event streams would otherwise keep the service from stopping.
-            stop.send_replace(true);
-        })
+        .with_graceful_shutdown(stopping(ended))
         .await;
+    left(door).await;
     if let Some(recovery) = service.recovery {
         recovery.abort();
     }

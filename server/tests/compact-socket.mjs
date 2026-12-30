@@ -92,6 +92,8 @@ try {
     ['-p','muselens-http','--features','integration-tests','--test','compact_media','before::the_owner_changes_the_nas_by_hand','--','--ignored','--exact'],
   ] : process.argv[3] === '--crowd' ? [
     ['-p','muselens-http','--features','integration-tests','--test','compact_media','crowd::no_photo_is_lost_between_computers','--','--ignored','--exact'],
+  ] : process.argv[3] === '--restored' ? [
+    ['-p','muselens-http','--features','integration-tests','--test','compact_media','before::restored::a_restored_database_follows_the_archive','--','--ignored','--exact'],
   ] : process.argv[3] === '--cuts' ? [
     ['-p','muselens-http','--features','integration-tests','--test','compact_media','cuts::'+process.argv[4],'--','--ignored','--exact','--nocapture'],
   ] : process.argv[3] === '--before' ? [

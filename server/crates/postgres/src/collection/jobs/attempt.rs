@@ -388,13 +388,10 @@ pub(super) async fn ingest_events(
         operation: "job.events",
         request_sha256: &digest,
     };
-    let mut transaction =
-        match idempotency::begin(&repository.pool, &identity, ReplayDecoration::Duplicate).await? {
-            Mutation::Fresh(transaction) => transaction,
-            Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
-        };
-    leases::lock_writable(
-        &mut transaction,
+    let mut transaction = match leases::begin_writable(
+        &repository.pool,
+        &identity,
+        ReplayDecoration::Duplicate,
         LeaseIdentity {
             job_id,
             agent_id,
@@ -402,9 +399,12 @@ pub(super) async fn ingest_events(
             lease_token: &request.lease_token,
             fence_generation: request.fence_generation,
         },
-        &[],
     )
-    .await?;
+    .await?
+    {
+        Mutation::Fresh(transaction) => transaction,
+        Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
+    };
     for event in &request.events {
         crate::base::json_evidence::validate_size(transaction.as_mut(), &event.payload).await?;
     }

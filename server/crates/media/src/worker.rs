@@ -11,7 +11,10 @@ use crate::{
     },
     library::watch::ArchiveWatch,
     pictures::decoder::NativeImageInspector,
-    publishing::workflow::{ArchiveVerifier, PublicationService},
+    publishing::{
+        admission::admit,
+        workflow::{ArchiveVerifier, PublicationService},
+    },
     storage::{FilesystemArchive, staged_ready_keys, verify_staging_root},
 };
 use crate::{
@@ -43,14 +46,12 @@ use muselens_postgres::{
         publication::PublicationStore,
         queue::PublicationQueue,
         receipts::ReceiptVerificationStore,
-        registry::{Presence, WorkerRegistry},
+        registry::{Away, Presence, WorkerRegistry},
         scanner::ScannerCatalog,
     },
 };
 use sqlx::PgPool;
 use std::{
-    collections::BTreeMap,
-    ffi::OsString,
     ops::AsyncFnMut,
     sync::{
         Arc,
@@ -62,7 +63,7 @@ use tokio::sync::watch;
 use uuid::Uuid;
 
 use events::*;
-pub use events::{command_arguments, invalid_command_event, runtime_failure_event};
+pub use events::{invalid_command_event, runtime_failure_event};
 use moves::*;
 pub use running::run;
 use tasks::Failed;

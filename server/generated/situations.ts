@@ -1249,6 +1249,12 @@ export const PROBLEMS: Record<
     "toldAfter": 0,
     "tone": "warn"
   },
+  "archive_of_another": {
+    "text": "사진이 어긋나지 않도록 이 서버는 저장을 멈췄습니다. 되살리기 전의 옛 서버라면 끄세요. 이 서버가 맞으면 서버 컴퓨터에서 muselens-ops archive-owner --take를 실행하세요.",
+    "title": "이 NAS에는 다른 서버가 저장하고 있습니다",
+    "toldAfter": 0,
+    "tone": "bad"
+  },
   "archive_slow": {
     "text": "사진 한 장을 저장하는 데 {count}초쯤 걸립니다. 사진은 차례로 모두 저장됩니다. NAS가 백업이나 디스크 점검, 큰 파일 복사를 하는 중이면 끝난 뒤 빨라집니다. 오래 그대로면 NAS의 관리 화면에서 디스크에 문제가 없는지 봐 주세요.",
     "title": "NAS가 평소보다 많이 느립니다",
@@ -1264,6 +1270,12 @@ export const PROBLEMS: Record<
   "backup_overdue": {
     "text": "사진과 DB는 그대로이고 수집도 계속됩니다. 서버의 백업 작업과 백업을 두는 디스크를 확인해 주세요. 백업이 되면 사라집니다.",
     "title": "DB 백업이 이틀 넘게 없습니다",
+    "toldAfter": 0,
+    "tone": "warn"
+  },
+  "backup_unproven": {
+    "text": "쓰는 DB와 사진은 그대로입니다. 서버 컴퓨터에서 muselens-ops backup --rehearse를 실행하면 까닭을 알 수 있습니다. 한 번 되살아나면 사라집니다.",
+    "title": "백업을 시험 삼아 되살리지 못했습니다",
     "toldAfter": 0,
     "tone": "warn"
   },

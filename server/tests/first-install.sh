@@ -68,15 +68,15 @@ echo '== the database has what a new one begins with, and no password of its sup
 docker port "$own" | grep -q "^5432/tcp -> $address:5432$" || fail "where PostgreSQL listens: $(docker port "$own")"
 
 echo '== once more changes nothing, and the database comes back after a restart'
-before=$(sql "SELECT count(*),max(id) FROM library.settings")
+before=$(sql "SELECT count(*),max(id) FROM library.settings WHERE name<>'life'")
 docker restart "$own" >/dev/null
 said=$(prepare --yes) || fail "$said"
-[[ $(sql "SELECT count(*),max(id) FROM library.settings") == "$before" ]] || fail 'the second run wrote something'
+[[ $(sql "SELECT count(*),max(id) FROM library.settings WHERE name<>'life'") == "$before" ]] || fail 'the second run wrote something'
 
 echo '== a container that is gone comes back with the records of its volume, without a password again'
 docker rm --force "$own" >/dev/null
 said=$(prepare --yes) || fail "$said"
-[[ $(sql "SELECT count(*),max(id) FROM library.settings") == "$before" ]] || fail 'the records did not come back'
+[[ $(sql "SELECT count(*),max(id) FROM library.settings WHERE name<>'life'") == "$before" ]] || fail 'the records did not come back'
 [[ $(sql "SELECT count(*) FROM pg_authid WHERE rolname='postgres' AND rolpassword IS NULL") == 1 ]] || fail 'the superuser after it came back'
 [[ ! -e $home/settings/database/password ]] || fail 'the password after it came back'
 
@@ -86,12 +86,39 @@ operator() { ops --project-root "$home/current" --environment-file "$home/settin
 said=$(operator backup) || fail "$said"
 dump=$(find "$home/backups" -name '*.dump' | sort | tail -1)
 said=$(operator restore --backup "$dump" --yes) && fail 'restored over records'
-[[ $(sql "SELECT count(*),max(id) FROM library.settings") == "$before" ]] || fail 'the refused restore wrote something'
+[[ $(sql "SELECT count(*),max(id) FROM library.settings WHERE name<>'life'") == "$before" ]] || fail 'the refused restore wrote something'
 docker rm --force "$own" >/dev/null && docker volume rm "$own" >/dev/null
 said=$(operator restore --backup "$dump" --yes) || fail "$said"
-[[ $(sql "SELECT count(*),max(id) FROM library.settings") == "$before" ]] || fail 'the restored records'
+[[ $(sql "SELECT count(*),max(id) FROM library.settings WHERE name<>'life'") == "$before" ]] || fail 'the restored records'
 [[ $(sql "SELECT count(*) FROM pg_authid WHERE rolname='postgres' AND rolpassword IS NULL") == 1 ]] || fail 'the superuser after the restore'
 [[ ! -e $home/settings/database/password ]] || fail 'the password after the restore'
+
+echo '== a computer that is lost with everything on it comes back from a locked copy and the kept key'
+mkdir -p "$home/updates/shared" && chown -R $uid:$uid "$home/updates"
+recovery=$(operator recovery-key --show | sed -n 's/^recovery-key //p')
+said=$(operator recovery-key --saved "${recovery: -6}") || fail "$said"
+# The one that the owner chose on the screen is theirs alone, so it does not come back.
+as_operator mkdir -p -m 700 "$home/settings/database-settings"
+as_operator sh -c "umask 077; echo chosen > '$home/settings/database-settings/admin_password'"
+said=$(operator backup) || fail "$said"
+dump=$(ls -t "$home"/backups/*.dump | head -1)
+as_operator mkdir -m 700 "$work/kept"
+as_operator cp -p "$dump" "$dump.sha256" "$dump.manifest.json" "$work/kept/"
+# Everything but the keys, which are written again.
+settings() { (cd "$home/settings" && find . -type f ! -name '*recovery-keys*' -printf '%m %p ' -exec sha256sum {} \; | sort -k2); }
+rm "$home/settings/database-settings/admin_password"
+was=$(settings)
+docker rm --force "$own" >/dev/null && docker volume rm "$own" >/dev/null
+rm -rf -- "$home"
+returned() { as_operator "$work/bin/muselens-ops" restore-settings --backup "$work/kept/${dump##*/}" --key-file - "$@" 2>&1 <<< "$recovery"; }
+code=0; said=$(returned) || code=$?
+[[ $code == 4 && ! -e $home ]] || fail "looking at the settings: $code $said"
+said=$(returned --yes) || fail "$said"
+[[ $(settings) == "$was" ]] || fail 'the settings that came back'
+as_operator mkdir -p -m 700 "$home/backups" "$home/current"
+as_operator cp -p "$work/kept"/* "$home/backups/"
+said=$(operator restore --backup "$dump" --yes) || fail "$said"
+[[ $(sql "SELECT count(*),max(id) FROM library.settings WHERE name<>'life'") == "$before" ]] || fail 'the records of the new computer'
 rmdir "$home/current"
 
 echo '== another home gets neither this database nor its container'
@@ -110,6 +137,7 @@ if [[ -n $package ]]; then
     }
     server=$(docker ps -q --filter label=com.docker.compose.project=muselens)
     said=$(docker exec "$server" muselens server --json overview 2>&1) || fail "the first sign-in: $said"
+    curl --silent --show-error --fail --insecure --tlsv1.3 --output /dev/null "https://$address:$port/healthz" || fail 'nothing is encrypted'
     for ((i = 0; i < 90; i++)); do
         state=$(sql "SELECT verification_status FROM library.storage_roots")
         [[ $state != healthy ]] || break
@@ -117,6 +145,16 @@ if [[ -n $package ]]; then
     done
     [[ $state == healthy ]] || { docker logs --tail 40 "$server" >&2; fail "the photo folder is $state"; }
     docker exec "$server" muselens server database verify >/dev/null || fail 'the records'
+    # Another server names itself in the photo folder. Then this one waits until the owner decides.
+    ours() { as_operator "$home/bin/muselens-ops" --project-root "$home/current" --environment-file "$home/settings/operator.env" archive-owner "$@" 2>&1; }
+    until_state() { for ((i = 0; i < 90; i++)); do state=$(sql "SELECT verification_status FROM library.storage_roots"); [[ $state != "$1" ]] || return 0; sleep 1; done; fail "the photo folder is $state"; }
+    said=$(ours) && [[ $said == 'archive-owner this-server' ]] || fail "$said"
+    echo 22222222-2222-4222-8222-222222222222 > "$work/photos/.muselens-server"
+    until_state unavailable
+    said=$(ours) && [[ $said == 'archive-owner another-server' ]] || fail "$said"
+    said=$(ours --take) && [[ $said == 'archive-owner this-server-soon' ]] || fail "$said"
+    until_state healthy
+    said=$(ours) && [[ $said == 'archive-owner this-server' ]] || fail "$said"
     as_operator "$home/bin/muselens-ops" --project-root "$home/current" --environment-file "$home/settings/operator.env" backup || fail 'the first backup'
     units=$(ops units --home "$home") || fail "$units"
     sh -n <<< "$units" || fail 'the commands for systemd'

@@ -70,13 +70,10 @@ impl Posts for PostRepository {
             operation: "post.skip",
             request_sha256: &digest,
         };
-        let mut tx =
-            match idempotency::begin(&self.pool, &mutation, ReplayDecoration::Duplicate).await? {
-                Mutation::Fresh(transaction) => transaction,
-                Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
-            };
-        leases::lock_writable(
-            &mut tx,
+        let mut tx = match leases::begin_writable(
+            &self.pool,
+            &mutation,
+            ReplayDecoration::Duplicate,
             LeaseIdentity {
                 job_id,
                 agent_id,
@@ -84,9 +81,12 @@ impl Posts for PostRepository {
                 lease_token: &request.lease_token,
                 fence_generation: request.fence_generation,
             },
-            &[],
         )
-        .await?;
+        .await?
+        {
+            Mutation::Fresh(transaction) => transaction,
+            Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
+        };
         let contract = post_skip_contract(&mut tx, job_id, request.run_id).await?;
         if contract.is_none() {
             return Err(Error::refused(
@@ -191,13 +191,10 @@ impl Posts for PostRepository {
             operation: "post.inspect",
             request_sha256: &digest,
         };
-        let mut transaction =
-            match idempotency::begin(&self.pool, &mutation, ReplayDecoration::Duplicate).await? {
-                Mutation::Fresh(transaction) => transaction,
-                Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
-            };
-        leases::lock_writable(
-            &mut transaction,
+        let mut transaction = match leases::begin_writable(
+            &self.pool,
+            &mutation,
+            ReplayDecoration::Duplicate,
             LeaseIdentity {
                 job_id,
                 agent_id,
@@ -205,9 +202,12 @@ impl Posts for PostRepository {
                 lease_token: &request.lease_token,
                 fence_generation: request.fence_generation,
             },
-            &[],
         )
-        .await?;
+        .await?
+        {
+            Mutation::Fresh(transaction) => transaction,
+            Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
+        };
         let row = sqlx::query(include_str!(
             "../../sql/compact/posts/lock_inspectable_post.sql"
         ))
@@ -355,13 +355,10 @@ impl Posts for PostRepository {
             operation: "post.defer",
             request_sha256: &digest,
         };
-        let mut transaction =
-            match idempotency::begin(&self.pool, &mutation, ReplayDecoration::Duplicate).await? {
-                Mutation::Fresh(transaction) => transaction,
-                Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
-            };
-        leases::lock_writable(
-            &mut transaction,
+        let mut transaction = match leases::begin_writable(
+            &self.pool,
+            &mutation,
+            ReplayDecoration::Duplicate,
             LeaseIdentity {
                 job_id,
                 agent_id,
@@ -369,9 +366,12 @@ impl Posts for PostRepository {
                 lease_token: &request.lease_token,
                 fence_generation: request.fence_generation,
             },
-            &[],
         )
-        .await?;
+        .await?
+        {
+            Mutation::Fresh(transaction) => transaction,
+            Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
+        };
         if request.stage == PostDeferRequestStage::Ownership {
             let response =
                 skip_unverified_post(&mut transaction, job_id, agent_id, shortcode, request)

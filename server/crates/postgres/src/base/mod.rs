@@ -11,6 +11,7 @@ pub(crate) mod idempotency;
 pub(crate) mod identity;
 pub(crate) mod json_evidence;
 pub(crate) mod leases;
+pub mod life;
 pub mod log_names;
 pub mod maintenance;
 pub mod old_answers;
