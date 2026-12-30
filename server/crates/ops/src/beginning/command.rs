@@ -64,6 +64,10 @@ fn whole(path: &Path) -> Result<PathBuf> {
 }
 
 impl Prepare {
+    pub fn home(&self) -> Result<PathBuf> {
+        whole(&self.home)
+    }
+
     /// `secret` reads a password from a file or the standard input.
     pub fn read(self, secret: impl Fn(&Path) -> Result<String>) -> Result<Beginning> {
         let outside = self.outside_name.zip(self.proxy_address);

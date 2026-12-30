@@ -15,7 +15,7 @@ const TYPES: &str = r#"import type { HealthPart, NextTry, PaceReason, ProblemKin
 export type Words = {
   tone: 'ok' | 'warn' | 'bad';
   title: string;
-  /** `{when}` stands for a time such as "07:20에". */
+  /** `{when}` stands for a time such as "at 07:20". */
   doing: string;
   /** Left out when there is nothing for the owner to do. */
   youCan?: string;

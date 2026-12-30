@@ -51,7 +51,9 @@ test('a change runs what it touches and leaves out the rest', () => {
   has('clients/engine/src/commands/mod.rs', ['engine:commands', 'engine:whole'], ['engine:campaign', 'engine:pace']);
   has('scripts/publish.sh', ['publish', 'scripts'], ['engine:pace', 'cuts']);
   // What only a screen shows has nothing to do with how photos are saved, and what saves them has.
-  has('server/crates/postgres/src/screens/progress.rs', ['typed:web_views', 'tests:postgres', 'plans', 'slides'], ['typed:gallery', 'cuts', 'arrivals', 'backup', 'update', 'zips', 'engine:base']);
+  has('server/crates/postgres/src/screens/administration.rs', ['typed:compact_runtime', 'tests:postgres', 'plans'], ['typed:gallery', 'cuts', 'arrivals', 'backup', 'update', 'zips', 'engine:base']);
+  // The health of the server tells the progress, and every server that runs has its health.
+  has('server/crates/postgres/src/screens/progress.rs', ['typed:web_views', 'tests:postgres', 'plans', 'slides', 'cuts'], ['typed:gallery', 'backup', 'update', 'zips', 'engine:base']);
   has('server/crates/postgres/src/collection/jobs.rs', ['cuts', 'arrivals', 'crowd', 'typed:compact_runtime'], ['typed:gallery', 'typed:phones', 'backup']);
   has('server/crates/media/src/publishing/steps.rs', ['cuts', 'arrivals', 'media', 'tests:media'], ['typed:chosen', 'tests:cli']);
   has('server/crates/ops/src/update/mod.rs', ['update', 'backup', 'tests:ops'], ['cuts', 'typed:chosen', 'tests:media']);

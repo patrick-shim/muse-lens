@@ -52,6 +52,9 @@ const SHOWN = {
 export const shown = (values: AppSettingValues = DEFAULTS) =>
   Object.fromEntries(Object.entries(SHOWN).map(([name, setting]) => [name, values[setting]])) as AppView['settings'];
 
+/** The versions that kept them in those files began with these. */
+const DEFAULTS_BEFORE: AppSettingValues = { ...DEFAULTS, auto_resume: false };
+
 /** What the versions kept in two files before the server had it. The first is also `Own`'s. */
 export function settingsBefore(own: string, preferences: string): Fields {
   let host: unknown;
@@ -134,7 +137,7 @@ export class AppSettings {
     }
     const before = earlier();
     // Nobody can tell a default that was chosen from one that was never touched.
-    for (const [name, setting] of Object.entries(SHOWN)) if (before[name] !== DEFAULTS[setting]) this.#set(setting, before[name], true);
+    for (const [name, setting] of Object.entries(SHOWN)) if (before[name] !== DEFAULTS_BEFORE[setting]) this.#set(setting, before[name], true);
     if (this.#own.size) this.#write();
   }
 

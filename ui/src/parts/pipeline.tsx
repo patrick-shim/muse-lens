@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { count } from '../words/format';
 import { Icon, type IconName } from '../base/icons';
+import { say } from '../words/say';
 
 export type Stage = {
   id: string;
@@ -209,7 +210,9 @@ export function Pipeline({
               </b>
               {stage.count !== undefined && (
                 <span>
-                  {count(stage.count)}장{stage.left ? `, 남은 사진 ${count(stage.left)}장` : ''}
+                  {stage.left
+                    ? say('{count} photo, {left} left|{count} photos, {left} left', { count: count(stage.count), left: count(stage.left) })
+                    : say('{count} photo so far|{count} photos so far', { count: count(stage.count) })}
                 </span>
               )}
             </li>
@@ -220,7 +223,7 @@ export function Pipeline({
             {drops.map((entry) => (
               <li key={entry.label} style={{ left: gates[stages.findIndex((stage) => stage.id === entry.stage)]! + card * 0.48 }}>
                 <b>
-                  {entry.label} {count(entry.count)}장
+                  {say('{what}: {count}', { what: entry.label, count: count(entry.count) })}
                 </b>
                 <span>{entry.detail}</span>
               </li>

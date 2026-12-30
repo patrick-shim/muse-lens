@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppBar, Button, Notice, Status, applyTheme, type NavItem } from '../../../../ui/src';
-import { UNREAD } from '../../../../server/generated/situations';
+import { UNREAD } from '../../../../ui/src/words/situations';
 import { mainAction, worries } from '../shared/presentation';
 import type { Screen, UnreadFile } from '../shared/view';
 import { ask, keysOf, platform, useView } from './parts/bridge';

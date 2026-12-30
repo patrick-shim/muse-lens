@@ -4,7 +4,7 @@ import { ticks } from '../../host/base/ticks';
 import type { Host, HostState, Live } from '../../host/base/types';
 import { ownState } from '../../shared/computers';
 import type { AppView, Command, CommandAnswer, Feature, ProfileRequest } from '../../shared/view';
-import { TRIALS } from '../../../../../server/generated/situations';
+import { TRIALS } from '../../../../../ui/src/words/situations';
 import { Own } from '../base/own';
 import { CaptionChanges } from '../captions/caption-changes';
 import { changesCaptions } from '../captions/captions';
@@ -28,7 +28,7 @@ import { CaptionWatch } from './caption-watch';
 import { changesCaptionComputer, changesLibrary, changesSetting } from './changes';
 import { SOON, askedAbout, askedInVain, problemWords } from './engine-view';
 import { Followed } from './followed';
-import { GoingOn } from './going-on';
+import { GoingOn, type Unfinished } from './going-on';
 import { HostList } from './host-list';
 import { InTurn } from './in-turn';
 import { LivePhotos } from './live-photos';
@@ -57,6 +57,12 @@ const DECIDES: readonly Command['type'][] = ['collect', 'pause', 'resume', 'retr
 
 /** With these the owner has something collected, so the turns of the sets come again too. */
 const COLLECTS: readonly Command['type'][] = ['collect', 'resume', 'retry', 'collect-chosen'];
+
+/** What is taken up at the start. What the owner paused waits for them. After a breakdown the setting does not count. */
+function unfinished({ cutOff, state: { working, paused, everybody, chosen } }: Own, wanted: boolean): Unfinished {
+  const takes = wanted || cutOff;
+  return { work: takes && working, turns: takes && !paused && (everybody === true || !!chosen?.left.length) };
+}
 
 export class EngineBackend {
   #listeners = new Set<(view: AppView) => void>();
@@ -170,11 +176,12 @@ export class EngineBackend {
       },
       changed,
     });
-    this.#goingOn = new GoingOn((settings.values.auto_resume || own.cutOff) && own.state.working, {
+    this.#goingOn = new GoingOn(unfinished(own, settings.values.auto_resume), {
       own,
       host,
       room,
       resume: async () => (await this.#orders.run({ type: 'resume' })).ok,
+      next: () => (this.#inTurn.on ? this.#nextTurn() : undefined),
       changed,
     });
     this.#library = new Library(askLibrary, () => this.#emit(), () => this.#lookAgain());
@@ -530,6 +537,12 @@ export class EngineBackend {
       this.#emit();
     }
     return answer;
+  }
+
+  /** The app was closed between two of several profiles. */
+  async #nextTurn() {
+    if (this.#own.state.everybody && !(await this.#orders.choose({ type: 'all-profiles' })).ok) return false;
+    return (await this.#collects({ type: 'collect' })).ok;
   }
 
   /** Without waiting for anything first, or a pause right after this would be overlooked. */

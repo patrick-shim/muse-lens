@@ -45,18 +45,24 @@ fn environment_rejects_ambiguous_or_unsafe_input_without_echo() {
 }
 
 #[test]
-fn releases_come_from_one_plain_https_address() {
+fn releases_come_from_one_plain_https_address_or_a_folder() {
     let read = |address: &str| {
-        releases_address(&BTreeMap::from([(
+        releases_from(&BTreeMap::from([(
             "MUSELENS_RELEASES_ADDRESS".to_owned(),
             address.to_owned(),
         )]))
     };
-    let own = releases_address(&BTreeMap::new()).unwrap();
+    let ReleasesFrom::GitHub(own) = releases_from(&BTreeMap::new()).unwrap() else {
+        panic!("a folder");
+    };
     assert!(own.ends_with(muselens_core::PRODUCT_REPOSITORY));
-    assert_eq!(read(&own).unwrap(), own);
+    assert_eq!(read(&own).unwrap(), ReleasesFrom::GitHub(own));
     let other = "https://git.example.com:8443/api/v3/repos/someone/photos";
-    assert_eq!(read(other).unwrap(), other);
+    assert_eq!(read(other).unwrap(), ReleasesFrom::GitHub(other.into()));
+    assert_eq!(
+        read("file:///srv/muse%20lens/releases").unwrap(),
+        ReleasesFrom::Folder("/srv/muse lens/releases".into())
+    );
     for address in [
         "",
         "http://git.example.com/repos/someone/photos",
@@ -67,6 +73,10 @@ fn releases_come_from_one_plain_https_address() {
         "https://git.example.com/repos/someone/photos?token=secret",
         "https://git.example.com/repos/someone/photos#part",
         "someone/photos",
+        "/srv/releases",
+        "file:///",
+        "file://nas.example.com/releases",
+        "file:///srv/../releases",
     ] {
         let problem = read(address).unwrap_err().to_string();
         assert!(!problem.contains("secret"), "{address}");

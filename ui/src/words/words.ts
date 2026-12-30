@@ -1,5 +1,5 @@
 // Why work waits, stops or is refused, said as what happened, what the program does and
-// what the owner can do. The words are in `server/crates/core/src/base/situations.rs`,
+// what the owner can do. The words of `./situations` are those of the server,
 // so the screens and the command line say the same. A screen never shows a code.
 import type { Limited, NextTry, PaceReason, Problem, WaitReason } from '../../../server/generated/web-v1';
 import {
@@ -16,8 +16,10 @@ import {
   type News,
   type Situation,
   type Words,
-} from '../../../server/generated/situations';
-import { count, until } from './format';
+} from './situations';
+import { atTime, count } from './format';
+import { inEachLanguage } from './language';
+import { say } from './say';
 
 export type { News, PaceReason, Situation, WaitReason, Words };
 export { CLAIM_WAITS };
@@ -28,7 +30,7 @@ export const isNews = (name: unknown): name is News =>
   typeof name === 'string' && Object.hasOwn(NEWS, name);
 
 const at = (text: string, when?: Date, now?: Date) =>
-  text.replace('{when}', when ? `${until(when, now)}에` : '때가 되면');
+  text.replace('{when}', when ? atTime(when, now) : say('when it is time'));
 
 /** The browser of the screens and Node both have it. */
 const windows = () => globalThis.navigator?.platform?.startsWith('Win') ?? false;
@@ -47,7 +49,7 @@ export function reason(which: Situation): string {
   return [...sentences, youCan].filter(Boolean).join(' ');
 }
 
-const UNKNOWN_WAIT = { tone: 'ok', label: '기다리는 중', title: '차례를 기다립니다', doing: '{when} 이어서 합니다.' } as const satisfies Words & { label: string };
+const UNKNOWN_WAIT = inEachLanguage(() => ({ tone: 'ok' as const, label: say('Waiting'), title: say('It waits for its turn'), doing: say('It goes on {when}.', { when: '{when}' }) }));
 /** The words for a waiting job, with a `label` that fits in a list. */
 export function waiting(reason: WaitReason, when?: Date, now?: Date): Words & { label: string } {
   // A newer server can have a reason that this app or page does not know. It waits all the same.
@@ -78,13 +80,13 @@ export function newsLine(news: News, number = 0): { tone: Words['tone']; text: s
   return { tone, text: text.replace('{count}', count(number)) };
 }
 
-const UNKNOWN_PROBLEM = { title: '서버에 문제가 있습니다', text: '이 화면을 새로 고치면 무슨 일인지 보입니다.' };
+const UNKNOWN_PROBLEM = inEachLanguage(() => ({ title: say('The server has a problem'), text: say('Refresh this screen to see what it is.') }));
 /** What is wrong with the server or its work. */
 export function serverProblem(problem: Problem): { title: string; text: string } {
-  // A server from before 0.00.70 sends no words, and a newer one can have a problem that this does not know.
-  const { title, text } = problem.said ?? (Object.hasOwn(PROBLEMS, problem.kind) ? PROBLEMS[problem.kind] : UNKNOWN_PROBLEM);
+  // The server may speak another language. Its words count for a problem that only a newer one knows.
+  const { title, text } = Object.hasOwn(PROBLEMS, problem.kind) ? PROBLEMS[problem.kind] : (problem.said ?? UNKNOWN_PROBLEM);
   return {
-    title: title.replace('{who}', problem.username ?? '').trim(),
+    title: title.replace('{who}', problem.username ?? '').replace(' ()', '').trim(),
     text: text.replace('{count}', count(problem.count)),
   };
 }
@@ -95,7 +97,7 @@ export function requestProblem(code: string): Words {
 }
 
 /** Why a post was left out, by the name that the engine gives. */
-export const skipped = (reason: string) => (Object.hasOwn(SKIPS, reason) ? SKIPS[reason]! : '읽지 못했습니다');
+export const skipped = (reason: string) => (Object.hasOwn(SKIPS, reason) ? SKIPS[reason]! : say('Could not be read'));
 /** When such a post is opened again. */
 export const nextTry = (next: NextTry) => NEXT_TRIES[next];
 
@@ -103,7 +105,10 @@ export const nextTry = (next: NextTry) => NEXT_TRIES[next];
 export const unwritten = (reason: string) => (Object.hasOwn(UNWRITTEN, reason) ? UNWRITTEN[reason]! : reason.startsWith('format') ? UNWRITTEN.format : UNWRITTEN.unknown);
 
 /** Which photos are saved. */
-export const PHOTO_CHOICES = [
-  { value: 'any_trace', label: '조금이라도 보이면 모두' },
-  { value: 'person', label: '사람이 있는 사진' },
-] as const;
+export const PHOTO_CHOICES = inEachLanguage(
+  () =>
+    [
+      { value: 'any_trace', label: say('Any trace of a person') },
+      { value: 'person', label: say('Photos with a person') },
+    ] as const,
+);

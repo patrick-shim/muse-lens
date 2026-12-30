@@ -7,7 +7,7 @@ programs come with the server. Nothing else has to be built or installed.
 | What | How |
 |---|---|
 | Put a server of a checkout into use, or go back | [`scripts/try-server.sh`](#a-server-that-is-not-published-yet) |
-| The first server of a home | [`muselens-ops prepare`, then `install`](#the-first-server) |
+| The first server of a home | [`install-server.sh`](#the-first-server) |
 | Published versions | go in [by themselves](#automatic-updates) |
 | Backups | [every night](#backups), with [a copy](#copies-on-another-disk) on the NAS |
 | The database is lost | [`muselens-ops restore`](#a-database-that-is-lost) |
@@ -27,7 +27,19 @@ unified/bin/muselens-ops --project-root unified/current --environment-file unifi
 
 An empty Linux computer with Docker, an account that may use it, and the folder for the photos: a
 connected share of a NAS or a folder on a disk of its own. The account is not `root`.
-Take `server.tar` of the newest release from GitHub, then:
+One command does everything:
+
+```sh
+curl -fsSL https://github.com/patrick-shim/muse-lens/releases/latest/download/install-server.sh | bash -s -- --photos /mnt/photos
+```
+
+It fetches `server.tar` of the newest release and runs `muselens-ops setup`, which tells what it would do and
+asks, then prepares, installs, registers the units, shows the recovery key and asks for its last six characters,
+and makes the first backup. The same command goes on after a stop. With `--yes` and no terminal it does all
+but the key: nobody can say in advance that it is kept, so it ends with that as what is left. `--package FILE`
+takes a `server.tar` that is there already. `tests/one-command.sh` tries all of it.
+
+The same in single steps, from `server.tar` of a release:
 
 ```sh
 mkdir package && tar -xf server.tar -C package
@@ -408,6 +420,11 @@ The container gets neither Docker access nor the GitHub key. Two releases stay o
 New versions come from the repository that `release.json` names. `MUSELENS_RELEASES_ADDRESS` in
 `operator.env` names another one, as its API address: `https://…/repos/<owner>/<name>`. A program
 from before this setting refuses the file, so take the line out before going back to one.
+
+Without GitHub they come from a folder: `file:///srv/muselens-releases`, with every file of one
+release as it was published, `manifest.json` and its signature last. The operator account has to be
+able to read it. The signature, the hashes and the numbers are checked as always. The programs of
+0.00.70 and before refuse such an address.
 
 `muselens-ops install` makes these folders. The units come once, as the operator account:
 

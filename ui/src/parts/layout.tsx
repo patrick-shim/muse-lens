@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { IconButton } from './controls';
 import { Icon, type IconName } from '../base/icons';
 import { PRODUCT_NAME } from '../base/product';
+import { say } from '../words/say';
 
 export type NavItem<T extends string> = {
   id: T;
@@ -50,7 +51,7 @@ export function AppBar<T extends string>({
           {under}
         </div>
       </div>
-      <nav className="sui-nav" aria-label="메뉴">
+      <nav className="sui-nav" aria-label={say('Menu')}>
         {items.map((item) => (
           <button
             key={item.id}
@@ -201,7 +202,7 @@ export function Dialog({
         <>
           <div className="sui-dialog-head">
             <h2 id={titleId}>{title}</h2>
-            <IconButton icon="x" label="닫기" onClick={onClose} />
+            <IconButton icon="x" label={say('Close')} onClick={onClose} />
           </div>
           <div className="sui-dialog-body">{children}</div>
           {footer && <div className="sui-dialog-foot">{footer}</div>}

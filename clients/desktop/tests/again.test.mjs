@@ -59,7 +59,8 @@ for (const situation of ['problem', undefined, 'posts_unread', 'list_unread', 's
       assert.deepEqual([sent.length, run().state], [time, 'working']);
     }
     ends(situation);
-    assert.deepEqual([run().state, run().situation, own.state.working], ['needs_you', situation ?? 'problem', false]);
+    // It is not done, and the next start of the app tries it anew.
+    assert.deepEqual([run().state, run().situation, own.state.working], ['needs_you', situation ?? 'problem', true]);
     await pass(3 * 60 * MINUTE);
     assert.equal(sent.length, 3);
     close();

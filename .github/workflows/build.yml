@@ -67,6 +67,9 @@ jobs:
         run: |
           sudo env "PATH=$PATH" bash server/tests/first-install.sh \
             "$RUNNER_TEMP/look/bin/muselens-ops" "$RUNNER_TEMP/release/server.tar"
+      - name: Install it with the one command of the guide
+        timeout-minutes: 10
+        run: bash server/tests/one-command.sh "$RUNNER_TEMP/release/server.tar"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: server
@@ -93,6 +96,7 @@ jobs:
           mkdir "$RUNNER_TEMP/look" && tar -xf "$RUNNER_TEMP/release/server.tar" -C "$RUNNER_TEMP/look"
           sudo env "PATH=$PATH" bash server/tests/first-install.sh \
             "$RUNNER_TEMP/look/bin/muselens-ops" "$RUNNER_TEMP/release/server.tar"
+          bash server/tests/one-command.sh "$RUNNER_TEMP/release/server.tar"
   rehearsal:
     needs: [apps, server]
     runs-on: ubuntu-24.04

@@ -1,4 +1,5 @@
 export * from './parts/choices';
+export * from './words/app-settings';
 export * from './words/computer-names';
 export * from './parts/controls';
 export * from './parts/display';

@@ -19,7 +19,7 @@ pub fn file() -> String {
         };
         let mut entry = json!({
             "default": setting.default(),
-            "words": setting.words, "applies": setting.applies.name(),
+            "words": setting.words(), "applies": setting.applies.name(),
         });
         if let Some(values) = values {
             entry["values"] = values;

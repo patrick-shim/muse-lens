@@ -1,7 +1,7 @@
 // The profiles that this computer collects from by itself, again and again. The server keeps
 // which computer has which of them and says when their turn comes: `server/crates/core/src/collection/chosen.rs`.
 import type { Chosen, ChosenChange, Profile } from '../../../../../server/generated/web-v1';
-import { REFUSALS, TRIALS } from '../../../../../server/generated/situations';
+import { REFUSALS, TRIALS } from '../../../../../ui/src/words/situations';
 import { heldFromNow, placeOf } from '../../shared/schedule-words';
 import type { Command, ProfileAnswer, ScheduleView } from '../../shared/view';
 import { otherName } from '../../../../../ui/src/words/computer-names';

@@ -114,13 +114,14 @@ pub(super) fn daily_time(map: &BTreeMap<String, String>, key: &str) -> Result<()
     }
 }
 
-/// The key of the repository goes there, so it has to be one plain https address.
-pub(super) fn releases_address(values: &BTreeMap<String, String>) -> Result<String> {
+/// The key of the repository goes there, so it has to be one plain https address. Or a folder of
+/// this computer, as `file:///srv/releases`.
+pub(super) fn releases_from(values: &BTreeMap<String, String>) -> Result<ReleasesFrom> {
     let Some(address) = values.get("MUSELENS_RELEASES_ADDRESS") else {
-        return Ok(product_releases());
+        return Ok(ReleasesFrom::GitHub(product_releases()));
     };
     let url = Url::parse(address).ok().filter(|url| {
-        url.scheme() == "https"
+        matches!(url.scheme(), "https" | "file")
             && url.username().is_empty()
             && url.password().is_none()
             && url.query().is_none()
@@ -129,8 +130,11 @@ pub(super) fn releases_address(values: &BTreeMap<String, String>) -> Result<Stri
             && !url.path().ends_with('/')
             && url.as_str() == address
     });
-    url.map(String::from)
-        .ok_or_else(|| Error::invalid("The address of the releases is invalid."))
+    let from = url.and_then(|url| match url.scheme() {
+        "file" => url.to_file_path().ok().map(ReleasesFrom::Folder),
+        _ => Some(ReleasesFrom::GitHub(url.into())),
+    });
+    from.ok_or_else(|| Error::invalid("The address of the releases is invalid."))
 }
 
 pub(super) fn client_network(values: &BTreeMap<String, String>) -> Result<String> {

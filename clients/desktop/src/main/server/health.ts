@@ -2,7 +2,7 @@
 // the server is away or only its database decides what the owner looks after.
 import { ticks } from '../../host/base/ticks';
 import type { PartHealth, ServerHealth } from '../../../../../server/generated/web-v1';
-import { SITUATIONS } from '../../../../../server/generated/situations';
+import { SITUATIONS } from '../../../../../ui/src/words/situations';
 import type { HealthView } from '../../shared/view';
 import { failedHere } from './directory';
 import type { AskServer } from './server-routes';

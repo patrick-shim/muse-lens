@@ -1,7 +1,7 @@
 // The settings of the apps, for all computers and for one of them. The generated list says which
 // there are, so one that is new there does not compile here until it has a place.
 import { useEffect, useState } from 'react';
-import { Button, Panel, Segmented, Select, SettingRow, Switch, TextField } from 'muselens-ui';
+import { Button, Panel, Segmented, Select, SettingRow, settingWords, Switch, TextField } from 'muselens-ui';
 import { APP_SETTINGS, type AppSettingName } from '../../../generated/app-settings';
 import type { AppSettingValue, ComputerSettings } from '../../../generated/web-v1';
 import type { SettingsNow } from './data';
@@ -127,7 +127,7 @@ export function AppsPanel({ now: { facts, change } }: { now: SettingsNow['apps']
             {names.map((name) => {
               const held = values[name];
               if (!held) return null;
-              const words = TITLES[name] ?? APP_SETTINGS[name].words;
+              const words = TITLES[name] ?? settingWords(name);
               const note = [WAYS[name].note, WHEN[APP_SETTINGS[name].applies], place(name, held)].filter(Boolean).join(' ');
               return (
                 <SettingRow key={name} title={words} note={note}>

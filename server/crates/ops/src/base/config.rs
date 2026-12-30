@@ -101,6 +101,14 @@ pub const ENVIRONMENT_KEYS: &[&str] = &[
     "MUSELENS_RELEASES_ADDRESS",
 ];
 
+/// The place that new versions are published at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReleasesFrom {
+    /// The repository as the API of GitHub names it.
+    GitHub(String),
+    Folder(PathBuf),
+}
+
 pub struct DeploymentSettings {
     pub project_root: PathBuf,
     pub environment_file: PathBuf,
@@ -132,7 +140,7 @@ pub struct DeploymentSettings {
     pub evidence_directory: PathBuf,
     pub wait_seconds: u64,
     /// Where new versions come from.
-    pub releases_address: String,
+    pub releases: ReleasesFrom,
     pub stop_timeout_seconds: u64,
 }
 
@@ -320,7 +328,7 @@ impl DeploymentSettings {
             backup_copy_directory,
             backup_copy_keep,
             evidence_directory,
-            releases_address: releases_address(&values)?,
+            releases: releases_from(&values)?,
             wait_seconds: number(&values, "MUSELENS_DEPLOY_WAIT_SECONDS", 180, 30, 900)?,
             stop_timeout_seconds,
             values,

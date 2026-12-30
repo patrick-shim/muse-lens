@@ -1,7 +1,7 @@
 // What each connected computer does, in the words of the screen and of `muselens app computers`:
 // of this one as it is now, and of the others as the server knows it.
 import type { ComputerNow, ComputerOrder, ComputerSaid, ComputerStands, ComputerWork, SaidWork, WaitReason } from '../../../../server/generated/web-v1';
-import { WAITS } from '../../../../server/generated/situations';
+import { WAITS } from '../../../../ui/src/words/situations';
 import { otherName, plainName } from '../../../../ui/src/words/computer-names';
 import { dayAndTime, shortDate, until } from '../../../../ui/src/words/format';
 import { isOrder, orderWaits } from '../../../../ui/src/words/orders';

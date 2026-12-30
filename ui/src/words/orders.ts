@@ -1,11 +1,13 @@
 import type { ComputerOrder, ComputerStands, LastOrder } from '../../../server/generated/web-v1';
+import { inEachLanguage } from './language';
+import { say } from './say';
 
 /** What a computer can be asked to do from elsewhere: its name, and how it reads until it is done. */
-export const ORDERS: Readonly<Record<ComputerOrder, { name: string; icon: 'pause' | 'play' | 'refresh-cw'; waits: string }>> = {
-  pause: { name: '일시정지', icon: 'pause', waits: '일시정지하는 중' },
-  resume: { name: '이어서 하기', icon: 'play', waits: '이어서 하는 중' },
-  update: { name: '업데이트', icon: 'refresh-cw', waits: '업데이트하는 중' },
-};
+export const ORDERS: Readonly<Record<ComputerOrder, { name: string; icon: 'pause' | 'play' | 'refresh-cw'; waits: string }>> = inEachLanguage(() => ({
+  pause: { name: say('Pause'), icon: 'pause', waits: say('Pausing') },
+  resume: { name: say('Resume'), icon: 'play', waits: say('Resuming') },
+  update: { name: say('Update'), icon: 'refresh-cw', waits: say('Updating') },
+}));
 /** A newer server or app may know more of them. */
 export const isOrder = (order: ComputerOrder) => Object.hasOwn(ORDERS, order);
 
@@ -18,8 +20,8 @@ export const orderWaits = (ordered: Ordered) => (ordered?.state === 'waiting' &&
 export function orderFailed(computer: string, ordered: Ordered) {
   if (!ordered || !isOrder(ordered.order)) return undefined;
   const { name } = ORDERS[ordered.order];
-  if (ordered.state === 'refused') return `${computer}에서 ${name}를 하지 못했습니다.${ordered.words ? ` ${ordered.words}` : ''}`;
-  if (ordered.state === 'unheard') return `${computer}의 답이 없어 ${name}를 하지 않았습니다. 앱이 켜져 있는지 확인해 주세요.`;
+  if (ordered.state === 'refused') return `${say('{computer} could not do this: {name}.', { computer, name })}${ordered.words ? ` ${ordered.words}` : ''}`;
+  if (ordered.state === 'unheard') return say('{computer} did not answer, so this was not done: {name}. Check that the app is open there.', { computer, name });
   return undefined;
 }
 

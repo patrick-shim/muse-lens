@@ -571,7 +571,7 @@ export interface Joining {
 }
 
 /** So many profiles can be chosen to be collected from in turn. */
-export { MOST_CHOSEN, MOST_SETS } from '../../../../server/generated/situations';
+export { MOST_CHOSEN, MOST_SETS } from '../../../../ui/src/words/situations';
 /** How long a window may stand unused. */
 export const MINUTES = [0, 1, 3, 5] as const;
 export type Minutes = (typeof MINUTES)[number];

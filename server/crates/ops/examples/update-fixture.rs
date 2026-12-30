@@ -1,7 +1,10 @@
 //! For `tests/server-update.sh` only: a publisher with a throwaway key, a stand-in for
 //! GitHub, and an update pass that trusts that key instead of the real one.
 use muselens_core::PRODUCT_REPOSITORY;
-use muselens_ops::{base::config::DeploymentSettings, update};
+use muselens_ops::{
+    base::config::{DeploymentSettings, ReleasesFrom},
+    update,
+};
 use muselens_release::{
     MANIFEST_FILE, Manifest, Package, SIGNATURE_FILE, ServerPart, Signer, Target, TrustedKeys,
 };
@@ -130,11 +133,11 @@ fn answer(shop: &Path, mut stream: TcpStream) -> std::io::Result<()> {
 
 async fn pass(home: PathBuf, settings: &Path, address: String, token_file: PathBuf) {
     let settings = DeploymentSettings::load(&home, settings).unwrap();
-    let releases = update::GitHub {
-        address: format!("{address}/repos/{PRODUCT_REPOSITORY}"),
-        token_file,
-        work: home.join("updates/work"),
+    let place = match &*address {
+        "settings" => settings.releases.clone(),
+        _ => ReleasesFrom::GitHub(format!("{address}/repos/{PRODUCT_REPOSITORY}")),
     };
+    let releases = update::from_place(&place, token_file, home.join("updates/work"));
     let host = update::DockerHost {
         home: home.clone(),
         settings: &settings,
@@ -142,7 +145,7 @@ async fn pass(home: PathBuf, settings: &Path, address: String, token_file: PathB
     let updater = update::Updater {
         home,
         keys: TrustedKeys::from_hex(&[&signer().public_hex()]).unwrap(),
-        releases: &releases,
+        releases: &*releases,
         host: &host,
         patience: update::Patience {
             work: std::time::Duration::ZERO,

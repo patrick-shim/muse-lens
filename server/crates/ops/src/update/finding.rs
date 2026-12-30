@@ -15,7 +15,7 @@ impl Updater<'_> {
             if memory.looked_at.take().is_some() {
                 tracing::warn!(
                     event = "release_missing",
-                    "GitHub names no complete release"
+                    "No complete release is published"
                 );
                 memory
                     .save(&self.updates())
@@ -36,7 +36,7 @@ impl Updater<'_> {
                 event = "release_named",
                 build = manifest.number(),
                 running = present,
-                "GitHub names another release than before"
+                "Another release is published than before"
             );
             memory
                 .save(&self.updates())

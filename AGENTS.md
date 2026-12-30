@@ -64,6 +64,10 @@ Before deleting anything under `{mac,windows}`, check that the builds, tests,
 ## Communication
 
 Use Korean or English only. Keep Unicode filenames and captions exactly as stored.
+What a person reads stands in the code in English, in `say!` (Rust) or `say` (TypeScript), and its
+Korean in a catalog: `server/crates/language/ko/*.json`, `ui/src/words/ko.json`. Say the whole
+sentence in one phrase with `{names}` for its values. Never join pieces of sentences: another
+language has another order. Take the tables of situations from `ui/src/words/situations.ts`.
 
 ## Tidy code (정리된 코드)
 

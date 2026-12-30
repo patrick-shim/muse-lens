@@ -2,13 +2,15 @@
 import type { Profile, ProfilePriority } from '../../../../server/generated/web-v1';
 import { ago, count, profileLabel } from '../../words/format';
 import { isProblem, type Problem } from '../requests';
+import { inEachLanguage } from '../../words/language';
 import { requestProblem } from '../../words/words';
+import { say } from '../../words/say';
 
-export const PRIORITIES: readonly { value: ProfilePriority; label: string }[] = [
-  { value: 'normal', label: '보통' },
-  { value: 'high', label: '높음' },
-  { value: 'highest', label: '가장 높음' },
-];
+export const PRIORITIES: readonly { value: ProfilePriority; label: string }[] = inEachLanguage(() => [
+  { value: 'normal', label: say('Normal') },
+  { value: 'high', label: say('High') },
+  { value: 'highest', label: say('Highest') },
+]);
 export const priorityName = (priority: ProfilePriority) =>
   PRIORITIES.find((p) => p.value === priority)!.label;
 
@@ -35,10 +37,13 @@ export const pasted = (text: string) => (ADDRESS.test(text) && accountName(text)
 /** Why no profile can have this name. `whole`: the owner has finished typing. */
 export function nameTrouble(text: string, whole: boolean): string | undefined {
   const name = accountName(text);
-  if (!name && ADDRESS.test(text)) return '프로필의 주소가 아닙니다. 그 사람의 프로필 화면에서 주소를 복사하거나 이름을 적어 주세요.';
-  return whole && !/^(?!\.{1,2}$)[a-z0-9._]{1,30}$/.test(name) ? '인스타그램 이름은 영문, 숫자, 점, 밑줄로 30자까지입니다.' : undefined;
+  if (!name && ADDRESS.test(text)) return say('This is not the address of a profile. Copy the address from the person\'s profile page, or enter the name.');
+  return whole && !/^(?!\.{1,2}$)[a-z0-9._]{1,30}$/.test(name) ? say('An Instagram name has up to 30 English letters, digits, periods and underscores.') : undefined;
 }
 
 export const labelOf = (profile: Profile) => profileLabel(profile.username, profile.folder);
+/** When it was last looked at to the end. */
+export const lastCheck = ({ last_check, photos }: Profile, now?: Date) =>
+  last_check ? say('checked {ago}', { ago: ago(new Date(last_check), now) }) : photos > 0 ? say('not collected to the end yet') : say('not collected yet');
 export const about = (profile: Profile, now: Date) =>
-  `${profile.state === 'paused' ? '꺼짐 · ' : ''}${count(profile.photos)}장 · ${profile.last_check ? `${ago(new Date(profile.last_check), now)} 확인` : profile.photos > 0 ? '아직 끝까지 받지 않음' : '아직 수집 전'}`;
+  [profile.state === 'paused' && say('Off'), say('{count} photo|{count} photos', { count: count(profile.photos) }), lastCheck(profile, now)].filter(Boolean).join(' · ');

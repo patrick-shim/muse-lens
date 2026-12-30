@@ -3,6 +3,8 @@ import { DragLine } from '../parts/controls';
 import { Tag } from '../parts/display';
 import { Icon, type IconName } from '../base/icons';
 import { secondsPerPhoto } from '../words/format';
+import { inEachLanguage } from '../words/language';
+import { say } from '../words/say';
 
 export type Computer = {
   id: string;
@@ -21,7 +23,7 @@ export type Computer = {
   end?: ReactNode;
 };
 
-const STATE = { using: '지금 쓰는 중', ready: '준비됨', away: '연결 안 됨', left_out: '쓰지 않음', unknown: '확인 전' } as const;
+const STATE = inEachLanguage(() => ({ using: say('In use'), ready: say('Ready'), away: say('Not reached'), left_out: say('Not used'), unknown: say('Not checked yet') }));
 
 /**
  * Computers in the order they are used. With `onOrder` they can be dragged by the grip
@@ -32,7 +34,7 @@ export function SpeedList({
   scale = 10,
   limit,
   onLimit,
-  limitText = (seconds) => `${seconds}초보다 느리면 넘기기`,
+  limitText = (seconds) => say('Pass on when slower than {seconds} sec', { seconds }),
   onOrder,
 }: {
   computers: readonly Computer[];
@@ -53,7 +55,7 @@ export function SpeedList({
     const next = ids.filter((other) => other !== id);
     next.splice(to, 0, id);
     onOrder(next);
-    setSaid(`${computers[from]?.name ?? ''}: ${to + 1}번째`);
+    setSaid(say('{name}: number {place}', { name: computers[from]?.name ?? '', place: to + 1 }));
   };
   // A row moves in the document while it is dragged, which ends a pointer capture. So
   // the window is listened to, and always with the newest order.
@@ -95,17 +97,17 @@ export function SpeedList({
         // Over the bars of all rows, so it stands where the slow ones reach across it.
         <div className="sui-speed-limit">
           <u aria-hidden="true" style={{ left: share(limit) }} />
-          <DragLine label="넘기는 기준" min={0} atLeast={1} max={scale} value={limit} onChange={onLimit} text={limitText} />
+          <DragLine label={say('Limit for passing on')} min={0} atLeast={1} max={scale} value={limit} onChange={onLimit} text={limitText} />
         </div>
       )}
-      <ol ref={list} aria-label="쓰는 순서">
+      <ol ref={list} aria-label={say('Order of use')}>
         {computers.map((computer, index) => (
           <li key={computer.id} className="sui-speed" data-state={computer.state}>
             {onOrder && computers.length > 1 ? (
               <button
                 type="button"
                 className="sui-speed-grip"
-                aria-label={`${computer.name} 순서 바꾸기. 위아래 화살표로 옮깁니다`}
+                aria-label={say('Change the place of {name}. Move it with the up and down arrows', { name: computer.name })}
                 onPointerDown={(event) => grab(computer.id, event)}
                 onKeyDown={(event) => {
                   const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
@@ -134,7 +136,7 @@ export function SpeedList({
                 <img src={computer.photo} alt="" style={{ left: share(computer.seconds) }} />
               )}
               <b style={{ left: share(computer.seconds ?? 0) }} data-photo={computer.photo ? '' : undefined} data-far={(computer.seconds ?? 0) > scale * 0.75 ? '' : undefined}>
-                {computer.seconds === undefined ? '아직 재지 않았습니다' : secondsPerPhoto(computer.seconds)}
+                {computer.seconds === undefined ? say('Not measured yet') : secondsPerPhoto(computer.seconds)}
               </b>
             </div>
             <span className="sui-speed-state" title={computer.note}>

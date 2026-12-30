@@ -30,6 +30,8 @@
 | `tests` | 서버, 앱, 가짜 인스타그램을 함께 돌리는 시험 | 모두 |
 | `scripts` | 검사, 빌드, 설치, 게시 | 모두 |
 
+`language`는 사람이 읽는 말입니다. 코드에는 영어 문장이 있고, 그 문장의 한국어는 `server/crates/language/ko`와 `ui/src/words/ko.json`에 있습니다. 다른 언어는 파일을 하나 더 두면 됩니다.
+
 `logs`, `release`, `terminal`, `contract-gen`은 하나씩만 맡는 작은 부품입니다. 정확한 목록은 `scripts/tidy.json`의 `layers`입니다.
 
 ## core: 공용 규칙

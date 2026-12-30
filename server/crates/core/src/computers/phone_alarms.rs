@@ -3,7 +3,7 @@
 //! The apps keep the same rule for their own computer.
 use crate::{
     Result,
-    base::situations::{Minutes, Situation, problem, told_after},
+    base::situations::{Minutes, Situation, problem, problem_title, told_after},
     contracts::{
         phones::Phone,
         web::{Problem, ProblemKind, WaitReason},
@@ -69,7 +69,7 @@ fn of_problem(found: &Problem) -> Option<Cause> {
     Some(Cause {
         key: serde_json::to_value(found.kind).ok()?.as_str()?.to_owned(),
         after: words.told_after?,
-        title: words.title.replace("{who}", "").trim().into(),
+        title: problem_title(words.title, ""),
         body: words.text.replace("{count}", &found.count.to_string()),
     })
 }

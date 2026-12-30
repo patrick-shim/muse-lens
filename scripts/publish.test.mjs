@@ -64,6 +64,7 @@ function made({ client, server }, contents = 'made') {
   put(`MuseLens-mac-arm64/MuseLens-${client.version}-mac-arm64.dmg`, `mac ${contents}`);
   put('Windows-Setup-abc/MuseLens-Windows-Setup.exe', `windows ${contents}`);
   put('look/bin/muselens-ops', `#!/bin/sh\necho 'muselens-ops ${server.version} (build ${server.build}, ${git('rev-parse', 'HEAD').slice(0, 12)})'\n`, 0o700);
+  if (server.build > 9002) put('look/install-server.sh', `install ${server.build}`);
   mkdirSync(join(folder, 'server'));
   execFileSync('tar', ['-cf', join(folder, 'server/server.tar'), '-C', join(folder, 'look'), '.']);
   return folder;
@@ -148,6 +149,7 @@ test('the first release after 0.00.14, then only the app, then only the server',
   assert.match(script(['publish', made(release, 'third')]), /^ok/);
   assert.deepEqual([read('9.00.02', SETUP), read('9.00.02', DMG('9.00.02'))], ['windows second', 'mac second']);
   assert.notEqual(read('9.00.02', 'server.tar'), read(app, 'server.tar'));
+  assert.equal(read('9.00.02', 'install-server.sh'), 'install 9004');
   assert.deepEqual([manifest('9.00.02').build, manifest('9.00.02').server.build], [9003, 9004]);
 });
 

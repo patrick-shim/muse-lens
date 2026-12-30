@@ -2,7 +2,7 @@
 // photos are saved at all, and how fast is collected. What an earlier server does not know is
 // not shown.
 import type { CaptionCounts, DayChange, HoursState, PhotoChoice, PhotoChoiceState, Speed, SpeedChange, SpeedState } from '../../../../../server/generated/web-v1';
-import { REFUSALS, TRIALS } from '../../../../../server/generated/situations';
+import { REFUSALS, TRIALS } from '../../../../../ui/src/words/situations';
 import { LOWEST } from '../../shared/line';
 import { onceNote, SPEEDS } from '../../shared/presentation';
 import type { Command } from '../../shared/view';
