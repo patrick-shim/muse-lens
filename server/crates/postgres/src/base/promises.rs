@@ -144,13 +144,13 @@ impl RecordsReader for Records {
 
 #[cfg(test)]
 mod tests {
-    use super::PROMISES;
+    use super::{PROMISES, phrase};
 
     #[test]
     fn the_owner_can_read_what_keeps_each_promise() {
         let written = include_str!("../../../../PROMISES.md");
         for promise in PROMISES {
-            let line = format!("| `{}` | {} |", promise.name, promise.means);
+            let line = format!("| `{}` | {} |", promise.name, phrase(promise.means));
             assert!(written.contains(&line), "PROMISES.md lacks {line}");
         }
     }
