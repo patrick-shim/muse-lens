@@ -40,7 +40,10 @@ async function run() {
   const good = (key) => ({ status: 200, body: { address, key } });
   let answer = { status: 0, body: null };
   let asked = 0;
-  const screens = new ServerScreens({ platform: process.platform, minutes: () => 0, putAway: () => {}, noted: (code) => notes.push(code), ask: async () => (asked++, answer) }, 300);
+  // The screen of the tests on Linux minimizes nothing, so there a window is put away as on macOS.
+  const platform = process.platform === 'linux' ? 'darwin' : process.platform;
+  const screens = new ServerScreens({ platform, minutes: () => 3, putAway: (why) => away.push(why), noted: (code) => notes.push(code), ask: async () => (asked++, answer) }, 300);
+  const away = [];
   const windows = () => BrowserWindow.getAllWindows();
   const page = () => windows()[0].webContents;
   const text = () => page().executeJavaScript('document.body?.innerText ?? ""').catch(() => '');
@@ -49,7 +52,7 @@ async function run() {
 
   assert.deepEqual(await screens.open('progress'), answer, 'without a server there is no window');
   assert.equal(windows().length, 0);
-  assert.equal(screens.inUse, false);
+  assert.deepEqual([screens.inUse, screens.state], [false, { open: false }]);
 
   // An earlier server cannot encrypt, so the browser shows it as before.
   answer = { status: 200, body: { address: 'http://192.168.0.10:8081', key: null } };
@@ -87,6 +90,17 @@ async function run() {
   await at('/app/gallery');
   await shows('here=1');
   assert.equal(windows().length, 1);
+
+  // The command that puts the app away takes this window along, and tells of it only then.
+  const { open, seconds_left: left } = screens.state;
+  assert.ok(open && left > 0 && left <= 180, String(left));
+  screens.putAway('command');
+  await until('no window in the way', () => !screens.state.open);
+  assert.deepEqual([screens.state, screens.inUse, away], [{ open: false }, false, ['command']]);
+  screens.putAway('command');
+  assert.equal(away.length, 1);
+  await screens.open('gallery');
+  await until('the window again', () => screens.state.open);
 
   // The server goes away while the owner opens a page, and comes back with another key.
   await close(server);
