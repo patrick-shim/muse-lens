@@ -63,6 +63,7 @@ const FIELDS: &[(&str, Kind)] = &[
     ("asks", Switch),
     ("on", Switch),
     ("yes", Switch),
+    ("locked", Switch),
     // How many.
     ("added", Number),
     ("build", Number),
