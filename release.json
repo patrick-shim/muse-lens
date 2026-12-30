@@ -2,39 +2,27 @@
   "name": "MuseLens",
   "repository": "patrick-shim/muse-lens",
   "branch": "main",
-  "stage": "0.00.81",
+  "stage": "0.00.82",
   "client": {
-    "version": "0.00.81",
-    "build": 242,
+    "version": "0.00.82",
+    "build": 243,
     "contract": {
       "number": 2,
       "accepts_from": 2
     },
     "asks_below": 164,
-    "notes": [
-      "쉬는 중에 업데이트된 앱이 마침 서버가 다시 시작하던 때와 겹치면, 서버가 돌아온 것을 너무 늦게 알아 이전 버전으로 되돌아가던 문제를 고쳤습니다.",
-      "앱이 0.00.65 이상의 서버와만 일합니다. 그보다 오래된 서버에는 먼저 서버를 업데이트하라고 말합니다."
-    ],
-    "notes_en": [
-      "An app that was updated during a rest, just while the server restarted, found the server too late and went back to the version before. It looks for it soon now.",
-      "The app works only with a server from 0.00.65 on. For an older one it says that the server has to be updated first."
-    ]
+    "notes": [],
+    "notes_en": []
   },
   "server": {
-    "version": "0.00.81",
-    "build": 242,
+    "version": "0.00.82",
+    "build": 243,
     "contract": {
       "number": 2,
       "accepts_from": 2
     },
-    "notes": [
-      "서버의 명령이 화면에서 고른 언어로 말합니다. 0.00.80에서는 한국어 서버에서도 일부가 영어로 나왔습니다.",
-      "포스트를 다루는 요청의 시작과 끝을 한 곳으로 모았습니다. 하는 일은 그대로입니다."
-    ],
-    "notes_en": [
-      "The commands of the server speak the language chosen on its screens. In 0.00.80 a part of them was in English on a Korean server, too.",
-      "The requests about a post now begin and end in one place. What they do stays the same."
-    ]
+    "notes": [],
+    "notes_en": []
   },
   "database": {
     "version": 6,
