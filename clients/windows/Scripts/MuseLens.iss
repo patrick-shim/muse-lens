@@ -52,13 +52,29 @@ DisableProgramGroupPage=yes
 ; The app opens by itself. A last page that nobody closes would keep the mutex above, and no
 ; caption would be written.
 DisableFinishedPage=yes
+ShowLanguageDialog=no
 
-; The compiler brings the Korean words of the wizard. An older one has none and stays English.
+; English, or Korean on a Windows that is in Korean. An app that is there keeps the language it was
+; installed with. An older compiler brings no Korean words of the wizard, and all stays English.
+#define Korean AddBackslash(CompilerPath) + "Languages\Korean.isl"
 [Languages]
-#ifexist AddBackslash(CompilerPath) + "Languages\Korean.isl"
-Name: "ko"; MessagesFile: "compiler:Languages\Korean.isl"
-#else
 Name: "en"; MessagesFile: "compiler:Default.isl"
+#if FileExists(Korean)
+Name: "ko"; MessagesFile: "compiler:Languages\Korean.isl"
+#endif
+
+[CustomMessages]
+NewerIsHere=A newer {#ProductName} is on this computer already, so nothing was installed. Keep using the app that is there.
+StillEnding=The {#ProductName} app has not ended yet. Quit it, then install again.
+StillOpen={#ProductName} is still open. Quit it with its icon at the right end of the taskbar, then install again.
+UnknownVersion=The version of the {#ProductName} on this computer could not be read, so nothing was installed. Remove that app in the Windows settings, then install again.
+StillOpenToRemove={#ProductName} is still open. Quit it with its icon at the right end of the taskbar, then remove it again.
+#if FileExists(Korean)
+ko.NewerIsHere=이 컴퓨터에 더 새로운 {#ProductName}가 있어 설치하지 않았습니다. 지금 있는 앱을 그대로 쓰시면 됩니다.
+ko.StillEnding={#ProductName} 앱이 아직 끝나지 않았습니다. 앱을 끝낸 뒤 다시 설치해 주세요.
+ko.StillOpen={#ProductName}가 아직 켜져 있습니다. 작업 표시줄 오른쪽의 {#ProductName} 아이콘에서 앱을 끝낸 뒤 다시 설치해 주세요.
+ko.UnknownVersion=이 컴퓨터에 있는 {#ProductName}의 버전을 알 수 없어 설치하지 않았습니다. Windows 설정에서 그 앱을 제거한 뒤 다시 설치해 주세요.
+ko.StillOpenToRemove={#ProductName}가 아직 켜져 있습니다. 작업 표시줄 오른쪽의 {#ProductName} 아이콘에서 앱을 끝낸 뒤 다시 제거해 주세요.
 #endif
 
 [InstallDelete]
@@ -94,7 +110,6 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupA
 
 [Code]
 const
-  NewerIsHere = '이 컴퓨터에 더 새로운 {#ProductName}가 있어 설치하지 않았습니다. 지금 있는 앱을 그대로 쓰시면 됩니다.';
   Synchronize = $00100000;
   WaitObject0 = 0;
 function OpenProcess(Access: LongWord; Inherit: Boolean; Pid: LongWord): THandle;
@@ -176,21 +191,21 @@ var
 begin
   Result := '';
   if not OwnerExited then begin
-    Result := '{#ProductName} 앱이 아직 끝나지 않았습니다. 앱을 끝낸 뒤 다시 설치해 주세요.';
+    Result := CustomMessage('StillEnding');
     exit;
   end;
   if not NoRunningOwners then begin
-    Result := '{#ProductName}가 아직 켜져 있습니다. 작업 표시줄 오른쪽의 {#ProductName} 아이콘에서 앱을 끝낸 뒤 다시 설치해 주세요.';
+    Result := CustomMessage('StillOpen');
     exit;
   end;
   if RegQueryDWordValue(HKCU, 'Software\MuseLens', 'Build', InstalledBuild) then begin
     if InstalledBuild > {#WindowsBuild} then
-      Result := NewerIsHere;
+      Result := CustomMessage('NewerIsHere');
   { Without the entry the program itself tells its version, and this installation writes the entry again. }
   end else if GetPackedVersion(ExpandConstant('{app}\MuseLens.exe'), Installed) and StrToVersion('{#WindowsVersion}', Ours) then begin
-    if ComparePackedVersion(Installed, Ours) > 0 then Result := NewerIsHere;
+    if ComparePackedVersion(Installed, Ours) > 0 then Result := CustomMessage('NewerIsHere');
   end else if FileExists(ExpandConstant('{app}\MuseLens.exe')) then
-    Result := '이 컴퓨터에 있는 {#ProductName}의 버전을 알 수 없어 설치하지 않았습니다. Windows 설정에서 그 앱을 제거한 뒤 다시 설치해 주세요.';
+    Result := CustomMessage('UnknownVersion');
   if Result <> '' then exit;
   MoveCommandLine;
 end;
@@ -198,5 +213,5 @@ end;
 function InitializeUninstall: Boolean;
 begin
   Result := NoRunningOwners;
-  if not Result then MsgBox('{#ProductName}가 아직 켜져 있습니다. 작업 표시줄 오른쪽의 {#ProductName} 아이콘에서 앱을 끝낸 뒤 다시 제거해 주세요.', mbError, MB_OK);
+  if not Result then MsgBox(CustomMessage('StillOpenToRemove'), mbError, MB_OK);
 end;
