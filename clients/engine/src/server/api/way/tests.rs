@@ -21,6 +21,7 @@ const FROM_BEFORE: u8 = 1;
 const BETWEEN: u8 = 2;
 const KEYLESS: u8 = 3;
 const DATABASE_AWAY: u8 = 4;
+const FORGOT: u8 = 5;
 
 struct Server {
     address: SocketAddr,
@@ -105,7 +106,11 @@ async fn answer(
         .push((encrypted, path.clone(), with_key));
     let (status, body) = match (path.as_str(), is) {
         (PATH, KEYLESS) => (404, json!({})),
-        (PATH, DATABASE_AWAY) => (503, json!({})),
+        (PATH, DATABASE_AWAY) => {
+            let body = json!({"code": "database_unavailable", "message": "Away."});
+            (503, body)
+        }
+        (PATH, FORGOT) => (200, json!({"answers": []})),
         (PATH, is) => {
             let asked: ServerKeyAsk = serde_json::from_str(&body).unwrap();
             let nonce = hex::decode(asked.nonce).unwrap().try_into().unwrap();
@@ -172,12 +177,23 @@ async fn somebody_between_gets_no_key() {
     assert_eq!(server.heard(), [asked.clone(), asked]);
 }
 #[tokio::test]
-async fn a_server_that_cannot_show_its_key_now_is_asked_again() {
+async fn a_server_that_cannot_show_its_key_now_hears_none_and_is_asked_again() {
     let server = Server::start(DATABASE_AWAY).await;
     let client = server.client();
     let (shows, plain) = (was(true, PATH, false), was(false, "/api/v1/updates", true));
-    ask(&client).await.unwrap();
-    assert_eq!(server.heard(), [shows.clone(), plain.clone()]);
+    let away = ask(&client).await.unwrap_err();
+    assert_eq!((away.kind, away.status), (Kind::Service, Some(503)));
+    assert_eq!(away.code.as_deref(), Some("database_unavailable"));
+    let version = client.relay(Method::GET, PROBE, None).await.unwrap();
+    assert_eq!(version.0, 200);
+    server.is.store(FORGOT, Ordering::SeqCst);
+    let unknown = ask(&client).await.unwrap_err();
+    assert_eq!(
+        (unknown.kind, unknown.status),
+        (Kind::Authentication, Some(401))
+    );
+    let probe = was(false, PROBE, false);
+    assert_eq!(server.heard(), [shows.clone(), probe, shows.clone()]);
     server.is.store(ENCRYPTS, Ordering::SeqCst);
     ask(&client).await.unwrap();
     assert_eq!(
@@ -190,6 +206,20 @@ async fn a_server_that_cannot_show_its_key_now_is_asked_again() {
     ask(&client).await.unwrap();
     ask(&client).await.unwrap();
     assert_eq!(server.heard(), [shows, plain.clone(), plain]);
+}
+#[test]
+fn the_port_stays_the_same_with_encryption() {
+    for (server, with) in [
+        (
+            "http://192.168.0.10:8081",
+            Some("https://192.168.0.10:8081"),
+        ),
+        ("http://192.168.0.10", Some("https://192.168.0.10:80")),
+        ("http://[fd00::1]", Some("https://[fd00::1]:80")),
+        ("https://photos.example.com", None),
+    ] {
+        assert_eq!(secure(server).unwrap().as_deref(), with);
+    }
 }
 #[tokio::test]
 async fn nobody_there_is_not_a_reason_to_go_without_encryption() {

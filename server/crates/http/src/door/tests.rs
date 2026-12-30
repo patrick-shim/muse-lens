@@ -136,6 +136,31 @@ async fn one_port_takes_both_and_names_the_visitor() {
     served.await.unwrap();
 }
 
+#[tokio::test]
+async fn a_visitor_who_left_without_a_word_does_not_hold_the_server_back() {
+    let settings = DoorSettings {
+        listens_at: "127.0.0.1:0".parse().unwrap(),
+        leads_to: gateway().await,
+        key_file: std::path::PathBuf::new(),
+    };
+    let door = Door::open(&settings, None).await.unwrap();
+    let address = door.listener.local_addr().unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let served = tokio::spawn(door.serve(async {
+        let _ = stopped.await;
+    }));
+    let mut gone = TcpStream::connect(address).await.unwrap();
+    gone.write_all(b"GET / HTTP/1.1\r\n").await.unwrap();
+    let mut answer = String::new();
+    gone.read_to_string(&mut answer).await.unwrap();
+    assert!(answer.ends_with("GET / HTTP/1.1\r\n"));
+    // The gateway is done, and this side stays open.
+    stop.send(()).unwrap();
+    let ended = tokio::time::timeout(GOODBYE * 2, served).await;
+    ended.expect("it waits for one who left").unwrap();
+    drop(gone);
+}
+
 #[test]
 fn the_key_stays_and_a_broken_one_is_never_replaced() {
     let (_folder, path) = private_folder();

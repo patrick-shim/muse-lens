@@ -85,6 +85,12 @@ async fn send(client: &ApiClient, request: &Request) -> Result<Value> {
     Ok(match tokio::time::timeout(PATIENCE, answer).await {
         Ok(Ok((status, body))) => json!({"status":status,"body":body}),
         Ok(Err(error)) if error.kind == Kind::Protocol => return Err(error),
+        // Refused before the request itself went out.
+        Ok(Err(Error {
+            status: Some(status),
+            code: Some(code),
+            ..
+        })) => json!({"status":status,"body":{"code":code}}),
         _ => json!({"status":0,"body":null}),
     })
 }

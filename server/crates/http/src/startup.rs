@@ -17,7 +17,7 @@ use axum::{
     extract::{Request, State},
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
 };
 use muselens_core::{
     Error, Result,
@@ -456,6 +456,14 @@ fn server_key(settings: &DoorSettings) -> Option<ServerKey> {
         .inspect_err(|_| tracing::error!(event = "server_key_unusable"))
         .ok()
 }
+async fn stopping(mut stopped: watch::Receiver<bool>) {
+    let _ = stopped.wait_for(|stopped| *stopped).await;
+}
+async fn left(door: Option<tokio::task::JoinHandle<()>>) {
+    if let Some(door) = door {
+        let _ = door.await;
+    }
+}
 pub async fn run(is_api: bool) -> Result<()> {
     let values = process::environment(std::env::vars_os())?;
     let args = process::arguments(std::env::args_os().skip(1))?;
@@ -465,7 +473,12 @@ pub async fn run(is_api: bool) -> Result<()> {
         _ => return Err(Error::invalid("The service command is invalid.")),
     };
     let (stop, stopped) = watch::channel(false);
+    tokio::spawn(async move {
+        shutdown().await;
+        stop.send_replace(true);
+    });
     let mut door = None;
+    let ended = stopped.clone();
     let (address, port, service) = if is_api {
         let s = ApiProcessSettings::from_map(&values)?;
         start_logs(is_api, &s.log_level, &values, check)?;
@@ -475,20 +488,28 @@ pub async fn run(is_api: bool) -> Result<()> {
         let (address, port) = (s.bind_address.clone(), s.port);
         let key = s.door.as_ref().and_then(server_key);
         if let Some(settings) = &s.door {
-            door = Some(Door::open(settings, key.as_ref()).await?);
+            // The administration is behind it too, and does not wait for what this program needs.
+            let opened = Door::open(settings, key.as_ref()).await?;
+            door = Some(tokio::spawn(opened.serve(stopping(stopped.clone()))));
         }
         let server = key.map(|key| key.hash);
         let settings = Arc::new(s);
         let waiting = Arc::clone(&settings);
-        let service = recovering(
+        let composed = recovering(
             move || {
                 let settings = Arc::clone(&settings);
                 async move { api_application(&settings, server).await }
             },
             move |reason| waiting_api(&waiting, reason),
             Backoff::new(RECOVERY_FIRST_DELAY, RECOVERY_MAX_DELAY),
-        )
-        .await?;
+        );
+        let service = tokio::select! {
+            service = composed => service?,
+            () = stopping(ended.clone()) => {
+                left(door).await;
+                return Ok(());
+            }
+        };
         (address, port, service)
     } else {
         let s = ProfileProcessSettings::from_map(&values)?;
@@ -502,7 +523,7 @@ pub async fn run(is_api: bool) -> Result<()> {
         let password = Arc::new(AdminPassword::read(&settings)?);
         let setup = database_setup(&settings, Arc::clone(&password))?;
         let waiting_setup = setup.clone();
-        let service = recovering(
+        let composed = recovering(
             move || {
                 let settings = Arc::clone(&settings);
                 let setup = setup.clone();
@@ -512,29 +533,25 @@ pub async fn run(is_api: bool) -> Result<()> {
             },
             move |reason| waiting_administration(&waiting, waiting_setup.clone(), reason),
             Backoff::new(RECOVERY_FIRST_DELAY, RECOVERY_MAX_DELAY),
-        )
-        .await?;
+        );
+        let service = tokio::select! {
+            service = composed => service?,
+            () = stopping(ended.clone()) => {
+                left(door).await;
+                return Ok(());
+            }
+        };
         (address, port, service)
     };
     let listener = tokio::net::TcpListener::bind((address.as_str(), port))
         .await
         .map_err(|_| Error::unavailable("The service listener could not be opened."))?;
     tracing::info!(event = "service_ready");
-    let door = async {
-        if let Some(door) = door {
-            door.serve(shutdown()).await;
-        }
-    };
-    let served = async {
-        axum::serve(listener, service.router)
-            .with_graceful_shutdown(async move {
-                shutdown().await;
-                // Open event streams would otherwise keep the service from stopping.
-                stop.send_replace(true);
-            })
-            .await
-    };
-    let (served, ()) = tokio::join!(served, door);
+    // Open event streams end with it too. They would otherwise keep the service from stopping.
+    let served = axum::serve(listener, service.router)
+        .with_graceful_shutdown(stopping(ended))
+        .await;
+    left(door).await;
     if let Some(recovery) = service.recovery {
         recovery.abort();
     }

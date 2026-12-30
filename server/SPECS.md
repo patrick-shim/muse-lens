@@ -129,7 +129,8 @@ There is no code to create in advance.
    features and only the SHA-256 of the key.
 2. The app and the server page show the same six-digit number. Each computes it from
    the request ID, the key hash, the key of the encrypted connection and a number that each side
-   picked. Somebody between the two makes the numbers differ.
+   picked. With these, somebody between the two makes the digits differ. An earlier app or server
+   has only the first two.
 3. The owner compares the numbers and presses Accept or Decline on the home address.
 4. The app is asking every two seconds and starts working. The key was never in a reply,
    so a lost reply needs no repair.

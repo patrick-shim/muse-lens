@@ -31,6 +31,8 @@ const AGAIN: Duration = Duration::from_secs(120);
 /// One way for all copies of a client.
 pub(super) struct Way {
     server: String,
+    /// The same with `https`. None for an address that has a certificate of its own.
+    secure: Option<String>,
     plain: Client,
     /// Whom the server has to know. Without it, or with an address that has a certificate of its
     /// own, everything goes as the address says.
@@ -42,20 +44,34 @@ enum Now {
     Encrypted(Client),
     Plain(std::time::Instant),
 }
-/// Why it did not come to an encrypted connection.
+/// Why it did not come to an encrypted connection. Only the first is a reason to go without.
 enum Not {
-    /// The server is of a version that does not know it, or cannot do it now.
-    Able(Duration),
+    /// The server is of a version that does not know it.
+    Able,
     Reached,
+    /// It knows it and has another answer, as while its database is away.
+    Now(Error),
     /// Somebody else answers in its place.
     Itself,
+}
+impl Not {
+    fn error(self) -> Error {
+        match self {
+            Self::Now(error) => error,
+            Self::Able | Self::Reached | Self::Itself => {
+                Error::new(Kind::Transport).at_stage(ApiStage::Transport)
+            }
+        }
+    }
 }
 
 impl Way {
     pub(super) fn new(server: &str, known: Option<(Uuid, String)>) -> Result<Self> {
+        let secure = secure(server)?;
         Ok(Self {
             plain: built(Client::builder())?,
-            known: known.filter(|_| server.starts_with("http://")),
+            known: known.filter(|_| secure.is_some()),
+            secure,
             server: server.to_owned(),
             now: tokio::sync::Mutex::new(Now::Unasked),
         })
@@ -73,7 +89,7 @@ impl Way {
     /// For a computer that brings a code: encrypted, if the server can do that. Nobody vouches for
     /// its key, but whoever only listens hears nothing.
     pub(super) async fn encrypts(&self) -> Result<()> {
-        if !self.server.starts_with("http://") {
+        if self.secure.is_none() {
             return Ok(());
         }
         let (_, client) = opened(None)?;
@@ -83,23 +99,23 @@ impl Way {
         };
         match self.said(&client, PATH, &nobody).await {
             Ok(_) => *self.now.lock().await = Now::Encrypted(client),
-            Err(Not::Able(lasts)) if !lasts.is_zero() => {}
-            Err(_) => return Err(Error::new(Kind::Transport)),
+            Err(Not::Able) => {}
+            Err(not) => return Err(not.error()),
         }
         Ok(())
     }
     /// What the server offers to a computer that asks, and the key of its connection. Nobody
     /// vouches for the key yet: the digits do. None from a server that cannot encrypt.
     pub(super) async fn offered(&self) -> Result<Option<(NumberOffers, ServerKeyHash)>> {
-        if !self.server.starts_with("http://") {
+        if self.secure.is_none() {
             return Ok(None);
         }
-        let away = || Error::new(Kind::Transport);
+        let away = || Not::Itself.error();
         let (seen, client) = opened(None)?;
         let answer = match self.said(&client, OFFERS, &json!({})).await {
             Ok(answer) => answer,
-            Err(Not::Able(lasts)) if !lasts.is_zero() => return Ok(None),
-            Err(_) => return Err(away()),
+            Err(Not::Able) => return Ok(None),
+            Err(not) => return Err(not.error()),
         };
         let offers = read_answer(answer).map_err(|_| away())?;
         Ok(Some((offers, seen.key().ok_or_else(away)?)))
@@ -110,9 +126,7 @@ impl Way {
         let mut now = self.now.lock().await;
         let Some((computer, credential)) = &self.known else {
             return Ok(match &*now {
-                Now::Encrypted(client) => {
-                    client.request(method, format!("{}{path}", self.encrypted()))
-                }
+                Now::Encrypted(client) => client.request(method, self.encrypted(path)),
                 _ => plain(method),
             });
         };
@@ -122,24 +136,23 @@ impl Way {
             return Ok(plain(method));
         }
         if !matches!(&*now, Now::Encrypted(_)) {
+            // No key goes along with it, so a server that can show nothing now answers it too.
+            if path == PROBE {
+                return Ok(plain(method));
+            }
             match self.shown(*computer, credential).await {
                 Ok(client) => *now = Now::Encrypted(client),
-                Err(Not::Able(lasts)) => {
-                    let since = std::time::Instant::now();
-                    *now = if lasts.is_zero() {
-                        Now::Unasked
-                    } else {
-                        Now::Plain(since)
-                    };
+                Err(Not::Able) => {
+                    *now = Now::Plain(std::time::Instant::now());
                     return Ok(plain(method));
                 }
-                Err(Not::Reached | Not::Itself) => return Err(Error::new(Kind::Transport)),
+                Err(not) => return Err(not.error()),
             }
         }
         let Now::Encrypted(client) = &*now else {
-            return Err(Error::new(Kind::Transport));
+            return Err(Not::Reached.error());
         };
-        Ok(client.request(method, format!("{}{path}", self.encrypted())))
+        Ok(client.request(method, self.encrypted(path)))
     }
     /// A request did not arrive. The server may be another version by now, so the next one asks
     /// first.
@@ -149,8 +162,8 @@ impl Way {
             *now = Now::Unasked;
         }
     }
-    fn encrypted(&self) -> String {
-        self.server.replacen("http://", "https://", 1)
+    fn encrypted(&self, path: &str) -> String {
+        format!("{}{path}", self.secure.as_ref().unwrap_or(&self.server))
     }
     /// Has the server show its key, and gives a client that talks with this key only.
     async fn shown(&self, computer: Uuid, credential: &str) -> std::result::Result<Client, Not> {
@@ -163,8 +176,9 @@ impl Way {
         let answer = self.said(&client, PATH, &asked).await?;
         let answer: ServerKeyReply = read_answer(answer).map_err(|_| Not::Itself)?;
         if answer.answers.is_empty() {
-            // It does not know this computer, and says so to whatever is asked next.
-            return Err(Not::Able(Duration::ZERO));
+            // It does not know this computer, and would refuse its key.
+            let code = "invalid_agent_credential".to_owned();
+            return Err(Not::Now(Error::http(401, code).at_http_response(401)));
         }
         let key = seen.key().ok_or(Not::Itself)?;
         if !is_vouched(credential, computer, &nonce, &key, &answer.answers) {
@@ -181,7 +195,7 @@ impl Way {
     ) -> std::result::Result<Value, Not> {
         let asked = serde_json::to_vec(asked).map_err(|_| Not::Reached)?;
         let answer = client
-            .post(format!("{}{path}", self.encrypted()))
+            .post(self.encrypted(path))
             .header(header::CONTENT_TYPE, "application/json")
             .header(header::ACCEPT, "application/json")
             .header(header::USER_AGENT, "muselens-native-client/1")
@@ -190,20 +204,31 @@ impl Way {
             .await
             .map_err(|error| {
                 if speaks_plainly(&error) {
-                    Not::Able(AGAIN)
+                    Not::Able
                 } else {
                     Not::Reached
                 }
             })?;
-        match answer.status().as_u16() {
-            200 => {}
-            404 | 405 => return Err(Not::Able(AGAIN)),
-            // As while its database is away. Who asks for something hears the reason.
-            _ => return Err(Not::Able(Duration::ZERO)),
+        let status = answer.status().as_u16();
+        if matches!(status, 404 | 405) {
+            return Err(Not::Able);
         }
-        let answer = decode_response(answer, false).await.ok().flatten();
-        answer.ok_or(Not::Itself)
+        match decode_response(answer, false).await {
+            Ok(Some(answer)) => Ok(answer),
+            Err(error) if status != 200 => Err(Not::Now(error.at_http_response(status))),
+            _ => Err(Not::Itself),
+        }
     }
+}
+/// The address with `https`, on the port that it has now: 80 when it names none.
+fn secure(server: &str) -> Result<Option<String>> {
+    let url = reqwest::Url::parse(server).map_err(|_| Error::new(Kind::Bootstrap))?;
+    Ok(
+        match (url.scheme(), url.host_str(), url.port_or_known_default()) {
+            ("http", Some(host), Some(port)) => Some(format!("https://{host}:{port}")),
+            _ => None,
+        },
+    )
 }
 /// A client that talks with one server only: the one with `key`, or else the first that it meets.
 fn opened(key: Option<ServerKeyHash>) -> Result<(Arc<OnlyOne>, Client)> {
