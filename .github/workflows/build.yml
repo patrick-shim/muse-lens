@@ -42,6 +42,8 @@ jobs:
       contents: read
       actions: read
     uses: ./.github/workflows/desktop.yml
+    with:
+      arm64: true
   server:
     needs: ready
     if: needs.ready.outputs.build

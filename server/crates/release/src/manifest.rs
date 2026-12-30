@@ -14,17 +14,17 @@ pub const PACKAGE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
     MacArm64,
+    /// The one setup of Windows, which holds the app for x64 and for ARM. Its name is from the
+    /// time when it held only the first, and installed apps look for it by that name.
     WindowsX64,
-    WindowsArm64,
     LinuxX64,
     Server,
 }
 
 impl Target {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 4] = [
         Self::MacArm64,
         Self::WindowsX64,
-        Self::WindowsArm64,
         Self::LinuxX64,
         Self::Server,
     ];
@@ -32,7 +32,6 @@ impl Target {
         match self {
             Self::MacArm64 => "mac-arm64",
             Self::WindowsX64 => "windows-x64",
-            Self::WindowsArm64 => "windows-arm64",
             Self::LinuxX64 => "linux-x64",
             Self::Server => "server-linux-x64",
         }
@@ -41,7 +40,7 @@ impl Target {
     pub const fn os_name(self) -> &'static str {
         match self {
             Self::MacArm64 => "macos",
-            Self::WindowsX64 | Self::WindowsArm64 => "windows",
+            Self::WindowsX64 => "windows",
             Self::LinuxX64 | Self::Server => "linux",
         }
     }
@@ -52,8 +51,7 @@ impl Target {
     pub fn of_this_app() -> Option<Self> {
         match (std::env::consts::OS, std::env::consts::ARCH) {
             ("macos", "aarch64") => Some(Self::MacArm64),
-            ("windows", "x86_64") => Some(Self::WindowsX64),
-            ("windows", "aarch64") => Some(Self::WindowsArm64),
+            ("windows", "x86_64" | "aarch64") => Some(Self::WindowsX64),
             ("linux", "x86_64") => Some(Self::LinuxX64),
             _ => None,
         }

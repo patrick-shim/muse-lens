@@ -95,7 +95,7 @@ before(() => {
   execFileSync(process.execPath, [join(copy, 'clients/desktop/tests/next.mjs'), 'key', join(place, 'pem'), join(copy, 'server/crates/release/src/signature.rs')]);
   const secret = execFileSync('openssl', ['pkey', '-in', join(place, 'pem'), '-outform', 'DER']).subarray(-32).toString('hex');
   writeFileSync(join(place, 'key'), secret, { mode: 0o600 });
-  // From 0.00.51 on it refuses the old names, and the numbers here are higher.
+  // From 0.00.52 on it refuses the old names, and the numbers here are higher.
   writeFileSync(join(copy, 'scripts/names.mjs'), '');
   git('init', '--quiet', '--initial-branch=main');
   git('add', '--all');

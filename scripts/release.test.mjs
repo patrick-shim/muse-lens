@@ -84,6 +84,8 @@ test('code that is put into use has a build that never meant other code', (t) =>
   const { read, run, file } = copy(t);
   const git = (...told) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...told], { cwd: file('.'), stdio: 'ignore' });
   const change = (name) => writeFileSync(file(name), readFileSync(file(name), 'utf8') + '\n');
+  // As if both sides were raised in this stage already, which a stage of one side is not.
+  assert.equal(run('--build', 'both'), 'ok');
   const before = read();
   assert.match(run('--used', 'client'), /Needs the checkout with git/);
   git('init', '-q');

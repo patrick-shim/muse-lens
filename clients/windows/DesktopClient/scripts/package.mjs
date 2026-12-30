@@ -52,6 +52,8 @@ for (const path of [engine, commands, captions, processor, ...dlls.map((name) =>
 if (/vcruntime|msvcp/i.test((await readFile(captions)).toString('latin1')))
   throw Error('The caption program needs the C++ runtime. Build it with crt-static.');
 
+// Where Build-Windows.ps1 let cargo write, which may be a folder that stays.
+const cargoTarget = process.env.CARGO_TARGET_DIR ?? join(work, 'cargo');
 const stage = join(work, 'package-source');
 await mkdir(stage);
 // The app of both systems, built with `node scripts/build.mjs`. This folder only
@@ -102,7 +104,7 @@ await writeFile(icon, Buffer.concat([iconHeader, png]), { flag: 'wx' });
 const notices = join(work, 'THIRD-PARTY-NOTICES.txt');
 await writeNotices({
   target: arch === 'arm64' ? 'aarch64-pc-windows-msvc' : 'x86_64-pc-windows-msvc',
-  cargoTarget: join(work, 'cargo'),
+  cargoTarget,
   licenses: join(processing, 'resources', 'Licenses'),
   output: notices,
 });
@@ -159,4 +161,4 @@ await flipFuses(executable, {
   [FuseV1Options.GrantFileProtocolExtraPrivileges]: false,
   [FuseV1Options.WasmTrapHandlers]: true,
 });
-await checkPaths(bundle, work);
+for (const folder of new Set([work, dirname(cargoTarget)])) await checkPaths(bundle, folder);

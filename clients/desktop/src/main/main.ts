@@ -558,7 +558,8 @@ async function start() {
   remote.setUserAgent(browserName(remote.getUserAgent()));
   const told = hostInto(log!);
   await answers(remote);
-  const lookSignedIn = watchLogin(remote, (signedIn) => engine?.signedIn(signedIn));
+  const lookSignedIn = watchLogin(remote, (signedIn) => engine?.signedIn(signedIn), (signedIn, why) =>
+    log?.write('INFO', { code: signedIn ? 'login_there' : 'login_gone', why }));
   engine.host = await nativeHost.create(
     host,
     remote,

@@ -54,6 +54,8 @@ const PATIENCE: Duration = Duration::from_secs(5 * 60);
 const REPORT_PATIENCE: Duration = Duration::from_secs(45);
 /// How often a long wait or one for a limit looks for a reason to end early.
 const LOOK_AGAIN: Duration = Duration::from_secs(30);
+/// So soon a rest between two posts ends when the app wants to be replaced.
+const HEARS_THE_APP: Duration = Duration::from_secs(5);
 /// A permit that is almost over when its answer comes is not used.
 const LEAST_PERMIT: Duration = Duration::from_secs(2);
 /// Halfway down a list the page is kept through every limit of an hour. The job would

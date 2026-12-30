@@ -76,7 +76,7 @@ foreach ($architecture in $Architectures) {
 $compiler = & (Join-Path $PSScriptRoot 'Find-InnoSetup.ps1')
 New-Item -ItemType Directory -Path $outputPath | Out-Null
 try {
-    $arm = if ($Architectures -ccontains 'arm64') { @('/DArm64') } else { @() }
+    $arm = @(if ($Architectures -ccontains 'arm64') { '/DArm64' })
     & $compiler '/Qp' @arm "/DPackageRoot=$inputPath" "/DInstallerOutput=$outputPath" "/DWindowsBuild=$build" "/DProductVersion=$productVersion" "/DWindowsVersion=$windowsVersion" "/DRevision=$Revision" "/DProductName=$name" (Join-Path $PSScriptRoot 'MuseLens.iss')
     if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath (Join-Path $outputPath "$name-Windows-Setup.exe") -PathType Leaf)) {
         throw 'Inno Setup failed to produce the Windows installer.'

@@ -49,9 +49,45 @@ impl Pace {
             self.stay_on_the_page(time, cancel).await
         } else if wants == Wanted::Action && hold.reason == WaitReason::Limit {
             self.wait_for_the_limit(time, gentler, cancel).await
+        } else if wants == Wanted::Action {
+            self.wait_before_a_page(time, cancel).await
         } else {
             cancel.wait(time).await
         }
+    }
+    /// Nothing is half done before a page is opened, so an update need not wait for the rest and
+    /// one more post. The server knows the rest, and it goes on after the update.
+    async fn wait_before_a_page(&self, seconds: f64, cancel: &Cancellation) -> Result<()> {
+        let end = Instant::now() + Duration::from_secs_f64(seconds);
+        let mut asked = Instant::now();
+        loop {
+            let left = end.saturating_duration_since(Instant::now());
+            cancel.wait(left.min(HEARS_THE_APP).as_secs_f64()).await?;
+            if left <= HEARS_THE_APP {
+                return Ok(());
+            }
+            // The app is only heard while it is asked something.
+            self.host.facts().await?;
+            let server = asked.elapsed() >= LOOK_AGAIN;
+            if server {
+                asked = Instant::now();
+            }
+            self.no_update(server, cancel).await?;
+        }
+    }
+    async fn no_update(&self, server: bool, cancel: &Cancellation) -> Result<()> {
+        if self.host.updates() {
+            return Err(Error::new(Kind::AppUpdate));
+        }
+        if server {
+            tokio::select! {
+                () = cancel.cancelled() => cancel.check()?,
+                updates = self.server.updates() => if updates {
+                    return Err(Error::new(Kind::ServerUpdate));
+                },
+            }
+        }
+        Ok(())
     }
     /// The owner may choose another speed meanwhile, which can end a wait for a limit.
     async fn wait_for_the_limit(
@@ -66,7 +102,9 @@ impl Pace {
             if left <= LOOK_AGAIN {
                 return cancel.wait(left.as_secs_f64()).await;
             }
-            cancel.wait(LOOK_AGAIN.as_secs_f64()).await?;
+            self.wait_before_a_page(LOOK_AGAIN.as_secs_f64(), cancel)
+                .await?;
+            self.no_update(true, cancel).await?;
             let (answer, _) = self.ask(Wanted::Nothing, gentler, cancel).await?;
             if answer
                 .wait
@@ -87,15 +125,7 @@ impl Pace {
                 return cancel.wait(left).await;
             }
             cancel.wait(look).await?;
-            if self.host.updates() {
-                return Err(Error::new(Kind::AppUpdate));
-            }
-            tokio::select! {
-                () = cancel.cancelled() => cancel.check()?,
-                updates = self.server.updates() => if updates {
-                    return Err(Error::new(Kind::ServerUpdate));
-                },
-            }
+            self.no_update(true, cancel).await?;
             let seen = self.host.facts().await?.slow_down;
             if seen.is_some_and(|seen| seen.at_ms > now_ms().saturating_sub(SAME_SLOW_DOWN_MS))
                 && seen.map(|seen| seen.at_ms) != Some(self.stored.lock().await.slow_down_at_ms)

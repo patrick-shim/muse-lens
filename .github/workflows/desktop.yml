@@ -42,9 +42,26 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      # As for the Mac below: only what others wrote, and main takes only what main stored.
+      - name: Name the compiled libraries
+        id: libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          name=$({ sed '/^name = "muselens-/{n;d;}' clients/engine/Cargo.lock server/Cargo.lock clients/caption-engine/Cargo.lock
+            echo "$ImageOS $ImageVersion"
+            cat scripts/build-paths.mjs clients/windows/Scripts/{Build-Windows,Prepare-UpdateTest}.ps1; } | sha256sum)
+          echo "name=windows-${{ matrix.arch }}-${name:0:32}" >>"$GITHUB_OUTPUT"
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ${{ runner.temp }}/kept
+          key: ${{ steps.libraries.outputs.name }}
       - name: Build and verify processor, engine, storage and interface
         shell: pwsh
         env:
+          CARGO_INCREMENTAL: '0'
           TMP: ${{ runner.temp }}
           TEMP: ${{ runner.temp }}
         run: |
@@ -52,7 +69,8 @@ jobs:
           if ($LASTEXITCODE) { throw 'Release identity mismatch' }
           rustup toolchain install 1.90.0 --profile minimal --no-self-update
           if ($LASTEXITCODE) { throw 'Missing Rust toolchain' }
-          ./clients/windows/Scripts/Build-Windows.ps1 -Architecture '${{ matrix.arch }}' -ProviderRuntime Cpu -OutputDirectory "$env:RUNNER_TEMP/qualified" -Verify
+          ./clients/windows/Scripts/Build-Windows.ps1 -Architecture '${{ matrix.arch }}' -ProviderRuntime Cpu -OutputDirectory "$env:RUNNER_TEMP/qualified" -Keep "$env:RUNNER_TEMP/kept" -Verify
+          ./clients/windows/Scripts/Remove-OwnPrograms.ps1 "$env:RUNNER_TEMP/kept"
       # Here a new folder belongs to all administrators, which the computers of owners may not show.
       - name: The data of before are accepted when they are put back
         shell: pwsh
@@ -219,18 +237,36 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           path: ${{ runner.temp }}/built
-          pattern: '{x64,Windows-Setup-*}'
+          pattern: "{${{ matrix.runner == 'windows-11-arm' && 'arm64' || 'x64' }},Windows-Setup-*}"
+      # As for the Mac below: only what others wrote, and main takes only what main stored.
+      - name: Name the compiled libraries
+        id: libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          name=$({ sed '/^name = "muselens-/{n;d;}' clients/engine/Cargo.lock server/Cargo.lock clients/caption-engine/Cargo.lock
+            echo "$ImageOS $ImageVersion"
+            cat scripts/build-paths.mjs clients/windows/Scripts/{Build-Windows,Prepare-UpdateTest}.ps1; } | sha256sum)
+          echo "name=windows-test-${{ runner.arch }}-${name:0:32}" >>"$GITHUB_OUTPUT"
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ${{ runner.temp }}/kept
+          key: ${{ steps.libraries.outputs.name }}
       - name: Install, update, go back, change to the version after it, remove
         shell: pwsh
+        env:
+          CARGO_INCREMENTAL: '0'
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           rustup toolchain install 1.90.0 --profile minimal --no-self-update
           $setup = Get-Item "$env:RUNNER_TEMP/built/Windows-Setup-*/*-Windows-Setup.exe"
-          # Updates name the x64 setup only, so on ARM there is no version after it.
-          $app = '${{ matrix.runner }}' -eq 'windows-2025' ? "$env:RUNNER_TEMP/built/x64/MuseLens-win32-x64" : ''
-          ./clients/windows/Scripts/Prepare-UpdateTest.ps1 -Setup $setup -App $app -OutputDirectory "$env:RUNNER_TEMP/test"
+          $app = (Get-Item "$env:RUNNER_TEMP/built/*/MuseLens-win32-*").FullName
+          ./clients/windows/Scripts/Prepare-UpdateTest.ps1 -Setup $setup -App $app -Keep "$env:RUNNER_TEMP/kept" -OutputDirectory "$env:RUNNER_TEMP/test"
+          ./clients/windows/Scripts/Remove-OwnPrograms.ps1 "$env:RUNNER_TEMP/kept"
           ./clients/windows/Scripts/Test-Update.ps1 "$env:RUNNER_TEMP/test"
           Add-Content $env:GITHUB_STEP_SUMMARY '- [x] The updater replaced the installed app and brought it back when no server answered'
-          if ($app) { Add-Content $env:GITHUB_STEP_SUMMARY '- [x] The button brought the version after it' }
+          Add-Content $env:GITHUB_STEP_SUMMARY '- [x] The button brought the version after it'
           Add-Content $env:GITHUB_STEP_SUMMARY "SHA-256 $((Get-FileHash $setup).Hash.ToLower())"
