@@ -106,8 +106,10 @@ impl World {
                 )
                 .await
                 .unwrap();
-            WorkerRegistry::new(pool.clone(), "discovery".into(), "fixture".into())
-                .mark_archive_healthy(archive)
+            let registry = WorkerRegistry::new(pool.clone(), "discovery".into(), "fixture".into());
+            let (life, _) = registry.admit_archive(archive, None).await.unwrap();
+            registry
+                .admit_archive(archive, Some(life.id))
                 .await
                 .unwrap();
         }

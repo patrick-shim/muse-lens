@@ -39,6 +39,10 @@ const AGREED: &[(&str, &str)] = &[
         "The same as the one above.",
     ),
     (
+        "ServerHealth.problems[].kind: enum now \"archive_of_another\"",
+        "The same as the one above.",
+    ),
+    (
         "SpeedChange.count: new",
         "An app asks for it only when the server tells SpeedState.counted, which came with it.",
     ),

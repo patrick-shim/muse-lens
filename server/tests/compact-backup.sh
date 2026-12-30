@@ -88,6 +88,8 @@ grep -q 'another database version' "$work/error" || { cat "$work/error"; fail 'w
 cp -p "$work/manifest" "$newest.manifest.json"
 
 echo '== the newest set restores with equal content'
+run_sql -c "INSERT INTO library.clients(kind,name,created_at,enabled) VALUES('desktop','fixture',now(),true)"
+newest=$(made --scheduled) || fail 'a backup with a computer'
 inventory() {
     cat <<'SQL'
 SET search_path=pg_catalog;
@@ -189,9 +191,22 @@ restore --yes >/dev/null && fail 'an account with another password was accepted'
 new_sql -c "SET log_statement='none'" -c "ALTER ROLE muselens_backup PASSWORD '$password'"
 said=$(restore --yes) || fail "restore: $said"
 [[ $said == 'database-restored '* ]] || fail "restore said: $said"
-[[ $(inventory | new_sql -d muselens_db) == "$before" ]] || fail 'the restored database differs'
+# Everything but which computers may come and which life of the database this is.
+records() { grep -vE '^(clients|settings|settings_id_seq)\|'; }
+restored() { new_sql -d muselens_db "$@"; }
+let_in() { "$@" -c "SELECT count(*) FROM library.clients WHERE enabled AND kind='desktop'"; }
+others="SELECT md5(string_agg(to_jsonb(s)::text,'' ORDER BY id)) FROM library.settings s WHERE name<>'life'"
+[[ $(inventory | restored | records) == "$(records <<< "$before")" && $(restored -c "$others") == "$(run_sql -c "$others")" ]] || fail 'the restored database differs'
+[[ $(let_in restored) == 0 && $(let_in run_sql) -gt 0 ]] || fail 'a computer was let in without being asked'
+life="SELECT document->>'id' FROM library.settings WHERE name='life' AND document->>'claims'='true'"
+first_life=$(restored -c "$life")
+[[ -n $first_life ]] || fail 'the restored database does not take the photo folder'
+after=$(inventory | restored)
 restore --yes >/dev/null && fail 'a database with records was restored over'
-[[ $(inventory | new_sql -d muselens_db) == "$before" ]] || fail 'the refused run changed something'
+[[ $(inventory | restored) == "$after" ]] || fail 'the refused run changed something'
+new_sql -c 'DROP DATABASE muselens_db'
+restore --yes --keep-computers >/dev/null || fail 'a restore that keeps the computers'
+[[ $(let_in restored) == "$(let_in run_sql)" && $(restored -c "$life") != "$first_life" ]] || fail 'the computers were not kept'
 docker exec "$name-new" grep -rqF "$password" /var/lib/postgresql --include=all.log && fail 'a password is in the log of PostgreSQL'
 [[ -z $(find "$work/backups" -name '.operation-*') ]] || fail 'the restore left something behind'
 docker rm --force --volumes "$name-new" >/dev/null

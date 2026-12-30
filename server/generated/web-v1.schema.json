@@ -3439,6 +3439,11 @@
           "const": "backup_unproven",
           "description": "The newest backup could not be restored for a trial. `at` is when one last could.",
           "type": "string"
+        },
+        {
+          "const": "archive_of_another",
+          "description": "The archive names another server, which stores its photos there. This one stands still.",
+          "type": "string"
         }
       ]
     },

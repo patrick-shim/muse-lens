@@ -81,4 +81,7 @@
 | 백업하는 도중에 디스크가 차거나 끊기거나 파일이 깨짐 | 전의 백업은 그대로. 온전한 것만 백업으로 셈 | `tests/compact-backup.sh` |
 | DB를 잃음 | 백업에서 `restore`. 도중에 끊기면 같은 명령을 다시 | `tests/compact-backup.sh` |
 | 서버 컴퓨터를 잃음 | [안내](operations/README.md#a-server-computer-that-is-lost)대로 새 컴퓨터에 설치 | `tests/first-install.sh`, `tests/compact-backup.sh` |
+| 되살린 백업보다 NAS가 새것임 | NAS의 사진은 그대로 두고 DB가 따라감. 있는 사진은 다시 받지 않음 | `compact_media/restored.rs` |
+| 되살린 뒤에 옛 서버를 다시 켬 | NAS에 적힌 서버만 저장함. 옛 서버는 알리고 기다림 | `compact_media/restored.rs`, `tests/first-install.sh` |
+| 백업한 뒤에 연결을 끊은 컴퓨터가 되살린 서버에 옴 | 컴퓨터는 모두 다시 승인받아야 함 | `compact_media/restored.rs`, `tests/compact-backup.sh` |
 | 백업은 있는데 되살아나지 않음 | 한 달에 한 번 임시 DB에 되살려 보고, 안 되면 알림 | `tests/compact-backup.sh` |

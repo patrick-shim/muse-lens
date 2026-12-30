@@ -227,6 +227,14 @@ impl ArchiveStorage for Disturbed {
         self.there()?;
         self.files.verify_archive(archive_uuid)
     }
+    fn owner(&self) -> Result<Option<Uuid>> {
+        self.there()?;
+        self.files.owner()
+    }
+    fn belongs_to(&self, server: Uuid) -> Result<()> {
+        self.there()?;
+        self.files.belongs_to(server)
+    }
     fn prove_writable(&self) -> Result<()> {
         self.there()?;
         self.written()?;

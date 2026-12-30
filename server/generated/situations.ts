@@ -1249,6 +1249,12 @@ export const PROBLEMS: Record<
     "toldAfter": 0,
     "tone": "warn"
   },
+  "archive_of_another": {
+    "text": "사진이 어긋나지 않도록 이 서버는 저장을 멈췄습니다. 되살리기 전의 옛 서버라면 끄세요. 이 서버가 맞으면 서버 컴퓨터에서 muselens-ops archive-owner --take를 실행하세요.",
+    "title": "이 NAS에는 다른 서버가 저장하고 있습니다",
+    "toldAfter": 0,
+    "tone": "bad"
+  },
   "archive_slow": {
     "text": "사진 한 장을 저장하는 데 {count}초쯤 걸립니다. 사진은 차례로 모두 저장됩니다. NAS가 백업이나 디스크 점검, 큰 파일 복사를 하는 중이면 끝난 뒤 빨라집니다. 오래 그대로면 NAS의 관리 화면에서 디스크에 문제가 없는지 봐 주세요.",
     "title": "NAS가 평소보다 많이 느립니다",

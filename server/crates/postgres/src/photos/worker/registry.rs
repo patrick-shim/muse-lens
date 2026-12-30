@@ -1,6 +1,9 @@
 //! Worker capabilities and enabled archive registrations.
 use super::queries;
-use crate::database_error;
+use crate::{
+    base::life::{self, Life, Standing},
+    database_error,
+};
 use muselens_core::{Error, Result};
 use serde_json::json;
 use sqlx::{PgConnection, PgPool, Row};
@@ -22,6 +25,21 @@ pub struct ArchiveRegistration {
     pub storage_location_key: String,
     pub archive_uuid: Uuid,
     pub verification_status: String,
+}
+/// Why the archive cannot be used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Away {
+    Unverified,
+    /// It names another server, which stores its photos there.
+    OfAnother,
+}
+impl Away {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Unverified => "Archive verification failed.",
+            Self::OfAnother => "Another server stores its photos here.",
+        }
+    }
 }
 impl WorkerRegistry {
     pub fn new(pool: PgPool, name: String, version: String) -> Self {
@@ -91,7 +109,10 @@ impl WorkerRegistry {
                 .map_err(database_error)?,
         })
     }
-    pub async fn mark_archive_healthy(&self, id: Uuid) -> Result<String> {
+    /// Says that the archive can be used, when this server is the one that stores there. `owner`
+    /// is whom the archive names. With [`Standing::Claims`] nothing was said yet: the archive has
+    /// to name this life first.
+    pub async fn admit_archive(&self, id: Uuid, owner: Option<Uuid>) -> Result<(Life, Standing)> {
         let mut transaction = self.pool.begin().await.map_err(database_error)?;
         let rows = sqlx::query(queries::REGISTRY_LOCK_ARCHIVE)
             .bind(id)
@@ -106,17 +127,24 @@ impl WorkerRegistry {
         let key: String = rows[0]
             .try_get("storage_location_key")
             .map_err(database_error)?;
-        sqlx::query(queries::REGISTRY_SET_ARCHIVE_HEALTHY)
-            .bind(&key)
-            .execute(transaction.as_mut())
-            .await
-            .map_err(database_error)?;
+        let life = life::life(&mut transaction, &self.name).await?;
+        let standing = life.standing(owner);
+        if standing == Standing::Stores {
+            if life.claims {
+                life::claims(&mut transaction, false, &self.name).await?;
+            }
+            sqlx::query(queries::REGISTRY_SET_ARCHIVE_HEALTHY)
+                .bind(&key)
+                .execute(transaction.as_mut())
+                .await
+                .map_err(database_error)?;
+        }
         transaction.commit().await.map_err(database_error)?;
-        Ok(key)
+        Ok((life, standing))
     }
-    pub async fn mark_archive_unavailable(&self, id: Uuid) -> Result<()> {
+    pub async fn mark_archive_unavailable(&self, id: Uuid, why: Away) -> Result<()> {
         sqlx::query(queries::REGISTRY_SET_ARCHIVE_UNAVAILABLE)
-            .bind("Archive verification failed.")
+            .bind(why.as_str())
             .bind(id)
             .execute(&self.pool)
             .await

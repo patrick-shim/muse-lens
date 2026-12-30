@@ -3,6 +3,7 @@ pub mod base;
 pub mod beginning;
 pub mod readiness;
 
+pub mod archive_owner;
 pub mod backup;
 pub mod observation;
 pub mod update;

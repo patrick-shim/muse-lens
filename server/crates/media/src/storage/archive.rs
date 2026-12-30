@@ -235,6 +235,12 @@ impl ArchiveStorage for FilesystemArchive {
             Folder::Blocked => Err(io_failure()),
         }
     }
+    fn owner(&self) -> Result<Option<Uuid>> {
+        self.named_owner()
+    }
+    fn belongs_to(&self, server: Uuid) -> Result<()> {
+        self.name_owner(server)
+    }
     fn verify_archive(&self, archive_uuid: Uuid) -> Result<()> {
         let mut root = self.verified_root(archive_uuid)?;
         // Effective access uses the service identity and refuses a read-only mount.

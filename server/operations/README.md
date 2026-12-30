@@ -628,8 +628,27 @@ every server that ran is [on the NAS](#the-code-of-what-runs).
 `pg_restore` by hand is not enough: the rights to the database itself are not in a backup, and the
 server then stops at its start with `Unexpected runtime role permissions.`
 
+Everybody has to be let in again: one that was sent away after the backup would otherwise be back. The
+apps ask for it by themselves, and the owner accepts them in the server. `--keep-computers` leaves the
+computers of the backup connected, for when none was sent away since.
+
 Then start the server and compare: `muselens server database verify` reads whether the records agree
-with each other, and `muselens server archive check --preview` what the NAS has that they do not.
+with each other, and `muselens server archive check --preview` what the NAS has that they do not. No
+photo is changed by it, and none is downloaded twice: what the NAS has is taken into the records.
+
+### Which server stores photos
+
+Only one at a time. The file `.muselens-server` at the root of the photo folder names it. A restored
+database takes the folder, so the server from before stores nothing any more when its computer
+is switched on again. It says so in its screens and waits.
+
+```sh
+muselens-ops … archive-owner           # this server, another one, or nobody yet
+muselens-ops … archive-owner --take    # this one from now on
+```
+
+A server that already stores stops at its next look at the folder, within a minute. Never delete the
+file while two servers run: the first one to look would take the folder.
 
 ### A server computer that is lost
 
@@ -645,7 +664,7 @@ First see what is lost, because the two ways differ in one step:
 | PostgreSQL too | restore the newest backup, step 4 |
 
 1. Make sure that the old computer is off and stays off. Two servers must never work on the same
-   database and NAS.
+   database. When that one was restored, the old server [leaves the NAS alone](#which-server-stores-photos).
 2. On the new computer install what is named at the top of this page, make the operator account and connect the shares of the NAS where they were: the photos, the second folder of the backups, and
    the folder of `MUSELENS_CODE_BACKUP_DIR`.
 3. Put the settings back. The newest `muselens-server_..._secrets.zip` holds every file with its

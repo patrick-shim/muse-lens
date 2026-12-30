@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use muselens_core::{Error, ErrorKind, Result};
 use muselens_ops::{
-    backup,
+    archive_owner, backup,
     base::config::DeploymentSettings,
     beginning, observation,
     readiness::{contracts, probes, secrets},
@@ -128,8 +128,18 @@ enum ConfiguredOperation {
         /// PostgreSQL에는 필요 없고, 그 컨테이너가 없으면 빈 것으로 다시 만듭니다
         #[arg(long)]
         password_file: Option<PathBuf>,
+        /// 백업에 있는 컴퓨터를 모두 다시 믿기. 적지 않으면 컴퓨터마다 연결을 한 번 다시 승인합니다.
+        /// 백업한 뒤에 연결을 끊은 컴퓨터가 있으면 적지 마세요
+        #[arg(long)]
+        keep_computers: bool,
         #[command(flatten)]
         yes: Consent,
+    },
+    /// 이 NAS에 사진을 저장하는 서버가 이 서버인지 보기. 한 번에 한 서버만 저장합니다
+    ArchiveOwner {
+        /// 지금부터 이 서버가 저장하기. 다른 서버는 1분 안에 저장을 멈추고 기다립니다
+        #[arg(long)]
+        take: bool,
     },
     /// 두 번째 폴더(MUSELENS_BACKUP_COPY_DIR)에 있는, 매일의 백업과 DB를 바꾸기 직전 백업의 복사본 보기
     BackupCopies {
@@ -270,13 +280,14 @@ async fn configured(
         backup,
         administrator,
         password_file,
+        keep_computers,
         yes,
     } = operation
     else {
         return work(settings, operation, out).await.map_err(failure);
     };
     let Some(password_file) = password_file else {
-        return restore_own(&settings, &backup, yes, out).await;
+        return restore_own(&settings, &backup, keep_computers, yes, out).await;
     };
     let password = administrator_password(&password_file).map_err(failure)?;
     let administrator = muselens_postgres::base::provisioning::Administrator::new(
@@ -284,12 +295,13 @@ async fn configured(
         &administrator,
         &password,
     );
-    restore(&settings, &backup, &administrator, yes, out).await
+    restore(&settings, &backup, &administrator, keep_computers, yes, out).await
 }
 /// Into the PostgreSQL that `prepare` made, whose superuser has a password only meanwhile.
 async fn restore_own(
     settings: &DeploymentSettings,
     backup: &Path,
+    keep_computers: bool,
     yes: Consent,
     out: &Out,
 ) -> Done {
@@ -302,7 +314,9 @@ async fn restore_own(
         .ok_or_else(|| failure(Error::invalid("This PostgreSQL needs --password-file.")))?;
     postgres::start(home, settings).await.map_err(failure)?;
     let done = match postgres::administrator(home, settings).await {
-        Ok(administrator) => restore(settings, backup, &administrator, yes, out).await,
+        Ok(administrator) => {
+            restore(settings, backup, &administrator, keep_computers, yes, out).await
+        }
         Err(error) => Err(failure(error)),
     };
     let sealed = postgres::seal(home).await.map_err(failure);
@@ -327,6 +341,7 @@ async fn restore(
     settings: &DeploymentSettings,
     set: &Path,
     administrator: &muselens_postgres::base::provisioning::Administrator,
+    keep_computers: bool,
     yes: Consent,
     out: &Out,
 ) -> Done {
@@ -338,15 +353,20 @@ async fn restore(
     agreed(
         yes,
         format!(
-            "{}의 빈 DB {}에 {}의 백업을 되돌립니다. 만들 계정은 {}개입니다. 그 뒤에 저장한 기록은 백업에 없으므로 NAS와 다시 맞추어야 합니다.",
+            "{}의 빈 DB {}에 {}의 백업을 되돌립니다. 만들 계정은 {}개입니다. {} 그 뒤에 저장한 기록은 백업에 없으므로 NAS와 다시 맞추어야 합니다.",
             plan.server,
             plan.database,
             plan.made_at.format("%Y-%m-%d %H:%M UTC"),
             plan.accounts_to_make.len(),
+            if keep_computers {
+                "백업에 있는 컴퓨터는 모두 연결된 채로 둡니다."
+            } else {
+                "컴퓨터는 모두 연결을 다시 승인해야 합니다(--keep-computers로 그대로 둘 수 있습니다)."
+            },
         ),
         facts,
     )?;
-    let restored = restoring::restore(settings, set, administrator)
+    let restored = restoring::restore(settings, set, administrator, keep_computers)
         .await
         .map_err(failure)?;
     named(out, "database-restored", &restored).map_err(failure)
@@ -440,6 +460,11 @@ async fn work(
                 facts["copied"] = copied.into();
             }
             out.tell(&facts, || format!("backup-ok {}", path.display()));
+        }
+        ConfiguredOperation::ArchiveOwner { take } => {
+            let owner = archive_owner::owner(&settings, take).await?;
+            let facts = json!({"result": "archive-owner", "owner": owner});
+            out.tell(&facts, || format!("archive-owner {}", owner.as_str()));
         }
         ConfiguredOperation::BackupCopies { mark, now, verify } => {
             let copies = backup::copies::Copies::of(&settings)?;

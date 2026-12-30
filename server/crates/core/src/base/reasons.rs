@@ -96,6 +96,8 @@ pub enum ProblemKind {
     DatabaseUnsafe,
     /// The newest backup could not be restored for a trial. `at` is when one last could.
     BackupUnproven,
+    /// The archive names another server, which stores its photos there. This one stands still.
+    ArchiveOfAnother,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
