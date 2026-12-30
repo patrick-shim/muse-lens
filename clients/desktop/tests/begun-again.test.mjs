@@ -9,9 +9,9 @@ import { progress, state } from './fixtures/host-state.mjs';
 const work = (name, id) => ({ profile_username: name, campaign_id: id, job_id: `j${id}`, disposition: 'resumable' });
 
 /** A backend whose host answers with `on`, by the type of the request. */
-function hosted(first, on, own, settings) {
+function hosted(first, on, own, settings, renewed = false) {
   const sent = [];
-  const backend = new EngineBackend({ own, settings });
+  const backend = new EngineBackend({ own, settings, renewed });
   const controller = {
     busy: false,
     state: first,
@@ -28,7 +28,7 @@ function hosted(first, on, own, settings) {
 }
 
 /** The app begins with what it kept. The server answers at once. */
-async function begunAgain(t, kept, { recovery = { current: null, saved: [], canSave: false }, settings = new AppSettings() } = {}) {
+async function begunAgain(t, kept, { recovery = { current: null, saved: [], canSave: false }, settings = new AppSettings(), renewed = false } = {}) {
   t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'] });
   const own = new Own();
   own.change(kept);
@@ -38,7 +38,7 @@ async function begunAgain(t, kept, { recovery = { current: null, saved: [], canS
     'set-mode': (now) => state({ ...now, mode: 'all', selectedProfile: '' }),
     start: working,
     resume: working,
-  }, own, settings);
+  }, own, settings, renewed);
   for (let i = 0; i < 90; i++) {
     t.mock.timers.tick(1_000);
     for (let turn = 0; turn < 20; turn++) await Promise.resolve();
@@ -84,4 +84,74 @@ test('work that was tried in vain is kept for the next start, and work that need
     assert.equal(own.state.working, kept, situation);
     backend.close();
   }
+});
+
+test('after an update unfinished work goes on whatever was chosen for the start, and paused work waits', async (t) => {
+  const settings = new AppSettings();
+  settings.change('auto_resume', false);
+  const after = async (kept) => (await begunAgain(t, kept, { recovery: stood, settings, renewed: true })).sent;
+  assert.deepEqual(await after({ working: true }), ['resume']);
+  assert.deepEqual(await after({ paused: true }), []);
+});
+
+/** The app begins with work of before that it cannot take up yet. */
+function heldUp(t, disposition, execute) {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'] });
+  const own = new Own();
+  own.change({ working: true });
+  const backend = new EngineBackend({ own, settings: new AppSettings() });
+  const recovery = { ...stood, current: { ...stood.current, disposition } };
+  const sent = [];
+  const controller = {
+    busy: false,
+    state: state({ mode: 'one', selectedProfile: 'demo_haru', recovery, run: { phase: 'paused', progress } }),
+    async execute({ type }) {
+      sent.push(type);
+      return execute({ type, sent, works: () => backend.publish((this.state = state({ ...this.state, run: { phase: 'working', progress, startedAt: new Date().toISOString() } }))) });
+    },
+  };
+  backend.host = { setHandsOn() {}, controller };
+  backend.publish(controller.state);
+  const pass = async (seconds) => {
+    for (let i = 0; i < seconds; i++) {
+      t.mock.timers.tick(1_000);
+      for (let turn = 0; turn < 10; turn++) await Promise.resolve();
+    }
+  };
+  return { own, backend, sent, pass, run: () => backend.view().run };
+}
+const refused = { ok: false, message: '' };
+
+test('work of before that cannot be taken up at once waits and is not called paused', async (t) => {
+  let there = false;
+  const { backend, pass, run } = heldUp(t, 'resumable', ({ works }) => (there ? (works(), { ok: true, message: '' }) : refused));
+  assert.deepEqual([run().state, run().situation], ['waiting', 'again']);
+  // Longer than the first tries go on.
+  await pass(5 * 60);
+  assert.equal(run().state, 'waiting');
+  there = true;
+  await pass(11 * 60);
+  assert.equal(run().state, 'working');
+  backend.close();
+});
+
+test('a server that cannot say for long what became of the work is asked on, and in the end its owner is told', async (t) => {
+  const { backend, pass, run, sent } = heldUp(t, 'needs_attention', () => refused);
+  await pass(5 * 60);
+  assert.equal(run().state, 'waiting');
+  await pass(3 * 60 * 60);
+  const asked = sent.length;
+  assert.notEqual(run().state, 'waiting');
+  await pass(60 * 60);
+  assert.equal(sent.length, asked);
+  backend.close();
+});
+
+test('its owner pauses work of before that has yet to be taken up', async (t) => {
+  const { backend, own, pass, run, sent } = heldUp(t, 'resumable', () => refused);
+  assert.equal((await backend.command({ type: 'pause' })).ok, true);
+  const asked = sent.length;
+  await pass(20 * 60);
+  assert.deepEqual([run().state, own.state.working, own.state.paused, sent.length], ['paused', false, true, asked]);
+  backend.close();
 });

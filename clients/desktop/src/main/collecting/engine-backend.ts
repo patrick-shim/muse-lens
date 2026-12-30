@@ -58,7 +58,8 @@ const DECIDES: readonly Command['type'][] = ['collect', 'pause', 'resume', 'retr
 /** With these the owner has something collected, so the turns of the sets come again too. */
 const COLLECTS: readonly Command['type'][] = ['collect', 'resume', 'retry', 'collect-chosen'];
 
-/** What is taken up at the start. What the owner paused waits for them. After a breakdown the setting does not count. */
+/** What is taken up at the start. What the owner paused waits for them. After a breakdown or an update, which the owner did
+ * not end the app for, the setting does not count. */
 function unfinished({ cutOff, state: { working, paused, everybody, chosen } }: Own, wanted: boolean): Unfinished {
   const takes = wanted || cutOff;
   return { work: takes && working, turns: takes && !paused && (everybody === true || !!chosen?.left.length) };
@@ -118,7 +119,7 @@ export class EngineBackend {
   /** Until when the last seen wait for a limit goes. */
   #limited: string | undefined;
 
-  constructor({ updater, ask = async () => ({ status: 0 }), askLibrary = async () => ({ status: 0 }), askVersion = async () => ({ status: 0 }), pictures, judged, dropped, trial, settings = new AppSettings(), own = new Own(), collections = new Collections(), network = () => true, seen = () => true, room = async () => true, report = async () => false, openServer = async () => undefined, ordered = (command) => this.command(command), logs }: Parts = {}) {
+  constructor({ updater, ask = async () => ({ status: 0 }), askLibrary = async () => ({ status: 0 }), askVersion = async () => ({ status: 0 }), pictures, judged, dropped, trial, settings = new AppSettings(), own = new Own(), collections = new Collections(), network = () => true, seen = () => true, room = async () => true, report = async () => false, openServer = async () => undefined, ordered = (command) => this.command(command), logs, renewed = false }: Parts = {}) {
     this.#updater = updater;
     this.#versions = new ServerVersions(askVersion, () => {
       this.#updater?.server(this.#versions.now.serverBuild);
@@ -176,7 +177,7 @@ export class EngineBackend {
       },
       changed,
     });
-    this.#goingOn = new GoingOn(unfinished(own, settings.values.auto_resume), {
+    this.#goingOn = new GoingOn(unfinished(own, renewed || settings.values.auto_resume), {
       own,
       host,
       room,
