@@ -1,6 +1,6 @@
 // The real app with the engine of this test, used only through `muselens app`.
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { electron, quiet } from '../../../clients/desktop/tests/fixtures/electron.mjs';
@@ -15,7 +15,7 @@ export const CLIENTS = fileURLToPath(new URL('../../../clients/', import.meta.ur
  * Any other engine would ask the real Instagram for the photos that a test made up. Every test
  * with a made-up Instagram has its app from here, so none starts without this answer.
  */
-function getsPhotosOnlyFrom(engine, port) {
+export function getsPhotosOnlyFrom(engine, port) {
   const { stdout, error } = spawnSync(engine, ['--soak-site'], { encoding: 'utf8', timeout: 20_000, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
   if (error?.code === 'ENOENT') throw new Error(`there is no engine at ${engine}`);
   const site = stdout?.trim();
@@ -25,6 +25,7 @@ function getsPhotosOnlyFrom(engine, port) {
 }
 
 export class App {
+  #around;
   #clients;
   #env;
   #engine;
@@ -33,23 +34,35 @@ export class App {
   #patience;
   #sitePort;
   #trusted;
+  /** Why an owner had to press something so that the work went on, each time. */
+  hands = [];
   constructor({ around, data, clients, engine, muselens, authority, trusted, sitePort, patience }) {
     this.#patience = patience;
-    getsPhotosOnlyFrom(engine, sitePort);
-    this.#clients = clients;
+    this.#around = around;
     this.data = data;
-    this.#muselens = muselens;
     this.#sitePort = sitePort;
     this.#trusted = trusted;
+    this.#env = { ...process.env, MUSELENS_APP_DATA: data, MUSELENS_DATA: data, SSL_CERT_FILE: authority };
+    for (const name of ['HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'ALL_PROXY', 'all_proxy']) delete this.#env[name];
+    this.#install({ clients, engine, muselens });
+  }
+  /** Puts a version in the place of the one that is there, if any. */
+  #install({ clients, engine, muselens }) {
+    getsPhotosOnlyFrom(engine, this.#sitePort);
+    this.#clients = clients;
+    this.#muselens = muselens;
     // As in the installed app, because the program that writes captions looks for them there.
-    const helpers = join(around, 'Contents', 'Helpers');
-    const models = join(around, 'Contents', system.processing);
+    const helpers = join(this.#around, 'Contents', 'Helpers');
+    const models = join(this.#around, 'Contents', system.processing);
     for (const folder of [helpers, dirname(models)]) mkdirSync(folder, { recursive: true });
     // An app from before 0.00.16 has them once for each system.
     const processing = ['shared', system.formerClients].map((half) => join(clients, half, 'Resources')).find(existsSync);
+    rmSync(models, { force: true, recursive: true });
     symlinkSync(processing, models, 'junction');
     const bring = (from, name) => {
       const to = join(helpers, system.program(name));
+      // A program that still runs keeps its own file.
+      rmSync(to, { force: true });
       copyFileSync(from, to);
       chmodSync(to, 0o700);
       return to;
@@ -59,11 +72,14 @@ export class App {
     bring(built('muselens-captions'), 'muselens-captions');
     bring(built('soak-processor'), 'muselens-processor');
     bring(muselens, 'muselens');
-    this.#env = {
-      ...process.env, MUSELENS_APP_DATA: data, MUSELENS_DATA: data, MUSELENS_HELPERS: helpers,
-      MUSELENS_RESOURCES: processing, SSL_CERT_FILE: authority,
-    };
-    for (const name of ['HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'ALL_PROXY', 'all_proxy']) delete this.#env[name];
+    Object.assign(this.#env, { MUSELENS_HELPERS: helpers, MUSELENS_RESOURCES: processing });
+  }
+  /** Another version takes its place, as the updater does it: the app ends, its files change, it begins again. */
+  async update(version) {
+    await this.quit();
+    await until('the end of the app', 60, () => !existsSync(this.#control) || !this.#runs(), 200);
+    this.#install(version);
+    await this.start();
   }
 
   /** How a command ended and what it said: { code, answers }. */
@@ -158,14 +174,19 @@ export class App {
   async settle(account) {
     const { code, answers } = await this.#end(['wait']);
     if (code === 0) return undefined;
+    this.hands.push(answers.at(-1)?.error?.code ?? 'unknown');
     await this.finish('collect', account);
     return answers.at(-1);
   }
   quit() { return this.ask(['quit']); }
-  #pid() { return JSON.parse(readFileSync(join(this.data, 'Operations', 'Control', 'control.json'), 'utf8')).pid; }
+  get #control() { return join(this.data, 'Operations', 'Control', 'control.json'); }
+  #pid() { return JSON.parse(readFileSync(this.#control, 'utf8')).pid; }
+  #runs() { try { return process.kill(this.#pid(), 0); } catch { return false; } }
   /** Where an app that was started with `open` can be looked into. */
   get looks() { return { main: this.#sitePort + 1, pages: this.#sitePort + 2 }; }
   inside() { return inside(this.looks, this.#pid()); }
+  /** The open files of the app and all it started, where the system tells. */
+  files() { return system.files(this.#pid()); }
   memory() { return system.memory(this.#pid()); }
   /** Ends the app and all it started in the middle of everything, as a power cut does. */
   async kill() {

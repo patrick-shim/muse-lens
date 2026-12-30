@@ -2,14 +2,17 @@
 // the real app and engine, the real server image, a disposable database. Nothing of it can reach
 // Instagram, the server at home or its archive. See README.md.
 //   node tests/soak/run.mjs [--scenarios collect,…] [--minutes 480] [--seed 7] [--keep] [--privileged]
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, statfsSync } from 'node:fs';
+//   node tests/soak/run.mjs --hours 7 --report FOLDER    what long.sh starts: a failure does not end it
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statfsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { long } from './long/long.mjs';
+import { TROUBLES } from './long/plan.mjs';
 import { times } from './world/times.mjs';
 import { until } from './world/waiting.mjs';
-import { App, CLIENTS } from './world/app.mjs';
+import { App, CLIENTS, getsPhotosOnlyFrom } from './world/app.mjs';
 import { check } from './world/books.mjs';
 import { Captions } from './world/captions.mjs';
 import { Instagram } from './world/instagram.mjs';
@@ -42,10 +45,17 @@ const { values } = parseArgs({
     /** How many seconds a collection may take. For a run in which nothing goes wrong, so that it fails soon. */
     patience: { type: 'string' },
     keep: { type: 'boolean', default: false },
+    /** A long run of so many hours, by `long/plan.mjs`. Its report goes into the folder `report`. */
+    hours: { type: 'string' },
+    report: { type: 'string' },
+    // The app that takes the place of the first one in it.
+    'next-clients': { type: 'string' },
+    'next-engine': { type: 'string' },
+    'next-muselens': { type: 'string' },
   },
 });
 const asked = await Promise.all(
-  (values.scenarios?.split(',') ?? all).map(async (name) => ({ name, ...(await import(pathToFileURL(join(here, 'scenarios', `${name}.mjs`)).href)) })),
+  (values.scenarios?.split(',') ?? (values.hours ? Object.values(TROUBLES).flat() : all)).map(async (name) => ({ name, ...(await import(pathToFileURL(join(here, 'scenarios', `${name}.mjs`)).href)) })),
 );
 const base = process.env.MUSELENS_TEST_BASE ?? homedir();
 /** Only a small disk that is there for the test is ever filled up. */
@@ -60,6 +70,7 @@ const lacks = (each) =>
 const scenarios = asked.filter((each) => !lacks(each));
 const left = asked.filter(lacks).map((each) => `${each.name}: ${lacks(each)}`).join('. ');
 if (left && values.scenarios) throw new Error(left);
+if (values.hours && !(Number(values.hours) > 0 && values.report)) throw new Error('--hours needs a number of hours, and --report the folder for its report');
 
 /** Always the same order for the same seed, so a failure can be repeated. */
 let state = Number(values.seed) >>> 0;
@@ -82,17 +93,23 @@ const muselens = resolve(values.muselens);
 let site, server, app, second, captions;
 let failed = false;
 let stopping = false;
-process.on('SIGINT', () => { stopping = true; tell('ending after this scenario'); });
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { stopping = true; tell('ending after this scenario'); });
 
+/** The version of an app, as its sources say it. */
+const named = (clients) => { const { client } = JSON.parse(readFileSync(join(resolve(clients), '../release.json'), 'utf8')); return `${client.version}(${client.build})`; };
+const first = { clients: resolve(values.clients), engine: resolve(values.engine), muselens };
+const next = values['next-clients'] ? { clients: resolve(values['next-clients']), engine: resolve(values['next-engine']), muselens: resolve(values['next-muselens']) } : first;
+// Before anything begins, and not only hours later.
+getsPhotosOnlyFrom(next.engine, SITE_PORT);
 /** The app on a computer of its own. */
-const computer = (place) => new App({ around: place, data: system.data(place), clients: resolve(values.clients), engine: resolve(values.engine), muselens, authority: site.authority, trusted: site.trusted, sitePort: SITE_PORT, patience: values.patience && Number(values.patience) });
+const computer = (place) => new App({ around: place, data: system.data(place), ...first, authority: site.authority, trusted: site.trusted, sitePort: SITE_PORT, patience: values.patience && Number(values.patience) });
 /** It is connected to the server and signed in. */
 async function joins(one, label) {
   await one.start();
   await one.connect(server, label);
   // As for a new owner: the first collection finds no sign-in and opens the page for it.
-  const first = await one.run(['collect', accounts[0], '--wait', '--timeout', '60']);
-  if (first.answers.at(-1)?.error?.code !== 'needs_owner') throw new Error(`the app asked for no sign-in: ${JSON.stringify(first.answers.at(-1))}`);
+  const signIn = await one.run(['collect', accounts[0], '--wait', '--timeout', '60']);
+  if (signIn.answers.at(-1)?.error?.code !== 'needs_owner') throw new Error(`the app asked for no sign-in: ${JSON.stringify(signIn.answers.at(-1))}`);
   await until('the sign-in', 60, async () => (await one.status()).signedIn === true);
   // As the owner has it: what may show a person is kept.
   await one.ask(['photo-choice', 'any_trace']);
@@ -118,6 +135,11 @@ try {
   captions = new Captions(app);
   tell('connected');
 
+  if (values.hours) {
+    const world = { site, server, app, captions, accounts, another, newcomer, random, tell, second: () => second, next, nextName: next === first ? undefined : named(next.clients), versions: { app: named(values.clients) } };
+    failed = !(await long(world, { hours: Number(values.hours), path: resolve(values.report), scenarios, seed: values.seed, stopping: () => stopping || existsSync(join(values.report, 'stop')) }));
+    stopping = true;
+  }
   const ends = began + Number(values.minutes) * 60_000;
   for (let round = 0; !stopping && (round < scenarios.length || Date.now() < ends); round++) {
     // Everything once in order, and then as it comes.
@@ -140,7 +162,7 @@ try {
     tell(`   ok, ${photos} photos, the app has ${await app.memory().catch(() => '?') ?? '?'} MiB in use`);
   }
   for (const line of times(await app.logs(20_000))) tell(`   ${line}`);
-  tell('all passed');
+  if (!values.hours) tell('all passed');
 } catch (error) {
   failed = true;
   tell(`FAILED  ${error.stack ?? error}`);
