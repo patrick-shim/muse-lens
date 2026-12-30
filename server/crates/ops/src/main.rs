@@ -7,7 +7,7 @@ use muselens_core::{Error, ErrorKind, Result};
 use muselens_ops::{
     backup,
     base::config::DeploymentSettings,
-    observation,
+    beginning, observation,
     readiness::{contracts, probes, secrets},
 };
 use muselens_terminal::{
@@ -66,8 +66,16 @@ enum Operation {
     },
     /// 앱과 서버의 약속(contract) 파일이 이 버전의 것인지 확인하기
     VerifyContracts,
-    /// 새 컴퓨터에 이 버전의 서버를 처음 설치하고 켜기. 설정과 비밀번호 파일을 먼저 제자리에
-    /// 두고, NAS와 DB를 연결해 두세요
+    /// 빈 컴퓨터에 서버의 설정, 비밀번호와 DB를 만들기. 그다음은 install. 끊겼으면 같은 명령을
+    /// 다시 하세요. 이미 만든 것은 그대로 둡니다
+    Prepare {
+        #[command(flatten)]
+        wishes: Box<beginning::command::Prepare>,
+        #[command(flatten)]
+        yes: Consent,
+    },
+    /// 이 버전의 서버를 처음 설치하고 켜기. 새 서버는 prepare가 먼저입니다. 잃어버린 컴퓨터를
+    /// 대신할 때는 설정과 비밀번호 파일을 먼저 제자리에 두고, NAS와 DB를 연결해 두세요
     Install {
         /// 서버를 둘 폴더. 그 안에 settings가 있어야 합니다
         #[arg(long)]
@@ -457,6 +465,46 @@ async fn work(
     Ok(())
 }
 
+async fn prepare(wishes: beginning::command::Prepare, yes: Consent, out: &Out) -> Done {
+    let beginning = wishes.read(administrator_password).map_err(failure)?;
+    let plan = beginning.look().await.map_err(failure)?;
+    let (facts, _) = encoded(&plan).map_err(failure)?;
+    let what = if plan.goes_on {
+        format!(
+            "{}에 이미 있는 설정으로 준비를 이어서 합니다. 지금 적은 다른 값은 쓰지 않습니다.",
+            plan.home.display()
+        )
+    } else {
+        let database = if plan.own_database {
+            "이 컴퓨터에 새 PostgreSQL을 만들고"
+        } else {
+            "적은 PostgreSQL에 새 DB를 만들고"
+        };
+        format!(
+            "{}에 새 서버의 설정과 비밀번호를 만들고, {database}, {}에 이 서버의 사진 폴더라는 표시를 합니다. 주소는 {}, 관리자는 {}, 시간대는 {}입니다.",
+            plan.home.display(),
+            plan.photos.display(),
+            plan.address,
+            plan.owner,
+            plan.time_zone,
+        )
+    };
+    agreed(yes, what, facts)?;
+    let prepared = beginning.run().await.map_err(failure)?;
+    let (mut facts, _) = encoded(&prepared).map_err(failure)?;
+    facts["result"] = "server-prepared".into();
+    out.tell(&facts, || {
+        format!(
+            "server-prepared\naddress: {}\nadministrator: {}\npassword: in {}\nnext: muselens-ops install --home {} --package server.tar --yes",
+            prepared.address,
+            prepared.owner,
+            prepared.password_file.display(),
+            prepared.home.display(),
+        )
+    });
+    Ok(())
+}
+
 async fn install(home: &Path, package: &Path, yes: Consent, out: &Out) -> Done {
     use muselens_ops::update;
     let absent = |_| failure(Error::invalid("The folder or the package is not there."));
@@ -530,6 +578,7 @@ async fn run(arguments: Arguments, out: &Out) -> Done {
             });
             Ok(())
         }
+        Operation::Prepare { wishes, yes } => prepare(*wishes, yes, out).await,
         Operation::Install { home, package, yes } => install(&home, &package, yes, out).await,
         Operation::Configured(operation) => {
             let environment_file = arguments

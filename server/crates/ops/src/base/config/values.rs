@@ -182,12 +182,18 @@ pub(super) fn lower_hex_digest(raw: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
+/// An address for documents, which no computer has: a server that has no proxy trusts nobody.
+pub const NO_PROXY: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 1);
+
 pub(super) fn trusted_edge_address(values: &BTreeMap<String, String>) -> Result<Ipv4Addr> {
     let address = required_setting(values, "MUSELENS_TRUSTED_EDGE_ADDRESS")?
         .parse::<Ipv4Addr>()
         .map_err(|_| {
             Error::invalid("The trusted edge address must be one private IPv4 address.")
         })?;
+    if address == NO_PROXY {
+        return Ok(address);
+    }
     if !address.is_private()
         || address.is_loopback()
         || address.is_link_local()

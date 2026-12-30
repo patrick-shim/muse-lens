@@ -274,6 +274,12 @@ jobs:
         run: |
           sudo env "PATH=$PATH" bash "$COPY/server/tests/server-update.sh" \
             "$PWD/server/target/debug"
+      - name: The first server of an empty computer
+        if: ${{ !cancelled() && env.COPY != '' }}
+        timeout-minutes: 5
+        run: |
+          sudo env "PATH=$PATH" bash "$COPY/server/tests/first-install.sh" \
+            "$PWD/server/target/debug/muselens-ops"
 
   ui:
     needs: source

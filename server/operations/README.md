@@ -7,6 +7,7 @@ programs come with the server. Nothing else has to be built or installed.
 | What | How |
 |---|---|
 | Put a server of a checkout into use, or go back | [`scripts/try-server.sh`](#a-server-that-is-not-published-yet) |
+| The first server of a home | [`muselens-ops prepare`, then `install`](#the-first-server) |
 | Published versions | go in [by themselves](#automatic-updates) |
 | Backups | [every night](#backups), with [a copy](#copies-on-another-disk) on the NAS |
 | The database is lost | [`muselens-ops restore`](#a-database-that-is-lost) |
@@ -21,6 +22,51 @@ unified/bin/muselens-ops --project-root unified/current --environment-file unifi
 
 `--help` lists its commands. The most useful ones that change nothing: `validate-config`, `check-idle`,
 `backup --verify FILE`, `backup-copies` and `verify-job-locations --job-id ID`.
+
+## The first server
+
+An empty Linux computer with Docker, an account that may use it, and the folder for the photos: a
+connected share of a NAS or a folder on a disk of its own. The account is not `root`.
+Take `server.tar` of the newest release from GitHub, then:
+
+```sh
+mkdir package && tar -xf server.tar -C package
+package/bin/muselens-ops prepare --home "$HOME/muselens" --photos /mnt/photos          # tells what it would do
+package/bin/muselens-ops prepare --home "$HOME/muselens" --photos /mnt/photos --yes
+package/bin/muselens-ops install --home "$HOME/muselens" --package server.tar --yes
+```
+
+Then install the units as under [Automatic updates](#automatic-updates), open the address that
+`prepare` told and sign in. The apps ask for a connection there.
+
+`prepare` makes
+
+- the settings and secrets in `settings`, which only this account can read. The password of the
+  administrator comes from `--password-file`, or is a random one in `settings/admin_password`:
+  read it there, sign in, and [change it](#the-password-of-the-administrator),
+- a PostgreSQL 18 in the container `muselens-database`. Its records are in the Docker volume of the same
+  name. It listens only where containers and programs of this computer reach it, with a certificate of its own,
+- the tables, the default settings with the time zone of `--time-zone`, and the
+  registration of the photo folder, which gets a small file with its number. Photos that are in
+  it already are taken in by `muselens server archive check`.
+
+It keeps whatever it finds, so do the same again when it was cut off. It never takes over a database
+with anything in it, a container or volume of another server, or a photo folder with a strange mark.
+
+A PostgreSQL 18 that is there already is used with `--database-host`, `--database-address`,
+`--database-ca` and `--administrator-password-file`. It needs TLS. The password of its superuser
+is used once and kept nowhere. `--outside-name` and `--proxy-address` name the outside address and the proxy
+that brings its visitors; both can come later, in the two files of `settings`.
+
+**Its own PostgreSQL** starts with the computer and stays as it is when the server is updated. Nobody can
+sign in as its superuser over the network. On this computer:
+
+```sh
+docker exec -it -u postgres muselens-database psql -d muselens
+```
+
+[Restoring a backup](#a-database-that-is-lost) needs a password for it: give it one there with `\password`, and take it
+away afterwards with `ALTER ROLE postgres PASSWORD NULL`. Never remove the volume: it is the database.
 
 ## Local archive captions
 

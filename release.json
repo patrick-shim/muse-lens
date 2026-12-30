@@ -2,7 +2,7 @@
   "name": "MuseLens",
   "repository": "patrick-shim/muse-lens",
   "branch": "main",
-  "stage": "0.00.55",
+  "stage": "0.00.56",
   "client": {
     "version": "0.00.55",
     "build": 224,
@@ -16,15 +16,14 @@
     ]
   },
   "server": {
-    "version": "0.00.55",
-    "build": 224,
+    "version": "0.00.56",
+    "build": 225,
     "contract": {
       "number": 1,
       "accepts_from": 1
     },
     "notes": [
-      "관리자 비밀번호를 서버의 설정 화면과 muselens server password set으로 바꿀 수 있습니다. 바꾸면 모든 브라우저에서 다시 로그인하고, 연결된 컴퓨터는 그대로입니다.",
-      "컴퓨터 목록이 쉬고 있는 앱의 버전도 바르게 보여 줍니다."
+      "빈 컴퓨터에 서버를 명령 둘로 처음 설치합니다. muselens-ops prepare가 설정, 비밀번호, DB와 기본 설정을 스스로 만들고, 시간대를 고르게 합니다."
     ]
   },
   "database": {

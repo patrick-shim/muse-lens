@@ -1,5 +1,5 @@
-//! The ground a lost database is restored on: its accounts and an empty database with the
-//! rights of each. Only what is missing is made. Nothing that is there is ever changed or removed.
+//! The ground that a new database is made on and a lost one restored: its accounts and an empty
+//! database with the rights of each. Only what is missing is made. Nothing that is there is ever changed or removed.
 use crate::base::connection::{DatabasePolicy, DatabaseRole, ProtectedDatabaseConfig, SESSION};
 use muselens_core::{Error, Result};
 use sqlx::{
@@ -35,7 +35,7 @@ impl Administrator {
             .password(password)
             .ssl_mode(PgSslMode::VerifyFull)
             .ssl_root_cert(&policy.ca_file)
-            .application_name("muselens-restore")
+            .application_name("muselens-administrator")
             .options(SESSION)
             .disable_statement_logging();
         Self {
@@ -53,6 +53,10 @@ impl Administrator {
             .map_err(crate::database_error)
     }
 
+    pub async fn answers(&self) -> bool {
+        self.pool(FIRST_DATABASE).await.is_ok()
+    }
+
     /// Reads only. A database with anything in it is refused, whatever that is.
     pub async fn look(&self) -> Result<Ground> {
         let pool = self.pool(FIRST_DATABASE).await?;
@@ -67,7 +71,7 @@ impl Administrator {
         .map_err(crate::database_error)?;
         if !fit {
             return Err(Error::conflict(
-                "Restoring needs PostgreSQL 18 that takes changes and an account that is its superuser.",
+                "This needs PostgreSQL 18 that takes changes and an account that is its superuser.",
             ));
         }
         let mut accounts = Vec::new();
@@ -97,7 +101,7 @@ impl Administrator {
             inside.close().await;
             if !usable || !encoded {
                 return Err(Error::conflict(
-                    "The database is not empty or not UTF8. A backup is restored only into an empty one, so nothing was changed.",
+                    "The database is not empty or not UTF8. Only an empty one is taken, so nothing was changed.",
                 ));
             }
         }
