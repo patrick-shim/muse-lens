@@ -198,6 +198,14 @@ jobs:
             env -i "$app/Contents/Helpers/muselens-processor" --resources "$app/Contents/Resources/processing" |
             tee /dev/stderr | grep -q '"ok":true'
           node clients/desktop/tests/installed.mjs "$app/Contents/MacOS/$(basename "$app" .app)"
+      # The very line that the guide tells the owner of a Mac, and then a new terminal.
+      - name: The terminal finds the command line
+        run: |
+          set -euo pipefail
+          line=$(sed -n 's/^  \(sudo mkdir .*\)$/\1/p' guide/app.md)
+          [[ $line && $line == "$(sed -n 's/^  \(sudo mkdir .*\)$/\1/p' guide/ko/app.md)" ]]
+          bash -c "$line"
+          env -i HOME="$HOME" /bin/zsh -lc 'command -v muselens && muselens --version && muselens licenses >/dev/null'
       # The updater of the app with this very package: once it has to come back, once to stay.
       - name: Replace the installed app by an update
         timeout-minutes: 10
