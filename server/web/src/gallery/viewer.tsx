@@ -90,6 +90,7 @@ function factsOf(photo: PhotoDetail, onShow: (id: number) => void, readAgain: ()
 export function Viewer({
   id,
   photos,
+  more,
   back,
   place,
   editing,
@@ -100,6 +101,8 @@ export function Viewer({
 }: {
   id: number;
   photos: readonly GalleryPhoto[];
+  /** The list goes on after these, and the rest is being read. */
+  more: boolean;
   /** The list it was opened from. */
   back: string;
   place: string | undefined;
@@ -116,6 +119,20 @@ export function Viewer({
   const at = photos.findIndex((one) => one.id === id);
   const listed = photos[at];
   const [before, after] = [photos[at - 1], at < 0 ? undefined : photos[at + 1]];
+  // At the end of what was read the wish is kept until the next photo is there.
+  const wanted = useRef<number>(undefined);
+  const forth = at >= 0 && (after !== undefined || more);
+  const go = (to: 'before' | 'after') => {
+    const photo = to === 'before' ? before : after;
+    if (photo) onShow(photo.id);
+    else if (to === 'after' && forth) wanted.current = id;
+  };
+  useEffect(() => {
+    const wish = wanted.current;
+    if (wish === undefined || (wish === id && !after)) return;
+    wanted.current = undefined;
+    if (wish === id && after) onShow(after.id);
+  }, [id, after?.id]);
   const beside = at < 0 ? [] : photos.slice(Math.max(0, at - BESIDE), at + BESIDE + 1);
 
   useLayoutEffect(() => {
@@ -132,12 +149,12 @@ export function Viewer({
   useEffect(() => {
     const keys = (event: KeyboardEvent) => {
       const typing = event.target instanceof HTMLTextAreaElement;
-      const to = { ArrowLeft: before, ArrowRight: after }[event.key];
+      const to = ({ ArrowLeft: before && 'before', ArrowRight: forth && 'after' } as const)[event.key];
       // A question over the photo is answered first.
       if (dialog.current?.querySelector('dialog[open]')) return;
       if (typing || !to || event.metaKey || event.ctrlKey || event.altKey) return;
       event.preventDefault();
-      onShow(to.id);
+      go(to);
     };
     addEventListener('keydown', keys);
     return () => removeEventListener('keydown', keys);
@@ -177,13 +194,13 @@ export function Viewer({
           onTouchStart={(event) => (finger.current = event.touches.length === 1 ? event.touches[0]?.clientX : undefined)}
           onTouchEnd={(event) => {
             const moved = (event.changedTouches[0]?.clientX ?? 0) - (finger.current ?? NaN);
-            const to = moved > SWIPE ? before : moved < -SWIPE ? after : undefined;
-            if (to) onShow(to.id);
+            const to = moved > SWIPE ? 'before' : moved < -SWIPE ? 'after' : undefined;
+            if (to) go(to);
           }}
         >
-          <IconButton icon="chevron-left" label="앞 사진" disabled={!before} onClick={() => before && onShow(before.id)} />
+          <IconButton icon="chevron-left" label="앞 사진" disabled={!before} onClick={() => go('before')} />
           <Large key={id} id={id} photo={photo ?? listed} alt={photo?.caption?.text ?? listed?.caption ?? '캡션이 없는 사진'} />
-          <IconButton icon="chevron-right" label="다음 사진" disabled={!after} onClick={() => after && onShow(after.id)} />
+          <IconButton icon="chevron-right" label="다음 사진" disabled={!forth} onClick={() => go('after')} />
         </div>
         {beside.length > 1 && (
           <PhotoPicks

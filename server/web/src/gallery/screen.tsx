@@ -168,6 +168,7 @@ export function GalleryScreen({ arrived }: { arrived: number | undefined }) {
         <Viewer
           id={open}
           photos={photos ?? []}
+          more={more}
           back={title}
           place={at < 0 ? undefined : total === undefined ? `${count(at + 1)}번째` : `${count(at + 1)} / ${count(total)}`}
           editing={editing}
