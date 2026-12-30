@@ -81,6 +81,10 @@ A PostgreSQL 18 that is there already is used with `--database-host`, `--databas
 is used once and kept nowhere. `--outside-name` and `--proxy-address` name the outside address and the proxy
 that brings its visitors; both can come later, in the two files of `settings`.
 
+The outside address opens signing in, the profiles and the progress. When only the home network and a VPN
+reach it, `MUSELENS_ADMIN_OPENS_ALL=yes` in `settings/server.env` opens every screen there, the gallery and
+the settings too. The proxy has to hand on `/`, `/login`, `/logout`, `/static`, `/app` and `/web/v1`, and `/storage/database` for the setup below.
+
 The apps talk to the home address only with encryption, which the server does by itself on the same port. What
 stands between an app and that port has to hand on the connection as it is. A proxy that takes only `http` and
 answers by itself no longer works for the apps (`server_too_old`); one with a certificate that the computers

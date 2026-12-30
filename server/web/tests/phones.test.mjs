@@ -25,7 +25,7 @@ const service = (endpoint) => {
   };
 };
 
-async function open(t, { allowed = true, before: prepare, userAgent, offered = true } = {}) {
+async function open(t, { allowed = true, before: prepare, userAgent } = {}) {
   const server = await serve({ profiles: 1000 });
   const context = await browser.newContext({ ...PHONE, ...(userAgent && { userAgent }), locale: 'ko-KR' });
   context.setDefaultTimeout(10_000);
@@ -41,17 +41,16 @@ async function open(t, { allowed = true, before: prepare, userAgent, offered = t
   });
   await page.addInitScript(service, 'https://push.invalid/one');
   if (prepare) await page.addInitScript(prepare);
-  await page.goto(`${server.url}/app/progress`);
-  if (offered) await page.getByRole('heading', { name: '휴대폰 알림' }).waitFor();
+  await page.goto(`${server.url}/app/settings?view=notifications`);
+  await page.getByRole('heading', { name: '휴대폰 알림' }).waitFor();
   return { page, server, context };
 }
 
 test('the window of the app is no phone', async (t) => {
   const userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Electron/45.8.2 Safari/537.36';
-  const { page } = await open(t, { userAgent, offered: false });
-  await page.getByRole('heading').first().waitFor();
-  await page.waitForLoadState('networkidle');
-  assert.equal(await page.getByRole('heading', { name: '휴대폰 알림' }).count(), 0);
+  const { page } = await open(t, { userAgent });
+  await page.getByText('이 앱은 스스로 알려 드립니다').waitFor();
+  assert.equal(await page.getByRole('button', { name: '이 기기로 알림 받기' }).count(), 0);
 });
 
 test('a phone is added, tried and removed', async (t) => {
@@ -77,11 +76,10 @@ test('an iPhone is told to put the page on its home screen first', async (t) => 
   assert.equal(await page.getByRole('button', { name: '이 기기로 알림 받기' }).count(), 0);
 });
 
-test('without encryption nobody is told to turn it on, but a phone that is there can be removed', async (t) => {
-  const { page, server } = await open(t, { offered: false, before: () => Object.defineProperty(window, 'isSecureContext', { value: false }) });
-  await page.getByRole('heading').first().waitFor();
-  await page.waitForLoadState('networkidle');
-  assert.equal(await page.getByText('휴대폰 알림').count(), 0);
+test('without encryption the page says which address it takes, and a phone that is there can be removed', async (t) => {
+  const { page, server } = await open(t, { before: () => Object.defineProperty(window, 'isSecureContext', { value: false }) });
+  await page.getByText('https로 시작하는 주소로').waitFor();
+  assert.equal(await page.getByRole('button', { name: '이 기기로 알림 받기' }).count(), 0);
   server.state.phones.phones = [{ id: '00000000-0000-4000-8000-000000000001', name: 'iPhone', added_at: '2027-01-01T00:00:00Z', failed: false }];
   await page.reload();
   await page.getByRole('button', { name: '끄기' }).waitFor();

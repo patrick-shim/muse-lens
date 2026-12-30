@@ -58,7 +58,6 @@ pub enum QueueCancelState {
 pub struct QueueCancelTarget {
     pub job_id: Uuid,
     pub state: QueueCancelState,
-    #[serde(deserialize_with = "Option::deserialize")]
     pub latest_run_id: Option<Uuid>,
     pub configuration_revision_id: i64,
 }

@@ -87,14 +87,22 @@ reverse proxy belongs to the owner.
 | Address | Reachable from | Opens |
 |---|---|---|
 | Home | Home network and VPN | Everything: gallery, trash, duplicates, scanner, captions, settings and connections |
-| Outside | Anywhere, without a VPN | Sign-in, profile management, progress |
+| Outside, as installed | Whoever the owner's proxy lets in | Sign-in, profile management, progress |
+| Outside, with `MUSELENS_ADMIN_OPENS_ALL=yes` | The same | Every screen that the home address opens, but not `/api/v1` |
 
 The address decides, never a guess about where the visitor is. The two addresses are
 served by two separate routers built from named handlers, so a new screen
 is closed outside until someone adds it there. The home router refuses requests that
 arrive through the outside proxy, whatever host name they carry.
 
-The gallery, its thumbnails and its originals are home only.
+The gallery, its thumbnails and its originals are home only, unless the owner says otherwise with
+`MUSELENS_ADMIN_OPENS_ALL`. That is for an address which only the home network and a VPN reach. The apps
+never use the outside address, so `/api/v1` stays closed there.
+
+All screens share one frame with one menu: collections, profiles, gallery, cleanup, computers and settings, and
+the records behind them. The menu names only what this address opens. The addresses of the earlier admin
+pages lead to the screen that has taken over. Signing in, setting up the database and waiting for it look
+like the screens.
 
 Outside, the owner can add, edit, pause and archive a profile and see what is running,
 what is waiting and why, and today's counts. A profile added from the phone says when
@@ -917,6 +925,7 @@ and a request ID.
 | `GET` and `PUT /settings` | The six questions, with the revision they were read at |
 | `GET /profiles?q=&state=&cursor=`, `POST /profiles`, `PUT /profiles/{id}`, `POST /profiles/{id}/pause`, `/resume`, `/archive` | Profiles with folder, last check and next work. A change carries the version the page showed, 409 `profile_changed` returns the present one. Also on the outside router |
 | `GET /progress` | Running, waiting with reason, and counts of today. Also on the outside router |
+| The rest of `/web/v1` | On the outside router only with `MUSELENS_ADMIN_OPENS_ALL=yes` |
 | `GET /events` | Server-sent events: only kind and ID. The page loads the content itself |
 
 - Every change carries a request ID and a digest. The same request returns the same
@@ -1488,7 +1497,7 @@ These choices were compared and tested before this text was fixed.
 - Lock the photo row before the trash. Without it, two windows removed both copies in all
   15 trials. With it, in none.
 - The address decides what opens. The edge can hide the visitor's address, so a rule on
-  that address could open the gallery outside.
+  that address could open the gallery outside. The owner, who knows whom the proxy lets in, may open it with a setting.
 - The program ends the encryption itself, not the gateway. The gateway cannot take both kinds on
   one port, and a second port would need a rule in the firewall of every home.
 - One new table. Everything else fits in the present ones.

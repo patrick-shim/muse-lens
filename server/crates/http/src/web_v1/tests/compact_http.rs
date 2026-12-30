@@ -505,5 +505,14 @@ async fn compact_http_contract() {
     assert!(requested);
     let history = owner.ask("/web/v1/jobs?view=history").await;
     target(&history, queued);
+    // What happened says whose job it was, not only its number.
+    let audit = owner.ask("/web/v1/audit").await;
+    let ended = audit["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|event| event["target_type"] == "job" && event["target_id"] == queued.to_string())
+        .unwrap();
+    assert!(ended["target_name"].is_string());
     pool.close().await;
 }
