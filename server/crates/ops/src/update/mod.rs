@@ -5,7 +5,7 @@
 //! server and checks it. A server that does not work is replaced by the previous one.
 //! Only then do the apps get their packages, so the server is always the first to change.
 //!
-//! The rules are here. What they act on, GitHub and Docker, is behind two traits.
+//! The rules are here. What they act on, GitHub (or a folder) and Docker, is behind two traits.
 mod docker;
 mod finding;
 mod folders;
@@ -14,6 +14,7 @@ mod going_back;
 mod install;
 mod memory;
 mod replacing;
+mod shared_folder;
 #[cfg(test)]
 mod tests;
 
@@ -21,7 +22,9 @@ pub use docker::DockerHost;
 pub use github::GitHub;
 pub use install::{Installation, settings_of};
 pub use memory::{Installed, Memory};
+pub use shared_folder::SharedFolder;
 
+use crate::base::config::ReleasesFrom;
 use folders::{changes_between, point_to, unpack};
 
 use async_trait::async_trait;
@@ -53,6 +56,19 @@ pub trait Releases: Send + Sync {
     /// Bring one file of the latest release to `path`, going on with a part that is there.
     async fn fetch(&self, package: &Package, path: &Path)
     -> std::result::Result<(), UpdateProblem>;
+}
+
+/// The releases of the place that the settings name. `token_file` and `work` are for GitHub.
+#[must_use]
+pub fn from_place(place: &ReleasesFrom, token_file: PathBuf, work: PathBuf) -> Box<dyn Releases> {
+    match place {
+        ReleasesFrom::GitHub(address) => Box::new(GitHub {
+            address: address.clone(),
+            token_file,
+            work,
+        }),
+        ReleasesFrom::Folder(folder) => Box::new(SharedFolder(folder.clone())),
+    }
 }
 
 /// The machine that runs the server.

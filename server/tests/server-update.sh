@@ -124,8 +124,8 @@ publish() { # version build database healthy
 as_operator() {
     setpriv --reuid=$uid --regid=$uid --groups="$docker_gid" env HOME=/tmp "$@"
 }
-hub=127.0.0.1:18090
-pass() { as_operator "$work/update-fixture" pass "$home" "$home/settings/operator.env" "http://$hub" "$work/private/github-token"; }
+hub=http://127.0.0.1:18090
+pass() { as_operator "$work/update-fixture" pass "$home" "$home/settings/operator.env" "$hub" "$work/private/github-token"; }
 status() { sed -E "s/.*\"$1\":(\"([^\"]*)\"|([0-9]+)).*/\2\3/;t;s/.*//" "$home/updates/shared/status.json"; }
 answers() { curl -fsS --noproxy '*' "http://$bind:$port/healthz" | sed -E 's/.*"version":"([^"]*)".*/\1/'; }
 product() { run_sql -c "SELECT document->>'build' FROM library.settings WHERE category='deployment' AND name='product' AND active"; }
@@ -163,7 +163,7 @@ server_image first 0.00.11 true
 as_operator docker compose --project-name muselens --env-file "$settings/server.env" --env-file "$release/release.env" \
     --project-directory "$release" --file "$release/compose.unified.yaml" up -d --wait --no-build --pull never >"$work/first.log" 2>&1 || { cat "$work/first.log"; fail "the first server did not start"; }
 finds 0.00.11 160 "$old"
-setpriv --reuid=$uid --regid=$uid --clear-groups "$work/update-fixture" serve "$work/shop" $hub > "$work/serve.log" &
+setpriv --reuid=$uid --regid=$uid --clear-groups "$work/update-fixture" serve "$work/shop" "${hub#http://}" > "$work/serve.log" &
 serving=$!
 for ((i = 0; i < 50; i++)); do grep -q listening "$work/serve.log" && break; sleep 0.1; done
 pass
@@ -603,4 +603,25 @@ finds "$ours" "$number" "$old"
 publish 0.00.50 $((number + 2)) "$old"
 pass
 finds 0.00.50 $((number + 2)) "$old"
+echo '== without GitHub the versions come from a folder that the settings name'
+kill "$serving" && wait "$serving" 2>/dev/null || true
+serving=
+echo "MUSELENS_RELEASES_ADDRESS=file://$work/shop" >> "$home/settings/operator.env"
+hub=settings
+publish 0.00.51 $((number + 3)) "$old"
+# The app is still on its way there.
+mv "$work/shop/MuseLens.dmg" "$work/app"
+head -c 5000 "$work/app" > "$work/shop/MuseLens.dmg"
+chmod 644 "$work/shop/MuseLens.dmg"
+pass
+finds 0.00.50 $((number + 2)) "$old"
+[[ $(status problem) == unreachable ]] || fail 'half a file is no reason to wait'
+cp "$work/app" "$work/shop/MuseLens.dmg"
+pass
+finds 0.00.51 $((number + 3)) "$old"
+[[ $(status apps) == $((number + 3)) && -z $(status problem) ]] || fail 'the apps from a folder'
+printf ' ' >> "$work/shop/manifest.json"
+pass
+finds 0.00.51 $((number + 3)) "$old"
+[[ $(status problem) == not_genuine ]] || fail 'a changed release in the folder'
 echo 'Server update checks passed'

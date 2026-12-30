@@ -409,6 +409,11 @@ New versions come from the repository that `release.json` names. `MUSELENS_RELEA
 `operator.env` names another one, as its API address: `https://…/repos/<owner>/<name>`. A program
 from before this setting refuses the file, so take the line out before going back to one.
 
+Without GitHub they come from a folder: `file:///srv/muselens-releases`, with every file of one
+release as it was published, `manifest.json` and its signature last. The operator account has to be
+able to read it. The signature, the hashes and the numbers are checked as always. The programs of
+0.00.70 and before refuse such an address.
+
 `muselens-ops install` makes these folders. The units come once, as the operator account:
 
 ```sh

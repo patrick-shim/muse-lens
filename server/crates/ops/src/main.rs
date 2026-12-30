@@ -150,11 +150,8 @@ async fn work(
         }
         ConfiguredOperation::Update { home, token_file } => {
             use muselens_ops::update;
-            let releases = update::GitHub {
-                address: settings.releases_address.clone(),
-                token_file,
-                work: home.join("updates/work"),
-            };
+            let releases =
+                update::from_place(&settings.releases, token_file, home.join("updates/work"));
             let host = update::DockerHost {
                 home: home.clone(),
                 settings: &settings,
@@ -163,7 +160,7 @@ async fn work(
                 home,
                 keys: muselens_release::TrustedKeys::built_in()
                     .map_err(|_| Error::internal("The built-in update keys are unusable."))?,
-                releases: &releases,
+                releases: &*releases,
                 host: &host,
                 patience: update::Patience::default(),
             }

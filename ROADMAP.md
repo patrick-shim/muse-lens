@@ -181,8 +181,9 @@
     받음(`muselens server app-settings`의 `caption_model`, `ollama_address`, `limit_rest_hours`).
     쉬는 시간은 계정을 지키는 값이라 화면에 없고 8시간보다 짧게 할 수 없음
   - 인스타그램 자체의 주소는 설정이 아니라 언어마다 한곳에 있음. DB 함수의 것은 다음 DB 변경 때
-- GitHub 없이 자동 업데이트를 끝까지 해 보기: 서버의 업데이트 프로그램이 폴더에 둔 게시물도 읽게 함.
-  서명, 해시, 번호 확인은 GitHub에서 받은 것과 같은 코드를 지나고, 서명 키를 쓰려면 주인의 허락이 필요함
+- [x] GitHub 없이 자동 업데이트를 끝까지 해 보기: 서버의 업데이트 프로그램이 폴더에 둔 게시물도 읽음
+  (`MUSELENS_RELEASES_ADDRESS=file://…`). 서명, 해시, 번호 확인은 GitHub에서 받은 것과 같은 코드를 지남
+  (`server/tests/server-update.sh`)
 
 끝난 것으로 보는 기준
 
