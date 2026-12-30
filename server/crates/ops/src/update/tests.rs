@@ -23,6 +23,8 @@ struct Machine {
     busy: bool,
     still: bool,
     log: Vec<String>,
+    /// What the apps were told of while a file came.
+    coming: Option<i64>,
     /// Steps that fail, by the text they leave in the log.
     broken: Vec<String>,
 }
@@ -68,6 +70,7 @@ impl World {
                 busy: false,
                 still: false,
                 log: Vec::new(),
+                coming: None,
                 broken: Vec::new(),
             }),
             shop: Mutex::default(),
@@ -204,7 +207,11 @@ impl Releases for World {
         package: &Package,
         path: &Path,
     ) -> std::result::Result<(), UpdateProblem> {
-        self.machine().log.push(format!("fetch {}", package.file));
+        let coming = self.shelf().status().and_then(|status| status.coming);
+        let mut machine = self.machine();
+        machine.log.push(format!("fetch {}", package.file));
+        machine.coming = coming.map(|app| app.build);
+        drop(machine);
         // As GitHub answers for a file that a release does not have.
         let shop = self.shop.lock().unwrap();
         let file = shop.files.get(&package.file);
@@ -312,8 +319,11 @@ async fn a_new_release_is_installed_and_then_offered_to_apps() {
 async fn a_release_that_was_installed_by_hand_is_offered_to_apps_too() {
     let world = World::new();
     world.publish(160, OLD);
-    assert_eq!(world.pass().await.apps, Some(160));
+    let status = world.pass().await;
+    assert_eq!((status.apps, status.coming), (Some(160), None));
     assert_eq!(world.log(), ["fetch MuseLens.dmg"]);
+    // Said while it came, also when the server itself stays.
+    assert_eq!(world.machine().coming, Some(160));
     assert_eq!(world.shelf().offered().unwrap().build, 160);
     assert_eq!(world.finds(), (Some(160), OLD.into(), 160));
     let status = world.pass().await;

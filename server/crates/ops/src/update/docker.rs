@@ -24,7 +24,7 @@ const IMAGE: &str = "muselens-backend";
 pub(super) const COMPOSE: &str = "compose.unified.yaml";
 /// Settings that stay when the release changes.
 pub(super) const SERVER_SETTINGS: &str = "settings/server.env";
-/// The settings of the operator's programs. The backup and the caption source read them too.
+/// The settings of the operator's programs. The backup reads them too.
 pub(super) const OPERATOR_SETTINGS: &str = "settings/operator.env";
 /// The settings that a release brings.
 pub(super) const RELEASE_SETTINGS: &str = "release.env";

@@ -58,6 +58,24 @@ test('the program is renewed in its folder', (t) => {
   }
 });
 
+test('a renewed program is started, and once more when the system ended it', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'captions-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const helpers = join(folder, 'Helpers');
+  mkdirSync(helpers);
+  writeFileSync(join(helpers, NAMES.ours), 'new');
+  writeFileSync(join(folder, 'config.json'), '{}');
+  let begun = 0;
+  const captions = new CaptionFolder(folder, helpers, NAMES, () => void begun++, [1, 5]);
+  captions.renew();
+  await new Promise((done) => setTimeout(done, 200));
+  assert.equal(begun, 2);
+  // It is the same one now.
+  captions.renew();
+  await new Promise((done) => setTimeout(done, 200));
+  assert.equal(begun, 2);
+});
+
 test('photos without a caption are told with their reason and tried again when the owner asks', (t) => {
   const folder = mkdtempSync(join(tmpdir(), 'captions-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));

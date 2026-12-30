@@ -232,10 +232,32 @@ test('the owner can see whether this is the newest version', async (t) => {
   assert.deepEqual(seen(), ['unknown', '새 버전을 확인하지 못했습니다']);
   a.updater.answered('{"state":"none"}\n');
   assert.deepEqual(seen(), ['latest', '최신 버전입니다']);
+  a.updater.answered('{"state":"coming","version":"0.00.12"}\n');
+  assert.deepEqual(seen(), ['fetching', '0.00.12 버전을 서버가 준비하는 중입니다']);
   a.updater.answered('{"state":"off"}\n');
   assert.equal(a.updater.view().state, 'unknown');
   a.updater.answered(`{"state":"fetching","version":"0.00.12"}\n${ready}\n`);
   assert.deepEqual(seen(), ['ready', '0.00.12 버전이 나왔습니다']);
+});
+
+test('a version that the server gets ready is looked for sooner, also when the server is away once', async (t) => {
+  const a = app(t, { ready: false });
+  const later = (minutes) => {
+    a.at.now += minutes * 60_000;
+    a.updater.tick();
+  };
+  const coming = '{"state":"coming","version":"0.00.12"}';
+  a.updater.look();
+  await until(() => a.updater.view().state === 'latest');
+  for (const answer of [coming, '{"state":"failed","problem":"server"}']) {
+    a.updater.answered(coming);
+    a.updater.answered(answer);
+    const before = a.calls().length;
+    later(1);
+    assert.equal(a.calls().length, before);
+    later(1);
+    await until(() => a.calls().length === before + 1 && a.updater.view().state === 'latest');
+  }
 });
 
 test('a release is told of while its bytes come', async (t) => {

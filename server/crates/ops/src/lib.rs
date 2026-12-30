@@ -3,7 +3,5 @@ pub mod base;
 pub mod readiness;
 
 pub mod backup;
-#[cfg(feature = "library-sync")]
-pub mod library_sync;
 pub mod observation;
 pub mod update;

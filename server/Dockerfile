@@ -39,21 +39,20 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
         export CARGO_TARGET_DIR=/trial CARGO_INCREMENTAL=1 CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16; \
     fi; \
     RUSTFLAGS="-D warnings" cargo build --locked --release --jobs "${MUSELENS_BUILD_JOBS}" --workspace --bins \
-       --features muselens-media/decoders,muselens-ops/library-sync \
+       --features muselens-media/decoders \
     && if [ -n "${MUSELENS_TRIAL}" ]; then \
         mkdir -p target/release && find /trial/release -maxdepth 1 -type f -name 'muselens*' -executable -exec cp -t target/release {} + \
         && mv /trial/sources.new /trial/sources; \
     fi \
     && ./target/release/muselens-notices \
        --target "$(rustc -vV | sed -n 's/^host: //p')" \
-       --features muselens-media/decoders,muselens-ops/library-sync \
+       --features muselens-media/decoders \
        --cargo Cargo.toml=muselens-http --cargo Cargo.toml=muselens-media --cargo Cargo.toml=muselens-ops --cargo Cargo.toml=muselens-cli \
        --file CLIP=crates/core/src/captions/clip/LICENSE \
        --output /source/THIRD-PARTY-NOTICES.txt
 
 FROM scratch AS compact-operations
 COPY --from=build /source/target/release/muselens-ops /muselens-ops
-COPY --from=build /source/target/release/muselens-caption-source /muselens-caption-source
 
 FROM ${RUNTIME_IMAGE} AS runtime
 ARG APP_UID=1000
@@ -92,7 +91,6 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* /usr/share/gcc/python /usr/share/gdb/auto-load
 USER ${APP_UID}:${APP_GID}
 COPY --from=build /source/target/release/muselens-core-worker /usr/local/bin/muselens-core-worker
-COPY --from=build /source/target/release/muselens-sync-library /usr/local/bin/muselens-sync-library
 COPY --from=build /source/target/release/muselens /usr/local/bin/muselens
 COPY --from=build /source/THIRD-PARTY-NOTICES.txt /usr/local/share/doc/muselens/
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=5 \

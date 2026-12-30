@@ -108,7 +108,6 @@
 |---|---|
 | `base` | 운영 설정, 손에 쥔 파일과 폴더, 다른 프로그램 부르기 |
 | `readiness` | 지금 해도 되는지: 비밀번호 파일, 약속의 사본, DB의 역할, 도는 일 |
-| `library_sync` | 옛 보관함을 기록과 맞추기 |
 | `observation` | 읽기만 하는 점검 |
 | `backup` | 백업: `creation` 만들기, `verification` 확인, `names` 이름, `bound` 쥐고 있는 파일, `retention` 지우기, `copies` 다른 디스크, `restoring` 되살리기 |
 | `update` | 업데이트: `finding` 찾기, `replacing` 바꾸기, `going_back` 되돌리기, `folders` 풀어 둔 폴더 |

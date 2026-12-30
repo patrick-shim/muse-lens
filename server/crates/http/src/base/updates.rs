@@ -105,6 +105,17 @@ impl Updates {
         Ok(AppUpdates {
             make_way: self.holds_work().await?,
             offered: self.shelf.as_ref().and_then(Shelf::offered),
+            // At rest the updater left it, for example because it did not work. And while it waits
+            // for the owner, nothing is on its way.
+            coming: self
+                .living()
+                .filter(|status| {
+                    !matches!(
+                        status.state,
+                        UpdateState::UpToDate | UpdateState::WaitingForOwner
+                    )
+                })
+                .and_then(|status| status.coming),
             contract: Contract::SERVER,
         })
     }
@@ -275,7 +286,7 @@ mod tests {
             .tell(
                 &serde_json::from_value(json!({
                     "seen_at":seen,"state":state,"apps":apps,"problem_build":162,
-                    "problem":"went_back",
+                    "problem":"went_back","coming":{"version":"0.00.13","build":162},
                     "next":{"version":"0.00.13","build":162,"notes":[],"changes_database":true}
                 }))
                 .unwrap(),
@@ -310,6 +321,7 @@ mod tests {
             AppUpdates {
                 make_way: false,
                 offered: None,
+                coming: None,
                 contract: Contract::SERVER,
             }
         );
@@ -327,7 +339,10 @@ mod tests {
                 "{state:?} {ago}"
             );
             assert_eq!(updates.admits_captions().await.unwrap(), !held);
-            assert_eq!(updates.for_apps().await.unwrap().make_way, held);
+            let said = updates.for_apps().await.unwrap();
+            assert_eq!(said.make_way, held);
+            let comes = held;
+            assert_eq!(said.coming.map(|app| app.build), comes.then_some(162));
             assert!(updates.admit_job(&old).await.is_ok());
         }
         let updates = told(folder.path(), 0, UpdateState::WaitingForWork, None);

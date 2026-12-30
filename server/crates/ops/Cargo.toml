@@ -7,21 +7,11 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-library-sync = ["muselens-media/decoders", "dep:rusqlite"]
 native-operator-tests = []
 
 [[test]]
 name = "gateway_contract"
 required-features = ["native-operator-tests"]
-
-[[bin]]
-name = "muselens-caption-source"
-path = "src/bin/muselens-caption-source.rs"
-
-[[bin]]
-name = "muselens-sync-library"
-path = "src/bin/muselens-sync-library.rs"
-required-features = ["library-sync"]
 
 [dependencies]
 async-trait.workspace = true
@@ -35,7 +25,6 @@ muselens-terminal.workspace = true
 clap.workspace = true
 chrono.workspace = true
 hex.workspace = true
-rusqlite = { workspace = true, optional = true }
 rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
