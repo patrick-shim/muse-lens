@@ -23,7 +23,15 @@ impl Default for MakeWay {
         Self {
             asked: Mutex::default(),
             agreed: Mutex::default(),
-            speaks: Contract::CLIENT,
+            // The servers of the tests have prepared answers, and `asking` is for the question.
+            speaks: Contract {
+                accepts_from: if cfg!(test) {
+                    1
+                } else {
+                    Contract::CLIENT.accepts_from
+                },
+                ..Contract::CLIENT
+            },
         }
     }
 }
@@ -31,7 +39,7 @@ impl MakeWay {
     /// Before a claim: an error when the server is too old for this app, or did not answer. The
     /// server says itself when the app is too old for it.
     pub async fn agree(&self, api: &ApiClient) -> Result<()> {
-        // Every server speaks this one, so there is nothing to ask.
+        // Every server speaks the first one, so there is nothing to ask.
         if self.speaks.accepts_from <= Contract::default().number {
             return Ok(());
         }

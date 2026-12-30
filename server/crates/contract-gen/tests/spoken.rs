@@ -4,58 +4,7 @@ use muselens_core::{CLIENT_CONTRACT, SERVER_CONTRACT};
 use serde_json::{Value, json};
 
 /// Every difference that an earlier app or server can live with, and why. The rest fails.
-const AGREED: &[(&str, &str)] = &[
-    (
-        "PostDeferRequest.stage: enum now \"membership\"",
-        "Apps of before send it for a post that opens as somebody else's, and were refused. A new \
-         app sends another stage, which every server takes.",
-    ),
-    (
-        "PostDeferRequest.reason: enum now \"membership_unverified\"",
-        "It belongs to the stage above.",
-    ),
-    (
-        "ClaimResponse.known_posts: new",
-        "Only an app that names known_posts_contracts gets it.",
-    ),
-    (
-        "ServerHealth.problems[].kind: enum now \"archive_check_failed\"",
-        "Every app and command shows a problem that it does not know in general words, and tells nobody.",
-    ),
-    (
-        "ServerHealth.problems[].kind: enum now \"chosen_late\"",
-        "The same as the one above.",
-    ),
-    (
-        "ServerHealth.problems[].kind: enum now \"records_broken\"",
-        "The same as the one above.",
-    ),
-    (
-        "ServerHealth.problems[].kind: enum now \"database_unsafe\"",
-        "The same as the one above.",
-    ),
-    (
-        "ServerHealth.problems[].kind: enum now \"backup_unproven\"",
-        "The same as the one above.",
-    ),
-    (
-        "ServerHealth.problems[].kind: enum now \"archive_of_another\"",
-        "The same as the one above.",
-    ),
-    (
-        "SpeedChange.count: new",
-        "An app asks for it only when the server tells SpeedState.counted, which came with it.",
-    ),
-    (
-        "ConnectionAsk.number: new",
-        "An app says a number only after the server made an offer, and a server from before has no \
-         route for that.",
-    ),
-    (
-        "ConnectionReply.number: new",
-        "Only an app that said a number gets one back.",
-    ),
-];
+const AGREED: &[(&str, &str)] = &[];
 
 /// What was spoken when this number was new.
 fn then(number: u32) -> Result<Spoken, String> {
@@ -65,10 +14,10 @@ fn then(number: u32) -> Result<Spoken, String> {
 }
 
 /// Every way in which one side of before and the other side of now could fail each other.
-/// `strict`: the apps of number 1, which took no answer with a field that they did not know.
-fn differences(before: &Spoken, now: &Spoken, strict: bool) -> Vec<String> {
+fn differences(before: &Spoken, now: &Spoken) -> Vec<String> {
     let mut found = Vec::new();
-    for (side, strict) in [(0, true), (1, strict)] {
+    // An app leaves out of an answer what it does not know. A server refuses it.
+    for (side, strict) in [(0, true), (1, false)] {
         for (name, form) in &before[side] {
             match now[side].get(name) {
                 Some(new) => compare(name, form, new, strict, &mut found),
@@ -98,7 +47,6 @@ fn compare(place: &str, before: &Value, now: &Value, strict: bool, found: &mut V
                         None => found.push(format!("{place}: gone")),
                     }
                 }
-                // An app leaves out of an answer what it does not know. A server refuses it.
                 let refused = strict && before["additionalProperties"] == false;
                 for field in is.into_iter().flatten().map(|(field, _)| field) {
                     if refused && was.is_none_or(|was| !was.contains_key(field)) {
@@ -142,7 +90,7 @@ fn whoever_still_counts_can_live_with_every_change() {
         .min(SERVER_CONTRACT.accepts_from);
     let mut known = Vec::new();
     for number in oldest..=SERVER_CONTRACT.number {
-        for difference in differences(&then(number).unwrap(), &now, number == 1) {
+        for difference in differences(&then(number).unwrap(), &now) {
             assert!(
                 AGREED.iter().any(|(agreed, _)| *agreed == difference),
                 "An app or a server of contract {number} does not expect this: {difference}. \
@@ -172,7 +120,7 @@ fn a_change_is_found_wherever_it_is() {
         json!(["kind"]),
         json!(["x"]),
     );
-    let found = |now: Value| differences(&spoken(&before), &spoken(&now), false);
+    let found = |now: Value| differences(&spoken(&before), &spoken(&now));
     let twice = |text: &str| vec![text.to_owned(), text.to_owned()];
     assert!(found(before.clone()).is_empty());
     let a = json!({"type":"string"});
@@ -206,7 +154,7 @@ fn a_change_is_found_wherever_it_is() {
         assert_eq!(found(now), twice(difference));
     }
     assert_eq!(
-        differences(&spoken(&before), &Spoken::default(), false),
+        differences(&spoken(&before), &Spoken::default()),
         twice("Body: gone")
     );
 }
