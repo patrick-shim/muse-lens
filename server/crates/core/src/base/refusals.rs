@@ -35,12 +35,12 @@ words! {
         /// Give the job back, get it anew and read what the server has of it. When the same
         /// comes back, as `PassProfile`.
         LookAgain = "look_again",
-        /// Go on without this post, photo or note. A later run comes back to it.
+        /// Continue without this post, photo or note. A later run comes back to it.
         LeaveOut = "leave_out",
         /// Nothing of this run can go on. Let it go and begin a new one of the same profiles.
         /// What was stored stays, so nothing is brought twice.
         BeginAnew = "begin_anew",
-        /// Go on with the next profile and say what this one lacks.
+        /// Continue with the next profile and say what this one lacks.
         PassProfile = "pass_profile",
         /// Only a newer app can do this.
         UpdateApp = "update_app",

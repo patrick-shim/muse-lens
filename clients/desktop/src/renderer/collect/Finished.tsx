@@ -29,7 +29,7 @@ export function Finished({ photos, onOpen }: { photos: readonly FinishedPhoto[];
               onFocus={() => setOver(photo.id)}
               onClick={() => onOpen(photo.id)}
             >
-              {photo.state !== 'done' && <em>{photo.state === 'writing' ? say('Writing') : say('Waits for caption')}</em>}
+              {photo.state !== 'done' && <em>{photo.state === 'writing' ? say('Writing') : say('Queued')}</em>}
             </PhotoButton>
           </li>
         ))}

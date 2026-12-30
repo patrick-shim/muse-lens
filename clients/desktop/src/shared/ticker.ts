@@ -53,7 +53,7 @@ function workItems(view: AppView, now: Date): TickerItem[] {
       parts:
         working && !pause
           ? [{ value: step ? DOING[step] : say('In progress') }]
-          : [{ value: why ? situation(why).title : sentence(view, now) }, ...(goesOn && why ? [{ value: say('goes on {when}', { when: atTime(new Date(goesOn), now) }) }] : [])],
+          : [{ value: why ? situation(why).title : sentence(view, now) }, ...(goesOn && why ? [{ value: say('continues {when}', { when: atTime(new Date(goesOn), now) }) }] : [])],
       tone: working && !pause ? 'ok' : run.state === 'needs_you' ? 'hot' : 'warn',
     },
   ];

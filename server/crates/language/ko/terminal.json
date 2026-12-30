@@ -4,7 +4,7 @@
   "seconds": "초",
   "Longest time to wait with --wait, in seconds": "--wait으로 기다릴 가장 긴 시간(초)",
   "Wait until it has ended": "끝날 때까지 기다리기",
-  "{what} Nothing has been changed yet. Add --yes to go on.": "{what} 아직 아무것도 바꾸지 않았습니다. 이대로 하려면 --yes를 붙이세요.",
+  "{what} Nothing has been changed yet. Add --yes to continue.": "{what} 아직 아무것도 바꾸지 않았습니다. 이대로 하려면 --yes를 붙이세요.",
   "None": "없음",
   "There was no answer in time": "제때 답이 없었습니다",
   "No network leads to that address": "그 주소까지 가는 네트워크가 없습니다",

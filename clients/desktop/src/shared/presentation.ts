@@ -26,10 +26,10 @@ export function goesOn(situation: Situation | undefined, when: number, now: numb
   return say('{goesOn} ({why}{left} left)', { goesOn: goesOnAt(when, now), why: why ? `${why}, ` : '', left: countdown((when - now) / 1000) });
 }
 /** The same time without the rest of it, for a place that shows a clock beside it. */
-export const goesOnAt = (when: number, now: number) => say('It goes on by itself {when}', { when: atTime(new Date(when), new Date(now)) });
+export const goesOnAt = (when: number, now: number) => say('It continues by itself {when}', { when: atTime(new Date(when), new Date(now)) });
 /** What goes on then, when it is not the photos yet. */
 export const listsNote = ({ postsFrom }: NonNullable<Run['lists']>, now: number) =>
-  postsFrom === undefined ? say('It then goes on reading the list of posts first.') : say('It then goes on reading only the list of posts, and photos come from {when} on.', { when: until(new Date(postsFrom), new Date(now)) });
+  postsFrom === undefined ? say('It then continues reading the list of posts first.') : say('It then continues reading only the list of posts, and photos come from {when} on.', { when: until(new Date(postsFrom), new Date(now)) });
 /** How much of the day is used up. It counts for the login, whatever profile is chosen. */
 export const dayNote = ({ opened, most }: NonNullable<Run['day']>) => say('In the last 24 hours {opened} posts were opened, which uses up the {most} of a day.', { opened: count(opened), most: count(most) });
 /** Where the owner answers what Instagram asks on another site. */
@@ -60,7 +60,7 @@ const choiceLabel = (choice: PhotoChoice) => PHOTO_CHOICES.find((c) => c.value =
 /** Work keeps the choice it began with, so with another one it is told when that begins to hold. */
 export function choiceNote(work: PhotoChoice, running: boolean, everyone: boolean): string {
   const kept = say('the choice ‘{choice}’ from its start', { choice: choiceLabel(work) });
-  return say('It counts {from}. {present}', { from: everyone ? say('from the next profile on') : say('from the next collection on'), present: running ? say('The profile that is being collected now keeps {kept} to its end.', { kept }) : say('Stopped work keeps {kept} when it goes on.', { kept }) });
+  return say('It counts {from}. {present}', { from: everyone ? say('from the next profile on') : say('from the next collection on'), present: running ? say('The profile that is being collected now keeps {kept} to its end.', { kept }) : say('Stopped work keeps {kept} when it continues.', { kept }) });
 }
 /** The same beside the work itself. */
 export const workChoice = ({ choice }: AppView) => (choice?.note && choice.work ? say('Photos to collect: the choice ‘{choice}’ from its start.', { choice: choiceLabel(choice.work) }) : undefined);
@@ -80,7 +80,7 @@ export function sentence(view: AppView, now = new Date()): string {
   const when = run.until === undefined ? undefined : new Date(run.until);
   switch (run.state) {
     case 'working':
-      if (run.pause) return say('Resting, goes on {when}', { when: atTime(new Date(run.pause.until), now) });
+      if (run.pause) return say('Resting, continues {when}', { when: atTime(new Date(run.pause.until), now) });
       return `${who} ${run.postsTotal === undefined ? say('looking for posts') : say('posts {done}/{all}', { done: count(run.postsDone), all: count(run.postsTotal) })}`.trim();
     case 'paused':
       return say('It is paused');
@@ -118,7 +118,7 @@ export function menuEntries(view: AppView, now = new Date()): MenuEntry[] {
   if (state === 'working' || state === 'waiting') entries.push({ label: say('Pause'), action: 'pause' });
   if ((state === 'paused' || state === 'needs_you') && view.engine.unfinished?.canResume !== false)
     entries.push({ label: say('Continue'), action: 'resume' });
-  if (state === 'waiting') entries.push({ label: say('Do not go on by itself'), action: 'cancel-wait' });
+  if (state === 'waiting') entries.push({ label: say('Do not continue by itself'), action: 'cancel-wait' });
   if (state === 'idle' || state === 'done') entries.push({ label: say('Get new photos'), action: 'collect' });
   entries.push(
     { label: say('Gallery'), action: 'server-screen', apart: true },
@@ -194,7 +194,7 @@ export const holding = ({ state }: AppView['run']) => state === 'working' || sta
 
 /** What taking up another profile does with the present work. */
 export const changing = ({ until }: AppView['run']) =>
-  say('The present work is kept as it is and can go on later.{rest}', { rest: until === undefined ? '' : say(' All computers share the rest, so the new profile is collected after it, too.') });
+  say('The current work is kept as it is and can continue later.{rest}', { rest: until === undefined ? '' : say(' All computers share the rest, so the new profile is collected after it, too.') });
 
 /** How many things of the server are not as they should be, for the menu. */
 export function worries(health: AppView['health']) {

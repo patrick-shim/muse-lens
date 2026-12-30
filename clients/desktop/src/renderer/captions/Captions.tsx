@@ -67,7 +67,7 @@ function Offered({ offers, locked }: { offers: Offers; locked: boolean }) {
           </>
         }
       >
-        {say('This is from the settings of the server. {until} Address {address}, model {model}', { until: changed ? say('Until then the present model goes on.') : say('No photos are sent before you allow it.'), address, model })}
+        {say('This is from the settings of the server. {until} Address {address}, model {model}', { until: changed ? say('Until then the current model continues.') : say('No photos are sent before you allow it.'), address, model })}
       </Notice>
     );
   });
@@ -184,9 +184,9 @@ function Ready({ captions, offers, place, open, setOpen }: { captions: CaptionsV
         value={mode}
         onChange={(next) => choose(next, order)}
         options={[
-          { value: 'auto', icon: 'wand-sparkles', title: say('Choose by itself'), text: say('It uses {place} first and passes on to another computer when that is slow', { place }), recommended: true },
+          { value: 'auto', icon: 'wand-sparkles', title: say('Automatic'), text: say('It uses {place} first and passes on to another computer when that is slow', { place }), recommended: true },
           { value: 'own', icon: 'laptop', title: say('Only {place}', { place }), text: say('Photos are not sent to another computer, even when it is slow') },
-          { value: 'chosen', icon: 'hand', title: say('I choose'), text: say('Always only the computers you set') },
+          { value: 'chosen', icon: 'hand', title: say('Choose myself'), text: say('Always only the computers you set') },
         ]}
       />
       {saved.length > 0 && (
@@ -199,7 +199,7 @@ function Ready({ captions, offers, place, open, setOpen }: { captions: CaptionsV
             computers={rows}
             scale={scale}
             limit={limit}
-            limitText={(seconds) => (seconds >= scale ? say('Choose by itself when slow') : say('Pass on when slower than {seconds} sec', { seconds }))}
+            limitText={(seconds) => (seconds >= scale ? say('Automatic, even when slow') : say('Pass on when slower than {seconds} sec', { seconds }))}
             {...(captions.locked ? {} : { onLimit: setLimit })}
             {...(captions.locked ? {} : { onOrder: setOrder })}
           />
@@ -210,7 +210,7 @@ function Ready({ captions, offers, place, open, setOpen }: { captions: CaptionsV
           <span>
             <Icon name="check" />
           </span>
-          {say('If only {place} is left, it goes on even when slow. If there is no computer at all, captions wait and go on once one is back.', { place })}
+          {say('If only {place} is left, it continues even when slow. If there is no computer at all, captions wait and continue once one is back.', { place })}
         </p>
       )}
       <Written captions={captions} />

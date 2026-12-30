@@ -110,7 +110,7 @@ fn consent(
         return agreed(yes, what, facts);
     };
     person.tell(&what).map_err(unheard)?;
-    let answer = person.ask(say!("Go on? [y/N]")).map_err(unheard)?;
+    let answer = person.ask(say!("Continue? [y/N]")).map_err(unheard)?;
     if is_yes(&answer) {
         return Ok(());
     }

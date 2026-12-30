@@ -35,7 +35,7 @@ export function whyNot(state: HostState, code: CommandReply['code']): Refusal {
     case 'browser_quarantined':
       return [say('The Instagram page has stopped and cannot be used any more. Quit the app and open it again. The collected photos stay as they are.')];
     case 'account_switch_failed':
-      return [say('It could not sign out of the present account. Try once more.')];
+      return [say('It could not sign out of the current account. Try once more.')];
   }
   if (!connection.bootstrapSelected) return unconnected();
   switch (code) {

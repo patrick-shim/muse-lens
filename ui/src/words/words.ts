@@ -49,7 +49,7 @@ export function reason(which: Situation): string {
   return [...sentences, youCan].filter(Boolean).join(' ');
 }
 
-const UNKNOWN_WAIT = inEachLanguage(() => ({ tone: 'ok' as const, label: say('Waiting'), title: say('It waits for its turn'), doing: say('It goes on {when}.', { when: '{when}' }) }));
+const UNKNOWN_WAIT = inEachLanguage(() => ({ tone: 'ok' as const, label: say('Waiting'), title: say('It waits for its turn'), doing: say('It continues {when}.', { when: '{when}' }) }));
 /** The words for a waiting job, with a `label` that fits in a list. */
 export function waiting(reason: WaitReason, when?: Date, now?: Date): Words & { label: string } {
   // A newer server can have a reason that this app or page does not know. It waits all the same.

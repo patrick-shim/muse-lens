@@ -126,7 +126,7 @@ pub const APP_SETTINGS: &[AppSetting] = &[
         name: "auto_resume",
         kind: Kind::Switch,
         default: Default::Switch(true),
-        words: "Go on collecting when the app starts",
+        words: "Continue collecting when the app starts",
         applies: Applies::NextStart,
     },
     AppSetting {

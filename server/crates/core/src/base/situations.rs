@@ -80,52 +80,52 @@ said! {
     Situation {
         TooManyRequests "too_many_requests" Warn
             "Instagram is refusing requests for now"
-            "Resting to protect the account. It goes on by itself {when}.";
+            "Resting to protect the account. It continues by itself {when}.";
         TooManyRequestsOpen "too_many_requests_open" Warn
             "Instagram is refusing requests for now"
-            "The server does not know yet when it goes on."
+            "The server does not know yet when it continues."
             youcan "Please look at the app on the computer that was collecting.";
         Pace "pace" Warn
             "Going slowly to protect the account"
-            "It goes on by itself {when}.";
+            "It continues by itself {when}.";
         PaceDay "pace_day" Ok
             "The day's posts are done, so the app is resting"
-            "Instagram did not refuse anything. There is a limit for each day to protect the account. Collecting goes on by itself {when}."
+            "Instagram did not refuse anything. There is a limit for each day to protect the account. Collecting continues by itself {when}."
             youcan "The daily limit counts for the Instagram account, so another profile does not change it. You can see it under the daily limit in the settings.";
         PaceDayLowered "pace_day_lowered" Ok
             "The day's posts are done, so the app is resting"
-            "Nothing is refused right now. Instagram refused requests before, so the daily limit was lowered to protect the account. Collecting goes on by itself {when}."
+            "Nothing is refused right now. Instagram refused requests before, so the daily limit was lowered to protect the account. Collecting continues by itself {when}."
             youcan "The daily limit counts for the Instagram account, so another profile does not change it. It doubles after every 7 days of collecting without trouble, and is back to normal after about 14 days at most.";
         Hours "hours" Ok
             "It is resting time now"
-            "Photos are collected only at the hours that you set. It goes on by itself {when}."
+            "Photos are collected only at the hours that you set. It continues by itself {when}."
             youcan "You can change the hours in the settings.";
         Rest "rest" Ok
             "Taking a short rest"
-            "It goes on by itself {when}.";
+            "It continues by itself {when}.";
         Network "network" Warn
             "The internet connection was lost"
-            "It goes on where it stopped once it is connected again."
+            "It continues where it stopped once it is connected again."
             youcan "Please check the Wi-Fi or the network cable.";
         ServerAway "server_away" Warn
             "The server cannot be reached"
             "The app keeps trying to connect. Everything collected is safe."
-            youcan "If this goes on, check that the server is on and that you are connected to your home network or VPN.";
+            youcan "If this continues, check that the server is on and that you are connected to your home network or VPN.";
         DatabaseAway "database_away" Bad
             "The server cannot reach the database"
             "Saving stopped so that no photo is lost, and the server keeps trying to connect. Everything collected is safe."
             youcan "Check that the computer with the database is on and has free disk space. If that does not help, check that PostgreSQL is running.";
         ServerStarting "server_starting" Warn
             "The server is starting"
-            "It goes on by itself in a moment."
+            "It continues by itself in a moment."
             youcan "If nothing changes after a few minutes, look at the logs of the server.";
         NetworkAway "network_away" Warn
             "The internet connection was lost"
-            "It goes on by itself once it is connected again. Everything collected is safe."
-            youcan "If this goes on, check the internet connection of this computer.";
+            "It continues by itself once it is connected again. Everything collected is safe."
+            youcan "If this continues, check the internet connection of this computer.";
         EngineAgain "engine_again" Warn
             "The program that collects photos ended unexpectedly"
-            "It starts again by itself and goes on where it stopped. Everything collected is safe."
+            "It starts again by itself and continues where it stopped. Everything collected is safe."
             youcan "If it keeps ending, the app stops and tells you.";
         EngineSilent "engine_silent" Warn
             "The app could not ask how the server is"
@@ -133,7 +133,7 @@ said! {
             youcan "If you keep seeing this, restart the app.";
         PageAgain "page_again" Warn
             "The Instagram page stopped responding"
-            "The app opens the page again by itself and goes on where it stopped. Everything collected is safe."
+            "The app opens the page again by itself and continues where it stopped. Everything collected is safe."
             youcan "If it keeps stopping, the app rests and tells you.";
         Again "again" Warn
             "The work stopped halfway, so the app is resting for a moment" "It tries again by itself soon, from where it stopped. Everything collected is safe."
@@ -148,7 +148,7 @@ said! {
             youcan "Check that the NAS is on, then press Continue.";
         SignIn "sign_in" Bad
             "Please sign in to Instagram"
-            "It goes on where it stopped once you have signed in."
+            "It continues where it stopped once you have signed in."
             youcan "Sign in on the Instagram page in the app.";
         OtherLogin "other_login" Bad
             "Another account is signed in to Instagram"
@@ -165,7 +165,7 @@ said! {
         GaveUp "gave_up" Bad
             "Instagram keeps refusing requests"
             "The app tried three more times and does not start by itself any more."
-            youcan "Leave it for about a day, then start it yourself. It goes on where it stopped.";
+            youcan "Leave it for about a day, then start it yourself. It continues where it stopped.";
         RateLimitStopped "rate_limit_stopped" Bad
             "Instagram is refusing requests for now"
             "Collecting stopped to protect the account and does not start again by itself."
@@ -186,7 +186,7 @@ said! {
             "No profile is collected twice.";
         OwnRunEnding "own_run_ending" Ok
             "Getting ready to take over the collection"
-            "Once the server has closed the last connection, it goes on by itself where it stopped, within 2 minutes.";
+            "Once the server has closed the last connection, it continues by itself where it stopped, within 2 minutes.";
         ComputerNotAnswering "computer_not_answering" Warn
             "The computer that was collecting does not answer"
             "Everything collected is safe."
@@ -197,7 +197,7 @@ said! {
         ProfileOff "profile_off" Ok
             "This profile is turned off"
             "What was collected so far stays as it is."
-            youcan "Turn the profile on again to go on.";
+            youcan "Turn the profile on again to continue.";
         Saving "saving" Ok
             "Photos are still being saved"
             "The collected photos are being put on the NAS.";
@@ -206,13 +206,13 @@ said! {
             "It can start {when}.";
         NoCaptionComputer "no_caption_computer" Warn
             "No computer writes captions"
-            "Only the captions wait, and photos are still collected. Captions go on once a computer is back."
+            "Only the captions wait, and photos are still collected. Captions continue once a computer is back."
             youcan "Please turn on a caption computer.";
         CaptionsNoServer "captions_no_server" Warn
             "The caption program cannot reach the server"
-            "Only the captions wait, and photos are still collected. The remaining captions go on by themselves once the server is reached again."
-            youcan "If this goes on while the server is on, open System Settings on the Mac, then Privacy & Security, Local Network, and turn on MuseLens and muselens-captions."
-            windows "If this goes on while the server is on, check that this PC is on the same network as the server and that no security program blocks MuseLens or muselens-captions.";
+            "Only the captions wait, and photos are still collected. The remaining captions continue by themselves once the server is reached again."
+            youcan "If this continues while the server is on, open System Settings on the Mac, then Privacy & Security, Local Network, and turn on MuseLens and muselens-captions."
+            windows "If this continues while the server is on, check that this PC is on the same network as the server and that no security program blocks MuseLens or muselens-captions.";
         CaptionsNoOllama "captions_no_ollama" Warn
             "Ollama, which writes the captions, was not found"
             "Only the captions wait, and photos are still collected."
@@ -231,7 +231,7 @@ said! {
             youcan "Open the app again. If it still stops, a file of the app is damaged, so install the app again.";
         Updating "updating" Ok
             "The server is under maintenance or changing to a new version"
-            "It goes on by itself where it stopped when that is done.";
+            "It continues by itself where it stopped when that is done.";
         UpdateRequired "update_required" Bad
             "This app is out of date"
             "It does not collect until it is updated."
@@ -243,7 +243,7 @@ said! {
         ServerUnread "server_unread" Bad
             "The answer of the server could not be read"
             "The server is on, but the app did not understand its answer. You did nothing wrong, the collected photos are safe, and the app checks again by itself."
-            youcan "If this goes on, update both the app and the server.";
+            youcan "If this continues, update both the app and the server.";
         ServerBusy "server_busy" Bad
             "The server could not finish the work before this"
             "The app waited long for its turn and then stopped. Everything collected is safe."
@@ -265,7 +265,7 @@ said! {
             youcan "Please start it again on the server's screen.";
         Turn "turn" Ok
             "It waits for its turn"
-            "It goes on once the server has finished the work before this.";
+            "It continues once the server has finished the work before this.";
         StorageOff "storage_off" Bad
             "Saving to the NAS is turned off"
             "There is no place for the photos, so none are collected."
@@ -273,7 +273,7 @@ said! {
         UnfinishedBefore "unfinished_before" Bad
             "This profile has unfinished work"
             "No profile is collected twice."
-            youcan "Choose this profile again in the list of profiles to go on.";
+            youcan "Choose this profile again in the list of profiles to continue.";
         TakenOver "taken_over" Bad
             "Another computer took over this work"
             "This computer stopped so that nothing is collected twice."
@@ -285,7 +285,7 @@ said! {
         PageChanged "page_changed" Bad
             "The Instagram page seems to have changed"
             "Not a single post could be read, so the app stopped. The app may need a fix. Everything collected is safe."
-            youcan "Update the app to the newest version, then press Continue. If that does not help, collecting can go on once the app has been fixed.";
+            youcan "Update the app to the newest version, then press Continue. If that does not help, collecting can continue once the app has been fixed.";
         ProfilePrivate "profile_private" Bad
             "This profile is private, so its posts cannot be seen"
             "Only followers can see them, so the account signed in to the app has to follow it. The collected photos are safe."
@@ -293,7 +293,7 @@ said! {
         ProfileGone "profile_gone" Bad
             "There is no profile with this name on Instagram"
             "It was renamed or deleted. The collected photos are safe."
-            youcan "Look up its present name on Instagram, then rename this profile in the Profiles menu.";
+            youcan "Look up its current name on Instagram, then rename this profile in the Profiles menu.";
         ProfileReplaced "profile_replaced" Bad
             "None of the posts collected before are on this profile"
             "Somebody else may be using this name now, so the app stopped and collected nothing."
@@ -304,7 +304,7 @@ said! {
             youcan "Press Continue to try again.";
         DiskFull "disk_full" Bad
             "This computer has no free space"
-            "The app stopped so that no photo is lost. Everything collected is safe, and it goes on by itself once there is space."
+            "The app stopped so that no photo is lost. Everything collected is safe, and it continues by itself once there is space."
             youcan "Free up more than 1 GB of disk space. If nothing changes after a few minutes, press Continue.";
         FilesUnreadable "files_unreadable" Bad
             "The app cannot use its files on this computer"
@@ -336,11 +336,11 @@ said! {
             youcan "Check the server address and connect again.";
         EngineEnded "engine_ended" Bad
             "The program that collects photos ended unexpectedly"
-            "It could not go on by itself, so it stopped. Everything collected is safe."
+            "It could not continue by itself, so it stopped. Everything collected is safe."
             youcan "Open the app again and press Continue to go on where it stopped.";
         PageEnded "page_ended" Bad
             "The Instagram page keeps stopping"
-            "It could not go on by itself, so it stopped. Everything collected is safe."
+            "It could not continue by itself, so it stopped. Everything collected is safe."
             youcan "Open the app again and press Continue to go on where it stopped.";
         ServerMoved "server_moved" Bad
             "The server does not take requests at this address"
@@ -361,10 +361,10 @@ said! {
         ServerSettings "server_settings" Bad
             "The collection settings of the server are not ready"
             "They are missing or from an old version, so nothing new is collected. Everything collected is safe."
-            youcan "Turn on new collection settings on the server's administration screen. Profiles that stopped halfway can still go on now.";
+            youcan "Turn on new collection settings on the server's administration screen. Profiles that stopped halfway can still continue now.";
         SavedFull "saved_full" Bad
             "There is no room for more paused work"
-            "Up to 256 paused collections can be kept, so the present one could not be put aside. Everything collected is safe."
+            "Up to 256 paused collections can be kept, so the current one could not be put aside. Everything collected is safe."
             youcan "Press Continue to finish the present work. After that you can choose another profile.";
         ListLimited "list_limited" Bad
             "There are more posts than the list may hold"
@@ -372,7 +372,7 @@ said! {
             youcan "Raise the limit of posts read at once on the server's administration screen. Other profiles can be collected now.";
         ServerDisagrees "server_disagrees" Bad
             "The records of the server and the app do not match"
-            "The server did not let this work go on, so it stopped. Everything collected is safe."
+            "The server did not let this work continue, so it stopped. Everything collected is safe."
             youcan "Press Continue to try again. If it stops again, collect another profile first and make a diagnostic report on the Status screen.";
         Problem "problem" Bad
             "It stopped for an unknown reason"
@@ -437,7 +437,7 @@ news! {
         NoticeUnclear "notice_unclear" Warn "Instagram asked to try again later without saying why, so the app rests for 10 minutes and looks once more";
         ServerAwaited "server_awaited" Warn "Waiting for the answer of the server";
         Woke "woke" Ok "Going on after waking from sleep";
-        ClockOff "clock_off" Warn "The clock of this computer is {count} min off from the server's. Collecting goes on by the time of the server";
+        ClockOff "clock_off" Warn "The clock of this computer is {count} min off from the server's. Collecting continues by the time of the server";
         WorkUnknown "work_unknown" Warn "Cleared the record of earlier work that the server does not have. The next start checks from the beginning and does not save photos twice";
         WorkDamaged "work_damaged" Warn "Put aside a damaged record of earlier work that could not be read. The next start checks from the beginning and does not save photos twice";
         ServerRenewed "server_renewed" Ok "Waiting while the server changes to a new version";

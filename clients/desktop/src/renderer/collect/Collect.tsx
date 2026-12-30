@@ -63,7 +63,7 @@ export function Collect({ view, go }: { view: AppView; go: Go }) {
       >
         <CaptionUse engine={engine} onOpen={() => go('captions')} />
         {canStop && (
-          <Button icon="square" disabled={run.step === 'stop' || engine.switching} title={say('Stop and choose another profile. This one can go on later.')} onClick={() => ask({ type: 'stop' })}>
+          <Button icon="square" disabled={run.step === 'stop' || engine.switching} title={say('Stop and choose another profile. This one can continue later.')} onClick={() => ask({ type: 'stop' })}>
             {say('Stop')}
           </Button>
         )}
@@ -115,7 +115,7 @@ export function Collect({ view, go }: { view: AppView; go: Go }) {
               {engine.pageOpen ? <BrowserSlot /> : <Opening run={run} engine={engine} who={who} />}
             </Panel>
           ) : (
-            <Panel title={say('Photos saved lately')} className="latest">
+            <Panel title={say('Recently saved photos')} className="latest">
               {photos.latest.length > 0 ? (
                 <PhotoTiles label={say('Latest photos of {who}: {photos}', { who, photos: photos.latest.length })} photos={photos.latest} />
               ) : (
@@ -169,7 +169,7 @@ function Told({ notice: { tone, icon, title, words, action }, go }: { notice: Sc
 function PageUse({ engine: { byHand, instagram }, children }: { engine: EngineView; children: ReactNode }) {
   return (
     <span className="page-use">
-      {byHand === 'soon' ? <span className="page-doing">{say('It opens after the present photo is finished')}</span> : children}
+      {byHand === 'soon' ? <span className="page-doing">{say('It opens after the current photo is finished')}</span> : children}
       {byHand ? (
         <Button {...(byHand === 'open' ? { icon: 'check' as const } : {})} onClick={() => ask({ type: 'close-instagram' })}>
           {byHand === 'open' ? say('Done with the page') : say('Do not open')}
@@ -219,7 +219,7 @@ function Profiles({ view: { engine }, onProfiles }: { view: AppView; onProfiles:
         label={say('Profile')}
         items={offered(engine)}
         value={engine.selected}
-        locked={engine.switching ? say('The present work is being put aside.') : undefined}
+        locked={engine.switching ? say('The current work is being put aside.') : undefined}
         onPick={(name) => ask(name ? { type: 'select-profile', name } : { type: 'all-profiles' })}
       />
     </Panel>

@@ -76,7 +76,7 @@ pub fn agreed(yes: Consent, what: impl Into<String>, facts: Value) -> Done {
         return Ok(());
     }
     let message = say!(
-        "{what} Nothing has been changed yet. Add --yes to go on.",
+        "{what} Nothing has been changed yet. Add --yes to continue.",
         what = what.into()
     );
     Err(Failure::new(Exit::Owner, "confirmation_needed", message).with(facts))

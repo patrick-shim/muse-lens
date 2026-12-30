@@ -16,13 +16,13 @@ pub(crate) enum Order {
         /// Name or number. Its app has to be running
         computer: String,
     },
-    /// Let a paused computer go on. The collecting hours and the daily limit still hold
+    /// Let a paused computer continue. The collecting hours and the daily limit still hold
     Resume {
         /// Name or number. Its app has to be running
         computer: String,
     },
     /// Let the app of that computer change to the new version that it has. It stops its work
-    /// and goes on with it afterwards
+    /// and continues with it afterwards
     Update {
         /// Name or number. Its app has to be running
         computer: String,
@@ -60,7 +60,7 @@ pub(crate) async fn answered(
                 &json!({"computer": row["id"], "ordered": ordered}),
                 || match order {
                     "pause" => say!("{name} paused collecting.", name),
-                    "resume" => say!("{name} goes on.", name),
+                    "resume" => say!("{name} continues.", name),
                     _ => say!("{name} began to change to the new version.", name),
                 },
             );

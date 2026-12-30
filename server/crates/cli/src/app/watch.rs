@@ -390,10 +390,10 @@ pub(super) fn words(view: &Value) -> String {
     }
     add(say!("Until"), ends(&run["until"]));
     add(say!("Tries again"), ends(&run["triesAt"]));
-    add(say!("Rests before it goes on"), ends(&run["restsUntil"]));
+    add(say!("Rests before it continues"), ends(&run["restsUntil"]));
     if let Some(lists) = run["lists"].as_object() {
         add(
-            say!("What goes on then"),
+            say!("What continues then"),
             match lists.get("postsFrom") {
                 Some(from) => say!(
                     "Only the list of posts, and photos from {time} on",
@@ -553,14 +553,14 @@ pub(super) async fn until(
     let end = tokio::select! {
         end = tokio::time::timeout(Duration::from_secs(seconds), follow) => end,
         _ = crate::interrupted() => return Err(Failure::new(
-            Exit::Late, "interrupted", say!("Waiting was stopped. The app goes on."))),
+            Exit::Late, "interrupted", say!("Waiting was stopped. The app continues."))),
     };
     match end {
         Ok(end) => end.map(|()| last),
         Err(_) => Err(Failure::new(
             Exit::Late,
             "still_working",
-            say!("It did not end in time. The app goes on."),
+            say!("It did not end in time. The app continues."),
         )
         .with(json!({"run": last["run"]}))),
     }

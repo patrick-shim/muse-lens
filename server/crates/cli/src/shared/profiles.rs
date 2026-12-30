@@ -130,7 +130,7 @@ pub(crate) enum ProfileCommand {
         #[arg(long, requires = "posts")]
         slide: Option<u32>,
         /// Of the photos that the app saved, get those narrower than this again when
-        /// Instagram has a larger one. The present files stay, and photos that you added
+        /// Instagram has a larger one. The current files stay, and photos that you added
         /// or edited are not touched
         #[arg(
             long,

@@ -15,7 +15,7 @@ export function Enroll({ joining }: { joining: Joining }) {
           <p className="sui-muted">{say('Taking back the request to connect.')}</p>
         ) : joining.digits ? (
           <>
-            <p className="sui-muted">{say("Under 'Computers' on the server screens, check that the number is the same and press 'Accept'. Then it goes on by itself.")}</p>
+            <p className="sui-muted">{say("Under 'Computers' on the server screens, check that the number is the same and press 'Accept'. Then it continues by itself.")}</p>
             <output className="enroll-digits" aria-label={say('Number to compare {digits}', { digits: [...joining.digits].join(' ') })}>
               {joining.digits.slice(0, 3)} {joining.digits.slice(3)}
             </output>
@@ -44,7 +44,7 @@ export function Enroll({ joining }: { joining: Joining }) {
           {joining.problem}
         </Notice>
       )}
-      <p className="sui-muted">{say('Enter the address of the server and accept this computer on the server screens. That is all. {more}', { more: joining.server ? say('If only the address of a server you used before has changed, it goes on right away without being accepted.') : say('All other settings come from the server.') })}</p>
+      <p className="sui-muted">{say('Enter the address of the server and accept this computer on the server screens. That is all. {more}', { more: joining.server ? say('If only the address of a server you used before has changed, it continues right away without being accepted.') : say('All other settings come from the server.') })}</p>
       <TextField label={say('Address of the server')} note={say('The address that you use to open the server screens in the browser. You can paste it as it is.')} value={address} autoFocus autoComplete="off" spellCheck={false} onChange={(e) => setAddress(e.target.value)} />
       <TextField label={say('Name of this computer')} note={say('The server screens show this name.')} value={computer} maxLength={64} onChange={(e) => setComputer(e.target.value)} />
       <Button tone="primary" type="submit" disabled={!address.trim() || !computer.trim()}>

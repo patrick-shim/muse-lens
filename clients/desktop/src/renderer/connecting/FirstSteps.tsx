@@ -26,7 +26,7 @@ export function FirstSteps({ view: { engine, signedIn }, go }: { view: AppView; 
     },
     {
       title: say('Get new photos'),
-      text: signedIn ? say('One button gets only the new photos.') : say('The first time, the login page of Instagram opens. Sign in there yourself, and collecting goes on.'),
+      text: signedIn ? say('One button gets only the new photos.') : say('The first time, the login page of Instagram opens. Sign in there yourself, and collecting continues.'),
       done: false,
     },
   ];
