@@ -22,6 +22,8 @@ const BETWEEN: u8 = 2;
 const KEYLESS: u8 = 3;
 const DATABASE_AWAY: u8 = 4;
 const FORGOT: u8 = 5;
+/// Encrypts, and its pages take no sign-in there: 0.00.60 and 0.00.61.
+const PLAIN_PAGES: u8 = 6;
 
 struct Server {
     address: SocketAddr,
@@ -124,8 +126,12 @@ async fn answer(
         _ => (200, json!({"ok": true})),
     };
     let body = body.to_string();
+    let screens = match (path.as_str(), is) {
+        (PATH, PLAIN_PAGES) => String::new(),
+        _ => format!("{SCREENS}: encrypted\r\n"),
+    };
     let answer = format!(
-        "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\n{screens}Connection: close\r\n\r\n{body}",
         body.len()
     );
     let _ = stream.write_all(answer.as_bytes()).await;
@@ -223,7 +229,7 @@ async fn the_screens_open_with_the_key_of_the_server_and_no_other() {
     client.screens().await.unwrap();
     let asked = was(true, PATH, false);
     assert_eq!(server.heard(), [asked.clone(), asked]);
-    for is in [FROM_BEFORE, KEYLESS] {
+    for is in [FROM_BEFORE, KEYLESS, PLAIN_PAGES] {
         server.is.store(is, Ordering::SeqCst);
         assert_eq!(client.screens().await.unwrap(), (&*plain, None));
     }

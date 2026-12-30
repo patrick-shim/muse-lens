@@ -15,6 +15,11 @@ pub type Nonce = [u8; 32];
 /// SHA-256 of the public key of the server, in the form that a certificate has it.
 pub type ServerKeyHash = [u8; 32];
 
+/// On the answer of a server that also takes a sign-in and changes from its own pages when they are
+/// shown with this key. No part of the body, as an earlier app refuses one that it does not know.
+/// It counts only once the server vouched for its key.
+pub const SCREENS: &str = "x-muselens-screens";
+
 fn vouching(stored: &[u8], computer: Uuid, nonce: &Nonce, server: &ServerKeyHash) -> Hmac<Sha256> {
     let mut mac = Hmac::<Sha256>::new_from_slice(stored).expect("HMAC takes a key of any size");
     mac.update(b"muselens-server-key-v1\0");

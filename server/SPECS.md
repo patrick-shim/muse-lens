@@ -120,7 +120,8 @@ gateway believes that only from the container itself.
   both know already. [API.md](API.md#encryption) has the steps.
 - The app shows the screens of the server over the encrypted connection. Each time it opens them the
   server vouches for its key anew, and the window takes this key only. It never goes on without
-  encryption because of an error; only a server from before opens in the browser. The pages get
+  encryption because of an error; only a server from before opens in the browser, also
+  one that came back because its update failed. The pages get
   nothing of the app or the computer, and lead to no other address.
 - Browsers use the owner's domain, whose proxy has a certificate that they know.
 
