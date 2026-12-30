@@ -505,6 +505,6 @@ test('the committed build is the build of the sources', async (t) => {
   await promisify(execFile)(process.execPath, [script, fresh]);
   const list = async (dir) => [...(await readdir(dir)), ...(await readdir(join(dir, 'assets')))].sort();
   assert.deepEqual(await list(committed), await list(fresh));
-  for (const file of ['index.html', 'pages.css', 'assets.rs'])
+  for (const file of ['index.html', 'icon.svg', 'pages.css', 'assets.rs'])
     assert.equal(await readFile(join(committed, file), 'utf8'), await readFile(join(fresh, file), 'utf8'));
 });

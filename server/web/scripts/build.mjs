@@ -70,6 +70,7 @@ const pages = await build({
   logLevel: 'warning',
 });
 await writeFile(`${out}/pages.css`, pages.outputFiles.find(({ path }) => path.endsWith('.css')).text);
+await writeFile(`${out}/icon.svg`, await readFile(at('src/base/icon.svg')));
 
 const names = (await readdir(`${out}/assets`)).sort();
 const one = (pattern) => {

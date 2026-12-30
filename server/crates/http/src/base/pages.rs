@@ -103,7 +103,7 @@ fn template_value(value: &Value) -> minijinja::Value {
 pub(crate) fn files<S: Clone + Send + Sync + 'static>() -> Routes<S> {
     Routes::new()
         .get("/static/icon.svg", || async {
-            let icon = include_bytes!("../../../../web/src/base/icon.svg");
+            let icon = include_bytes!("../../../../web/dist/icon.svg");
             ([(header::CONTENT_TYPE, "image/svg+xml")], icon).into_response()
         })
         .get("/static/style.css", || async {
