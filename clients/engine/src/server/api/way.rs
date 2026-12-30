@@ -41,6 +41,8 @@ pub(super) struct Way {
 }
 enum Now {
     Unasked,
+    /// It could not be asked then, and why.
+    Failed(std::time::Instant, Error),
     Encrypted(Client),
     Plain(std::time::Instant),
 }
@@ -123,6 +125,7 @@ impl Way {
     /// The beginning of a request. Nothing secret went out when this fails.
     pub(super) async fn request(&self, method: Method, path: &str) -> Result<RequestBuilder> {
         let plain = |method| self.plain.request(method, format!("{}{path}", self.server));
+        let came = std::time::Instant::now();
         let mut now = self.now.lock().await;
         let Some((computer, credential)) = &self.known else {
             return Ok(match &*now {
@@ -140,13 +143,23 @@ impl Way {
             if path == PROBE {
                 return Ok(plain(method));
             }
+            // Whoever waited here meanwhile hears the same, and not one after the other.
+            if let Now::Failed(at, error) = &*now
+                && *at >= came
+            {
+                return Err(error.clone());
+            }
             match self.shown(*computer, credential).await {
                 Ok(client) => *now = Now::Encrypted(client),
                 Err(Not::Able) => {
                     *now = Now::Plain(std::time::Instant::now());
                     return Ok(plain(method));
                 }
-                Err(not) => return Err(not.error()),
+                Err(not) => {
+                    let error = not.error();
+                    *now = Now::Failed(std::time::Instant::now(), error.clone());
+                    return Err(error);
+                }
             }
         }
         let Now::Encrypted(client) = &*now else {

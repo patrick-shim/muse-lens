@@ -245,6 +245,18 @@ async fn nobody_there_is_not_a_reason_to_go_without_encryption() {
     assert!(more.await.is_err(), "it was tried without");
 }
 #[tokio::test]
+async fn requests_that_wait_together_hear_together_that_nobody_answers() {
+    let server = Server::start(BETWEEN).await;
+    let client = server.client();
+    let all = tokio::join!(ask(&client), ask(&client), ask(&client));
+    for ended in [all.0, all.1, all.2] {
+        assert_eq!(ended.unwrap_err().kind, Kind::Transport);
+    }
+    assert_eq!(server.heard(), [was(true, PATH, false)]);
+    server.is.store(ENCRYPTS, Ordering::SeqCst);
+    ask(&client).await.unwrap();
+}
+#[tokio::test]
 async fn a_connection_code_goes_encrypted_when_the_server_can() {
     let enroll = "/api/v1/agents/enroll";
     for (is, encrypted) in [(ENCRYPTS, true), (FROM_BEFORE, false), (KEYLESS, false)] {
