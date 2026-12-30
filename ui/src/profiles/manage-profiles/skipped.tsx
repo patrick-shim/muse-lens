@@ -7,11 +7,12 @@ import { count, date } from '../../words/format';
 import type { Problem, ProfileRequests } from '../requests';
 import { isProblem } from '../requests';
 import { nextTry, requestProblem, skipped } from '../../words/words';
+import { say } from '../../words/say';
 
 /** Only what does not come again by itself is worth a request. */
 const canBeAsked = ({ next }: SkippedPost) => next === 'later' || next === 'on_request';
 const why = ({ missing_photos, reason }: SkippedPost) =>
-  missing_photos > 0 ? `사진 ${count(missing_photos)}장이 NAS에 없습니다` : skipped(reason ?? '');
+  missing_photos > 0 ? say('{count} photo is not on the NAS|{count} photos are not on the NAS', { count: count(missing_photos) }) : skipped(reason ?? '');
 
 export function Skipped({ profile, requests }: { profile: number; requests: ProfileRequests }) {
   const [list, setList] = useState<SkippedPage>();
@@ -50,12 +51,12 @@ export function Skipped({ profile, requests }: { profile: number; requests: Prof
 
   if (!problem && !list?.total) return null;
   return (
-    <section className="manage-skipped" aria-label="건너뛴 포스트" aria-busy={busy}>
+    <section className="manage-skipped" aria-label={say('Skipped posts')} aria-busy={busy}>
       <div>
-        <h3>건너뛴 포스트{list ? ` ${count(list.total)}개` : ''}</h3>
+        <h3>{list ? say('{count} skipped post|{count} skipped posts', { count: count(list.total) }) : say('Skipped posts')}</h3>
         {(list?.posts.some(canBeAsked) || list?.next_cursor) && (
           <Button icon="rotate-ccw" disabled={busy} onClick={() => again([])}>
-            모두 다시 받기
+            {say('Collect all again')}
           </Button>
         )}
       </div>
@@ -70,8 +71,8 @@ export function Skipped({ profile, requests }: { profile: number; requests: Prof
                 <span>{nextTry(post.next)}</span>
               </div>
               {canBeAsked(post) && (
-                <Button tone="quiet" disabled={busy} aria-label={`${post.post} 다시 받기`} onClick={() => again([post.post])}>
-                  다시 받기
+                <Button tone="quiet" disabled={busy} aria-label={say('Collect {post} again', { post: post.post })} onClick={() => again([post.post])}>
+                  {say('Collect again')}
                 </Button>
               )}
             </li>
@@ -80,7 +81,7 @@ export function Skipped({ profile, requests }: { profile: number; requests: Prof
       )}
       {list?.next_cursor && (
         <Button disabled={busy} onClick={more}>
-          더 보기 ({count(list.posts.length)} / {count(list.total)})
+          {say('Show more ({shown} / {all})', { shown: count(list.posts.length), all: count(list.total) })}
         </Button>
       )}
     </section>

@@ -168,7 +168,7 @@ fn table(facts: &Value) -> String {
             };
             let name = text(name) + if connected { "" } else { " (연결 끊김)" };
             rows.push(
-                json!({"computer": name, "name": setting.name, "words": setting.words,
+                json!({"computer": name, "name": setting.name, "words": setting.words(),
                 "value": said(&held["value"]), "from": from}),
             );
         }

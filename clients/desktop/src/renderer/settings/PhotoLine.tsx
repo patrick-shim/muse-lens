@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button, Dialog, DragLine, Empty, PageHead, Panel, Photo, PhotoCard, PhotoCards, ProblemNotice, ProgressBar, Segmented, Stat, Tag, count } from '../../../../../ui/src';
-import { TRIALS } from '../../../../../server/generated/situations';
+import { TRIALS } from '../../../../../ui/src/words/situations';
 import { compare, keeping, saves, stopAt, stops } from '../../shared/line';
 import type { ChoiceView, TrialView } from '../../shared/view';
 import { ask } from '../parts/bridge';

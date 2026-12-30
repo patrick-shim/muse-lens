@@ -4,7 +4,7 @@ import { ticks } from '../../host/base/ticks';
 import type { Host, HostState, Live } from '../../host/base/types';
 import { ownState } from '../../shared/computers';
 import type { AppView, Command, CommandAnswer, Feature, ProfileRequest } from '../../shared/view';
-import { TRIALS } from '../../../../../server/generated/situations';
+import { TRIALS } from '../../../../../ui/src/words/situations';
 import { Own } from '../base/own';
 import { CaptionChanges } from '../captions/caption-changes';
 import { changesCaptions } from '../captions/captions';

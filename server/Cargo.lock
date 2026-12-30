@@ -2023,6 +2023,7 @@ dependencies = [
  "clap_complete",
  "futures-util",
  "muselens-core",
+ "muselens-language",
  "muselens-logs",
  "muselens-terminal",
  "reqwest",
@@ -2039,6 +2040,7 @@ name = "muselens-contract-gen"
 version = "0.0.70"
 dependencies = [
  "muselens-core",
+ "muselens-language",
  "schemars",
  "serde",
  "serde_json",
@@ -2058,6 +2060,7 @@ dependencies = [
  "hex",
  "hmac",
  "jsonschema",
+ "muselens-language",
  "rand 0.9.2",
  "regex",
  "rustix",
@@ -2107,6 +2110,13 @@ dependencies = [
  "tracing",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "muselens-language"
+version = "0.0.70"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

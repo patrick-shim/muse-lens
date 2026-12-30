@@ -137,7 +137,8 @@ export function checks(layers, server, files) {
   // They have tests of their own, and the server only hands them out.
   const screens = under('server/web/dist/');
   const everything = but(any(under('server/', 'clients/shared/', 'clients/desktop/src/', 'scripts/check-server.sh'), (file) => /^[^/]+$/.test(file)));
-  const contracts = under('server/generated/', 'server/contracts/', 'release.json');
+  // The screens read the Korean of the words of core from the catalog itself.
+  const contracts = under('server/generated/', 'server/contracts/', 'server/crates/language/ko/', 'release.json');
   const known = {
     tidy: () => true,
     plans: of('plans', crates('postgres', 'ops')), backup: of('backup', reached.ops),
@@ -152,7 +153,7 @@ export function checks(layers, server, files) {
   const piece = (name) => ({ name, reads: any(of(name, reached[name]), contracts), server: true });
   const app = any(under('clients/', 'ui/', 'server/web/', 'scripts/', 'functions.oxlintrc.json'), contracts, under('server/crates/cli/app-commands.txt', 'server/crates/logs/src/fields.rs', 'server/crates/core/src/account-names.json'));
   const compiled = but(any(under('clients/', 'ui/', 'scripts/', 'tests/', 'server/web/', 'server/Cargo.', 'server/rust-toolchain.toml'), contracts, crates('cli', 'logs', 'release', 'contract-gen'), (file) => /^[^/]+\.(toml|json)$/.test(file)));
-  const engine = but(any((file) => file.startsWith('clients/engine/') && !file.startsWith('clients/engine/src/'), under('clients/shared/', 'clients/caption-engine/Cargo.toml', 'tests/soak/helpers/', 'server/contracts/', 'server/generated/', 'server/Cargo.'), (file) => /^server\/crates\/(?:core|logs|release)\/Cargo\.toml$/.test(file)));
+  const engine = but(any((file) => file.startsWith('clients/engine/') && !file.startsWith('clients/engine/src/'), under('clients/shared/', 'clients/caption-engine/Cargo.toml', 'tests/soak/helpers/', 'server/contracts/', 'server/generated/', 'server/Cargo.'), (file) => /^server\/crates\/(?:core|language|logs|release)\/Cargo\.toml$/.test(file)));
   // The tests in the sources by the parts that were chosen, and those beside them.
   const tested = (names) => {
     const parts = names.map((name) => name.slice('engine:'.length)).filter((name) => name !== 'whole');

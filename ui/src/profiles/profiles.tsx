@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Switch } from '../parts/controls';
 import { Avatar, PhotoStrip } from '../parts/display';
+import { say } from '../words/say';
 
 /**
  * One profile in a list. `photos` only on pages that open at home. `state` is what is
@@ -54,7 +55,7 @@ export function ProfileRow({
       <div className="sui-row-state">{state}</div>
       <div className="sui-row-end">
         {end}
-        {onEnabled && <Switch label={`${name} 수집`} checked={enabled} onChange={onEnabled} />}
+        {onEnabled && <Switch label={say('Collect {name}', { name })} checked={enabled} onChange={onEnabled} />}
       </div>
     </li>
   );

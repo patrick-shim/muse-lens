@@ -74,7 +74,7 @@ function behind() {
 const changed = (since, sources) => git('diff', '--no-ext-diff', '-I^ *"?version"?(:| =) "[0-9.]+(-trial)?",?$', since, '--',
   ...sources, ...NO_CHANGE.map(path => `:(exclude,glob)${path}`));
 /** The code of the server that is also in the programs of the app. */
-const SHARED = ['server/generated', 'server/Cargo.toml', 'server/Cargo.lock', ...['core', 'logs', 'release', 'terminal', 'cli'].map(crate => `server/crates/${crate}`)];
+const SHARED = ['server/generated', 'server/Cargo.toml', 'server/Cargo.lock', ...['core', 'language', 'logs', 'release', 'terminal', 'cli'].map(crate => `server/crates/${crate}`)];
 /** What is put into use has a build that never meant other code, or nobody could tell the two apart. */
 function used(part) {
   const {build} = release[part];

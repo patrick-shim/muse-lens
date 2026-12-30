@@ -1,6 +1,7 @@
 import { Icon, type IconName } from '../base/icons';
 import { radioKeys } from '../base/keys';
 import { Tag } from './display';
+import { say } from '../words/say';
 
 /** Answers that each need a sentence. */
 export function ChoiceCards<T extends string>({
@@ -46,7 +47,7 @@ export function ChoiceCards<T extends string>({
           </span>
           <span>
             <b>
-              {option.title} {option.recommended && <Tag tone="ok">추천</Tag>}
+              {option.title} {option.recommended && <Tag tone="ok">{say('Recommended')}</Tag>}
             </b>
             <span className="sui-small sui-muted">{option.text}</span>
           </span>

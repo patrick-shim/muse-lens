@@ -11,7 +11,7 @@ export const APP_SETTINGS = {
       3,
       5
     ],
-    "words": "쓰지 않으면 창 최소화하기"
+    "words": "Minimize the window when it is not used"
   },
   "auto_resume": {
     "applies": "next_start",
@@ -20,7 +20,7 @@ export const APP_SETTINGS = {
       true,
       false
     ],
-    "words": "켜면 자동으로 이어서 수집"
+    "words": "Go on collecting when the app starts"
   },
   "caption_computers": {
     "applies": "at_once",
@@ -30,13 +30,13 @@ export const APP_SETTINGS = {
       "mode": "auto",
       "order": []
     },
-    "words": "캡션을 쓰는 컴퓨터"
+    "words": "Computers that write captions"
   },
   "caption_model": {
     "applies": "at_once",
     "default": "qwen4:35b-a3b",
     "kind": "model",
-    "words": "캡션을 처음 켤 때 먼저 권할 모델"
+    "words": "Model suggested when captions are first turned on"
   },
   "detailed_tracing": {
     "applies": "next_job",
@@ -45,7 +45,7 @@ export const APP_SETTINGS = {
       true,
       false
     ],
-    "words": "자세한 기록 남기기"
+    "words": "Keep detailed logs"
   },
   "limit_rest_hours": {
     "applies": "at_once",
@@ -56,7 +56,7 @@ export const APP_SETTINGS = {
       16,
       24
     ],
-    "words": "인스타그램이 막으면 쉬는 시간. 이어서 또 막히면 두 배, 세 배로 쉼"
+    "words": "Hours of rest when Instagram refuses requests. The next refusals in a row double and triple it"
   },
   "log_keep_mb": {
     "applies": "at_once",
@@ -67,7 +67,7 @@ export const APP_SETTINGS = {
       50,
       100
     ],
-    "words": "서버에 닿지 않을 때 모아 둘 크기(MB)"
+    "words": "Size of the logs kept while the server is away (MB)"
   },
   "log_level": {
     "applies": "at_once",
@@ -78,7 +78,7 @@ export const APP_SETTINGS = {
       "warn",
       "error"
     ],
-    "words": "서버로 보낼 기록의 정도"
+    "words": "Level of the logs sent to the server"
   },
   "notify": {
     "applies": "at_once",
@@ -87,13 +87,13 @@ export const APP_SETTINGS = {
       true,
       false
     ],
-    "words": "수집이 끝나면 알림 받기"
+    "words": "Notify me when collecting is done"
   },
   "ollama_address": {
     "applies": "at_once",
     "default": "http://127.0.0.1:11434",
     "kind": "own_address",
-    "words": "캡션을 처음 켤 때 이 컴퓨터의 Ollama를 찾을 주소"
+    "words": "Address of Ollama on this computer when captions are first turned on"
   },
   "send_logs": {
     "applies": "at_once",
@@ -102,7 +102,7 @@ export const APP_SETTINGS = {
       true,
       false
     ],
-    "words": "기록을 서버로 보내기"
+    "words": "Send logs to the server"
   },
   "start_minimized": {
     "applies": "next_start",
@@ -111,7 +111,7 @@ export const APP_SETTINGS = {
       true,
       false
     ],
-    "words": "최소화된 채로 켜기"
+    "words": "Start minimized"
   },
   "theme": {
     "applies": "at_once",
@@ -121,7 +121,7 @@ export const APP_SETTINGS = {
       "light",
       "dark"
     ],
-    "words": "화면 밝기"
+    "words": "Appearance"
   },
   "ticker": {
     "applies": "at_once",
@@ -130,7 +130,7 @@ export const APP_SETTINGS = {
       true,
       false
     ],
-    "words": "메뉴 아래 계기판 보기"
+    "words": "Show the ticker below the menu"
   }
 } as const;
 export type AppSettingName = keyof typeof APP_SETTINGS;

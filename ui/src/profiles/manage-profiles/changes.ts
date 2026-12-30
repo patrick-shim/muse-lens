@@ -4,6 +4,7 @@ import type { Profile, ProfilePriority } from '../../../../server/generated/web-
 import type { useProfiles } from '../profile-list';
 import type { ProfileRequests } from '../requests';
 import { asProblem, labelOf, priorityName, said } from './words';
+import { say } from '../../words/say';
 
 export type Message = { tone: 'ok' | 'bad'; text: string; undo?: () => void };
 export type ProfileChanges = ReturnType<typeof useChanges>;
@@ -50,17 +51,17 @@ export function useChanges(
       profile,
       on ? 'resume' : 'pause',
       {},
-      (p) => `${labelOf(p)} 수집을 ${on ? '켰습니다' : '껐습니다'}.`,
+      (p) => on ? say('Collecting {name} is on.', { name: labelOf(p) }) : say('Collecting {name} is off.', { name: labelOf(p) }),
     );
   const prioritize = (profile: Profile, priority: ProfilePriority) =>
     void act(
       profile,
       'priority',
       { priority },
-      (p) => `${labelOf(p)} 우선순위: ${priorityName(p.priority)}. 다음 전체 수집부터 적용됩니다.`,
+      (p) => say('Priority of {name}: {priority}. It counts from the next collection of all on.', { name: labelOf(p), priority: priorityName(p.priority) }),
     );
   const restore = (profile: Profile) =>
-    void act(profile, 'restore', {}, (p) => `${labelOf(p)} 프로필을 다시 넣고 수집을 켰습니다.`);
+    void act(profile, 'restore', {}, (p) => say('{name} is back, and collecting it is on.', { name: labelOf(p) }));
 
   return { message, setMessage, busy, turn, prioritize, restore };
 }

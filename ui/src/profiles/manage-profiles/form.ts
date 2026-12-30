@@ -3,6 +3,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import type { Profile, ProfilePriority } from '../../../../server/generated/web-v1';
 import type { Problem, ProfileRequests } from '../requests';
 import { accountName, asProblem, labelOf, nameTrouble } from './words';
+import { say } from '../../words/say';
 
 /** An open profile, or a new one with the name to start from. */
 export type Editing = Profile | { newName: string };
@@ -120,8 +121,8 @@ export function useProfileForm({
         },
         (profile) =>
           ordered
-            ? `${labelOf(profile)} 프로필을 추가했습니다. 앱이 다음에 수집을 시작할 때부터 받습니다.`
-            : `${labelOf(profile)} 프로필을 추가했지만 우선순위는 저장하지 못했습니다. 목록에서 다시 골라 주세요.`,
+            ? say('{name} was added. It is collected from the next start of a collection on.', { name: labelOf(profile) })
+            : say('{name} was added, but its priority could not be saved. Choose it again in the list.', { name: labelOf(profile) }),
       );
       return;
     }
@@ -137,13 +138,13 @@ export function useProfileForm({
           ? now
           : requests.change('POST', `/${now.id}/priority`, { version: now.version, priority });
       },
-      (profile) => `${labelOf(profile)} 프로필을 저장했습니다. 다음 수집부터 적용됩니다.`,
+      (profile) => say('{name} was saved. It counts from the next collection on.', { name: labelOf(profile) }),
     );
   };
   const remove = () =>
     void run(
       () => requests.change('POST', `/${base!.id}/archive`, { version: base!.version }),
-      (profile) => `${labelOf(profile)} 프로필을 뺐습니다. 사진과 기록은 그대로 있습니다.`,
+      (profile) => say('{name} was removed. Its photos and records stay as they are.', { name: labelOf(profile) }),
       true,
     );
 

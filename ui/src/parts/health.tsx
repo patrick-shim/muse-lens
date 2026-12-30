@@ -1,8 +1,9 @@
 import type { HealthPart, PartHealth, Problem } from '../../../server/generated/web-v1';
-import { PARTS } from '../../../server/generated/situations';
+import { PARTS } from '../words/situations';
 import { Panel, Status } from './display';
 import { ago, count } from '../words/format';
 import { Icon, type IconName } from '../base/icons';
+import { say } from '../words/say';
 import { serverProblem } from '../words/words';
 
 const ICONS: Record<HealthPart, IconName> = { server: 'server', database: 'database', archive: 'hard-drive', backup: 'shield-check', captions: 'sparkles' };
@@ -13,7 +14,7 @@ const since = (at: string | null | undefined, now: Date) => (at && new Date(at) 
 /** How each part of the server does, side by side. One that nobody can tell of is shown so. */
 export function HealthPanel({ parts, now }: { parts: readonly PartHealth[]; now: Date }) {
   return (
-    <ul className="sui-health" aria-label="서버의 상태">
+    <ul className="sui-health" aria-label={say('State of the server')}>
       {(Object.keys(ICONS) as HealthPart[]).map((part) => {
         const known = parts.find((one) => one.part === part);
         const when = since(known?.at, now);
@@ -23,7 +24,7 @@ export function HealthPanel({ parts, now }: { parts: readonly PartHealth[]; now:
             <Status tone={known?.tone ?? 'off'}>
               <b>{PARTS[part]}</b>
             </Status>
-            <p>{known?.text ?? '지금은 알 수 없습니다'}</p>
+            <p>{known?.text ?? say('Not known at the moment')}</p>
             {when && <small>{when}</small>}
           </li>
         );
@@ -36,8 +37,8 @@ export function HealthPanel({ parts, now }: { parts: readonly PartHealth[]; now:
 export function ProblemPanel({ problems, now }: { problems: readonly Problem[]; now: Date }) {
   if (problems.length === 0) return null;
   return (
-    <Panel title={`문제 ${count(problems.length)}건`}>
-      <ul className="sui-problems" aria-label="문제">
+    <Panel title={say('{count} problem|{count} problems', { count: count(problems.length) })}>
+      <ul className="sui-problems" aria-label={say('Problems')}>
         {problems.map((problem, index) => {
           const { title, text } = serverProblem(problem);
           const when = since(problem.at, now);
