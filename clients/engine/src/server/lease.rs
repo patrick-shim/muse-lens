@@ -161,10 +161,20 @@ impl Lease {
     pub async fn unanswered(&self) -> bool {
         self.state.lock().await.unanswered
     }
-    pub async fn progress(&self, value: Value) -> Result<()> {
+    /// What the next heartbeat tells of the work. The server keeps only the last word of a run, so
+    /// how far the posts are stays in it while an album or the list is read.
+    pub async fn progress(&self, mut value: Value) -> Result<()> {
         self.check().await?;
         muselens_core::base::security::reject_sensitive_json(&value)?;
-        self.state.lock().await.progress = value;
+        let mut state = self.state.lock().await;
+        for name in ["post", "total"] {
+            if value.get(name).is_none()
+                && let Some(known) = state.progress.get(name)
+            {
+                value[name] = known.clone();
+            }
+        }
+        state.progress = value;
         Ok(())
     }
     pub async fn wait(&self, seconds: f64) -> Result<()> {

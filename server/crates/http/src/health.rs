@@ -301,6 +301,23 @@ impl HealthReader for Health {
     }
 }
 
+/// The numbers of a computer's own screen come before those that its heartbeats brought.
+fn as_said(progress: &mut Progress) {
+    for computer in &progress.computers {
+        let Some(work) = computer.said.as_ref().and_then(|said| said.work.as_ref()) else {
+            continue;
+        };
+        for job in &mut progress.running {
+            if work.posts.is_some()
+                && job.computer == computer.name
+                && job.username == work.username
+            {
+                (job.post, job.posts) = (work.post, work.posts);
+            }
+        }
+    }
+}
+
 /// The progress of the work together with the health of the server and what the computers say.
 pub(crate) struct WithHealth {
     pub(crate) work: Arc<dyn ProgressReader>,
@@ -317,6 +334,7 @@ impl ProgressReader for WithHealth {
         for computer in &mut progress.computers {
             computer.said = computer.id.and_then(|id| self.board.said(id));
         }
+        as_said(&mut progress);
         Ok(progress)
     }
     async fn watermarks(&self) -> Result<Watermarks> {
@@ -335,6 +353,8 @@ mod tests {
     use super::*;
 
     use muselens_core::contracts::web::{HealthTone, TodayCounts};
+    use serde_json::{Value, json};
+    use uuid::Uuid;
 
     struct Nothing;
     #[async_trait]
@@ -387,6 +407,31 @@ mod tests {
             Ok(self.0.borrow().clone())
         }
     }
+    #[test]
+    fn work_that_runs_shows_the_numbers_of_the_screen_it_runs_at() {
+        let shown = |said: Value| {
+            let mut progress: Progress = serde_json::from_value(json!({
+                "running":[{"job_id":Uuid::nil(),"profile_id":1,"username":"sample.account",
+                    "computer":"Fixture PC","started_at":"2026-12-30T00:00:00Z","post":12,"posts":444,
+                    "photos_saved":0,"photos_left":0,"photos_without_person":0,"photos_failed":0}],
+                "waiting":[],"waiting_total":0,"problems":[],
+                "today":{"photos_saved":0,"photos_without_person":0,"photos_failed":0,"profiles_finished":0},
+                "computers":[{"name":"Fixture PC","online":true,
+                    "said":{"stands":"working","words":"받는 중","takes":[],"work":said}}]
+            }))
+            .unwrap();
+            as_said(&mut progress);
+            (progress.running[0].post, progress.running[0].posts)
+        };
+        let own = json!({"username":"sample.account","post":20,"posts":444});
+        assert_eq!(shown(own), (Some(20), Some(444)));
+        let recorded = (Some(12), Some(444));
+        assert_eq!(shown(Value::Null), recorded);
+        assert_eq!(shown(json!({"username":"sample.account"})), recorded);
+        let next = json!({"username":"next.account","post":1,"posts":2});
+        assert_eq!(shown(next), recorded);
+    }
+
     #[test]
     fn a_problem_is_logged_when_it_comes_and_not_with_every_number() {
         let problem = |kind, username: Option<&str>, count, day: i64| Problem {

@@ -1,6 +1,6 @@
 // What each connected computer does, in the words of the screen and of `muselens app computers`:
 // of this one as it is now, and of the others as the server knows it.
-import type { ComputerNow, ComputerOrder, ComputerSaid, ComputerStands, ComputerWork, WaitReason } from '../../../../server/generated/web-v1';
+import type { ComputerNow, ComputerOrder, ComputerSaid, ComputerStands, ComputerWork, SaidWork, WaitReason } from '../../../../server/generated/web-v1';
 import { WAITS } from '../../../../server/generated/situations';
 import { otherName, plainName } from '../../../../ui/src/words/computer-names';
 import { dayAndTime, shortDate, until } from '../../../../ui/src/words/format';
@@ -71,6 +71,12 @@ const SAYS: Readonly<Record<ComputerView['state'], ComputerStands | undefined>> 
 };
 const isStanding = (state: string): state is ComputerView['state'] => Object.hasOwn(SAYS, state);
 
+/** Its work with the numbers of its own screen. */
+function inHand({ profile, postsDone, postsTotal }: Run): SaidWork | undefined {
+  if (!profile) return undefined;
+  return { username: profile, ...(postsTotal ? { post: Math.min(postsDone, postsTotal), posts: postsTotal } : {}) };
+}
+
 /** How this computer stands, for the server and the other computers. Work that needs somebody here is not taken up from there. */
 export function ownState(view: AppView, now = Date.now()): ComputerSaid {
   const { update, run } = view;
@@ -79,13 +85,24 @@ export function ownState(view: AppView, now = Date.now()): ComputerSaid {
   const takes: ComputerOrder[] = [];
   if (offered === 'pause' || (offered === 'resume' && run.state === 'paused')) takes.push(offered);
   if (update?.now) takes.push('update');
-  if (update?.state === 'installing') return { stands: 'resting', words: '새 버전으로 바꾸는 중', takes: [] };
-  const { state, words } = byItself(run, now) ?? IDLE;
-  return { stands: SAYS[state] ?? 'idle', words, takes };
+  const itself = byItself(run, now);
+  const work = itself && inHand(run);
+  const { state, words } = itself ?? IDLE;
+  const says = update?.state === 'installing' ? ({ stands: 'resting', words: '새 버전으로 바꾸는 중', takes: [] } as const) : { stands: SAYS[state] ?? 'idle', words, takes };
+  return { ...says, takes: [...says.takes], ...(work ? { work } : {}) };
 }
 
 /** What another one says of itself. One from a newer app may stand in a way that is not known here. */
 const bySaying = ({ stands, words }: ComputerSaid): Standing => ({ state: isStanding(stands) ? stands : 'unknown', words });
+
+/** What another one has in hand. The numbers that its own screen shows come before those that the server recorded. */
+function goesOn(said: SaidWork | null | undefined, recorded: ComputerNow['work']) {
+  const work = said ?? recorded;
+  if (!work) return undefined;
+  const same = recorded?.username === work.username ? recorded : undefined;
+  const far = work.posts ? work : same;
+  return { profile: work.username, folder: same?.folder, done: far?.post ?? undefined, total: far?.posts ?? undefined };
+}
 
 export type Asked = {
   computers: readonly ComputerNow[];
@@ -122,7 +139,7 @@ export function computersView({ computers, old }: Asked, run: Run, faces: Readon
     if (!one.own && said) {
       const says = bySaying(said);
       const waits = orderWaits(ordered);
-      const goes = says.state !== 'idle' && work ? { profile: work.username, folder: work.folder, done: work.post ?? undefined, total: work.posts ?? undefined } : undefined;
+      const goes = says.state === 'idle' ? undefined : goesOn(said.work, work);
       return shown(waits ? { ...says, words: waits } : says, goes);
     }
     if (!one.own && !one.online) return shown({ state: 'away', words: seen === undefined ? '꺼져 있음' : `${lastSeen(seen, now)}부터 꺼짐` });

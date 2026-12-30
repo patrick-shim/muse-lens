@@ -492,6 +492,8 @@ export interface ComputerSaid {
   takes: ComputerOrder[];
   /** For the owner, as its own screen says it. */
   words: string;
+  /** Absent while it has nothing in hand. */
+  work?: SaidWork | null;
 }
 
 export interface ComputerSettings {
@@ -1281,6 +1283,14 @@ export interface RunningJob {
   username: string;
 }
 
+/** What a computer has in hand, with the numbers that its own screen shows. */
+export interface SaidWork {
+  /** The posts that are done and how many there are. Absent until the list was read. */
+  post?: number | null;
+  posts?: number | null;
+  username: string;
+}
+
 export interface SamePage {
   next_cursor?: string | null;
   photos: SamePhoto[];
@@ -1320,6 +1330,8 @@ export interface SayState {
   stands: ComputerStands;
   takes?: ComputerOrder[];
   words: string;
+  /** Absent while it has nothing in hand. */
+  work?: SaidWork | null;
 }
 
 /** For an app that is connected already, so that it can move there without being connected anew. */
