@@ -100,6 +100,7 @@ pub const ENVIRONMENT_KEYS: &[&str] = &[
     "MUSELENS_RUNTIME_IMAGE",
     "MUSELENS_CADDY_IMAGE",
     "MUSELENS_RELEASES_ADDRESS",
+    muselens_language::VARIABLE,
 ];
 
 /// The place that new versions are published at.
