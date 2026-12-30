@@ -6,9 +6,9 @@ use crate::{
     contracts::captions::{CaptionClaimWish, CaptionEnd, CaptionOffer},
     contracts::maintenance::{Maintenance, Standstill},
     contracts::web::{
-        CaptionCounts, LargerPhotos, PhotoChoiceChange, PhotoChoiceState, PhotoSample, Profile,
-        ProfilePage, ProfilePriority, ProfileState, ProfileWork, Progress, ServerHealth,
-        SkippedPage, SpeedChange, SpeedState, WaitReason,
+        CaptionCounts, ComputersNow, LargerPhotos, PhotoChoiceChange, PhotoChoiceState,
+        PhotoSample, Profile, ProfilePage, ProfilePriority, ProfileState, ProfileWork, Progress,
+        ServerHealth, SkippedPage, SpeedChange, SpeedState, WaitReason,
     },
     photos::media::ByteIdentity,
 };
@@ -109,6 +109,8 @@ pub struct KeptPhoto {
 /// What the connected apps show and set for the whole library.
 #[async_trait]
 pub trait LibraryOverview: Send + Sync {
+    /// What every connected computer does. `asking` is one of them.
+    async fn computers(&self, asking: Uuid) -> Result<ComputersNow>;
     async fn caption_counts(&self) -> Result<CaptionCounts>;
     async fn photo_choice(&self) -> Result<PhotoChoiceState>;
     /// For work that begins later. Work that has begun keeps its choice.

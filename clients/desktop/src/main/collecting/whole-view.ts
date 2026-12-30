@@ -1,6 +1,7 @@
 // What the screens, the tray and the command line are shown: the state of the host, and what
 // every part of the app knows beside it. It only reads.
 import type { HostState, Host } from '../../host/base/types';
+import { computersView } from '../../shared/computers';
 import { choiceNote } from '../../shared/presentation';
 import { CLIENT_CONTRACT } from '../../shared/release';
 import type { AppView } from '../../shared/view';
@@ -14,6 +15,7 @@ import type { PhotoTrial } from '../photos/photo-trial';
 import type { PhotoFeed } from '../photos/photos';
 import type { Pictures } from '../photos/pictures';
 import { shown, type AppSettings } from '../server/app-settings';
+import type { Computers } from '../server/computers';
 import type { Directory } from '../server/directory';
 import type { Health } from '../server/health';
 import type { Library } from '../server/library';
@@ -45,6 +47,7 @@ export type Known = {
   directory: Directory;
   schedule: Schedule;
   health: Health;
+  computers: Computers;
   versions: ServerVersions;
   /** The server is from before something that the app asks it for. */
   behind: () => boolean;
@@ -87,6 +90,8 @@ export function wholeView(known: Known, now: Moment): AppView {
   if (connected) showVersions(view, known);
   showCaptions(view, state, known);
   byHealth(view, known.health.well, lost);
+  const computers = known.computers.view;
+  if (computers && host?.controller.enrolled) view.computers = computersView(computers, view.run, view.faces);
   return known.network() ? view : withoutNetwork(view);
 }
 

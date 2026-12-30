@@ -26,9 +26,10 @@ use muselens_core::{
     contracts::agents::*,
     contracts::captions::{CaptionClaimWish, CaptionEnd, CaptionOffer},
     contracts::web::{
-        CaptionCounts, HealthPart, HealthTone, HoursState, LargerPhotos, PartHealth, PhotoChoice,
-        PhotoChoiceChange, PhotoChoiceState, PhotoSample, Profile, ProfilePage, ProfilePriority,
-        ProfileState, Progress, ServerHealth, SkippedPage, SpeedChange, SpeedState, TodayCounts,
+        CaptionCounts, ComputerNow, ComputerWork, ComputersNow, HealthPart, HealthTone, HoursState,
+        LargerPhotos, PartHealth, PhotoChoice, PhotoChoiceChange, PhotoChoiceState, PhotoSample,
+        Profile, ProfilePage, ProfilePriority, ProfileState, Progress, ServerHealth, SkippedPage,
+        SpeedChange, SpeedState, TodayCounts,
     },
     services::{
         control::{
@@ -222,6 +223,33 @@ fn photo_choice(choice: PhotoChoice) -> PhotoChoiceState {
 
 #[async_trait]
 impl LibraryOverview for Fake {
+    async fn computers(&self, asking: Uuid) -> Result<ComputersNow> {
+        assert_eq!(asking, COMPUTER);
+        let one = |id, name: &str| ComputerNow {
+            id,
+            name: name.into(),
+            own: id == asking,
+            online: true,
+            last_seen: None,
+            waiting: None,
+            work: None,
+        };
+        let work = ComputerWork {
+            username: "sample.account".into(),
+            folder: "Sample".into(),
+            reason: None,
+            until: None,
+            post: Some(3),
+            posts: Some(350),
+        };
+        let busy = ComputerNow {
+            work: Some(work),
+            ..one(Uuid::from_u128(7), "Fixture PC")
+        };
+        Ok(ComputersNow {
+            computers: vec![one(asking, "Fixture Mac"), busy],
+        })
+    }
     async fn caption_counts(&self) -> Result<CaptionCounts> {
         Ok(CaptionCounts {
             waiting: 12,

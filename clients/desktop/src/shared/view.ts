@@ -141,6 +141,8 @@ export type AppView = {
    * until they were read, and with a server from before this.
    */
   directory?: readonly Profile[];
+  /** What each connected computer does, this one first. Left out until it was asked, and with a server from before this. */
+  computers?: readonly ComputerView[];
   /** A photo of each profile that has one on this computer, by the name of the account. */
   faces?: Readonly<Record<string, string>>;
   update?: UpdateView;
@@ -165,6 +167,28 @@ export type HealthView = {
   trouble?: 'network' | 'server_away' | 'server_starting' | 'database_away' | 'engine_silent';
   parts: readonly PartHealth[];
   problems: readonly Problem[];
+};
+
+/** One of the connected computers beside the others. */
+export type ComputerView = {
+  id: string;
+  name: string;
+  /** This computer itself. What it does now is known here, and not only from the server. */
+  own: boolean;
+  /** `away`: its app is closed. `unknown`: nobody tells what it does now. */
+  state: 'working' | 'resting' | 'stopped' | 'saving' | 'needs_you' | 'idle' | 'away' | 'unknown';
+  /** The same in words, with the time when one is known. */
+  words: string;
+  /** What it collects, or collected last and has not finished. */
+  profile?: string;
+  folder?: string;
+  face?: string;
+  /** Posts that are done. */
+  done?: number;
+  /** Left out while it is not known. */
+  total?: number;
+  /** When it was heard of last, in epoch milliseconds. */
+  seen?: number;
 };
 
 /** As the server tells it. Its clock counts for all of the times. */

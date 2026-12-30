@@ -9,6 +9,27 @@ const root = fileURLToPath(new URL('../../out/', import.meta.url));
 const { viewFromState } = await import(`${root}test/engine-view.mjs`);
 const { PhotoFeed } = await import(`${root}test/photos.mjs`);
 export const all = scenes({ viewFromState, ...(await import(`${root}test/refusal.mjs`)), PhotoFeed });
+const { computersView } = await import(`${root}test/computers.mjs`);
+// Three computers, as the server tells of them and each scene has the first one.
+const seen = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+const of = (id, name, more = {}) => ({ id, name, own: id === 'a', online: true, last_seen: seen(0), ...more });
+const got = (username, folder, post, posts, more = {}) => ({ work: { username, folder, post, posts, ...more } });
+const COMPUTERS = {
+  busy: [of('a', 'MacBook'), of('b', '작업실 PC', got('demo_jiwoo', '지우', 3, 350)), of('c', '랩톱', got('demo_sora', '소라', 283, 1112))],
+  mixed: [
+    of('a', 'MacBook'),
+    of('b', '작업실 PC', { ...got('demo_jiwoo', '지우', 96, 350), waiting: { reason: 'limit', limit: 'hours', until: new Date(new Date().setHours(23, 59, 0, 0)).toISOString() } }),
+    of('c', '랩톱', { online: false, last_seen: seen(1500) }),
+  ],
+  two: [of('a', 'MacBook'), of('b', 'This Windows PC', got('demo_a.very_long.name_of_an_account', '아주 긴 이름의 폴더를 가진 사람', 12_480, 22_112, { reason: 'waiting_for_computer' }))],
+};
+const beside = (view, computers, old) => ({ ...view, computers: computersView({ computers, old }, view.run, Object.fromEntries(view.engine.choices.filter((c) => c.face).map((c) => [c.name, c.face]))) });
+all.computers = beside(all.many, COMPUTERS.busy);
+all['computers-mixed'] = beside(all.many, COMPUTERS.mixed);
+all['computers-idle'] = beside(all.idle, COMPUTERS.busy);
+all['computers-two'] = beside(all.many, COMPUTERS.two);
+all['computers-old'] = beside(all.many, COMPUTERS.busy, 'no_answer');
+all['computers-resting'] = beside(all.resting, COMPUTERS.mixed);
 // The program knows from the server that it is the owner's rest.
 all['hours-rest'].run.situation = 'hours';
 all.unread = { ...all.working, unread: [{ name: 'settings_lost', at: 0, aside: 'settings.json.broken' }, { name: 'work_before', at: 0, aside: 'app-settings.json.broken' }] };

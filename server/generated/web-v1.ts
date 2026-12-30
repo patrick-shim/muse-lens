@@ -455,6 +455,20 @@ export interface ComputerAction {
   request_id: string;
 }
 
+export interface ComputerNow {
+  id: string;
+  last_seen?: string | null;
+  name: string;
+  /** It asked the server within the last two minutes. */
+  online: boolean;
+  /** It is the one that asks. */
+  own: boolean;
+  /** Set while the shared pace of its Instagram login makes it wait. */
+  waiting?: ComputerWait | null;
+  /** What it collects, or collected last and has not finished. */
+  work?: ComputerWork | null;
+}
+
 export interface ComputerSettings {
   /** A computer that was replaced is still listed while it has settings, to copy them. */
   connected: boolean;
@@ -471,6 +485,18 @@ export interface ComputerWait {
   until?: string | null;
 }
 
+export interface ComputerWork {
+  /** The folder of its photos, which is the name the owner knows. */
+  folder: string;
+  /** The posts that are done and how many there are, when the app said so. */
+  post?: number | null;
+  posts?: number | null;
+  /** Why it does not go on just now. Absent while it is collected. */
+  reason?: WaitReason | null;
+  until?: string | null;
+  username: string;
+}
+
 export interface Computers {
   /** The address that a new computer needs. */
   address: string;
@@ -481,6 +507,11 @@ export interface Computers {
    */
   installers: Installer[];
   waiting: WaitingComputer[];
+}
+
+/** `GET /api/v1/computers`: what every connected computer does, for the app of one of them. */
+export interface ComputersNow {
+  computers: ComputerNow[];
 }
 
 export interface ConnectedComputer {

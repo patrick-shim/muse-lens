@@ -340,6 +340,7 @@ All routes except enrollment, `/api/v1/connections` and `/api/v1/server-key` req
 | `GET` | `/api/v1/profiles/{id}/skipped` | No | Page through the skipped posts of a profile and when each is opened again. |
 | `POST` | `/api/v1/profiles/{id}/skipped/retry` | Yes | Have skipped posts opened again by the next runs. |
 | `POST` | `/api/v1/agents/{agent_id}/heartbeat` | Yes | Record agent version, protocol, and capabilities. |
+| `GET` | `/api/v1/computers` | No | What every connected computer does: `own` is the one that asks, `online` whether it asked within two minutes, `waiting` why the shared pace holds it. `work` is what it collects, or had last and has not finished: `post` of `posts` as far as its app said so, and `reason` while it does not go on. |
 | `GET` | `/api/v1/captions` | No | How many photos of the library still get a caption, and how many were written today. |
 | `GET` | `/api/v1/captions/waiting?before=N` | No | Up to 32 photos that still get a caption, newest first, with numbers below `before`. An empty page is the end. |
 | `POST` | `/api/v1/photos/{id}/caption/claim` | Yes | Claim such a photo for a model, for six minutes. `ticket` is null when another computer has it. |

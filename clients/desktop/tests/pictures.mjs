@@ -23,6 +23,8 @@ if (!wanted.length)
     ...[['captions', '캡션'], ['settings', '설정'], ['profiles', '프로필'], ['history', '기록']].map(([name, screen]) => ({ name: `${name}-720`, view: 'working', width: 720, height: 600, screen })),
     { name: 'health-720', view: 'health', width: 720, height: 600, screen: '상태' },
   );
+if (!wanted.length || wanted.includes('computers'))
+  shots.push({ name: 'computers-dark', view: 'computers', theme: 'dark' }, ...[[1103, 738], [720, 600]].flatMap(([width, height]) => ['computers', 'computers-mixed', 'computers-two'].map((view) => ({ name: `${view}-${width}`, view, width, height }))));
 if (wanted.includes('unread'))
   shots.push(...[720, 1024, 1920].flatMap((width) => ['수집', '설정', '프로필'].map((screen, i) => ({ name: `unread-${width}-${i}`, view: 'unread', width, height: 720, screen }))));
 // The card behind the version, with the words the updater has for it.

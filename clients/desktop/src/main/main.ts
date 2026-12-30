@@ -455,6 +455,7 @@ async function start() {
     collections,
     openServer: (name) => serverScreens!.open(name),
     network: () => net.isOnline(),
+    seen: visible,
     room: () => hasRoom(app.getPath('userData')),
     report: reporter(join(helpers, nativeHost.program('command')), data, (file) => shell.showItemInFolder(file), keepError),
   });
@@ -529,6 +530,7 @@ async function start() {
     trial: (from) => engine!.review.trialInNumbers(from),
     dropped: () => engine!.review.droppedInFiles(),
     machine: () => machine!.once(),
+    computers: () => engine!.computers(),
     subscribe: (listener) => engine!.subscribe(listener),
     open,
     window: () => ({ open: !!presence?.isOpen, ...(presence?.left === undefined ? {} : { seconds_left: Math.ceil(presence.left / 1000) }) }),

@@ -73,9 +73,10 @@ function Row({ title, all, tone, children }: { title: string; all: number; tone:
 
 /**
  * What is received now, and in two rows the profiles that are done and those that are left. Another
- * one is taken up after a question, as the present work then stops.
+ * one is taken up after a question, as the present work then stops. `told`: the row of the computers
+ * says what is received now, so it is not said twice.
  */
-export function Strip({ view, onProfiles }: { view: AppView; onProfiles: () => void }) {
+export function Strip({ view, told, onProfiles }: { view: AppView; told: boolean; onProfiles: () => void }) {
   const { run, engine } = view;
   const [asked, setAsked] = useState<Choice>();
   const [looked, setLooked] = useState<string>();
@@ -155,31 +156,33 @@ export function Strip({ view, onProfiles }: { view: AppView; onProfiles: () => v
   const nobody = <li className="strip-none">{part ? '찾는 이름이 없습니다' : '없습니다'}</li>;
   return (
     <Panel className="strip">
-      <div className="strip-now">
-        {current ? (
-          <Avatar name={current.name} letter={current.folder} {...(current.face ? { src: current.face } : {})} size={60} />
-        ) : (
-          <span className="everyone" aria-hidden="true">
-            <Icon name="users" />
-          </span>
-        )}
-        <div>
-          <small className="strip-kind">{kind}</small>
-          <b>{current ? labelOf(current) : '켜 둔 프로필 모두'}</b>
-          <small>
-            {STATE[run.state] ?? '고른 프로필'}
-            {begun && postsTotal ? ` · ${Math.floor((Math.min(postsDone, postsTotal) / postsTotal) * 100)}%` : ''}
-          </small>
-          {begun && (
-            <>
-              <ProgressBar still={run.state !== 'working'} label="지금 받는 프로필의 진행" {...(postsTotal ? { value: postsDone, max: postsTotal } : { value: 0 })} />
-              <small>{postsTotal ? `포스트 ${count(postsDone)} / ${count(postsTotal)}` : '포스트를 세는 중'}</small>
-            </>
+      {!told && (
+        <div className="strip-now">
+          {current ? (
+            <Avatar name={current.name} letter={current.folder} {...(current.face ? { src: current.face } : {})} size={60} />
+          ) : (
+            <span className="everyone" aria-hidden="true">
+              <Icon name="users" />
+            </span>
           )}
-          {!begun && current && <small>{current.lastCheck !== undefined && !current.stopped ? dayOf(current) : waiting(current)}</small>}
-          {!begun && !current && <small>{count(names.length)}개</small>}
+          <div>
+            <small className="strip-kind">{kind}</small>
+            <b>{current ? labelOf(current) : '켜 둔 프로필 모두'}</b>
+            <small>
+              {STATE[run.state] ?? '고른 프로필'}
+              {begun && postsTotal ? ` · ${Math.floor((Math.min(postsDone, postsTotal) / postsTotal) * 100)}%` : ''}
+            </small>
+            {begun && (
+              <>
+                <ProgressBar still={run.state !== 'working'} label="지금 받는 프로필의 진행" {...(postsTotal ? { value: postsDone, max: postsTotal } : { value: 0 })} />
+                <small>{postsTotal ? `포스트 ${count(postsDone)} / ${count(postsTotal)}` : '포스트를 세는 중'}</small>
+              </>
+            )}
+            {!begun && current && <small>{current.lastCheck !== undefined && !current.stopped ? dayOf(current) : waiting(current)}</small>}
+            {!begun && !current && <small>{count(names.length)}개</small>}
+          </div>
         </div>
-      </div>
+      )}
       <div className="strip-rows">
         <Row title="받은 프로필" all={done.length} tone="done">
           {done.length ? done.map((c) => item(c, some && chosen.missed.includes(c.name) ? '건너뜀' : c.lastCheck === undefined ? '끝남' : dayOf(c))) : nobody}

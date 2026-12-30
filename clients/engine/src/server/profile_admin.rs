@@ -13,6 +13,7 @@ use std::{path::PathBuf, time::Duration};
 
 const ROOT: &str = "/api/v1/profiles";
 const HEALTH: &str = "/api/v1/health";
+const COMPUTERS: &str = "/api/v1/computers";
 const CAPTIONS: &str = "/api/v1/captions";
 const CHOICE: &str = "/api/v1/photo-choice";
 const SPEED: &str = "/api/v1/speed";
@@ -41,7 +42,11 @@ pub struct Request {
 /// The method, if this is a request of a screen of the app.
 fn allowed(method: &str, path: &str, has_body: bool) -> Option<Method> {
     match (method, path, has_body) {
-        ("GET", PROBE | HEALTH | CAPTIONS | CHOICE | SPEED | SETTINGS | CHOSEN, false) => {
+        (
+            "GET",
+            PROBE | HEALTH | COMPUTERS | CAPTIONS | CHOICE | SPEED | SETTINGS | CHOSEN,
+            false,
+        ) => {
             return Some(Method::GET);
         }
         ("PUT", CHOICE | SPEED | SETTINGS | CHOSEN | PICKED, true) => return Some(Method::PUT),
