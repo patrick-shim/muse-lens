@@ -11,23 +11,23 @@ type Words = { title: string; text: string };
 const PROBLEMS: Readonly<Record<Exclude<UpdateProblem, 'unreachable'>, Words>> = inEachLanguage(() => ({
   access_refused: {
     title: say('New versions cannot be looked for'),
-    text: say('The access key for GitHub is missing or has expired. The server goes on with the present version.'),
+    text: say('The access key for GitHub is missing or has expired. The server continues with the current version.'),
   },
   not_genuine: {
     title: say('The new version could not be trusted and was not installed'),
-    text: say('Its signature or its files do not match. It has to be published again. The server goes on with the present version.'),
+    text: say('Its signature or its files do not match. It has to be published again. The server continues with the current version.'),
   },
   not_fitting: {
     title: say('The new version cannot be installed on this server'),
-    text: say('Nothing was changed. The server goes on with the present version.'),
+    text: say('Nothing was changed. The server continues with the current version.'),
   },
   backup_failed: {
     title: say('The new version was not installed because the backup failed'),
-    text: say('Check the free space of the backup folder. The server goes on with the present version.'),
+    text: say('Check the free space of the backup folder. The server continues with the current version.'),
   },
   went_back: {
     title: say('The new version had a problem, so the server went back to the one before'),
-    text: say('The server goes on with the version before. A corrected version is installed by itself.'),
+    text: say('The server continues with the previous version. A corrected version is installed by itself.'),
   },
   needs_help: {
     title: say('The update of the server did not finish'),
@@ -47,7 +47,7 @@ function doing(update: ServerUpdate): string {
     case 'waiting_for_owner':
       return say('The new version {version} waits for your yes.', { version });
     case 'waiting_for_work':
-      return say('The new version {version} is installed when the present collections are done.', { version });
+      return say('The new version {version} is installed when the current collections are done.', { version });
     case 'installing':
       return say('The new version {version} is being installed. The connection breaks for a moment.', { version });
     default:
@@ -91,7 +91,7 @@ function Asking({ update, read }: { update: ServerUpdate; read: () => void }) {
           </Button>
         }
       >
-        {say('This version changes the structure of the database. When the present collections are done, a backup is made first and then it is installed. If something goes wrong, the server goes back to the present version.')}{failed}
+        {say('This version changes the structure of the database. When the current collections are done, a backup is made first and then it is installed. If something goes wrong, the server goes back to the current version.')}{failed}
       </Notice>
     );
   const problem = update.problem;

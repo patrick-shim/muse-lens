@@ -72,7 +72,7 @@ const paceOf = (computer: Computer | undefined, now: Date) => {
   return {
     reason: wait.reason,
     words: paceWait(wait.reason, when, now, wait.limit),
-    again: when ? say('Goes on {when}', { when: until(when, now) }) : say('Goes on when you press Resume'),
+    again: when ? say('Continues {when}', { when: until(when, now) }) : say('Continues when you press Resume'),
   };
 };
 

@@ -136,7 +136,7 @@ export function Captions({
               {say('Use the new one')}
             </Button>
             <Button disabled={busy} onClick={() => void choose(current)}>
-              {say('Keep the present one')}
+              {say('Keep the current one')}
             </Button>
           </div>
         </section>

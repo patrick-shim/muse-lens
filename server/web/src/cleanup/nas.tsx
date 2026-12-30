@@ -137,7 +137,7 @@ function Running({ running }: { running: RunningCheck }) {
         max={running.of}
         still={running.step === 'waiting'}
       />
-      <p className="sui-small sui-muted">{say('It goes on when you close this page, and so does collecting.')}</p>
+      <p className="sui-small sui-muted">{say('It continues when you close this page, and so does collecting.')}</p>
     </div>
   );
 }
@@ -284,7 +284,7 @@ export function Schedule({ check, plan }: { check: ArchiveCheck; plan: Plan }) {
       )}
       {check.full.of > 0 && (
         <p className="sui-small sui-muted">
-          {say('{done} of {all} photos were read again. It goes on from there next time.', { done: count(check.full.done), all: count(check.full.of) })}
+          {say('{done} of {all} photos were read again. It continues from there next time.', { done: count(check.full.done), all: count(check.full.of) })}
         </p>
       )}
       {check.full.finished_at && (

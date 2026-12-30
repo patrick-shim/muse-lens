@@ -46,7 +46,7 @@ const BLOCKERS: Readonly<Record<QueueCancelBlocker, string>> = inEachLanguage(()
 /** Why it is not further, and when it goes on. */
 function about(job: JobListItem) {
   const reason = job.wait_reason ? (REASONS[job.wait_reason] ?? job.wait_reason) : '';
-  const again = job.retry_at ? say('Goes on {time}.', { time: until(new Date(job.retry_at)) }) : '';
+  const again = job.retry_at ? say('Continues {time}.', { time: until(new Date(job.retry_at)) }) : '';
   return [reason, again].filter(Boolean).join(' ');
 }
 

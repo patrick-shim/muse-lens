@@ -67,12 +67,12 @@ function Asking({ one, all, busy, send }: { one: WaitingComputer; all: readonly 
       <p>
         {say('Accept it if the app on that computer shows the same number. Decline it if the number differs or you do not know the computer.')}
       </p>
-      {known?.same_machine && <p>{say('This computer was connected before. Its sets and settings go on as they were.')}</p>}
+      {known?.same_machine && <p>{say('This computer was connected before. Its sets and settings continue as they were.')}</p>}
       {known && !known.same_machine && (
         <p>
           {say('A computer named {name} was connected before.', { name: known.name })}{' '}
           {known.last_seen && `${say('Last seen {when}', { when: ago(new Date(known.last_seen)) })}. `}
-          {say('If it is the same one, its collections go on.')}
+          {say('If it is the same one, its collections continue.')}
         </p>
       )}
       <div className="cln-actions">
@@ -111,7 +111,7 @@ function Instead({ one, others, busy, onAccept }: { one: WaitingComputer; others
       <summary>{say('If it replaces a computer')}</summary>
       <Select label={say('The computer that is no longer used')} value={old} onChange={setOld} options={[{ value: '', label: say('Choose') }, ...others.map((other) => ({ value: other.id, label: [other.name, setsOf(other)].filter(Boolean).join(', ') }))]} />
       <p className="sui-muted">
-        {say('Its sets and settings go on on {name}.', { name: one.name })}
+        {say('Its sets and settings continue on {name}.', { name: one.name })}
         {chosen?.connected && ` ${say('{name} is disconnected at once.', { name: chosen.name })}`}
       </p>
       <Button disabled={busy || !chosen} onClick={() => chosen && onAccept(chosen.id)}>
@@ -314,7 +314,7 @@ function Leaving({ one, others, busy, send, onClose }: { one: ConnectedComputer;
         </>
       }
     >
-      {connected && <p>{say('It stops collecting at once, and other computers may go on with its profiles.')}</p>}
+      {connected && <p>{say('It stops collecting at once, and other computers may continue with its profiles.')}</p>}
       {!!one.sets && (
         <Select
           label={say('{count} set that it collects regularly|{count} sets that it collects regularly', { count: one.sets })}

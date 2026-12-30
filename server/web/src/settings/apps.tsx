@@ -21,12 +21,12 @@ type Way = {
   elsewhere?: true;
 };
 const WAYS: Readonly<Record<AppSettingName, Way>> = inEachLanguage(() => ({
-  auto_resume: { note: say('After a restart or an update it goes on where it stopped.') },
+  auto_resume: { note: say('After a restart or an update it continues where it stopped.') },
   notify: { note: say('The computer itself tells when a collection is done or needs you.') },
   language: { label: (value) => nameOf(value as Language), note: say('What is chosen for all computers is the language of these pages, too.') },
   theme: { label: (value) => THEMES[String(value)] ?? String(value) },
   start_minimized: { note: say('The window does not come up by itself when the app starts or gets a new version.') },
-  auto_minimize: { label: (value) => (value === 0 ? say('Never') : say('{minutes} min', { minutes: String(value) })), note: say('Only the window goes down. Collecting goes on.') },
+  auto_minimize: { label: (value) => (value === 0 ? say('Never') : say('{minutes} min', { minutes: String(value) })), note: say('Only the window goes down. Collecting continues.') },
   ticker: {},
   detailed_tracing: { note: say('Turn it on only to find the cause of a problem.') },
   send_logs: { note: say('Then the server can show what went wrong on any of them.') },

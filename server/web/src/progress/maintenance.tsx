@@ -37,7 +37,7 @@ export function MaintenanceNotice({ maintenance, read }: { maintenance: Maintena
           </Button>
         }
       >
-        {say('It checks whether the NAS can be written to. Then the work goes on by itself.')}{failed}
+        {say('It checks whether the NAS can be written to. Then the work continues by itself.')}{failed}
       </Notice>
     );
   return maintenance.state === 'stopping' ? (
