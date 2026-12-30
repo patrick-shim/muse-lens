@@ -11,7 +11,7 @@ set -euo pipefail
 set +x
 umask 077
 service=muselens-update-key
-# The name of the same key from before MuseLens. Before 0.00.51 the key has to be moved.
+# The name of the same key from before MuseLens. Before 0.00.52 the key has to be moved.
 former=scrapper-update-key
 repo=$(cd "$(dirname "$0")/.." && pwd -P)
 stop() { echo "$1" >&2; exit 1; }

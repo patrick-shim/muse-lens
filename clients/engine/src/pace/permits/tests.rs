@@ -702,6 +702,50 @@ async fn an_update_or_a_429_ends_a_long_wait_down_the_list() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn an_update_ends_a_rest_before_the_next_post() {
+    for (server, most) in [(false, 6), (true, 36)] {
+        let fixture = Fixture::new();
+        let pace = fixture.open();
+        let (host, rules) = (fixture.host.clone(), fixture.server.rules.clone());
+        let began = Arc::new(Mutex::new(None));
+        let begins = began.clone();
+        *locked(&fixture.host.on_rest) = Some(Box::new(move |seconds| {
+            if seconds <= 60 {
+                return;
+            }
+            *locked(&begins) = Some(Instant::now());
+            match server {
+                false => host.updates.store(true, Ordering::Relaxed),
+                true => locked(&rules).updates = true,
+            }
+        }));
+        let error = loop {
+            tokio::time::advance(Duration::from_secs(4)).await;
+            if let Err(error) = pace.permit(Wanted::Action, false, &cancel()).await {
+                break error;
+            }
+        };
+        let kind = if server {
+            Kind::ServerUpdate
+        } else {
+            Kind::AppUpdate
+        };
+        assert_eq!(error.kind, kind);
+        assert!(locked(&began).unwrap().elapsed() <= Duration::from_secs(most));
+        // The rest is not over by it.
+        let granted = fixture.rules().granted;
+        locked(&fixture.host.on_rest).take();
+        fixture.host.updates.store(false, Ordering::Relaxed);
+        fixture.rules().updates = false;
+        let again = Instant::now();
+        let pace = fixture.open();
+        permits(&pace, 1).await;
+        assert!(again.elapsed() > Duration::from_secs(60));
+        assert_eq!(fixture.rules().granted, granted + 1);
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn nothing_happens_during_the_rest_after_fifty_minutes() {
     let fixture = Fixture::new();
     let pace = fixture.open();

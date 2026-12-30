@@ -4,9 +4,11 @@
 # Builds in a copy of the commit, because the test signs with a key of its own that its engine knows.
 param(
     [Parameter(Mandatory)][string] $Setup,
-    # The folder of the packaged x64 app, which the setup was made from. Without it, the test does
+    # The folder of the packaged app for this kind of Windows, which the setup was made from. Without it, the test does
     # not try the version after this one.
     [string] $App,
+    # A build folder that stays, for the compiled libraries of others.
+    [string] $Keep,
     [Parameter(Mandatory)][string] $OutputDirectory
 )
 Set-StrictMode -Version Latest
@@ -17,6 +19,8 @@ if (![IO.Path]::IsPathFullyQualified($OutputDirectory) -or (Test-Path -LiteralPa
 $source = Join-Path $OutputDirectory 'source'
 $built = "$OutputDirectory-cargo"
 $null = New-Item -ItemType Directory $source, $built
+$target = if ($Keep) { $Keep } else { $built }
+if ($Keep) { & "$PSScriptRoot/Remove-OwnPrograms.ps1" $Keep }
 git -C $repo archive --output "$built/source.tar" HEAD
 & "$env:SystemRoot\System32\tar.exe" -xf "$built/source.tar" -C $source
 Copy-Item -LiteralPath $Setup "$OutputDirectory/setup.exe"
@@ -27,7 +31,7 @@ if ($App) { node $test make $App "$OutputDirectory/next.exe" }
 $before = $env:CARGO_TARGET_DIR, $env:RUSTFLAGS
 Push-Location "$source/clients/engine"
 try {
-    $env:CARGO_TARGET_DIR = $built
+    $env:CARGO_TARGET_DIR = $target
     # The test computer has no C++ runtime.
     $env:RUSTFLAGS = '-Ctarget-feature=+crt-static'
     # This one brings a key of its own and knows it without the file.
@@ -38,7 +42,7 @@ try {
     $env:CARGO_TARGET_DIR, $env:RUSTFLAGS = $before
     Pop-Location
 }
-$program = @(Get-ChildItem "$built/debug/deps/update_installed-*.exe")
+$program = @(Get-ChildItem "$target/debug/deps/update_installed-*.exe")
 if ($program.Count -ne 1) { throw 'The test of the updater was not built.' }
 Copy-Item $program[0] "$OutputDirectory/update-installed.exe"
-Copy-Item "$built/debug/muselens-engine.exe" "$OutputDirectory/engine.exe"
+Copy-Item "$target/debug/muselens-engine.exe" "$OutputDirectory/engine.exe"

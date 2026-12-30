@@ -70,9 +70,15 @@ const setup = {
   make(next, to) {
     const scripts = fileURLToPath(new URL('../../windows/Scripts/', import.meta.url));
     const compiler = run('pwsh', '-NoProfile', '-File', join(scripts, 'Find-InnoSetup.ps1'));
-    cpSync(app, join(work, 'x64', 'MuseLens-win32-x64'), { recursive: true });
+    const arm = process.arch === 'arm64';
+    cpSync(app, join(work, process.arch, `MuseLens-win32-${process.arch}`), { recursive: true });
+    if (arm) {
+      // The setup always holds a folder for x64 too, of which this computer takes nothing.
+      mkdirSync(join(work, 'x64', 'MuseLens-win32-x64'), { recursive: true });
+      writeFileSync(join(work, 'x64', 'MuseLens-win32-x64', 'nothing.txt'), 'nothing');
+    }
     const words = { PackageRoot: work, InstallerOutput: join(work, 'setup'), WindowsBuild: next.build, ProductVersion: next.version, WindowsVersion: `9.0.0.${next.build}`, Revision: '3'.repeat(40), ProductName: 'MuseLens' };
-    run(compiler, '/Qp', ...Object.entries(words).map(([name, value]) => `/D${name}=${value}`), join(scripts, 'MuseLens.iss'));
+    run(compiler, '/Qp', ...(arm ? ['/DArm64'] : []), ...Object.entries(words).map(([name, value]) => `/D${name}=${value}`), join(scripts, 'MuseLens.iss'));
     copyFileSync(join(work, 'setup', 'MuseLens-Windows-Setup.exe'), to);
   },
   // Only the engine makes folders that it takes for private ones.
@@ -146,11 +152,21 @@ const child = spawn(here.program, [debugging, nowhere], { stdio: ['ignore', 'inh
 const ended = new Promise((done) => child.once('exit', done));
 const note = (name) => join(updates, name);
 let running;
+// The login of Instagram, for which one invented cookie stands. The app is not told to keep it at once.
+const LOGIN = { name: 'muselens_test', value: 'kept' };
+const instagram = async () => connect((await until('the Instagram view', async () => {
+  const pages = (await json('list')).filter(({ type }) => type === 'page');
+  return pages.some(({ url }) => url.startsWith('app:')) && pages.find(({ url }) => !/^(app|file):/.test(url));
+})).webSocketDebuggerUrl);
 try {
   await until('the app', () => json('version'));
   const screen = await connect((await until('the window', async () => (await json('list')).find(({ type, url }) => type === 'page' && url.startsWith('app:')))).webSocketDebuggerUrl);
   const evaluate = async (expression) => (await screen.ask('Runtime.evaluate', { expression, returnByValue: true })).result.value;
   const click = (text) => until(`the button ${text}`, () => evaluate(`(() => { const b = [...document.querySelectorAll('button')].find((b) => b.checkVisibility() && b.textContent.trim().startsWith('${text}')); b?.click(); return !!b; })()`));
+  const signingIn = await instagram();
+  const taken = await signingIn.ask('Network.setCookie', { ...LOGIN, url: 'https://www.instagram.com/', secure: true, httpOnly: true, expires: Date.now() / 1000 + 86_400 });
+  assert.equal(taken.success, true);
+  signingIn.close();
   await click('설정');
   // The app looks for the first time a minute after its start.
   await until('the offer', () => evaluate(`document.body.innerText.includes('${next.version} 버전이 나왔습니다')`), 150);
@@ -172,7 +188,21 @@ try {
   const errors = told.filter(({ code }) => code === 'error').map(({ message }) => message);
   console.log('errors the app kept:', errors);
   assert.equal(errors.some((message) => /is not a function|undefined|look for updates failed/.test(message)), false);
-  console.log(`next: ${present} became ${next.build}`);
+  // The next version was started by the updater and cannot be asked, so it starts once more.
+  here.end(running);
+  running = undefined;
+  await sleep(5000);
+  const again = spawn(here.program, [debugging, nowhere], { stdio: ['ignore', 'inherit', 'inherit'] });
+  try {
+    await until('the next version again', () => json('version'));
+    const view = await instagram();
+    const { cookies } = await view.ask('Network.getCookies', { urls: ['https://www.instagram.com/'] });
+    view.close();
+    assert.equal(cookies.find(({ name }) => name === LOGIN.name)?.value, LOGIN.value, 'the update lost the login of Instagram');
+  } finally {
+    here.end(again.pid);
+  }
+  console.log(`next: ${present} became ${next.build}, login kept`);
 } catch (error) {
   for (const file of [note('update.log'), note('last.json'), join(data, 'Operations/logs/app.jsonl')]) if (existsSync(file)) console.log(file, readFileSync(file, 'utf8').slice(-4000));
   throw error;

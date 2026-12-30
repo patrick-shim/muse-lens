@@ -12,6 +12,9 @@ param(
     [string] $SigningThumbprint,
     [ValidatePattern('^[0-9a-f]{40}$')]
     [string] $Revision,
+    # A folder that stays, for the compiled libraries of others. Our own programs are always
+    # compiled again.
+    [string] $Keep,
     [switch] $Verify
 )
 
@@ -116,12 +119,13 @@ if ($env:GITHUB_ACTIONS -eq 'true') {
 }
 $stage = Join-Path $outputParent ("sw-" + [guid]::NewGuid().ToString("N").Substring(0,12))
 $target = if ($Architecture -eq 'arm64') { 'aarch64-pc-windows-msvc' } else { 'x86_64-pc-windows-msvc' }
-$flags = & node (Join-Path $client '../../scripts/build-paths.mjs') flags $stage
+$kept = if ($Keep) { $Keep } else { $stage }
+$flags = & node (Join-Path $client '../../scripts/build-paths.mjs') flags $kept
 if ($LASTEXITCODE -or !$flags) { throw 'The compiler flags are missing.' }
 # Our programs bring the C runtime in themselves: the one that writes captions leaves this folder.
 $flags += "$([char]0x1f)-Ctarget-feature=+crt-static"
 $environment = @{
-    CARGO_TARGET_DIR = (Join-Path $stage 'cargo')
+    CARGO_TARGET_DIR = (Join-Path $kept 'cargo')
     CARGO_ENCODED_RUSTFLAGS = $flags
     MUSELENS_COMMIT = $Revision # What --version tells.
     npm_config_cache = (Join-Path $stage 'npm-cache')
@@ -131,6 +135,7 @@ $environment = @{
 $previous = @{}
 $createdOutput = $false
 New-Item -ItemType Directory -Path $stage | Out-Null
+if ($Keep) { & (Join-Path $PSScriptRoot 'Remove-OwnPrograms.ps1') $environment.CARGO_TARGET_DIR }
 try {
     foreach ($key in $environment.Keys) {
         $previous[$key] = [Environment]::GetEnvironmentVariable($key, 'Process')

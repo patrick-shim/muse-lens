@@ -6,9 +6,9 @@ import { lstatSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 
-/** This version has none of the exceptions any more: delete those files and lines with it. It is
-    the first one of the Windows stage in ROADMAP.md: until then a PC can still have 0.00.10. */
-const LAST = [0, 0, 51];
+/** This version has none of the exceptions any more: delete those files and lines with it.
+    0.00.51 still has them, because an update to 0.00.50 can go back to the version before. */
+const LAST = [0, 0, 52];
 const OLD = /scrap+er|instagram_(runtime|migration|backup)\b/i;
 const EXCEPTIONS = [
   /^clients\/engine\/src\/upkeep\/former\//,
