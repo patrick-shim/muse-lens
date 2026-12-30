@@ -1,5 +1,9 @@
 # syntax=docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
 ARG RUST_IMAGE=rust:1.90.0-slim-trixie@sha256:7fa728f3678acf5980d5db70960cf8491aff9411976789086676bdf0c19db39e
+# For the program that runs on the computer itself, outside every container. It asks for the C
+# library of the Linux that it was made on or a newer one, so it is made on an older one. Raise
+# both images together.
+ARG HOST_RUST_IMAGE=rust:1.90.0-slim-bookworm@sha256:64232e656c058f4468e8d024e990acff04f0fd5a5c0a88a574dc37773d7325c9
 ARG RUNTIME_IMAGE=debian:trixie-slim@sha256:f6b08b09a05725f9431502d3b5714f5c4576e82c1a84fa1debe0c24a7e0c3ec4
 ARG CADDY_IMAGE=caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
 
@@ -38,7 +42,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
         mv /trial/sources.same /trial/sources; \
         export CARGO_TARGET_DIR=/trial CARGO_INCREMENTAL=1 CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16; \
     fi; \
-    RUSTFLAGS="-D warnings" cargo build --locked --release --jobs "${MUSELENS_BUILD_JOBS}" --workspace --bins \
+    RUSTFLAGS="-D warnings" cargo build --locked --release --jobs "${MUSELENS_BUILD_JOBS}" --workspace --exclude muselens-ops --bins \
        --features muselens-media/decoders \
     && if [ -n "${MUSELENS_TRIAL}" ]; then \
         mkdir -p target/release && find /trial/release -maxdepth 1 -type f -name 'muselens*' -executable -exec cp -t target/release {} + \
@@ -51,8 +55,19 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
        --file CLIP=crates/core/src/captions/clip/LICENSE \
        --output /source/THIRD-PARTY-NOTICES.txt
 
+FROM ${HOST_RUST_IMAGE} AS host-build
+WORKDIR /source
+COPY --from=rust-source /source ./
+ARG MUSELENS_COMMIT=
+ARG MUSELENS_BUILD_JOBS=2
+ARG MUSELENS_TRIAL=
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    if [ -n "${MUSELENS_TRIAL}" ]; then export CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16; fi; \
+    RUSTFLAGS="-D warnings" cargo build --locked --release --jobs "${MUSELENS_BUILD_JOBS}" -p muselens-ops --bin muselens-ops
+
 FROM scratch AS compact-operations
-COPY --from=build /source/target/release/muselens-ops /muselens-ops
+COPY --from=host-build /source/target/release/muselens-ops /muselens-ops
 
 FROM ${RUNTIME_IMAGE} AS runtime
 ARG APP_UID=1000

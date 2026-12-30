@@ -74,6 +74,25 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
+  # The oldest Linux that the guide names. The programs of the release have to start there too.
+  older:
+    needs: server
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: server
+          path: ${{ runner.temp }}/release
+      - name: Install the server on an older Linux
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/look" && tar -xf "$RUNNER_TEMP/release/server.tar" -C "$RUNNER_TEMP/look"
+          sudo env "PATH=$PATH" bash server/tests/first-install.sh \
+            "$RUNNER_TEMP/look/bin/muselens-ops" "$RUNNER_TEMP/release/server.tar"
   rehearsal:
     needs: [apps, server]
     runs-on: ubuntu-24.04

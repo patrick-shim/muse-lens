@@ -18,7 +18,7 @@
 
 | | 필요한 것 |
 |---|---|
-| 서버 | 64비트 Intel이나 AMD(x86-64) 컴퓨터. **Ubuntu 24.04나 Debian 13, 또는 그 뒤의 버전**. Docker Engine과 Docker Compose 2.24 이상 |
+| 서버 | 64비트 Intel이나 AMD(x86-64) 컴퓨터. **Ubuntu 22.04나 Debian 12, 또는 그 뒤의 버전**. Docker Engine과 Docker Compose 2.24 이상 |
 | 사진 폴더 | 서버에 연결한 NAS 공유 폴더나 서버의 디스크 |
 | Mac | Apple Silicon(M1 이후), macOS 14 이상 |
 | Windows | Windows 10(2004) 이상이나 Windows 11. Intel, AMD, ARM 모두 됩니다 |
