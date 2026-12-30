@@ -115,13 +115,15 @@ gateway believes that only from the container itself.
   neither side has to be updated first.
 - The server makes its key once, in the folder that the database settings lie in, and never replaces
   one that it cannot read. Without a usable key it says `server_key_unusable` in its logs and goes on
-  without encryption.
+  with one that it does not keep.
 - An app sends its own key only after the server vouched for the key of the connection with what
-  both know already. [API.md](API.md#encryption) has the steps.
+  both know already. [API.md](API.md#encryption) has the steps. To another computer nothing but the
+  question for the version goes without encryption: a server that cannot encrypt has to be updated
+  first (`server_too_old`). Only an address of the same computer, such as `127.0.0.1`, works either way.
 - The app shows the screens of the server over the encrypted connection. Each time it opens them the
   server vouches for its key anew, and the window takes this key only. It never goes on without
-  encryption because of an error; only a server from before opens in the browser, also
-  one that came back because its update failed. The pages get
+  encryption because of an error; only a server whose pages take no sign-in there (0.00.60 and
+  0.00.61) opens in the browser, also when it came back because its update failed. The pages get
   nothing of the app or the computer, and lead to no other address.
 - Browsers use the owner's domain, whose proxy has a certificate that they know.
 
@@ -165,8 +167,9 @@ Two routes carry this. `POST /api/v1/connections` takes the request ID, key hash
 system, version, protocol and capabilities. `GET /api/v1/connections/{id}` takes the key as
 bearer and answers waiting, accepted with the computer ID, declined or expired. After
 acceptance the app signs every call with `iga2.{request ID}.{key}`. Older `iga1` keys keep
-working. Between an app and a server that both encrypt, [API.md](API.md#connecting-with-encryption)
-has how the six digits come about. Otherwise they are the first four bytes of
+working. [API.md](API.md#connecting-with-encryption) has how the six digits come about. A server that
+encrypts takes no new request from an app that cannot, and tells it to update itself. Only without
+encryption, on one computer, they are the first four bytes of
 SHA-256(`muselens-connect-v1` | 0 | request ID bytes | key hash bytes), read as a big-endian
 number modulo 1,000,000 and padded with zeros.
 

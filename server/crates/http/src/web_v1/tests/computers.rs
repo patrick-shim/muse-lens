@@ -17,7 +17,7 @@ use muselens_core::{
 };
 
 #[derive(Default)]
-struct Desk(Mutex<Vec<String>>);
+struct Desk(Mutex<Vec<String>>, std::sync::atomic::AtomicBool);
 impl Desk {
     fn call(&self, call: String) {
         self.0.lock().unwrap().push(call);
@@ -73,6 +73,13 @@ impl ConnectionDesk for Desk {
     }
     async fn state(&self, request: Uuid, key: &[u8; 32]) -> Result<ConnectionReply> {
         self.call(format!("state {request} {}", hex::encode(key)));
+        if self.1.load(Ordering::SeqCst) {
+            return Ok(ConnectionReply {
+                state: ConnectionState::Expired,
+                agent_id: None,
+                number: None,
+            });
+        }
         Ok(ConnectionReply {
             state: ConnectionState::Accepted,
             agent_id: Some(Uuid::nil()),
@@ -213,8 +220,13 @@ async fn a_computer_hears_of_its_own_request_only() {
             .as_u16()
     };
     let page = "/api/v1/connections";
-    assert_eq!(send("POST", page, None, asked.clone()).await, 200);
-    assert_eq!(desk.calls(), ["ask Mac"]);
+    // Without a number only a request that is there already goes on.
+    for (unknown, status) in [(false, 200), (true, 409)] {
+        desk.1.store(unknown, Ordering::SeqCst);
+        assert_eq!(send("POST", page, None, asked.clone()).await, status);
+        assert!(desk.calls().iter().all(|call| call.starts_with("state")));
+    }
+    desk.1.store(false, Ordering::SeqCst);
     for (field, wrong, status) in [
         ("protocol_version", json!(2), 409),
         ("key_sha256", json!("no"), 422),

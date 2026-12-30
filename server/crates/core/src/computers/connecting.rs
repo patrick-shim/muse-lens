@@ -53,7 +53,7 @@ pub fn parse_credential(text: &str) -> Result<(Uuid, ConnectionKey)> {
     read().ok_or_else(|| Error::unauthorized("Malformed computer credential."))
 }
 
-/// The number that the app and the server page show when one of them does not know encryption.
+/// The number that the app and the server page show without encryption, as on one computer.
 /// Otherwise it is that of `numbers`.
 pub fn six_digits(request: Uuid, key_hash: &[u8; 32]) -> String {
     let digest = Sha256::new()

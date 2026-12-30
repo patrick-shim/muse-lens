@@ -449,11 +449,12 @@ async fn shutdown() {
         wait_for_ctrl_c().await;
     }
 }
-/// The screens and the apps that are connected without encryption work without the key too, so
-/// one that cannot be used does not keep the server from starting.
+/// A key that cannot be used does not keep the server from starting. The apps talk only with
+/// encryption, so it goes on with a key that it does not keep.
 fn server_key(settings: &DoorSettings) -> Option<ServerKey> {
     ServerKey::kept(&settings.key_file)
         .inspect_err(|_| tracing::error!(event = "server_key_unusable"))
+        .or_else(|_| ServerKey::passing())
         .ok()
 }
 async fn stopping(mut stopped: watch::Receiver<bool>) {

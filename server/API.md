@@ -285,8 +285,9 @@ connected computer finds out as follows whether the key in it is the one of its 
    hash that the server keeps of the agent token: of the whole token, or of the key alone in `iga2`.
 4. When one of them fits, the token goes out, over connections with this key only.
 
-A client that hears no TLS from the server, or `404`, has an earlier server before it and goes on
-with `http`. It asks again after two minutes. An answer that does not fit is somebody else, and
+A client that hears no TLS from the server, or `404`, has an earlier server before it, or somebody
+who wants to hear its token. It sends nothing more than `GET /healthz`, says `server_too_old`, and asks
+again after two minutes. Only when the address is one of its own computer it goes on with `http`. An answer that does not fit is somebody else, and
 nothing is sent. Nor is it after any other status, as while the database is away, or without an
 answer for this computer: the client passes that on as the reason and asks again the next time. A computer that brings a connection code asks for `agent_id` zero and goes on encrypted
 without an answer that fits, so that nobody hears the code who only listens. Neither side keeps anything of this: the key may change, and an app or a server may
@@ -312,8 +313,10 @@ that by comparing the six digits, which depend on this key too:
    made into six digits as before. `server` is the hash from [Encryption](#encryption).
 
 Asking again with the same body gives the same number. When the server knows neither the request
-nor the offer any more, it answers `expired`, and the computer begins anew. A server without the first
-route is one from before, and the digits are those of request ID and key hash alone.
+nor the offer any more, it answers `expired`, and the computer begins anew. A new request without
+`number` gives 409 `client_update_required`: its digits would say nothing of the key of the server. A
+server without the first route is one from before. On the computer of the app itself the digits are then
+those of request ID and key hash alone; elsewhere the app does not ask.
 
 ## Routes
 

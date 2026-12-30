@@ -9,11 +9,11 @@ pub const SERVER_BUILD: i64 = 234;
 pub const DATABASE_VERSION: i64 = 6;
 /// What each side speaks, and the oldest of the other side that it still understands.
 pub const CLIENT_CONTRACT: Contract = Contract {
-    number: 1,
+    number: 2,
     accepts_from: 1,
 };
 pub const SERVER_CONTRACT: Contract = Contract {
-    number: 1,
+    number: 2,
     accepts_from: 1,
 };
 /// What people read.

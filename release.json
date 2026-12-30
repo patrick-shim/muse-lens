@@ -7,7 +7,7 @@
     "version": "0.00.62",
     "build": 234,
     "contract": {
-      "number": 1,
+      "number": 2,
       "accepts_from": 1
     },
     "asks_below": 164,
@@ -21,7 +21,7 @@
     "version": "0.00.62",
     "build": 234,
     "contract": {
-      "number": 1,
+      "number": 2,
       "accepts_from": 1
     },
     "notes": [

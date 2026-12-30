@@ -3,7 +3,7 @@ export const CLIENT_VERSION = '0.00.62';
 export const CLIENT_BUILD = 234;
 export const PRODUCT_NAME = 'MuseLens';
 /** What this app speaks, and the oldest of the server that it still understands. */
-export const CLIENT_CONTRACT = { number: 1, accepts_from: 1 };
+export const CLIENT_CONTRACT = { number: 2, accepts_from: 1 };
 /** What is new in this version. */
 export const CLIENT_NOTES: readonly string[] = [
   "서버 화면이 브라우저 대신 앱 안에서 열립니다. 처음 한 번은 다시 로그인해야 합니다.",

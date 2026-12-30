@@ -65,6 +65,12 @@ impl Server {
         let server = format!("http://{}", self.address);
         ApiClient::new(&server, Some(COMPUTER), Some(credential())).unwrap()
     }
+    /// As if the server were another computer.
+    fn far(&self) -> ApiClient {
+        let mut client = self.client();
+        Arc::get_mut(&mut client.way).unwrap().here = false;
+        client
+    }
     fn heard(&self) -> Vec<(bool, String, bool)> {
         std::mem::take(&mut *self.heard.lock().unwrap())
     }
@@ -109,7 +115,7 @@ async fn answer(
         .unwrap()
         .push((encrypted, path.clone(), with_key));
     let (status, body) = match (path.as_str(), is) {
-        (PATH, KEYLESS) => (404, json!({})),
+        (PATH | OFFERS, KEYLESS) => (404, json!({})),
         (PATH, DATABASE_AWAY) => {
             let body = json!({"code": "database_unavailable", "message": "Away."});
             (503, body)
@@ -173,6 +179,50 @@ async fn a_server_from_before_and_one_that_went_back_are_reached_too() {
     assert_eq!(ask(&client).await.unwrap_err().kind, Kind::Transport);
     ask(&client).await.unwrap();
     assert_eq!(server.heard(), [plain]);
+}
+#[tokio::test]
+async fn nothing_but_the_version_goes_to_another_computer_without_encryption() {
+    for is in [FROM_BEFORE, KEYLESS] {
+        let server = Server::start(is).await;
+        let client = server.far();
+        for _ in 0..2 {
+            assert_eq!(ask(&client).await.unwrap_err().kind, Kind::ServerTooOld);
+        }
+        assert!(client.screens().await.is_err());
+        assert!(client.way.offered().await.is_err());
+        assert!(client.way.encrypts().await.is_err());
+        client.relay(Method::GET, PROBE, None).await.unwrap();
+        let plain = |heard: Vec<(bool, String, bool)>| {
+            let plain = heard.into_iter().filter(|(encrypted, ..)| !encrypted);
+            plain.collect::<Vec<_>>()
+        };
+        assert_eq!(plain(server.heard()), [was(false, PROBE, false)]);
+        // It was updated meanwhile, and is reached by an app that asks anew.
+        server.is.store(ENCRYPTS, Ordering::SeqCst);
+        ask(&server.far()).await.unwrap();
+        assert_eq!(plain(server.heard()), []);
+    }
+    // One that is only busy is not too old.
+    let server = Server::start(DATABASE_AWAY).await;
+    let away = ask(&server.far()).await.unwrap_err();
+    assert_eq!((away.kind, away.status), (Kind::Service, Some(503)));
+    // A request that an app from before made without encryption is made anew.
+    let asking = |server| ApiClient::asking(server, &credential(), None).map(drop);
+    assert_eq!(
+        asking("http://192.168.0.10:8081").unwrap_err().kind,
+        Kind::ConnectionExpired
+    );
+    asking("http://127.0.0.1:8081").unwrap();
+    asking("https://photos.example.com").unwrap();
+}
+#[test]
+fn only_the_addresses_of_this_computer_are_here() {
+    for here in ["127.0.0.1:8081", "127.0.0.2", "localhost:8081", "[::1]:80"] {
+        assert!(is_here(&format!("http://{here}")), "{here}");
+    }
+    for far in ["192.168.0.10", "localhost.example.com", "[fd00::1]"] {
+        assert!(!is_here(&format!("http://{far}")), "{far}");
+    }
 }
 #[tokio::test]
 async fn somebody_between_gets_no_key() {
