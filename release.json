@@ -2,7 +2,7 @@
   "name": "MuseLens",
   "repository": "patrick-shim/muse-lens",
   "branch": "main",
-  "stage": "0.00.58",
+  "stage": "0.00.59",
   "client": {
     "version": "0.00.58",
     "build": 227,
@@ -17,15 +17,15 @@
     ]
   },
   "server": {
-    "version": "0.00.58",
-    "build": 228,
+    "version": "0.00.59",
+    "build": 229,
     "contract": {
       "number": 1,
       "accepts_from": 1
     },
     "notes": [
-      "새 버전을 찾은 때, 받은 때와 받지 못한 까닭을 기록에 남깁니다.",
-      "갤러리에서 사진을 빠르게 넘길 때 다음 사진으로 가지 않던 것을 고쳤습니다."
+      "백업을 복구 열쇠로 잠글 수 있습니다. 열쇠를 만들고 저장했다고 확인한 뒤부터 잠급니다(muselens-ops recovery-key).",
+      "백업을 확인할 때 목차만이 아니라 끝까지 읽습니다."
     ]
   },
   "database": {
