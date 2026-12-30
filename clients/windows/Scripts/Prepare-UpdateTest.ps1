@@ -32,8 +32,8 @@ $before = $env:CARGO_TARGET_DIR, $env:RUSTFLAGS
 Push-Location "$source/clients/engine"
 try {
     $env:CARGO_TARGET_DIR = $target
-    # The test computer has no C++ runtime.
-    $env:RUSTFLAGS = '-Ctarget-feature=+crt-static'
+    # The test computer has no C++ runtime. The manifest is that of Build-Windows.ps1.
+    $env:RUSTFLAGS = '-Ctarget-feature=+crt-static -Clink-arg=/MANIFEST:EMBED'
     # This one brings a key of its own and knows it without the file.
     cargo +1.90.0 test --locked --no-run --test update_installed
     node $test key "$OutputDirectory/next.key" "$source/server/crates/release/src/signature.rs"

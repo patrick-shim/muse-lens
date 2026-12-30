@@ -124,6 +124,8 @@ $flags = & node (Join-Path $client '../../scripts/build-paths.mjs') flags $kept
 if ($LASTEXITCODE -or !$flags) { throw 'The compiler flags are missing.' }
 # Our programs bring the C runtime in themselves: the one that writes captions leaves this folder.
 $flags += "$([char]0x1f)-Ctarget-feature=+crt-static"
+# The manifest of the linker says that no administrator is needed. Without one Windows guesses.
+$flags += "$([char]0x1f)-Clink-arg=/MANIFEST:EMBED"
 $environment = @{
     CARGO_TARGET_DIR = (Join-Path $kept 'cargo')
     CARGO_ENCODED_RUSTFLAGS = $flags

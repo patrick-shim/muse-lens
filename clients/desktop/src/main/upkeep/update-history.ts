@@ -4,7 +4,7 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import type { UpdateEnd } from '../../shared/view';
 
 export type Problem =
-  | 'not_genuine' | 'no_space' | 'not_allowed' | 'not_installed' | 'did_not_start' | 'no_server' | 'closed' | 'cannot_move';
+  | 'not_genuine' | 'no_space' | 'not_allowed' | 'needs_administrator' | 'not_installed' | 'did_not_start' | 'no_server' | 'closed' | 'cannot_move';
 /** How the last update ended, written by the engine. */
 export type Last = { build: number; version: string; problem: Problem | null; at: string; failures: number };
 /** `stayed`: not even the way back worked, so the new version runs on. */
@@ -14,6 +14,7 @@ export const WHY: Record<Problem, string> = {
   not_genuine: '받은 파일이 게시된 것과 달랐습니다.',
   no_space: '디스크에 빈 공간이 모자랐습니다.',
   not_allowed: '컴퓨터가 앱을 바꾸는 것을 막았습니다. Mac에서는 시스템 설정의 개인정보 보호 및 보안에서 앱 관리를 허용해 주세요.',
+  needs_administrator: 'Windows가 업데이트 프로그램에 관리자 권한을 요구해 시작하지 못했습니다. 설치 파일을 받아 한 번 직접 설치해 주세요.',
   not_installed: '새 버전을 설치하지 못했습니다.',
   did_not_start: '새 버전이 열리지 않았습니다.',
   no_server: '새 버전이 서버에 닿지 못했습니다.',

@@ -86,10 +86,14 @@ impl Machine for Setup {
         for (file, key) in NOTES {
             let note = self.work.join(file);
             remove(&note)?;
-            // Without an entry nothing has to come back, and the setup program writes a new one.
-            let export = done(system("reg.exe").args(["export", key]).arg(note).arg("/y"));
+            let export = done(system("reg.exe").args(["export", key]).arg(&note).arg("/y"));
             if let Err(error) = export {
                 eprintln!("{key} could not be read: {error}");
+                remove(&note)?;
+                // An empty note: there was no entry, and the one of a new version must not stay.
+                if done(system("reg.exe").args(["query", key])).is_err() {
+                    fs::write(&note, "")?;
+                }
             }
         }
         Ok(rename(&partial, &self.kept)?)
@@ -160,10 +164,15 @@ impl Machine for Setup {
             }
             return Err(error.into());
         }
-        for (file, _) in NOTES {
+        for (file, key) in NOTES {
             let note = self.work.join(file);
-            if note.exists() {
-                done(system("reg.exe").arg("import").arg(note))?;
+            match fs::metadata(&note) {
+                // It is not there either when the setup program never came that far.
+                Ok(note) if note.len() == 0 => {
+                    let _ = done(system("reg.exe").args(["delete", key, "/f"]));
+                }
+                Ok(_) => done(system("reg.exe").arg("import").arg(note))?,
+                Err(_) => {}
             }
         }
         let _ = remove(&aside);

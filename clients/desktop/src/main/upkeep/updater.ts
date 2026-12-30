@@ -50,8 +50,11 @@ type Answer = { state?: string; problem?: string } & Partial<Offer>;
 /** Trying again by itself changes nothing about these. */
 const FOR_OWNER: readonly Problem[] = ['no_space', 'not_allowed'];
 /** What the system said when not even the attempt could begin. */
-function reason(error: unknown): Problem {
-  switch ((error as NodeJS.ErrnoException | undefined)?.code) {
+export function reason(error: unknown, system = process.platform): Problem {
+  const { code, syscall } = (error ?? {}) as NodeJS.ErrnoException;
+  // This is what Node.js makes of ERROR_ELEVATION_REQUIRED. A plain refusal is EPERM there.
+  if (system === 'win32' && code === 'EACCES' && syscall?.startsWith('spawn')) return 'needs_administrator';
+  switch (code) {
     case 'ENOSPC':
     case 'EDQUOT':
       return 'no_space';
@@ -104,7 +107,8 @@ export class Updater {
     this.#needs = needs;
     this.#folder = `${needs.data}-updates`;
     this.#history = new UpdateHistory(this.#file('ends.json'));
-    this.#helper = join(this.#folder, process.platform === 'win32' ? 'muselens-update.exe' : 'muselens-update');
+    // Windows takes a program for a setup when its name tells of updates, and asks for an administrator.
+    this.#helper = join(this.#folder, process.platform === 'win32' ? 'muselens-renew.exe' : 'muselens-update');
   }
 
   /** As early as possible, or a new version counts as one that does not start. */
