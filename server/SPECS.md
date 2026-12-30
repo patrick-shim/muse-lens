@@ -603,7 +603,7 @@ address. The fast speed is the only thing that collects faster than the normal p
 Both apps and the server share one set of parts, words and colors. The approved UI
 mockups v1 set the look. The interface is pretty, modern, fast, lively, intuitive, easy
 and consistent. Motion shows what changed, never delays an action and follows the
-system's reduced motion setting. Text is Korean, with every technical state explained
+system's reduced motion setting. Text is English or, by one setting, Korean, with every technical state explained
 as what happened, what the program is doing and what the owner can do, if anything.
 Never show a raw code as the message.
 

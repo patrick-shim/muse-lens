@@ -65,6 +65,7 @@ try {
   }
   const { settings } = JSON.parse(readFileSync(join(app.data, 'Chromium', 'settings.json'), 'utf8'));
   assert.equal(settings.limit_rest_hours.value, REST, 'work began without the settings of the server');
+  assert.equal(settings.language.value, 'en', 'a new app of a new server speaks English');
   tell('it has the settings of the server');
 
   await app.finish('collect', ACCOUNT);

@@ -3,6 +3,7 @@
 // Instagram, the server at home or its archive. See README.md.
 //   node tests/soak/run.mjs [--scenarios collect,…] [--minutes 480] [--seed 7] [--keep] [--privileged]
 //   node tests/soak/run.mjs --hours 7 --report FOLDER    what long.sh starts: a failure does not end it
+import '../../ui/tests/korean.mjs';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statfsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';

@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use muselens_core::{Error, ErrorKind, Result};
+use muselens_language::{BEFORE, Language, VARIABLE};
 use muselens_ops::{
     archive_owner, backup,
     base::config::DeploymentSettings,
@@ -251,11 +252,24 @@ fn own_home() -> Option<PathBuf> {
     (home.join("releases") == program.ancestors().nth(3)?).then(|| home.to_owned())
 }
 
+/// What the settings of the server ask for. Those without a language were written before there
+/// was a choice.
+fn language_of(home: &Path) -> Language {
+    std::fs::read_to_string(home.join("settings/operator.env"))
+        .ok()
+        .and_then(|text| {
+            let line =
+                |line: &str| Language::named(line.strip_prefix(VARIABLE)?.strip_prefix('=')?);
+            text.lines().find_map(line)
+        })
+        .unwrap_or(BEFORE)
+}
+
 #[tokio::main]
 async fn main() -> std::process::ExitCode {
     let out = Out::to(Box::new(std::io::stdout()));
     let written: Vec<_> = std::env::args_os().collect();
-    Speech::hear(&written, || None);
+    Speech::hear(&written, || own_home().map(|home| language_of(&home)));
     let arguments = match Arguments::read(&written) {
         Ok(arguments) => arguments,
         Err(error) if !error.use_stderr() => {

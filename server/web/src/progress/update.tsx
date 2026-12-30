@@ -1,6 +1,6 @@
 // The version of the server, and the few moments of an update that need the owner.
 import { useRef } from 'react';
-import { Button, Notice, Panel, Status, ago, inEachLanguage, shortDate } from 'muselens-ui';
+import { Button, Notice, Panel, Status, ago, inEachLanguage, notesOf, shortDate } from 'muselens-ui';
 import type { ServerUpdate, UpdateProblem } from '../../../generated/web-v1';
 import { useAnswer } from '../base/live';
 import { say } from '../words/say';
@@ -118,7 +118,7 @@ function Asking({ update, read }: { update: ServerUpdate; read: () => void }) {
 
 export function VersionPanel({ update, now }: { update: ServerUpdate; now: Date }) {
   const moving = ['fetching', 'waiting_for_work', 'installing'].includes(update.state ?? '');
-  const notes = update.state === 'up_to_date' && !update.problem ? [] : (update.next?.notes ?? []);
+  const notes = update.state === 'up_to_date' && !update.problem ? [] : update.next ? notesOf(update.next) : [];
   return (
     <Panel
       title={say('Server {version}', { version: update.version })}

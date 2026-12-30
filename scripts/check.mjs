@@ -183,9 +183,9 @@ const NUMBERS = {
   // Its own version stands twice before the packages of others.
   'package-lock.json': [/^( {2}"version": ")[\d.]+(?=")/gm, /^( {4}"": \{\n {6}"name": "[^"]+",\n {6}"version": ")[\d.]+(?=")/gm],
   'product.rs': [/^(pub const (?:CLIENT|SERVER)_(?:VERSION|BUILD): [&\w]+ = "?)[\d.]+/gm],
-  'release.ts': [/^(export const CLIENT_(?:VERSION|BUILD) = '?)[\d.]+/gm, /^(export const CLIENT_NOTES[^\n]*= \[)[^]*?(?=\n?\];$)/gm],
+  'release.ts': [/^(export const CLIENT_(?:VERSION|BUILD) = '?)[\d.]+/gm, /^(export const CLIENT_NOTES = \{)[^]*?(?=\n\};$)/gm],
   'version.mjs': [/^(export const \w+ = ')[\d.]+(?=';)/gm],
-  'release.json': [/^( {2}"stage": ")[\d.]+/gm, /^( {4}"version": ")[\d.]+/gm, /^( {4}"build": )\d+/gm, /^( {4}"notes": \[)[^]*?(?=\n? *\])/gm],
+  'release.json': [/^( {2}"stage": ")[\d.]+/gm, /^( {4}"version": ")[\d.]+/gm, /^( {4}"build": )\d+/gm, /^( {4}"notes(?:_en)?": \[)[^]*?(?=\n? *\])/gm],
 };
 /** The files that release.mjs writes the numbers and the notes into. */
 export const numbered = (file) => Object.hasOwn(NUMBERS, file.split('/').at(-1));

@@ -124,6 +124,8 @@ said=$(operator restore --backup "$dump" --yes) || fail "$said"
 [[ $(sql "SELECT count(*),max(id) FROM library.settings WHERE name<>'life'") == "$before" ]] || fail 'the records of the new computer'
 rmdir "$home/current"
 
+[[ $(sql "SELECT document->>'value' FROM library.settings WHERE category='app' AND name='all/language' AND active") == en ]] || fail 'a new server speaks English'
+
 echo '== another home gets neither this database nor its container'
 said=$(ops prepare --home "$work/other" --photos "$work/photos" --address "$address" --port $port --time-zone UTC --yes) && fail 'a second server took the database'
 [[ $said == *"$own"* && ! -e $work/other ]] || fail "$said"

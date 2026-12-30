@@ -14,14 +14,14 @@ worker.addEventListener('activate', (event) => event.waitUntil(worker.clients.cl
 
 worker.addEventListener('push', (event) => {
   // A phone takes the permission away when something comes and nothing is shown.
-  let notice: Notice = { tag: 'muselens', title: 'MuseLens', body: '진행 화면을 확인해 주세요.' };
+  let notice: Notice = { tag: 'muselens', title: 'MuseLens', body: 'Look at the progress screen.' };
   try {
     notice = { ...notice, ...(event.data?.json() as Notice) };
   } catch {
     /* what is shown then is the line above */
   }
   const { title, body, tag } = notice;
-  event.waitUntil(worker.registration.showNotification(title, { body, tag, icon: '/app/assets/__ICON__', lang: 'ko' }));
+  event.waitUntil(worker.registration.showNotification(title, { body, tag, icon: '/app/assets/__ICON__' }));
 });
 
 worker.addEventListener('notificationclick', (event) => {

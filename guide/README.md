@@ -1,29 +1,39 @@
-# MuseLens 안내서
+# The MuseLens guide
 
-인스타그램에서 허락받은 계정의 사진을 받아 집의 저장소에 모으는 앱입니다. 처음이면 1번부터
-차례로 따라 하세요. 다 하면 첫 사진까지 저장됩니다.
+*[한국어](ko/README.md)*
 
-1. [서버 설치하기](server.md): 집에 늘 켜 두는 Linux 컴퓨터 한 대. 한 번만 합니다.
-2. [앱 설치하고 첫 사진 받기](app.md): 사진을 받을 Mac이나 Windows PC. 여러 대도 됩니다.
-3. [돌보기](care.md): 업데이트, 백업, 복구, 문제가 생겼을 때.
+This app gets the photos of Instagram accounts that allowed you to, and collects them in the storage
+at your home. If you are new here, follow the parts in order. At the end your first photos are saved.
 
-## 어떻게 움직이나요
+1. [Install the server](server.md): a Linux computer at home that is always on. You do this once.
+2. [Install the app and get your first photos](app.md): the Mac or Windows PC that gets the photos. There can be several.
+3. [Look after it](care.md): updates, backups, restoring, and what to do when something is wrong.
 
-- **앱**은 내 계정으로 로그인한 브라우저로 새 게시물을 열어 사진을 받고, 사람이 있는 사진을 골라
-  서버에 보냅니다. 로그인은 그 컴퓨터에만 있습니다.
-- **서버**는 받을 프로필과 설정을 관리하고, 같은 사진이 두 번 저장되지 않게 확인해 사진 폴더에 넣습니다.
-- **사진 폴더**가 원본입니다. NAS의 공유 폴더나 서버의 디스크에 둡니다.
+## How it works
 
-## 필요한 것
+- **The app** opens new posts in a browser that is signed in with your account, gets the photos, picks
+  those with people in them and sends them to the server. The login stays on that computer.
+- **The server** looks after the profiles and the settings, makes sure that no photo is saved twice, and puts
+  the photos into the photo folder.
+- **The photo folder** holds the originals. It is a shared folder of a NAS or a disk of the server.
 
-| | 필요한 것 |
+## What you need
+
+| | What you need |
 |---|---|
-| 서버 | 64비트 Intel이나 AMD(x86-64) 컴퓨터. **Ubuntu 22.04나 Debian 12, 또는 그 뒤의 버전**. Docker Engine과 Docker Compose 2.24 이상 |
-| 사진 폴더 | 서버에 연결한 NAS 공유 폴더나 서버의 디스크 |
-| Mac | Apple Silicon(M1 이후), macOS 14 이상 |
-| Windows | Windows 10(2004) 이상이나 Windows 11. Intel, AMD, ARM 모두 됩니다 |
-| 계정 | 사진을 볼 수 있는 내 인스타그램 계정 |
+| Server | A computer with a 64-bit Intel or AMD processor (x86-64) and **Ubuntu 22.04, Debian 12 or later**, with Docker Engine and Docker Compose 2.24 or later |
+| Photo folder | A shared folder of a NAS that is connected to the server, or a disk of the server |
+| Mac | Apple silicon (M1 or later) with macOS 14 or later |
+| Windows | Windows 10 (2004) or later, or Windows 11, on Intel, AMD or ARM |
+| Account | An Instagram account of yours that can see the photos |
 
-Docker Desktop이나 NAS 안의 Docker에 서버를 설치하는 것은 시험하지 않았습니다.
+Installing the server in Docker Desktop, or in the Docker of a NAS, has not been tried.
 
-서버와 앱은 같은 집 네트워크나 VPN 안에 있어야 합니다. 서버의 주소를 인터넷에 바로 열지 마세요.
+The server and the apps have to be in the same home network or VPN. Never open the address of the server to the
+internet.
+
+## Language
+
+MuseLens speaks English. For Korean, choose **한국어** at **Settings → Language** in the app, or for all computers and
+the server screens at once in the settings of the server (**Settings → Apps**). An app or a server that was there before MuseLens
+spoke English stays Korean until you change it there.

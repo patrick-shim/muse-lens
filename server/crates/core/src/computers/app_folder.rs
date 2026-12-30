@@ -2,7 +2,7 @@
 //! caption program and `muselens app` all ask here, so they always mean the same folder.
 use super::app_settings::LANGUAGE;
 use crate::base::situations::Start;
-use muselens_language::Language;
+use muselens_language::{BEFORE, Language};
 use std::path::{Path, PathBuf};
 
 /// The data folder of the installed app. Nothing on a system without one.
@@ -111,11 +111,16 @@ pub fn logs(folder: &Path) -> PathBuf {
     folder.join("Operations").join("logs")
 }
 
-/// The language that the app speaks, once it has run.
+/// The language that the app speaks, once it has run. One that ran before there was a choice
+/// keeps the language that it had then.
 pub fn language(folder: &Path) -> Option<Language> {
     let kept = std::fs::read(settings(folder)).ok()?;
     let kept: serde_json::Value = serde_json::from_slice(&kept).ok()?;
-    Language::named(kept["settings"][LANGUAGE]["value"].as_str()?)
+    let settings = kept["settings"].as_object()?;
+    match settings.get(LANGUAGE) {
+        Some(held) => Language::named(held["value"].as_str()?),
+        None => (!settings.is_empty()).then_some(BEFORE),
+    }
 }
 /// What the app keeps of its settings.
 fn settings(folder: &Path) -> PathBuf {
@@ -155,6 +160,10 @@ mod tests {
                 Some(Language::Korean),
             ),
             (r#"{"settings":{"language":{"value":"fr"}}}"#, None),
+            (
+                r#"{"settings":{"theme":{"value":"dark"}}}"#,
+                Some(Language::Korean),
+            ),
             (r#"{"settings":{}}"#, None),
             ("[", None),
         ] {

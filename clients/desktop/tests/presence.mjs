@@ -2,6 +2,7 @@
 // down after a minute while a page scrolls and is clicked by the program, but not while the
 // owner drags. Both apps run at once, so this takes a little more than a minute.
 // `node tests/presence.mjs`. On Linux under a window manager.
+import '../../../ui/tests/korean.mjs';
 import assert from 'node:assert/strict';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

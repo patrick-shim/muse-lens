@@ -2,6 +2,7 @@
 // that the window is there before the app is ready, and that the app itself, with everything
 // it hands to the updater, lets a newer version replace it: when its owner clicks, and by
 // itself when nobody is there. And when that one did not work, the version before says so. Nothing opens Instagram. `node tests/starting.mjs`
+import '../../../ui/tests/korean.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';

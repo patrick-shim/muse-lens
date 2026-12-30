@@ -83,7 +83,6 @@ const picture = (size) => ({ src: `/app/assets/${pictures[size]}`, sizes: `${siz
 const manifest = {
   name: product.name,
   short_name: product.name,
-  lang: 'ko',
   id: '/app/progress',
   start_url: '/app/progress',
   // Signing in is outside of /app.
@@ -95,7 +94,7 @@ const manifest = {
 };
 await writeFile(`${out}/phone.webmanifest`, `${JSON.stringify(manifest, null, 2)}\n`);
 const html = `<!doctype html>
-<html lang="ko">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -110,7 +109,7 @@ const html = `<!doctype html>
 </head>
 <body>
 <div id="root"></div>
-<noscript>이 화면은 JavaScript가 필요합니다.</noscript>
+<noscript>This page needs JavaScript.</noscript>
 </body>
 </html>
 `;

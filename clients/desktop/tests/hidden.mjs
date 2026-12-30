@@ -6,6 +6,7 @@
 // before it shows more. So the host works in a page that is drawn without the window (LonePage).
 // That page has to be the same one to Instagram: its size and sharpness, by which it picks its
 // photos, and the screen of the computer.
+import '../../../ui/tests/korean.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';

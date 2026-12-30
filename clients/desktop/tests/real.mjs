@@ -2,6 +2,7 @@
 // is connected and nothing opens Instagram. It checks the wiring: the screen, the native
 // browser view in its slot, and a clean quit. `node tests/real.mjs [folder for pictures]`
 // Needs MUSELENS_HELPERS, the folder of the built engine programs.
+import '../../../ui/tests/korean.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';

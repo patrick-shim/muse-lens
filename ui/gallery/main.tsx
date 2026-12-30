@@ -33,9 +33,12 @@ import {
   type Computer,
   type Theme,
 } from '../src';
+import { LANGUAGES, speak } from '../src/words/language';
 import { logo, person, thing } from './art';
 import './styles.css';
 
+const told = LANGUAGES.find((one) => one === document.documentElement.lang);
+if (told) speak(told);
 const query = new URLSearchParams(location.search);
 const theme = (query.get('t') ?? 'system') as Theme;
 applyTheme(theme);

@@ -34,9 +34,14 @@ enum Command {
         /// Text file with one line for each change of the app.
         #[arg(long)]
         notes: Option<PathBuf>,
+        /// The same in English.
+        #[arg(long)]
+        notes_en: Option<PathBuf>,
         /// The same for the server.
         #[arg(long)]
         server_notes: Option<PathBuf>,
+        #[arg(long)]
+        server_notes_en: Option<PathBuf>,
         /// The manifest of the release before this one. A side with the same build is not
         /// raised: what is told about it is taken from there.
         #[arg(long)]
@@ -94,7 +99,9 @@ fn run(command: Command) -> Result<(), Refused> {
             folder,
             commit,
             notes,
+            notes_en,
             server_notes,
+            server_notes_en,
             previous,
             asks_below,
             database,
@@ -123,6 +130,7 @@ fn run(command: Command) -> Result<(), Refused> {
                 build: CLIENT_BUILD,
                 commit,
                 notes: lines(notes)?,
+                notes_en: lines(notes_en)?,
                 asks_below,
                 database: fs::read_to_string(database)?.trim().to_owned(),
                 contract: Contract::CLIENT,
@@ -130,6 +138,7 @@ fn run(command: Command) -> Result<(), Refused> {
                     version: SERVER_VERSION.to_owned(),
                     build: SERVER_BUILD,
                     notes: lines(server_notes)?,
+                    notes_en: lines(server_notes_en)?,
                     contract: Contract::SERVER,
                 }),
                 packages,

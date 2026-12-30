@@ -72,6 +72,10 @@ Instagram in the app.
 The server uses six CPUs at most, or as many as this computer has: `MUSELENS_CPU_LIMIT` in
 `settings/server.env`. When the settings move to a smaller computer, lower it, as Docker refuses more.
 
+The server begins in English, or in Korean with `--language ko`. That is only the first value: the language of the
+server and its apps is the setting `language` for all computers, and that of `muselens-ops` is `MUSELENS_LANGUAGE` in
+`settings/operator.env`. A server without that line is from before there was a choice, and stays Korean.
+
 It keeps whatever it finds, so do the same again when it was cut off. It never takes over a database
 with anything in it, a container or volume of another server, or a photo folder with a strange mark. A folder
 that another server used keeps its number, and `prepare` says so: that server must not run any more.

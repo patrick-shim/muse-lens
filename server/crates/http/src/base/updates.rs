@@ -390,6 +390,7 @@ mod tests {
             build: 161,
             commit: "1".repeat(40),
             notes: Vec::new(),
+            notes_en: Vec::new(),
             asks_below: 0,
             database: "2".repeat(64),
             contract: Default::default(),

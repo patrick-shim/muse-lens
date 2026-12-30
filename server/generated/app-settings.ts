@@ -49,7 +49,7 @@ export const APP_SETTINGS = {
   },
   "language": {
     "applies": "at_once",
-    "default": "ko",
+    "default": "en",
     "values": [
       "en",
       "ko"

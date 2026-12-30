@@ -2,6 +2,7 @@
 // Windows, where Playwright's Electron launcher does not come up on the CI runner. It talks to
 // the app's own window only: attaching to every target would also wait for the Instagram view.
 // `node tests/smoke.mjs`, after a build for this system.
+import '../../../ui/tests/korean.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';

@@ -3,6 +3,8 @@
 #   cargo build --locked -p muselens-http -p muselens-cli
 #   bash tests/command-line.sh target/debug
 set -euo pipefail
+# The tests read what is said in Korean, so they find a phrase that nobody translated.
+export MUSELENS_LANGUAGE=ko
 usage() { sed -n '2,/^set /{/^set /!p;}' "$0" >&2; exit 2; }
 [[ $# == 1 ]] || usage
 programs=$(realpath "$1")

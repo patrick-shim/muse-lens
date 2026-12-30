@@ -67,7 +67,10 @@ Use Korean or English only. Keep Unicode filenames and captions exactly as store
 What a person reads stands in the code in English, in `say!` (Rust) or `say` (TypeScript), and its
 Korean in a catalog: `server/crates/language/ko/*.json`, `ui/src/words/ko.json`. Say the whole
 sentence in one phrase with `{names}` for its values. Never join pieces of sentences: another
-language has another order. Take the tables of situations from `ui/src/words/situations.ts`.
+language has another order. Without a choice everything speaks English; the tests run in Korean
+(`MUSELENS_LANGUAGE=ko`). `guide/` is English and `guide/ko/` Korean: change both together.
+`release.json` tells what is new in both, in `notes` (Korean) and `notes_en`.
+Take the tables of situations from `ui/src/words/situations.ts`.
 
 ## Tidy code (정리된 코드)
 

@@ -9,6 +9,7 @@ use muselens_core::{
     base::zone,
     setup::{admin_password, settings::trusted_certificate},
 };
+use muselens_language::spoken;
 use muselens_postgres::base::connection::DatabaseRole;
 use std::{fmt::Write, fs, net::IpAddr, path::Path};
 use uuid::Uuid;
@@ -200,6 +201,7 @@ fn lines(wishes: &Wishes, reached: &Reached, archive: Uuid) -> (Lines, Lines) {
         ("MUSELENS_BACKUP_DIR", folder("backups")),
         ("MUSELENS_IMAGE_EVIDENCE_DIR", folder("evidence")),
         ("MUSELENS_POSTGRES_CLIENT_IMAGE", postgres::IMAGE.into()),
+        (muselens_language::VARIABLE, spoken().name().into()),
     ]);
     if matches!(wishes.database, Database::Own { .. }) {
         operator.push(("MUSELENS_POSTGRES_CONTAINER", postgres::NAME.into()));
