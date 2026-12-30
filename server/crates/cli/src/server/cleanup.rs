@@ -43,7 +43,7 @@ pub(super) enum Duplicates {
         #[command(flatten)]
         yes: Consent,
     },
-    /// Keep all present files and do not ask again
+    /// Keep all current files and do not ask again
     KeepAll {
         /// Number of the photo, from the list
         photo: i64,

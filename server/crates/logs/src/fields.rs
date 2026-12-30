@@ -263,6 +263,7 @@ const APP_WORDS: &[&str] = &[
     "cause",
     "choice",
     "connection_problem",
+    "language",
     "level",
     "model",
     "order",

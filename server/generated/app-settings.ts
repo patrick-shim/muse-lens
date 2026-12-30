@@ -20,7 +20,7 @@ export const APP_SETTINGS = {
       true,
       false
     ],
-    "words": "Go on collecting when the app starts"
+    "words": "Continue collecting when the app starts"
   },
   "caption_computers": {
     "applies": "at_once",
@@ -46,6 +46,15 @@ export const APP_SETTINGS = {
       false
     ],
     "words": "Keep detailed logs"
+  },
+  "language": {
+    "applies": "at_once",
+    "default": "ko",
+    "values": [
+      "en",
+      "ko"
+    ],
+    "words": "Language"
   },
   "limit_rest_hours": {
     "applies": "at_once",

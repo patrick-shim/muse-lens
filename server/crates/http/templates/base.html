@@ -1,1 +1,18 @@
-<!doctype html><html lang="{{ lang | default('en') }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ title }} · {{ product }}</title><link rel="stylesheet" href="/static/style.css"><script src="/static/app.js" defer></script></head><body{% if refresh %} data-refresh="10"{% endif %}><a class="skip" href="#main">{% if username %}Skip to content{% else %}본문으로 가기{% endif %}</a>{% if username %}<aside><a class="brand" href="/">◈ <span>{{ product }}<small>Workspace control</small></span></a><nav aria-label="Main navigation"><a href="/app">Live</a>{% for path,label in [('/', 'Overview'),('/profiles','Profiles'),('/photos','Photos'),('/configuration','Configuration'),('/clients','Clients'),('/storage','Storage'),('/jobs','Jobs'),('/audit','Audit')] %}<a href="{{ path }}"{% if label == title %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav><div class="account"><span>{{ username }}</span><form method="post" action="/logout"><input type="hidden" name="csrf_token" value="{{ csrf }}"><button class="quiet">Sign out</button></form></div></aside>{% endif %}<main id="main"{% if not username %} class="auth"{% endif %}><header><p class="eyebrow">{% if username %}CONTROL PLANE{% else %}{{ product }}{% endif %}</p><h1>{{ title }}</h1></header>{% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}{% block content %}{% endblock %}</main></body></html>
+<!doctype html>
+<html lang="{{ lang | default('en') }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1e2040">
+<title>{{ title }} · {{ product }}</title>
+<link rel="icon" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main class="page"{% block width %}{% endblock %}>
+<p class="page-brand"><img src="/static/icon.svg" alt="">{{ product }}</p>
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>

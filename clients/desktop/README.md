@@ -130,5 +130,7 @@ packagers lie in `clients/{mac,windows}` (`DesktopClient/scripts/package.mjs`,
 | `src/main/server/computers.ts`, `src/shared/computers.ts` | What each connected computer collects, for the row on the collect screen: asked every 20 seconds while the window shows, and by `muselens app computers`. A server from before this has no answer, and the screen is as it was |
 | `src/main/window/presence.ts` | Whether the window is open: only the owner opens it, and it is minimized after a time without use. What the app and its pages do is no use |
 | `src/main/window/server-screens.ts` | The screens of the server in a window of their own: only with the key that the server vouched for just before, without anything of the app, and leading nowhere else. A server from before this, or one that went back to such a version, opens in the browser |
-| `src/main/main.ts`, `main-window.ts`, `bridge.ts`, `tray.ts` | Start and end of the app; its window and menu; what the screens may ask for; menu bar or tray, sleep blocker |
+| `src/main/main.ts` | The app from its first line on, step by step. The steps are in `src/main/startup/` |
+| `src/main/startup/` | `data-folder.ts`, `alone.ts`: the data and the only copy that runs. `start.ts`: the window first, then the engine. `follower.ts`: what follows every change, such as the tray, the sleep blocker and the notifications. `running.ts`: what runs already. `trouble.ts`, `quitting.ts`: errors and the end |
+| `src/main/window/app-window.ts`, `main-window.ts`, `requests/bridge.ts` | The window with all that looks after it; how it is made, and its menu; what the screens may ask for |
 | `src/renderer/` | The screens |

@@ -5,6 +5,7 @@ import type { Phone, Phones } from '../../../generated/web-v1';
 import { change, get, isProblem } from '../base/api';
 import { useAgain } from '../base/reading';
 import { ability, ownId, ownName, subscribe, unsubscribe } from './browser';
+import { say } from '../words/say';
 
 export function usePhones() {
   const [known, setKnown] = useState<Phones>();
@@ -32,7 +33,7 @@ export function usePhones() {
       setTold({ text: await what(), bad: false });
     } catch (error) {
       // A browser says in its own words why it does not allow them.
-      const text = isProblem(error) ? requestProblem(error.code).title : '이 브라우저가 알림을 켜지 못했습니다. 잠시 뒤 다시 해 주세요.';
+      const text = isProblem(error) ? requestProblem(error.code).title : say('This browser could not turn on notifications. Try again in a moment.');
       setTold({ text, bad: true });
     } finally {
       setBusy(false);
@@ -43,20 +44,20 @@ export function usePhones() {
     doing(async () => {
       const subscribed = await subscribe(key);
       setCan(ability());
-      if (subscribed === 'denied') return '알림을 허용하지 않아 켜지 않았습니다.';
+      if (subscribed === 'denied') return say('Notifications were not allowed, so they stay off.');
       await change<Phones>('POST', '/web/v1/phones', { name: ownName(), ...subscribed });
-      return '이 기기로 알려 드립니다. 시험 알림을 보내 확인해 보세요.';
+      return say('This device is notified now. Send a test to see it.');
     });
   const attempt = (phone: Phone) =>
     doing(async () => {
       await change<Phones>('POST', `/web/v1/phones/${phone.id}/try`, {});
-      return `${phone.name}(으)로 시험 알림을 보냈습니다.`;
+      return say('A test was sent to {name}.', { name: phone.name });
     });
   const remove = (phone: Phone) =>
     doing(async () => {
       await change<Phones>('POST', `/web/v1/phones/${phone.id}/remove`, {});
       if (phone.id === own) await unsubscribe().catch(() => undefined);
-      return `${phone.name}에는 더 알리지 않습니다.`;
+      return say('{name} is not notified any more.', { name: phone.name });
     });
   return { known, own, can, busy, told, add, attempt, remove };
 }

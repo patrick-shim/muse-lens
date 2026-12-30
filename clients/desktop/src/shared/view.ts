@@ -2,6 +2,7 @@
 // `EngineBackend` produces this. The screens know nothing else.
 import type { Chosen, ComputerOrder, Every, HoursChange, HoursState, LastOrder, PartHealth, PhotoChoice, Problem, Profile, Speed, SpeedState } from '../../../../server/generated/web-v1';
 import type { Situation } from '../../../../ui/src/words/words';
+import type { Language } from '../../../../ui/src/words/language';
 
 export type RunState = 'idle' | 'working' | 'paused' | 'waiting' | 'needs_you' | 'done';
 
@@ -110,6 +111,7 @@ export type AppView = {
   saved: number;
   settings: {
     theme: Theme;
+    language: Language;
     /** The app starts with the computer and goes on with the work that was going on. */
     autoResume: boolean;
     /** A notification when a long collection has ended. */
@@ -539,7 +541,8 @@ export type Command =
   | { type: 'pause' | 'resume' | 'collect' | 'cancel-wait' | 'dismiss' }
   /** Opens a screen of the server in a window of its own. */
   | { type: 'server-screen'; screen: ServerScreen }
-  | { type: 'theme'; theme: Theme };
+  | { type: 'theme'; theme: Theme }
+  | { type: 'language'; language: Language };
 
 /** Connecting this computer to a server. */
 export interface Joining {

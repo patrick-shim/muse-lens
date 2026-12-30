@@ -2,7 +2,7 @@
 // the folders. The address of the page says which list it is, so that a link and the back
 // button show the same.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isProblem, type Problem } from 'muselens-ui';
+import { inEachLanguage, isProblem, type Problem } from 'muselens-ui';
 import type {
   GalleryCounts,
   GalleryFolder,
@@ -14,24 +14,24 @@ import type {
 } from '../../../generated/web-v1';
 import { get } from '../base/api';
 import { useAgain } from '../base/reading';
+import { say } from '../words/say';
 
 export type Question = { view: GalleryView; folder?: string | undefined; words: string };
-export const VIEWS: Record<GalleryView, { label: string; none: string }> = {
-  today: { label: '오늘', none: '오늘 저장한 사진이 아직 없습니다' },
-  week: { label: '최근 7일', none: '최근 7일 동안 저장한 사진이 없습니다' },
-  month: { label: '최근 30일', none: '최근 30일 동안 저장한 사진이 없습니다' },
-  all: { label: '전체', none: '아직 저장한 사진이 없습니다' },
-  without_caption: { label: '캡션 없음', none: '모든 사진에 캡션이 있습니다' },
-  corrected: { label: '직접 고친 캡션', none: '직접 고친 캡션이 없습니다' },
-  added: { label: '직접 넣은 사진', none: '직접 넣은 사진이 없습니다' },
-  removed: { label: '없어진 사진', none: 'NAS에서 없어진 사진이 없습니다' },
-};
+export const VIEWS: Readonly<Record<GalleryView, { label: string; none: string }>> = inEachLanguage(() => ({
+  today: { label: say('Today'), none: say('No photo was saved today yet') },
+  week: { label: say('Last 7 days'), none: say('No photo was saved in the last 7 days') },
+  month: { label: say('Last 30 days'), none: say('No photo was saved in the last 30 days') },
+  all: { label: say('All'), none: say('No photo was saved yet') },
+  without_caption: { label: say('Without a caption'), none: say('Every photo has a caption') },
+  corrected: { label: say('Captions by hand'), none: say('No caption was written by hand') },
+  added: { label: say('Added by hand'), none: say('No photo was added by hand') },
+  removed: { label: say('Gone photos'), none: say('No photo is gone from the NAS') },
+}));
 
 export const photoPath = (id: number, step = '') => `/web/v1/photos/${id}${step}`;
 
 /** Which list and which photo the address of the page means. */
-export function fromAddress(search: string): Question & { photo?: number | undefined } {
-  const query = new URLSearchParams(search);
+export function fromAddress(query: URLSearchParams): Question & { photo?: number | undefined } {
   const view = query.get('view') ?? '';
   const photo = Number(query.get('photo'));
   return {

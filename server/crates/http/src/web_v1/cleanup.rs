@@ -1,6 +1,6 @@
 //! Photos that are in the archive more than once, photos that look alike, and the trash.
 //! Every move is one that the owner asked for. Open at home only, as the gallery is.
-use super::{ApiResult, WebV1State, changing, pages, profiles::body_up_to, signed_in};
+use super::{ApiResult, WebV1State, changing, profiles::body_up_to, signed_in};
 use crate::base::routers::Routes;
 use axum::{
     Json,
@@ -39,7 +39,6 @@ impl FromRef<CleanupState> for WebV1State {
 
 pub(crate) fn routes() -> Routes<CleanupState> {
     Routes::new()
-        .get("/app/cleanup", pages::page)
         .get("/web/v1/duplicates/same", same)
         .get("/web/v1/duplicates/same/plan", same_plan)
         .post("/web/v1/duplicates/same/keep-one", keep_one)

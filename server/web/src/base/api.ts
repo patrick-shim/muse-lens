@@ -23,6 +23,11 @@ async function ask(path: string, init?: RequestInit): Promise<Answer> {
 export const get = async <T>(path: string) => accepted(await ask(path)) as T;
 
 let token: string | undefined;
+/** Ends the session of this browser. The answer leads to signing in. */
+export async function signOut() {
+  await fetch('/logout', { method: 'POST', credentials: 'same-origin', body: new URLSearchParams({ csrf_token: await csrf() }) });
+  location.assign('/login');
+}
 const csrf = async () => (token ??= (await get<{ csrf_token: string }>('/web/v1/session')).csrf_token);
 
 /** Requests with the session of this browser. */

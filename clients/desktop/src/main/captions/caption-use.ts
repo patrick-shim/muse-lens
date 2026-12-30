@@ -1,6 +1,8 @@
 // Which computer writes the captions now, or is next, and why it is not the one its owner wants
 // first. Pure.
 import type { CaptionComputer, CaptionMode, CaptionUse } from '../../shared/view';
+import { inEachLanguage } from '../../../../../ui/src/words/language';
+import { say } from '../../shared/words/say';
 
 type Facts = {
   /** Only those that are saved. */
@@ -13,14 +15,14 @@ type Facts = {
   noServer: boolean;
 };
 
-const STATES: Record<CaptionUse['state'], Pick<CaptionUse, 'tone' | 'text'>> = {
-  writing: { tone: 'ok', text: '캡션 쓰는 중' },
-  next: { tone: 'ok', text: '다음 사진을 기다림' },
-  resting: { tone: 'off', text: '쉬는 중, 기다리는 사진 없음' },
-  checking: { tone: 'off', text: '연결을 확인하는 중' },
-  no_server: { tone: 'warn', text: '서버에서 사진을 가져오지 못함' },
-  none: { tone: 'warn', text: '지금 쓸 수 있는 컴퓨터가 없음' },
-};
+const STATES = inEachLanguage((): Record<CaptionUse['state'], Pick<CaptionUse, 'tone' | 'text'>> => ({
+  writing: { tone: 'ok', text: say('Writing captions') },
+  next: { tone: 'ok', text: say('Waiting for the next photo') },
+  resting: { tone: 'off', text: say('Resting, no photos are waiting') },
+  checking: { tone: 'off', text: say('Checking the connection') },
+  no_server: { tone: 'warn', text: say('Photos could not be fetched from the server') },
+  none: { tone: 'warn', text: say('No computer can be used now') },
+}));
 
 export function captionUse({ computers, choice, writing, waiting, noServer }: Facts): CaptionUse | undefined {
   // By itself the program asks the computer of the app first.

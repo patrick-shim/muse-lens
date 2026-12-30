@@ -17,7 +17,7 @@ use crate::{
         ComputerSettings, SettingsOfComputers,
     },
 };
-use muselens_language::phrase;
+use muselens_language::{DEFAULT, Language, phrase};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use uuid::Uuid;
@@ -72,10 +72,21 @@ pub struct AppSetting {
     pub applies: Applies,
 }
 
+/// The setting that chooses the language.
+pub const LANGUAGE: &str = "language";
+
 /// Where Ollama listens on the computer it runs on, unless its owner changed that.
 pub const OWN_OLLAMA: &str = "http://127.0.0.1:11434";
 
 pub const APP_SETTINGS: &[AppSetting] = &[
+    // The value for all computers is also the language of the server.
+    AppSetting {
+        name: LANGUAGE,
+        kind: Kind::Words(&[Language::English.name(), Language::Korean.name()]),
+        default: Default::Word(DEFAULT.name()),
+        words: "Language",
+        applies: Applies::AtOnce,
+    },
     AppSetting {
         name: "theme",
         kind: Kind::Words(&["system", "light", "dark"]),
@@ -115,7 +126,7 @@ pub const APP_SETTINGS: &[AppSetting] = &[
         name: "auto_resume",
         kind: Kind::Switch,
         default: Default::Switch(true),
-        words: "Go on collecting when the app starts",
+        words: "Continue collecting when the app starts",
         applies: Applies::NextStart,
     },
     AppSetting {
@@ -254,6 +265,15 @@ pub fn sorted<W>(
     (taken, refused)
 }
 
+/// The language that somebody chose for all computers. The server speaks it, too.
+pub fn language(all: &BTreeMap<String, AppSettingValue>) -> Option<Language> {
+    let held = all.get(LANGUAGE)?;
+    let chosen = held.from != AppSettingFrom::Default;
+    chosen
+        .then(|| held.value.as_str().and_then(Language::named))
+        .flatten()
+}
+
 /// Where a setting is set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Place {
@@ -356,6 +376,17 @@ mod tests {
         assert_eq!(of("auto_minimize"), (json!(5), AppSettingFrom::Computer));
         assert_eq!(of("notify"), (json!(true), AppSettingFrom::Default));
         assert_eq!(found.len(), APP_SETTINGS.len());
+    }
+
+    #[test]
+    fn the_server_speaks_what_was_chosen_for_all_computers() {
+        let spoken = |all: Set| language(&effective(&all, &Set::new()));
+        assert_eq!(spoken(Set::new()), None);
+        assert_eq!(spoken(set(&[("language", json!("fr"))])), None);
+        for each in Language::ALL {
+            let all = set(&[("language", json!(each.name()))]);
+            assert_eq!(spoken(all), Some(each));
+        }
     }
 
     #[test]

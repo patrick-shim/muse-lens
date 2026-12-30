@@ -60,14 +60,6 @@
   gap: var(--space-8);
   margin-top: var(--space-14);
 }
-.web-old {
-  text-align: center;
-}
-.web-old a {
-  color: var(--text-2);
-  display: inline-block;
-  padding: var(--space-12) var(--space-16);
-}
 @media (max-width: 700px) {
   .web-alerts {
     padding: 0 var(--space-14);
@@ -75,4 +67,68 @@
   .web-alerts:not(:empty) {
     padding-top: var(--space-12);
   }
+}
+/* What leads from a profile to its photos and collections. */
+.web-beside {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+.web-name {
+  display: inline-flex;
+  align-items: center;
+  color: inherit;
+  font-weight: var(--weight-bold);
+  text-decoration: none;
+}
+@media (pointer: coarse) {
+  .web-name {
+    min-height: var(--target);
+  }
+}
+.web-name:hover {
+  text-decoration: underline;
+}
+.web-more {
+  justify-self: center;
+}
+.web-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-10);
+}
+.web-does {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.sui-panel > p + .sui-button {
+  margin-top: var(--space-12);
+}
+.web-closed {
+  max-width: 1536px;
+  margin: 0 auto;
+  padding: var(--space-28) var(--space-32);
+}
+.sui-panel-head :is(h2, a) > a,
+.sui-panel-head > a {
+  color: inherit;
+  text-decoration: none;
+}
+.sui-panel-head > a {
+  color: var(--text-2);
+}
+/* As high as a finger needs it, and the head of the panel stays as it was. */
+.sui-panel-head :is(h2, a) > a,
+.sui-panel-head > a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--target);
+  min-height: var(--target);
+  margin-block: calc(var(--space-10) * -1);
+}
+.sui-panel-head a:hover {
+  text-decoration: underline;
 }

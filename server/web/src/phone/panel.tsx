@@ -1,48 +1,48 @@
 // The phones that are notified when the owner has something to do.
-import { Button, Panel, Status, ago } from 'muselens-ui';
+import { Button, Panel, Skeleton, Status, ago, inEachLanguage } from 'muselens-ui';
 import type { Phone } from '../../../generated/web-v1';
 import type { Ability } from './browser';
 import { usePhones } from './data';
+import { say } from '../words/say';
 
-const HELP: Record<Exclude<Ability, 'ready'>, string> = {
-  needs_https: '이 기기에서 받으려면 https로 시작하는 주소로 이 화면을 열어 주세요.',
-  in_app: '이 앱은 스스로 알려 드립니다. 휴대폰에서 받으려면 휴대폰의 브라우저로 이 화면을 열어 주세요.',
+const HELP: Readonly<Record<Exclude<Ability, 'ready'>, string>> = inEachLanguage(() => ({
+  needs_https: say('To get them on this device, open this page at an address that starts with https.'),
+  in_app: say('This app tells you by itself. To get them on a phone, open this page in the browser of the phone.'),
   needs_home_screen:
-    '아이폰에서는 먼저 홈 화면에 추가해야 합니다. Safari의 공유 버튼을 누르고 "홈 화면에 추가"를 고른 뒤, 홈 화면의 MuseLens를 열어 여기서 알림을 켜 주세요.',
-  denied: '이 기기에서 알림이 꺼져 있습니다. 기기의 설정에서 MuseLens의 알림을 허용한 뒤 다시 열어 주세요.',
-  cannot: '이 브라우저는 알림을 받지 못합니다. 다른 브라우저로 열어 주세요.',
-};
+    say('On an iPhone it has to be on the Home Screen first. Press the share button of Safari, choose "Add to Home Screen", open MuseLens from there and turn on notifications here.'),
+  denied: say('Notifications are turned off on this device. Allow them for MuseLens in its settings and open this page again.'),
+  cannot: say('This browser cannot get notifications. Use another one.'),
+}));
 
 function standing(phone: Phone, now: Date) {
-  if (phone.failed) return '마지막 알림이 가지 않았습니다';
-  return phone.reached_at ? `마지막 알림 ${ago(new Date(phone.reached_at), now)}` : '아직 보낸 알림이 없습니다';
+  if (phone.failed) return say('The last notification did not arrive');
+  return phone.reached_at ? say('Last notification {when}', { when: ago(new Date(phone.reached_at), now) }) : say('None was sent yet');
 }
 
 export function PhonesPanel({ now }: { now: Date }) {
   const { known, own, can, busy, told, add, attempt, remove } = usePhones();
-  // At home there is no https, and there is no other address. So nobody is sent to look for one.
-  if (!known || ((can === 'needs_https' || can === 'in_app') && !known.phones.length)) return null;
+  if (!known) return <Skeleton height={160} />;
   const here = known.phones.some((phone) => phone.id === own);
   return (
     <Panel
-      title="휴대폰 알림"
-      action={<Status tone={known.phones.length ? 'ok' : 'off'}>{known.phones.length ? `${known.phones.length}대` : '꺼짐'}</Status>}
+      title={say('Phones')}
+      action={<Status tone={known.phones.length ? 'ok' : 'off'}>{known.phones.length ? say('{count} device|{count} devices', { count: known.phones.length }) : say('Off')}</Status>}
     >
-      <p>직접 하셔야 할 일이 생기면 휴대폰으로 알려 드립니다. 저절로 풀리는 일은 알리지 않습니다.</p>
+      <p>{say('Your phone tells you when something needs you. What solves itself is not told.')}</p>
       {known.phones.length > 0 && (
-        <ul className="phones" aria-label="알림을 받는 기기">
+        <ul className="phones" aria-label={say('Devices that are notified')}>
           {known.phones.map((phone) => (
             <li key={phone.id}>
               <span>
                 <b>{phone.name}</b>
-                {phone.id === own && ' (이 기기)'}
+                {phone.id === own && ` ${say('(this device)')}`}
                 <small>{standing(phone, now)}</small>
               </span>
               <Button disabled={busy} onClick={() => void attempt(phone)}>
-                시험
+                {say('Test')}
               </Button>
               <Button disabled={busy} onClick={() => void remove(phone)}>
-                끄기
+                {say('Turn off')}
               </Button>
             </li>
           ))}
@@ -51,7 +51,7 @@ export function PhonesPanel({ now }: { now: Date }) {
       {!here &&
         (can === 'ready' ? (
           <Button tone="primary" disabled={busy} onClick={() => void add(known.key)}>
-            이 기기로 알림 받기
+            {say('Notify this device')}
           </Button>
         ) : (
           <p>{HELP[can]}</p>

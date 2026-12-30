@@ -110,13 +110,21 @@ async fn unavailable_administration_exposes_only_safe_recovery_gets() {
         (Method::GET, "/readyz", StatusCode::SERVICE_UNAVAILABLE),
         (Method::GET, "/healthz", StatusCode::SERVICE_UNAVAILABLE),
         (Method::POST, "/login", StatusCode::METHOD_NOT_ALLOWED),
-        (Method::POST, "/profiles", StatusCode::METHOD_NOT_ALLOWED),
+        (
+            Method::POST,
+            "/app/profiles",
+            StatusCode::METHOD_NOT_ALLOWED,
+        ),
         (
             Method::POST,
             "/unknown/private-value",
             StatusCode::SERVICE_UNAVAILABLE,
         ),
-        (Method::DELETE, "/storage", StatusCode::METHOD_NOT_ALLOWED),
+        (
+            Method::DELETE,
+            "/app/gallery",
+            StatusCode::METHOD_NOT_ALLOWED,
+        ),
     ] {
         let response = router
             .clone()
@@ -140,7 +148,10 @@ async fn unavailable_administration_exposes_only_safe_recovery_gets() {
         assert!(!body.contains("private-value"));
         if path == "/login" && status == StatusCode::SERVICE_UNAVAILABLE {
             assert!(body.contains("&lt;unreachable&gt;"));
-            assert!(body.contains("href=\"/storage/database\""));
+            assert!(
+                body.replace("&#x2f;", "/")
+                    .contains("href=\"/storage/database\"")
+            );
             assert!(!body.contains("<form"));
         }
     }

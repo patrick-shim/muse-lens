@@ -7,6 +7,7 @@ import { isActive } from '../base/run-presentation';
 import type { BrowserHost } from '../browser/browser';
 import type { Telling } from './telling';
 import type { Waiting } from './waiting';
+import { say } from '../../shared/words/say';
 
 export interface ByOwnerParts {
   readonly state: DesktopState;
@@ -76,11 +77,11 @@ export class ByOwner {
     try {
       const { response } = await dialog.showMessageBox(this.parts.window, {
         type: 'question',
-        title: '인스타그램 계정 바꾸기',
-        message: '지금 계정에서 로그아웃할까요?',
+        title: say('Change the Instagram account'),
+        message: say('Sign out of the current account?'),
         detail:
-          '이어서 다른 계정으로 로그인할 수 있습니다. 서버 연결과 이어서 받을 작업은 그대로 있습니다.',
-        buttons: ['취소', '계정 바꾸기'],
+          say('You can then sign in with another account. The connection to the server and the work to continue with stay as they are.'),
+        buttons: [say('Not now'), say('Change account')],
         defaultId: 0,
         cancelId: 0,
         noLink: true,

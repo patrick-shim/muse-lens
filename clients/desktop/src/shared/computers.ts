@@ -7,15 +7,16 @@ import { dayAndTime, shortDate, until } from '../../../../ui/src/words/format';
 import { isOrder, orderWaits } from '../../../../ui/src/words/orders';
 import { mainAction } from './presentation';
 import type { AppView, ComputerView, Run } from './view';
+import { say } from './words/say';
 
 type Standing = Pick<ComputerView, 'state' | 'words'>;
 
-const IDLE: Standing = { state: 'idle', words: '받는 일이 없습니다' };
-const RESTS = '쉬는 중';
+const idle = (): Standing => ({ state: 'idle', words: say('Nothing to collect') });
+const rests = () => say('Resting');
 /** `쉬는 중 · 17:00까지`. It says when the rest is over, and not that anything goes on then: the owner may have stopped it. */
 const resting = (end: number | undefined, now: number): Standing => ({
   state: 'resting',
-  words: end !== undefined && end > now ? `${RESTS} · ${until(new Date(end), new Date(now))}까지` : RESTS,
+  words: end !== undefined && end > now ? say('{resting} · until {when}', { resting: rests(), when: until(new Date(end), new Date(now)) }) : rests(),
 });
 
 /** `오늘 08:12`, `어제 23:40`, `1월 3일 07:20`. */
@@ -36,31 +37,31 @@ const STANDS: Partial<Record<WaitReason, ComputerView['state']>> = {
   computer_not_answering: 'unknown',
 };
 /** A stop puts the work back among what waits for a computer, so these say no more than that. */
-const STOPPED: Standing = { state: 'stopped', words: '멈춤' };
+const stopped = (): Standing => ({ state: 'stopped', words: say('Stopped') });
 
 const time = (text: string | null | undefined) => (text ? Date.parse(text) : undefined);
 
 /** What the server says of one that has work. */
 function byServer({ reason, until: end }: ComputerWork, waiting: ComputerNow['waiting'], now: number): Standing {
   const rest = waiting && waiting.reason !== 'stopped' ? resting(time(waiting.until), now) : undefined;
-  if (!reason) return waiting ? (rest ?? { state: 'needs_you', words: '확인 필요' }) : { state: 'working', words: '받는 중' };
+  if (!reason) return waiting ? (rest ?? { state: 'needs_you', words: say('Needs you') }) : { state: 'working', words: say('Collecting now') };
   if (reason === 'rate_limited') return resting(time(end) ?? time(waiting?.until), now);
   const state = STANDS[reason];
-  return state ? { state, words: WAITS[reason].open.label } : (rest ?? STOPPED);
+  return state ? { state, words: WAITS[reason].open.label } : (rest ?? stopped());
 }
 
 /** What this app knows of itself. Nothing while it has no work of its own. */
 function byItself(run: Run, now: number): Standing | undefined {
   switch (run.state) {
     case 'working':
-      if (run.step === 'stop') return { state: 'working', words: '멈추는 중' };
-      return run.pause ? resting(run.pause.until, now) : { state: 'working', words: '받는 중' };
+      if (run.step === 'stop') return { state: 'working', words: say('Stopping') };
+      return run.pause ? resting(run.pause.until, now) : { state: 'working', words: say('Collecting now') };
     case 'waiting':
-      return run.until === undefined ? { state: 'resting', words: '기다리는 중' } : resting(run.until, now);
+      return run.until === undefined ? { state: 'resting', words: say('Waiting') } : resting(run.until, now);
     case 'paused':
-      return { state: 'stopped', words: '일시정지' };
+      return { state: 'stopped', words: say('Paused') };
     case 'needs_you':
-      return { state: 'needs_you', words: run.situation === 'sign_in' ? '로그인 필요' : '확인 필요' };
+      return { state: 'needs_you', words: run.situation === 'sign_in' ? say('Sign in needed') : say('Needs you') };
     default:
       return undefined;
   }
@@ -87,8 +88,8 @@ export function ownState(view: AppView, now = Date.now()): ComputerSaid {
   if (update?.now) takes.push('update');
   const itself = byItself(run, now);
   const work = itself && inHand(run);
-  const { state, words } = itself ?? IDLE;
-  const says = update?.state === 'installing' ? ({ stands: 'resting', words: '새 버전으로 바꾸는 중', takes: [] } as const) : { stands: SAYS[state] ?? 'idle', words, takes };
+  const { state, words } = itself ?? idle();
+  const says = update?.state === 'installing' ? ({ stands: 'resting', words: say('Changing to a new version'), takes: [] } as const) : { stands: SAYS[state] ?? 'idle', words, takes };
   return { ...says, takes: [...says.takes], ...(work ? { work } : {}) };
 }
 
@@ -134,7 +135,7 @@ export function computersView({ computers, old }: Asked, run: Run, faces: Readon
     };
     const itself = one.own ? byItself(run, now) : undefined;
     if (itself) return shown(itself, run.profile ? { profile: run.profile, folder: run.folder, done: run.postsDone, total: run.postsTotal } : undefined);
-    if (old && !one.own) return shown({ state: 'unknown', words: old === 'asking' ? '확인하는 중' : '서버가 답하지 않아 모름' });
+    if (old && !one.own) return shown({ state: 'unknown', words: old === 'asking' ? say('Checking') : say('Unknown, the server does not answer') });
     const { work, said, ordered } = one;
     if (!one.own && said) {
       const says = bySaying(said);
@@ -142,9 +143,9 @@ export function computersView({ computers, old }: Asked, run: Run, faces: Readon
       const goes = says.state === 'idle' ? undefined : goesOn(said.work, work);
       return shown(waits ? { ...says, words: waits } : says, goes);
     }
-    if (!one.own && !one.online) return shown({ state: 'away', words: seen === undefined ? '꺼져 있음' : `${lastSeen(seen, now)}부터 꺼짐` });
+    if (!one.own && !one.online) return shown({ state: 'away', words: seen === undefined ? say('Switched off') : say('Off since {when}', { when: lastSeen(seen, now) }) });
     // The server hears a little later that the work here has ended.
-    if (!work || (one.own && (old || !work.reason))) return shown(IDLE);
+    if (!work || (one.own && (old || !work.reason))) return shown(idle());
     return shown(byServer(work, one.waiting, now), { profile: work.username, folder: work.folder, done: work.post ?? undefined, total: work.posts ?? undefined });
   });
   return views.sort((a, b) => Number(b.own) - Number(a.own) || a.name.localeCompare(b.name, 'ko'));

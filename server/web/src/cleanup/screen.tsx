@@ -1,40 +1,27 @@
 // Tidying up the archive, open at home only. Nothing moves unless the owner chose it here.
-import { useEffect, useState } from 'react';
-import { Page, PageHead, Segmented, count, fileSize } from 'muselens-ui';
-import type {
-  SamePage,
-  SamePhoto,
-  SimilarGroup,
-  SimilarPage,
-  TrashPage,
-  TrashedPhoto,
-} from '../../../generated/web-v1';
-import { usePages, viewOf, type View } from './data';
+import { Page, PageHead, fileSize } from 'muselens-ui';
+import type { SamePage, SamePhoto, SimilarGroup, SimilarPage, TrashPage, TrashedPhoto } from '../../../generated/web-v1';
+import type { Place } from '../base/place';
+import { viewOf } from '../frame/screens';
+import { Views } from '../frame/views';
+import { say } from '../words/say';
+import { usePages } from './data';
 import { NasCheck } from './nas';
 import { Same } from './same';
 import { Similar } from './similar';
 import { Trash } from './trash';
 
-const OPTIONS: readonly { value: View; label: string }[] = [
-  { value: 'same', label: '똑같은 사진' },
-  { value: 'similar', label: '비슷한 사진' },
-  { value: 'trash', label: '휴지통' },
-  { value: 'nas', label: 'NAS 확인' },
-];
-
-function Head({ view, title, lead, onView }: { view: View; title: string; lead: string; onView: (view: View) => void }) {
+type Shown = { place: Place };
+function Head({ place, title, lead }: Shown & { title: string; lead: string }) {
   return (
-    <PageHead title={title} lead={lead}>
-      <div className="cln-views">
-        <Segmented label="보기" options={OPTIONS} value={view} onChange={onView} />
-      </div>
-    </PageHead>
+    <>
+      <PageHead title={title} lead={lead} />
+      <Views of="cleanup" current={viewOf('cleanup', place.query)} />
+    </>
   );
 }
-const how = (many: number | undefined, unit: string) => (many === undefined ? '' : ` ${count(many)}${unit}`);
-type Shown = { onView: (view: View) => void };
 
-function SameView({ onView }: Shown) {
+function SameView({ place }: Shown) {
   const list = usePages<SamePage, SamePhoto>(
     '/web/v1/duplicates/same',
     (page) => page.photos,
@@ -42,57 +29,45 @@ function SameView({ onView }: Shown) {
   );
   return (
     <>
-      <Head view="same" title={`똑같은 사진${how(list.page?.total, '묶음')}`} lead="직접 고르기 전에는 어떤 파일도 옮기지 않습니다." onView={onView} />
+      <Head place={place} title={list.page ? say('{count} photo is there twice or more|{count} photos are there twice or more', { count: list.page.total }) : say('Identical photos')} lead={say('No file moves unless you choose it.')} />
       <Same list={list} />
     </>
   );
 }
-function SimilarView({ onView }: Shown) {
+function SimilarView({ place }: Shown) {
   const list = usePages<SimilarPage, SimilarGroup>('/web/v1/duplicates/similar', (page) => page.groups, () => false);
   return (
     <>
-      <Head view="similar" title={`비슷한 사진${how(list.page?.total, '묶음')}`} lead="묶어서 보여 주기만 하고 옮기지 않습니다." onView={onView} />
+      <Head place={place} title={list.page ? say('{count} group of similar photos|{count} groups of similar photos', { count: list.page.total }) : say('Similar photos')} lead={say('They are only shown together. Nothing moves.')} />
       <Similar list={list} />
     </>
   );
 }
-function TrashView({ onView }: Shown) {
+function TrashView({ place }: Shown) {
   const list = usePages<TrashPage, TrashedPhoto>('/web/v1/trash', (page) => page.photos, (file) => file.moving || file.deleting);
-  const size = list.page?.total ? ` 모두 ${fileSize(list.page.bytes)}입니다.` : '';
+  const size = list.page?.total ? ` ${say('Together {size}.', { size: fileSize(list.page.bytes) })}` : '';
   return (
     <>
-      <Head view="trash" title={`휴지통${how(list.page?.total, '장')}`} lead={`저절로 지워지지 않습니다.${size}`} onView={onView} />
+      <Head place={place} title={list.page?.total ? say('Trash, {count} photo|Trash, {count} photos', { count: list.page.total }) : say('Trash')} lead={`${say('Nothing is deleted by itself.')}${size}`} />
       <Trash list={list} />
     </>
   );
 }
-function NasView({ onView }: Shown) {
+function NasView({ place }: Shown) {
   return (
     <>
-      <Head view="nas" title="NAS 확인" lead="NAS에서 직접 더하거나 지우거나 이름을 바꾼 사진을 앱의 기록에 맞춥니다. NAS의 파일은 바꾸지 않습니다." onView={onView} />
+      <Head place={place} title={say('NAS check')} lead={say('Finds photos that were added, deleted or renamed on the NAS itself and brings the records in line. The files stay as they are.')} />
       <NasCheck />
     </>
   );
 }
 const SHOWN = { same: SameView, similar: SimilarView, trash: TrashView, nas: NasView };
 
-export function CleanupScreen() {
-  const [view, setView] = useState(() => viewOf(location.search));
-  useEffect(() => {
-    const back = () => setView(viewOf(location.search));
-    addEventListener('popstate', back);
-    return () => removeEventListener('popstate', back);
-  }, []);
-  const View = SHOWN[view];
+export function CleanupScreen({ place }: Shown) {
+  const View = SHOWN[viewOf('cleanup', place.query)];
   return (
     <Page>
-      <View
-        onView={(next) => {
-          history.replaceState(null, '', `/app/cleanup?view=${next}`);
-          setView(next);
-          scrollTo(0, 0);
-        }}
-      />
+      <View place={place} />
     </Page>
   );
 }

@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { Button, Panel, TextField } from 'muselens-ui';
 import { Refused } from '../base/reading';
+import { say } from '../words/say';
 import { usePassword } from './data';
 
 const AT_LEAST = 14;
@@ -14,8 +15,8 @@ export function PasswordPanel() {
   const differs = again !== '' && again !== next;
   const ready = current !== '' && [...next].length >= AT_LEAST && next === again;
   return (
-    <Panel title="관리자 비밀번호" className="set-panel">
-      <p className="sui-muted">바꾸면 모든 브라우저에서 다시 로그인해야 합니다. 연결된 컴퓨터는 그대로입니다.</p>
+    <Panel title={say('Password of the administrator')}>
+      <p className="sui-muted">{say('Afterwards every browser has to sign in again. Connected computers stay connected.')}</p>
       <Refused problem={refused} />
       <form
         className="set-password"
@@ -24,18 +25,18 @@ export function PasswordPanel() {
           if (ready && !busy) void change(current, next);
         }}
       >
-        <TextField label="지금 비밀번호" type="password" autoComplete="current-password" value={current} onChange={(event) => setCurrent(event.target.value)} />
-        <TextField label="새 비밀번호" type="password" autoComplete="new-password" note={`${AT_LEAST}자 이상`} value={next} onChange={(event) => setNext(event.target.value)} />
+        <TextField label={say('Present password')} type="password" autoComplete="current-password" value={current} onChange={(event) => setCurrent(event.target.value)} />
+        <TextField label={say('New password')} type="password" autoComplete="new-password" note={say('At least {count} characters', { count: AT_LEAST })} value={next} onChange={(event) => setNext(event.target.value)} />
         <TextField
-          label="새 비밀번호 한 번 더"
+          label={say('New password once more')}
           type="password"
           autoComplete="new-password"
-          {...(differs && { problem: '위의 새 비밀번호와 다릅니다' })}
+          {...(differs && { problem: say('It differs from the new password above') })}
           value={again}
           onChange={(event) => setAgain(event.target.value)}
         />
         <Button type="submit" tone="primary" disabled={!ready || busy}>
-          바꾸기
+          {say('Change the password')}
         </Button>
       </form>
     </Panel>

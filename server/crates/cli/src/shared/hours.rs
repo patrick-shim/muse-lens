@@ -67,9 +67,9 @@ fn goes_on(opens: &str, opens_at: &Value, run: &Value) -> String {
         .and_then(chrono::DateTime::from_timestamp_millis)
         .and_then(|until| shown(&json!(until.to_rfc3339())));
     match later {
-        None => say!("It rests now. Collecting goes on at {opens}.", opens),
+        None => say!("It rests now. Collecting continues at {opens}.", opens),
         Some(until) => say!(
-            "It rests now, until {opens}. The present collection goes on at {until}. {why}",
+            "It rests now, until {opens}. The current collection continues at {until}. {why}",
             opens,
             until,
             why = crate::shared::show::situation(&run["situation"]).unwrap_or_default()

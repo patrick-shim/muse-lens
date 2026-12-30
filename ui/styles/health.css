@@ -68,7 +68,7 @@
     gap: var(--space-8);
   }
   .sui-health li {
-    grid-template-columns: 76px minmax(0, 1fr) auto;
+    grid-template-columns: minmax(76px, max-content) minmax(0, 1fr) auto;
     align-items: baseline;
     gap: var(--space-10);
     padding: var(--space-10) var(--space-16);

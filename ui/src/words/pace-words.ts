@@ -47,8 +47,8 @@ export function speedNote({ speed, offers, hours, lowered }: Pace): string {
 export function countedNote({ posts, lists, most_posts, since }: NonNullable<Pace['counted']>): string {
   const values = { posts: count(posts), lists: count(lists), most: count(most_posts) };
   return since
-    ? say('Counted since {since}: posts {posts}, lists {lists}. Up to {most} posts are opened in the present hours.', { ...values, since: dayAndTime(new Date(since)) })
-    : say('Counted in the last 24 hours: posts {posts}, lists {lists}. Up to {most} posts are opened in the present hours.', { ...values });
+    ? say('Counted since {since}: posts {posts}, lists {lists}. Up to {most} posts are opened in the current hours.', { ...values, since: dayAndTime(new Date(since)) })
+    : say('Counted in the last 24 hours: posts {posts}, lists {lists}. Up to {most} posts are opened in the current hours.', { ...values });
 }
 
 /** How the time zone of the server is called. One from before 0.00.57 does not tell it. */

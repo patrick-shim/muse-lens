@@ -8,7 +8,7 @@ let browser;
 before(async () => (browser = await chromium.launch()));
 after(() => browser.close());
 
-async function open(t) {
+async function open(t, view = 'collecting') {
   const server = await serve();
   const page = await browser.newPage({ locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
   page.setDefaultTimeout(10_000);
@@ -19,10 +19,10 @@ async function open(t) {
     await server.close();
     assert.deepEqual(errors, []);
   });
-  await page.goto(`${server.url}/app/settings`);
-  await page.getByRole('heading', { name: '컴퓨터의 앱' }).waitFor();
+  await page.goto(`${server.url}/app/settings?view=${view}`);
+  await page.locator('.sui-panel').first().waitFor();
   const asked = () => server.state.changes.map(({ path, method: _, request_id: __, ...body }) => [path.split('/').pop(), body]);
-  return { page, desk: server.state.settings, asked };
+  return { page, desk: server.state.settings, records: server.state.records, asked };
 }
 const pick = (page, group, name) => page.getByRole('radiogroup', { name: group }).getByRole('radio', { name }).click();
 const row = (page, words) => page.locator('.sui-setting', { hasText: words });
@@ -42,6 +42,28 @@ test('the limit of a day, the hours and the photos are chosen for all computers'
   ]);
 });
 
+test('new dates keep the photos that were chosen after the page was opened, here or elsewhere', async (t) => {
+  const { page, records } = await open(t);
+  const used = () => records.facts('/configuration').document;
+  await page.getByRole('radiogroup', { name: '받을 사진' }).waitFor();
+  await page.waitForLoadState('networkidle');
+  await pick(page, '받을 사진', '조금이라도 보이면 모두');
+  await page.getByRole('link', { name: /날짜와 포스트/ }).first().click();
+  // The page shows the version that the choice made.
+  await page.getByText('버전 4', { exact: true }).waitFor();
+  await pick(page, '프로필마다 받을 최근 포스트', '200');
+  // An app chooses again and another window sets the last day, which this page does not know.
+  records.choosesPhotos('person');
+  const { document } = records.facts('/configuration');
+  const { id } = records.change('/configuration', { document: { ...document, selection: { ...document.selection, date_to: '2026-06-30' } } }).body;
+  records.change(`/configuration/${id}/activate`, {});
+  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await page.getByText('버전 7', { exact: true }).waitFor();
+  assert.equal(used().processing.photos, 'person');
+  assert.equal(used().run.scan_post_limit, 200);
+  assert.deepEqual(used().selection, { date_from: '2026-01-01', date_to: '2026-06-30' });
+});
+
 test('the day is counted anew only after a second word', async (t) => {
   const { page, asked } = await open(t);
   await page.getByText('최근 24시간에 포스트 182개, 목록 14번').waitFor();
@@ -55,7 +77,7 @@ test('the day is counted anew only after a second word', async (t) => {
 });
 
 test('a setting holds for all computers, for one of them, and for all again', async (t) => {
-  const { page, asked } = await open(t);
+  const { page, asked } = await open(t, 'apps');
   const computer = '00000000-0000-4000-8000-000000000002';
   await row(page, '화면 밝기').getByText('따로 정한 컴퓨터: 작업 PC').waitFor();
   await page.getByRole('switch', { name: '메뉴 아래 계기판 보기' }).click();
@@ -68,6 +90,9 @@ test('a setting holds for all computers, for one of them, and for all again', as
   await row(page, '화면 밝기').getByRole('radio', { name: '시스템', checked: true }).waitFor();
   await pick(page, '쓰지 않으면 창 최소화하기', '3분');
   await row(page, '쓰지 않으면 창 최소화하기').getByText('작업 PC에만 따로 정했습니다').waitFor();
+  await page.goto(page.url().replace('view=apps', 'view=captions'));
+  await places.selectOption('작업 PC');
+  await page.getByRole('button', { name: '자세한 설정' }).click();
   const address = page.getByRole('textbox', { name: /Ollama를 찾을 주소/ });
   await address.fill('http://127.0.0.1:12000');
   await address.press('Enter');
@@ -89,9 +114,9 @@ test('what is refused is told, and the page shows what still holds', async (t) =
 });
 
 test('the password changes with the one before and leads to signing in', async (t) => {
-  const { page, asked } = await open(t);
+  const { page, asked } = await open(t, 'security');
   const field = (name) => page.getByRole('textbox', { name, exact: true });
-  const button = page.getByRole('button', { name: '바꾸기', exact: true });
+  const button = page.getByRole('button', { name: '비밀번호 바꾸기', exact: true });
   await field('지금 비밀번호').fill('not-the-password');
   await field('새 비밀번호').fill('a-password-that-is-long');
   await field('새 비밀번호 한 번 더').fill('another-one');
@@ -102,7 +127,7 @@ test('the password changes with the one before and leads to signing in', async (
   await page.getByText('지금 비밀번호가 맞지 않습니다').waitFor();
   await field('지금 비밀번호').fill('the-password-now');
   await button.click();
-  await page.waitForURL('**/login?next=/app/settings');
+  await page.waitForURL('**/login?next=/app/settings?view=security');
   const sent = (current) => ['password', { current, new: 'a-password-that-is-long' }];
   assert.deepEqual(asked(), [sent('not-the-password'), sent('the-password-now')]);
 });

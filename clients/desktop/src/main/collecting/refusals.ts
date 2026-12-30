@@ -5,47 +5,48 @@ import type { HostState } from '../../host/base/types';
 import { requestProblem } from '../../../../../ui/src/words/words';
 import type { CommandAnswer, ProfileAnswer } from '../../shared/view';
 import { problemWords } from './engine-view';
+import { say } from '../../shared/words/say';
 
 export type Refusal = readonly [words: string, code?: CommandAnswer['code']];
 
 /** Why nothing can be chosen while the server does not answer. */
-const UNREAD = '서버의 답을 읽지 못했습니다. 잠시 뒤 다시 골라 주세요.';
-const AWAY = '서버와 잠깐 끊겼습니다. 연결되면 다시 골라 주세요.';
-export const cutOff = ({ connection }: HostState) => (connection.situation === 'server_unread' ? UNREAD : AWAY);
+const unread = () => say('The answer of the server could not be read. Choose again in a moment.');
+const away = () => say('The server is away for a moment. Choose again once it is connected.');
+export const cutOff = ({ connection }: HostState) => (connection.situation === 'server_unread' ? unread() : away());
 /** Words that are no longer true once the server answers. */
-export const isCutOff = (said: string | undefined) => said === UNREAD || said === AWAY;
+export const isCutOff = (said: string | undefined) => said === unread() || said === away();
 
-export const UNCONNECTED: Refusal = ['앱이 아직 서버에 연결되지 않았습니다. 설정에서 연결한 뒤 다시 해 주세요.', 'not_connected'];
+export const unconnected = (): Refusal => [say('The app is not connected to a server yet. Connect it in Settings and try again.'), 'not_connected'];
 /** Why no screen of the server opens. */
 export function noScreen({ status, body }: ProfileAnswer): Refusal {
   const code = String((body as { code?: unknown } | null | undefined)?.code);
-  if (code === 'app_not_connected') return UNCONNECTED;
+  if (code === 'app_not_connected') return unconnected();
   if (status !== 401 && !['engine_silent', 'database_unavailable'].includes(code)) return [problemWords('server_lost')];
   const { title, youCan } = requestProblem(status === 401 ? 'app_refused' : code);
   return [`${title}. ${youCan}`];
 }
-const OURS = '앱이 이 일을 해내지 못했습니다. 앱에서 생긴 문제이고, 받은 사진은 그대로 있습니다. 한 번 더 해 보고, 되풀이되면 상태 화면에서 점검 보고서를 만들어 주세요.';
+const ours = () => say('The app could not do this. The problem is in the app, and the collected photos stay as they are. Try once more, and if it happens again, make a diagnostic report on the Status screen.');
 
 export function whyNot(state: HostState, code: CommandReply['code']): Refusal {
   const { connection, recovery, mode, profiles, selectedProfile } = state;
   switch (code) {
     case 'busy':
-      return ['앞의 일을 마무리하고 있습니다. 몇 초 뒤 다시 해 주세요.'];
+      return [say('The last thing is still being finished. Try again in a few seconds.')];
     case 'browser_quarantined':
-      return ['인스타그램 화면이 멈춰서 더 쓸 수 없습니다. 앱을 다시 열어 주세요. 받은 사진은 그대로 있습니다.'];
+      return [say('The Instagram page has stopped and cannot be used any more. Quit the app and open it again. The collected photos stay as they are.')];
     case 'account_switch_failed':
-      return ['지금 계정에서 로그아웃하지 못했습니다. 한 번 더 해 주세요.'];
+      return [say('It could not sign out of the current account. Try once more.')];
   }
-  if (!connection.bootstrapSelected) return UNCONNECTED;
+  if (!connection.bootstrapSelected) return unconnected();
   switch (code) {
     case 'configuration':
-      if (connection.phase === 'error') return ['서버에 닿지 않습니다. 연결되면 다시 해 주세요.'];
-      if (connection.phase !== 'ready') return ['서버에 연결하는 중입니다. 몇 초 뒤 다시 해 주세요.'];
-      if (recovery.current?.disposition === 'cancelled') return ['하던 일은 서버에서 취소됐습니다. 프로필을 다시 골라 새로 받아 주세요.'];
-      if (recovery.current) return ['서버가 하던 일을 아직 마무리하지 못했습니다. 잠시 뒤 다시 하거나, 다른 프로필을 먼저 골라 받아 주세요.'];
-      if (mode === 'one' && !profiles.some(({ username }) => username === selectedProfile)) return ['고른 프로필이 지금은 받을 수 있는 목록에 없습니다. 프로필을 다시 골라 주세요.'];
-      return [OURS];
+      if (connection.phase === 'error') return [say('The server is not reached. Try again once it is connected.')];
+      if (connection.phase !== 'ready') return [say('The server is being connected. Try again in a few seconds.')];
+      if (recovery.current?.disposition === 'cancelled') return [say('The work was cancelled on the server. Choose the profile again to collect it anew.')];
+      if (recovery.current) return [say('The server has not finished the last work yet. Try again in a moment, or choose another profile first.')];
+      if (mode === 'one' && !profiles.some(({ username }) => username === selectedProfile)) return [say('The chosen profile is not among those that can be collected now. Choose a profile again.')];
+      return [ours()];
     default:
-      return [OURS];
+      return [ours()];
   }
 }

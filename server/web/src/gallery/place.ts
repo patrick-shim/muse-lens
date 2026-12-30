@@ -1,35 +1,31 @@
 // Where the owner is in the gallery. The address says it, so that the back button and a link work.
 import { useEffect, useRef, useState } from 'react';
+import { back, go, held, usePlace } from '../base/place';
 import { fromAddress, toAddress, type Question } from './data';
 
 /** A search starts when the typing pauses. */
 const TYPED = 400;
 
-export function usePlace() {
-  const [{ photo: open, ...question }, setAddress] = useState(() => fromAddress(location.search));
+export function useQuestion() {
+  const { query } = usePlace();
+  const { photo: open, ...question } = fromAddress(query);
   const [search, setSearch] = useState(question.words);
   const [editing, setEditing] = useState(false);
-
-  const asked = useRef(question.words);
-  asked.current = question.words;
+  const { words: asked } = question;
+  // What is being typed stays, unless this is another search.
+  const typed = useRef(asked);
+  useEffect(() => {
+    if (typed.current !== asked) setSearch(asked);
+    typed.current = asked;
+  }, [asked]);
   /** The browser is on its way back from a photo. */
   const closing = useRef(false);
-  useEffect(() => {
-    const back = () => {
-      const now = fromAddress(location.search);
-      closing.current = false;
-      setAddress(now);
-      // What is being typed stays, unless this is another search.
-      if (now.words !== asked.current) setSearch(now.words);
-    };
-    addEventListener('popstate', back);
-    return () => removeEventListener('popstate', back);
-  }, []);
+  useEffect(() => void (closing.current = false), [open]);
+
+  /** Another view or folder is a step that one can take back. Typing is not. */
   const ask = (next: Partial<Question>) => {
-    const now = { ...question, ...next };
-    history.replaceState(null, '', toAddress(now));
-    setAddress(now);
-    scrollTo(0, 0);
+    if (next.words !== undefined) typed.current = next.words;
+    go(toAddress({ ...question, ...next }), { replace: Object.keys(next).join() === 'words' });
   };
   useEffect(() => {
     const words = search.trim();
@@ -42,20 +38,16 @@ export function usePlace() {
   const show = (photo: number, edit = false) => {
     const address = toAddress(question, photo);
     // The back button closes the photo, however many were looked at.
-    if (open) history.replaceState(history.state, '', address);
-    else history.pushState({ opened: true }, '', address);
-    setAddress({ ...question, photo });
+    if (open) go(address, { replace: true, held: held(), still: true });
+    else go(address, { held: { opened: true }, still: true });
     setEditing(edit);
   };
   const close = () => {
     if (closing.current) return;
     const last = open;
-    closing.current = Boolean((history.state as { opened?: boolean } | null)?.opened);
-    if (closing.current) history.back();
-    else {
-      history.replaceState(null, '', toAddress(question));
-      setAddress(question);
-    }
+    closing.current = Boolean(held()['opened']);
+    if (closing.current) back();
+    else go(toAddress(question), { replace: true, still: true });
     setEditing(false);
     // Where the owner stopped looking.
     setTimeout(() => {

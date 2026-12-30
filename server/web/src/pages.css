@@ -1,0 +1,88 @@
+/* The look of the pages that the server writes itself: signing in, waiting, a refusal and the
+   setup of the database. They have the parts of the screens, and no program. */
+@import 'muselens-ui/font.css';
+@import '../../../ui/styles/tokens.css';
+@import '../../../ui/styles/base.css';
+@import '../../../ui/styles/controls.css';
+@import '../../../ui/styles/layout.css';
+@import '../../../ui/styles/parts.css';
+
+.page {
+  width: min(100%, 460px);
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: var(--space-32) var(--space-20);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-20);
+}
+.page[data-wide] {
+  width: min(100%, 760px);
+}
+.page-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  font-size: var(--size-22);
+  font-weight: var(--weight-heavy);
+  letter-spacing: var(--track-display);
+}
+.page-brand img {
+  width: 40px;
+  height: 40px;
+}
+.page h1 {
+  font-size: var(--size-22);
+}
+.page .sui-panel {
+  display: grid;
+  gap: var(--space-14);
+  padding: var(--space-24);
+}
+.page form {
+  display: grid;
+  gap: var(--space-16);
+}
+.page form[data-pairs] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.page [data-full] {
+  grid-column: 1 / -1;
+}
+.page-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  min-height: var(--target);
+}
+.page-check input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.page-alert {
+  padding: var(--space-12) var(--space-14);
+  border-radius: var(--radius-12);
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+.page-alert[role='status'] {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.page-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-10);
+}
+@media (max-width: 700px) {
+  .page {
+    justify-content: flex-start;
+  }
+  .page form[data-pairs] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -15,7 +15,7 @@ pub(super) struct Arguments {
     #[command(flatten)]
     _speech: Speech,
     /// Folder with the release of the server. When left out, that of the server that this
-    /// program was installed with, or the present folder
+    /// program was installed with, or the current folder
     #[arg(long, global = true)]
     pub(super) project_root: Option<PathBuf>,
     /// File with the settings of the operator. When left out, that of the server that this
@@ -72,7 +72,7 @@ pub(super) enum Operation {
     VerifyContracts,
     /// Install a server on an empty computer from beginning to end: settings and database,
     /// the server, updates and backups that run by themselves, the recovery key of the
-    /// backups. If it was cut off, run the same command again. It goes on with the steps that
+    /// backups. If it was cut off, run the same command again. It continues with the steps that
     /// are left
     Setup {
         #[command(flatten)]

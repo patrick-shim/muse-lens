@@ -33,7 +33,7 @@ dialog.showErrorBox = (title, content) => {
 if (!seen) app.focus = () => {};
 Notification.prototype.show = () => {};
 // Its icon would be taken for that of the app which is in use. The app makes none unless it is
-// packaged (`hasIcons` in src/main/main.ts), and one that is made all the same is an error.
+// packaged (`hasIcons` in src/main/startup/program.ts), and one that is made all the same is an error.
 if (!seen && process.platform !== 'linux') {
   app.setActivationPolicy?.('accessory');
   for (const name of ['setImage', 'setToolTip', 'setContextMenu', 'setTitle']) Tray.prototype[name] = () => fail('an icon');

@@ -13,7 +13,7 @@ const EVENT = /^[a-z0-9_]{1,64}$/;
 /** What may be told in words. The server knows the same names: `server/crates/logs/src/fields.rs`. */
 export const WORDS = new Set([
   'cause', 'choice', 'connection_problem', 'level', 'misfit', 'mode', 'model', 'order', 'phase', 'problem', 'profile', 'reason', 'request',
-  'result', 'situation', 'source', 'speed', 'state', 'theme', 'type', 'until', 'why', 'windows',
+  'result', 'situation', 'source', 'speed', 'state', 'theme', 'type', 'language', 'until', 'why', 'windows',
 ]);
 export const NUMBERS = new Set([
   'build', 'captioned', 'computer', 'exit_code', 'failed', 'failures', 'judged', 'keep_mb', 'kept', 'lines', 'minutes', 'no_person', 'photo', 'photos',

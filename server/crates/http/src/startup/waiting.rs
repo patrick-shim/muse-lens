@@ -1,5 +1,9 @@
 //! What the service answers while something it needs is away.
 use super::*;
+use crate::{
+    HttpError,
+    base::pages::{self, Notice},
+};
 
 const AWAY: &str = "service_unavailable";
 fn waiting_message(reason: &Error) -> String {
@@ -26,67 +30,26 @@ fn unavailable_api(
         )
     }
 }
-fn escape_html(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-}
 pub(super) fn unavailable_administration_routes(reason: &Error) -> axum::Router {
     let message = waiting_message(reason);
-    let setup = "<p>If the connection settings are wrong, correct them in Database setup, then restart the service.</p><a class=\"button\" href=\"/storage/database\">Open Database setup</a>";
-    let page = format!(
-        "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Waiting for a required service</title><link rel=\"stylesheet\" href=\"/static/style.css\"><main class=\"auth\"><h1>Waiting for a required service</h1><p role=\"alert\">{}</p>{setup}</main></html>",
-        escape_html(&message)
-    );
     let administration = move || {
-        let page = page.clone();
-        async move { (StatusCode::SERVICE_UNAVAILABLE, axum::response::Html(page)) }
+        let page = Notice {
+            title: "Waiting for a required service",
+            message: &message,
+            more: "If the connection settings are wrong, correct them in Database setup, then restart the service.",
+            button: "Open Database setup",
+            leads: "/storage/database",
+        }
+        .page()
+        .map_err(HttpError::from);
+        std::future::ready((StatusCode::SERVICE_UNAVAILABLE, page))
     };
     let unavailable = unavailable_api(reason, AWAY);
     let mut router = axum::Router::new()
         .route("/healthz", get(unavailable.clone()))
         .route("/readyz", get(unavailable.clone()))
-        .route(
-            "/static/style.css",
-            get(|| async {
-                (
-                    [(axum::http::header::CONTENT_TYPE, "text/css; charset=utf-8")],
-                    include_str!("../../static/style.css"),
-                )
-            }),
-        )
-        .route(
-            "/static/app.js",
-            get(|| async {
-                (
-                    [(
-                        axum::http::header::CONTENT_TYPE,
-                        "application/javascript; charset=utf-8",
-                    )],
-                    include_str!("../../static/app.js"),
-                )
-            }),
-        );
-    for path in [
-        "/",
-        "/app",
-        "/app/cleanup",
-        "/app/computers",
-        "/app/gallery",
-        "/app/profiles",
-        "/app/progress",
-        "/app/settings",
-        "/login",
-        "/profiles",
-        "/photos",
-        "/configuration",
-        "/clients",
-        "/storage",
-        "/jobs",
-        "/audit",
-    ] {
+        .merge(pages::files().with_state(()));
+    for path in pages::SCREENS.into_iter().chain(["/", "/login"]) {
         router = router.route(path, get(administration.clone()));
     }
     router.fallback(unavailable)

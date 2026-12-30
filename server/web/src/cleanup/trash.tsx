@@ -7,6 +7,7 @@ import { changes, useChange, type Pages } from './data';
 import { Choosing } from './for-good';
 import { Refused } from '../base/reading';
 import { End, MoveProblem, Picture } from './parts';
+import { say } from '../words/say';
 
 function About({ file, chosen }: { file: TrashedPhoto; chosen?: boolean }) {
   return (
@@ -16,20 +17,20 @@ function About({ file, chosen }: { file: TrashedPhoto; chosen?: boolean }) {
         {chosen ? (
           <span className="cln-mark" data-leaves="">
             <Icon name="check" />
-            지울 사진
+            {say('To delete')}
           </span>
         ) : (
-          file.only_here && <span className="cln-mark">NAS에 이것뿐</span>
+          file.only_here && <span className="cln-mark">{say('Only copy')}</span>
         )}
       </span>
       <b className="cln-name">{file.name}</b>
       <span className="cln-folder">
         <Icon name="folder" />
-        {file.folder || '맨 위 폴더'}
+        {file.folder || say('Top folder')}
       </span>
       <span className="cln-size">
         <span className="sui-small sui-muted">
-          {file.trashed_at ? `${date(new Date(file.trashed_at))}에 옮김` : '옮긴 날 모름'}
+          {file.trashed_at ? say('Moved {day}', { day: date(new Date(file.trashed_at)) }) : say('Day not known')}
         </span>
         <Tag>{fileSize(file.bytes)}</Tag>
       </span>
@@ -43,8 +44,8 @@ export function Trash({ list }: { list: Pages<TrashedPhoto> }) {
   const [places, setPlaces] = useState<ReadonlySet<number>>();
   if (list.rows?.length === 0 && !list.problem)
     return (
-      <Empty icon="trash-2" title="휴지통이 비어 있습니다">
-        <p>휴지통으로 옮긴 사진은 여기에서 되돌릴 수 있습니다.</p>
+      <Empty icon="trash-2" title={say('The trash is empty')}>
+        <p>{say('Photos that you move to the trash can be put back here.')}</p>
       </Empty>
     );
   const rows = list.rows ?? [];
@@ -69,12 +70,12 @@ export function Trash({ list }: { list: Pages<TrashedPhoto> }) {
       ) : (
         <div className="cln-choosing">
           <Button icon="trash-2" disabled={busy || free.length === 0} onClick={() => choose([])}>
-            아주 지울 사진 고르기
+            {say('Choose photos to delete for good')}
           </Button>
         </div>
       )}
       <Refused problem={refused} />
-      <ul className="cln-trash" aria-label="휴지통">
+      <ul className="cln-trash" aria-label={say('Trash')}>
         {rows.map((file) => (
           <li key={file.place}>
             {places && free.includes(file) ? (
@@ -94,16 +95,16 @@ export function Trash({ list }: { list: Pages<TrashedPhoto> }) {
             )}
             <MoveProblem code={file.problem} />
             {file.moving || file.deleting ? (
-              <span className="sui-small sui-muted">{file.deleting ? '아주 지우는 중' : '되돌리는 중'}</span>
+              <span className="sui-small sui-muted">{file.deleting ? say('Deleting') : say('Putting back')}</span>
             ) : (
               !places && (
                 <Button
                   icon="rotate-ccw"
                   disabled={busy}
-                  aria-label={`${file.name} 되돌리기`}
+                  aria-label={say('Put back {name}', { name: file.name })}
                   onClick={() => void run(() => changes.restore(file.place))}
                 >
-                  되돌리기
+                  {say('Put back')}
                 </Button>
               )
             )}

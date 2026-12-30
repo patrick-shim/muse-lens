@@ -255,7 +255,7 @@ fn own_home() -> Option<PathBuf> {
 async fn main() -> std::process::ExitCode {
     let out = Out::to(Box::new(std::io::stdout()));
     let written: Vec<_> = std::env::args_os().collect();
-    Speech::hear(&written);
+    Speech::hear(&written, || None);
     let arguments = match Arguments::read(&written) {
         Ok(arguments) => arguments,
         Err(error) if !error.use_stderr() => {

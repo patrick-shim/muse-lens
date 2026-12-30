@@ -33,23 +33,24 @@ import { HostList } from './host-list';
 import { InTurn } from './in-turn';
 import { LivePhotos } from './live-photos';
 import { Login } from './login';
-import { chooses, DONE, NOTHING, Orders } from './orders';
+import { chooses, DONE, nothing, Orders } from './orders';
 import { COMMANDS, ELSEWHERE, OtherComputers } from './order-computer';
 import { changesOwnComputer, stands, whyNot } from './own-computer';
 import { OwnersPage } from './owners-page';
 import type { Parts } from './parts';
-import { isCutOff, noScreen, UNCONNECTED } from './refusals';
+import { isCutOff, noScreen, unconnected } from './refusals';
 import { Rest } from './rest';
 import { Said } from './said';
 import { Schedule } from './schedule';
 import { quiet, works } from './standing';
 import { goesBack, wayBack } from './way-back';
 import { wholeView, type Known } from './whole-view';
+import { say } from '../../shared/words/say';
 
-const MOVED = '서버의 새 주소로 바꿨습니다. 전에 연결한 그 서버라 다시 수락하지 않아도 됩니다.';
+const moved = () => say('The new address of the server is in use. It is the server that was connected before, so it does not have to accept this computer again.');
 /** How often the program that writes captions is looked at. It only reads small files. */
 const LOOK = 1_000;
-const PREPARES = '서버에서 설정을 받고 있습니다. 받으면 바로 시작합니다.';
+const prepares = () => say('The settings are being fetched from the server. It starts as soon as they are here.');
 /** No address and no code of a server is longer. */
 const ADDRESS = 512;
 /** With these the owner decides about the work, so nothing planned before holds any more. */
@@ -333,7 +334,7 @@ export class EngineBackend {
       this.#own.change({ left: undefined });
       this.#versions.begin();
       void this.#settings.connected();
-      if (this.#phase === 'enrolling' && state.connection.moved) this.tell(MOVED);
+      if (this.#phase === 'enrolling' && state.connection.moved) this.tell(moved());
     }
     if (phase === 'enrolling' && this.#phase !== 'enrolling') this.#settings.connects();
     if (phase === 'error' && this.#phase !== 'error') this.#lost = ticks.now();
@@ -424,7 +425,7 @@ export class EngineBackend {
     const turns = type === 'pause' && !!this.#schedule.view?.mine.length;
     if (!answer.ok && !turns && (type === 'pause' || COLLECTS.includes(type))) this.#own.change({ paused });
     this.#emit();
-    return turns && answer.code === NOTHING.code ? DONE : answer;
+    return turns && answer.code === nothing().code ? DONE : answer;
   }
   /** Goes on with what was paused, also between two profiles. Without any, the turns begin again when they come. */
   async #endsPause(command: Command): Promise<CommandAnswer> {
@@ -438,7 +439,7 @@ export class EngineBackend {
     const asked = this.#orders.takes(command) && this.#schedule.asks(command, this.#directory.profiles ?? [], (name) => this.#orders.stopped(name));
     const why = typeof asked === 'object' ? await asked : asked;
     if (why) return this.#said.refuse(why);
-    const back = goesBack(command, this.#said.undo) ? (this.#said.undo.done ?? '바꾸기 전으로 되돌렸습니다.') : wayBack(command, this.#library);
+    const back = goesBack(command, this.#said.undo) ? (this.#said.undo.done ?? say('It is as it was before the change.')) : wayBack(command, this.#library);
     // The screen asks for this by itself, so it leaves the last answer where it is.
     if (command.type !== 'caption-refresh') {
       this.#said.clear();
@@ -465,22 +466,22 @@ export class EngineBackend {
         this.#emit();
         return DONE;
       case 'files-seen':
-        if (!this.#own.state.unread) return NOTHING;
+        if (!this.#own.state.unread) return nothing();
         this.#own.change({ unread: undefined });
         this.#emit();
         return DONE;
       case 'update-now':
-        if (!this.#updater?.view()?.now) return NOTHING;
+        if (!this.#updater?.view()?.now) return nothing();
         this.#updater.install();
         return DONE;
       case 'update-look':
-        return this.#updater?.check() ? DONE : NOTHING;
+        return this.#updater?.check() ? DONE : nothing();
       case 'enroll':
         if (command.code.length > ADDRESS) return this.#said.refuse(problemWords('connection_code'));
         break;
       case 'report':
-        if (!(await this.#report())) return this.#said.refuse('점검 보고서를 만들지 못했습니다. 이 컴퓨터의 디스크에 빈 곳이 있는지 확인해 주세요.', 'failed');
-        this.#said.words = '점검 보고서를 만들어 폴더에서 보여 드렸습니다. 파일은 이 컴퓨터에만 있습니다.';
+        if (!(await this.#report())) return this.#said.refuse(say('The diagnostic report could not be made. Check that the disk of this computer has free space.'), 'failed');
+        this.#said.words = say('The diagnostic report was made and is shown in its folder. The file is only on this computer.');
         this.#emit();
         return DONE;
       case 'server-screen': {
@@ -498,10 +499,10 @@ export class EngineBackend {
           const { title, youCan } = TRIALS['app_not_connected']!;
           return this.#said.refuse(`${title}. ${youCan}`, 'not_connected');
         }
-        return this.#trial?.start(command.count) ? DONE : NOTHING;
-      case 'photo-trial-stop': return this.#trial?.stop() ? DONE : NOTHING;
+        return this.#trial?.start(command.count) ? DONE : nothing();
+      case 'photo-trial-stop': return this.#trial?.stop() ? DONE : nothing();
       case 'open-instagram': return this.#page.lend(waited);
-      case 'close-instagram': return this.#byHand.on ? this.#page.giveBack() : NOTHING;
+      case 'close-instagram': return this.#byHand.on ? this.#page.giveBack() : nothing();
       case 'pause':
       case 'stop':
       case 'cancel-wait':
@@ -529,12 +530,12 @@ export class EngineBackend {
     // The computers belong to the archive of the server. The two systems keep something else
     // before there is one, so this asks the connection and not them.
     if (command.type !== 'caption-check' && this.host && !this.host.controller.enrolled) {
-      return this.#said.refuse(...UNCONNECTED);
+      return this.#said.refuse(...unconnected());
     }
     const answer = await this.#captions.ask(command);
     // Often nothing is different afterwards, and whoever asked should know that it was done.
     if (command.type === 'caption-check' && answer.ok) {
-      this.#said.words = '캡션 컴퓨터를 방금 다시 확인했습니다.';
+      this.#said.words = say('The caption computers were checked again just now.');
       this.#emit();
     }
     return answer;
@@ -553,9 +554,9 @@ export class EngineBackend {
 
   /** The first work of a new app begins with the settings of its server, and says so if they take long. */
   async #prepared(holds: () => boolean) {
-    const late = () => this.#said.words !== PREPARES && this.tell(PREPARES);
+    const late = () => this.#said.words !== prepares() && this.tell(prepares());
     const here = await this.#settings.received({ holds, late });
-    if (this.#said.words === PREPARES) {
+    if (this.#said.words === prepares()) {
       this.#said.clear();
       this.#emit();
     }

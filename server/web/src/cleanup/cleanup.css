@@ -255,6 +255,8 @@
 }
 .cln-choosing > :only-child {
   margin-left: auto;
+  max-width: 100%;
+  white-space: normal;
 }
 .cln-meant {
   display: flex;
@@ -331,15 +333,6 @@
 @media (min-width: 1181px) {
   .cln-nas {
     grid-template-columns: minmax(0, 1fr) 420px;
-  }
-}
-@media (max-width: 860px) {
-  .cln-views {
-    width: 100%;
-  }
-  .cln-views .sui-segmented {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
   }
 }
 .cln-check,

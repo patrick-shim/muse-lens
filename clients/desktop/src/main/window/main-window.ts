@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PRODUCT_NAME } from '../../shared/release';
+import { say } from '../../shared/words/say';
 
 export const PAGE = 'app://muselens/index.html';
 const ASSETS = new Set(['index.html', 'ui.js', 'ui.css']);
@@ -83,7 +84,7 @@ export function setApplicationMenu(openSettings: () => void) {
             submenu: [
               { role: 'about' },
               { type: 'separator' },
-              { label: '설정…', accelerator: 'Command+,', click: openSettings },
+              { label: say('Settings…'), accelerator: 'Command+,', click: openSettings },
               { type: 'separator' },
               { role: 'hide' },
               { role: 'hideOthers' },

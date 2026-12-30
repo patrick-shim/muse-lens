@@ -60,7 +60,7 @@ impl<S: Clone + Send + Sync + 'static> Routes<S> {
 pub(crate) struct Screens {
     /// Pages and routes that open at home and outside.
     pub(crate) shared: Vec<Router>,
-    /// Open at home only.
+    /// Open at home only, unless the owner opens all of them outside too.
     pub(crate) home_only: Vec<Router>,
     /// Database setup, which needs HTTPS.
     pub(crate) outside_only: Vec<Router>,
@@ -68,7 +68,7 @@ pub(crate) struct Screens {
 
 impl Screens {
     /// The home router and the outside router.
-    pub(crate) fn routers(self) -> (Router, Router) {
+    pub(crate) fn routers(self, all_outside: bool) -> (Router, Router) {
         let merged = |groups: &[Router], more: Vec<Router>| {
             groups
                 .iter()
@@ -76,9 +76,13 @@ impl Screens {
                 .chain(more)
                 .fold(Router::new(), Router::merge)
         };
+        let mut outside = self.outside_only;
+        if all_outside {
+            outside.extend(self.home_only.iter().cloned());
+        }
         (
             merged(&self.shared, self.home_only),
-            merged(&self.shared, self.outside_only),
+            merged(&self.shared, outside),
         )
     }
 }
@@ -128,36 +132,29 @@ home outside GET /app
 home outside GET /app/assets/{name}
 home outside GET /app/phone.js
 home outside GET /app/phone.webmanifest
+home outside GET /app/cleanup
+home outside GET /app/collections
+home outside GET /app/computers
+home outside GET /app/gallery
 home outside GET /app/profiles
 home outside GET /app/progress
+home outside GET /app/server
+home outside GET /app/settings
 home outside GET /audit
 home outside GET /clients
-home outside POST /clients/enrollment
-home outside POST /clients/{agent_id}/revoke
 home outside GET /configuration
-home outside POST /configuration
-home outside POST /configuration/{revision_id}/activate
+home outside GET /jobs
+home outside GET /photos
+home outside GET /profiles
+home outside GET /storage
 home outside GET /
 home outside GET /healthz
-home outside GET /jobs
-home outside POST /jobs/queue-cancel
-home outside POST /jobs/queue-cancel/confirm
-home outside POST /jobs/{job_id}/cancel
 home outside GET /login
 home outside POST /login
 home outside POST /logout
-home outside GET /photos
-home outside GET /profiles
-home outside POST /profiles
-home outside POST /profiles/delete
-home outside POST /profiles/delete/confirm
-home outside POST /profiles/{profile_id}/archive
-home outside POST /profiles/{profile_id}/settings
 home outside GET /readyz
-home outside GET /static/app.js
+home outside GET /static/icon.svg
 home outside GET /static/style.css
-home outside GET /storage
-home outside POST /storage
      outside GET /storage/database
      outside POST /storage/database
 home outside GET /web/v1/events
@@ -173,7 +170,6 @@ home outside GET /web/v1/profiles/{id}/skipped
 home outside POST /web/v1/profiles/{id}/skipped/retry
 home outside GET /web/v1/progress
 home outside GET /web/v1/session
-home         GET /app/gallery
 home         GET /web/v1/photos
 home         GET /web/v1/photos/counts
 home         GET /web/v1/photos/folders
@@ -186,7 +182,6 @@ home         GET /web/v1/captions/missing
 home         POST /web/v1/captions/length
 home         POST /web/v1/photos/{id}/caption/job
 home         POST /web/v1/photos/{id}/caption/job/cancel
-home         GET /app/cleanup
 home         GET /web/v1/duplicates/same
 home         GET /web/v1/duplicates/same/plan
 home         POST /web/v1/duplicates/same/keep-one
@@ -202,7 +197,6 @@ home         POST /web/v1/archive-check/run
 home         POST /web/v1/archive-check/answer
 home         POST /web/v1/archive-check/schedule
 home         GET /web/v1/records-check
-home         GET /app/computers
 home         GET /web/v1/computers
 home         GET /web/v1/computers/installers/{file}
 home         POST /web/v1/computers/requests/{id}/accept
@@ -216,7 +210,22 @@ home         POST /web/v1/app-settings
 home         POST /web/v1/password
 home         GET /web/v1/speed
 home         POST /web/v1/speed
-home         GET /app/settings
+home         GET /web/v1/overview
+home         GET /web/v1/profiles/records
+home         PUT /web/v1/profiles/{id}/settings
+home         POST /web/v1/profiles/delete/plan
+home         POST /web/v1/profiles/delete
+home         GET /web/v1/jobs
+home         POST /web/v1/jobs/cancel
+home         POST /web/v1/jobs/{job_id}/cancel
+home         GET /web/v1/configuration
+home         POST /web/v1/configuration
+home         POST /web/v1/configuration/{revision_id}/activate
+home         GET /web/v1/storage
+home         POST /web/v1/storage
+home         GET /web/v1/photos/records
+home         GET /web/v1/audit
+home         POST /web/v1/computers/code
 home         GET /web/v1/photo-choice
 home         POST /web/v1/photo-choice
 home outside GET /web/v1/update
@@ -233,6 +242,7 @@ home outside POST /web/v1/phones/{id}/try
     fn every_route_opens_where_the_list_says() {
         let shared: Vec<_> = [
             crate::web::routes().served().to_vec(),
+            crate::base::pages::files::<()>().served().to_vec(),
             crate::web_v1::routes().served().to_vec(),
             crate::boundary::probes().served().to_vec(),
         ]
@@ -246,6 +256,7 @@ home outside POST /web/v1/phones/{id}/try
             crate::web_v1::records_check_routes().served().to_vec(),
             crate::web_v1::speed_routes().served().to_vec(),
             crate::web_v1::computer_routes().served().to_vec(),
+            crate::web_v1::operator_routes().served().to_vec(),
         ]
         .concat();
         let mut listed: Vec<String> = shared
@@ -276,24 +287,30 @@ home outside POST /web/v1/phones/{id}/try
         assert_eq!(listed, expected);
     }
 
-    /// Pages and their files, and what `/web/v1` took the place of.
+    /// Pages and their files, and what only a browser can do.
     const WITHOUT_COMMAND: &str = "
+GET /
 GET /app
 GET /app/assets/{name}
 GET /app/cleanup
+GET /app/collections
 GET /app/computers
 GET /app/gallery
 GET /app/phone.js
 GET /app/phone.webmanifest
 GET /app/profiles
 GET /app/progress
+GET /app/server
 GET /app/settings
+GET /audit
 GET /clients
-GET /static/app.js
+GET /configuration
+GET /jobs
+GET /photos
+GET /profiles
+GET /static/icon.svg
 GET /static/style.css
-POST /clients/{agent_id}/revoke
-POST /profiles
-POST /profiles/{profile_id}/archive
+GET /storage
 POST /web/v1/phones
 ";
 
@@ -341,22 +358,24 @@ POST /web/v1/phones
     #[tokio::test]
     async fn each_address_is_served_by_its_own_router() {
         let group = |path: &str| Router::new().route(path, get(|| async { "ok" }));
-        let (home, outside) = Screens {
-            shared: vec![group("/shared")],
-            home_only: vec![group("/home-only")],
-            outside_only: vec![group("/outside-only")],
-        }
-        .routers();
-        let router = by_address("admin.invalid".into(), home, outside);
-        for (host, path, expected) in [
-            ("127.0.0.1:8081", "/shared", 200),
-            ("admin.invalid", "/shared", 200),
-            ("127.0.0.1:8081", "/home-only", 200),
-            ("admin.invalid", "/home-only", 404),
-            ("127.0.0.1:8081", "/outside-only", 404),
-            ("admin.invalid", "/outside-only", 200),
-        ] {
-            assert_eq!(status(&router, host, path).await, expected, "{host} {path}");
+        for (all_outside, home_only_outside) in [(false, 404), (true, 200)] {
+            let (home, outside) = Screens {
+                shared: vec![group("/shared")],
+                home_only: vec![group("/home-only")],
+                outside_only: vec![group("/outside-only")],
+            }
+            .routers(all_outside);
+            let router = by_address("admin.invalid".into(), home, outside);
+            for (host, path, expected) in [
+                ("127.0.0.1:8081", "/shared", 200),
+                ("admin.invalid", "/shared", 200),
+                ("127.0.0.1:8081", "/home-only", 200),
+                ("admin.invalid", "/home-only", home_only_outside),
+                ("127.0.0.1:8081", "/outside-only", 404),
+                ("admin.invalid", "/outside-only", 200),
+            ] {
+                assert_eq!(status(&router, host, path).await, expected, "{host} {path}");
+            }
         }
     }
 }

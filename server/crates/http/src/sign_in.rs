@@ -51,8 +51,6 @@ pub struct SignIn {
 /// Whoever holds an open session.
 pub(crate) struct Holder {
     pub(crate) username: String,
-    /// What the browser keeps.
-    token: String,
     /// The session as the database knows it.
     pub(crate) session: String,
     /// What a change has to bring along.
@@ -95,7 +93,6 @@ impl SignIn {
         Ok(Holder {
             username: open.username,
             csrf: security::csrf_for_session(&self.who.secret, &token),
-            token,
             session,
         })
     }
@@ -164,21 +161,6 @@ impl SignIn {
             tracing::warn!(event = "admin_password_not_recorded", error_type = %error.code);
         }
         Ok(())
-    }
-    /// Proves later that this holder was shown exactly these parts.
-    pub(crate) fn shown(
-        &self,
-        holder: &Holder,
-        purpose: &[u8],
-        parts: &[&str],
-    ) -> HttpResult<String> {
-        let mut mac = self.mac()?;
-        mac.update(purpose);
-        for part in std::iter::once(&holder.token.as_str()).chain(parts) {
-            mac.update(&(part.len() as u64).to_be_bytes());
-            mac.update(part.as_bytes());
-        }
-        Ok(hex::encode(mac.finalize().into_bytes()))
     }
 
     fn mac(&self) -> HttpResult<Hmac<Sha256>> {

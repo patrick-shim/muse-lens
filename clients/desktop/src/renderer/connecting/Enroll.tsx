@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button, Notice, TextField } from '../../../../../ui/src';
 import type { Joining } from '../../shared/view';
 import { ask } from '../parts/bridge';
+import { say } from '../../shared/words/say';
 
 /** Connects this computer: the address of the server, then its owner accepts the number there. */
 export function Enroll({ joining }: { joining: Joining }) {
@@ -11,21 +12,21 @@ export function Enroll({ joining }: { joining: Joining }) {
     return (
       <div className="enroll" role="status">
         {joining.givingUp ? (
-          <p className="sui-muted">연결 요청을 거두고 있습니다.</p>
+          <p className="sui-muted">{say('Taking back the request to connect.')}</p>
         ) : joining.digits ? (
           <>
-            <p className="sui-muted">서버 화면의 '컴퓨터'에서 같은 번호인지 보고 '수락'을 누르세요. 수락하면 저절로 이어집니다.</p>
-            <output className="enroll-digits" aria-label={`확인 번호 ${[...joining.digits].join(' ')}`}>
+            <p className="sui-muted">{say("Under 'Computers' on the server screens, check that the number is the same and press 'Accept'. Then it continues by itself.")}</p>
+            <output className="enroll-digits" aria-label={say('Number to compare {digits}', { digits: [...joining.digits].join(' ') })}>
               {joining.digits.slice(0, 3)} {joining.digits.slice(3)}
             </output>
-            <p className="sui-small sui-faint">10분 안에 수락하지 않으면 다시 요청해야 합니다.</p>
+            <p className="sui-small sui-faint">{say('If it is not accepted within 10 minutes, you have to ask again.')}</p>
           </>
         ) : (
-          <p className="sui-muted">서버에 연결을 요청하고 있습니다.</p>
+          <p className="sui-muted">{say('Asking the server to connect.')}</p>
         )}
         {!joining.givingUp && (
           <div className="enroll-end">
-            <Button onClick={() => ask({ type: 'enroll-stop' })}>그만두기</Button>
+            <Button onClick={() => ask({ type: 'enroll-stop' })}>{say('Cancel')}</Button>
           </div>
         )}
       </div>
@@ -39,15 +40,15 @@ export function Enroll({ joining }: { joining: Joining }) {
       }}
     >
       {joining.problem && (
-        <Notice tone="warn" title="연결하지 못했습니다">
+        <Notice tone="warn" title={say('It could not connect')}>
           {joining.problem}
         </Notice>
       )}
-      <p className="sui-muted">서버 주소를 넣고 서버 화면에서 이 컴퓨터를 수락하면 끝납니다. {joining.server ? '전에 연결한 서버의 주소만 바뀌었으면 수락 없이 바로 이어집니다.' : '나머지 설정은 서버에서 가져옵니다.'}</p>
-      <TextField label="서버 주소" note="브라우저로 서버 화면을 열 때 쓰는 주소입니다. 그대로 붙여 넣어도 됩니다." value={address} autoFocus autoComplete="off" spellCheck={false} onChange={(e) => setAddress(e.target.value)} />
-      <TextField label="이 컴퓨터 이름" note="서버 화면에 이 이름으로 보입니다." value={computer} maxLength={64} onChange={(e) => setComputer(e.target.value)} />
+      <p className="sui-muted">{say('Enter the address of the server and accept this computer on the server screens. That is all. {more}', { more: joining.server ? say('If only the address of a server you used before has changed, it continues right away without being accepted.') : say('All other settings come from the server.') })}</p>
+      <TextField label={say('Address of the server')} note={say('The address that you use to open the server screens in the browser. You can paste it as it is.')} value={address} autoFocus autoComplete="off" spellCheck={false} onChange={(e) => setAddress(e.target.value)} />
+      <TextField label={say('Name of this computer')} note={say('The server screens show this name.')} value={computer} maxLength={64} onChange={(e) => setComputer(e.target.value)} />
       <Button tone="primary" type="submit" disabled={!address.trim() || !computer.trim()}>
-        연결 요청
+        {say('Ask to connect')}
       </Button>
     </form>
   );

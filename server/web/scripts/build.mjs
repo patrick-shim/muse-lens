@@ -53,6 +53,25 @@ const worker = await build({
 });
 await writeFile(`${out}/phone.js`, worker.outputFiles[0].text.replace('__ICON__', pictures[192]));
 
+// The style of the pages that the server writes itself. Its fonts are those of the screens.
+const pages = await build({
+  absWorkingDir: at('.'),
+  entryPoints: ['src/pages.css'],
+  outdir: out,
+  assetNames: 'assets/[name]-[hash]',
+  bundle: true,
+  minify: true,
+  target: ['safari16', 'chrome110'],
+  loader: { '.woff2': 'file' },
+  publicPath: '/app',
+  nodePaths: [at('node_modules')],
+  write: false,
+  legalComments: 'none',
+  logLevel: 'warning',
+});
+await writeFile(`${out}/pages.css`, pages.outputFiles.find(({ path }) => path.endsWith('.css')).text);
+await writeFile(`${out}/icon.svg`, await readFile(at('src/base/icon.svg')));
+
 const names = (await readdir(`${out}/assets`)).sort();
 const one = (pattern) => {
   const found = names.filter((name) => pattern.test(name));

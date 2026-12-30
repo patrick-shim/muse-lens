@@ -3,6 +3,7 @@ import { Icon, Photo, Skeleton, requestProblem } from 'muselens-ui';
 import { photoPath } from '../gallery/data';
 import { NotRead, useEnd } from '../base/reading';
 import type { Pages } from './data';
+import { say } from '../words/say';
 
 export const Picture = ({ photo, alt, large = false }: { photo: number; alt: string; large?: boolean }) => (
   <Photo loading="lazy" decoding="async" src={photoPath(photo, large ? '/thumb/1600' : '/thumb/400')} alt={alt} />
@@ -25,7 +26,7 @@ export function End<T>({ list, height = 80 }: { list: Pages<T>; height?: number 
   return (
     <div ref={end}>
       <NotRead problem={problem} again={() => void list.again()} />
-      {!problem && (!rows || (more && reading)) && <Skeleton label="사진을 불러오는 중" height={rows ? 80 : height} />}
+      {!problem && (!rows || (more && reading)) && <Skeleton label={say('Loading photos')} height={rows ? 80 : height} />}
     </div>
   );
 }

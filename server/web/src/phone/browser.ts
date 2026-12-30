@@ -1,4 +1,5 @@
 // What this browser can do about notifications, and how it is asked for them.
+import { say } from '../words/say';
 export type Ability =
   | 'ready'
   /** The address is not encrypted: no browser allows notifications there. */
@@ -26,12 +27,12 @@ export function ability(): Ability {
 /** The name under which this browser is listed. */
 export function ownName(): string {
   const { userAgent } = navigator;
-  if (/iPad/.test(userAgent) || (/Macintosh/.test(userAgent) && navigator.maxTouchPoints > 1)) return '아이패드';
-  if (/iPhone/.test(userAgent)) return '아이폰';
-  if (/Android/.test(userAgent)) return '안드로이드 휴대폰';
-  if (/Macintosh/.test(userAgent)) return 'Mac의 브라우저';
-  if (/Windows/.test(userAgent)) return 'Windows의 브라우저';
-  return '브라우저';
+  if (/iPad/.test(userAgent) || (/Macintosh/.test(userAgent) && navigator.maxTouchPoints > 1)) return say('iPad');
+  if (/iPhone/.test(userAgent)) return say('iPhone');
+  if (/Android/.test(userAgent)) return say('Android phone');
+  if (/Macintosh/.test(userAgent)) return say('Browser on a Mac');
+  if (/Windows/.test(userAgent)) return say('Browser on Windows');
+  return say('Browser');
 }
 
 const bytes = (text: string) =>

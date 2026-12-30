@@ -4,6 +4,7 @@ export * from './words/computer-names';
 export * from './parts/controls';
 export * from './parts/display';
 export * from './words/format';
+export * from './words/language';
 export * from './words/orders';
 export * from './parts/health';
 export * from './base/icons';

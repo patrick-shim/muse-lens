@@ -103,7 +103,7 @@ try {
   ] : [
     ['-p','muselens-postgres','--test','compact_runtime','compact_repository_runtime_contracts','--','--ignored','--exact'],
     ['-p','muselens-postgres','--test','compact_pace','--','--ignored'],
-    ['-p','muselens-http','--lib','web::compact_http::compact_http_contract','--','--ignored','--exact'],
+    ['-p','muselens-http','--lib','web_v1::tests::compact_http::compact_http_contract','--','--ignored','--exact'],
     ['-p','muselens-postgres','--test','compact_library','--','--ignored'],
     ['-p','muselens-media','--test','mover_database','--','--ignored','--test-threads=1'],
     ['-p','muselens-postgres','--test','compact_discovery','--','--ignored'],

@@ -1,27 +1,28 @@
 //! Signing in and out.
 use super::*;
+use muselens_language::{phrase, say, spoken};
 
 /// A search in the gallery may be long.
 const LONGEST_RETURN: usize = 1024;
 
-/// The screens that signing in can lead back to. Anything else leads to the overview, so
+/// The screens that signing in can lead back to. Anything else leads to the first one, so
 /// a link cannot send the owner to another place. What the screen showed comes after `?`,
 /// and is kept only as a browser writes it.
 pub(super) fn return_to(asked: Option<&str>) -> Option<&str> {
     let asked = asked.filter(|asked| asked.len() <= LONGEST_RETURN)?;
     let (path, shown) = asked.split_once('?').unwrap_or((asked, ""));
     let written = |byte: u8| byte.is_ascii_alphanumeric() || b"-._~%=&+*".contains(&byte);
-    let is_screen = [
-        "/app",
-        "/app/cleanup",
-        "/app/computers",
-        "/app/gallery",
-        "/app/profiles",
-        "/app/progress",
-        "/app/settings",
-    ]
-    .contains(&path);
+    let is_screen = pages::SCREENS.contains(&path);
     (is_screen && shown.bytes().all(written)).then_some(asked)
+}
+/// What the page of the login says besides its title.
+pub(super) fn words(remember_days: i64) -> Value {
+    json!({
+        "about":phrase("See profiles, progress and saved photos."),
+        "username":phrase("User name"),
+        "password":phrase("Password"),
+        "remember":say!("Stay signed in on this browser for {count} day|Stay signed in on this browser for {count} days",count=remember_days)
+    })
 }
 fn login_form(
     s: &WebState,
@@ -32,20 +33,18 @@ fn login_form(
     retry_after: Option<StdDuration>,
 ) -> HttpResult<Response> {
     let token = s.sign_in.form();
-    let mut response = render(
-        s,
+    let page = pages::page(
         "login.html",
-        json!({
-            "title":"로그인",
-            "lang":"ko",
+        &json!({
+            "title":phrase("Sign in"),
+            "lang":spoken().name(),
+            "words":words(s.sign_in.remember_days),
             "error":error.unwrap_or_default(),
             "login_csrf":token,
-            "next":next,
-            "remember_days":s.sign_in.remember_days
+            "next":next
         }),
-        None,
-        status,
     )?;
+    let mut response = (status, page).into_response();
     set_cookie(
         &mut response,
         LOGIN_CSRF_COOKIE,
@@ -83,7 +82,9 @@ fn login_rate_limited(
         s,
         headers,
         next,
-        Some("로그인을 너무 여러 번 시도했습니다. 잠시 뒤 다시 해 주세요."),
+        Some(phrase(
+            "Too many attempts to sign in. Try again in a moment.",
+        )),
         StatusCode::TOO_MANY_REQUESTS,
         Some(retry_after),
     )
@@ -97,7 +98,7 @@ pub(super) async fn login_page(
         .map(|(_, value)| value.into_owned());
     let next = return_to(asked.as_deref());
     match s.sign_in.holder(request.headers()).await {
-        Ok(_) => return Ok(Redirect::to(next.unwrap_or("/")).into_response()),
+        Ok(_) => return Ok(Redirect::to(next.unwrap_or(FIRST)).into_response()),
         Err(error) if error.status == StatusCode::SEE_OTHER => (),
         Err(error) => return Err(error),
     }
@@ -129,7 +130,7 @@ pub(super) async fn login(State(s): State<WebState>, request: Request) -> HttpRe
                 &s,
                 &headers,
                 next,
-                Some("사용자 이름이나 비밀번호가 맞지 않습니다."),
+                Some(phrase("The user name or the password is not right.")),
                 StatusCode::UNAUTHORIZED,
                 None,
             );
@@ -138,7 +139,7 @@ pub(super) async fn login(State(s): State<WebState>, request: Request) -> HttpRe
     let remember = f.boolean("remember_me")?;
     let (token, lasts) = s.sign_in.open(&proven, remember).await?;
     let is_secure = s.addresses.encrypted(&headers);
-    let mut r = Redirect::to(next.unwrap_or("/")).into_response();
+    let mut r = Redirect::to(next.unwrap_or(FIRST)).into_response();
     set_cookie(
         &mut r,
         SESSION_COOKIE,
@@ -152,10 +153,11 @@ pub(super) async fn login(State(s): State<WebState>, request: Request) -> HttpRe
 }
 pub(super) async fn logout(State(s): State<WebState>, request: Request) -> HttpResult<Response> {
     let h = request.headers().clone();
-    let a = admin(&s, &h).await?;
+    let holder = s.sign_in.holder(&h).await?;
     let f = form(request, s.max_json_bytes, &["csrf_token"]).await?;
-    csrf(&s, &a, &h, &f)?;
-    s.sign_in.close(&a).await?;
+    s.addresses.same_origin(&h)?;
+    holder.proves(f.required("csrf_token", 512)?)?;
+    s.sign_in.close(&holder).await?;
     let mut r = Redirect::to("/login").into_response();
     set_cookie(
         &mut r,

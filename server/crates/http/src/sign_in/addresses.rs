@@ -9,6 +9,8 @@ use url::Url;
 pub struct Addresses {
     pub home: String,
     pub outside: Option<String>,
+    /// The outside address opens everything that the one at home does.
+    pub all_outside: bool,
 }
 impl Addresses {
     /// A change that a page of another place sent for the owner is refused.
@@ -53,7 +55,11 @@ impl Addresses {
         };
         home.scheme() == "http" && origin == format!("https://{host}:{port}")
     }
-    pub(crate) fn at_home(&self, h: &HeaderMap) -> bool {
+    /// Whether this request may see everything, such as the photos and the settings.
+    pub(crate) fn opens_all(&self, h: &HeaderMap) -> bool {
+        self.all_outside || self.at_home(h)
+    }
+    fn at_home(&self, h: &HeaderMap) -> bool {
         asked(&self.home, h)
     }
 }

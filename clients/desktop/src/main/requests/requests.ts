@@ -64,6 +64,8 @@ function told(command: Command): Partial<Fields> {
       return { minutes: command.minutes };
     case 'server-screen':
       return { screen: command.screen };
+    case 'language':
+      return { language: command.language };
     case 'theme':
       return { theme: command.theme };
     default:

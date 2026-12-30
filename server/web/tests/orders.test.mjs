@@ -29,6 +29,7 @@ async function open(t, address, prepare = async () => {}) {
 }
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const button = (page, name) => page.getByRole('button', { name, exact: true });
+const link = (page, name) => page.getByRole('navigation', { name: '메뉴' }).first().getByRole('link', { name, exact: true });
 const viewer = (page) => page.getByRole('dialog', { name: '사진 크게 보기' });
 /** Answers of these requests come late. */
 const slow = (page, address, ms) =>
@@ -62,7 +63,7 @@ test('a list that cannot go on is not asked for without a pause', async (t) => {
 
 test('a second press on the way back closes the photo and nothing else', async (t) => {
   const { page } = await open(t, '/app/profiles');
-  await button(page, '갤러리').click();
+  await link(page, '갤러리').click();
   await page.locator('.gal-tile button').first().click();
   await viewer(page).waitFor();
   await page.locator('.gal-bar button').evaluate((element) => {
@@ -156,8 +157,8 @@ test('a refusal is about the last press, not about the next visit', async (t) =>
   await page.route('**/accept', (route) => route.fulfill({ status: 409, json: { code: 'conflict', message: '', retryable: false } }));
   await accept.click();
   await page.locator('.cmp [class*=notice]').first().waitFor();
-  await button(page, '프로필').click();
-  await page.getByRole('button', { name: /^컴퓨터/ }).click();
+  await link(page, '프로필').click();
+  await page.getByRole('link', { name: /^컴퓨터/ }).first().click();
   await page.locator('.cmp').waitFor();
   assert.equal(await page.locator('.cmp > [class*=notice]').count(), 0);
 });

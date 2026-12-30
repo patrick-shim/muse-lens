@@ -1,29 +1,16 @@
 //! What the administrator signs in to, changes and looks at.
 use super::RecentJob;
 use crate::Result;
+pub use crate::contracts::operator::{AuditRecord, ConfigurationRevision};
 use crate::setup::configuration::ValidatedConfiguration;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AdminSession {
     pub username: String,
     pub expires_at: DateTime<Utc>,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ConfigurationRevision {
-    pub id: i64,
-    pub revision_no: i64,
-    pub schema_version: i32,
-    pub document: Value,
-    pub document_sha256: String,
-    pub created_by: String,
-    pub note: Option<String>,
-    pub created_at: DateTime<Utc>,
-    #[serde(default)]
-    pub active: bool,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Dashboard {
@@ -33,17 +20,6 @@ pub struct Dashboard {
     pub active_jobs: i64,
     pub expired_leases: i64,
     pub recent_jobs: Vec<RecentJob>,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AuditRecord {
-    pub id: i64,
-    pub actor_type: String,
-    pub actor_id: String,
-    pub action: String,
-    pub target_type: String,
-    pub target_id: Option<String>,
-    pub detail: Value,
-    pub created_at: DateTime<Utc>,
 }
 
 #[async_trait]

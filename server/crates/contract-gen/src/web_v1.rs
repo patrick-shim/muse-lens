@@ -26,6 +26,11 @@ use muselens_core::contracts::gallery::{
 };
 use muselens_core::contracts::logs::{LogBatch, LogsTaken};
 use muselens_core::contracts::maintenance::{Maintenance, MaintenanceChange};
+use muselens_core::contracts::operator::{
+    ActivateConfiguration, Audit, CancelJob, CancelWaiting, Cancelled, ChosenProfiles,
+    Configuration, JobPage, NewConfiguration, ProfileDeletion, ProfilesDeleted, RegisterStorage,
+    Storage,
+};
 use muselens_core::contracts::orders::{OrderComputer, SayState, StateHeard};
 use muselens_core::contracts::password::{PasswordChange, PasswordChanged};
 use muselens_core::contracts::phones::{PhoneAdd, PhoneChange, Phones};
@@ -124,6 +129,19 @@ pub fn registry() -> Registry {
     registry.request::<RunCheck>();
     registry.request::<AnswerCheck>();
     registry.request::<ChangeCheckSchedule>();
+    registry.response::<JobPage>();
+    registry.request::<CancelJob>();
+    registry.request::<CancelWaiting>();
+    registry.response::<Cancelled>();
+    registry.response::<Configuration>();
+    registry.request::<NewConfiguration>();
+    registry.request::<ActivateConfiguration>();
+    registry.response::<Storage>();
+    registry.request::<RegisterStorage>();
+    registry.response::<Audit>();
+    registry.request::<ChosenProfiles>();
+    registry.response::<ProfileDeletion>();
+    registry.response::<ProfilesDeleted>();
     registry.request::<LogBatch>();
     registry.response::<LogsTaken>();
     registry

@@ -37,7 +37,8 @@
     {
       "of": "server/crates/postgres/",
       "may": [
-        "server/crates/core/"
+        "server/crates/core/",
+        "server/crates/language/"
       ]
     },
     {
@@ -65,6 +66,7 @@
       "of": "server/crates/http/",
       "may": [
         "server/crates/core/",
+        "server/crates/language/",
         "server/crates/logs/",
         "server/crates/postgres/",
         "server/crates/media/",
@@ -137,18 +139,20 @@
     "server/crates/postgres/src": ["base", "captions", "archive", "photos", "profiles", "collection", "computers", "screens"],
     "server/crates/cli/src": ["shared", "app", "server"],
     "server/crates/media/src": ["base", "pictures", "storage", "mover", "publishing", "library", "worker"],
-    "server/crates/http/src": ["base", "door", "api", "boundary", "sign_in", "phones", "health", "web", "web_v1", "startup"],
+    "server/crates/http/src": ["base", "speech", "door", "api", "boundary", "sign_in", "phones", "health", "web", "web_v1", "startup"],
     "server/crates/ops/src": ["base", "readiness", "observation", "archive_owner", "backup", "update", "beginning"],
     "clients/engine/src": ["base", "platform", "waiting", "app", "records", "server", "pace", "photos", "instagram", "campaign", "upkeep", "captions", "commands"],
-    "clients/desktop/src/main": ["base", "server", "photos", "captions", "logs", "upkeep", "collecting", "window", "requests"],
+    "clients/desktop/src/main": ["base", "server", "photos", "captions", "logs", "upkeep", "collecting", "window", "requests", "startup"],
     "clients/desktop/src/host": ["instagram", "base", "captions", "browser", "engine", "controller", "mac", "windows"],
     "clients/desktop/src/renderer": ["parts", "connecting", "captions", "profiles", "collect", "status", "settings"],
     "ui/src": ["words", "base", "parts", "pace", "profiles"],
-    "server/web/src": ["base", "progress", "gallery", "cleanup", "computers", "phone", "settings"]
+    "server/web/src": ["words", "base", "frame", "progress", "gallery", "cleanup", "computers", "phone", "profiles", "collections", "server", "settings"]
   },
   "translated": {
-    "in": ["server/crates/cli/src/", "server/crates/core/src/", "server/crates/ops/src/", "server/crates/terminal/src/", "ui/src/"],
+    "in": ["clients/desktop/src/", "server/crates/cli/src/", "server/crates/core/src/", "server/crates/http/src/", "server/crates/ops/src/", "server/crates/postgres/src/", "server/crates/terminal/src/", "server/web/src/", "ui/src/"],
     "but": [
+      { "file": "server/web/src/phone/worker/worker.ts", "why": "It has no catalog. The server writes what it shows, and this is its last resort." },
+      { "file": "clients/desktop/src/shared/release.ts", "why": "The notes of a version are written in release.json." },
       { "file": "server/crates/core/src/base/security/report.rs", "why": "It looks for secrets behind Korean words, too." },
       { "file": "server/crates/core/src/contracts/logs.rs", "why": "The version of a trial has a Korean word behind it." }
     ]
@@ -242,6 +246,7 @@
       "clients/desktop/src/renderer/parts/Version.tsx": ["img"],
       "server/web/src/cleanup/same.tsx": ["input"],
       "server/web/src/cleanup/trash.tsx": ["input"],
+      "server/web/src/frame/frame.tsx": ["img"],
       "server/web/src/gallery/viewer.tsx": ["dialog"]
     }
   }

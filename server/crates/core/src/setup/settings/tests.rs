@@ -22,6 +22,20 @@ fn values() -> BTreeMap<String, String> {
 }
 
 #[test]
+fn the_outside_address_opens_everything_only_when_the_owner_says_so() {
+    let read = |said: Option<&str>| {
+        let mut map = values();
+        map.extend(said.map(|said| ("MUSELENS_ADMIN_OPENS_ALL".into(), said.into())));
+        ProfileProcessSettings::from_map(&map).map(|settings| settings.admin_opens_all)
+    };
+    assert!(!read(None).unwrap());
+    assert!(!read(Some("no")).unwrap());
+    assert!(read(Some("yes")).unwrap());
+    // A wrong word must not open anything, nor look as if it did.
+    assert!(read(Some("true")).is_err());
+}
+
+#[test]
 fn logs_arrive_only_when_somebody_said_so_and_they_take_that_road() {
     for (driver, arrive, known) in [
         ("journald", "yes", true),

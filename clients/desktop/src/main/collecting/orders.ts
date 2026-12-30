@@ -6,6 +6,7 @@ import { MOST_CHOSEN, type Command, type CommandAnswer } from '../../shared/view
 import { captionSetup, changesCaptions, readsCaptions } from '../captions/captions';
 import { hostCommands, problemWords } from './engine-view';
 import { cutOff, whyNot } from './refusals';
+import { say } from '../../shared/words/say';
 
 export type Choose = Extract<Command, { type: 'select-profile' }> | { type: 'all-profiles' };
 export const chooses = (command: Command): command is Choose =>
@@ -14,11 +15,11 @@ export const chooses = (command: Command): command is Choose =>
 const BEGINS: readonly Command['type'][] = ['collect', 'resume', 'retry'];
 /** How long stopped work may take to be put aside before the owner is told. */
 const SETTLE = 60_000;
-const RESTS = '쉬는 중입니다. 시간이 되면 저절로 이어서 합니다. 지금 바꾸려면 자동으로 이어서 하지 않기를 먼저 눌러 주세요.';
+const rests = () => say('It is resting and continues by itself when the time comes. To change now, press Do not continue automatically first.');
 
-const BUSY = '받는 중에는 바꿀 수 없습니다. 일시정지한 뒤 골라 주세요.';
-const UNPREPARED = '서버에서 설정을 아직 받지 못해 시작하지 않았습니다. 잠시 뒤 다시 눌러 주세요.';
-const MISSED = '고른 프로필로 바꾸지 못했습니다. 프로필을 다시 골라 주세요.';
+const busyNow = () => say('It cannot be changed while collecting. Pause and then choose.');
+const unprepared = () => say('It has not started, as the settings have not come from the server yet. Press again in a moment.');
+const missed = () => say('It could not change to the chosen profile. Choose the profile again.');
 
 /** Whose work begins next. Nobody's name stands for all profiles. */
 const chosenIn = ({ mode, selectedProfile, recovery: { current } }: HostState) =>
@@ -29,13 +30,13 @@ const nameOf = (command: Choose) => (command.type === 'select-profile' ? command
 const keepsWork = ({ connection }: HostState) =>
   connection.phase === 'ready'
     ? problemWords('saved_full')
-    : '서버에 닿지 않아 하던 일을 옮겨 둘 수 없습니다. 연결되면 다시 해 주세요.';
+    : say('The current work cannot be put aside, as the server is not reached. Try again once it is connected.');
 /** It collects, and nothing is asked of the owner. */
 const goesOn = (run: HostState['run']) => (run.phase === 'starting' || run.phase === 'working') && !run.situation;
 
 export const DONE: CommandAnswer = { ok: true };
 /** The request fits nothing that can be done now. The screen does not offer it then. */
-export const NOTHING: CommandAnswer = { ok: false, code: 'nothing_to_do', message: '지금은 그렇게 할 일이 없습니다.' };
+export const nothing = (): CommandAnswer => ({ ok: false, code: 'nothing_to_do', message: say('There is nothing like that to do now.') });
 
 type Parts = {
   host(): Host | undefined;
@@ -120,14 +121,14 @@ export class Orders {
   }
   async #switch(name: string): Promise<CommandAnswer> {
     const controller = this.#parts.host()?.controller;
-    if (!controller || this.#switching) return NOTHING;
-    if (!this.takes({ type: 'switch-profile', name })) return NOTHING;
+    if (!controller || this.#switching) return nothing();
+    if (!this.takes({ type: 'switch-profile', name })) return nothing();
     // Without anything in the way the choice is made at once, before somebody else decides anew.
     const decision = this.#inTheWay(controller) ? await this.#frees(controller) : this.#decision;
     if (typeof decision !== 'number') return decision;
-    if (decision !== this.#decision) return NOTHING;
+    if (decision !== this.#decision) return nothing();
     const chosen = await this.choose({ type: 'select-profile', name });
-    if (decision !== this.#decision) return NOTHING;
+    if (decision !== this.#decision) return nothing();
     return chosen.ok ? this.#parts.command({ type: 'collect' }) : chosen;
   }
 
@@ -144,7 +145,7 @@ export class Orders {
     await stopped;
     const end = Date.now() + SETTLE;
     while ((running() || controller.busy) && Date.now() < end) await new Promise((done) => setTimeout(done, 50));
-    if (running()) return this.#parts.refuse('하던 사진을 아직 마무리하고 있습니다. 멈춘 뒤에 프로필을 골라 주세요.');
+    if (running()) return this.#parts.refuse(say('It is still finishing the current photo. Choose the profile after it has stopped.'));
     // The choice puts it aside by itself.
     this.#putsAside = false;
     return decision;
@@ -153,10 +154,10 @@ export class Orders {
   /** Before several are collected from in turn: all of them are known, and nothing else goes on. */
   async makesWay({ names, switch: over }: Extract<Command, { type: 'collect-chosen' }>): Promise<CommandAnswer> {
     const controller = this.#parts.host()?.controller;
-    if (!controller || this.#switching) return NOTHING;
+    if (!controller || this.#switching) return nothing();
     const { refuse } = this.#parts;
-    if (names.length > MOST_CHOSEN) return refuse(`프로필은 한 번에 ${MOST_CHOSEN}개까지 고를 수 있습니다. ${names.length}개를 고르셨습니다.`);
-    if (!this.takes({ type: 'collect-chosen', names, ...(over ? { switch: over } : {}) })) return refuse(BUSY);
+    if (names.length > MOST_CHOSEN) return refuse(say('You can choose up to {most} profiles at once. You chose {chosen}.', { most: MOST_CHOSEN, chosen: names.length }));
+    if (!this.takes({ type: 'collect-chosen', names, ...(over ? { switch: over } : {}) })) return refuse(busyNow());
     this.#beginning++;
     try {
       const decision = this.#decision;
@@ -167,13 +168,13 @@ export class Orders {
         await this.settled();
       }
       const reached = await this.#reaches();
-      if (decision !== this.#decision) return NOTHING;
+      if (decision !== this.#decision) return nothing();
       if (!reached) return refuse(cutOff(controller.state));
-      if (unknown().length) return refuse(`켜 둔 프로필이 아닙니다: ${unknown().join(', ')}. 프로필 화면에서 이름과 스위치를 확인해 주세요.`);
+      if (unknown().length) return refuse(say('These profiles are not on: {names}. Check the name and the switch on the Profiles screen.', { names: unknown().join(', ') }));
       if (!this.#inTheWay(controller)) return DONE;
       const freed = await this.#frees(controller);
       if (typeof freed !== 'number') return freed;
-      return freed === this.#decision ? DONE : NOTHING;
+      return freed === this.#decision ? DONE : nothing();
     } finally {
       this.#beginning--;
     }
@@ -195,20 +196,20 @@ export class Orders {
   /** Stopped work never stands in the way: it is put aside, and goes on when chosen again. */
   async choose(command: Choose): Promise<CommandAnswer> {
     const controller = this.#parts.host()?.controller;
-    if (!controller || this.#switching) return NOTHING;
+    if (!controller || this.#switching) return nothing();
     const { refuse } = this.#parts;
     if (controller.state.run.phase === 'stopping') {
       await this.settled();
-      if (this.#switching) return NOTHING;
+      if (this.#switching) return nothing();
     }
     const { run } = controller.state;
     // It is what goes on already.
     if (goesOn(run) && chosenIn(controller.state) === nameOf(command)) return DONE;
     if (isActive(run))
-      return refuse(BUSY);
+      return refuse(busyNow());
     const chosen = () => hostCommands(controller.state, command).length === 0;
     if (chosen()) return DONE;
-    if (controller.state.run.retryAt !== undefined) return refuse(RESTS);
+    if (controller.state.run.retryAt !== undefined) return refuse(rests());
     this.#switching = true;
     this.#parts.changed();
     try {
@@ -232,7 +233,7 @@ export class Orders {
       await this.settled();
       this.#parts.read(controller.state);
       // The next request would begin with whoever stands there.
-      if (answer.ok && chosenIn(controller.state) !== nameOf(command)) return refuse(MISSED);
+      if (answer.ok && chosenIn(controller.state) !== nameOf(command)) return refuse(missed());
       return answer;
     } finally {
       this.#switching = false;
@@ -284,7 +285,7 @@ export class Orders {
     if (controller && [...BEGINS, 'check-connection', 'enroll', 'switch-account'].includes(command.type)) {
       // Nothing cuts a rest short except the owner's cancelling it.
       if (BEGINS.includes(command.type) && controller.state.run.retryAt !== undefined) {
-        return this.#parts.refuse(RESTS);
+        return this.#parts.refuse(rests());
       }
       // Pressed twice, or asked for by the command line and the window at once.
       if (BEGINS.includes(command.type) && goesOn(controller.state.run)) return DONE;
@@ -293,19 +294,19 @@ export class Orders {
       // Reading the profiles or an end of a run may still go on for a moment.
       if (!['starting', 'working'].includes(controller.state.run.phase)) await this.settled();
       if (BEGINS.includes(command.type) && !(await this.#reaches())) {
-        return this.#parts.refuse('서버에 닿지 않아 시작할 수 없습니다. 연결되면 다시 해 주세요.');
+        return this.#parts.refuse(say('It cannot start, as the server is not reached. Try again once it is connected.'));
       }
     }
     if (BEGINS.includes(command.type)) {
       const prepared = await this.#parts.prepared(holds);
       // The owner may have thought better of it meanwhile, and be on the page.
-      if (!holds()) return NOTHING;
-      if (!prepared) return this.#parts.refuse(UNPREPARED);
+      if (!holds()) return nothing();
+      if (!prepared) return this.#parts.refuse(unprepared());
       this.#parts.begins();
       await this.#parts.trace();
     }
     const requests = controller ? hostCommands(controller.state, command) : [];
-    if (!controller || !requests.length) return NOTHING;
+    if (!controller || !requests.length) return nothing();
     let answer = DONE;
     // Without the settings the first request only reads them.
     let unread = changesCaptions(command) && !['caption-refresh', 'caption-check'].includes(command.type) &&
@@ -313,13 +314,13 @@ export class Orders {
     for (const [index, entry] of requests.entries()) {
       // The second half of a choice needs the stopped work out of the way.
       if (chooses(command) || (!changesCaptions(command) && (index > 0 || typeof entry === 'function'))) await this.settled();
-      if (!holds()) return NOTHING;
+      if (!holds()) return nothing();
       const wanted = typeof entry === 'function' ? entry(controller.state) : entry;
       const request = wanted?.type === 'resume' && sameProfile ? { ...wanted, sameProfile } : wanted;
       // There is nothing left to put aside.
       if (!request && command.type === 'stop') {
         this.#putsAside = controller.busy;
-        if (index === 0 && !this.#putsAside) answer = controller.state.recovery.current ? this.#parts.refuse(keepsWork(controller.state)) : NOTHING;
+        if (index === 0 && !this.#putsAside) answer = controller.state.recovery.current ? this.#parts.refuse(keepsWork(controller.state)) : nothing();
         break;
       }
       const reply = request && (await controller.execute(request, command.type === 'switch-account' && command.confirmed));
@@ -333,17 +334,17 @@ export class Orders {
           : this.#parts.refuse(
               reply?.message === 'captions_setup_failed'
                 ? problemWords('captions_setup_failed')
-                : '캡션 컴퓨터를 확인하지 못했습니다. 주소와 모델 이름, 그 컴퓨터가 켜져 있는지 살펴 보고 잠시 뒤 다시 해 주세요.',
+                : say('The caption computer could not be checked. Look at the address, the name of the model and whether that computer is on, and try again in a moment.'),
             );
         break;
       }
     }
     if (unread && answer.ok) {
-      if (readsCaptions(controller.state)) answer = this.#parts.refuse('캡션 설정을 이제 읽었습니다. 한 번 더 해 주세요.');
+      if (readsCaptions(controller.state)) answer = this.#parts.refuse(say('The caption settings have just been read. Try once more.'));
       else {
         const found = captionSetup(controller.state)?.state;
-        const why = found && (found !== 'ready' ? problemWords(found) : `캡션을 아직 시작하지 않았습니다. 캡션 화면이나 ${'`muselens app captions setup`'}으로 먼저 시작해 주세요.`);
-        answer = this.#parts.refuse(why ?? '이 컴퓨터에는 캡션 프로그램이 아직 설치되지 않았습니다.', 'not_installed');
+        const why = found && (found !== 'ready' ? problemWords(found) : say('Captions have not been started yet. Start them on the Captions screen or with {command} first.', { command: '`muselens app captions setup`' }));
+        answer = this.#parts.refuse(why ?? say('The caption program is not installed on this computer yet.'), 'not_installed');
       }
     }
     // The host tells its news a moment later, and whoever asked looks at once.

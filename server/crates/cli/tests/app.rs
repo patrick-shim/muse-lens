@@ -123,6 +123,8 @@ const COMMANDS: &[&str] = &[
     "log-sending on --level debug --keep-mb 50",
     "auto-minimize",
     "theme",
+    "language",
+    "language en",
     "auto-minimize off",
     "auto-minimize 3",
     "computers",
@@ -164,7 +166,7 @@ fn view(state: &str) -> Value {
                 "last_24_hours":{"posts":3,"lists":4},"busiest_hour":{"posts":5,"lists":6}}],
                 "offers":[{"speed":"normal","minutes_for_100_posts":30,"posts_a_day":300}]},
         "logs":{"on":true,"state":"sent","level":"info","keep_mb":20,"waiting_bytes":0,"lost":0},
-        "settings":{"autoResume":true,"autoMinimize":3,"theme":"dark"},
+        "settings":{"autoResume":true,"autoMinimize":3,"theme":"dark","language":"ko"},
         "trial":{"state":"ended"},"choice":{"choice":"any_trace","judged":{"all":3,"any_trace":2,"person":1}},
         "engine":{"connection":"connected","selected":"fixture",
             "joining":{"needed":false,"busy":state=="working","computer":"desk","server":"http://nas.home:8081","digits":"012345","moved":state=="moved"},
@@ -609,6 +611,7 @@ async fn a_setting_without_a_value_tells_how_it_is() {
         ("auto-resume", "켜져 있습니다"),
         ("auto-minimize", "3분 동안"),
         ("theme", "어둡게"),
+        ("language", "한국어"),
         ("ticker", "알려 주지 않았습니다"),
     ] {
         let (exit, told) = app.run(false, words).await;

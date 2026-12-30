@@ -22,7 +22,7 @@ use axum::{
 use muselens_core::{
     Error, Result,
     base::retry::Backoff,
-    computers::{numbers::Offers, server_identity::ServerKeyHash},
+    computers::{app_settings::AppSettingsStore, numbers::Offers, server_identity::ServerKeyHash},
     services::{
         control::Readiness,
         web_views::{MaintenanceDesk, ProgressReader},
@@ -161,6 +161,10 @@ pub async fn api_application(
         max_json_bytes: settings.max_json_bytes,
         max_upload_bytes: settings.max_upload_bytes as i64,
     };
+    let app_settings: Arc<dyn AppSettingsStore> = Arc::new(
+        pg::computers::app_settings::AppSettingsRepository::new(pool.clone()),
+    );
+    tokio::spawn(crate::speech::follow(Arc::clone(&app_settings)));
     let (board, hears) = pg::computers::board::SharedBoard::new(pool.clone());
     tokio::spawn(hears);
     let board = Arc::new(board);
@@ -198,9 +202,7 @@ pub async fn api_application(
     }))
     .merge(web_v1::settings_router(web_v1::AppsOwnSettings {
         agents: Arc::clone(&state.agents),
-        settings: Arc::new(pg::computers::app_settings::AppSettingsRepository::new(
-            pool.clone(),
-        )),
+        settings: app_settings,
     }))
     .merge(web_v1::own_computer_router(web_v1::OwnComputer {
         agents: Arc::clone(&state.agents),
@@ -267,7 +269,7 @@ fn by_address(settings: &ProfileProcessSettings, screens: Screens) -> Result<axu
     let outside = url::Url::parse(&settings.admin_public_url)
         .map_err(|_| Error::invalid("The ingress origin is invalid."))?;
     let outside = boundary::authority(&outside)?;
-    let (home_router, outside_router) = screens.routers();
+    let (home_router, outside_router) = screens.routers(settings.admin_opens_all);
     Ok(routers::by_address(
         outside,
         boundary::protect(home_router, ingress(&settings.base_url)?),
@@ -288,28 +290,6 @@ async fn administration(
     let pool = connect_pool(&config, 8).await?;
     pg::base::schema::verify(&pool).await?;
     let state = WebState {
-        photos: Arc::new(
-            pg::screens::administration::AdministrationReadRepository::new(pool.clone()),
-        ),
-        profiles: Arc::new(pg::profiles::directory::ProfileRepository::new(
-            pool.clone(),
-        )),
-        configurations: Arc::new(pg::profiles::configurations::ConfigurationRepository::new(
-            pool.clone(),
-        )),
-        agents: Arc::new(pg::computers::agents::AgentAdministrationRepository::new(
-            pool.clone(),
-        )),
-        archives: Arc::new(pg::archive::archives::ArchiveRegistryRepository::new(
-            pool.clone(),
-        )),
-        administration: Arc::new(
-            pg::screens::administration::AdministrationReadRepository::new(pool.clone()),
-        ),
-        jobs: Arc::new(pg::collection::jobs::JobAdministrationRepository::new(
-            pool.clone(),
-        )),
-        templates: Arc::new(web::templates()?),
         max_json_bytes: settings.max_json_bytes,
         sign_in: Arc::new(SignIn::new(
             Arc::new(pg::computers::admin_sessions::AdminSessionRepository::new(
@@ -331,11 +311,16 @@ async fn administration(
         addresses: Addresses {
             home: settings.base_url.clone(),
             outside: Some(settings.admin_public_url.clone()),
+            all_outside: settings.admin_opens_all,
         },
     };
     let desk: Arc<dyn MaintenanceDesk> = Arc::new(
         pg::base::maintenance::MaintenanceRepository::new(pool.clone()),
     );
+    let app_settings: Arc<dyn AppSettingsStore> = Arc::new(
+        pg::computers::app_settings::AppSettingsRepository::new(pool.clone()),
+    );
+    tokio::spawn(crate::speech::follow(Arc::clone(&app_settings)));
     let (board, hears) = pg::computers::board::SharedBoard::new(pool.clone());
     tokio::spawn(hears);
     let board = Arc::new(board);
@@ -363,9 +348,7 @@ async fn administration(
                 pool.clone(),
             )),
             progress,
-            settings: Arc::new(pg::computers::app_settings::AppSettingsRepository::new(
-                pool.clone(),
-            )),
+            settings: app_settings,
             updates: crate::base::updates::Updates::new(settings.updates.as_deref()),
             maintenance: desk,
             phones,
@@ -385,6 +368,27 @@ async fn administration(
     let records = web_v1::RecordsCheckState {
         page: page_state.clone(),
         records: Arc::new(pg::base::promises::Records::new(pool.clone())),
+    };
+    let operator = web_v1::OperatorState {
+        page: page_state.clone(),
+        photos: Arc::new(
+            pg::screens::administration::AdministrationReadRepository::new(pool.clone()),
+        ),
+        profiles: Arc::new(pg::profiles::directory::ProfileRepository::new(
+            pool.clone(),
+        )),
+        configurations: Arc::new(pg::profiles::configurations::ConfigurationRepository::new(
+            pool.clone(),
+        )),
+        archives: Arc::new(pg::archive::archives::ArchiveRegistryRepository::new(
+            pool.clone(),
+        )),
+        administration: Arc::new(
+            pg::screens::administration::AdministrationReadRepository::new(pool.clone()),
+        ),
+        jobs: Arc::new(pg::collection::jobs::JobAdministrationRepository::new(
+            pool.clone(),
+        )),
     };
     let speed = web_v1::SpeedDesk {
         page: page_state.clone(),
@@ -416,6 +420,7 @@ async fn administration(
         settings,
         Screens {
             shared: vec![
+                crate::base::pages::files().with_state(()),
                 web::router(state),
                 web_v1::routes().with_state(page_state.clone()),
                 boundary::health_routes(Arc::new(pg::base::readiness::ReadinessRepository::new(
@@ -430,6 +435,7 @@ async fn administration(
                 web_v1::records_check_routes().with_state(records),
                 web_v1::computer_routes().with_state(computers),
                 web_v1::speed_routes().with_state(speed),
+                web_v1::operator_routes().with_state(operator),
             ],
             outside_only: database_setup.into_iter().collect(),
         },

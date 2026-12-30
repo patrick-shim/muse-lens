@@ -4,6 +4,10 @@
 .sui-appbar {
   container: bar / inline-size;
 }
+/* English words are longer, so each step comes earlier. */
+.sui-appbar:lang(en) {
+  --words: long;
+}
 .sui-appbar[data-window='mac'] {
   padding-left: 97px;
 }
@@ -14,19 +18,19 @@
   white-space: nowrap;
 }
 /* The card behind the version tells the builds too. */
-@container bar (max-width: 1200px) {
+@container bar (max-width: 1200px) or ((max-width: 1330px) and style(--words: long)) {
   .version-line .made {
     display: none;
   }
 }
 /* Its version is under the name already. */
-@container bar (max-width: 1060px) {
+@container bar (max-width: 1060px) or ((max-width: 1215px) and style(--words: long)) {
   .version-line .own {
     display: none;
   }
 }
 /* The whole menu in one line. The dot alone tells whether the server is there. */
-@container bar (max-width: 970px) {
+@container bar (max-width: 970px) or ((max-width: 1160px) and style(--words: long)) {
   .sui-nav {
     margin-left: var(--space-6);
   }
@@ -45,7 +49,7 @@
   }
 }
 /* The smallest window. All three are told behind the name. */
-@container bar (max-width: 670px) {
+@container bar (max-width: 670px) or ((max-width: 860px) and style(--words: long)) {
   .version-line {
     display: none;
   }
@@ -54,6 +58,10 @@
   }
   .link-state {
     padding: var(--space-4) var(--space-6);
+  }
+  :lang(en) .sui-nav button {
+    padding: 0 var(--space-4);
+    font-size: var(--size-13);
   }
 }
 @media (max-width: 860px) {

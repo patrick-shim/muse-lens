@@ -1,44 +1,50 @@
 {% extends 'base.html' %}
+{% macro field(name, label, kind='text', value='', more='', note='', full=false) %}
+<div class="sui-field"{% if full %} data-full{% endif %}><label for="{{ name }}">{{ label }}</label><div class="sui-input"><input id="{{ name }}" name="{{ name }}" type="{{ kind }}" value="{{ value }}" {{ more | safe }}></div>{% if note %}<p class="sui-field-note">{{ note }}</p>{% endif %}</div>
+{% endmacro %}
+{% block width %} data-wide{% endblock %}
 {% block content %}
-<p class="intro">Connect {{ product }} to its dedicated PostgreSQL database. Connection verification, database initialization and activation are separate steps.</p>
-{% if message %}<p class="alert" role="status">{{ message }}</p>{% endif %}
+<h1>{{ title }}</h1>
+<p class="sui-muted">Connect {{ product }} to its dedicated PostgreSQL database. Connection verification, database initialization and activation are separate steps.</p>
+{% if message %}<p class="page-alert" role="status">{{ message }}</p>{% endif %}
 {% if authenticated %}
-<section class="card">
-  <h2>Current configured connection</h2>
-  <p class="mono">{{ active_host }}:{{ active_port }} · {{ active_database }}</p>
-  {% if pending_unavailable %}<p>Pending settings are unavailable. Check the protected configuration before a restart.</p>{% elif pending_host %}<p><span class="badge">Pending restart</span> <span class="mono">{{ pending_host }}:{{ pending_port }}</span></p>{% else %}<p>No pending connection settings.</p>{% endif %}
-  <p>PostgreSQL 18 · verify-full TLS · installed CA trust · fixed database and roles.</p>
+<section class="sui-panel">
+<h2>Current configured connection</h2>
+<p><strong>{{ active_host }}:{{ active_port }}</strong>, {{ active_database }}</p>
+{% if pending_unavailable %}<p>Pending settings are unavailable. Check the protected configuration before a restart.</p>{% elif pending_host %}<p><span class="sui-tag">Pending restart</span> {{ pending_host }}:{{ pending_port }}</p>{% else %}<p>No pending connection settings.</p>{% endif %}
+<p class="sui-muted">PostgreSQL 18, verify-full TLS, installed CA trust, fixed database and roles.</p>
 </section>
-<section class="card">
-  <h2>{% if review_proof %}Review empty-database initialization{% else %}Connection settings{% endif %}</h2>
-  {% if review_proof %}<p>Verified empty destination: <strong>{{ host }}:{{ port }}</strong>, database <strong>{{ active_database }}</strong>. Initialization creates the approved eighteen tables and library view. It does not activate this connection. This review expires after 15 minutes.</p>{% endif %}
-  <form method="post" action="/storage/database" class="grid" autocomplete="off">
-    <input type="hidden" name="csrf_token" value="{{ csrf }}">
-    <label>PostgreSQL hostname<input name="host" value="{{ host or active_host }}" maxlength="253" required {% if review_proof %}readonly{% endif %}></label>
-    <label>Port<input name="port" type="number" min="1" max="65535" value="{{ port or active_port }}" required {% if review_proof %}readonly{% endif %}></label>
-    <label class="full">Runtime password<input name="runtime_password" type="password" maxlength="4096" autocomplete="new-password"><small>Leave blank only to reuse the active destination's password. Re-enter a newly supplied password for every action; it is never returned to this page.</small></label>
-    {% if review_proof %}
-    <input type="hidden" name="review_proof" value="{{ review_proof }}">
-    <label class="full">Migration password<input name="migration_password" type="password" maxlength="4096" autocomplete="new-password" required><small>Used only for this initialization. The role is fixed to muselens_migration.</small></label>
-    <label class="check full"><input type="checkbox" name="confirm" value="initialize" required> Initialize this verified empty destination. Preserve every existing database and archive.</label>
-    {% endif %}
-    <label>Administrator username<input name="username" value="{{ admin_username }}" autocomplete="username" maxlength="128" required></label>
-    <label>Administrator password<input name="password" type="password" autocomplete="current-password" maxlength="4096" required></label>
-    {% if review_proof %}<button name="action" value="initialize">Initialize empty database</button>{% else %}<button name="action" value="check">Check connection</button><button class="quiet" name="action" value="save">Verify and save pending settings</button>{% endif %}
-  </form>
+<section class="sui-panel">
+<h2>{% if review_proof %}Review empty-database initialization{% else %}Connection settings{% endif %}</h2>
+{% if review_proof %}<p>Verified empty destination: <strong>{{ host }}:{{ port }}</strong>, database <strong>{{ active_database }}</strong>. Initialization creates the approved eighteen tables and library view. It does not activate this connection. This review expires after 15 minutes.</p>{% endif %}
+<form method="post" action="/storage/database" data-pairs autocomplete="off">
+<input type="hidden" name="csrf_token" value="{{ csrf }}">
+{% set held = ' readonly' if review_proof else '' %}
+{{ field('host', 'PostgreSQL hostname', value=host or active_host, more='maxlength="253" required' ~ held) }}
+{{ field('port', 'Port', 'number', value=port or active_port, more='min="1" max="65535" required' ~ held) }}
+{{ field('runtime_password', 'Runtime password', 'password', more='maxlength="4096" autocomplete="new-password"', note="Leave blank only to reuse the active destination's password. Re-enter a newly supplied password for every action; it is never returned to this page.", full=true) }}
+{% if review_proof %}
+<input type="hidden" name="review_proof" value="{{ review_proof }}">
+{{ field('migration_password', 'Migration password', 'password', more='maxlength="4096" autocomplete="new-password" required', note='Used only for this initialization. The role is fixed to muselens_migration.', full=true) }}
+<label class="page-check" data-full><input type="checkbox" name="confirm" value="initialize" required> Initialize this verified empty destination. Preserve every existing database and archive.</label>
+{% endif %}
+{{ field('username', 'Administrator username', value=admin_username, more='autocomplete="username" maxlength="128" required') }}
+{{ field('password', 'Administrator password', 'password', more='autocomplete="current-password" maxlength="4096" required') }}
+<p class="page-buttons" data-full>{% if review_proof %}<button class="sui-button" data-tone="primary" name="action" value="initialize">Initialize empty database</button>{% else %}<button class="sui-button" data-tone="primary" name="action" value="check">Check connection</button><button class="sui-button" name="action" value="save">Verify and save pending settings</button>{% endif %}</p>
+</form>
 </section>
-<p><a href="/storage/database">Start a new check</a> · <a href="/storage">Return to Storage</a></p>
+<p><a class="sui-button" data-tone="plain" href="/storage/database">Start a new check</a></p>
 {% else %}
-<section class="card">
-  <h2>Administrator verification</h2>
-  <p>Enter the configured administrator credentials to view connection details. Setup access expires after 15 minutes and grants access only to this page. Every action requires your password again.</p>
-  <form method="post" action="/storage/database">
-    <input type="hidden" name="csrf_token" value="{{ csrf }}">
-    <input type="hidden" name="action" value="authorize">
-    <label>Administrator username<input name="username" autocomplete="username" maxlength="128" required></label>
-    <label>Administrator password<input name="password" type="password" autocomplete="current-password" maxlength="4096" required></label>
-    <button>Verify administrator</button>
-  </form>
+<section class="sui-panel">
+<h2>Administrator verification</h2>
+<p class="sui-muted">Enter the configured administrator credentials to view connection details. Setup access expires after 15 minutes and grants access only to this page. Every action requires your password again.</p>
+<form method="post" action="/storage/database">
+<input type="hidden" name="csrf_token" value="{{ csrf }}">
+<input type="hidden" name="action" value="authorize">
+{{ field('username', 'Administrator username', more='autocomplete="username" maxlength="128" required') }}
+{{ field('password', 'Administrator password', 'password', more='autocomplete="current-password" maxlength="4096" required') }}
+<p><button class="sui-button" data-tone="primary">Verify administrator</button></p>
+</form>
 </section>
 {% endif %}
 {% endblock %}

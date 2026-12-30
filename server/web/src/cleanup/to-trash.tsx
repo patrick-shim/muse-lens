@@ -5,6 +5,7 @@ import type { PhotoDetail, PhotoPlace } from '../../../generated/web-v1';
 import { changes, useChange } from './data';
 import { Refused } from '../base/reading';
 import { MoveProblem } from './parts';
+import { say } from '../words/say';
 
 export function ToTrash({ photo, file, readAgain }: { photo: PhotoDetail; file: PhotoPlace; readAgain: () => Promise<void> }) {
   /** What was asked: whether this is the last file of the photo. */
@@ -18,21 +19,21 @@ export function ToTrash({ photo, file, readAgain }: { photo: PhotoDetail; file: 
   return (
     <div className="cln-to-trash">
       <Button icon="trash-2" disabled={busy || file.moving} onClick={() => setAsked({ last: photo.places.filter((place) => !place.moving).length < 2 })}>
-        {file.moving ? '휴지통으로 옮기는 중' : '휴지통으로'}
+        {file.moving ? say('Moving to the trash') : say('To the trash')}
       </Button>
       <MoveProblem code={file.problem} />
       <Refused problem={refused} />
       <Dialog
         open={Boolean(asked)}
-        title="이 파일을 휴지통으로 옮길까요?"
+        title={say('Move this file to the trash?')}
         onClose={() => !busy && setAsked(undefined)}
         footer={
           <>
             <Button disabled={busy} onClick={() => setAsked(undefined)}>
-              취소
+              {say('Cancel')}
             </Button>
             <Button tone="primary" icon="trash-2" disabled={busy} onClick={() => void move()}>
-              휴지통으로 옮기기
+              {say('Move to the trash')}
             </Button>
           </>
         }
@@ -42,13 +43,13 @@ export function ToTrash({ photo, file, readAgain }: { photo: PhotoDetail; file: 
         </p>
         {last ? (
           <p>
-            NAS에 이 사진은 이것뿐이라 갤러리에서 사라집니다.
-            {photo.posts.length > 0 && ' 포스트에 있는 사진이라 다음 수집 때 다시 받을 수 있습니다.'}
+            {say('It is the only copy on the NAS, so the photo leaves the gallery.')}
+            {photo.posts.length > 0 && ` ${say('It is part of a post, so the next collection may get it again.')}`}
           </p>
         ) : (
-          <p>같은 사진이 다른 자리에 남습니다.</p>
+          <p>{say('The same photo stays in another place.')}</p>
         )}
-        <p>휴지통에서 언제든 되돌릴 수 있습니다.</p>
+        <p>{say('You can put it back from the trash at any time.')}</p>
       </Dialog>
     </div>
   );

@@ -4,11 +4,6 @@ import { isProblem, type Problem } from 'muselens-ui';
 import type { CleanupAnswer, TrashedPhoto } from '../../../generated/web-v1';
 import { change, get } from '../base/api';
 
-export const VIEWS = ['same', 'similar', 'trash', 'nas'] as const;
-export type View = (typeof VIEWS)[number];
-export const viewOf = (search: string): View =>
-  VIEWS.find((view) => view === new URLSearchParams(search).get('view')) ?? 'same';
-
 const PAGE = 30;
 const LARGEST_PAGE = 100;
 /** No event tells of files that move, so the list is asked. */

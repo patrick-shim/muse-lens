@@ -182,12 +182,22 @@ fn an_address_is_home_or_outside_and_nothing_else() {
     let addresses = |home: &str| Addresses {
         home: home.into(),
         outside: Some("https://photos.example.com".into()),
+        all_outside: false,
     };
     let now = addresses("http://192.168.0.10:8081");
     let asked = |host: &str| headers(&[(header::HOST, host)]);
-    assert!(now.at_home(&asked("192.168.0.10:8081")));
-    assert!(!now.at_home(&asked("photos.example.com")));
-    assert!(!now.at_home(&HeaderMap::new()));
+    assert!(now.opens_all(&asked("192.168.0.10:8081")));
+    assert!(!now.opens_all(&asked("photos.example.com")));
+    assert!(!now.opens_all(&HeaderMap::new()));
+    // The owner decides whether the outside address opens as much.
+    let everywhere = Addresses {
+        all_outside: true,
+        ..now.clone()
+    };
+    for (addresses, opens) in [(&now, false), (&everywhere, true)] {
+        assert!(addresses.opens_all(&asked("192.168.0.10:8081")));
+        assert_eq!(addresses.opens_all(&asked("photos.example.com")), opens);
+    }
     // A cookie for encrypted connections alone would never come back over a plain one.
     assert!(now.encrypted(&asked("photos.example.com")));
     assert!(!now.encrypted(&asked("192.168.0.10:8081")));

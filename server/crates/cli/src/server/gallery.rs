@@ -76,7 +76,7 @@ pub(super) struct List {
 
 #[derive(clap::Subcommand)]
 pub(super) enum Caption {
-    /// Write a caption yourself. The present one is kept as an earlier caption
+    /// Write a caption yourself. The current one is kept as an earlier caption
     Set {
         /// Number of the photo, from the list
         photo: i64,
@@ -88,14 +88,14 @@ pub(super) enum Caption {
         /// Text for a caption
         text: String,
     },
-    /// Use an earlier or a new caption. With the number of the present one it stays
+    /// Use an earlier or a new caption. With the number of the current one it stays
     Choose {
         /// Number of the photo, from the list
         photo: i64,
         /// Number of the caption, from show
         caption: i64,
     },
-    /// Ask for a new caption. The present one stays until you choose
+    /// Ask for a new caption. The current one stays until you choose
     Rewrite {
         /// Number of the photo, from the list
         photo: i64,

@@ -25,7 +25,7 @@ pub(super) enum Jobs {
         #[command(flatten)]
         pages: Pages,
     },
-    /// End collections. They cannot go on afterwards. The saved photos stay
+    /// End collections. They cannot continue afterwards. The saved photos stay
     Cancel {
         /// Numbers of collections, also several
         #[arg(
@@ -125,16 +125,11 @@ async fn read(
             )));
         };
         found.extend(jobs);
-        // The next page is known by its whole address.
-        let older = page["older_url"]
-            .as_str()
-            .and_then(|url| url.strip_prefix(routes::JOBS.path));
-        match older {
-            Some(query) => {
-                request = server.to(routes::JOBS).query(query);
-            }
-            None => break,
-        }
+        let Some(older) = page["older"].as_str() else {
+            break;
+        };
+        let next = [&query[..], &[("older", older)]].concat();
+        request = server.to(routes::JOBS).pairs(&next);
     }
     Ok(found)
 }
@@ -218,41 +213,47 @@ async fn cancel(server: &Server, jobs: &[Value], yes: Consent, out: &Out) -> Don
     agreed(
         yes,
         say!(
-            "This ends {count} collection, which cannot go on afterwards.|This ends {count} collections, which cannot go on afterwards.",
+            "This ends {count} collection, which cannot continue afterwards.|This ends {count} collections, which cannot continue afterwards.",
             count = jobs.len()
         ),
         json!({"jobs": jobs}),
     )?;
     let (running, waiting): (Vec<_>, Vec<_>) =
         jobs.iter().partition(|job| is(job, &["leased", "running"]));
-    let nothing: [(&str, &str); 0] = [];
     for job in running {
         server
             .to(routes::JOB_CANCEL)
             .id(id(job))
-            .form(nothing)
+            .json(json!({"request_id": Uuid::new_v4()}))
             .done()
             .await?;
         ended(out, job);
     }
     for jobs in waiting.chunks(TOGETHER) {
-        let plan = server
-            .to(routes::QUEUE_CANCEL_PLAN)
-            .form(jobs.iter().map(|job| ("job_id", id(job))))
+        // Each as it was shown: when one of them has changed since, none of them ends.
+        let shown: Vec<_> = jobs
+            .iter()
+            .map(|job| {
+                json!({"job_id": job["id"], "state": job["state"],
+                    "latest_run_id": job["latest_run_id"],
+                    "configuration_revision_id": job["configuration_revision_id"]})
+            })
+            .collect();
+        let reply = server
+            .to(routes::JOBS_CANCEL)
+            .json(json!({"request_id": Uuid::new_v4(), "jobs": shown}))
             .send()
             .await?;
-        let plan = changed_meanwhile(plan)?;
-        let known = |name: &str| plan[name].as_str().unwrap_or_default().to_owned();
-        let done = server
-            .to(routes::QUEUE_CANCEL)
-            .form([
-                ("selection_json", known("selection_json")),
-                ("review_proof", known("review_proof")),
-                ("confirm", "cancel_queued_jobs".into()),
-            ])
-            .send()
-            .await?;
-        changed_meanwhile(done)?;
+        if reply.status == 409 {
+            return Err(Failure::new(
+                Exit::Refused,
+                "jobs_changed",
+                say!(
+                    "The collections changed meanwhile, so none was ended. Look again with jobs list."
+                ),
+            ));
+        }
+        reply.done()?;
         jobs.iter().for_each(|job| ended(out, job));
     }
     Ok(())
@@ -267,17 +268,4 @@ fn ended(out: &Out, job: &Value) {
             profile = text(&job["pinned_username"])
         )
     });
-}
-
-fn changed_meanwhile(reply: super::client::Reply) -> Result<Value, Failure> {
-    if reply.status == 409 && reply.facts["blocked"] == true {
-        return Err(Failure::new(
-            Exit::Refused,
-            "jobs_changed",
-            say!(
-                "The collections changed meanwhile, so none was ended. Look again with jobs list."
-            ),
-        ));
-    }
-    reply.done()
 }

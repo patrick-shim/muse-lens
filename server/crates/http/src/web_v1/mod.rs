@@ -6,7 +6,9 @@ mod chosen;
 mod cleanup;
 mod computers;
 mod gallery;
+mod jobs;
 mod library;
+mod operator;
 mod own_computer;
 mod pages;
 mod password;
@@ -28,6 +30,8 @@ pub(crate) use computers::routes as computer_routes;
 pub use gallery::{GalleryState, Pictures};
 pub(crate) use gallery::{Ready, routes as gallery_routes};
 pub use library::{AppLibrary, Originals, library_router};
+pub use operator::OperatorState;
+pub(crate) use operator::routes as operator_routes;
 pub use own_computer::{OwnComputer, own_computer_router};
 pub use profiles::{AppProfiles, app_router};
 pub use records_check::RecordsCheckState;
@@ -38,7 +42,7 @@ pub(crate) use speed::routes as speed_routes;
 
 use crate::{
     HttpError,
-    base::{routers::Routes, updates::Updates},
+    base::{pages::SCREENS, routers::Routes, updates::Updates},
     phones::Phones,
     sign_in::{Addresses, Holder, SignIn},
 };
@@ -172,7 +176,7 @@ pub(crate) async fn changing(s: &WebV1State, h: &HeaderMap) -> ApiResult<Holder>
 async fn session(State(s): State<WebV1State>, headers: HeaderMap) -> ApiResult<Json<Session>> {
     let admin = signed_in(&s, &headers).await?;
     Ok(Json(Session {
-        gallery: s.addresses.at_home(&headers),
+        gallery: s.addresses.opens_all(&headers),
         username: admin.username,
         csrf_token: admin.csrf,
     }))
@@ -181,10 +185,11 @@ async fn session(State(s): State<WebV1State>, headers: HeaderMap) -> ApiResult<J
 /// The routes that open at home and outside.
 pub(crate) fn routes() -> Routes<WebV1State> {
     type Page = WebV1State;
-    Routes::new()
-        .get("/app", pages::page)
-        .get("/app/profiles", pages::page)
-        .get("/app/progress", pages::page)
+    SCREENS
+        .into_iter()
+        .fold(Routes::new(), |routes, screen| {
+            routes.get(screen, pages::page)
+        })
         .get("/app/assets/{name}", pages::asset)
         .get("/web/v1/session", session)
         .get("/web/v1/profiles", profiles::list::<Page>)

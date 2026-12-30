@@ -44,6 +44,8 @@ export MUSELENS_ADMIN_PASSWORD_CHOSEN_FILE=$work/private/chosen
 export MUSELENS_SESSION_SECRET_FILE=$work/private/session
 export MUSELENS_TOKEN_DERIVATION_SECRET_FILE=$work/private/token
 export MUSELENS_STAGING_ROOT=$work/staging MUSELENS_LOGS_DIR=$work/staging/logs
+# As with a central log: this computer keeps only what is important.
+export MUSELENS_LOG_DRIVER=journald MUSELENS_LOGS_ARRIVE=yes
 export MUSELENS_UPDATES_DIR=$work/updates
 export MUSELENS_BASE_URL=http://home.invalid:8081 MUSELENS_ADMIN_PUBLIC_URL=https://outside.invalid
 export MUSELENS_LISTEN_ADDRESS=127.0.0.1

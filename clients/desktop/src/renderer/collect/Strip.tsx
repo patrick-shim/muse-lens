@@ -3,25 +3,27 @@ import { Avatar, Button, Icon, IconButton, Panel, ProgressBar, count, profileLab
 import { changing, collectedNow, holding } from '../../shared/presentation';
 import type { AppView, Choice, Run } from '../../shared/view';
 import { ask } from '../parts/bridge';
+import { inEachLanguage } from '../../../../../ui/src/words/language';
+import { say } from '../../shared/words/say';
 
 const labelOf = (choice?: Choice) => choice?.folder ?? choice?.name ?? '';
-const STATE: Partial<Record<Run['state'], string>> = { working: '받는 중', waiting: '쉬는 중', paused: '일시정지', needs_you: '확인 필요' };
+const STATE = inEachLanguage((): Partial<Record<Run['state'], string>> => ({ working: say('Collecting now'), waiting: say('Resting'), paused: say('Paused'), needs_you: say('Needs you') }));
 
 function dayOf(choice: Choice): string {
   const day = shortDate(new Date(choice.lastCheck!));
   // More than that has no room for an earlier day.
-  return /^\D/.test(day) && choice.last && shortDate(new Date(choice.last.at)) === day ? `${day} ${count(choice.last.saved)}장` : day;
+  return [shortDate(new Date()), shortDate(new Date(Date.now() - 86_400_000))].includes(day) && choice.last && shortDate(new Date(choice.last.at)) === day ? say('{day} {photos}', { day, photos: count(choice.last.saved) }) : day;
 }
 
 function waiting(choice: Choice): string {
   const { reached } = choice;
   if (choice.stopped) {
-    if (!reached?.total) return '이어서 받기';
+    if (!reached?.total) return say('Goes on');
     const words = `${count(reached.done)}/${count(reached.total)}`;
     // Never cut: more digits than there is room for are told as a share.
-    return words.length > 11 ? `${Math.floor((Math.min(reached.done, reached.total) / reached.total) * 100)}% 받음` : words;
+    return words.length > 11 ? say('{share}% collected', { share: Math.floor((Math.min(reached.done, reached.total) / reached.total) * 100) }) : words;
   }
-  return choice.photos ? `${count(choice.photos)}장` : '처음 받기';
+  return choice.photos ? say('{photos}', { photos: count(choice.photos) }) : say('First time');
 }
 
 /** Not the name of an account. */
@@ -60,13 +62,13 @@ function Row({ title, all, tone, children }: { title: string; all: number; tone:
   return (
     <section data-tone={tone}>
       <h3>
-        {title} <small>{count(all)}개</small>
+        {title} <small>{say('{profiles}', { profiles: count(all) })}</small>
       </h3>
-      <IconButton icon="chevron-left" label={`${title} 앞쪽`} disabled={!more.includes('left')} onClick={() => page(-1)} />
+      <IconButton icon="chevron-left" label={say('{title}: back', { title })} disabled={!more.includes('left')} onClick={() => page(-1)} />
       <ul ref={row} aria-label={title}>
         {children}
       </ul>
-      <IconButton icon="chevron-right" label={`${title} 뒤쪽`} disabled={!more.includes('right')} onClick={() => page(1)} />
+      <IconButton icon="chevron-right" label={say('{title}: forward', { title })} disabled={!more.includes('right')} onClick={() => page(1)} />
     </section>
   );
 }
@@ -102,8 +104,8 @@ export function Strip({ view, told, onProfiles }: { view: AppView; told: boolean
   const fits = (c: Choice) => !(begun && c.name === current?.name) && `${c.name} ${c.folder ?? ''}`.toLowerCase().includes(part);
   const done = now.done.filter(fits);
   const left = now.left.filter(fits);
-  const kind = chosen ? `선택 수집 ${count(chosen.at)}/${count(chosen.all)}` : engine.selected === '' || engine.inTurn !== undefined ? '전체 수집' : '한 프로필 수집';
-  const locked = engine.switching || run.step === 'stop' ? '하던 일을 옮겨 두고 있습니다.' : undefined;
+  const kind = chosen ? say('Chosen {at}/{all}', { at: count(chosen.at), all: count(chosen.all) }) : engine.selected === '' || engine.inTurn !== undefined ? say('All profiles') : say('One profile');
+  const locked = engine.switching || run.step === 'stop' ? say('The current work is being put aside.') : undefined;
   // Work goes on here, or rests. Changing it is asked first.
   const holds = holding(run);
   const leave = () => {
@@ -120,9 +122,9 @@ export function Strip({ view, told, onProfiles }: { view: AppView; told: boolean
         <div className="strip-ask" onKeyDown={(event) => event.key === 'Escape' && leave()}>
           <Avatar name={asked.name} letter={asked.folder} {...(asked.face ? { src: asked.face } : {})} size={46} />
           <p role="alert">
-            <b>이제 {labelOf(asked)} 프로필을 받을까요?</b> <span>{changing(run)}</span>
+            <b>{say('Collect {name} now?', { name: labelOf(asked) })}</b> <span>{changing(run)}</span>
           </p>
-          <Button autoFocus onClick={leave}>그대로 두기</Button>
+          <Button autoFocus onClick={leave}>{say('Leave it')}</Button>
           <Button
             tone="primary"
             onClick={() => {
@@ -130,7 +132,7 @@ export function Strip({ view, told, onProfiles }: { view: AppView; told: boolean
               ask({ type: 'switch-profile', name: asked.name });
             }}
           >
-            바꾸기
+            {say('Change')}
           </Button>
         </div>
       </Panel>
@@ -140,7 +142,7 @@ export function Strip({ view, told, onProfiles }: { view: AppView; told: boolean
     const share = c.stopped && c.reached?.total ? Math.min(100, (c.reached.done / c.reached.total) * 100) : undefined;
     return (
       <li key={c.name}>
-        <button autoFocus={back.current === c.name} data-on={on ? '' : undefined} aria-current={on ? 'true' : undefined} disabled={!on && !!locked} title={on ? undefined : (locked ?? `${profileLabel(c.name, c.folder)} ${c.stopped ? '이어서 받기' : '받기'}`)} onClick={() => on || pick(c)}>
+        <button autoFocus={back.current === c.name} data-on={on ? '' : undefined} aria-current={on ? 'true' : undefined} disabled={!on && !!locked} title={on ? undefined : (locked ?? `${profileLabel(c.name, c.folder)} ${c.stopped ? say('Continue collecting') : say('Collect')}`)} onClick={() => on || pick(c)}>
           <span className="strip-face" data-stopped={c.stopped ? '' : undefined} style={share === undefined ? undefined : { ['--share' as string]: `${share}%` }}>
             <Avatar name={c.name} letter={c.folder} {...(c.face ? { src: c.face } : {})} size={c.stopped ? 26 : 32} />
           </span>
@@ -153,7 +155,7 @@ export function Strip({ view, told, onProfiles }: { view: AppView; told: boolean
     );
   };
   const { postsDone, postsTotal } = run;
-  const nobody = <li className="strip-none">{part ? '찾는 이름이 없습니다' : '없습니다'}</li>;
+  const nobody = <li className="strip-none">{part ? say('No such name') : say('None')}</li>;
   return (
     <Panel className="strip">
       {!told && (
@@ -167,42 +169,42 @@ export function Strip({ view, told, onProfiles }: { view: AppView; told: boolean
           )}
           <div>
             <small className="strip-kind">{kind}</small>
-            <b>{current ? labelOf(current) : '켜 둔 프로필 모두'}</b>
+            <b>{current ? labelOf(current) : say('All profiles that are on')}</b>
             <small>
-              {STATE[run.state] ?? '고른 프로필'}
+              {STATE[run.state] ?? say('Chosen profile')}
               {begun && postsTotal ? ` · ${Math.floor((Math.min(postsDone, postsTotal) / postsTotal) * 100)}%` : ''}
             </small>
             {begun && (
               <>
-                <ProgressBar still={run.state !== 'working'} label="지금 받는 프로필의 진행" {...(postsTotal ? { value: postsDone, max: postsTotal } : { value: 0 })} />
-                <small>{postsTotal ? `포스트 ${count(postsDone)} / ${count(postsTotal)}` : '포스트를 세는 중'}</small>
+                <ProgressBar still={run.state !== 'working'} label={say('Progress of the current profile')} {...(postsTotal ? { value: postsDone, max: postsTotal } : { value: 0 })} />
+                <small>{postsTotal ? say('Posts {done} / {all}', { done: count(postsDone), all: count(postsTotal) }) : say('Counting posts')}</small>
               </>
             )}
             {!begun && current && <small>{current.lastCheck !== undefined && !current.stopped ? dayOf(current) : waiting(current)}</small>}
-            {!begun && !current && <small>{count(names.length)}개</small>}
+            {!begun && !current && <small>{say('{profiles}', { profiles: count(names.length) })}</small>}
           </div>
         </div>
       )}
       <div className="strip-rows">
-        <Row title="받은 프로필" all={done.length} tone="done">
-          {done.length ? done.map((c) => item(c, some && chosen.missed.includes(c.name) ? '건너뜀' : c.lastCheck === undefined ? '끝남' : dayOf(c))) : nobody}
+        <Row title={say('Collected')} all={done.length} tone="done">
+          {done.length ? done.map((c) => item(c, some && chosen.missed.includes(c.name) ? say('Skipped') : c.lastCheck === undefined ? say('Done') : dayOf(c))) : nobody}
         </Row>
-        <Row title="받을 프로필" all={left.length} tone="left">
+        <Row title={say('To collect')} all={left.length} tone="left">
           {left.length ? left.map((c) => item(c, waiting(c))) : nobody}
         </Row>
       </div>
       <div className="strip-do">
         {looked === undefined ? (
-          <button autoFocus={back.current === SEARCH} aria-label="프로필 찾기" onClick={() => setLooked('')}>
-            <Icon name="search" /> <span>프로필 찾기</span>
+          <button autoFocus={back.current === SEARCH} aria-label={say('Find a profile')} onClick={() => setLooked('')}>
+            <Icon name="search" /> <span>{say('Find a profile')}</span>
           </button>
         ) : (
           <input
             type="search"
             autoFocus
             value={looked}
-            placeholder="프로필 찾기"
-            aria-label="프로필 찾기"
+            placeholder={say('Find a profile')}
+            aria-label={say('Find a profile')}
             onChange={(event) => setLooked(event.target.value)}
             onKeyDown={(event) => {
               if (event.key !== 'Escape') return;
@@ -213,17 +215,17 @@ export function Strip({ view, told, onProfiles }: { view: AppView; told: boolean
           />
         )}
         {chosen && (
-          <button aria-label={everyone ? '고른 프로필만 보기' : '모든 프로필 보기'} onClick={() => setEveryone(!everyone)}>
-            <Icon name={everyone ? 'check' : 'users'} /> <span>{everyone ? '고른 것만 보기' : '모두 보기'}</span>
+          <button aria-label={everyone ? say('Show only the chosen profiles') : say('Show all profiles')} onClick={() => setEveryone(!everyone)}>
+            <Icon name={everyone ? 'check' : 'users'} /> <span>{everyone ? say('Only chosen') : say('Show all')}</span>
           </button>
         )}
         {!begun && present !== '' && (
-          <button aria-label="모두 고르기" onClick={() => ask({ type: 'all-profiles' })}>
-            <Icon name="users" /> <span>모두 고르기</span>
+          <button aria-label={say('Choose all')} onClick={() => ask({ type: 'all-profiles' })}>
+            <Icon name="users" /> <span>{say('Choose all')}</span>
           </button>
         )}
-        <button aria-label="프로필 추가" onClick={onProfiles}>
-          <Icon name="plus" /> <span>프로필 추가</span>
+        <button aria-label={say('Add a profile')} onClick={onProfiles}>
+          <Icon name="plus" /> <span>{say('Add a profile')}</span>
         </button>
       </div>
     </Panel>

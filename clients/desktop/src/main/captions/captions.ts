@@ -7,6 +7,7 @@ import type { CaptionHome } from '../../host/base/contracts';
 import type { CaptionReport, HostState } from '../../host/base/types';
 import { captionUse } from './caption-use';
 import type { CaptionComputer, CaptionMode, CaptionSetup, CaptionsView, Command } from '../../shared/view';
+import { say } from '../../shared/words/say';
 
 type Observation = { id: number; reason: string; ms: number | null };
 type Speed = { count: number; first: number; rest: number };
@@ -27,24 +28,24 @@ export type HostRequest = object | ((state: HostState) => object | undefined);
 
 /** The place of the one hosted service among the caption computers. */
 const HOSTED = 3;
-const HERE = process.platform === 'win32' ? '이 PC' : '이 Mac';
-const REASONS: Record<string, string> = {
-  ready: '쓸 수 있음',
-  offline: '연결되지 않음',
-  timed_out: '응답이 늦음',
-  slow_local: '느려서 다른 컴퓨터를 먼저 씀',
-  slow_only: '느리지만 이것만 있어 씀',
-  slow: '정한 시간보다 느려 건너뜀',
-  no_gpu: 'GPU를 쓸 수 없음',
-  changed_model: '{model} 모델이 바뀌어 다시 저장해야 함',
-  missing_model: 'Ollama에 {model} 모델이 없음',
-  service_error: 'Ollama가 오류로 답함',
-  invalid_response: 'Ollama의 답을 읽지 못함',
-  no_vision: '사진을 볼 수 없는 모델',
-  duplicate_host: '이미 있는 컴퓨터',
-  self_alias: '이 컴퓨터와 같은 곳',
-  discovery_busy: '다른 확인이 끝나면 다시',
-};
+const hereName = () => (process.platform === 'win32' ? say('This PC') : say('This Mac'));
+const reasons = (model: string): Record<string, string> => ({
+  ready: say('Can be used'),
+  offline: say('Cannot be connected'),
+  timed_out: say('Answers too late'),
+  slow_local: say('Slow, so others are used first'),
+  slow_only: say('Slow, but the only one there'),
+  slow: say('Left out, as it is slower than the time set'),
+  no_gpu: say('No GPU can be used'),
+  changed_model: say('The model {model} has changed, so save it again', { model }),
+  missing_model: say('Ollama has no model {model}', { model }),
+  service_error: say('Ollama answered with an error'),
+  invalid_response: say('The answer of Ollama could not be read'),
+  no_vision: say('This model cannot see photos'),
+  duplicate_host: say('There already as another computer'),
+  self_alias: say('The same as this computer'),
+  discovery_busy: say('Again once the other check has ended'),
+});
 
 /** The computer answers, also when another one is taken first. */
 const GOOD = new Set(['ready', 'slow_local', 'slow_only']);
@@ -127,7 +128,7 @@ export function captionsView(state: HostState, { report, names = {}, picture, wa
       const leftOut = (choice.mode === 'own' && !own) || (choice.mode === 'chosen' && !choice.order.includes(entry.slot));
       return {
         ...entry,
-        name: given ?? (own ? HERE : host || `컴퓨터 ${entry.slot + 1}`),
+        name: given ?? (own ? hereName() : host || say('Computer {number}', { number: entry.slot + 1 })),
         detail: own ? chip : given ? host : entry.model,
         own,
         state: !entry.saved
@@ -150,10 +151,10 @@ export function captionsView(state: HostState, { report, names = {}, picture, wa
         status: !entry.saved
           ? ''
           : seen
-            ? (REASONS[seen.reason] ?? '확인하지 못함').replace('{model}', () => entry.model)
+            ? (reasons(entry.model)[seen.reason] ?? say('Could not be checked'))
             : settings.routingError
-              ? '확인하지 못함'
-              : '아직 확인 전',
+              ? say('Could not be checked')
+              : say('Still to be checked'),
         // The host keeps at least one computer.
         removable: entry.saved && entries.filter((e) => e.saved).length > 1,
         ...(place < 0 ? {} : { place: place + 1 }),

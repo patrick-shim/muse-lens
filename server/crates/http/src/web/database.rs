@@ -16,7 +16,6 @@ pub(crate) struct Setup {
     password: Arc<AdminPassword>,
     secret: Arc<Vec<u8>>,
     limiter: Arc<LoginLimiter>,
-    templates: Arc<Environment<'static>>,
 }
 /// The keys of this page. They change with the password, which ends what was open before.
 struct Keys {
@@ -48,13 +47,6 @@ pub(crate) fn router(
     password: Arc<AdminPassword>,
 ) -> muselens_core::Result<Router> {
     let secret = read_protected_text(&settings.session_secret_file, 32, 4096)?;
-    let mut templates = super::templates()?;
-    templates
-        .add_template(
-            "database.html",
-            include_str!("../../templates/database.html"),
-        )
-        .map_err(|_| Error::internal("Database setup page is unavailable."))?;
     let state = Setup {
         settings: Arc::new(settings.clone()),
         password,
@@ -64,7 +56,6 @@ pub(crate) fn router(
             StdDuration::from_secs(u64::from(settings.login_window_seconds)),
             StdDuration::from_secs(u64::from(settings.login_block_seconds)),
         )?),
-        templates: Arc::new(templates),
     };
     Ok(routes().with_state(state))
 }
@@ -163,12 +154,7 @@ fn render_page(
     let mut response = if boundary::wants_data(h) {
         (status, Json(context)).into_response()
     } else {
-        let html = s
-            .templates
-            .get_template("database.html")
-            .and_then(|t| t.render(template_value(&context)))
-            .map_err(|_| Error::internal("Database setup page is unavailable."))?;
-        (status, Html(html)).into_response()
+        (status, pages::page("database.html", &context)?).into_response()
     };
     response.headers_mut().insert(
         header::CACHE_CONTROL,
@@ -376,6 +362,7 @@ mod tests {
             archive_root: None,
             base_url: "http://127.0.0.1:8081".into(),
             admin_public_url: "https://admin.invalid".into(),
+            admin_opens_all: false,
             bind_address: "127.0.0.1".into(),
             port: 8001,
             session_hours: 1,
@@ -387,13 +374,6 @@ mod tests {
             login_window_seconds: 60,
             login_block_seconds: 60,
         };
-        let mut templates = super::super::templates().unwrap();
-        templates
-            .add_template(
-                "database.html",
-                include_str!("../../templates/database.html"),
-            )
-            .unwrap();
         Setup {
             settings: Arc::new(settings),
             password: AdminPassword::fixed("fixture-admin-secret", None),
@@ -402,7 +382,6 @@ mod tests {
                 LoginLimiter::new(3, StdDuration::from_secs(60), StdDuration::from_secs(60))
                     .unwrap(),
             ),
-            templates: Arc::new(templates),
         }
     }
     #[test]

@@ -53,7 +53,7 @@ test('a new computer gets the app from here, when the server has one', async (t)
 test('a computer that asks is told of on every screen at home, and never outside', async (t) => {
   const { page } = await open(t, { path: '/app/progress', prepare: ({ computers }) => computers.asks() });
   await page.getByText('새 컴퓨터가 연결을 기다립니다: 거실 Mac').waitFor();
-  await button(page, '번호 확인하기').click();
+  await page.getByRole('link', { name: '번호 확인하기' }).click();
   await page.waitForURL('**/app/computers');
   await page.getByText('043 741').waitFor();
   const outside = await open(t, {
@@ -64,7 +64,7 @@ test('a computer that asks is told of on every screen at home, and never outside
     },
   });
   await outside.page.getByText('컴퓨터 3대가').waitFor();
-  assert.equal(await outside.page.getByRole('button', { name: '컴퓨터' }).count(), 0);
+  assert.equal(await outside.page.getByRole('link', { name: '컴퓨터' }).count(), 0);
   assert.equal(await outside.page.getByText('연결을 기다립니다').count(), 0);
 });
 

@@ -84,14 +84,14 @@
 
 | 부품 | 맡는 일 |
 |---|---|
-| `base` | 거절과 오류, 주소의 목록, 업데이트 동안 멈추기 |
+| `base` | 거절과 오류, 주소와 화면의 목록, 서버가 직접 그리는 화면의 틀, 업데이트 동안 멈추기 |
 | `api` | 앱의 요청 |
 | `boundary` | 모든 요청이 지나는 문: 크기, 주소, 로그 |
 | `sign_in` | 관리 화면의 로그인 |
 | `phones` | 휴대폰 알림 |
 | `health` | 서버의 상태 |
-| `web` | 서버가 그리는 옛 화면과 첫 설정 |
-| `web_v1` | 새 화면과 앱이 함께 쓰는 요청 |
+| `web` | 로그인과 데이터베이스 첫 설정의 화면, 옛 주소에서 새 화면으로 보내기 |
+| `web_v1` | 서버 화면과 앱이 함께 쓰는 요청 |
 | `startup` | 모두 이어서 켜기 |
 
 ## cli: 명령줄
@@ -138,7 +138,7 @@
 |---|---|
 | `shared` | 화면과 프로그램이 함께 쓰는 모양과 문장 |
 | `host` | 브라우저와 엔진. 아래에서 위로: `instagram`(주소, 거절, 속도), `base`(주고받는 형식, 저장, 시스템의 차이를 묻는 자리), `captions`, `browser`, `engine`, `controller`, `mac`, `windows` |
-| `main` | 앱 프로그램. 아래에서 위로: `base`(이 컴퓨터에 남기는 파일), `server`(서버와 말하기, 프로필, 앱의 설정), `photos`, `captions`, `logs`, `upkeep`(시작, 업데이트, 옛 버전), `collecting`(수집의 차례와 일정), `window`(창, 트레이, 알림), `requests`(화면과 명령줄의 요청) |
+| `main` | 앱 프로그램. 아래에서 위로: `base`(이 컴퓨터에 남기는 파일), `server`(서버와 말하기, 프로필, 앱의 설정), `photos`, `captions`, `logs`, `upkeep`(시작, 업데이트, 옛 버전), `collecting`(수집의 차례와 일정), `window`(창, 트레이, 알림), `requests`(화면과 명령줄의 요청), `startup`(켜지고 꺼지는 차례) |
 | `renderer` | 화면. 아래에서 위로: `parts`(앱에 묻고 듣는 자리), `connecting`, `captions`, `profiles`, `collect`, `status`(상태와 기록), `settings` |
 
 ## ui와 서버의 화면
