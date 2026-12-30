@@ -1,7 +1,7 @@
 //! Native archive verification/publication process.
 #[tokio::main(flavor = "multi_thread", worker_threads = 2)]
 async fn main() {
-    let arguments = match muselens_media::worker::command_arguments(std::env::args_os().skip(1)) {
+    let arguments = match muselens_core::setup::process::arguments(std::env::args_os().skip(1)) {
         Ok(arguments) => arguments,
         Err(error) => {
             eprint!("{}", muselens_media::worker::runtime_failure_event(&error));

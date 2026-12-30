@@ -6,8 +6,10 @@ use muselens_core::{
         security::{hash_token, verify_constant_time},
     },
 };
-use sqlx::{Postgres, Row, Transaction};
+use sqlx::{PgPool, Postgres, Row, Transaction};
 use uuid::Uuid;
+
+use super::idempotency::{self, Mutation, MutationIdentity, ReplayDecoration};
 
 pub(crate) struct LockedLease {
     pub(crate) job_id: Uuid,
@@ -100,4 +102,19 @@ pub(crate) async fn lock_writable(
         ));
     }
     Ok(lease)
+}
+
+/// How a change that a computer makes under its lease starts: an answer given before comes back
+/// as it was, and only a new request needs the lease, whose lock is held until the change ends.
+pub(crate) async fn begin_writable(
+    pool: &PgPool,
+    mutation: &MutationIdentity<'_>,
+    decoration: ReplayDecoration,
+    lease: LeaseIdentity<'_>,
+) -> Result<Mutation> {
+    let mut begun = idempotency::begin(pool, mutation, decoration).await?;
+    if let Mutation::Fresh(transaction) = &mut begun {
+        lock_writable(transaction, lease, &[]).await?;
+    }
+    Ok(begun)
 }

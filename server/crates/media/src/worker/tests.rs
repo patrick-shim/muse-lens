@@ -1,5 +1,5 @@
 use super::running::{start_until_ready, unless_stuck};
-use super::{command_arguments, invalid_command_event, runtime_failure_event, worker_environment};
+use super::{invalid_command_event, runtime_failure_event};
 use muselens_core::{Error, ErrorKind, base::retry::Backoff};
 use std::{ffi::OsString, time::Duration};
 use tokio::sync::{Notify, watch};
@@ -127,28 +127,6 @@ fn fatal_events_are_single_bounded_json_records_without_private_messages() {
 
     let usage: serde_json::Value = serde_json::from_str(&invalid_command_event()).unwrap();
     assert_eq!(usage["error_type"], "invalid_command");
-}
-
-#[cfg(unix)]
-#[test]
-fn non_utf8_process_input_is_rejected_without_panicking() {
-    use std::os::unix::ffi::OsStringExt;
-
-    assert!(command_arguments([OsString::from_vec(vec![0xff])]).is_err());
-    assert!(
-        worker_environment([(
-            OsString::from("MUSELENS_LOG_LEVEL"),
-            OsString::from_vec(vec![0xff]),
-        )])
-        .is_err()
-    );
-
-    let ignored = worker_environment([(
-        OsString::from_vec(vec![0xff]),
-        OsString::from_vec(vec![0xff]),
-    )])
-    .unwrap();
-    assert!(ignored.is_empty());
 }
 
 #[tokio::test]

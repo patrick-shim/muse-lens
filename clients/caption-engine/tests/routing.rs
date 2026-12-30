@@ -78,9 +78,10 @@ async fn serve_changing(computer: Computer, delay: Arc<AtomicU64>) -> String {
     });
     origin
 }
-/// An address nothing listens on.
+/// An address nothing listens on. It stays taken, or a test beside this one could get it.
 async fn away() -> String {
-    let socket = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let socket = Box::leak(Box::new(tokio::net::TcpSocket::new_v4().unwrap()));
+    socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
     format!("http://{}", socket.local_addr().unwrap())
 }
 fn targets(origins: &[String]) -> Vec<Target> {

@@ -298,28 +298,3 @@ async fn healthcheck_writes_a_bracketed_ipv6_authority() {
         .is_ok()
     );
 }
-
-#[cfg(unix)]
-#[test]
-fn non_utf8_process_inputs_fail_boundedly_only_when_relevant() {
-    use std::os::unix::ffi::OsStringExt;
-
-    let unrelated = OsString::from_vec(b"UNRELATED_\xff".to_vec());
-    let environment = muselens_environment([
-        (unrelated, OsString::from("ignored")),
-        (OsString::from("MUSELENS_LOG_LEVEL"), OsString::from("info")),
-    ])
-    .expect("unrelated non-UTF8 environment name is ignored");
-    assert_eq!(
-        environment.get("MUSELENS_LOG_LEVEL").map(String::as_str),
-        Some("info")
-    );
-
-    let invalid_name = OsString::from_vec(b"MUSELENS_\xff".to_vec());
-    assert!(muselens_environment([(invalid_name, OsString::from("value"))]).is_err());
-    let invalid_value = OsString::from_vec(b"value\xff".to_vec());
-    assert!(
-        muselens_environment([(OsString::from("MUSELENS_LOG_LEVEL"), invalid_value,)]).is_err()
-    );
-    assert!(command_arguments([OsString::from_vec(b"--healthcheck\xff".to_vec())]).is_err());
-}

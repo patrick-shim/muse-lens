@@ -9,7 +9,7 @@ import { build } from 'esbuild';
 
 const sourceRoot = fileURLToPath(new URL('../../', import.meta.url));
 const require = createRequire(import.meta.url);
-let harness, parseProgress, parseCatalog, emptyState, isClaimWait, keepsAwake, claimWaitMessage;
+let harness, parseProgress, parseCatalog, emptyState, isClaimWait, claimWaitMessage;
 before(async () => {
   const parent = process.env['MUSELENS_PROGRESS_TEST_ROOT'] ?? homedir();
   if (process.env['MUSELENS_PROGRESS_TEST_ROOT'])
@@ -22,7 +22,7 @@ before(async () => {
       contents: `
         export { progress as parseProgress, catalog as parseCatalog } from './src/host/base/protocol.ts';
         export { emptyState } from './src/host/base/contracts.ts';
-        export { isClaimWait, keepsAwake, claimWaitMessage } from './src/host/base/run-presentation.ts';
+        export { isClaimWait, claimWaitMessage } from './src/host/base/run-presentation.ts';
       `,
       resolveDir: sourceRoot,
       sourcefile: 'progress-entry.ts',
@@ -36,7 +36,7 @@ before(async () => {
     logLevel: 'silent',
   });
   assert.equal(compiled.warnings.length, 0);
-  ({ parseProgress, parseCatalog, emptyState, isClaimWait, keepsAwake, claimWaitMessage } =
+  ({ parseProgress, parseCatalog, emptyState, isClaimWait, claimWaitMessage } =
     require(outfile));
 });
 after(async () => {
@@ -128,22 +128,6 @@ test('the native claim wait remains distinct from processing progress and operat
   assert.equal(isClaimWait(state.run), true);
   state.run.phase = 'stopping';
   assert.equal(isClaimWait(state.run), false);
-});
-
-test('the computer may sleep while a run only waits', () => {
-  const { run } = emptyState();
-  assert.equal(keepsAwake(run), false);
-  for (const phase of ['starting', 'working']) {
-    run.phase = phase;
-    assert.equal(keepsAwake(run), true);
-    run.claimWait = 'server_unreachable';
-    assert.equal(keepsAwake(run), false);
-    delete run.claimWait;
-  }
-  run.phase = 'stopping';
-  assert.equal(keepsAwake(run), true);
-  run.phase = 'paused';
-  assert.equal(keepsAwake(run), false);
 });
 
 test('progress is read without changing the state', () => {

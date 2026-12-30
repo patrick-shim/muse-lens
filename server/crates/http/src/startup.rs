@@ -25,6 +25,7 @@ use muselens_core::{
         control::Readiness,
         web_views::{MaintenanceDesk, ProgressReader},
     },
+    setup::process,
     setup::settings::{
         ApiProcessSettings, ArchiveSettings, ProfileProcessSettings, logs_arrive, logs_folder,
     },
@@ -36,9 +37,7 @@ use muselens_postgres::{
         DatabasePolicy, DatabaseRole, ProtectedDatabaseConfig, connect_pool, read_protected_text,
     },
 };
-use std::{
-    collections::BTreeMap, ffi::OsString, future::Future, path::Path, sync::Arc, time::Duration,
-};
+use std::{collections::BTreeMap, future::Future, path::Path, sync::Arc, time::Duration};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     sync::watch,
@@ -89,39 +88,6 @@ fn start_logs(
         logs_arrive(values),
     )
     .map_err(|_| Error::internal("Service tracing could not be initialized."))
-}
-fn muselens_environment(
-    values: impl IntoIterator<Item = (OsString, OsString)>,
-) -> Result<BTreeMap<String, String>> {
-    let mut result = BTreeMap::new();
-    for (key, value) in values {
-        let key = match key.into_string() {
-            Ok(key) => key,
-            Err(key) if key.to_string_lossy().starts_with("MUSELENS_") => {
-                return Err(Error::invalid(
-                    "A service configuration name is not valid UTF-8.",
-                ));
-            }
-            Err(_) => continue,
-        };
-        if key.starts_with("MUSELENS_") {
-            let value = value
-                .into_string()
-                .map_err(|_| Error::invalid("A service configuration value is not valid UTF-8."))?;
-            result.insert(key, value);
-        }
-    }
-    Ok(result)
-}
-fn command_arguments(values: impl IntoIterator<Item = OsString>) -> Result<Vec<String>> {
-    values
-        .into_iter()
-        .map(|value| {
-            value
-                .into_string()
-                .map_err(|_| Error::invalid("A service command argument is not valid UTF-8."))
-        })
-        .collect()
 }
 fn originals(staging: &Path, archive: ArchiveSettings) -> web_v1::Originals {
     web_v1::Originals::new(muselens_media::storage::FilesystemArchive {
@@ -469,8 +435,8 @@ async fn shutdown() {
     }
 }
 pub async fn run(is_api: bool) -> Result<()> {
-    let values = muselens_environment(std::env::vars_os())?;
-    let args = command_arguments(std::env::args_os().skip(1))?;
+    let values = process::environment(std::env::vars_os())?;
+    let args = process::arguments(std::env::args_os().skip(1))?;
     let check = match args.as_slice() {
         [] => false,
         [arg] if arg == "--healthcheck" => true,

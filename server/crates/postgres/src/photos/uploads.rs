@@ -217,13 +217,10 @@ impl Uploads for UploadRepository {
             operation: "upload.content",
             request_sha256: &digest,
         };
-        let mut transaction =
-            match idempotency::begin(&self.pool, &mutation, ReplayDecoration::Duplicate).await? {
-                Mutation::Fresh(transaction) => transaction,
-                Mutation::Replayed(replay) => return Ok(UploadReservation::Replayed(replay)),
-            };
-        leases::lock_writable(
-            &mut transaction,
+        let mut transaction = match leases::begin_writable(
+            &self.pool,
+            &mutation,
+            ReplayDecoration::Duplicate,
             LeaseIdentity {
                 job_id: request.job_id,
                 agent_id: request.agent_id,
@@ -231,9 +228,12 @@ impl Uploads for UploadRepository {
                 lease_token: &request.lease_token,
                 fence_generation: request.fence_generation,
             },
-            &[],
         )
-        .await?;
+        .await?
+        {
+            Mutation::Fresh(transaction) => transaction,
+            Mutation::Replayed(replay) => return Ok(UploadReservation::Replayed(replay)),
+        };
         let upload = sqlx::query(include_str!("../../sql/compact/uploads/uploads_13.sql"))
             .bind(request.upload_id)
             .fetch_optional(&mut *transaction)
@@ -364,15 +364,12 @@ impl Uploads for UploadRepository {
             operation: "upload.content",
             request_sha256: &digest,
         };
-        let mut transaction =
-            match idempotency::begin(&self.pool, &mutation, ReplayDecoration::Duplicate).await? {
-                Mutation::Fresh(transaction) => transaction,
-                Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
-            };
         // A stream can outlive its reservation. Recheck the job/run before locking
         // upload/receipt rows so cancellation, release and expiry fence its commit.
-        leases::lock_writable(
-            &mut transaction,
+        let mut transaction = match leases::begin_writable(
+            &self.pool,
+            &mutation,
+            ReplayDecoration::Duplicate,
             LeaseIdentity {
                 job_id: request.job_id,
                 agent_id: request.agent_id,
@@ -380,9 +377,12 @@ impl Uploads for UploadRepository {
                 lease_token: &request.lease_token,
                 fence_generation: request.fence_generation,
             },
-            &[],
         )
-        .await?;
+        .await?
+        {
+            Mutation::Fresh(transaction) => transaction,
+            Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
+        };
         let upload = sqlx::query(include_str!("../../sql/compact/uploads/uploads_17.sql"))
             .bind(request.upload_id)
             .fetch_optional(&mut *transaction)

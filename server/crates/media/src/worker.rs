@@ -62,7 +62,7 @@ use tokio::sync::watch;
 use uuid::Uuid;
 
 use events::*;
-pub use events::{command_arguments, invalid_command_event, runtime_failure_event};
+pub use events::{invalid_command_event, runtime_failure_event};
 use moves::*;
 pub use running::run;
 use tasks::Failed;

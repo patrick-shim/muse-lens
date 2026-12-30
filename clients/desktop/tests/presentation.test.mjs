@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { byStanding, iconForm, menuEntries, longRunEnded, plainSentence, progressShare, sentence } from '../out/test/presentation.mjs';
+import { byStanding, iconForm, keepsAwake, menuEntries, longRunEnded, plainSentence, progressShare, sentence } from '../out/test/presentation.mjs';
 import { parseCommand } from '../out/test/commands.mjs';
 import { iconPixels } from '../out/test/icons.mjs';
 import { viewFromState } from '../out/test/engine-view.mjs';
@@ -88,4 +88,10 @@ test('requests of the screen are checked before the app sees them', () => {
     { type: 'select-profile', name: '' }, { type: 'caption-limit', seconds: 0 }, { type: 'caption-limit', seconds: Infinity },
   ])
     assert.equal(parseCommand(bad), undefined, JSON.stringify(bad));
+});
+
+test('the computer may sleep while a run only waits', () => {
+  for (const state of ['waiting', 'paused', 'needs_you', 'done', 'idle']) assert.equal(keepsAwake({ run: { state } }), false, state);
+  assert.equal(keepsAwake({ run: { state: 'working' } }), true);
+  assert.equal(keepsAwake({ run: { state: 'idle' }, trial: { state: 'looking' } }), true);
 });

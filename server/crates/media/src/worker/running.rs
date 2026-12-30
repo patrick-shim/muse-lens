@@ -66,7 +66,7 @@ pub(super) async fn unless_stuck<T>(
     }
 }
 pub async fn run(healthcheck: bool) -> Result<()> {
-    let environment = worker_environment(std::env::vars_os())?;
+    let environment = muselens_core::setup::process::environment(std::env::vars_os())?;
     let settings = WorkerProcessSettings::from_map(&environment)?;
     let logs = muselens_core::setup::settings::logs_folder(&environment)?.filter(|_| !healthcheck);
     let arrive = muselens_core::setup::settings::logs_arrive(&environment);

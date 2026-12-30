@@ -39,13 +39,10 @@ pub(super) async fn initialize(
     };
     let descriptor = descriptor(request)?;
     let descriptor_digest = canonical::sha256(&descriptor)?;
-    let mut transaction = match idempotency::begin(pool, &mutation, ReplayDecoration::Exact).await?
-    {
-        Mutation::Fresh(transaction) => transaction,
-        Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
-    };
-    leases::lock_writable(
-        &mut transaction,
+    let mut transaction = match leases::begin_writable(
+        pool,
+        &mutation,
+        ReplayDecoration::Exact,
         LeaseIdentity {
             job_id,
             agent_id,
@@ -53,9 +50,12 @@ pub(super) async fn initialize(
             lease_token: &request.lease_token,
             fence_generation: request.fence_generation,
         },
-        &[],
     )
-    .await?;
+    .await?
+    {
+        Mutation::Fresh(transaction) => transaction,
+        Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
+    };
     let asset = declare_asset(
         &mut transaction,
         job_id,
