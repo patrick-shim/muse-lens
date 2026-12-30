@@ -102,6 +102,7 @@ test('one photo is looked at after another, by keys, and back is back', async (t
   await viewer.getByText('2 / 40').waitFor();
   assert.match(page.url(), /photo=348/);
   // The words that the new caption has and the present one has not.
+  await viewer.locator('mark').first().waitFor();
   const marks = await viewer.locator('mark').allInnerTexts();
   assert.deepEqual(marks.map((text) => text.trim()), ['close-up portrait of a', 'looking down, relaxed pose']);
   assert.equal(await viewer.getByRole('link', { name: '포스트 보기' }).getAttribute('href'), 'https://posts.invalid/348/');
