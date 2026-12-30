@@ -94,14 +94,12 @@ impl Batch<'_> {
                 .fetch_one(&mut **transaction)
                 .await
                 .map_err(database_error)?;
-                if self.post_skip_contract.is_some() {
-                    crate::collection::reopened_posts::rest(
-                        transaction,
-                        self.job_id,
-                        self.request.run_id,
-                    )
-                    .await?;
-                }
+                crate::collection::reopened_posts::rest(
+                    transaction,
+                    self.job_id,
+                    self.request.run_id,
+                )
+                .await?;
                 reactivate_older_deferrals(transaction, self.job_id, self.request.run_id).await?;
                 sqlx::query(include_str!(
                     "../../../../sql/compact/discovery/discovery_10.sql"
@@ -144,18 +142,8 @@ impl Batch<'_> {
             .map_err(database_error)?;
             // First, because the next one leaves these posts as they are.
             crate::collection::reopened_posts::adopt(transaction, self.job_id, scan).await?;
-            adopt_pending_source_posts(
-                transaction,
-                self.job_id,
-                scan,
-                self.profile_id,
-                self.ownership_skips,
-                self.post_skip_contract == Some(2),
-            )
-            .await?;
-            if self.post_skip_contract.is_some() {
-                apply_remembered_acquisition_skips(transaction, self.job_id, scan).await?;
-            }
+            adopt_pending_source_posts(transaction, self.job_id, scan, self.profile_id).await?;
+            apply_remembered_acquisition_skips(transaction, self.job_id, scan).await?;
             (session, false)
         };
         let scan_id: i64 = session.get("scan_id");

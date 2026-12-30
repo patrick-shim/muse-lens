@@ -117,9 +117,7 @@ impl Runner {
                     {
                         return Err(Error::new(Kind::ProfileReplaced));
                     }
-                    let skip_pending = if matches!(work.job.post_skip_contract, Some(1 | 2))
-                        && workflow::permanent_skip(&error).is_some()
-                    {
+                    let skip_pending = if workflow::permanent_skip(&error).is_some() {
                         if !self.unread.may_pass_over(&error) {
                             return Err(Error::new(Kind::PostFailureCeiling).with_page_changed());
                         }
@@ -153,8 +151,7 @@ impl Runner {
                         .await?;
                     if skip_pending
                         || error.is_other_post()
-                        || (matches!(job.post_skip_contract, Some(1 | 2))
-                            && error.is_settled_missing_profile_link())
+                        || error.is_settled_missing_profile_link()
                     {
                         *row = Default::default();
                     } else {
@@ -263,52 +260,47 @@ impl Runner {
         checked_unresolved: &mut BTreeSet<String>,
         (skipped, acquisition_skipped): (&mut BTreeSet<String>, &mut BTreeSet<String>),
     ) -> Result<()> {
-        let (job, lease) = (work.job, work.lease);
-        if job.post_skip_contract == Some(2) {
-            for shortcode in &discovered.membership_skip_candidates {
-                if !checked_unresolved.insert(shortcode.clone()) {
-                    continue;
-                }
-                lease.check().await?;
-                let began = wake::mark();
-                match work.check_unresolved_membership(browser, shortcode).await {
-                    Ok(Some(reason)) => {
-                        awake_since(began)?;
-                        if self
-                            .record_acquisition_skip(work, shortcode, "membership", reason)
-                            .await?
-                        {
-                            acquisition_skipped.insert(shortcode.clone());
-                        }
-                        browser.rest_after_post().await?;
+        let lease = work.lease;
+        for shortcode in &discovered.membership_skip_candidates {
+            if !checked_unresolved.insert(shortcode.clone()) {
+                continue;
+            }
+            lease.check().await?;
+            let began = wake::mark();
+            match work.check_unresolved_membership(browser, shortcode).await {
+                Ok(Some(reason)) => {
+                    awake_since(began)?;
+                    if self
+                        .record_acquisition_skip(work, shortcode, "membership", reason)
+                        .await?
+                    {
+                        acquisition_skipped.insert(shortcode.clone());
                     }
-                    Ok(None) => {
-                        self.pipe.news(News::PostUnread,None,"A registered post could not be checked reliably. It remains unfinished; other registered posts will continue.",true).await?;
-                        browser.rest_after_post().await?;
-                    }
-                    Err(error) => return Err(error),
+                    browser.rest_after_post().await?;
                 }
+                Ok(None) => {
+                    self.pipe.news(News::PostUnread,None,"A registered post could not be checked reliably. It remains unfinished; other registered posts will continue.",true).await?;
+                    browser.rest_after_post().await?;
+                }
+                Err(error) => return Err(error),
             }
         }
-        if job.ownership_skip_contract == Some(1) {
-            for shortcode in &discovered.ownership_skip_candidates {
-                if !checked_unresolved.insert(shortcode.clone()) {
-                    continue;
+        for shortcode in &discovered.ownership_skip_candidates {
+            if !checked_unresolved.insert(shortcode.clone()) {
+                continue;
+            }
+            lease.check().await?;
+            let began = wake::mark();
+            match work.check_unresolved_ownership(browser, shortcode).await {
+                Ok(true) => {
+                    awake_since(began)?;
+                    self.record_ownership_skip(work, shortcode).await?;
+                    skipped.insert(shortcode.clone());
                 }
-                lease.check().await?;
-                let began = wake::mark();
-                match work.check_unresolved_ownership(browser, shortcode).await {
-                    Ok(true) => {
-                        awake_since(began)?;
-                        self.record_ownership_skip(work, shortcode).await?;
-                        skipped.insert(shortcode.clone());
-                    }
-                    Ok(false) => {}
-                    Err(error)
-                        if workflow::recoverable(&error).is_some()
-                            && !self.slept_through(&error) => {}
-                    Err(error) => return Err(error),
-                }
+                Ok(false) => {}
+                Err(error)
+                    if workflow::recoverable(&error).is_some() && !self.slept_through(&error) => {}
+                Err(error) => return Err(error),
             }
         }
         Ok(())

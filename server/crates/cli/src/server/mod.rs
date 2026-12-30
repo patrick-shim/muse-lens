@@ -244,7 +244,6 @@ fn overview(stats: &serde_json::Value) -> String {
 async fn health(server: &Server, out: &Out) -> Done {
     let alive = server.to(routes::HEALTH).done().await?;
     server.to(routes::READY).done().await?;
-    // An older server does not tell its build and commit.
     let facts = serde_json::json!({
         "version": alive["version"],
         "build": alive["build"],

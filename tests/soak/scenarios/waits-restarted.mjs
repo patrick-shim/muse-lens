@@ -80,17 +80,19 @@ export async function run({ site, app, server, account, tell }) {
         await begins();
         await app.ask(['collect', account]);
         const before = await waits(what);
-        assert.equal(before.situation, what);
+        // After a 429 of before a day has fewer posts, which has a name of its own.
+        assert.ok(before.situation.startsWith(what), before.situation);
         const asked = site.asked.length;
         await again();
         await waits(`${what} after the start`, 60);
         await sleep(20_000);
         const then = await state();
-        assert.deepEqual([then.state, then.situation], ['waiting', what]);
+        assert.deepEqual([then.state, then.situation], ['waiting', before.situation]);
         assert.ok(Math.abs(then.until - before.until) < 90_000, 'the wait has another end');
         assert.equal(site.asked.length, asked, 'Instagram was asked during the wait');
         await over();
-        await app.ask(['cancel-wait']);
+        // With the hours off it goes on by itself, and there is no wait to end.
+        await app.run(['cancel-wait']);
         await app.finish('collect', account);
         return 'waits as long as before';
       }, over);

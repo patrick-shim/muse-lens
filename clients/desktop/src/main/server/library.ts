@@ -1,6 +1,5 @@
 // What the server knows of the whole library: how many photos wait for a caption, which
-// photos are saved at all, and how fast is collected. What an earlier server does not know is
-// not shown.
+// photos are saved at all, and how fast is collected.
 import type { CaptionCounts, DayChange, HoursState, PhotoChoice, PhotoChoiceState, Speed, SpeedChange, SpeedState } from '../../../../../server/generated/web-v1';
 import { REFUSALS, TRIALS } from '../../../../../ui/src/words/situations';
 import { LOWEST } from '../../shared/line';
@@ -9,6 +8,7 @@ import type { Command } from '../../shared/view';
 import { failedHere } from './directory';
 import { dayFull } from './day-full';
 import type { AskServer } from './server-routes';
+import { say } from '../../shared/words/say';
 
 /** Each question starts a program, so they are few. */
 const EVERY = 60_000;
@@ -17,7 +17,7 @@ const SPEED_EVERY = 60_000;
 /** At least this long between two, also when something changed. */
 const SOONEST = 15_000;
 
-const FAILED = `${REFUSALS['engine_silent']!.title}. ${REFUSALS['engine_silent']!.youCan}`;
+const silent = () => `${REFUSALS['engine_silent']!.title}. ${REFUSALS['engine_silent']!.youCan}`;
 
 const number = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 
@@ -25,11 +25,9 @@ const number = (value: unknown): value is number => typeof value === 'number' &&
 function conflict(body: unknown): string {
   const { message } = (body ?? {}) as { message?: unknown };
   const words = typeof message === 'string' ? message : '';
-  // A server before 0.00.13.
-  if (words.startsWith('Active work')) return '서버가 이전 버전이라 사진을 받는 중에는 바꿀 수 없습니다. 끝나거나 멈춘 뒤 다시 골라 주세요.';
   const profile = /@([\w.]+)/.exec(words)?.[1];
-  if (profile) return `@${profile} 프로필에 따로 정해 둔 기준과 맞지 않아 바꾸지 못했습니다. 서버에서 그 프로필의 설정을 확인해 주세요.`;
-  return '다른 곳에서 설정을 함께 바꾸고 있습니다. 잠시 뒤 다시 골라 주세요.';
+  if (profile) return say('It could not be changed, as it does not fit the line set for the profile @{profile} alone. Check the settings of that profile on the server.', { profile });
+  return say('The settings are being changed somewhere else, too. Choose again in a moment.');
 }
 
 /** Whether the owner changed the hours so that more may be collected now. When a rest ends as planned, the wait ends by itself. */
@@ -40,9 +38,6 @@ function sooner(before: HoursState, now: HoursState) {
   const freer = (['free_until', 'day_free_until'] as const).some((until) => now[until] !== undefined && now[until] !== before[until]);
   return earlier || chosen || freer;
 }
-
-/** An earlier server knows no hours. */
-type KnownSpeed = Omit<SpeedState, 'hours'> & Partial<Pick<SpeedState, 'hours'>>;
 
 type PaceCommand = Extract<Command, { type: 'speed' | 'day-limit' | 'count-anew' | 'hours' | 'free' }>;
 
@@ -56,7 +51,7 @@ export class Library {
   choice: PhotoChoiceState | undefined;
   /** The choice on its way to the server. */
   choosing: PhotoChoice | undefined;
-  speed: KnownSpeed | undefined;
+  speed: SpeedState | undefined;
   /** The speed on its way to the server. */
   speeding: Speed | undefined;
   /** What the server knows no answer to, as it is from before that. */
@@ -179,22 +174,22 @@ export class Library {
     const order = SPEEDS.map(({ value }) => value);
     const anew = this.speed.counted?.since;
     if (counted && anew && anew !== counted.since) return true;
-    return (!!hours && !!this.speed.hours && sooner(hours, this.speed.hours)) || (!!before && order.indexOf(this.speed.speed) > order.indexOf(before));
+    return (!!hours && sooner(hours, this.speed.hours)) || (!!before && order.indexOf(this.speed.speed) > order.indexOf(before));
   }
 
   chooseSpeed(speed: Speed) {
-    return this.#changeSpeed({ speed }, '하루 한도를');
+    return this.#changeSpeed({ speed }, say('The limit for a day'));
   }
   /** Leave the posts of 24 hours unlimited for a time. */
   chooseDay(day: DayChange) {
-    return this.speed?.hours ? this.#changeSpeed({ day }, '하루 한도를') : Promise.resolve('서버가 이전 버전이라 하루 한도를 바꿀 수 없습니다. 서버를 업데이트한 뒤 다시 해 주세요.');
+    return this.#changeSpeed({ day }, say('The limit for a day'));
   }
-  /** The day begins at nothing. A server that does not tell what it counts knows no such request. */
+  /** The day begins at nothing. */
   countAnew() {
-    return this.speed?.counted ? this.#changeSpeed({ count: 'anew' }, '오늘 센 수를') : Promise.resolve('서버가 이전 버전이라 오늘 센 수를 처음부터 셀 수 없습니다. 서버를 업데이트한 뒤 다시 해 주세요.');
+    return this.#changeSpeed({ count: 'anew' }, say('What was counted today'));
   }
   chooseHours(change: Pick<SpeedChange, 'hours' | 'free'>) {
-    return this.speed?.hours ? this.#changeSpeed(change, '받는 시간을') : Promise.resolve('서버가 이전 버전이라 받는 시간을 정할 수 없습니다. 서버를 업데이트한 뒤 다시 해 주세요.');
+    return this.#changeSpeed(change, say('The collecting hours'));
   }
 
   /** Why it was refused, in words for the owner, or nothing when it was done. */
@@ -212,11 +207,11 @@ export class Library {
         faster = this.#takeSpeed(body);
         return undefined;
       }
-      if (failedHere(answer)) return FAILED;
+      if (failedHere(answer)) return silent();
       if (status === 401 || status === 403) return `${TRIALS['app_refused']!.title}. ${TRIALS['app_refused']!.youCan}`;
-      if (status === 422 && change.day) return `${what} 바꾸지 못했습니다. 지금부터 24시간 안의 때인지, 서버가 최신 버전인지 확인해 주세요.`;
-      if (status === 422) return `${what} 바꾸지 못했습니다. 시간이 겹치거나 끝이 시작보다 빠르지 않은지, 쉬지 않는 기간이 2주를 넘지 않는지 확인해 주세요.`;
-      return `${what} 바꾸지 못했습니다. 서버에 닿는지 확인하고 다시 골라 주세요.`;
+      if (status === 422 && change.day) return say('{what} could not be changed. Check that the time is within 24 hours from now.', { what });
+      if (status === 422) return say('{what} could not be changed. Check that no times overlap, that none ends before it begins, and that the time without rest is not longer than 2 weeks.', { what });
+      return say('{what} could not be changed. Check that the server is reached and choose again.', { what });
     } finally {
       this.speeding = undefined;
       this.changed();
@@ -230,7 +225,7 @@ export class Library {
     // Another computer may have chosen since the last look, so it is sent in any case.
     const { person_from } = this.choice;
     if (from !== undefined && !(from >= LOWEST && from < person_from && Math.abs(from * 1000 - Math.round(from * 1000)) < 1e-6))
-      return `기준은 ${LOWEST}부터 ${Math.round(person_from * 1000 - 1) / 1000}까지 0.001 단위로 정할 수 있습니다.`;
+      return say('The line can be from {lowest} to {highest}, in steps of 0.001.', { lowest: LOWEST, highest: Math.round(person_from * 1000 - 1) / 1000 });
     this.choosing = choice;
     this.#age++;
     this.changed();
@@ -243,12 +238,11 @@ export class Library {
       }
       void this.#readChoice();
       if (status === 409) return conflict(body);
-      if (failedHere(answer)) return FAILED;
+      if (failedHere(answer)) return silent();
       if (status === 401 || status === 403) return `${TRIALS['app_refused']!.title}. ${TRIALS['app_refused']!.youCan}`;
-      // A server from before the line could be moved knows no such request.
       if (from !== undefined && status >= 400 && status < 500)
-        return '서버가 이 기준을 받아들이지 않았습니다. 서버가 이전 버전이면 업데이트한 뒤 다시 정해 주세요.';
-      return '받을 사진을 바꾸지 못했습니다. 서버에 닿는지 확인하고 다시 골라 주세요.';
+        return say('The server did not accept this line. Set another value.');
+      return say('The photos to collect could not be changed. Check that the server is reached and choose again.');
     } finally {
       this.choosing = undefined;
       this.changed();

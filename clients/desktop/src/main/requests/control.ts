@@ -14,6 +14,7 @@ import type { AppView, ComputerView, MachineReading, Screen } from '../../shared
 import type { WindowState } from '../window/presence';
 import { parseCommand, parseProfileRequest } from './commands';
 import type { Requests } from './requests';
+import { say } from '../../shared/words/say';
 
 const REQUEST_BYTES = 64 * 1024;
 const REQUEST_TIME = 10_000;
@@ -42,7 +43,7 @@ export type ControlNeeds = {
   quit(): void;
 };
 
-const NO_COMPUTERS = { ok: false, code: 'no_computers', message: '서버에서 컴퓨터마다의 상황을 받지 못했습니다. 서버가 답하지 않거나 이전 버전입니다. muselens app health로 확인하세요.' };
+const noComputers = () => ({ ok: false, code: 'no_computers', message: say('The server did not tell what each computer does. It does not answer, or it is of an earlier version. Check with muselens app health.') });
 
 const withoutPictures = (value: object) => JSON.stringify(value, (_key, one: unknown) => (typeof one === 'string' && /^(data:|app:)/.test(one) ? undefined : one));
 
@@ -183,7 +184,7 @@ export class Control {
       }
       case 'computers': {
         const computers = await this.#needs.computers();
-        return void socket.end(`${withoutPictures(computers ? { ok: true, computers } : NO_COMPUTERS)}\n`);
+        return void socket.end(`${withoutPictures(computers ? { ok: true, computers } : noComputers())}\n`);
       }
       case 'open': {
         const screen = request['screen'];

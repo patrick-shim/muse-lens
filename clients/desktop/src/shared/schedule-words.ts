@@ -31,7 +31,7 @@ export function heldFromNow({ mine, others, picked }: ScheduleView, name: string
   if (mine.some(has)) return undefined;
   const one = others.find((other) => !other.removed && has(other));
   if (one) return { username: name, computer: one.name, set: one.set };
-  const now = picked?.find(({ silent, profiles }) => !silent && profiles.includes(name));
+  const now = picked.find(({ silent, profiles }) => !silent && profiles.includes(name));
   return now && { username: name, computer: now.name };
 }
 
@@ -46,7 +46,7 @@ export function placeElsewhere(schedule: ScheduleView, name: string, to?: { numb
   const same = (one: ChosenOfComputer) => one.set === to.number && (to.of ? one.computer === to.of.computer : here(one));
   const set = [...schedule.mine, ...schedule.others].find((one) => !one.removed && !same(one) && has(one));
   if (set) return here(set) ? (to.of ? say('{set} of this computer', { set: setName(set.set) }) : setName(set.set)) : `${set.name}, ${setName(set.set)}`;
-  const now = schedule.picked?.find(({ computer, silent, profiles }) => !silent && computer !== to.of?.computer && profiles.includes(name));
+  const now = schedule.picked.find(({ computer, silent, profiles }) => !silent && computer !== to.of?.computer && profiles.includes(name));
   if (now) return `${now.name}, ${fromNow()}`;
   return to.of && coming.includes(name) ? say('this computer, {what}', { what: fromNow() }) : undefined;
 }
@@ -71,7 +71,7 @@ const fromNow = () => say('Collecting right now');
 export function shares({ schedule, engine: { chosen }, run, directory }: Pick<AppView, 'schedule' | 'engine' | 'run' | 'directory'>, here: string): readonly Share[] {
   if (!schedule) return [];
   const all = new Map<string, { computer: string; name: string; here: boolean; gone?: boolean; quiet?: string; parts: (Omit<Part, 'profiles'> & { profiles: Omit<Mine, 'also'>[] })[] }>();
-  const { mine: sets, others, picked = [], now } = schedule;
+  const { mine: sets, others, picked, now } = schedule;
   const mine = sets[0]?.computer ?? '';
   const of = (computer: string, name: string) => {
     const share = all.get(computer) ?? { computer, name: computer === mine ? here : name, here: computer === mine, parts: [] };
@@ -87,7 +87,6 @@ export function shares({ schedule, engine: { chosen }, run, directory }: Pick<Ap
   // This one is always told, also with nothing.
   of(mine, here);
   for (const plan of [...sets, ...others]) {
-    // An earlier server cannot give away what a removed one has.
     if ((plan.removed && !plan.away) || !plan.profiles.length) continue;
     const share = of(plan.computer, plan.name);
     if (plan.removed) share.gone = true;
@@ -140,7 +139,7 @@ export function without({ schedule, engine: { chosen } }: Pick<AppView, 'schedul
 }
 /** A set on the card, if it can be changed here. */
 export const setOf = (schedule: ScheduleView | undefined, computer: string, here: boolean, number: number) =>
-  here ? schedule?.mine.find(({ set }) => set === number) : schedule?.others.find((one) => schedule.anywhere && !one.removed && one.computer === computer && one.set === number);
+  here ? schedule?.mine.find(({ set }) => set === number) : schedule?.others.find((one) => !one.removed && one.computer === computer && one.set === number);
 /** All the places where a profile is and is not done, for the owner to say which one it leaves. */
 export const placesOf = (all: readonly Share[], name: string) =>
   all.flatMap((share) => (share.gone ? [] : share.parts.filter(({ profiles }) => profiles.some((one) => one.name === name && !FREE.includes(one.state))).map((part) => ({ share, part }))));

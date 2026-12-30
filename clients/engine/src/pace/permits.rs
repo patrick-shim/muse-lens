@@ -34,10 +34,7 @@ use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
     path::PathBuf,
-    sync::{
-        Arc, Mutex, MutexGuard,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{Arc, Mutex, MutexGuard},
     time::Duration,
 };
 use uuid::Uuid;
@@ -86,8 +83,6 @@ pub struct Pace {
     live: Mutex<Live>,
     /// When a page last asked to try again later without a reason.
     unclear: Mutex<Option<Instant>>,
-    /// The server does not count lists on their own.
-    without_lists: AtomicBool,
     /// Without the time between two actions.
     #[cfg(all(test, unix))]
     pub(crate) hurried: bool,
@@ -122,7 +117,6 @@ impl Pace {
                 rest: None,
             }),
             unclear: Mutex::new(None),
-            without_lists: AtomicBool::new(false),
             #[cfg(all(test, unix))]
             hurried: false,
             #[cfg(all(test, unix))]

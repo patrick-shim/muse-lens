@@ -743,7 +743,7 @@
   "off: it never minimizes by itself.": "off: 저절로 최소화하지 않습니다.",
   "It is off.": "꺼져 있습니다.",
   "It is on.": "켜져 있습니다.",
-  "The collecting hours are not known yet. Check that it is connected to the server and that the server has version 0.00.16 or later.": "받는 시간을 아직 알지 못합니다. 서버에 연결되었는지, 서버가 0.00.16 이상인지 확인하세요.",
+  "The collecting hours are not known yet. Check that it is connected to the server.": "받는 시간을 아직 알지 못합니다. 서버에 연결되었는지 확인하세요.",
   "The app does not know the daily limit yet. Try again once it is connected to the server.": "앱이 하루 한도를 아직 알지 못합니다. 서버에 연결된 뒤 다시 하세요.",
   "Keep the limit of 24 hours again": "다시 24시간 한도를 지키기",
   "Do not limit the posts of 24 hours until then, 24 hours at most. The limit of an hour and the waiting after a refusal stay as they are. In the time of this computer, for example \"2026-01-31 13:00\"": "이때까지만 24시간의 포스트 수를 제한하지 않기, 최대 24시간. 한 시간 한도와 요청이 막힌 뒤의 대기는 그대로입니다. 이 컴퓨터의 시간으로 적습니다. 예: \"2026-01-31 13:00\"",

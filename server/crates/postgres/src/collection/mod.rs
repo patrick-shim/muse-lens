@@ -10,5 +10,4 @@ pub(crate) mod post_seal;
 pub mod posts;
 pub(crate) mod processing_upgrade;
 pub mod reopened_posts;
-pub(crate) mod run_contracts;
 pub(crate) mod run_order;

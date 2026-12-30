@@ -32,13 +32,11 @@ function versionsOf({ status, body }: ProfileAnswer): Versions | undefined {
   const at = typeof made === 'string' ? Date.parse(made) : NaN;
   return {
     contract: told(contract),
-    // A server before 0.00.70 does not tell it, and can do none of them.
+    // 0.00.65 does not tell it, and can do none of them.
     can: Array.isArray(can) ? can.filter((one): one is Feature => typeof one === 'string') : [],
     ...(typeof version === 'string' && /^\d{1,4}(\.\d{1,4}){2}$/.test(version) ? { serverVersion: version } : {}),
     ...(small(build) ? { serverBuild: build } : {}),
-    // A server before 0.00.25 does not tell when it was made.
     ...(Number.isNaN(at) ? {} : { serverMade: at }),
-    // A server before 0.00.15 does not tell it.
     ...(small(database) ? { databaseVersion: database } : {}),
   };
 }

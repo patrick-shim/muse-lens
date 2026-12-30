@@ -215,7 +215,7 @@ async fn works(
     (error, again, endless, peer.seen())
 }
 fn list() -> Value {
-    json!({"scope_total":1,"history_terminal_count":0,"coverage_closed":true,"unresolved_count":0,
+    json!({"scope_total":1,"history_terminal_count":0,"ownership_skipped_count":0,"acquisition_skipped_count":0,"coverage_closed":true,"unresolved_count":0,
         "next_after_post_id":null,"posts":[{"post_id":1,"shortcode":CODE,
             "canonical_url":format!("https://www.instagram.com/p/{CODE}/"),
             "discovery_position":1,"membership_state":"verified"}]})

@@ -87,8 +87,7 @@ async fn a_post_without_photos_is_not_passed_over_after_a_page_broke_down() {
 
 async fn others_go_on(lost: bool) {
     let root = private_fixture();
-    let mut job = job(Uuid::new_v4());
-    job.post_skip_contract = Some(1);
+    let job = job(Uuid::new_v4());
     let journal =
         Arc::new(Journal::open(root.path().canonicalize().unwrap().join("journal.json")).unwrap());
     let models = runtime().readiness.model_manifest;
@@ -233,7 +232,6 @@ async fn a_list_that_may_not_even_begin_waits_for_its_day() {
     let root = private_fixture();
     let mut job = job(Uuid::new_v4());
     job.job_type = serde_json::from_value(json!("sync")).unwrap();
-    job.open_list_contract = Some(1);
     let journal =
         Arc::new(Journal::open(root.path().canonicalize().unwrap().join("journal.json")).unwrap());
     let models = runtime().readiness.model_manifest;

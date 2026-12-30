@@ -92,8 +92,6 @@ test('refusals have a name that the screen has words for', async () => {
   assert.equal(await code(404, 'not_found', post), 'not_found');
   assert.equal(await code(409, 'profile_busy', post), 'profile_busy');
   assert.equal(await code(422, 'invalid_request', post), 'invalid_request');
-  // An older server does not know the choice of one photo.
-  assert.equal(await code(422, 'invalid_request', { method: 'POST', path: '/1/skipped/retry', body: { posts: ['a'], slide: 1 } }), 'server_too_old');
 });
 
 test('skipped posts are asked from the server, and are not the list of profiles', async () => {

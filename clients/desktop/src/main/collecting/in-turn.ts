@@ -7,7 +7,7 @@ import type { HostState } from '../../host/base/types';
 import type { Situation } from '../../../../../ui/src/words/words';
 import type { AppView, Command, CommandAnswer, Missed } from '../../shared/view';
 import type { Own } from '../base/own';
-import { DONE, NOTHING, type Choose } from './orders';
+import { DONE, nothing, type Choose } from './orders';
 
 /** What is wrong with one profile only, or may be. The others go on. */
 const PASSED: readonly (Situation | undefined)[] = ['profile_private', 'profile_gone', 'profile_replaced', 'profile_off', 'posts_unread', 'list_unread', 'server_unread', 'server_disagrees'];
@@ -70,12 +70,12 @@ export class InTurn {
   }
   /** The owner changes what is still to come. What the present one has saved stays, also when it is taken out. */
   async change({ names, was }: Omit<Extract<Command, { type: 'change-chosen' }>, 'type'>): Promise<CommandAnswer> {
-    const unknown = this.comes.length ? await this.#parts.knows() : NOTHING;
+    const unknown = this.comes.length ? await this.#parts.knows() : nothing();
     if (unknown) return unknown;
     const { own, state, letsGo, changed } = this.#parts;
     const { chosen } = own.state;
     const now = state();
-    if (!chosen?.left.length || !now) return NOTHING;
+    if (!chosen?.left.length || !now) return nothing();
     const { left } = chosen;
     const [first] = left;
     const present = now.mode === 'one' && now.selectedProfile === first;
@@ -317,7 +317,7 @@ export class InTurn {
         this.#miss([{ name, situation: 'problem' }]);
         if (chosen) this.#done();
       }
-      else answer = NOTHING;
+      else answer = nothing();
     }
     if (decision !== this.#decision) return answer;
     if (chosen) {

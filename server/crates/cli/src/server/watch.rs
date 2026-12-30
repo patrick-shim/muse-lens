@@ -77,10 +77,7 @@ fn words(progress: &Value) -> String {
             &rows("waiting"),
         ),
     );
-    // An earlier server does not tell it.
-    if progress["health"].is_array() {
-        part(say!("State"), show::health(&rows("health")));
-    }
+    part(say!("State"), show::health(&rows("health")));
     part(
         say!("Problems"),
         show::table(

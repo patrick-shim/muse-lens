@@ -6,7 +6,7 @@ import type { CaptionChanges } from '../captions/caption-changes';
 import type { AppSettingValues } from '../server/app-settings';
 import { changePace, type Library } from '../server/library';
 import { problemWords } from './engine-view';
-import { DONE, NOTHING } from './orders';
+import { DONE, nothing } from './orders';
 import { cutOff } from './refusals';
 import type { Rest } from './rest';
 import type { Said } from './said';
@@ -63,7 +63,7 @@ async function changesChoice({ choice, from }: Extract<Command, { type: 'photo-c
   const { library, said } = parts;
   if (!library.choice) await library.begin();
   if (!library.choice) return unread(parts);
-  if (library.choosing) return NOTHING;
+  if (library.choosing) return nothing();
   const refused = await library.choose(choice, from);
   return refused ? said.refuse(refused) : said.taken(back);
 }
@@ -72,7 +72,7 @@ async function changesPace(command: Parameters<typeof changePace>[1], back: AppV
   const { library, said, rest } = parts;
   if (!library.speed) await library.begin();
   if (!library.speed) return unread(parts);
-  if (library.speeding) return NOTHING;
+  if (library.speeding) return nothing();
   const refused = await changePace(library, command);
   if (refused) return said.refuse(refused);
   rest.over();
@@ -83,7 +83,7 @@ async function changesPace(command: Parameters<typeof changePace>[1], back: AppV
 function unread({ library, host, said }: LibraryParts): CommandAnswer {
   const state = host()?.controller.state;
   if (state?.connection.phase === 'error') return said.refuse(cutOff(state));
-  return library.behind ? said.refuse(problemWords('server_behind')) : NOTHING;
+  return library.behind ? said.refuse(problemWords('server_behind')) : nothing();
 }
 
 export function changesCaptionComputer(command: Command, captions: CaptionChanges, host: Host | undefined, changed: () => void): Answer | CommandAnswer {
@@ -92,15 +92,15 @@ export function changesCaptionComputer(command: Command, captions: CaptionChange
       void captions.name(command.address, command.name);
       return DONE;
     case 'caption-accept':
-      return captions.accept(command.address, command.model).then((answer) => answer ?? NOTHING);
+      return captions.accept(command.address, command.model).then((answer) => answer ?? nothing());
     case 'caption-decline':
-      return captions.decline(command.address).then((done) => (done ? DONE : NOTHING));
+      return captions.decline(command.address).then((done) => (done ? DONE : nothing()));
     case 'caption-retry': {
       const program = host?.captions;
-      if (!program || (command.photos === null && !program.report()?.given_up_total)) return NOTHING;
+      if (!program || (command.photos === null && !program.report()?.given_up_total)) return nothing();
       const asked = program.retry(command.photos);
       changed();
-      return asked ? DONE : NOTHING;
+      return asked ? DONE : nothing();
     }
     default:
       return undefined;

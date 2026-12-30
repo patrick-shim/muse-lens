@@ -19,7 +19,6 @@ fn head(batch: i64, incomplete: bool) -> Value {
 /// A post that was skipped, then collected, and whose owner the grid cannot tell now.
 pub(super) async fn a_skip_of_another_job_is_of_a_verified_post(world: &World) {
     let mut profile = world.profile("skip_kept").await;
-    profile.continues = true;
     let feed = posts("Kept", 3);
     profile.skips = [feed[0].code.clone()].into();
     profile.run(&feed).await;
@@ -28,7 +27,7 @@ pub(super) async fn a_skip_of_another_job_is_of_a_verified_post(world: &World) {
         .execute(&world.pool)
         .await
         .unwrap();
-    let claim = profile.claim(Uuid::new_v4(), true).await;
+    let claim = profile.claim(Uuid::new_v4()).await;
     let mut body = lease(&claim);
     body["scan"] = head(1, false);
     body["posts"] = json!([{"shortcode":feed[0].code,"position":1,"pin_state":"unpinned","membership_state":"unresolved",
@@ -71,9 +70,7 @@ pub(super) async fn an_answer_that_breaks_the_contract_changes_nothing(world: &W
             .await
             .unwrap();
     };
-    let mut capabilities = capabilities(&world.config, true);
-    capabilities["resume_discovery_contracts"] = json!([1]);
-    capabilities["open_list_contracts"] = json!([1]);
+    let capabilities = capabilities(&world.config);
     let request = ClaimRequest::decode(json!({"campaign_id":Uuid::new_v4(),"browser_preference":"chrome","profile_username":"broken_answer","capabilities":capabilities})).unwrap();
     let id = Uuid::new_v4();
     let claim = || world.jobs.claim_job(&world.agent, &request, id);
@@ -121,7 +118,7 @@ pub(super) async fn an_answer_that_breaks_the_contract_changes_nothing(world: &W
 pub(super) async fn a_post_of_another_account_only_waits(world: &World) {
     let profile = world.profile("others_post").await;
     let feed = posts("Others", 2);
-    let claim = profile.claim(Uuid::new_v4(), true).await;
+    let claim = profile.claim(Uuid::new_v4()).await;
     let mut scan = head(1, false);
     scan["mode"] = json!("bootstrap");
     profile.send(&claim, scan, &feed).await.unwrap();
@@ -172,13 +169,12 @@ pub(super) async fn a_computer_has_a_name_that_can_be_read(world: &World) {
 /// A list that never closed covers nothing, and the app still sees whose profile it is.
 pub(super) async fn known_posts_come_without_a_closed_list(world: &World) {
     let mut profile = world.profile("known_posts").await;
-    profile.continues = true;
     let feed = posts("Known", 9);
     profile
         .published
         .extend(feed.iter().map(|post| (post.code.clone(), post.published)));
     // Ends with the list open.
-    let claim = profile.claim(Uuid::new_v4(), true).await;
+    let claim = profile.claim(Uuid::new_v4()).await;
     let mut scan = head(1, false);
     scan["mode"] = json!("bootstrap");
     profile.send(&claim, scan, &feed).await.unwrap();
@@ -222,11 +218,8 @@ pub(super) async fn known_posts_come_without_a_closed_list(world: &World) {
     .unwrap();
     profile.give_up(&claim).await;
 
-    let request = |known: bool, name: &str| {
-        let mut capabilities = capabilities(&world.config, true);
-        if known {
-            capabilities["known_posts_contracts"] = json!([1]);
-        }
+    let request = |name: &str| {
+        let capabilities = capabilities(&world.config);
         ClaimRequest::decode(json!({"campaign_id":Uuid::new_v4(),"browser_preference":"chrome","profile_username":name,"capabilities":capabilities})).unwrap()
     };
     let claim = async |request: &ClaimRequest, id: Uuid| {
@@ -240,11 +233,7 @@ pub(super) async fn known_posts_come_without_a_closed_list(world: &World) {
         };
         *claim
     };
-    let older = claim(&request(false, "known_posts"), Uuid::new_v4()).await;
-    assert!(older.known_posts.is_none());
-    profile.give_up(&older).await;
-
-    let (asked, once) = (request(true, "known_posts"), Uuid::new_v4());
+    let (asked, once) = (request("known_posts"), Uuid::new_v4());
     let told = claim(&asked, once).await;
     assert!(covered(&told).unwrap().is_empty());
     let expected: Vec<_> = [0, 3, 4, 5, 6, 7].map(|at| feed[at].code.clone()).into();
@@ -262,13 +251,13 @@ pub(super) async fn known_posts_come_without_a_closed_list(world: &World) {
 
     // Posts of another profile are not known here.
     let stranger = world.profile("known_nothing").await;
-    let nothing = claim(&request(true, "known_nothing"), Uuid::new_v4()).await;
+    let nothing = claim(&request("known_nothing"), Uuid::new_v4()).await;
     assert_eq!(nothing.known_posts, Some(vec![]));
     stranger.give_up(&nothing).await;
 
     let mut closed = world.profile("known_closed").await;
     closed.run(&posts("KnownClosed", 5)).await;
-    let enough = claim(&request(true, "known_closed"), Uuid::new_v4()).await;
+    let enough = claim(&request("known_closed"), Uuid::new_v4()).await;
     assert_eq!(covered(&enough).unwrap().len(), 5);
     assert_eq!(enough.known_posts.as_ref().map(Vec::len), Some(5));
     closed.give_up(&enough).await;

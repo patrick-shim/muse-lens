@@ -1,6 +1,6 @@
 //! Work that another computer left unfinished, or this one before it lost its files. Its profile
 //! would wait for that computer forever, even if it never comes back.
-use super::conflicts::{claim_conflict, claim_readiness_conflict};
+use super::conflicts::claim_readiness_conflict;
 use crate::base::audit::record_job;
 use muselens_core::{
     Error, Result,
@@ -46,7 +46,7 @@ pub(super) async fn take_over(
             }
         };
         if chosen {
-            return Err(refusal(request, reason));
+            return Err(refusal(reason));
         }
     }
     let ids: Vec<Uuid> = ended.iter().map(|(id, _)| *id).collect();
@@ -62,7 +62,8 @@ pub(super) async fn take_over(
     Ok(())
 }
 
-/// The unfinished runs that this computer still has files of. An older app does not say it.
+/// The unfinished runs that this computer still has files of. Nothing as long as it
+/// is not sure.
 fn kept(request: &ClaimRequest) -> Option<Vec<Uuid>> {
     request.capabilities["kept_campaigns"]
         .as_array()?
@@ -81,14 +82,13 @@ async fn pending(transaction: &mut Transaction<'_, Postgres>, job: Uuid) -> Resu
     Ok(counts.get::<i64, _>("pending") > 0)
 }
 
-fn refusal(request: &ClaimRequest, reason: &str) -> Error {
+fn refusal(reason: &str) -> Error {
     match reason {
-        "browser_busy" => claim_conflict(
-            request,
+        "browser_busy" => Error::refused(
             Refusal::ProfileTaken,
             "Another computer is collecting this profile right now.",
         )
         .with_code(Refusal::PlacesTaken.code()),
-        reason => claim_readiness_conflict(request, reason),
+        reason => claim_readiness_conflict(reason),
     }
 }

@@ -100,7 +100,7 @@ impl App<'_> {
                 Exit::Refused,
                 "not_known",
                 say!(
-                    "The collecting hours are not known yet. Check that it is connected to the server and that the server has version 0.00.16 or later."
+                    "The collecting hours are not known yet. Check that it is connected to the server."
                 ),
             ));
         }

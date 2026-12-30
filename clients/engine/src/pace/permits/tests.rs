@@ -479,7 +479,7 @@ async fn without_an_answer_there_is_no_permit() {
         .unwrap();
     assert_eq!(error.kind, Kind::Transport);
     assert!(started.elapsed() >= PATIENCE);
-    // An older server has no such route.
+    // An answer that cannot be read is none either.
     fixture.rules().failures = [(Error::new(Kind::Protocol), false)].into();
     assert_eq!(
         pace.permit(Wanted::Action, false, &cancel())
@@ -493,25 +493,17 @@ async fn without_an_answer_there_is_no_permit() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_scroll_has_its_own_permit_unless_the_server_is_older() {
+async fn a_scroll_has_its_own_permit() {
     let fixture = Fixture::new();
     let pace = fixture.open();
-    let scroll = async || pace.permit(Wanted::List, false, &cancel()).await;
-    let wants = || -> Vec<_> {
-        let rules = fixture.rules();
-        rules.asked.iter().map(|(_, asked)| asked.wants).collect()
-    };
-    scroll().await.unwrap();
-    assert_eq!(wants(), [Wanted::List]);
-    let refused = || Error::http(422, "invalid_request".into());
-    // Refused as an action too, so it was not the list.
-    fixture.rules().failures = [(refused(), false), (refused(), false)].into();
-    assert_eq!(scroll().await.err().unwrap().status, Some(422));
-    fixture.rules().failures = [(refused(), false)].into();
-    for _ in 0..2 {
-        scroll().await.unwrap();
-    }
-    assert_eq!(wants(), [Wanted::List, Wanted::Action, Wanted::Action]);
+    pace.permit(Wanted::List, false, &cancel()).await.unwrap();
+    let asked: Vec<_> = fixture
+        .rules()
+        .asked
+        .iter()
+        .map(|(_, asked)| asked.wants)
+        .collect();
+    assert_eq!(asked, [Wanted::List]);
 }
 
 #[tokio::test(start_paused = true)]
