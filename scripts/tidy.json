@@ -65,6 +65,7 @@
       "of": "server/crates/http/",
       "may": [
         "server/crates/core/",
+        "server/crates/language/",
         "server/crates/logs/",
         "server/crates/postgres/",
         "server/crates/media/",
@@ -137,7 +138,7 @@
     "server/crates/postgres/src": ["base", "captions", "archive", "photos", "profiles", "collection", "computers", "screens"],
     "server/crates/cli/src": ["shared", "app", "server"],
     "server/crates/media/src": ["base", "pictures", "storage", "mover", "publishing", "library", "worker"],
-    "server/crates/http/src": ["base", "door", "api", "boundary", "sign_in", "phones", "health", "web", "web_v1", "startup"],
+    "server/crates/http/src": ["base", "speech", "door", "api", "boundary", "sign_in", "phones", "health", "web", "web_v1", "startup"],
     "server/crates/ops/src": ["base", "readiness", "observation", "archive_owner", "backup", "update", "beginning"],
     "clients/engine/src": ["base", "platform", "waiting", "app", "records", "server", "pace", "photos", "instagram", "campaign", "upkeep", "captions", "commands"],
     "clients/desktop/src/main": ["base", "server", "photos", "captions", "logs", "upkeep", "collecting", "window", "requests"],

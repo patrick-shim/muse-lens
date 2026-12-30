@@ -70,11 +70,12 @@ pub(super) async fn change(
         return Err(Error::invalid("Request validation failed.").into());
     }
     let place = change.computer.into();
-    Ok(Json(
-        s.settings
-            .set(place, &change.settings, change.request_id, &admin.username)
-            .await?,
-    ))
+    let now = s
+        .settings
+        .set(place, &change.settings, change.request_id, &admin.username)
+        .await?;
+    crate::speech::speak_as(&now);
+    Ok(Json(now))
 }
 
 #[derive(Deserialize)]

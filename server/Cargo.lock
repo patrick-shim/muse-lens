@@ -2092,6 +2092,7 @@ dependencies = [
  "minijinja",
  "muselens-cli",
  "muselens-core",
+ "muselens-language",
  "muselens-logs",
  "muselens-media",
  "muselens-postgres",

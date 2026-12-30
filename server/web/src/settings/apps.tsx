@@ -1,7 +1,7 @@
 // The settings of the apps, for all computers and for one of them. The generated list says which
 // there are, so one that is new there does not compile here until it has a place.
 import { useEffect, useState } from 'react';
-import { Button, Panel, Segmented, Select, SettingRow, settingWords, Switch, TextField } from 'muselens-ui';
+import { Button, Panel, Segmented, Select, SettingRow, nameOf, settingWords, Switch, TextField, type Language } from 'muselens-ui';
 import { APP_SETTINGS, type AppSettingName } from '../../../generated/app-settings';
 import type { AppSettingValue, ComputerSettings } from '../../../generated/web-v1';
 import type { SettingsNow } from './data';
@@ -22,6 +22,7 @@ type Way = {
 const WAYS: Record<AppSettingName, Way> = {
   auto_resume: {},
   notify: {},
+  language: { label: (value) => nameOf(value as Language) },
   theme: { label: (value) => THEMES[String(value)] ?? String(value) },
   start_minimized: { note: '켜거나 새 버전으로 바뀔 때 창이 저절로 올라오지 않습니다.' },
   auto_minimize: { label: minutes, note: '창만 내려가고 수집은 계속합니다.' },
@@ -39,7 +40,7 @@ const WAYS: Record<AppSettingName, Way> = {
 };
 const GROUPS: readonly { title: string; names: readonly AppSettingName[] }[] = [
   { title: '수집', names: ['auto_resume', 'notify'] },
-  { title: '창과 화면', names: ['theme', 'start_minimized', 'auto_minimize', 'ticker'] },
+  { title: '창과 화면', names: ['language', 'theme', 'start_minimized', 'auto_minimize', 'ticker'] },
   { title: '기록', names: ['detailed_tracing', 'send_logs', 'log_level', 'log_keep_mb'] },
   { title: '캡션을 처음 켤 때', names: ['caption_model', 'ollama_address'] },
 ];

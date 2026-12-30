@@ -124,6 +124,9 @@ try {
   watcher.stdout.on('data', (more) => (watched += more));
   await new Promise((done) => watcher.stdout.once('data', done));
   await muselens(0, 'theme', 'dark');
+  await muselens(0, 'language', 'en');
+  assert.equal((await status()).settings.language, 'en');
+  await muselens(0, 'language', 'ko');
   assert.equal((await status()).settings.theme, 'dark');
   assert.equal((await muselens(1, 'pause'))[0].error.code, 'nothing_to_do');
   assert.equal((await muselens(1, 'stop'))[0].error.code, 'nothing_to_do');
@@ -132,7 +135,7 @@ try {
   await muselens(0, 'ticker', 'off');
   await muselens(0, 'auto-minimize', '3');
   await muselens(0, 'detailed-tracing', 'on');
-  assert.deepEqual((await status()).settings, { theme: 'dark', autoResume: true, notify: false, ticker: false, startMinimized: true, autoMinimize: 3, detailedTracing: true });
+  assert.deepEqual((await status()).settings, { theme: 'dark', language: 'ko', autoResume: true, notify: false, ticker: false, startMinimized: true, autoMinimize: 3, detailedTracing: true });
   const [{ reading }] = await muselens(0, 'machine');
   assert.ok(reading.cpu >= 0 && reading.cpu <= 1 && reading.memory.total > 0, 'measured by the engine');
   await muselens(0, 'auto-resume', 'off');

@@ -32,6 +32,7 @@ command enroll-stop
 command files-seen
 command free
 command hours
+command language
 command log-sending
 command notify
 command open-instagram

@@ -9,6 +9,8 @@ import { Enroll } from '../connecting/Enroll';
 import { useEscape } from '../parts/hooks';
 import { PhotoChoice } from './PhotoChoice';
 import { PhotoLine } from './PhotoLine';
+import { settingWords } from '../../../../../ui/src/words/app-settings';
+import { LANGUAGES, nameOf } from '../../../../../ui/src/words/language';
 import { say } from '../../shared/words/say';
 
 export function Settings({ view, onCollect }: { view: AppView; /** The sign-in is on the collect screen. */ onCollect: () => void }) {
@@ -72,6 +74,9 @@ function Looks({ view: { settings } }: { view: AppView }) {
             { value: 'dark', label: say('Dark') },
           ]}
         />
+      </SettingRow>
+      <SettingRow title={settingWords('language')}>
+        <Segmented label={settingWords('language')} value={settings.language} onChange={(language) => ask({ type: 'language', language })} options={LANGUAGES.map((value) => ({ value, label: nameOf(value) }))} />
       </SettingRow>
       <SettingRow title={say('Start minimized')} note={say('The window does not come up by itself when the app starts or changes to a new version.')}>
         <Switch label={say('Start minimized')} checked={settings.startMinimized} onChange={(on) => ask({ type: 'start-minimized', on })} />

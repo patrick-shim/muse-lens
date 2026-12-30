@@ -17,6 +17,7 @@ const RIGHT = [
   { type: 'change-chosen', names: [], was: ['demo_haru'] },
   { type: 'schedule', names: [], every: 'week', set: 2, computer: '11111111-2222-4333-8444-555555555555', was: { names: ['demo_haru'], every: 'month' } },
   { type: 'theme', theme: 'dark' },
+  { type: 'language', language: 'en' },
   { type: 'server-screen', screen: 'gallery' },
   { type: 'auto-minimize', minutes: 0 },
   { type: 'log-sending', on: false },

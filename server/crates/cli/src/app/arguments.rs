@@ -253,6 +253,12 @@ pub(super) enum Command {
         #[arg(value_parser = ["system", "light", "dark"])]
         theme: Option<String>,
     },
+    /// Language of the app and of its commands
+    Language {
+        /// English or Korean. When left out, it shows the present choice
+        #[arg(value_parser = ["en", "ko"])]
+        language: Option<String>,
+    },
     /// Open the gallery of the server from the app
     Gallery,
     /// Open the screens of the server from the app. Only a server with a verified key opens

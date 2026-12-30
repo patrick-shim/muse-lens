@@ -145,6 +145,23 @@ test('settings stay open when nothing was connected there', async (t) => {
   assert.equal(await page.getByRole('dialog').count(), 0);
 });
 
+test('another language counts at once, on the screen that is open', async (t) => {
+  const page = await open(t, all.done);
+  await menu(page, '설정').click();
+  await page.getByRole('radio', { name: 'English' }).click();
+  assert.deepEqual(await sent(page), [{ type: 'language', language: 'en' }]);
+  const inEnglish = { ...all.done, settings: { ...all.done.settings, language: 'en' } };
+  await page.evaluate((next) => window.show(next), inEnglish);
+  await page.getByRole('heading', { name: 'Settings', exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
+  for (const [entry, title] of [['Status', 'Status'], ['History', 'History'], ['Captions', /captions/], ['Profiles', /^Profiles/]]) {
+    await menu(page, entry).click();
+    await page.getByRole('heading', { name: title }).first().waitFor();
+  }
+  await page.evaluate((next) => window.show(next), all.done);
+  await page.getByRole('heading', { name: /^프로필/ }).first().waitFor();
+});
+
 test('a question about another profile takes the focus and gives it back', async (t) => {
   const page = await open(t, all.many);
   const jiwoo = page.locator('.strip').getByRole('button', { name: /지우/ });

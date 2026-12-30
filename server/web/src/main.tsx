@@ -7,7 +7,9 @@ import {
   ManageProfiles,
   Notice,
   Status,
+  LANGUAGES,
   requestProblem,
+  speak,
   until,
   useNow,
   useProfiles,
@@ -203,4 +205,7 @@ function App() {
   );
 }
 
+// The page tells which language the server speaks.
+const told = LANGUAGES.find((one) => one === document.documentElement.lang);
+if (told) speak(told);
 createRoot(document.getElementById('root')!).render(<App />);

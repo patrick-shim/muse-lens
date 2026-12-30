@@ -14,7 +14,7 @@ import { logo } from './parts/logo';
 import { Profiles } from './profiles/Profiles';
 import { Settings } from './settings/Settings';
 import { Version, VersionLine } from './parts/Version';
-import { inEachLanguage } from '../../../../ui/src/words/language';
+import { inEachLanguage, speak } from '../../../../ui/src/words/language';
 import { say } from '../shared/words/say';
 
 /** In the menu like the screens of the app, though the server has it and it opens in its own window. */
@@ -43,6 +43,12 @@ const LINK = inEachLanguage(() => ({
 
 export function App() {
   const view = useView();
+  const language = view?.settings.language;
+  // Before anything below it is drawn, as all of its words are made there.
+  if (language) speak(language);
+  useEffect(() => {
+    if (language) document.documentElement.lang = language;
+  }, [language]);
   const { screen, adding, go } = useScreen();
   const open = (place: Place) => (place === GALLERY ? ask({ type: 'server-screen', screen: GALLERY }) : go(place));
   useSeen();

@@ -4,10 +4,15 @@
 //
 // `{name}` in a phrase stands for a value. `one|many` has a form for exactly one and another for
 // every other `{count}`; a language without the difference gives one form.
-export type Language = 'en' | 'ko';
+import { APP_SETTINGS } from '../../../server/generated/app-settings';
 
-/** Without a choice. English takes its place once every text is translated. */
-export const FIRST: Language = 'ko';
+export const LANGUAGES = APP_SETTINGS.language.values;
+export type Language = (typeof LANGUAGES)[number];
+/** What a language is called by those who speak it. */
+export const nameOf = (one: Language) => new Intl.DisplayNames([one], { type: 'language' }).of(one) ?? one;
+
+/** Without a choice. */
+export const FIRST: Language = APP_SETTINGS.language.default;
 let language: Language = FIRST;
 /** The language of this program from now on. What is shown already has to be drawn again. */
 export const speak = (chosen: Language) => void (language = chosen);

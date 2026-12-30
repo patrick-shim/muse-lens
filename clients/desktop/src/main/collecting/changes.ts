@@ -32,6 +32,8 @@ export function changesSetting(command: Command, set: <N extends keyof AppSettin
       if (keep_mb !== undefined) set('log_keep_mb', keep_mb);
       return DONE;
     }
+    case 'language':
+      return set('language', command.language);
     case 'theme':
       return set('theme', command.theme);
     case 'detailed-tracing':
