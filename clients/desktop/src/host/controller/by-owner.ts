@@ -78,9 +78,9 @@ export class ByOwner {
       const { response } = await dialog.showMessageBox(this.parts.window, {
         type: 'question',
         title: say('Change the Instagram account'),
-        message: say('Sign out of the present account?'),
+        message: say('Sign out of the current account?'),
         detail:
-          say('You can then sign in with another account. The connection to the server and the work to go on with stay as they are.'),
+          say('You can then sign in with another account. The connection to the server and the work to continue with stay as they are.'),
         buttons: [say('Not now'), say('Change account')],
         defaultId: 0,
         cancelId: 0,

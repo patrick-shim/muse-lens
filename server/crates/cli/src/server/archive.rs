@@ -253,7 +253,7 @@ pub(super) async fn run(server: &Server, command: Archive, out: &Out) -> Done {
                 return Err(Failure::new(
                     Exit::Late,
                     "not_yet",
-                    say!("It has not ended yet. The check goes on in the server."),
+                    say!("It has not ended yet. The check continues in the server."),
                 ));
             }
         }

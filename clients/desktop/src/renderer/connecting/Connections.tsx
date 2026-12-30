@@ -66,7 +66,7 @@ function Server({ view, open, onClose }: Shown) {
           </SettingRow>
           {engine.joining.problem && (
             <Notice tone="warn" title={say('The connection you asked for did not work')}>
-              {say('{problem} The present connection stays as it is.', { problem: engine.joining.problem })}
+              {say('{problem} The current connection stays as it is.', { problem: engine.joining.problem })}
             </Notice>
           )}
           <p className="sui-muted">{say('The server manages the profiles and saves the collected photos.')}</p>
@@ -74,7 +74,7 @@ function Server({ view, open, onClose }: Shown) {
             {say('Check again')}
           </Button>
           {view.serverCan?.includes('name_computer') && <OwnName key={view.engine.joining.computer} name={view.engine.joining.computer} />}
-          <SettingRow title={say('Change the address of the server')} note={say('For when the address of the server has changed or you use another server. The same server goes on right away without being accepted again, and the present connection stays until the new one works.')}>
+          <SettingRow title={say('Change the address of the server')} note={say('For when the address of the server has changed or you use another server. The same server continues right away without being accepted again, and the current connection stays until the new one works.')}>
             <Button disabled={view.run.state === 'working'} onClick={() => setMoving(true)}>
               {say('Change')}
             </Button>
@@ -91,7 +91,7 @@ function Instagram({ view, open, onClose, onCollect }: Shown & { onCollect: () =
   return (
     <Dialog open={open} title={say('Instagram')} onClose={onClose}>
       <p className="sui-muted">{say('Photos are viewed while signed in with your own account. The login is only on this computer.')}</p>
-      <SettingRow title={view.signedIn ? say('Sign in with another account') : say('Sign in')} note={view.signedIn ? say('Signs out of the present account and opens the login page.') : say('Opens the login page.')}>
+      <SettingRow title={view.signedIn ? say('Sign in with another account') : say('Sign in')} note={view.signedIn ? say('Signs out of the current account and opens the login page.') : say('Opens the login page.')}>
         <Button
           icon="user-round"
           disabled={view.run.state === 'working' || view.run.state === 'waiting'}
@@ -104,7 +104,7 @@ function Instagram({ view, open, onClose, onCollect }: Shown & { onCollect: () =
           {view.signedIn ? say('Change account') : say('Go to sign in')}
         </Button>
       </SettingRow>
-      <SettingRow title={say('Open the Instagram page yourself')} note={say('When Instagram asks something, you click and type yourself. If it is collecting, it pauses and then goes on.')}>
+      <SettingRow title={say('Open the Instagram page yourself')} note={say('When Instagram asks something, you click and type yourself. If it is collecting, it pauses and then continues.')}>
         <Button
           icon="hand"
           disabled={view.engine.byHand !== undefined}

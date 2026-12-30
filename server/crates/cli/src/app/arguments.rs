@@ -33,7 +33,7 @@ pub(super) enum Command {
         #[arg(value_parser = SCREENS)]
         screen: Option<String>,
     },
-    /// See whether the window is open, open it or minimize it. Collecting goes on while it is
+    /// See whether the window is open, open it or minimize it. Collecting continues while it is
     /// minimized
     Window {
         /// What to do
@@ -54,7 +54,7 @@ pub(super) enum Command {
     },
     /// Choose the profiles to collect
     Choose(Choice),
-    /// Begin collecting. Work that was stopped goes on
+    /// Begin collecting. Work that was stopped continues
     Collect {
         /// Only this profile. Several are collected one by one in the order written. When
         /// left out, those chosen now
@@ -78,10 +78,10 @@ pub(super) enum Command {
     /// Pause. It waits until the photos at hand are saved. Until you resume, it also does not
     /// begin when a set is due
     Pause,
-    /// Stop and set the work aside. You can choose other profiles, and it goes on when you
+    /// Stop and set the work aside. You can choose other profiles, and it continues when you
     /// choose this one again
     Stop,
-    /// Go on
+    /// Continue
     Resume {
         #[command(flatten)]
         wait: Wait,
@@ -91,17 +91,17 @@ pub(super) enum Command {
         #[command(flatten)]
         wait: Wait,
     },
-    /// Do not go on by itself after the wait
+    /// Do not continue by itself after the wait
     CancelWait,
     /// Use the Instagram page in the app yourself. Collecting pauses for it, and with --done
-    /// the page goes back to the app and collecting goes on
+    /// the page goes back to the app and collecting continues
     Instagram {
         /// You are done, so give the page back to the app
         #[arg(long)]
         done: bool,
     },
     /// Connect to a server. When it shows digits, accept them on the screens of the server or
-    /// with muselens server computers accept. When only the address of the present server
+    /// with muselens server computers accept. When only the address of the current server
     /// changed, it connects at once without digits
     Connect {
         /// Address that opens the screens of the server in a browser
@@ -129,7 +129,7 @@ pub(super) enum Command {
     },
     /// Name of this computer for the server and the other computers
     ComputerName {
-        /// New name, up to 64 characters. When left out, it shows the present one
+        /// New name, up to 64 characters. When left out, it shows the current one
         #[arg(value_parser = computer_name)]
         name: Option<String>,
     },
@@ -145,7 +145,7 @@ pub(super) enum Command {
     #[command(subcommand)]
     Captions(Captions),
     /// Photos to save: any_trace when any trace of a person shows, person only when a person
-    /// is clear. When left out, it shows the present choice
+    /// is clear. When left out, it shows the current choice
     PhotoChoice {
         /// Photos to save
         #[arg(value_parser = ["any_trace", "person"])]
@@ -157,15 +157,15 @@ pub(super) enum Command {
     },
     /// Daily limit: slow is careful, normal is medium, fast is aggressive. It holds for all
     /// computers from their next step on. With fast, Instagram is more likely to refuse
-    /// requests. When left out, it shows the present one
+    /// requests. When left out, it shows the current one
     Speed(SpeedChange),
     /// Collecting hours, in the time zone of the server. They hold for all computers. Outside
     /// of them nothing is asked of Instagram. The daily limit and the waiting after a refusal
-    /// stay as they are. When left out, it shows the present ones
+    /// stay as they are. When left out, it shows the current ones
     Hours(HoursChange),
     /// Profiles that this computer collects by itself at intervals. Those of other computers
     /// stay with them and are left out when all profiles are collected. When left out, it
-    /// shows the present ones
+    /// shows the current ones
     Schedule(ScheduleChange),
     /// Check some photos of the server again on this computer, to choose the right score. The
     /// saved photos stay as they are
@@ -179,7 +179,7 @@ pub(super) enum Command {
         #[arg(long)]
         profile: Option<String>,
     },
-    /// Start the app with the computer and go on with its work
+    /// Start the app with the computer and continue with its work
     AutoResume {
         /// On or off. When left out, it shows how it is now
         state: Option<Switch>,
@@ -196,7 +196,7 @@ pub(super) enum Command {
     },
     /// Minutes until an unused window is minimized
     AutoMinimize {
-        /// Minutes, or off to never minimize it. When left out, it shows the present time
+        /// Minutes, or off to never minimize it. When left out, it shows the current time
         #[arg(value_parser = ["off", "1", "3", "5"])]
         minutes: Option<String>,
     },
@@ -227,7 +227,7 @@ pub(super) enum Command {
     /// measured is left out
     Machine,
     /// What each connected computer collects now, and how many of its posts are done. It asks
-    /// the server directly. It can also tell another computer to pause, go on or update
+    /// the server directly. It can also tell another computer to pause, continue or update
     Computers {
         #[command(subcommand)]
         order: Option<Order>,
@@ -249,13 +249,13 @@ pub(super) enum Command {
     Update(Update),
     /// Colors of the screen
     Theme {
-        /// Like the computer, light or dark. When left out, it shows the present choice
+        /// Like the computer, light or dark. When left out, it shows the current choice
         #[arg(value_parser = ["system", "light", "dark"])]
         theme: Option<String>,
     },
     /// Language of the app and of its commands
     Language {
-        /// English or Korean. When left out, it shows the present choice
+        /// English or Korean. When left out, it shows the current choice
         #[arg(value_parser = ["en", "ko"])]
         language: Option<String>,
     },
@@ -283,7 +283,7 @@ pub(super) enum Command {
 }
 #[derive(clap::ValueEnum, Clone, Copy, PartialEq)]
 pub(super) enum Window {
-    /// Show the present state
+    /// Show the current state
     Show,
     /// Open the window
     Open,
@@ -305,7 +305,7 @@ pub(super) enum Trial {
         #[command(flatten)]
         wait: Wait,
     },
-    /// The checked photos, and how many the present score or another one would save
+    /// The checked photos, and how many the current score or another one would save
     Show {
         /// If it saved from this score on
         #[arg(long)]
@@ -321,7 +321,7 @@ pub(super) enum Update {
     Show,
     /// Look for a new version now. `show` tells the result
     Look,
-    /// Change to it now without waiting. The work stops and goes on afterwards
+    /// Change to it now without waiting. The work stops and continues afterwards
     Install,
 }
 pub(super) const SCREENS: [&str; 6] = [

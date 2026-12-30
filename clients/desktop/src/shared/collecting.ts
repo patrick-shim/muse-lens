@@ -19,7 +19,7 @@ const DOING = inEachLanguage<Record<Step, { words: string; stage?: PhotoStage }>
   person: { words: say('Checking for people'), stage: 'person' },
   send: { words: say('Saving photos'), stage: 'nas' },
   check: { words: say('Checking that they were saved well'), stage: 'nas' },
-  stop: { words: say('Finishing the present photo, then stopping') },
+  stop: { words: say('Finishing the current photo, then stopping') },
 }));
 
 /** What happens, or happened, to one photo. */
@@ -35,7 +35,7 @@ export const RESULT = inEachLanguage<Record<PhotoStep, { words: string; icon: Ic
 
 /** What a photo goes through, in this order. */
 const WAY = inEachLanguage<readonly { stage: PhotoStage; label: string; short: string; icon: IconName }[]>(() => [
-  { stage: 'download', label: say('Download'), short: say('Download (short)'), icon: 'save' },
+  { stage: 'download', label: say('Download'), short: say('Get'), icon: 'save' },
   { stage: 'person', label: say('People check'), short: say('People'), icon: 'scan-face' },
   { stage: 'compare', label: say('Duplicate check'), short: say('Duplicates'), icon: 'copy-check' },
   { stage: 'nas', label: say('Save'), short: say('Save'), icon: 'hard-drive' },
@@ -66,7 +66,7 @@ export function photoWay(now: NonNullable<PhotosView['now']>, photos: PhotosView
 const captionsLeft = (run: Run, photos: PhotosView) => (run.state === 'done' && photos.uncaptioned) || 0;
 
 function title({ run, engine }: AppView, who: string) {
-  if (engine.switching) return say('Putting the present work aside');
+  if (engine.switching) return say('Putting the current work aside');
   if (engine.byHand === 'open') return say('You are using the Instagram page yourself');
   if (run.situation === 'sign_in' || (engine.instagram === 'needed' && run.state !== 'needs_you')) return say('Please sign in to Instagram');
   switch (run.state) {
@@ -113,7 +113,7 @@ const MISSED = inEachLanguage<Partial<Record<Situation, string>>>(() => ({
   profile_private: say('private'),
   profile_gone: say('not on Instagram'),
   profile_off: say('turned off'),
-  problem: say('the stopped work cannot go on'),
+  problem: say('the stopped work cannot continue'),
   server_disagrees: say('does not match the records of the server'),
   profile_replaced: say('may be another person'),
   list_unread: say('the list could not be read'),
@@ -129,7 +129,7 @@ function missedNote(missed: readonly Missed[]) {
 }
 
 /** Where the present profile stands among all of them. */
-const turnNote = (left: number) => (left > 0 ? say('All profiles are being collected. First the stopped ones go on ({count}), then the rest.', { count: count(left) }) : say('All profiles are being collected. The rest come after this one.'));
+const turnNote = (left: number) => (left > 0 ? say('All profiles are being collected. First the stopped ones continue ({count}), then the rest.', { count: count(left) }) : say('All profiles are being collected. The rest come after this one.'));
 
 /** The profiles that were chosen together, while it is about them. */
 function chosenNote({ run, engine: { chosen, choices } }: AppView) {
@@ -147,7 +147,7 @@ function lead(view: AppView, now: number, pause: Pause | undefined, choice: Choi
   const far = reached(run);
   const { length: stopped } = byStanding(engine.choices).stopped;
   if (engine.byHand === 'open' && run.elsewhere && !run.elsewhere.opens) return elsewhereNote(run.elsewhere);
-  if (engine.byHand === 'open') return say('The app does not touch this page now. Press Done when you have finished.{then} If it is not used for 10 minutes, the app takes it back.', { then: engine.afterHand ? say(' The app then goes on with its work.') : '' });
+  if (engine.byHand === 'open') return say('The app does not touch this page now. Press Done when you have finished.{then} If it is not used for 10 minutes, the app takes it back.', { then: engine.afterHand ? say(' The app then continues with its work.') : '' });
   if (run.state === 'working')
     return lines(
       ['text', chosenNote(view)],
@@ -163,17 +163,17 @@ function lead(view: AppView, now: number, pause: Pause | undefined, choice: Choi
     return far;
   if (run.state === 'paused') {
     const rests = run.restsUntil !== undefined && run.restsUntil > now ? say('rests until {when} and then ', { when: until(new Date(run.restsUntil), new Date(now)) }) : '';
-    return say('{chosen}{far} When you press Continue, it {rests}goes on where it stopped. {work}', { chosen: chosenNote(view) ?? '', far, rests, work: chosen ?? '' });
+    return say('{chosen}{far} When you press Continue, it {rests}continues where it stopped. {work}', { chosen: chosenNote(view) ?? '', far, rests, work: chosen ?? '' });
   }
   if (run.state === 'done') {
     const left = captionsLeft(run, engine.photos);
-    return `${chosenNote(view) ?? ''}${view.saved > 0 ? say('{count} new photo was saved.|All {count} new photos were saved.', { count: count(view.saved) }) : say('There are no new photos.')}${left > 0 ? say(' Captions left: {count}. They go on even if you close the app.', { count: count(left) }) : ''}${engine.missed ? missedNote(engine.missed) : ''}`;
+    return `${chosenNote(view) ?? ''}${view.saved > 0 ? say('{count} new photo was saved.|All {count} new photos were saved.', { count: count(view.saved) }) : say('There are no new photos.')}${left > 0 ? say(' Captions left: {count}. They continue even if you close the app.', { count: count(left) }) : ''}${engine.missed ? missedNote(engine.missed) : ''}`;
   }
   if (run.state === 'needs_you') return lines(['text', say('All collected photos are safe.')], ['refused', refused(run, now)]);
-  if (run.state === 'waiting') return `${far} ${run.triesAt !== undefined && run.triesAt > now ? say('It tries again by itself {when}.', { when: atTime(new Date(run.triesAt), new Date(now)) }) : say('It goes on by itself as soon as it can.')}`;
+  if (run.state === 'waiting') return `${far} ${run.triesAt !== undefined && run.triesAt > now ? say('It tries again by itself {when}.', { when: atTime(new Date(run.triesAt), new Date(now)) }) : say('It continues by itself as soon as it can.')}`;
   if (engine.unfinished) return say('Some work stopped halfway. Press Continue to go on where it stopped.');
   if (engine.selected) return known(choice) || say('It finds only new photos that you do not have yet, and saves them.');
-  return say('It collects only new photos, one profile after another. Profiles: {profiles}.{stopped}', { profiles: count(engine.choices.length - 1), stopped: stopped > 0 ? say(' First the stopped ones go on ({count}).', { count: count(stopped) }) : '' });
+  return say('It collects only new photos, one profile after another. Profiles: {profiles}.{stopped}', { profiles: count(engine.choices.length - 1), stopped: stopped > 0 ? say(' First the stopped ones continue ({count}).', { count: count(stopped) }) : '' });
 }
 
 /** The bar below the title. Never one that only moves: a rest runs out, posts fill up, and before that there is none. */
@@ -221,7 +221,7 @@ function factsOf(run: Run, facts: Facts, now: number): ScreenFact[] {
     facts.before > 0 && { label: say('Posts from before'), value: say('{posts}', { posts: count(facts.before) }) },
     facts.later > 0 && { label: say('Posts to look at later'), value: say('{posts}', { posts: count(facts.later) }) },
     facts.skipped.count > 0 && { label: say('Skipped posts'), value: say('{posts}', { posts: count(facts.skipped.count) }), skipped: true },
-    facts.unsure > 0 && { label: say('Unclear whether a person'), value: say('{photos}', { photos: count(facts.unsure) }) },
+    facts.unsure > 0 && { label: say('Possibly a person'), value: say('{photos}', { photos: count(facts.unsure) }) },
   ];
   return list.filter((fact): fact is ScreenFact => !!fact);
 }
@@ -278,7 +278,7 @@ function notices(view: AppView, now: number): ScreenNotice[] {
         key: 'captions',
         tone: 'warn',
         icon: 'sparkles',
-        title: say('Captions go on later'),
+        title: say('Captions continue later'),
         words: say('The computers that write captions cannot be reached now. Photos are still collected, and once a computer is back, the captions that are left are written by themselves: {count}.', { count: count(left) }),
         action: toCaptions(),
       },
@@ -303,9 +303,9 @@ function notices(view: AppView, now: number): ScreenNotice[] {
           run.elsewhere && !engine.byHand
             ? elsewhereNote(run.elsewhere)
             : run.situation === 'sign_in'
-            ? say('Sign in on the page below, and collecting goes on by itself. If nothing happens after that, press ‘{button}’ above.', { button: mainAction(view)?.label ?? say('Continue') })
+            ? say('Sign in on the page below, and collecting continues by itself. If nothing happens after that, press ‘{button}’ above.', { button: mainAction(view)?.label ?? say('Continue') })
             : run.situation === 'check_screen'
-              ? say('{doing} Finish it on the page below, and collecting goes on by itself. If nothing happens, press Continue. If the page does not move on, open it yourself.', { doing: why.doing })
+              ? say('{doing} Finish it on the page below, and collecting continues by itself. If nothing happens, press Continue. If the page does not move on, open it yourself.', { doing: why.doing })
               : `${why.doing} ${why.youCan ?? ''}`,
         ...(run.state === 'needs_you' && (LOOK.includes(run.situation) || run.elsewhere?.opens) && !engine.byHand ? { action: byHand() } : {}),
         ...(run.state === 'needs_you' && run.situation && WHERE[run.situation] ? { action: WHERE[run.situation]! } : {}),
@@ -401,7 +401,7 @@ export function opening(run: Run, engine: EngineView, who: string): { words: str
 
 /** What is worth knowing about a profile beside its name. */
 function lately(choice: Choice): string {
-  if (choice.stopped) return choice.reached?.total ? say('Posts collected: {done}/{all}', { done: count(choice.reached.done), all: count(choice.reached.total) }) : say('Goes on where it stopped');
+  if (choice.stopped) return choice.reached?.total ? say('Posts collected: {done}/{all}', { done: count(choice.reached.done), all: count(choice.reached.total) }) : say('Continues where it stopped');
   if (choice.last) return say('{ago}, saved {photos}', { ago: ago(new Date(choice.last.at)), photos: count(choice.last.saved) });
   if (choice.lastCheck !== undefined) return say('checked {ago}', { ago: ago(new Date(choice.lastCheck)) });
   return choice.photos ? say('{photos} saved', { photos: count(choice.photos) }) : say('First collection');

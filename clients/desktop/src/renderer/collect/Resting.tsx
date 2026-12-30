@@ -22,8 +22,8 @@ export function Resting({ rest: { clock, at, then, refused, title, words, tone }
           <b>{title}.</b> {words}
         </p>
       </div>
-      <Button title={say('It does not go on by itself when the time comes. Press Continue to go on.')} onClick={() => ask({ type: 'cancel-wait' })}>
-        {say('Do not go on automatically')}
+      <Button title={say('It does not continue by itself when the time comes. Press Continue to go on.')} onClick={() => ask({ type: 'cancel-wait' })}>
+        {say('Do not continue automatically')}
       </Button>
     </section>
   );

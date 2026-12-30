@@ -378,6 +378,9 @@
   .sui-choices {
     grid-template-columns: repeat(auto-fit, minmax(205px, 1fr));
   }
+  :lang(en) .sui-choice b > .sui-tag {
+    margin-left: 0;
+  }
 }
 .sui-choice {
   display: flex;
@@ -408,6 +411,7 @@
   color: var(--text-2);
 }
 .sui-choice b > .sui-tag {
+  white-space: nowrap;
   margin-left: var(--space-6);
   vertical-align: 2px;
 }

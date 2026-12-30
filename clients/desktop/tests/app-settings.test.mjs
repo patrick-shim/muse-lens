@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { APP_SETTINGS } from '../../../server/generated/app-settings.ts';
-import { AppSettings, settingsBefore, shown } from '../out/test/app-settings.mjs';
+import { AppSettings, keptLanguage, settingsBefore, shown } from '../out/test/app-settings.mjs';
 
 function folder(t) {
   const at = mkdtempSync(join(tmpdir(), 'settings-'));
@@ -346,5 +346,16 @@ test('two and four apps end with what the server has, whatever got lost', async 
     Object.assign(server, { away: false, lose: false });
     for (const one of [...apps, ...apps]) await one.connected();
     for (const one of apps) assert.deepEqual([one.values.auto_minimize, one.values.ticker], [server.own.auto_minimize, server.own.ticker]);
+  }
+});
+
+test('the language is known before the settings are read, and a damaged file stays where it is', (t) => {
+  const file = join(folder(t), 'settings.json');
+  assert.equal(keptLanguage(file), undefined);
+  const kept = (value) => JSON.stringify({ settings: { language: { value, own: true } } });
+  for (const [text, language] of [['{', undefined], ['{}', undefined], [kept('xx'), undefined], [kept('en'), 'en'], [kept('ko'), 'ko']]) {
+    writeFileSync(file, text);
+    assert.equal(keptLanguage(file), language);
+    assert.equal(readFileSync(file, 'utf8'), text);
   }
 });

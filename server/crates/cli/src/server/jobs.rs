@@ -25,7 +25,7 @@ pub(super) enum Jobs {
         #[command(flatten)]
         pages: Pages,
     },
-    /// End collections. They cannot go on afterwards. The saved photos stay
+    /// End collections. They cannot continue afterwards. The saved photos stay
     Cancel {
         /// Numbers of collections, also several
         #[arg(
@@ -218,7 +218,7 @@ async fn cancel(server: &Server, jobs: &[Value], yes: Consent, out: &Out) -> Don
     agreed(
         yes,
         say!(
-            "This ends {count} collection, which cannot go on afterwards.|This ends {count} collections, which cannot go on afterwards.",
+            "This ends {count} collection, which cannot continue afterwards.|This ends {count} collections, which cannot continue afterwards.",
             count = jobs.len()
         ),
         json!({"jobs": jobs}),

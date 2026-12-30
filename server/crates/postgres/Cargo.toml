@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 async-trait.workspace = true
 muselens-core.workspace = true
+muselens-language.workspace = true
 chrono.workspace = true
 hex.workspace = true
 serde.workspace = true

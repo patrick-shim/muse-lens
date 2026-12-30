@@ -24,14 +24,14 @@ pub(super) struct Target {
     /// Port of the database server
     #[arg(long, default_value_t = 5432)]
     port: u16,
-    /// File with the password for the server. Not needed for the present connection
+    /// File with the password for the server. Not needed for the current connection
     #[arg(long)]
     runtime_password_file: Option<PathBuf>,
 }
 
 #[derive(clap::Subcommand)]
 pub(super) enum Database {
-    /// The present connection, and the one after the next restart
+    /// The current connection, and the one after the next restart
     Show,
     /// Try to connect. Nothing is changed
     Check(Target),

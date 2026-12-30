@@ -6,6 +6,7 @@ use muselens_core::{
     contracts::phones::{PhoneAdd, Phones as Shown},
     services::web_views::ProgressReader,
 };
+use muselens_language::say;
 use push::{Push, Sent, checked};
 use sha2::{Digest, Sha256};
 use std::{sync::Arc, time::Duration};
@@ -121,8 +122,8 @@ impl Phones {
         };
         let notice = Notice {
             tag: "try".into(),
-            title: "알림이 잘 옵니다".into(),
-            body: "직접 하셔야 할 일이 생기면 이렇게 알려 드립니다.".into(),
+            title: say!("Notifications work").into(),
+            body: say!("You are told like this when something needs you.").into(),
         };
         match self.tell_one(&phone, &notice).await? {
             Sent::Taken => Ok(()),

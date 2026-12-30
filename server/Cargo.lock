@@ -2199,6 +2199,7 @@ dependencies = [
  "chrono",
  "hex",
  "muselens-core",
+ "muselens-language",
  "rustix",
  "serde",
  "serde_json",

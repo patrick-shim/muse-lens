@@ -54,7 +54,7 @@ export function Leaving({ view }: { view: AppView }) {
           </>
         }
       >
-        <p>{say('This app no longer collects photos. Another computer can go on with the present profile, and sets that are collected at intervals stay on the server.')}</p>
+        <p>{say('This app no longer collects photos. Another computer can continue with the current profile, and sets that are collected at intervals stay on the server.')}</p>
         <p className="sui-muted">{say('The saved photos stay as they are. To use it again, ask to connect and accept it on the server.')}</p>
       </Dialog>
     </>

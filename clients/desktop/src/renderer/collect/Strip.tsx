@@ -105,7 +105,7 @@ export function Strip({ view, told, onProfiles }: { view: AppView; told: boolean
   const done = now.done.filter(fits);
   const left = now.left.filter(fits);
   const kind = chosen ? say('Chosen {at}/{all}', { at: count(chosen.at), all: count(chosen.all) }) : engine.selected === '' || engine.inTurn !== undefined ? say('All profiles') : say('One profile');
-  const locked = engine.switching || run.step === 'stop' ? say('The present work is being put aside.') : undefined;
+  const locked = engine.switching || run.step === 'stop' ? say('The current work is being put aside.') : undefined;
   // Work goes on here, or rests. Changing it is asked first.
   const holds = holding(run);
   const leave = () => {
@@ -142,7 +142,7 @@ export function Strip({ view, told, onProfiles }: { view: AppView; told: boolean
     const share = c.stopped && c.reached?.total ? Math.min(100, (c.reached.done / c.reached.total) * 100) : undefined;
     return (
       <li key={c.name}>
-        <button autoFocus={back.current === c.name} data-on={on ? '' : undefined} aria-current={on ? 'true' : undefined} disabled={!on && !!locked} title={on ? undefined : (locked ?? `${profileLabel(c.name, c.folder)} ${c.stopped ? say('Go on collecting') : say('Collect')}`)} onClick={() => on || pick(c)}>
+        <button autoFocus={back.current === c.name} data-on={on ? '' : undefined} aria-current={on ? 'true' : undefined} disabled={!on && !!locked} title={on ? undefined : (locked ?? `${profileLabel(c.name, c.folder)} ${c.stopped ? say('Continue collecting') : say('Collect')}`)} onClick={() => on || pick(c)}>
           <span className="strip-face" data-stopped={c.stopped ? '' : undefined} style={share === undefined ? undefined : { ['--share' as string]: `${share}%` }}>
             <Avatar name={c.name} letter={c.folder} {...(c.face ? { src: c.face } : {})} size={c.stopped ? 26 : 32} />
           </span>
@@ -176,7 +176,7 @@ export function Strip({ view, told, onProfiles }: { view: AppView; told: boolean
             </small>
             {begun && (
               <>
-                <ProgressBar still={run.state !== 'working'} label={say('Progress of the present profile')} {...(postsTotal ? { value: postsDone, max: postsTotal } : { value: 0 })} />
+                <ProgressBar still={run.state !== 'working'} label={say('Progress of the current profile')} {...(postsTotal ? { value: postsDone, max: postsTotal } : { value: 0 })} />
                 <small>{postsTotal ? say('Posts {done} / {all}', { done: count(postsDone), all: count(postsTotal) }) : say('Counting posts')}</small>
               </>
             )}

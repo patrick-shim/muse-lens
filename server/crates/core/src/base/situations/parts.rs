@@ -144,7 +144,7 @@ fn in_english(kind: ProblemKind) -> ProblemWords {
             words(
                 "Database disk full",
                 "The disk of the computer with the database is full",
-                "Saving stopped so that no photo is lost. Delete files that you do not need on that computer, and it goes on by itself. Do not delete files of the database. If that does not help, check that PostgreSQL is running.",
+                "Saving stopped so that no photo is lost. Delete files that you do not need on that computer, and it continues by itself. Do not delete files of the database. If that does not help, check that PostgreSQL is running.",
             ),
         ),
         ProblemKind::DatabaseReadOnly => of(
@@ -154,7 +154,7 @@ fn in_english(kind: ProblemKind) -> ProblemWords {
             words(
                 "Database read-only",
                 "The database takes no new records",
-                "Saving stopped so that no photo is lost. If the database is being restored, it goes on by itself afterwards. If this lasts long, check whether the database was set to read-only.",
+                "Saving stopped so that no photo is lost. If the database is being restored, it continues by itself afterwards. If this lasts long, check whether the database was set to read-only.",
             ),
         ),
         ProblemKind::RecordsBroken => records_broken(),
@@ -173,7 +173,7 @@ fn in_english(kind: ProblemKind) -> ProblemWords {
             words(
                 "Database backup late",
                 "There has been no database backup for more than two days",
-                "Photos and the database are fine, and collecting goes on. Check the backup job of the server and the disk that holds the backups. This disappears after the next backup.",
+                "Photos and the database are fine, and collecting continues. Check the backup job of the server and the disk that holds the backups. This disappears after the next backup.",
             ),
         ),
         ProblemKind::BackupCopyOverdue => of(
@@ -223,7 +223,7 @@ fn in_english(kind: ProblemKind) -> ProblemWords {
             words(
                 "Photo saving stuck",
                 "Photos are waiting and not saved to the NAS",
-                "Photos waiting for more than an hour: {count}. They are on the server and are not lost. First check that the NAS has free space. If it has and this goes on, restart the server.",
+                "Photos waiting for more than an hour: {count}. They are on the server and are not lost. First check that the NAS has free space. If it has and this continues, restart the server.",
             ),
         ),
         ProblemKind::SkippedPosts => words(
@@ -253,7 +253,7 @@ fn in_english(kind: ProblemKind) -> ProblemWords {
             words(
                 "NAS check failed",
                 "The NAS check cannot be finished",
-                "Failures in a row: {count}. Photos and records are fine, and collecting goes on. Check that the NAS is on and connected to the server, then press Check now under 'NAS check' on the Tidy screen. This disappears after one finished check.",
+                "Failures in a row: {count}. Photos and records are fine, and collecting continues. Check that the NAS is on and connected to the server, then press Check now under 'NAS check' on the Tidy screen. This disappears after one finished check.",
             ),
         ),
         ProblemKind::ChosenLate => chosen_late(),

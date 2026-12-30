@@ -154,7 +154,7 @@ test('another language counts at once, on the screen that is open', async (t) =>
   await page.evaluate((next) => window.show(next), inEnglish);
   await page.getByRole('heading', { name: 'Settings', exact: true }).waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
-  for (const [entry, title] of [['Status', 'Status'], ['History', 'History'], ['Captions', /captions/], ['Profiles', /^Profiles/]]) {
+  for (const [entry, title] of [['Status', 'Status'], ['History', 'History'], ['Captions', /captions/], ['Profiles', /profiles$/i]]) {
     await menu(page, entry).click();
     await page.getByRole('heading', { name: title }).first().waitFor();
   }

@@ -96,7 +96,7 @@ pub(super) fn settings(dump: &Path, key_file: &Path, yes: Consent, out: &Out) ->
             .map(|path| path.display().to_string())
             .collect();
         say!(
-            " These files are written outside that folder, so do not go on if you do not know one of the places: {files}.",
+            " These files are written outside that folder, so do not continue if you do not know one of the places: {files}.",
             files = paths.join(", ")
         )
     };

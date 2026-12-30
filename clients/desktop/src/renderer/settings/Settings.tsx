@@ -26,7 +26,7 @@ export function Settings({ view, onCollect }: { view: AppView; /** The sign-in i
   if (page === 'dropped') return <DroppedPhotos profiles={view.directory} found={view.dropped ?? 0} now={engine.photos.counts.noPerson} onBack={back} />;
   return (
     <main className="settings-page" data-screen="">
-      <PageHead title={say('Settings')} lead={say('It works well without changing anything.')} />
+      <PageHead title={say('Settings')} lead={say('Everything works well without any changes here.')} />
       {view.mismatch && <ProblemNotice words={situation(view.mismatch)} />}
       {engine.joining.needed && (
         <Panel title={say('Connection to the server')}>
@@ -50,8 +50,8 @@ function Collecting({ view: { speed, settings } }: { view: AppView }) {
   return (
     <Panel title={say('Collection')}>
       {speed && <PaceSettings pace={speed} busy={speed.busy} onChange={(change) => paceCommands(change).forEach(ask)} />}
-      <SettingRow title={platform() === 'windows' ? say('Go on collecting when the PC starts') : say('Go on collecting when the Mac starts')} note={say('The app starts by itself and goes on with the collection it was at. A paused collection stays paused.')}>
-        <Switch label={say('Go on collecting after a start')} checked={settings.autoResume} onChange={(on) => ask({ type: 'auto-resume', on })} />
+      <SettingRow title={platform() === 'windows' ? say('Continue collecting when the PC starts') : say('Continue collecting when the Mac starts')} note={say('The app starts by itself and continues with the collection it was at. A paused collection stays paused.')}>
+        <Switch label={say('Continue collecting after a start')} checked={settings.autoResume} onChange={(on) => ask({ type: 'auto-resume', on })} />
       </SettingRow>
       <SettingRow title={say('Notify when collecting has ended')}>
         <Switch label={say('Notify when collecting has ended')} checked={settings.notify} onChange={(on) => ask({ type: 'notify', on })} />
@@ -81,7 +81,7 @@ function Looks({ view: { settings } }: { view: AppView }) {
       <SettingRow title={say('Start minimized')} note={say('The window does not come up by itself when the app starts or changes to a new version.')}>
         <Switch label={say('Start minimized')} checked={settings.startMinimized} onChange={(on) => ask({ type: 'start-minimized', on })} />
       </SettingRow>
-      <SettingRow title={say('Minimize the window when it is not used')} note={say('Only the window goes down, and collecting goes on.')}>
+      <SettingRow title={say('Minimize the window when it is not used')} note={say('Only the window goes down, and collecting continues.')}>
         <Segmented label={say('Minimize the window when it is not used')} value={String(settings.autoMinimize)} onChange={(value) => ask({ type: 'auto-minimize', minutes: MINUTES.find((m) => String(m) === value)! })} options={MINUTES.map((m) => ({ value: String(m), label: m ? say('{minutes} min', { minutes: m }) : say('Never') }))} />
       </SettingRow>
       <SettingRow title={say('Show the instruments below the menu')}>

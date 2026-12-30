@@ -19,8 +19,8 @@ said! {
             youcan "Check on the Collect screen that no paused collection has started again and that none has stopped.";
         WorkLost "work_lost" Warn
             "The file with the unfinished work could not be read"
-            "The app does not know whether it was collecting, so it does not go on by itself. The collected photos are safe."
-            youcan "If it was collecting, start it again on the Collect screen. It goes on where it stopped.";
+            "The app does not know whether it was collecting, so it does not continue by itself. The collected photos are safe."
+            youcan "If it was collecting, start it again on the Collect screen. It continues where it stopped.";
         CountsBefore "counts_before" Warn
             "The file with the progress could not be read"
             "The app started with the numbers written just before. Photos and collecting are not affected."

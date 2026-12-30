@@ -227,7 +227,7 @@ impl App<'_> {
             if counts.is_null() {
                 return words
                     + say!(
-                        "The present score of the server is not known yet, so they could not be compared."
+                        "The current score of the server is not known yet, so they could not be compared."
                     );
             }
             let state = match (
@@ -239,7 +239,7 @@ impl App<'_> {
                 _ => say!("All were seen."),
             };
             words += &say!(
-                "{state} Photos checked: {judged} (not opened: {skipped}). With those seen while collecting lately: {all}.\nWith the present score (from {from}) it saves {now}",
+                "{state} Photos checked: {judged} (not opened: {skipped}). With those seen while collecting lately: {all}.\nWith the current score (from {from}) it saves {now}",
                 state,
                 judged = trial["judged"],
                 skipped = trial["skipped"],

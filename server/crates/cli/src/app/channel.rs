@@ -20,7 +20,7 @@ pub(super) struct Answers {
 /// It went away while somebody followed it.
 pub(super) fn ended() -> Failure {
     Failure::away(say!(
-        "The app was closed. Start it again and it goes on where it stopped: muselens app start"
+        "The app was closed. Start it again and it continues where it stopped: muselens app start"
     ))
 }
 

@@ -21,7 +21,7 @@ pub(super) struct Where {
 
 #[derive(clap::Subcommand)]
 pub(super) enum AppSettings {
-    /// The present values of each computer, and where they come from
+    /// The current values of each computer, and where they come from
     List,
     /// Change one. The value is on, off, a number or a word. default takes back what was set
     Set {
