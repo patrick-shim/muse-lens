@@ -81,8 +81,7 @@ impl ApiClient {
     }
     /// The number that a server picked for a computer that is about to ask, and its key.
     pub async fn offered(server: &str) -> Result<Option<(NumberOffers, ServerKeyHash)>> {
-        let offered = Way::new(server, None)?.offered().await;
-        offered.map_err(|error| error.at_stage(ApiStage::Transport))
+        Way::new(server, None)?.offered().await
     }
     /// Whether anybody answers at an address that was just typed, and soon.
     pub async fn answers(server: &str) -> Result<()> {
@@ -189,7 +188,7 @@ impl ApiClient {
             .map_err(|error| {
                 let facts = json!({"operation":operation,"phase":"request","kind":"processing","outcome":"failed"});
                 self.trace("fail", json!({}), facts, None);
-                error.at_stage(ApiStage::Transport).of_request(number)
+                error.of_request(number)
             })?
             .header(header::ACCEPT, "application/json")
             .header(header::ACCEPT_ENCODING, "identity")

@@ -9,7 +9,7 @@ pub use key::ServerKey;
 use muselens_core::{Error, Result, setup::settings::DoorSettings};
 use std::{future::Future, net::SocketAddr, sync::Arc, time::Duration};
 use tokio::{
-    io::{AsyncRead, AsyncWrite, AsyncWriteExt, copy_bidirectional},
+    io::{AsyncRead, AsyncWrite, AsyncWriteExt, copy, split},
     net::{TcpListener, TcpStream},
     task::JoinSet,
 };
@@ -21,6 +21,9 @@ const TLS: u8 = 0x16;
 const SILENT: Duration = Duration::from_secs(20);
 const HANDSHAKE: Duration = Duration::from_secs(10);
 const REACH: Duration = Duration::from_secs(5);
+/// A visitor who is still there closes its side at once after the gateway did. One that left the
+/// network never does.
+const GOODBYE: Duration = Duration::from_secs(5);
 /// Uploads and pages that are under way when the server stops. The gateway ends them before.
 const LAST: Duration = Duration::from_secs(12 * 60);
 
@@ -91,7 +94,7 @@ async fn let_in(
     }
 }
 async fn hand_on(
-    mut visitor: impl AsyncRead + AsyncWrite + Unpin,
+    visitor: impl AsyncRead + AsyncWrite,
     from: SocketAddr,
     to: SocketAddr,
     leads_to: SocketAddr,
@@ -101,8 +104,33 @@ async fn hand_on(
     let _ = gateway.set_nodelay(true);
     // The gateway decides by the address of the visitor, not by that of this program.
     gateway.write_all(origin(from, to).as_bytes()).await.ok()?;
-    copy_bidirectional(&mut visitor, &mut gateway).await.ok()?;
-    Some(())
+    let (mut asks, mut hears) = split(visitor);
+    let (mut answers, mut told) = gateway.split();
+    let asking = async {
+        copy(&mut asks, &mut told).await?;
+        told.shutdown().await
+    };
+    tokio::pin!(asking);
+    let asked = {
+        let answered = copy(&mut answers, &mut hears);
+        tokio::pin!(answered);
+        tokio::select! {
+            ended = &mut asking => {
+                ended.ok()?;
+                answered.await.ok()?;
+                true
+            }
+            ended = &mut answered => {
+                ended.ok()?;
+                false
+            }
+        }
+    };
+    let goodbye = async {
+        hears.shutdown().await?;
+        if asked { Ok(()) } else { asking.await }
+    };
+    tokio::time::timeout(GOODBYE, goodbye).await.ok()?.ok()
 }
 /// The first line of the PROXY protocol, version 1.
 fn origin(from: SocketAddr, to: SocketAddr) -> String {

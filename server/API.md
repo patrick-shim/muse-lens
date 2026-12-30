@@ -287,7 +287,8 @@ connected computer finds out as follows whether the key in it is the one of its 
 
 A client that hears no TLS from the server, or `404`, has an earlier server before it and goes on
 with `http`. It asks again after two minutes. An answer that does not fit is somebody else, and
-nothing is sent. A computer that brings a connection code asks for `agent_id` zero and goes on encrypted
+nothing is sent. Nor is it after any other status, as while the database is away, or without an
+answer for this computer: the client passes that on as the reason and asks again the next time. A computer that brings a connection code asks for `agent_id` zero and goes on encrypted
 without an answer that fits, so that nobody hears the code who only listens. Neither side keeps anything of this: the key may change, and an app or a server may
 go back to an earlier version, without a new connection.
 

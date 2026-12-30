@@ -115,6 +115,8 @@ pub(super) fn waiting_api(settings: &ApiProcessSettings, reason: &Error) -> Resu
     Ok(boundary::protect(
         axum::Router::new()
             .route("/api/v1/health", get(unavailable_api(reason, health)))
+            // The first question of an app, and none that was installed before knows it.
+            .route("/api/v1/server-key", post(unavailable_api(reason, health)))
             .fallback(unavailable_api(reason, AWAY)),
         Ingress::new(
             &settings.base_url,

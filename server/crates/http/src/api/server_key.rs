@@ -20,7 +20,15 @@ async fn tell(State(s): State<ServerKeyState>, request: Request) -> HttpResult<R
     let asked: ServerKeyAsk = serde_json::from_slice(&whole(request, 1024).await?)
         .map_err(|_| Error::invalid("Request validation failed."))?;
     let nonce = hash_of(&asked.nonce)?;
-    let stored = s.keys.stored(asked.agent_id).await?;
+    let stored = s.keys.stored(asked.agent_id).await.map_err(|error| {
+        // The app goes no further without this answer, so it tells its owner what is away.
+        let away = error.code == Error::DATABASE_AWAY;
+        let mut refusal = HttpError::from(error);
+        if away {
+            refusal.error.code = Error::DATABASE_AWAY.into();
+        }
+        refusal
+    })?;
     let answer = |stored: &Vec<u8>| hex::encode(vouch(stored, asked.agent_id, &nonce, &s.server));
     // The same for a computer that is not known: who asks has shown nothing yet.
     Ok(Json(ServerKeyReply {
@@ -42,6 +50,9 @@ mod tests {
     #[async_trait::async_trait]
     impl ComputerKeys for One {
         async fn stored(&self, computer: Uuid) -> muselens_core::Result<Vec<Vec<u8>>> {
+            if computer.is_nil() {
+                return Err(Error::database_away());
+            }
             let known = (computer == COMPUTER).then(|| stored_hash(KEY));
             Ok(known.into_iter().collect())
         }
@@ -83,6 +94,13 @@ mod tests {
         ));
         let (status, body) = told(asked(Uuid::from_u128(6), &nonce)).await;
         assert_eq!((status, body.as_slice()), (200, &b"{\"answers\":[]}"[..]));
+    }
+    #[tokio::test]
+    async fn an_app_hears_that_the_database_is_away() {
+        let (status, body) = told(asked(Uuid::nil(), &"07".repeat(32))).await;
+        assert_eq!(status, 503);
+        let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(body["code"], "database_unavailable");
     }
     #[tokio::test]
     async fn what_is_no_question_is_refused() {
