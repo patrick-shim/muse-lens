@@ -177,9 +177,10 @@
       "in": [
         "clients/mac/Scripts/",
         "clients/windows/Scripts/",
-        "clients/shared/Resources/native-processing.json"
+        "clients/shared/Resources/native-processing.json",
+        ".github/workflows/dependencies.yml"
       ],
-      "why": "Where a library comes from that is built in, with its checksum beside it."
+      "why": "Where a library or a tool comes from, with its checksum beside it."
     },
     {
       "value": "(?:https://)?(?:[\\w-]+\\.)?(?:instagram|cdninstagram)\\.com|fbcdn\\.net",

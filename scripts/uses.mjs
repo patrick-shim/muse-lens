@@ -70,8 +70,9 @@ export function modules(crates, files) {
     const own = new Set([...text.matchAll(/^\s*(?:pub(?:\([^)]*\))? )?(?:struct|enum|trait) (\w+)/gm)].map(([, type]) => type));
     const crate = name.split('/')[0];
     for (const type of own) homes.set(`${crate}/${type}`, (homes.get(`${crate}/${type}`) ?? new Set()).add(name));
-    for (const [, type, body] of text.matchAll(/^impl(?:<[^{]*?>)? (\w+)[^{\n]*\{\n([^]*?)^\}/gm)) if (!own.has(type))
-      for (const [, one] of body.matchAll(/^ {4}pub(?:\([^)]*\))? (?:async )?fn (\w+)/gm)) added.set(one, [...(added.get(one) ?? []), { by: name, type: `${crate}/${type}` }]);
+    // What it does for a trait has no `pub`, and is called the same way.
+    for (const [, trait, type, body] of text.matchAll(/^impl(?:<[^{]*?>)? (?:([\w:]+)(?:<[^{]*?>)? for )?(\w+)[^{\n]*\{\n([^]*?)^\}/gm)) if (!own.has(type))
+      for (const [, one] of body.matchAll(trait ? /^ {4}(?:async )?fn (\w+)/gm : /^ {4}pub(?:\([^)]*\))? (?:async )?fn (\w+)/gm)) added.set(one, [...(added.get(one) ?? []), { by: name, type: `${crate}/${type}` }]);
   }
   // Modules that only exist in a test, though their name does not say so.
   const trial = (text, child) => new RegExp(`#\\[cfg\\([^\\]]*\\btest\\b[^\\]]*\\)\\]\\s*(?:pub(?:\\([^)]*\\))? )?mod ${child};`).test(text);
