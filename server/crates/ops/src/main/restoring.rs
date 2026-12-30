@@ -1,5 +1,6 @@
 //! Bringing a lost database or the lost settings back: what is asked before, and what is told.
 use super::*;
+use muselens_language::say;
 use muselens_postgres::base::provisioning::Administrator;
 
 pub(super) struct Wanted<'a> {
@@ -45,19 +46,22 @@ impl Wanted<'_> {
             .await
             .map_err(failure)?;
         let (facts, _) = encoded(&plan).map_err(failure)?;
+        let computers = if self.keep_computers {
+            say!("All computers in the backup stay connected.")
+        } else {
+            say!(
+                "The connection of every computer has to be accepted again (--keep-computers leaves them connected)."
+            )
+        };
         agreed(
             yes,
-            format!(
-                "{}의 빈 DB {}에 {}의 백업을 되돌립니다. 만들 계정은 {}개입니다. {} 그 뒤에 저장한 기록은 백업에 없으므로 NAS와 다시 맞추어야 합니다.",
-                plan.server,
-                plan.database,
-                plan.made_at.format("%Y-%m-%d %H:%M UTC"),
-                plan.accounts_to_make.len(),
-                if self.keep_computers {
-                    "백업에 있는 컴퓨터는 모두 연결된 채로 둡니다."
-                } else {
-                    "컴퓨터는 모두 연결을 다시 승인해야 합니다(--keep-computers로 그대로 둘 수 있습니다)."
-                },
+            say!(
+                "This restores the backup of {time} into the empty database {database} on {server}. Accounts to make: {accounts}. {computers} What was saved after the backup is not in it, so the database has to be matched with the NAS again.",
+                server = plan.server,
+                database = plan.database,
+                time = plan.made_at.format("%Y-%m-%d %H:%M UTC"),
+                accounts = plan.accounts_to_make.len(),
+                computers
             ),
             facts,
         )?;
@@ -73,12 +77,14 @@ impl Wanted<'_> {
     }
 }
 
-const SIGN_IN: &str = "화면에서 정한 관리자 비밀번호는 백업에 없습니다. 설치할 때의 비밀번호로 로그인한 뒤 다시 정하세요.";
 /// The settings of a lost computer, from a locked backup.
 pub(super) fn settings(dump: &Path, key_file: &Path, yes: Consent, out: &Out) -> Done {
     use backup::kept_settings::Returning;
     let key = secret_from(key_file).map_err(failure)?;
     let returning = Returning::read(dump, &key).map_err(failure)?;
+    let sign_in = say!(
+        "A password of the administrator that was set on the screen is not in the backup. Sign in with the one from the installation, then set it again."
+    );
     let plan = returning.plan().map_err(failure)?;
     let (facts, _) = encoded(&plan).map_err(failure)?;
     let outside = if plan.outside.is_empty() {
@@ -89,27 +95,29 @@ pub(super) fn settings(dump: &Path, key_file: &Path, yes: Consent, out: &Out) ->
             .iter()
             .map(|path| path.display().to_string())
             .collect();
-        format!(
-            " 그 폴더 밖에 쓸 파일은 다음과 같으니, 모르는 자리가 있으면 하지 마세요: {}.",
-            paths.join(", ")
+        say!(
+            " These files are written outside that folder, so do not go on if you do not know one of the places: {files}.",
+            files = paths.join(", ")
         )
     };
     agreed(
         yes,
-        format!(
-            "{}의 백업에 있던 설정 파일 {}개를 {}와 그 파일들이 있던 자리에 둡니다.{outside} 이미 있는 파일 {}개는 같으므로 그대로 둡니다. {SIGN_IN}",
-            plan.made_at.format("%Y-%m-%d %H:%M UTC"),
-            plan.files.len(),
-            plan.folder.display(),
-            plan.there,
+        say!(
+            "This puts the settings files of the backup of {time} into {folder} and the places where they were. Files: {files}.{outside} Already there and the same, so left as they are: {there}. {sign_in}",
+            time = plan.made_at.format("%Y-%m-%d %H:%M UTC"),
+            files = plan.files.len(),
+            folder = plan.folder.display(),
+            there = plan.there,
+            outside,
+            sign_in
         ),
         facts,
     )?;
     let done = returning.put_back().map_err(failure)?;
     let (mut facts, line) = encoded(&done).map_err(failure)?;
     facts["result"] = "settings-restored".into();
-    facts["message"] = SIGN_IN.into();
-    out.tell(&facts, || format!("settings-restored {line}\n{SIGN_IN}"));
+    facts["message"] = sign_in.into();
+    out.tell(&facts, || format!("settings-restored {line}\n{sign_in}"));
     Ok(())
 }
 

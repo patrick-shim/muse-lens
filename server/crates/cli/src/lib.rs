@@ -7,7 +7,7 @@ mod shared;
 
 use muselens_language::say;
 use muselens_terminal::{
-    korean,
+    Speech, help,
     outcome::{self, Failure},
 };
 pub use outcome::{Exit, Out};
@@ -27,6 +27,8 @@ struct Cli {
     /// Answer with one JSON object per line
     #[arg(long, global = true)]
     json: bool,
+    #[command(flatten)]
+    _speech: Speech,
     #[command(subcommand)]
     part: Part,
 }
@@ -85,8 +87,9 @@ fn path(matches: &clap::ArgMatches) -> String {
 
 pub async fn run(arguments: impl IntoIterator<Item = OsString>, out: Out) -> Exit {
     let arguments: Vec<OsString> = arguments.into_iter().collect();
+    Speech::hear(&arguments);
     let json = outcome::wants_json(&arguments);
-    let parsed = korean::spoken(Cli::command())
+    let parsed = help::spoken(Cli::command())
         .try_get_matches_from(arguments)
         .and_then(|matches| Ok((path(&matches), Cli::from_arg_matches(&matches)?)));
     let (path, cli) = match parsed {
@@ -97,9 +100,9 @@ pub async fn run(arguments: impl IntoIterator<Item = OsString>, out: Out) -> Exi
             } else if error.use_stderr() {
                 // A program that asked for JSON gets it, also when it wrote the command wrongly.
                 out.as_json(json);
-                out.fail(&Failure::usage(korean::wrong(&error)));
+                out.fail(&Failure::usage(help::wrong(&error)));
                 if !json {
-                    if let Some(usage) = korean::usage(&error) {
+                    if let Some(usage) = help::usage(&error) {
                         eprintln!("{}", say!("Usage: {usage}", usage = usage));
                     }
                     eprintln!("{}", say!("Add --help for an explanation."));
@@ -175,7 +178,7 @@ mod tests {
 
     #[test]
     fn every_help_is_translated() {
-        assert_eq!(korean::untranslated(&Cli::command()), [""; 0]);
+        assert_eq!(help::untranslated(&Cli::command()), [""; 0]);
     }
 
     #[test]
@@ -199,7 +202,7 @@ mod tests {
                 }
             }
         }
-        look(&mut korean::spoken(Cli::command()));
+        look(&mut help::spoken(Cli::command()));
     }
 
     #[test]

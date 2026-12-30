@@ -1,6 +1,7 @@
 //! The first server on a computer: what is asked before, and what is told.
 use super::*;
 use muselens_core::PRODUCT_REPOSITORY;
+use muselens_language::say;
 
 pub(super) async fn prepare(wishes: beginning::command::Prepare, yes: Consent, out: &Out) -> Done {
     let beginning = wishes.read(secret_from).map_err(failure)?;
@@ -25,28 +26,37 @@ pub(super) async fn prepare(wishes: beginning::command::Prepare, yes: Consent, o
 /// What a person agrees to before anything is made.
 pub(super) fn to_prepare(plan: &beginning::Plan) -> String {
     let what = if plan.goes_on {
-        format!(
-            "{}에 이미 있는 설정으로 준비를 이어서 합니다. 지금 적은 다른 값은 쓰지 않습니다.",
-            plan.home.display()
+        say!(
+            "This goes on with the settings that are already in {home}. Other values written now are not used.",
+            home = plan.home.display()
         )
     } else {
-        let database = if plan.own_database {
-            "이 컴퓨터에 새 PostgreSQL을 만들고"
+        let (home, photos) = (plan.home.display(), plan.photos.display());
+        let made = if plan.own_database {
+            say!(
+                "This makes the settings and passwords of a new server in {home} and a new PostgreSQL on this computer, and marks {photos} as the photo folder of this server.",
+                home,
+                photos
+            )
         } else {
-            "적은 PostgreSQL에 새 DB를 만들고"
+            say!(
+                "This makes the settings and passwords of a new server in {home} and a new database in the PostgreSQL you named, and marks {photos} as the photo folder of this server.",
+                home,
+                photos
+            )
         };
-        format!(
-            "{}에 새 서버의 설정과 비밀번호를 만들고, {database}, {}에 이 서버의 사진 폴더라는 표시를 합니다. 주소는 {}, 관리자는 {}, 시간대는 {}입니다.",
-            plan.home.display(),
-            plan.photos.display(),
-            plan.address,
-            plan.owner,
-            plan.time_zone,
+        say!(
+            "{made} Address: {address}. Administrator: {owner}. Time zone: {time_zone}.",
+            made,
+            address = plan.address,
+            owner = plan.owner,
+            time_zone = plan.time_zone
         )
     };
     if plan.photos_known && !plan.goes_on {
-        format!(
-            "{what} 이 사진 폴더는 다른 서버가 쓰던 것입니다. 그 서버가 아직 돌고 있으면 하지 마세요. 두 서버가 같은 사진을 함께 바꾸게 됩니다."
+        say!(
+            "{what} Another server used this photo folder. Do not go on if that server still runs: both would change the same photos.",
+            what
         )
     } else {
         what
@@ -82,11 +92,12 @@ pub(super) async fn put_in(
     };
     let missing = installation.look().await.map_err(failure)?;
     agree(
-        format!(
-            "{}에 서버 {}(빌드 {build})을 설치하고 켭니다. 새로 만들 폴더는 {}개입니다. 같은 DB와 NAS를 쓰는 다른 서버가 켜져 있으면 안 됩니다. 옛 컴퓨터가 정말 꺼져 있는지 먼저 확인하세요.",
-            home.display(),
-            muselens_core::SERVER_VERSION,
-            missing.len(),
+        say!(
+            "This installs server {version} (build {build}) in {home} and starts it. New folders to make: {folders}. No other server with the same database and NAS may be running. First make sure that the old computer is really off.",
+            home = home.display(),
+            version = muselens_core::SERVER_VERSION,
+            folders = missing.len(),
+            build
         ),
         json!({"home": home, "build": build, "folders_to_make": missing}),
     )?;

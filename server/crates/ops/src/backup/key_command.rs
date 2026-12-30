@@ -5,19 +5,21 @@ use serde_json::{Value, json};
 
 #[derive(clap::Args)]
 pub struct RecoveryKey {
-    /// 열쇠를 화면에 보이기. 없으면 처음 하나를 만듭니다. 비밀번호 관리 앱에 저장하세요
+    /// Show the key on the screen. If there is none, the first one is made. Keep it in a
+    /// password manager
     #[arg(long, group = "key")]
     show: bool,
-    /// 저장한 열쇠의 마지막 여섯 글자. 맞으면 다음 백업부터 잠급니다
-    #[arg(long, group = "key", value_name = "여섯 글자")]
+    /// The last six characters of the key that you kept. If they are right, backups are
+    /// locked from the next one on
+    #[arg(long, group = "key", value_name = "six characters")]
     saved: Option<String>,
-    /// 새 열쇠로 바꾸기. 저장했다고 확인할 때까지는 전의 열쇠로 잠급니다. 옛 백업은 전의
-    /// 열쇠로 계속 열리니 그것도 버리지 마세요
+    /// Change to a new key. Until you confirm that you kept it, the earlier key goes on
+    /// locking. Old backups still open with the earlier key, so do not throw that away either
     #[arg(long, group = "key")]
     new: bool,
-    /// 다른 곳에 저장해 둔 열쇠를 이 서버에 넣기. 그 열쇠가 든 파일. -면 표준 입력에서 한 줄을
-    /// 읽습니다
-    #[arg(long, group = "key", value_name = "파일")]
+    /// Give this server a key that you kept elsewhere. The file with that key. - reads one
+    /// line from the standard input
+    #[arg(long, group = "key", value_name = "file")]
     enter_file: Option<PathBuf>,
 }
 

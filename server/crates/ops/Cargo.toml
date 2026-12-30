@@ -20,6 +20,7 @@ async-trait.workspace = true
 rand.workspace = true
 rcgen.workspace = true
 muselens-core.workspace = true
+muselens-language.workspace = true
 muselens-logs.workspace = true
 muselens-media.workspace = true
 muselens-postgres.workspace = true

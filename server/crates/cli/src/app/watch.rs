@@ -455,8 +455,8 @@ pub(super) fn words(view: &Value) -> String {
         add(
             say!("Turn of all profiles"),
             say!(
-                "{left} more stopped profile first, then the rest|{left} more stopped profiles first, then the rest",
-                left
+                "{count} more stopped profile first, then the rest|{count} more stopped profiles first, then the rest",
+                count = left
             ),
         );
     }
