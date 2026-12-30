@@ -831,6 +831,7 @@ window or on an unlocked screen.
 | Lid closed, Sleep chosen, battery rule of the system | The computer sleeps and nothing runs. The app does not work around it. A Mac or PC set up to run with a closed lid counts as awake |
 | Awake again (**target**; 0.00.10 needs a click when the lease ran out) | The app continues the same job by itself |
 | Computer restarted or shut down, also by a closed lid | After sign-in to the computer the app starts by itself, with its window down, and continues unfinished work, also the next of several profiles. Work that the owner paused stays paused. This is the default, and one setting of each computer turns it off |
+| App updated while work goes on or waits | The new version continues it, whatever that setting says, for its owner did not end the app. A wait keeps its end. Until the work is taken up again it is shown as waiting, never as paused |
 | Quit | Stop safely, keep progress. The next start continues in the same way. With the setting off it offers to continue, and only a wait that the owner did not cancel, after a 429 or for the pace, ends by itself in work |
 
 - Keep one mounted browser view with a real size in every state and background throttling

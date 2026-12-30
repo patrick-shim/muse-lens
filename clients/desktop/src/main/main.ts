@@ -438,6 +438,7 @@ async function start() {
   });
   engine = new EngineBackend({
     updater,
+    renewed: restarted,
     ask: askThrough(ENGINE, enrolled),
     askLibrary: askThrough(ENGINE, enrolled, SERVER),
     askVersion: () => askThrough(ENGINE, enrolled, '')(VERSION),
