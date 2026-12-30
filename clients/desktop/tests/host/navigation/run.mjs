@@ -192,7 +192,7 @@ export async function runCase(t, caseName, check) {
     assert.equal(own, '', 'isolated Electron emits no warnings or errors');
     assert.equal(result.failure, undefined);
     assert.equal(result.closed, true);
-    assert.equal(result.electron, '45.2.1');
+    assert.equal(result.electron, '45.8.2');
     if (
       !historyCase(caseName) &&
       ![

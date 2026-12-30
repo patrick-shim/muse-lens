@@ -47,7 +47,7 @@ async function open(t, { allowed = true, before: prepare, userAgent, offered = t
 }
 
 test('the window of the app is no phone', async (t) => {
-  const userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Electron/45.2.1 Safari/537.36';
+  const userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Electron/45.8.2 Safari/537.36';
   const { page } = await open(t, { userAgent, offered: false });
   await page.getByRole('heading').first().waitFor();
   await page.waitForLoadState('networkidle');
