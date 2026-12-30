@@ -17,7 +17,8 @@ use muselens_core::contracts::cleanup::{
     ToTrash, TrashPage,
 };
 use muselens_core::contracts::computers::{
-    AcceptComputer, ComputerAction, Computers, DisconnectComputer,
+    AcceptComputer, ComputerAction, Computers, DisconnectComputer, LeaveServer, NameComputer,
+    OwnName, ServerLeft,
 };
 use muselens_core::contracts::gallery::{
     CaptionAsk, CaptionChanged, CaptionChoose, CaptionLength, CaptionMeasure, CaptionSave,
@@ -25,6 +26,7 @@ use muselens_core::contracts::gallery::{
 };
 use muselens_core::contracts::logs::{LogBatch, LogsTaken};
 use muselens_core::contracts::maintenance::{Maintenance, MaintenanceChange};
+use muselens_core::contracts::orders::{OrderComputer, SayState, StateHeard};
 use muselens_core::contracts::password::{PasswordChange, PasswordChanged};
 use muselens_core::contracts::phones::{PhoneAdd, PhoneChange, Phones};
 use muselens_core::contracts::records_check::RecordsCheck;
@@ -100,6 +102,13 @@ pub fn registry() -> Registry {
     registry.request::<AcceptComputer>();
     registry.request::<ComputerAction>();
     registry.request::<DisconnectComputer>();
+    registry.request::<NameComputer>();
+    registry.request::<OwnName>();
+    registry.request::<LeaveServer>();
+    registry.request::<SayState>();
+    registry.response::<StateHeard>();
+    registry.request::<OrderComputer>();
+    registry.response::<ServerLeft>();
     registry.response::<SamePage>();
     registry.response::<SamePlan>();
     registry.response::<SimilarPage>();
@@ -156,5 +165,12 @@ pub fn apps() -> Registry {
     registry.response::<CaptionFinished>();
     registry.response::<AppUpdates>();
     registry.response::<AssetReceiptSnapshot>();
+    registry.request::<OwnName>();
+    registry.response::<OwnName>();
+    registry.request::<LeaveServer>();
+    registry.request::<SayState>();
+    registry.response::<StateHeard>();
+    registry.request::<OrderComputer>();
+    registry.response::<ServerLeft>();
     registry
 }

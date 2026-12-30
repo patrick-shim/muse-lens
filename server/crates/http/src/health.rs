@@ -11,6 +11,7 @@ use disks::{Disks, GIGABYTE, rooms};
 use muselens_core::{
     Error, Result,
     base::retry::Backoff,
+    computers::board::ComputerBoard,
     contracts::web::{Problem, ProblemKind, Progress, ServerHealth},
     services::web_views::{HealthReader, MaintenanceDesk, ProgressReader, WatchKind, Watermarks},
 };
@@ -28,7 +29,7 @@ use muselens_postgres::{
     screens::progress::ProgressRepository,
 };
 use muselens_release::{Shelf, shelf::Rehearsal};
-use parts::{Backup, Facts, parts};
+use parts::{Backup, Facts, parts, said};
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
@@ -295,15 +296,33 @@ impl HealthReader for Health {
         problems.extend(self.known.problems().await?);
         Ok(ServerHealth {
             parts: parts(&self.facts().await?, &problems, Utc::now()),
-            problems,
+            problems: said(problems),
         })
     }
 }
 
-/// The progress of the work together with the health of the server.
+/// The numbers of a computer's own screen come before those that its heartbeats brought.
+fn as_said(progress: &mut Progress) {
+    for computer in &progress.computers {
+        let Some(work) = computer.said.as_ref().and_then(|said| said.work.as_ref()) else {
+            continue;
+        };
+        for job in &mut progress.running {
+            if work.posts.is_some()
+                && job.computer == computer.name
+                && job.username == work.username
+            {
+                (job.post, job.posts) = (work.post, work.posts);
+            }
+        }
+    }
+}
+
+/// The progress of the work together with the health of the server and what the computers say.
 pub(crate) struct WithHealth {
     pub(crate) work: Arc<dyn ProgressReader>,
     pub(crate) health: Health,
+    pub(crate) board: Arc<dyn ComputerBoard>,
 }
 #[async_trait]
 impl ProgressReader for WithHealth {
@@ -311,6 +330,11 @@ impl ProgressReader for WithHealth {
         let mut progress = self.work.progress().await?;
         progress.problems.splice(0..0, self.health.found());
         progress.health = parts(&self.health.facts().await?, &progress.problems, Utc::now());
+        progress.problems = said(progress.problems);
+        for computer in &mut progress.computers {
+            computer.said = computer.id.and_then(|id| self.board.said(id));
+        }
+        as_said(&mut progress);
         Ok(progress)
     }
     async fn watermarks(&self) -> Result<Watermarks> {
@@ -319,6 +343,7 @@ impl ProgressReader for WithHealth {
             (WatchKind::Progress, "health".to_owned()),
             format!("{:?}", *self.health.found.borrow()),
         );
+        marks.insert((WatchKind::Progress, "said".to_owned()), self.board.mark());
         Ok(marks)
     }
 }
@@ -328,6 +353,8 @@ mod tests {
     use super::*;
 
     use muselens_core::contracts::web::{HealthTone, TodayCounts};
+    use serde_json::{Value, json};
+    use uuid::Uuid;
 
     struct Nothing;
     #[async_trait]
@@ -381,6 +408,31 @@ mod tests {
         }
     }
     #[test]
+    fn work_that_runs_shows_the_numbers_of_the_screen_it_runs_at() {
+        let shown = |said: Value| {
+            let mut progress: Progress = serde_json::from_value(json!({
+                "running":[{"job_id":Uuid::nil(),"profile_id":1,"username":"sample.account",
+                    "computer":"Fixture PC","started_at":"2026-12-30T00:00:00Z","post":12,"posts":444,
+                    "photos_saved":0,"photos_left":0,"photos_without_person":0,"photos_failed":0}],
+                "waiting":[],"waiting_total":0,"problems":[],
+                "today":{"photos_saved":0,"photos_without_person":0,"photos_failed":0,"profiles_finished":0},
+                "computers":[{"name":"Fixture PC","online":true,
+                    "said":{"stands":"working","words":"받는 중","takes":[],"work":said}}]
+            }))
+            .unwrap();
+            as_said(&mut progress);
+            (progress.running[0].post, progress.running[0].posts)
+        };
+        let own = json!({"username":"sample.account","post":20,"posts":444});
+        assert_eq!(shown(own), (Some(20), Some(444)));
+        let recorded = (Some(12), Some(444));
+        assert_eq!(shown(Value::Null), recorded);
+        assert_eq!(shown(json!({"username":"sample.account"})), recorded);
+        let next = json!({"username":"next.account","post":1,"posts":2});
+        assert_eq!(shown(next), recorded);
+    }
+
+    #[test]
     fn a_problem_is_logged_when_it_comes_and_not_with_every_number() {
         let problem = |kind, username: Option<&str>, count, day: i64| Problem {
             kind,
@@ -388,6 +440,7 @@ mod tests {
             count,
             at: DateTime::from_timestamp(day * 86_400, 0).map(Into::into),
             files: Vec::new(),
+            said: None,
         };
         let small = |count| vec![problem(ProblemKind::SmallPhotos, None, count, 0)];
         assert_eq!(news(&[], &small(95)), (small(95), 0));
@@ -422,6 +475,7 @@ mod tests {
         let health = WithHealth {
             work: Arc::new(Nothing),
             health: Health::with(known.clone(), checks),
+            board: Arc::new(crate::web_v1::NoBoard),
         };
         let shown = async || health.progress().await.unwrap().problems;
         tokio::time::sleep(Duration::from_secs(1)).await;
@@ -445,6 +499,9 @@ mod tests {
         }
         let told = health.health.health().await.unwrap();
         assert_eq!((told.parts.len(), told.problems.len()), (5, 1));
+        // An app from before this kind has its words and when to notify from here.
+        let words = told.problems[0].said.as_ref().unwrap();
+        assert!(!words.title.is_empty() && words.told_after.is_some());
         assert!(asked() <= before + 1);
         tokio::time::sleep(FRESH).await;
         shown().await;

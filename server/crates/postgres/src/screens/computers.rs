@@ -53,6 +53,8 @@ pub(super) async fn computers(
             (
                 row.get("id"),
                 Computer {
+                    id: Some(row.get("id")),
+                    said: None,
                     waiting: waits.get(&row.get::<Uuid, _>("id")).map(computer_wait),
                     name: row.get("name"),
                     online: row.get("online"),
@@ -131,6 +133,8 @@ pub(super) async fn now(pool: &PgPool, asking: Uuid) -> Result<Vec<ComputerNow>>
             last_seen: computer.last_seen,
             waiting: computer.waiting,
             work: works.remove(&id),
+            said: None,
+            ordered: None,
         })
         .collect())
 }

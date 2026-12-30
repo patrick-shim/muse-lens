@@ -4,7 +4,7 @@ use muselens_core::{
     base::situations::{Shape, Tone, problem},
     contracts::{
         Timestamp,
-        web::{HealthPart, HealthTone, PartHealth, Problem},
+        web::{HealthPart, HealthTone, PartHealth, Problem, ProblemSaid},
     },
 };
 use muselens_postgres::archive::part_facts::PartFacts;
@@ -111,6 +111,24 @@ pub(super) fn parts(facts: &Facts, problems: &[Problem], now: DateTime<Utc>) -> 
         .into()
 }
 
+/// With their words. A new kind has to reach an app from before it in more than general ones.
+pub(super) fn said(problems: Vec<Problem>) -> Vec<Problem> {
+    let with_words = |found: Problem| {
+        let words = problem(found.kind);
+        let said = ProblemSaid {
+            label: words.label.into(),
+            title: words.title.into(),
+            text: words.text.into(),
+            told_after: words.told_after,
+        };
+        Problem {
+            said: Some(said),
+            ..found
+        }
+    };
+    problems.into_iter().map(with_words).collect()
+}
+
 /// 12345 as 12,345, like the screens write it.
 fn grouped(count: u64) -> String {
     let digits = count.to_string();
@@ -151,6 +169,7 @@ mod tests {
             count: 3,
             at: None,
             files: Vec::new(),
+            said: None,
         }
     }
     fn of(all: &[PartHealth], part: HealthPart) -> (HealthTone, &str) {

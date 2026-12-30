@@ -134,7 +134,7 @@ async function worker() {
     if (strip.some(({ cut }) => cut.length) || name.startsWith('strip-')) console.log(name, ...strip.map(({ shown, cut }) => `${shown} in a row${cut.length ? `, CUT ${cut.join(' ')}` : ''}`));
     if (bar)
       for (const said of ['서버와 연결됨', '서버 답을 읽지 못함'])
-        for (let wide = 720; wide <= 1200; wide += 10) {
+        for (let wide = 720; wide <= 1500; wide += 10) {
           await page.setViewportSize({ width: wide, height });
           const [free, ...parts] = await page.evaluate((words) => {
             const status = document.querySelector('.link-state .sui-status');

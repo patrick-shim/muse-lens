@@ -12,7 +12,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use muselens_core::collection::chosen::Leaves;
 use muselens_core::computers::connecting::{HEARD_WITHIN, better_name, told_machine};
 use muselens_core::computers::server_identity::stored_hash;
-use muselens_core::names::computer_names::shown_name;
+use muselens_core::names::computer_names::{is_placeholder, shown_name};
 use muselens_core::services::control::{
     AgentRecord, AuthenticatedAgent, AuthenticationMode, MutationReply,
 };
@@ -29,8 +29,17 @@ use muselens_core::{
 };
 use serde_json::{Value, json};
 use sqlx::{PgConnection, PgPool, Postgres, Row, Transaction};
+pub(crate) use statements::RENAME;
 use uuid::Uuid;
 
+/// Who did it: the owner, or the computer itself.
+fn actor_type(actor: &str, computer: Uuid) -> &'static str {
+    if actor == computer.to_string() {
+        "agent"
+    } else {
+        "admin"
+    }
+}
 /// Before the rows of the work, like everything that takes or ends a lease.
 pub(crate) async fn lock_work(db: &mut PgConnection) -> Result<()> {
     sqlx::query("SELECT pg_advisory_xact_lock($1)")
@@ -147,7 +156,7 @@ impl muselens_core::services::control::AgentAdministration for AgentAdministrati
         record(
             &mut transaction,
             AuditEvent {
-                actor_type: "admin",
+                actor_type: actor_type(actor, agent_id),
                 actor_id: actor,
                 action: "agent.revoke",
                 target_type: "agent",
@@ -157,6 +166,50 @@ impl muselens_core::services::control::AgentAdministration for AgentAdministrati
         )
         .await?;
         transaction.commit().await.map_err(crate::database_error)
+    }
+    async fn name_agent(&self, agent_id: Uuid, name: &str, actor: &str) -> Result<String> {
+        let name = shown_name(name);
+        if name.is_empty() || is_placeholder(&name) {
+            return Err(Error::invalid("The name of the computer says nothing."));
+        }
+        let mut transaction = self.pool.begin().await.map_err(crate::database_error)?;
+        // No other computer gets this name meanwhile.
+        lock_work(&mut transaction).await?;
+        let before: Option<String> = sqlx::query_scalar(statements::NAME)
+            .bind(agent_id)
+            .fetch_optional(&mut *transaction)
+            .await
+            .map_err(crate::database_error)?;
+        let before = before.ok_or_else(|| Error::not_found("Client does not exist."))?;
+        if before == name {
+            return Ok(name);
+        }
+        let renamed = sqlx::query(RENAME)
+            .bind(agent_id)
+            .bind(&name)
+            .execute(&mut *transaction)
+            .await
+            .map_err(crate::database_error)?;
+        if renamed.rows_affected() == 0 {
+            return Err(Error::refused(
+                Refusal::ComputerNameTaken,
+                "Another computer has this name.",
+            ));
+        }
+        record(
+            &mut transaction,
+            AuditEvent {
+                actor_type: actor_type(actor, agent_id),
+                actor_id: actor,
+                action: "agent.rename",
+                target_type: "agent",
+                target_id: Some(&agent_id.to_string()),
+                detail: json!({"before":before,"name":name}),
+            },
+        )
+        .await?;
+        transaction.commit().await.map_err(crate::database_error)?;
+        Ok(name)
     }
 }
 #[derive(Clone)]

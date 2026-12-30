@@ -14,19 +14,19 @@
   white-space: nowrap;
 }
 /* The card behind the version tells the builds too. */
-@container bar (max-width: 1100px) {
+@container bar (max-width: 1200px) {
   .version-line .made {
     display: none;
   }
 }
 /* Its version is under the name already. */
-@container bar (max-width: 960px) {
+@container bar (max-width: 1060px) {
   .version-line .own {
     display: none;
   }
 }
-/* Six screens in one line. The dot alone tells whether the server is there. */
-@container bar (max-width: 880px) {
+/* The whole menu in one line. The dot alone tells whether the server is there. */
+@container bar (max-width: 970px) {
   .sui-nav {
     margin-left: var(--space-6);
   }
@@ -45,8 +45,8 @@
   }
 }
 /* The smallest window. All three are told behind the name. */
-@container bar (max-width: 640px) {
-  .version-line .database {
+@container bar (max-width: 670px) {
+  .version-line {
     display: none;
   }
   .sui-nav button {

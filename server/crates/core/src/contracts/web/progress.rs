@@ -1,6 +1,9 @@
 //! What goes on now: jobs, computers, problems and how the server does.
 use crate::base::reasons::{HealthPart, PaceReason, ProblemKind, WaitReason};
-use crate::contracts::Timestamp;
+use crate::contracts::{
+    Timestamp,
+    orders::{ComputerSaid, LastOrder},
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -48,6 +51,21 @@ pub struct Problem {
     /// Some of the files, below the folder of the photos.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<String>,
+    /// The words for it, for an app or a page from before this kind. Only an answer has them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said: Option<ProblemSaid>,
+}
+
+/// As in `base/situations`. `{who}` is the profile and `{count}` the number.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ProblemSaid {
+    /// Fits in a column.
+    pub label: String,
+    pub title: String,
+    pub text: String,
+    /// The owner is notified once it has lasted so many minutes. Absent: never.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub told_after: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -89,6 +107,8 @@ pub struct TodayCounts {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Computer {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<Uuid>,
     pub name: String,
     /// It asked the server within the last two minutes.
     pub online: bool,
@@ -100,6 +120,10 @@ pub struct Computer {
     /// Set while the shared pace of its Instagram login makes it wait.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waiting: Option<ComputerWait>,
+    /// What its app says of itself, also what the records do not know, as that it needs a login.
+    /// Absent while the app is closed or from before this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said: Option<ComputerSaid>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -135,6 +159,13 @@ pub struct ComputerNow {
     /// What it collects, or collected last and has not finished.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub work: Option<ComputerWork>,
+    /// What its app says of itself, also what the records do not know, as that it needs a login.
+    /// Absent while the app is closed or from before this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said: Option<ComputerSaid>,
+    /// What it was asked to do last, for some minutes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ordered: Option<LastOrder>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

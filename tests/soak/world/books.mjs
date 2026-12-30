@@ -1,8 +1,5 @@
 // Compares what is on the fake Instagram with what the server and its archive have. Whatever
 // happened in between, at the end nothing is missing, nothing is there twice and nothing is changed.
-import { createHash } from 'node:crypto';
-
-const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 /** What is wrong, in words. Empty when all is right. */
 export async function check({ site, server }, accounts = [...site.accounts.keys()]) {
@@ -30,7 +27,8 @@ export async function check({ site, server }, accounts = [...site.accounts.keys(
   for (const [path, sum] of files) if (known.get(path) !== sum) say(known.has(path) ? `other bytes than in the books: ${path}` : `not in the books: ${path}`);
   for (const path of known.keys()) if (!files.has(path)) say(`in the books, not in the archive: ${path}`);
   const sums = [...files.values()];
-  if (new Set(sums).size !== sums.length) say('a photo is in the archive twice');
+  const there = new Set(sums);
+  if (there.size !== sums.length) say('a photo is in the archive twice');
 
   // The number of a slide is a name that it keeps. After a change of the post it is no place in it.
   const booked = Map.groupBy(slides, (row) => `${row.account}/${row.code}`);
@@ -46,9 +44,9 @@ export async function check({ site, server }, accounts = [...site.accounts.keys(
         const rows = booked.get(`${account}/${post.code}`) ?? [];
         if (kind === 'video') return void (rows.length < post.photos.length && say(`never looked at: ${key}`));
         // Which of them it is depends on what the page offered. Any of them, but only one for the post.
-        const right = site.largest(id).map(sha256);
+        const right = site.sums(id);
         const row = rows.find((each) => right.includes(each.sha256)) ?? rows.find((each) => each.slide === i + 1);
-        const inside = right.some((sum) => sums.includes(sum));
+        const inside = right.some((sum) => there.has(sum));
         // One that may show a person is kept. Only one that surely shows none is left out.
         if (kind === 'none') { if (inside) say(`shows nobody, but was kept: ${key}`); if (rows.length < post.photos.length) say(`never looked at: ${key}`); }
         else if (!inside) say(`missing: ${key} (${row ? row.status : 'unknown to the server'})`);

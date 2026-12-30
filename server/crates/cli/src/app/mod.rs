@@ -16,6 +16,7 @@ use crate::{
     outcome::{Done, Exit, Failure, Out, agreed},
     shared::{
         logs::{self, Logs},
+        orders::{self, Order},
         profiles::{Ask, Door, ProfileCommand, Step},
         show::{self, text},
     },
@@ -86,6 +87,45 @@ impl App<'_> {
     async fn once(&self, command: Value) -> Done {
         self.command(command).await?;
         self.said().await
+    }
+    async fn disconnect(&self, yes: Consent) -> Done {
+        agreed(
+            yes,
+            "이 컴퓨터를 서버에서 뺍니다. 다시 쓰려면 서버에서 다시 수락해야 합니다.",
+            Value::Null,
+        )?;
+        self.once(json!({"type": "disconnect"})).await
+    }
+    /// Asks another computer for something, and tells what became of it.
+    async fn order(&self, wish: Order) -> Done {
+        let (computer, order) = wish.parts();
+        let all = async || {
+            let mut answer = channel::ask(self.folder, json!({"ask": "computers"})).await?;
+            Ok::<_, Failure>(answer["computers"].take())
+        };
+        let id = watch::other_computer(&all().await?, &computer)?;
+        self.command(json!({"type": "order-computer", "computer": id, "order": order}))
+            .await?;
+        orders::answered(order, self.out, async || {
+            Ok(watch::computer(&all().await?, &id)
+                .cloned()
+                .unwrap_or_default())
+        })
+        .await
+    }
+    async fn computer_name(&self, name: Option<String>) -> Done {
+        if let Some(name) = name {
+            return self
+                .once(json!({"type": "computer-name", "name": name}))
+                .await;
+        }
+        let mut answer = channel::ask(self.folder, json!({"ask": "computers"})).await?;
+        let name = watch::own_name(&answer["computers"].take());
+        self.out.tell(&json!({"name": name}), || match &name {
+            Some(name) => show::clean(name),
+            None => "서버가 이 컴퓨터를 알려 주지 않았습니다.".into(),
+        });
+        Ok(())
     }
     async fn switch_account(&self, yes: Consent) -> Done {
         agreed(
@@ -236,9 +276,13 @@ impl App<'_> {
         let view = watch::until(self.folder, seconds, settled).await?;
         let engine = &view["engine"];
         let address = &engine["joining"]["server"];
+        let moved = asked && engine["joining"]["moved"] == true;
         let facts = json!({"connection": engine["connection"], "address": address,
-            "server": view["serverVersion"]});
+            "moved": moved, "server": view["serverVersion"]});
         self.out.tell(&facts, || match address.as_str() {
+            Some(address) if moved => format!(
+                "서버의 새 주소({address})로 바꿨습니다. 전에 연결한 그 서버라 다시 수락하지 않아도 됩니다."
+            ),
             Some(address) if !address.is_empty() => format!("서버({address})에 연결되어 있습니다."),
             _ => "서버에 연결되어 있습니다.".into(),
         });
@@ -344,6 +388,8 @@ pub async fn run(arguments: AppArguments, out: &Out) -> Done {
             app.command(json!({"type": "check-connection"})).await?;
             app.connected(60, false).await
         }
+        Command::Disconnect { yes } => app.disconnect(yes).await,
+        Command::ComputerName { name } => app.computer_name(name).await,
         Command::SwitchAccount { yes } => app.switch_account(yes).await,
         Command::Profiles(command) => crate::shared::profiles::run(&app, command, out).await,
         Command::Captions(command) => app.captions(command).await,
@@ -378,7 +424,10 @@ pub async fn run(arguments: AppArguments, out: &Out) -> Done {
         } => log_sending(&app, state, level, keep_mb).await,
         Command::Ticker { state } => app.switch("ticker", "ticker", state).await,
         Command::Machine => now(folder, "machine", "reading", watch::machine, out).await,
-        Command::Computers => now(folder, "computers", "computers", watch::computers, out).await,
+        Command::Computers { order: None } => {
+            now(folder, "computers", "computers", watch::computers, out).await
+        }
+        Command::Computers { order: Some(wish) } => app.order(wish).await,
         Command::Health => {
             let view = app.view().await?;
             out.tell(&view["health"], || watch::health(&view["health"]));

@@ -10,6 +10,10 @@ impl Readiness for Probe {
         Ok(())
     }
 }
+/// A request of an app of today.
+fn asking() -> axum::http::request::Builder {
+    Request::builder().header(contract::HEADER, Contract::CLIENT.number)
+}
 fn policy(max_json_bytes: usize, max_upload_bytes: u64) -> Ingress {
     Ingress::new(
         "http://192.168.0.10:8081",
@@ -39,7 +43,7 @@ async fn ipv6_origins_use_bracketed_http_authorities() {
     let app = protect(health_routes(probe.clone()), ingress);
     let response = app
         .oneshot(
-            Request::builder()
+            asking()
                 .uri("/readyz")
                 .header("host", "[::1]:8081")
                 .body(Body::empty())
@@ -58,7 +62,7 @@ async fn refusals_of_pages_are_data_for_a_program_and_pages_for_a_browser() {
         policy(1024, 2048),
     );
     for (accept, data) in [("application/json", true), ("text/html,*/*", false)] {
-        let request = Request::builder()
+        let request = asking()
             .uri("/jobs")
             .header("host", "192.168.0.10:8081")
             .header("accept", accept)
@@ -82,7 +86,7 @@ async fn host_guard_precedes_database_and_applies_to_health() {
     let r = app
         .clone()
         .oneshot(
-            Request::builder()
+            asking()
                 .uri("/readyz")
                 .header("host", "attacker.invalid")
                 .body(Body::empty())
@@ -95,7 +99,7 @@ async fn host_guard_precedes_database_and_applies_to_health() {
     assert_eq!(probe.0.load(Ordering::SeqCst), 0);
     let r = app
         .oneshot(
-            Request::builder()
+            asking()
                 .uri("/readyz")
                 .header("host", "192.168.0.10:8081")
                 .body(Body::empty())
@@ -120,7 +124,7 @@ async fn streamed_structured_limit_is_enforced_without_content_length() {
     );
     let r = app
         .oneshot(
-            Request::builder()
+            asking()
                 .method("POST")
                 .uri("/api/v1/test")
                 .header("host", "192.168.0.10:8081")
@@ -148,7 +152,7 @@ async fn malformed_path_rejections_do_not_echo_controlled_values() {
     );
     let r = app
         .oneshot(
-            Request::builder()
+            asking()
                 .uri("/api/v1/test/synthetic-private-marker")
                 .header("host", "192.168.0.10:8081")
                 .body(Body::empty())
@@ -183,7 +187,7 @@ async fn api_fallbacks_are_json_and_preserve_method_allowance() {
     let missing = app
         .clone()
         .oneshot(
-            Request::builder()
+            asking()
                 .uri("/api/v1/synthetic-private-marker")
                 .header("host", "192.168.0.10:8081")
                 .body(Body::empty())
@@ -202,7 +206,7 @@ async fn api_fallbacks_are_json_and_preserve_method_allowance() {
     let method = app
         .clone()
         .oneshot(
-            Request::builder()
+            asking()
                 .uri("/api/v1/test")
                 .header("host", "192.168.0.10:8081")
                 .body(Body::empty())
@@ -225,7 +229,7 @@ async fn api_fallbacks_are_json_and_preserve_method_allowance() {
         let response = app
             .clone()
             .oneshot(
-                Request::builder()
+                asking()
                     .uri(path)
                     .header("host", "192.168.0.10:8081")
                     .body(Body::empty())
@@ -271,7 +275,7 @@ async fn request_deadline_is_bounded_while_upload_uses_its_longer_deadline() {
     let timeout = app
         .clone()
         .oneshot(
-            Request::builder()
+            asking()
                 .uri("/api/v1/slow")
                 .header("host", "192.168.0.10:8081")
                 .header("x-request-id", "synthetic-private-marker")
@@ -293,7 +297,7 @@ async fn request_deadline_is_bounded_while_upload_uses_its_longer_deadline() {
     let numbered = app
         .clone()
         .oneshot(
-            Request::builder()
+            asking()
                 .uri("/api/v1/slow")
                 .header("host", "192.168.0.10:8081")
                 .header("x-request-id", &number)
@@ -306,7 +310,7 @@ async fn request_deadline_is_bounded_while_upload_uses_its_longer_deadline() {
 
     let upload = app
         .oneshot(
-            Request::builder()
+            asking()
                 .method("PUT")
                 .uri(format!("/api/v1/uploads/{}/content", Uuid::new_v4()))
                 .header("host", "192.168.0.10:8081")
@@ -381,7 +385,7 @@ async fn the_files_of_the_screens_are_kept_and_nothing_else_is() {
         let response = app
             .clone()
             .oneshot(
-                Request::builder()
+                asking()
                     .uri(path)
                     .header("host", "192.168.0.10:8081")
                     .body(Body::empty())
@@ -412,7 +416,7 @@ async fn web_v1_refusals_stay_data() {
         let response = app
             .clone()
             .oneshot(
-                Request::builder()
+                asking()
                     .method(method)
                     .uri(path)
                     .header("host", "192.168.0.10:8081")
@@ -448,7 +452,7 @@ async fn an_outage_is_worth_another_try_and_app_answers_keep_their_fields() {
         let response = app
             .clone()
             .oneshot(
-                Request::builder()
+                asking()
                     .uri(path)
                     .header("host", "192.168.0.10:8081")
                     .body(Body::empty())
@@ -474,7 +478,7 @@ async fn a_large_form_of_an_ended_session_is_read_before_it_is_sent_to_sign_in()
     let app = protect(Router::new(), policy(1024 * 1024, 2048));
     let response = app
         .oneshot(
-            Request::builder()
+            asking()
                 .method("POST")
                 .uri("/configurations")
                 .header("host", "192.168.0.10:8081")
@@ -528,7 +532,7 @@ async fn self_nesting_json_is_refused_and_the_next_request_works() {
         let response = app
             .clone()
             .oneshot(
-                Request::builder()
+                asking()
                     .method("POST")
                     .uri("/api/v1/test")
                     .header("host", "192.168.0.10:8081")
@@ -579,7 +583,7 @@ async fn bodies_sent_before_sign_in_are_small() {
         ("/storage/database", cookie, large, 413),
     ] {
         for declared in [false, true] {
-            let mut request = Request::builder()
+            let mut request = asking()
                 .method("POST")
                 .uri(path)
                 .header("host", "192.168.0.10:8081");
@@ -626,7 +630,7 @@ async fn an_app_hears_why_and_what_to_do_beside_the_two_fields_it_always_read() 
             "needs_owner",
         ),
     ] {
-        let request = Request::builder()
+        let request = asking()
             .method("POST")
             .uri(path)
             .header("host", "192.168.0.10:8081");
@@ -666,10 +670,14 @@ fn an_app_left_behind_can_still_update_itself_and_nothing_else() {
         assert!(left_behind(path, &app(None), server(2)), "{path}");
         assert!(left_behind(path, &app(Some("2")), server(3)), "{path}");
         assert!(!left_behind(path, &app(Some("3")), server(3)), "{path}");
-        // No app that was ever made is refused today.
-        assert!(!left_behind(path, &app(None), Contract::SERVER), "{path}");
+        // An app that could go without encryption gets no work any more.
+        for (number, behind) in [(None, true), (Some("1"), true), (Some("2"), false)] {
+            let behind_now = left_behind(path, &app(number), Contract::SERVER);
+            assert_eq!(behind_now, behind, "{path}");
+        }
     }
     for path in [
+        "/api/v1/server-key",
         "/api/v1/updates",
         "/api/v1/updates/5/MuseLens.dmg",
         "/api/v1/agents/a/heartbeat",
@@ -681,6 +689,7 @@ fn an_app_left_behind_can_still_update_itself_and_nothing_else() {
         "/web/v1/photos",
     ] {
         assert!(!left_behind(path, &app(None), server(2)), "{path}");
+        assert!(!left_behind(path, &app(None), Contract::SERVER), "{path}");
     }
 }
 #[tokio::test]
@@ -725,7 +734,7 @@ async fn the_log_names_the_field_that_a_refused_request_breaks() {
         ("/web/v1/named", Some(("conflict", None))),
         ("/named", Some(("conflict", None))),
     ] {
-        let request = Request::builder()
+        let request = asking()
             .uri(path)
             .header("host", "192.168.0.10:8081")
             .header("accept", "application/json")

@@ -30,11 +30,14 @@ const DROPPED = [{ src: 'data:,', score: 0.2, profile: 'demo_haru', post: 'p1', 
 const plan = (computer, name, usernames, more = {}) => ({ computer, set: 1, name, removed: false, every: 'two_weeks', profiles: usernames.map((username, i) => ({ id: i + 1, username, left: false })), due_at: '2027-01-11T15:00:00Z', due: false, late: false, ...more });
 const planned = (own, others = []) => ({ ...all.idle, schedule: { most: 10, sets: 3, now: '2026-12-29T00:00:00Z', busy: false, mine: own ? [own].flat() : [], others } });
 all.scheduled = planned(plan('a', '거실 Mac', ['demo_haru']), [plan('b', '작업실 PC', ['demo_minseo'])]);
+all.newer = { ...all.idle, serverCan: ['name_computer', 'leave_server'] };
+/** In the settings. The status at the top has the word too, and only leads there. */
+const SERVER = /^서버\s*연결됨/;
 /** A state, the screen, and what is pressed there. */
 const PLACES = [
   ['library'], ['login'], ['paused'], ['refused'], ['problem'], ['idle'], ['unconnected'], ['unread'],
   ['working', '캡션'], ['working', '프로필'], ['health', '상태'], ['working', '기록'], ['working', '설정'], ['unconnected', '설정'],
-  ['idle', '설정', '시간 바꾸기'], ['idle', '설정', '버전과 업데이트'], ['idle', '설정', '서버'], ['idle', '설정', '인스타그램'],
+  ['idle', '설정', '시간 바꾸기'], ['idle', '설정', '버전과 업데이트'], ['idle', '설정', SERVER], ['newer', '설정', SERVER], ['idle', '설정', '인스타그램'],
   ['idle', '설정', '받지 않은 사진 보기'], ['idle', '설정', '기준 자세히 정하기'], ['idle', '프로필', '프로필 추가'], ['idle', '프로필', '여러 개 골라 받기'], ['scheduled', '프로필'], ['scheduled', '프로필', '바꾸기'], ['computers'],
 ];
 for (const [state, screen, press] of PLACES)
@@ -45,6 +48,39 @@ for (const [state, screen, press] of PLACES)
     await page.waitForTimeout(400);
     assert.deepEqual(await keyboardTroubles(page), []);
   });
+
+test('the gallery is in the menu, and the screen of the app stays as it is', async (t) => {
+  const page = await open(t, all.idle);
+  const gallery = { type: 'server-screen', screen: 'gallery' };
+  await menu(page, '상태').click();
+  await sent(page);
+  await menu(page, '갤러리').click();
+  assert.deepEqual(await sent(page), [gallery]);
+  await page.keyboard.press('Control+7');
+  assert.deepEqual(await sent(page), [gallery]);
+  assert.equal(await menu(page, '상태').getAttribute('aria-current'), 'page');
+  // The others keep the keys that they had.
+  await page.keyboard.press('Control+6');
+  assert.equal(await menu(page, '설정').getAttribute('aria-current'), 'page');
+});
+
+test('this computer gets another name, and leaves the server only after a second question', async (t) => {
+  const page = await open(t, all.newer);
+  await menu(page, '설정').click();
+  await page.getByRole('button', { name: SERVER }).click();
+  const name = page.getByLabel('이 컴퓨터 이름');
+  const change = page.getByRole('button', { name: '이름 바꾸기' });
+  assert.equal(await change.isDisabled(), true);
+  await name.fill(' 부엌 Mac ');
+  await change.click();
+  assert.deepEqual(await sent(page), [{ type: 'computer-name', name: '부엌 Mac' }]);
+  await page.getByRole('button', { name: '연결 끊기' }).click();
+  const question = page.getByRole('dialog', { name: '이 컴퓨터의 연결을 끊을까요?' });
+  await question.waitFor();
+  assert.deepEqual(await sent(page), []);
+  await question.getByRole('button', { name: '연결 끊기' }).click();
+  assert.deepEqual(await sent(page), [{ type: 'disconnect' }]);
+});
 
 test('a new owner is led from the first screen to the first photo, without a pointer', async (t) => {
   const page = await open(t, all.unconnected, { answers: { GET: { status: 200, body: { total: 0, next_cursor: null, profiles: [] } } } });
@@ -85,6 +121,9 @@ test('the computers stand above the collection, and without news of others the s
   assert.deepEqual(await row.getByRole('listitem').allInnerTexts().then((all) => all.map((text) => text.replace(/\s+/g, ' '))), [
     'MacBook 이 컴퓨터 받는 중 하루 151 / 212개', '랩톱 받는 중 소라 283 / 1,112개', '작업실 PC 받는 중 지우 3 / 350개',
   ]);
+  await page.getByRole('button', { name: '작업실 PC: 일시정지' }).click();
+  assert.equal(await row.getByRole('button').count(), 1, 'only of the one that takes it');
+  assert.deepEqual(await sent(page), [{ type: 'order-computer', computer: 'b', order: 'pause' }]);
   // It is told once what is received now.
   assert.equal(await page.locator('.strip-now').count(), 0);
   // Alone, or with a server from before this.
@@ -185,7 +224,6 @@ test('a set is made from the card, and one of another set only moves when the ow
   await page.getByRole('button', { name: `${names[1]} 이 묶음으로 옮기기` }).click();
   await page.getByText('묶음 2: 2/10개를 골랐습니다').waitFor();
   await page.getByText('한 달마다', { exact: true }).click();
-  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-set.png` });
   await page.getByRole('button', { name: '묶음 저장' }).click();
   assert.deepEqual((await sent(page)).filter(({ type }) => type === 'schedule'), [{ type: 'schedule', names: names.slice(0, 2), every: 'month', set: 2, take: [names[1]], was: { names: [], every: 'two_weeks' } }]);
   // To be received now: what is in a set of this computer can be chosen, and what another one has cannot be moved.
@@ -202,7 +240,6 @@ test('each set of this computer shows its next day, is changed from what it has 
   await page.getByText('1주마다, 다음은 1월 12일').waitFor();
   await page.getByText('1월 12일부터 받을 차례, 1개 남음').waitFor();
   await page.getByText('한 컴퓨터에 묶음은 3개까지입니다').waitFor();
-  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-card.png` });
   await page.getByRole('button', { name: '바꾸기' }).nth(1).click();
   await page.getByText('묶음 2: 1/10개를 골랐습니다').waitFor();
   await page.getByRole('button', { name: '그만두기' }).click();
@@ -226,7 +263,6 @@ test('the sets of a computer that is away can be brought here or end, after a qu
     { type: 'schedule-left', computer: 'b', set: 1, take: true },
     { type: 'schedule-left', computer: 'c', set: 2, take: false },
   ]);
-  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-away.png` });
 });
 
 test('who has which profile shows on the list, before and while others are chosen', async (t) => {
@@ -274,7 +310,6 @@ test('everything on the card is changed right there: what is received now, and t
   const page = await open(t, view);
   await menu(page, '프로필').click();
   const chip = (list, name) => page.getByRole('list', { name: list }).getByRole('listitem').filter({ hasText: name });
-  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-edit.png` });
   await chip('이 Mac, 지금 받기', 'demo_jiwoo').getByRole('button', { name: /빼기/ }).click();
   await chip('이 Mac, 묶음 1', 'demo_yuna').getByRole('button', { name: /빼기/ }).click();
   await chip('다른 PC, 묶음 1', 'demo_minseo').getByRole('button', { name: /빼기/ }).click();
@@ -286,7 +321,6 @@ test('everything on the card is changed right there: what is received now, and t
   ]);
   // One that two of them have leaves the side that the owner says.
   await chip('이 Mac, 지금 받기', 'demo_haru').getByRole('button', { name: '다른 PC도 고름' }).click();
-  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-twice.png` });
   await page.getByRole('dialog').getByRole('button', { name: '이 Mac, 지금 받기에서 빼기' }).waitFor();
   await page.getByRole('dialog').getByRole('button', { name: '다른 PC, 묶음 1에서 빼기' }).click();
   assert.deepEqual(await sent(page), [{ type: 'schedule', names: ['demo_minseo'], every: 'two_weeks', set: 1, computer: 'b', was: two }]);
@@ -294,7 +328,6 @@ test('everything on the card is changed right there: what is received now, and t
   await page.locator('.share').filter({ hasText: '지금 받기' }).getByRole('button', { name: '바꾸기' }).click();
   await page.getByText('지금 받기: 2/10개를 골랐습니다').waitFor();
   await page.getByRole('list', { name: '받는 순서' }).getByRole('button', { name: /앞으로/ }).click();
-  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-order.png` });
   await page.getByRole('button', { name: '이대로 받기' }).click();
   assert.deepEqual(await sent(page), [{ type: 'change-chosen', names: ['demo_haru', 'demo_jiwoo'], was }]);
   await page.locator('section[aria-label="다른 PC"]').getByRole('button', { name: '바꾸기' }).click();

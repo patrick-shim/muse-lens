@@ -3,21 +3,29 @@
 [서버](server.md)가 켜져 있어야 합니다. 앱은 [가장 새 릴리스](https://github.com/patrick-shim/muse-lens/releases/latest)에서
 받습니다. 서버 화면의 **컴퓨터**에 앱을 받는 버튼이 보이면 거기서 받아도 같습니다.
 
-앱에 아직 Apple과 Microsoft의 확인을 받은 서명이 없어, 처음 열 때 한 번 직접 허락해야 합니다. 꼭 위의 두
-곳에서 받은 파일에만 하세요.
+앱에 Apple과 Microsoft의 확인을 받은 서명이 없어, 처음 열 때 컴퓨터가 막습니다. 아래처럼 한 번 직접
+허락하면 됩니다. **꼭 위의 두 곳에서 받은 파일에만 하세요.** 다른 곳에서 받은 파일이면 지우고 다시 받으세요.
 
 ## Mac에 설치하기
 
 1. `MuseLens-…-mac-arm64.dmg`를 열고 MuseLens를 응용 프로그램 폴더로 옮깁니다.
 2. 응용 프로그램 폴더에서 MuseLens를 엽니다. 확인할 수 없는 앱이라는 창이 뜨면 휴지통으로 옮기지 말고 닫습니다.
 3. **시스템 설정 → 개인정보 보호 및 보안**의 아래쪽에서 MuseLens 옆의 **그래도 열기**를 누르고 Mac의
-   비밀번호를 넣습니다. 다음부터는 그냥 열립니다.
+   로그인 암호를 넣습니다. 다음부터는 그냥 열립니다.
+
+**그래도 열기**는 앱을 열어 본 뒤 한 시간쯤만 보입니다. 없으면 2번부터 다시 하세요.
+([Apple의 안내](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unidentified-developer-mh40616/mac))
 
 ## Windows에 설치하기
 
 1. `MuseLens-Windows-Setup.exe`를 엽니다. Intel, AMD, ARM PC 모두 같은 파일입니다.
 2. "Windows의 PC 보호" 창이 뜨면 **추가 정보**를 누르고 **실행**을 누릅니다.
 3. 설치가 끝나면 앱이 열립니다. 관리자 권한은 필요 없고, 지금 로그인한 사용자에게만 설치됩니다.
+
+**실행**이 없고 **스마트 앱 컨트롤**이 막았다고 나오면 그 PC에는 바로 설치할 수 없습니다. 스마트 앱 컨트롤에는 앱
+하나만 허락하는 방법이 없고, 끄면 PC 전체의 보호가 약해집니다. 그래도 쓰려면 먼저
+[Microsoft의 안내](https://support.microsoft.com/ko-kr/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)를 읽고
+정하세요. 다른 컴퓨터에 설치하는 편이 안전합니다.
 
 ## 서버에 연결하기
 

@@ -7,6 +7,7 @@ mod cleanup;
 mod computers;
 mod gallery;
 mod library;
+mod own_computer;
 mod pages;
 mod password;
 mod phones;
@@ -27,6 +28,7 @@ pub(crate) use computers::routes as computer_routes;
 pub use gallery::{GalleryState, Pictures};
 pub(crate) use gallery::{Ready, routes as gallery_routes};
 pub use library::{AppLibrary, Originals, library_router};
+pub use own_computer::{OwnComputer, own_computer_router};
 pub use profiles::{AppProfiles, app_router};
 pub use records_check::RecordsCheckState;
 pub(crate) use records_check::routes as records_check_routes;
@@ -226,3 +228,5 @@ pub(crate) fn home_routes() -> Routes<WebV1State> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::NoBoard;

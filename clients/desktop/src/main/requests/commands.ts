@@ -73,6 +73,7 @@ const CHECKS: { readonly [T in Kind]: (input: Input, type: T) => Command | undef
   report: bare,
   'caption-check': bare,
   'count-anew': bare,
+  disconnect: bare,
   'caption-refresh': bare,
   'photo-trial-stop': bare,
   // `confirmed` is never taken from a request: see control.ts.
@@ -168,6 +169,15 @@ const CHECKS: { readonly [T in Kind]: (input: Input, type: T) => Command | undef
   'caption-name': (input, type) => {
     const { address, name: called } = input;
     return only(input, 'address', 'name') && text(address, 2048) && text(called, 40) ? { type, address, name: called.trim() } : undefined;
+  },
+  'computer-name': (input, type) => {
+    const { name: called } = input;
+    return only(input, 'name') && text(called, 64) && called.trim() ? { type, name: called.trim() } : undefined;
+  },
+  'order-computer': (input, type) => {
+    const { computer, order } = input;
+    if (!only(input, 'computer', 'order') || typeof computer !== 'string' || !UUID.test(computer)) return undefined;
+    return oneOf(order, ['pause', 'resume', 'update'] as const) ? { type, computer, order } : undefined;
   },
   'photo-choice': (input, type) => {
     const { choice, from } = input;

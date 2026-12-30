@@ -2,7 +2,8 @@ import { COMPUTER } from '../../host/base/computer';
 import { isActive } from '../../host/base/run-presentation';
 import { ticks } from '../../host/base/ticks';
 import type { Host, HostState, Live } from '../../host/base/types';
-import type { AppView, Command, CommandAnswer, ProfileRequest } from '../../shared/view';
+import { ownState } from '../../shared/computers';
+import type { AppView, Command, CommandAnswer, Feature, ProfileRequest } from '../../shared/view';
 import { TRIALS } from '../../../../../server/generated/situations';
 import { Own } from '../base/own';
 import { CaptionChanges } from '../captions/caption-changes';
@@ -18,6 +19,7 @@ import { Computers } from '../server/computers';
 import { Directory } from '../server/directory';
 import { Health } from '../server/health';
 import { Library } from '../server/library';
+import { Telling } from '../server/telling';
 import { ServerVersions } from '../server/versions';
 import type { Updater } from '../upkeep/updater';
 import { ByHand } from './by-hand';
@@ -32,6 +34,8 @@ import { InTurn } from './in-turn';
 import { LivePhotos } from './live-photos';
 import { Login } from './login';
 import { chooses, DONE, NOTHING, Orders } from './orders';
+import { COMMANDS, ELSEWHERE, OtherComputers } from './order-computer';
+import { changesOwnComputer, stands, whyNot } from './own-computer';
 import { OwnersPage } from './owners-page';
 import type { Parts } from './parts';
 import { isCutOff, noScreen, UNCONNECTED } from './refusals';
@@ -42,13 +46,14 @@ import { quiet, works } from './standing';
 import { goesBack, wayBack } from './way-back';
 import { wholeView, type Known } from './whole-view';
 
+const MOVED = '서버의 새 주소로 바꿨습니다. 전에 연결한 그 서버라 다시 수락하지 않아도 됩니다.';
 /** How often the program that writes captions is looked at. It only reads small files. */
 const LOOK = 1_000;
 const PREPARES = '서버에서 설정을 받고 있습니다. 받으면 바로 시작합니다.';
 /** No address and no code of a server is longer. */
 const ADDRESS = 512;
 /** With these the owner decides about the work, so nothing planned before holds any more. */
-const DECIDES: readonly Command['type'][] = ['collect', 'pause', 'resume', 'retry', 'stop', 'cancel-wait', 'select-profile', 'switch-profile', 'all-profiles', 'collect-chosen', 'switch-account', 'enroll', 'open-instagram'];
+const DECIDES: readonly Command['type'][] = ['collect', 'pause', 'resume', 'retry', 'stop', 'cancel-wait', 'select-profile', 'switch-profile', 'all-profiles', 'collect-chosen', 'switch-account', 'enroll', 'disconnect', 'open-instagram'];
 
 /** With these the owner has something collected, so the turns of the sets come again too. */
 const COLLECTS: readonly Command['type'][] = ['collect', 'resume', 'retry', 'collect-chosen'];
@@ -80,6 +85,8 @@ export class EngineBackend {
   readonly #bySchedule: BySchedule;
   readonly #health: Health;
   readonly #computers: Computers;
+  readonly #telling: Telling;
+  readonly #others: OtherComputers;
   readonly #seen: () => boolean;
   readonly #dropped: Dropped | undefined;
   readonly #trial: PhotoTrial | undefined;
@@ -98,13 +105,14 @@ export class EngineBackend {
   readonly #rest = new Rest();
   /** The judged photos that the owner looks through. */
   readonly review: Review;
+  readonly #ownComputer: Parameters<typeof changesOwnComputer>[1];
   readonly #report: () => Promise<boolean>;
   readonly #openServer: NonNullable<Parts['openServer']>;
   readonly #looking: ReturnType<typeof setInterval>;
   /** Until when the last seen wait for a limit goes. */
   #limited: string | undefined;
 
-  constructor({ updater, ask = async () => ({ status: 0 }), askLibrary = async () => ({ status: 0 }), askVersion = async () => ({ status: 0 }), pictures, judged, dropped, trial, settings = new AppSettings(), own = new Own(), collections = new Collections(), network = () => true, seen = () => true, room = async () => true, report = async () => false, openServer = async () => undefined, logs }: Parts = {}) {
+  constructor({ updater, ask = async () => ({ status: 0 }), askLibrary = async () => ({ status: 0 }), askVersion = async () => ({ status: 0 }), pictures, judged, dropped, trial, settings = new AppSettings(), own = new Own(), collections = new Collections(), network = () => true, seen = () => true, room = async () => true, report = async () => false, openServer = async () => undefined, ordered = (command) => this.command(command), logs }: Parts = {}) {
     this.#updater = updater;
     this.#versions = new ServerVersions(askVersion, () => {
       this.#updater?.server(this.#versions.now.serverBuild);
@@ -194,7 +202,43 @@ export class EngineBackend {
       sent: () => this.#captionWatch.sent(this.host),
     });
     this.#health = new Health(askLibrary, () => this.#emit(), () => this.#versions.again());
-    this.#computers = new Computers(askLibrary, () => this.#emit());
+    this.#computers = new Computers(askLibrary, () => {
+      const called = this.#computers.own;
+      if (called) this.#own.change({ called });
+      this.#others.follow();
+      this.#emit();
+    });
+    const can = (feature: Feature) => this.#versions.now.can?.includes(feature) ?? false;
+    this.#others = new OtherComputers({
+      ask: askLibrary,
+      said: this.#said,
+      computers: () => this.view().computers,
+      refused: () => stands('order_computer', { host, can, said: this.#said }),
+      why: whyNot,
+      news: () => this.#computers.now(),
+    });
+    this.#telling = new Telling({
+      own: this.#own,
+      ask: askLibrary,
+      heard: () => this.#phase === 'ready' && can('say_state'),
+      state: () => ownState(this.view()),
+      carry: async (order) => {
+        const answer = await ordered(COMMANDS[order]);
+        if (answer.ok) this.tell(ELSEWHERE[order]);
+        return answer;
+      },
+    });
+    this.#ownComputer = {
+      ask: askLibrary,
+      host,
+      view: () => this.view(),
+      can,
+      others: this.#others,
+      own,
+      orders: this.#orders,
+      said: this.#said,
+      news: () => this.#computers.now(),
+    };
     this.#looking = setInterval(() => this.#look(), LOOK);
     this.#looking.unref();
     this.#directory = new Directory(ask, (another) => {
@@ -269,6 +313,7 @@ export class EngineBackend {
     const vain = askedInVain(state);
     if (vain !== undefined) this.#own.change({ unconnected: vain ?? undefined });
     const { phase } = state.connection;
+    if (phase === 'enrolling') this.#own.change({ left: undefined });
     // Each time the connection is found good, as the server may have been renewed meanwhile.
     if (phase === 'ready' && this.#phase !== 'ready') {
       void this.#directory.read();
@@ -276,8 +321,11 @@ export class EngineBackend {
       void this.#schedule.begin();
       this.#health.again();
       this.#computers.again();
+      this.#telling.again();
+      this.#own.change({ left: undefined });
       this.#versions.begin();
       void this.#settings.connected();
+      if (this.#phase === 'enrolling' && state.connection.moved) this.tell(MOVED);
     }
     if (phase === 'enrolling' && this.#phase !== 'enrolling') this.#settings.connects();
     if (phase === 'error' && this.#phase !== 'error') this.#lost = ticks.now();
@@ -313,6 +361,7 @@ export class EngineBackend {
     // Also while the connection is lost, as the answer says what of the server is away.
     if (host.controller.enrolled) void this.#health.look();
     if (host.controller.enrolled && this.#seen()) void this.#computers.look();
+    void this.#telling.look();
     if (this.#phase === 'ready') {
       this.#captions.follow();
       void this.#library.look();
@@ -400,7 +449,8 @@ export class EngineBackend {
     const changes =
       changesSetting(command, (name, value) => this.#set(name, value)) ??
       changesLibrary(command, back, { library: this.#library, host: () => this.host, said: this.#said, rest: this.#rest }) ??
-      changesCaptionComputer(command, this.#captions, this.host, () => this.#emit());
+      changesCaptionComputer(command, this.#captions, this.host, () => this.#emit()) ??
+      changesOwnComputer(command, this.#ownComputer);
     if (changes) return changes;
     switch (command.type) {
       case 'dismiss':

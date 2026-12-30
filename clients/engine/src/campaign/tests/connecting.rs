@@ -568,6 +568,12 @@ async fn a_computer_with_a_key_of_before_stays_connected() {
         assert_eq!(world.asks(anew).await.1.unwrap(), 0);
         world.works();
     }
+    // The server is found at another address. Nobody has to accept anything there.
+    let mut gone = bootstrap::load(&world.path).unwrap();
+    gone.control_plane.api_url = "http://127.0.0.1:9".into();
+    crate::campaign::enrollment::keep(&world.path, gone).unwrap();
+    assert_eq!(world.asks(true).await.1.unwrap(), 0);
+    world.works();
     assert!(world.desk().asked.is_empty());
 }
 

@@ -10,7 +10,7 @@ import type { Pictures } from '../photos/pictures';
 import type { AskServer } from '../server/server-routes';
 import type { Updater } from '../upkeep/updater';
 import type { AskVersion } from '../server/versions';
-import type { ProfileAnswer, ServerScreen } from '../../shared/view';
+import type { Command, CommandAnswer, ProfileAnswer, ServerScreen } from '../../shared/view';
 
 /** What the backend works with beside the host. All of it can be left out. */
 export type Parts = {
@@ -34,6 +34,8 @@ export type Parts = {
   seen?: () => boolean;
   /** Makes the report of `muselens app report` and shows where it lies. */
   report?: () => Promise<boolean>;
+  /** Carries out what this computer is asked for from elsewhere, and writes down that it came from there. */
+  ordered?: (command: Command) => Promise<CommandAnswer>;
   /** What goes into the log of the server. */
   logs?: Pick<CentralLog, 'view'>;
   /** Whether its disk has room for the work. */

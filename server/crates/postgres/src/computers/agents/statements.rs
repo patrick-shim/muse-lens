@@ -42,6 +42,11 @@ pub(super) const TOUCH: &str = "UPDATE library.clients credentials SET last_seen
  AND credentials.kind='credential' AND credentials.client_id=agents.id AND credentials.client_id=$1 AND credentials.token_sha256=$2 AND credentials.revoked_at IS NULL AND(credentials.expires_at IS NULL OR credentials.expires_at>clock_timestamp())AND agents.enabled RETURNING agents.id,agents.name,agents.os_name,agents.protocol_version::bigint AS protocol_version,agents.capabilities";
 pub(super) const RUNS: &str = "UPDATE library.clients SET app_version=$2 WHERE kind='desktop' AND id=$1 AND revoked_at IS NULL AND app_version IS DISTINCT FROM $2";
 pub(super) const HEARTBEAT: &str = "UPDATE library.clients SET app_version=$1,protocol_version=$2,capabilities=$3,last_seen_at=clock_timestamp()WHERE kind='desktop' AND revoked_at IS NULL AND id=$4 AND enabled RETURNING clock_timestamp() AS now,old.capabilities AS before,name";
+/// Unless another one has that name.
+pub(crate) const RENAME: &str = "UPDATE library.clients SET name=$2 WHERE id=$1 AND kind='desktop'
+ AND NOT EXISTS(SELECT FROM library.clients other WHERE other.kind='desktop' AND other.id<>$1
+  AND library.portable_key(other.name)=library.portable_key($2))";
+pub(super) const NAME: &str = "SELECT name FROM library.clients WHERE kind='desktop' AND id=$1";
 /// Numbered like the name of a new computer when another one has it.
 pub(super) const GIVE_NAME: &str = "UPDATE library.clients SET name=(SELECT label
  FROM(SELECT n,CASE n WHEN 1 THEN $2 ELSE rtrim(left($2,63-char_length(n::text)))||' '||n END AS label

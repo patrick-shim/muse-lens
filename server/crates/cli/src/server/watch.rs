@@ -28,17 +28,6 @@ pub(super) struct Watch {
     timeout: u64,
 }
 
-fn problem_label(problem: &Value) -> String {
-    let kind = &problem["kind"];
-    serde_json::from_value(kind.clone()).map_or_else(
-        |_| text(kind),
-        |kind| {
-            let label = situations::problem(kind).label;
-            label.replace("{count}", &text(&problem["count"]))
-        },
-    )
-}
-
 pub(super) fn rests(row: &Value) -> String {
     let reason = &row["waiting"]["reason"];
     serde_json::from_value(reason.clone()).map_or_else(
@@ -93,7 +82,7 @@ fn words(progress: &Value) -> String {
         "문제",
         show::table(
             &[
-                ("종류", &|row| problem_label(row)),
+                ("종류", &show::problem_label),
                 ("프로필", &|row| text(&row["username"])),
                 ("수", &|row| text(&row["count"])),
                 ("언제", &|row| text(&row["at"])),
@@ -230,6 +219,8 @@ mod tests {
             "problems": [
                 {"kind": "database_certificate", "count": 5},
                 {"kind": "database_certificate_ended", "count": 0},
+                {"kind": "duplicates_wait", "count": 7,
+                 "said": {"label": "겹친 사진 {count}장", "title": "겹친 사진이 있습니다", "text": "살펴봐 주세요."}},
             ],
             "computers": [{"name": "mac", "waiting": {"reason": "rest"}}],
         }));
@@ -237,6 +228,7 @@ mod tests {
         assert!(said.contains("reason_of_a_newer_server"), "{said}");
         assert!(said.contains("DB 인증서 5일 남음"), "{said}");
         assert!(said.contains("DB 인증서 만료"), "{said}");
+        assert!(said.contains("겹친 사진 7장"), "{said}");
         assert!(said.contains("잠깐 쉬는 시간입니다"), "{said}");
     }
 }

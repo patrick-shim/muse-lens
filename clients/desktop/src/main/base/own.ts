@@ -29,6 +29,12 @@ export type OwnState = {
   atLogin?: boolean;
   /** Why asking to be connected came to nothing, until this computer asks again. */
   unconnected?: Situation | undefined;
+  /** What the server calls this computer. It is proposed when it asks to be connected again. */
+  called?: string | undefined;
+  /** The owner disconnected this computer here, so that the server refuses it is no fault. */
+  left?: true | undefined;
+  /** The update that this computer was asked for from elsewhere. The app may end before it can tell so. */
+  updating?: string | undefined;
   /** The owner was told once that the app goes on without its window. */
   toldAboutClose?: true;
   /** Files that could not be read, until the owner has seen it. */
@@ -68,6 +74,9 @@ export class Own {
       names: isFields(kept.names) ? Object.fromEntries(Object.entries(kept.names).filter((entry): entry is [string, string] => typeof entry[1] === 'string')) : {},
       ...(typeof kept.atLogin === 'boolean' ? { atLogin: kept.atLogin } : {}),
       ...(typeof kept.unconnected === 'string' && isSituation(kept.unconnected) ? { unconnected: kept.unconnected } : {}),
+      ...(typeof kept.called === 'string' && kept.called ? { called: kept.called } : {}),
+      ...(kept.left === true ? { left: true as const } : {}),
+      ...(typeof kept.updating === 'string' ? { updating: kept.updating } : {}),
       ...(kept.toldAboutClose === true ? { toldAboutClose: true as const } : {}),
       ...(Array.isArray(kept.unread) && kept.unread.some(isUnread) ? { unread: kept.unread.filter(isUnread) } : {}),
     };

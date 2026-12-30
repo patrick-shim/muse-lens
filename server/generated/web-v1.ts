@@ -440,10 +440,16 @@ export interface CleanupAnswer {
 }
 
 export interface Computer {
+  id?: string | null;
   last_seen?: string | null;
   name: string;
   /** It asked the server within the last two minutes. */
   online: boolean;
+  /**
+   * What its app says of itself, also what the records do not know, as that it needs a login.
+   * Absent while the app is closed or from before this.
+   */
+  said?: ComputerSaid | null;
   /** The version of the app on it, as it told it last. */
   version?: string | null;
   /** Set while the shared pace of its Instagram login makes it wait. */
@@ -461,12 +467,33 @@ export interface ComputerNow {
   name: string;
   /** It asked the server within the last two minutes. */
   online: boolean;
+  /** What it was asked to do last, for some minutes. */
+  ordered?: LastOrder | null;
   /** It is the one that asks. */
   own: boolean;
+  /**
+   * What its app says of itself, also what the records do not know, as that it needs a login.
+   * Absent while the app is closed or from before this.
+   */
+  said?: ComputerSaid | null;
   /** Set while the shared pace of its Instagram login makes it wait. */
   waiting?: ComputerWait | null;
   /** What it collects, or collected last and has not finished. */
   work?: ComputerWork | null;
+}
+
+/** The same as somebody at that computer can press. It never gets around a limit. */
+export type ComputerOrder = "pause" | "resume" | "update";
+
+/** What a computer said of itself in the last minute. */
+export interface ComputerSaid {
+  stands: ComputerStands;
+  /** What it can be asked to do just now. */
+  takes: ComputerOrder[];
+  /** For the owner, as its own screen says it. */
+  words: string;
+  /** Absent while it has nothing in hand. */
+  work?: SaidWork | null;
 }
 
 export interface ComputerSettings {
@@ -476,6 +503,9 @@ export interface ComputerSettings {
   name: string;
   settings: Record<string, AppSettingValue>;
 }
+
+/** How the work of a computer stands. Its words say more. */
+export type ComputerStands = "working" | "idle" | "resting" | "stopped" | "needs_you";
 
 export interface ComputerWait {
   /** Which limit it is, if it is one of these. */
@@ -521,7 +551,14 @@ export interface ConnectedComputer {
   id: string;
   last_seen?: string | null;
   name: string;
+  /** What it was asked to do last, for some minutes. */
+  ordered?: LastOrder | null;
   os_name: string;
+  /**
+   * What its app says of itself, also what the records do not know, as that it needs a login.
+   * Absent while the app is closed or from before this.
+   */
+  said?: ComputerSaid | null;
   /**
    * So many sets of profiles that it collects from by itself. They stay when it is
    * disconnected, until the owner says what becomes of them.
@@ -686,6 +723,11 @@ export interface GalleryPhoto {
 /** Which photos a list shows. The days are those of the server. */
 export type GalleryView = "all" | "today" | "week" | "month" | "without_caption" | "corrected" | "added" | "removed";
 
+export interface GivenOrder {
+  id: string;
+  order: ComputerOrder;
+}
+
 export type HealthPart = "database" | "backup" | "server" | "archive" | "captions";
 
 export type HealthTone = "ok" | "warn" | "bad";
@@ -755,6 +797,20 @@ export interface LargerPhotos {
   /** Only what was collected from then on. */
   since: string;
 }
+
+/** What a computer was asked to do last, for some minutes. */
+export interface LastOrder {
+  at: string;
+  order: ComputerOrder;
+  state: OrderState;
+  words?: string | null;
+}
+
+/**
+ * A connected computer disconnects itself. Its sets stay until the owner says what becomes of
+ * them. To come back it asks again, and is the same computer.
+ */
+export type LeaveServer = Record<string, never>;
 
 export interface LeftOut {
   photos: number;
@@ -838,6 +894,12 @@ export interface MaintenanceChange {
 /** Where the work stands. */
 export type MaintenanceState = "working" | "stopping" | "stopped" | "starting";
 
+/** Gives a computer another name. */
+export interface NameComputer {
+  name: string;
+  request_id: string;
+}
+
 /** A release that is not installed yet. */
 export interface NextRelease {
   build: number;
@@ -863,6 +925,26 @@ export interface Opened {
   lists: number;
   /** Posts, and everything that the owner opened by hand. */
   posts: number;
+}
+
+/** `POST /api/v1/computers/{id}/order` and `POST /web/v1/computers/{id}/order`. */
+export interface OrderComputer {
+  order: ComputerOrder;
+  request_id: string;
+}
+
+export interface OrderEnded {
+  done: boolean;
+  id: string;
+  /** Why it was not done, for the owner. */
+  words?: string | null;
+}
+
+export type OrderState = "waiting" | "done" | "refused" | "unheard";
+
+/** A connected computer names itself. The answer has the name as it is kept. */
+export interface OwnName {
+  name: string;
 }
 
 /** Why the shared pace makes a computer wait. */
@@ -1030,10 +1112,22 @@ export interface Problem {
   /** Some of the files, below the folder of the photos. */
   files?: string[];
   kind: ProblemKind;
+  /** The words for it, for an app or a page from before this kind. Only an answer has them. */
+  said?: ProblemSaid | null;
   username?: string | null;
 }
 
 export type ProblemKind = "failed_job" | "failed_photos" | "archive" | "database_certificate" | "database_certificate_ended" | "database_full" | "database_read_only" | "kept_names" | "backup_overdue" | "server_disk_full" | "archive_full" | "work_stuck" | "skipped_posts" | "damaged_photos" | "missing_files" | "damaged_files" | "small_photos" | "archive_slow" | "backup_copy_overdue" | "archive_check_failed" | "chosen_late" | "records_broken" | "database_unsafe" | "backup_unproven" | "archive_of_another";
+
+/** As in `base/situations`. `{who}` is the profile and `{count}` the number. */
+export interface ProblemSaid {
+  /** Fits in a column. */
+  label: string;
+  text: string;
+  title: string;
+  /** The owner is notified once it has lasted so many minutes. Absent: never. */
+  told_after?: number | null;
+}
 
 export interface Profile {
   folder?: string | null;
@@ -1189,6 +1283,14 @@ export interface RunningJob {
   username: string;
 }
 
+/** What a computer has in hand, with the numbers that its own screen shows. */
+export interface SaidWork {
+  /** The posts that are done and how many there are. Absent until the list was read. */
+  post?: number | null;
+  posts?: number | null;
+  username: string;
+}
+
 export interface SamePage {
   next_cursor?: string | null;
   photos: SamePhoto[];
@@ -1221,6 +1323,17 @@ export interface SamePlan {
   total: number;
 }
 
+/** `PUT /api/v1/computers/own/state`, a few times a minute and when something changed. */
+export interface SayState {
+  /** What became of the order that an earlier answer brought. */
+  ended?: OrderEnded | null;
+  stands: ComputerStands;
+  takes?: ComputerOrder[];
+  words: string;
+  /** Absent while it has nothing in hand. */
+  work?: SaidWork | null;
+}
+
 /** For an app that is connected already, so that it can move there without being connected anew. */
 export interface SecureAddress {
   /** The whole address, as `https://nas.home:8443`. */
@@ -1239,6 +1352,10 @@ export interface SecureAddress {
 export interface ServerHealth {
   parts: PartHealth[];
   problems: Problem[];
+}
+
+export interface ServerLeft {
+  disconnected: boolean;
 }
 
 /** `GET /web/v1/update`: the version of this server and its next one. */
@@ -1396,6 +1513,11 @@ export interface SpeedState {
    * told it for each login.
    */
   used: Used[];
+}
+
+/** The answer. The same order comes again until the computer says what became of it. */
+export interface StateHeard {
+  order?: GivenOrder | null;
 }
 
 /** Send one file of a photo to the trash. */

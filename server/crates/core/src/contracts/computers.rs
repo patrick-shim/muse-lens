@@ -1,6 +1,9 @@
 //! Wire types of connecting a computer. An app asks under `/api/v1/connections`. The owner
 //! answers under `/web/v1/computers`, open at home only.
-use super::{Timestamp, Validate};
+use super::{
+    Timestamp, Validate,
+    orders::{ComputerSaid, LastOrder},
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -105,6 +108,13 @@ pub struct ConnectedComputer {
     pub since: Timestamp,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_seen: Option<Timestamp>,
+    /// What its app says of itself, also what the records do not know, as that it needs a login.
+    /// Absent while the app is closed or from before this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said: Option<ComputerSaid>,
+    /// What it was asked to do last, for some minutes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ordered: Option<LastOrder>,
 }
 /// A computer that asks to be connected.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -174,6 +184,28 @@ pub struct DisconnectComputer {
     /// They end, and any computer can choose their profiles.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub sets_end: bool,
+}
+/// Gives a computer another name.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NameComputer {
+    pub request_id: Uuid,
+    pub name: String,
+}
+/// A connected computer names itself. The answer has the name as it is kept.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OwnName {
+    pub name: String,
+}
+/// A connected computer disconnects itself. Its sets stay until the owner says what becomes of
+/// them. To come back it asks again, and is the same computer.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LeaveServer {}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ServerLeft {
+    pub disconnected: bool,
 }
 /// Declines a request.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]

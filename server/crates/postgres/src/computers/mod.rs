@@ -2,5 +2,6 @@
 pub mod admin_sessions;
 pub mod agents;
 pub mod app_settings;
+pub mod board;
 pub mod connections;
 pub mod phones;

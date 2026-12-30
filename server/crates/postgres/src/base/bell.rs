@@ -37,9 +37,25 @@ impl Bell {
     }
 }
 async fn listen(pool: PgPool, rung: watch::Sender<()>) {
+    // It may have rung before, or while the connection was lost.
+    let ring = || rung.send_replace(());
+    listen_on(&pool, CHANNEL, ring, |_| ring()).await;
+}
+
+/// Hears what is told on one channel for as long as the program runs. `begins` is called each time
+/// the connection is there again: what was told meanwhile is lost.
+pub(crate) async fn listen_on(
+    pool: &PgPool,
+    channel: &'static str,
+    begins: impl Fn() + Send + Sync,
+    heard: impl Fn(&str) + Send + Sync,
+) {
     let mut backoff = Backoff::new(Duration::from_secs(2), Duration::from_secs(60));
     loop {
-        if hear(&pool, &rung, &mut backoff).await.is_err() {
+        if hear(pool, channel, &begins, &heard, &mut backoff)
+            .await
+            .is_err()
+        {
             tracing::debug!(
                 event = "bell_silent",
                 stage = "bell",
@@ -49,16 +65,23 @@ async fn listen(pool: PgPool, rung: watch::Sender<()>) {
         }
     }
 }
-/// Hears the rings of one connection until it was quiet for long.
-async fn hear(pool: &PgPool, rung: &watch::Sender<()>, backoff: &mut Backoff) -> sqlx::Result<()> {
+/// Hears one connection until it was quiet for long.
+async fn hear(
+    pool: &PgPool,
+    channel: &str,
+    begins: &(impl Fn() + Send + Sync),
+    heard: &(impl Fn(&str) + Send + Sync),
+    backoff: &mut Backoff,
+) -> sqlx::Result<()> {
     let mut listener = PgListener::connect_with(pool).await?;
-    listener.listen(CHANNEL).await?;
+    listener.listen(channel).await?;
     backoff.reset();
-    // It may have rung before, or while the connection was lost.
-    rung.send_replace(());
-    while let Ok(heard) = tokio::time::timeout(QUIET, listener.try_recv()).await {
-        heard?;
-        rung.send_replace(());
+    begins();
+    while let Ok(told) = tokio::time::timeout(QUIET, listener.try_recv()).await {
+        match told? {
+            Some(told) => heard(told.payload()),
+            None => begins(),
+        }
     }
     Ok(())
 }

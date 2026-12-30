@@ -2,6 +2,7 @@
 //! and its key opens the server from then on. A computer with a key of before stays connected.
 use muselens_core::{
     ErrorKind,
+    computers::board::{Asker, ComputerBoard as _},
     computers::connecting::{
         ComputerDesk, ConnectionDesk, ConnectionKey, machine_hash, six_digits,
     },
@@ -10,11 +11,13 @@ use muselens_core::{
     contracts::{
         agents::{AgentHeartbeatRequest, EnrollmentRequest, EnrollmentRequestOsName},
         computers::{ConnectedComputer, ConnectionAsk, ConnectionState, NumberSaid},
+        orders::{ComputerOrder, ComputerStands, GivenOrder, OrderEnded, OrderState, SayState},
     },
     services::control::{AgentAdministration, Agents, AuthenticationMode},
 };
 use muselens_postgres::computers::{
     agents::{AgentAdministrationRepository, AgentRepository},
+    board::SharedBoard,
     connections::Connections,
 };
 use serde_json::json;
@@ -23,6 +26,9 @@ use sqlx::{
     postgres::{PgConnectOptions, PgPoolOptions, PgSslMode},
 };
 use uuid::Uuid;
+
+/// Both tests count who waits, in the same database.
+static ALONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 async fn fixture() -> PgPool {
     let socket = std::env::var_os("MUSELENS_COMPACT_FIXTURE_SOCKET")
@@ -68,6 +74,7 @@ fn asking(name: &str, number: u8) -> Asking {
 #[ignore = "Requires explicit disconnected PostgreSQL 18 compact fixture socket"]
 async fn a_computer_asks_and_is_connected_once_the_owner_accepted() {
     use ConnectionState::*;
+    let _alone = ALONE.lock().await;
     let pool = fixture().await;
     let desk = Connections::new(pool.clone());
     let agents = AgentRepository::new(pool.clone(), 1, vec![7; 32]).unwrap();
@@ -229,6 +236,7 @@ async fn a_computer_asks_and_is_connected_once_the_owner_accepted() {
 #[tokio::test]
 #[ignore = "Requires explicit disconnected PostgreSQL 18 compact fixture socket"]
 async fn a_machine_that_was_wiped_goes_on_as_the_computer_that_it_was() {
+    let _alone = ALONE.lock().await;
     let pool = fixture().await;
     let desk = Connections::new(pool.clone());
     let owner = AgentAdministrationRepository::new(pool.clone());
@@ -319,6 +327,8 @@ async fn a_machine_that_was_wiped_goes_on_as_the_computer_that_it_was() {
     assert_eq!((new, known.is_none()), (back, true));
     assert_eq!(named(back).await.name, "Bought");
     a_computer_with_the_name_of_an_earlier_app_gets_its_own(&pool).await;
+    a_computer_gets_another_name_and_leaves_by_itself(&pool).await;
+    what_one_process_hears_the_other_knows(&pool).await;
 }
 
 /// Not a test of its own: the one before counts the computers.
@@ -416,4 +426,134 @@ async fn a_computer_with_the_name_of_an_earlier_app_gets_its_own(pool: &PgPool) 
         (version(chosen), version(first)),
         ("0.00.55".into(), "1".into())
     );
+}
+
+/// Not a test of its own, as the one before.
+async fn a_computer_gets_another_name_and_leaves_by_itself(pool: &PgPool) {
+    let desk = Connections::new(pool.clone());
+    let owner = AgentAdministrationRepository::new(pool.clone());
+    let agents = AgentRepository::new(pool.clone(), 1, vec![7; 32]).unwrap();
+    let connects = async |name: &str, number: u8| {
+        let mut one = asking(name, number);
+        let machine = machine_hash(&Uuid::from_u128(8_000).to_string());
+        if number > 71 {
+            one.asked.capabilities = json!({"machine": machine});
+        }
+        desk.ask(&one.asked, None).await.unwrap();
+        let computer = desk.accept(one.request, None, "owner").await.unwrap();
+        (computer, one.key.credential(one.request))
+    };
+    let called = async |id: Uuid| {
+        let (_, computers) = desk.computers().await.unwrap();
+        let one = computers.into_iter().find(|one| one.id == id).unwrap();
+        (one.name, one.connected)
+    };
+    let (other, _) = connects("Study", 71).await;
+    let (own, key) = connects("Desk", 72).await;
+    let itself = own.to_string();
+
+    let given = owner.name_agent(own, "  Kitchen \u{202e} Mac ", "owner");
+    assert_eq!(given.await.unwrap(), "Kitchen Mac");
+    let by_itself = owner.name_agent(own, "Desk 2", &itself).await.unwrap();
+    assert_eq!(called(own).await, (by_itself, true));
+    // The same once more changes nothing and leaves no trace.
+    owner.name_agent(own, "Desk 2", &itself).await.unwrap();
+    // In other letters it is still the name of the other one, also when that one is gone.
+    for wrong in ["STUDY", "This Mac", " \u{200b} "] {
+        assert!(owner.name_agent(own, wrong, &itself).await.is_err());
+    }
+    owner
+        .revoke_agent(other, Default::default(), "owner")
+        .await
+        .unwrap();
+    let taken = owner.name_agent(own, "study", &itself).await.unwrap_err();
+    assert_eq!(taken.kind, ErrorKind::Conflict);
+    let nobody = owner.name_agent(Uuid::new_v4(), "Nobody", "owner").await;
+    assert_eq!(nobody.unwrap_err().kind, ErrorKind::NotFound);
+    assert_eq!(called(own).await, ("Desk 2".into(), true));
+
+    owner
+        .revoke_agent(own, Default::default(), &itself)
+        .await
+        .unwrap();
+    let opens = agents.authenticate_agent(own, &key, AuthenticationMode::RecordUse);
+    assert_eq!(opens.await.err().unwrap().kind, ErrorKind::Unauthorized);
+    assert!(!called(own).await.1);
+    // Who did it stays known.
+    let told: Vec<(String, String)> = sqlx::query_as(
+        "SELECT detail->>'action',detail->>'actor_type' FROM library.events
+         WHERE event_type='audit' AND detail->>'target_id'=$1 AND detail->>'action'<>'agent.accept' ORDER BY id",
+    )
+    .bind(&itself)
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    let told: Vec<_> = told.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+    assert_eq!(
+        told,
+        [
+            ("agent.rename", "admin"),
+            ("agent.rename", "agent"),
+            ("agent.revoke", "agent")
+        ]
+    );
+    // It comes back as the computer that it was.
+    let (back, _) = connects("Desk 2", 73).await;
+    assert_eq!((back, called(own).await), (own, ("Desk 2".into(), true)));
+}
+
+/// The apps speak to one process of the server and its owner to another. Both know the same.
+async fn what_one_process_hears_the_other_knows(pool: &PgPool) {
+    let (apps, first) = SharedBoard::new(pool.clone());
+    let (screens, second) = SharedBoard::new(pool.clone());
+    let listening = [tokio::spawn(first), tokio::spawn(second)];
+    let computer = Uuid::new_v4();
+    let says = |ended| SayState {
+        stands: ComputerStands::Working,
+        words: "받는 중".into(),
+        takes: vec![ComputerOrder::Pause],
+        work: None,
+        ended,
+    };
+    let until = async |there: &dyn Fn() -> bool| {
+        for _ in 0..100 {
+            // It speaks again and again, as the first word may come before anybody listens.
+            apps.say(computer, says(None)).await.unwrap();
+            if there() {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        panic!("the other process never heard of it");
+    };
+    until(&|| screens.said(computer).is_some()).await;
+    assert_eq!(screens.mark(), apps.mark());
+
+    let id = Uuid::new_v4();
+    let order = ComputerOrder::Pause;
+    for _ in 0..2 {
+        // The same request again is the same order.
+        let asked = screens.order(computer, id, order, Asker::Owner("owner"));
+        asked.await.unwrap();
+    }
+    until(&|| apps.last_order(computer).is_some()).await;
+    let given = apps.say(computer, says(None)).await.unwrap();
+    assert_eq!(given, Some(GivenOrder { id, order }));
+    let ended = OrderEnded {
+        id,
+        done: true,
+        words: None,
+    };
+    assert_eq!(apps.say(computer, says(Some(ended))).await.unwrap(), None);
+    until(&|| screens.last_order(computer).unwrap().state == OrderState::Done).await;
+    let told: Vec<String> = sqlx::query_scalar(
+        "SELECT concat_ws(' ',detail->>'actor_type',detail->'detail'->>'order') FROM library.events
+         WHERE event_type='audit' AND detail->>'action'='agent.order' AND detail->>'target_id'=$1",
+    )
+    .bind(computer.to_string())
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert_eq!(told, ["admin pause"]);
+    listening.iter().for_each(tokio::task::JoinHandle::abort);
 }

@@ -10,7 +10,8 @@ type Backend = {
   profiles(request: ProfileRequest): Promise<ProfileAnswer>;
 };
 
-export type Source = 'screen' | 'menu' | 'cli';
+/** `server`: the owner pressed it at the server or at another computer. */
+export type Source = 'screen' | 'menu' | 'cli' | 'server';
 
 /** What may be written down of a request. The code and the addresses may not. */
 function told(command: Command): Partial<Fields> {
@@ -36,7 +37,10 @@ function told(command: Command): Partial<Fields> {
     case 'caption-retry':
       return { photos: command.photos?.join() ?? 'all' };
     case 'caption-name':
+    case 'computer-name':
       return { name: command.name };
+    case 'order-computer':
+      return { computer: command.computer, order: command.order };
     case 'photo-choice':
       return { choice: command.choice, ...(command.from === undefined ? {} : { from: command.from }) };
     case 'speed':

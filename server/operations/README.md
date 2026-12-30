@@ -74,6 +74,10 @@ stands between an app and that port has to hand on the connection as it is. A pr
 answers by itself no longer works for the apps (`server_too_old`); one with a certificate that the computers
 trust does, with its `https` address in the app.
 
+When the server gets another address, each app is told it once: "서버 주소 바꾸기" in the app, or
+`muselens app connect <address>`. The app asks whoever answers there to show that it knows this
+computer, and then only the address changes: nobody has to accept a number again.
+
 **Its own PostgreSQL** starts with the computer and stays as it is when the server is updated. Nobody can
 sign in as its superuser over the network. On this computer:
 

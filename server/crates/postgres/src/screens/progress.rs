@@ -97,12 +97,12 @@ pub(super) const JOBS_WITH_RUN: &str = "FROM library.jobs j
 pub(super) const JOB_UNFINISHED: &str =
     "WHERE j.state IN ('queued','leased','running','processing','paused')";
 
-/// How far the posts of a job are, if an app said so in a heartbeat. A run that goes on with it
-/// passes the finished posts once more from the first one, so the furthest run counts.
+/// How far the posts of a job are, if an app said so in a heartbeat, whatever it does just now. A
+/// run that goes on with it passes the finished posts once more from the first one, so the furthest
+/// run counts.
 pub(super) fn step(runs: &[Option<serde_json::Value>], name: &str) -> Option<u32> {
     runs.iter()
         .flatten()
-        .filter(|value| value["phase"] == "posts")
         .filter_map(|value| u32::try_from(value[name].as_u64()?).ok())
         .max()
 }
@@ -233,6 +233,7 @@ async fn problems(connection: &mut PgConnection) -> Result<Vec<Problem>> {
                 count: count(row, "count")?,
                 at: row.get::<Option<DateTime<Utc>>, _>("at").map(Into::into),
                 files: Vec::new(),
+                said: None,
             })
         })
         .collect()

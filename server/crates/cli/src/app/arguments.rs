@@ -1,16 +1,8 @@
 //! What can be asked of the app on the command line.
 use super::*;
-use crate::shared::hours::HoursChange;
+use crate::shared::{computer_name, hours::HoursChange};
 use muselens_terminal::{Consent, Wait};
 
-/// As the field of the window takes it.
-fn computer_name(name: &str) -> Result<String, String> {
-    if (1..=64).contains(&name.encode_utf16().count()) {
-        Ok(name.to_owned())
-    } else {
-        Err("이름은 1자부터 64자까지입니다".into())
-    }
-}
 #[derive(clap::Args)]
 pub struct AppArguments {
     /// 앱의 데이터 폴더. 적지 않으면 설치한 앱의 폴더
@@ -102,7 +94,8 @@ pub(super) enum Command {
         #[arg(long)]
         done: bool,
     },
-    /// 서버에 연결하기. 확인 번호가 나오면 서버 화면이나 muselens server computers accept로 수락합니다
+    /// 서버에 연결하기. 확인 번호가 나오면 서버 화면이나 muselens server computers accept로 수락합니다.
+    /// 전에 연결한 서버의 주소만 바뀌었으면 번호 없이 바로 이어집니다
     Connect {
         /// 브라우저로 서버 화면을 여는 주소
         #[arg(required_unless_present_any = ["code_file", "stop"], conflicts_with = "code_file")]
@@ -119,6 +112,18 @@ pub(super) enum Command {
     },
     /// 서버 연결 확인
     Check,
+    /// 이 컴퓨터를 서버에서 빼기. 받는 중이면 먼저 일시정지합니다. 저장한 사진은 그대로 있고, 다시 쓰려면
+    /// connect로 연결을 요청합니다
+    Disconnect {
+        #[command(flatten)]
+        yes: Consent,
+    },
+    /// 서버와 다른 컴퓨터에 보이는 이 컴퓨터의 이름
+    ComputerName {
+        /// 새 이름, 64자까지. 적지 않으면 지금 것을 보여 줍니다
+        #[arg(value_parser = computer_name)]
+        name: Option<String>,
+    },
     /// 인스타그램에서 로그아웃. 새 로그인은 앱 창에서 직접 합니다
     SwitchAccount {
         #[command(flatten)]
@@ -203,8 +208,12 @@ pub(super) enum Command {
     },
     /// 이 컴퓨터가 지금 얼마나 바쁜지: CPU, GPU, 메모리, 디스크, 네트워크. 잴 수 없는 것은 빼고 보여 줍니다
     Machine,
-    /// 연결된 컴퓨터마다 지금 받는 프로필과, 포스트 몇 개 가운데 몇 개까지 했는지. 서버에 바로 물어봅니다
-    Computers,
+    /// 연결된 컴퓨터마다 지금 받는 프로필과, 포스트 몇 개 가운데 몇 개까지 했는지. 서버에 바로 물어봅니다.
+    /// 다른 컴퓨터에 일시정지, 이어서 하기, 업데이트를 시킬 수도 있습니다
+    Computers {
+        #[command(subcommand)]
+        order: Option<Order>,
+    },
     /// 서버, DB, NAS, 백업, 캡션이 지금 어떤지와, 알려야 할 문제
     Health,
     /// 앱, 엔진, 서버, 캡션 컴퓨터, 기다리는 까닭, 버전, 최근 오류를 한 번에 점검하고, 상태와 기록을

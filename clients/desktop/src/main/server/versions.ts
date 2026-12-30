@@ -1,7 +1,7 @@
 // Which version answers on the server.
 import { isDeepStrictEqual } from 'node:util';
 import { ticks } from '../../host/base/ticks';
-import type { ProfileAnswer } from '../../shared/view';
+import type { Feature, ProfileAnswer } from '../../shared/view';
 
 /** How often a connected server is asked. */
 const EVERY = 60_000;
@@ -22,16 +22,18 @@ export function apart(app: Contract, server: Contract): 'update_required' | 'ser
 }
 
 const small = (value: unknown): value is number => Number.isInteger(value) && Number(value) > 0 && Number(value) < 65536;
-export type Versions = { serverVersion?: string; serverBuild?: number; serverMade?: number; databaseVersion?: number; contract?: Contract };
+export type Versions = { serverVersion?: string; serverBuild?: number; serverMade?: number; databaseVersion?: number; contract?: Contract; can?: readonly Feature[] };
 /** Asks the server of this computer through the engine: only that talks to a server. */
 export type AskVersion = () => Promise<ProfileAnswer>;
 /** What an answer tells. Nothing if the server is not ready or is none of ours. */
 function versionsOf({ status, body }: ProfileAnswer): Versions | undefined {
   if (status !== 200 || !body) return undefined;
-  const { version, build, made, database, contract } = body as { version?: unknown; build?: unknown; made?: unknown; database?: unknown; contract?: unknown };
+  const { version, build, made, database, contract, can } = body as { version?: unknown; build?: unknown; made?: unknown; database?: unknown; contract?: unknown; can?: unknown };
   const at = typeof made === 'string' ? Date.parse(made) : NaN;
   return {
     contract: told(contract),
+    // A server before 0.00.70 does not tell it, and can do none of them.
+    can: Array.isArray(can) ? can.filter((one): one is Feature => typeof one === 'string') : [],
     ...(typeof version === 'string' && /^\d{1,4}(\.\d{1,4}){2}$/.test(version) ? { serverVersion: version } : {}),
     ...(small(build) ? { serverBuild: build } : {}),
     // A server before 0.00.25 does not tell when it was made.

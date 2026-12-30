@@ -43,7 +43,7 @@ export function Enroll({ joining }: { joining: Joining }) {
           {joining.problem}
         </Notice>
       )}
-      <p className="sui-muted">서버 주소를 넣고 서버 화면에서 이 컴퓨터를 수락하면 끝납니다. 나머지 설정은 서버에서 가져옵니다.</p>
+      <p className="sui-muted">서버 주소를 넣고 서버 화면에서 이 컴퓨터를 수락하면 끝납니다. {joining.server ? '전에 연결한 서버의 주소만 바뀌었으면 수락 없이 바로 이어집니다.' : '나머지 설정은 서버에서 가져옵니다.'}</p>
       <TextField label="서버 주소" note="브라우저로 서버 화면을 열 때 쓰는 주소입니다. 그대로 붙여 넣어도 됩니다." value={address} autoFocus autoComplete="off" spellCheck={false} onChange={(e) => setAddress(e.target.value)} />
       <TextField label="이 컴퓨터 이름" note="서버 화면에 이 이름으로 보입니다." value={computer} maxLength={64} onChange={(e) => setComputer(e.target.value)} />
       <Button tone="primary" type="submit" disabled={!address.trim() || !computer.trim()}>

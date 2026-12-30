@@ -242,7 +242,7 @@ input.once('line',()=>{
     // It waits for the owner of the server until it is ended, on Windows by a word.
     input.once('line',()=>process.exit(1));
     send({v:1,type:'connecting',digits:'042917'});
-    held('accepted',()=>finish({v:1,type:'result',ok:true,message:'Connected.',summary:{}}));
+    held('accepted',()=>finish({v:1,type:'result',ok:true,message:'Connected.',summary:{enrollments:0,checks:1}}));
   }else finish({v:1,type:'result',ok:false,message:'Unexpected fixture engine mode.',summary:{}});
 });
 `;

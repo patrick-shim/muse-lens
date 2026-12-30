@@ -454,6 +454,7 @@ async function start() {
     own,
     collections,
     openServer: (name) => serverScreens!.open(name),
+    ordered: (command) => requests!.command(command, 'server'),
     network: () => net.isOnline(),
     seen: visible,
     room: () => hasRoom(app.getPath('userData')),

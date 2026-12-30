@@ -297,6 +297,8 @@ test('the number to compare shows while this computer waits, and giving up leave
     }
   };
   try {
+    const at = (server) => writeFile(controller.bootstrap, `api_url = "${server}"\n`, { mode: 0o600 });
+    await at('http://192.168.0.10:8081');
     await f.refresh();
     const enroll = { type: 'enroll', code: 'nas.home:8081', name: '거실 PC' };
     assert.equal((await controller.execute({ type: 'stop-enroll' })).ok, false);
@@ -330,9 +332,13 @@ test('the number to compare shows while this computer waits, and giving up leave
     await writeFile(join(dirname(f.storage.bootstrapDefault), 'connection-request.json'), '{}', { mode: 0o600 });
     await controller.initialize();
     await digits('042917');
+    // It is the server of before, and only its address is another one.
+    assert.equal(controller.state.connection.moved, undefined);
+    await at('http://192.168.0.20:8081');
     await writeFile(join(f.root, 'accepted'), '');
     await settled(controller);
-    assert.equal(controller.state.connection.phase, 'ready');
+    const { phase, moved, server } = controller.state.connection;
+    assert.deepEqual([phase, moved, server], ['ready', true, 'http://192.168.0.20:8081']);
     assert.deepEqual(await f.invocations(), ['profiles', ...Array(4).fill(['enroll', 'profiles']).flat()]);
   } finally {
     await f.close();

@@ -54,5 +54,6 @@ pub(super) fn disk_problem(
         count: free / GIGABYTE,
         at: None,
         files: Vec::new(),
+        said: None,
     })
 }

@@ -157,7 +157,8 @@ here changes a photo, its place, a post or a job of the browser.
 - `/healthz` proves the process is running. `/readyz` additionally proves its
   dependencies are ready. `/healthz` also tells the version, build and commit (null when the
   build was not told one) of the running program, the version of its `database` (its schema) and
-  its `contract`, `{"number", "accepts_from"}`. Versions are only shown to people. Whether an app
+  its `contract`, `{"number", "accepts_from"}`. `can` lists what it is able to do beside what
+  that number means (`core/src/base/features.rs`). An app offers only what it finds there. Versions are only shown to people. Whether an app
   and a server fit is decided by the contract alone: each number has to be at least what the
   other side accepts. An app tells its own in the `capabilities` of a claim. When it is too old,
   the claim returns 409 `client_update_required` and the app goes on getting its update. See
@@ -343,7 +344,11 @@ All routes except enrollment, `/api/v1/connections` and `/api/v1/server-key` req
 | `GET` | `/api/v1/profiles/{id}/skipped` | No | Page through the skipped posts of a profile and when each is opened again. |
 | `POST` | `/api/v1/profiles/{id}/skipped/retry` | Yes | Have skipped posts opened again by the next runs. |
 | `POST` | `/api/v1/agents/{agent_id}/heartbeat` | Yes | Record agent version, protocol, and capabilities. |
-| `GET` | `/api/v1/computers` | No | What every connected computer does: `own` is the one that asks, `online` whether it asked within two minutes, `waiting` why the shared pace holds it. `work` is what it collects, or had last and has not finished: `post` of `posts` as far as its app said so, and `reason` while it does not go on. |
+| `GET` | `/api/v1/computers` | No | What every connected computer does: `own` is the one that asks, `online` whether it asked within two minutes, `waiting` why the shared pace holds it. `work` is what it collects, or had last and has not finished: `post` of `posts` as far as its app said so, and `reason` while it does not go on. `said` is what its app says of itself, and `ordered` what it was asked to do last, for five minutes. |
+| `PUT` | `/api/v1/computers/own/name` | Repeatable | Change the `name` of the computer that asks. The answer is the name as the server keeps it. `409` `computer_name_taken` when another computer has it, also one that was disconnected. |
+| `POST` | `/api/v1/computers/own/disconnect` | No | Disconnect the computer that asks: its key opens nothing from then on, and its work goes to others. Its sets stay until its owner says what becomes of them. |
+| `PUT` | `/api/v1/computers/own/state` | Repeatable | How the work stands at the computer that asks (`stands`), in the `words` of its own screen, and what it `takes` just now: `pause`, `resume` or `update`. `work` is what it has in hand, with the `post` of `posts` that its own screen shows. The other screens show the same, and what the server recorded only without it. Told three times a minute and when it changes, and forgotten after a minute. The answer may have an `order`. It comes again until the app told its end in `ended`, so the app does each `id` once. Only for a server whose `can` has `say_state`. |
+| `POST` | `/api/v1/computers/{id}/order` | Yes | Ask another computer for one of the things that it takes, as if somebody pressed it there. No limit and no rest is passed over by it. The answer tells only that it was given on: `ordered` of the list says what became of it, and after 90 seconds without an answer it is `unheard` and not done any more. `409` `computer_away` when nothing was heard of it, `order_not_now` when it does not take it. Kept in memory only. Only with `order_computer` in `can`. |
 | `GET` | `/api/v1/captions` | No | How many photos of the library still get a caption, and how many were written today. |
 | `GET` | `/api/v1/captions/waiting?before=N` | No | Up to 32 photos that still get a caption, newest first, with numbers below `before`. An empty page is the end. |
 | `POST` | `/api/v1/photos/{id}/caption/claim` | Yes | Claim such a photo for a model, for six minutes. `ticket` is null when another computer has it. |

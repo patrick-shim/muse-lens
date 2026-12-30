@@ -15,7 +15,7 @@ const seen = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
 const of = (id, name, more = {}) => ({ id, name, own: id === 'a', online: true, last_seen: seen(0), ...more });
 const got = (username, folder, post, posts, more = {}) => ({ work: { username, folder, post, posts, ...more } });
 const COMPUTERS = {
-  busy: [of('a', 'MacBook'), of('b', '작업실 PC', got('demo_jiwoo', '지우', 3, 350)), of('c', '랩톱', got('demo_sora', '소라', 283, 1112))],
+  busy: [of('a', 'MacBook'), of('b', '작업실 PC', { ...got('demo_jiwoo', '지우', 3, 350), said: { stands: 'working', words: '받는 중', takes: ['pause'] } }), of('c', '랩톱', got('demo_sora', '소라', 283, 1112))],
   mixed: [
     of('a', 'MacBook'),
     of('b', '작업실 PC', { ...got('demo_jiwoo', '지우', 96, 350), waiting: { reason: 'limit', limit: 'hours', until: new Date(new Date().setHours(23, 59, 0, 0)).toISOString() } }),

@@ -230,6 +230,7 @@ impl LibraryChecks {
                 count,
                 at: Some(at),
                 files: Vec::new(),
+                said: None,
             });
         };
         let status = self.status().await?;

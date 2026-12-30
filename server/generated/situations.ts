@@ -580,6 +580,18 @@ export const REFUSALS: Record<string, Words> & { unknown: Words } = {
     "tone": "warn",
     "youCan": "지금 캡션을 확인하고 다시 해 주세요."
   },
+  "computer_away": {
+    "doing": "아무것도 시키지 않았습니다. 앱이 꺼져 있거나 컴퓨터가 잠들었거나, 앱이 이전 버전입니다.",
+    "title": "그 컴퓨터의 앱이 지금 답하지 않습니다",
+    "tone": "warn",
+    "youCan": "그 컴퓨터에서 앱을 켠 뒤 1분쯤 뒤에 다시 해 주세요."
+  },
+  "computer_name_taken": {
+    "doing": "이름을 바꾸지 않았습니다. 연결을 끊은 컴퓨터의 이름도 그 기록에 남아 있습니다.",
+    "title": "다른 컴퓨터가 이미 쓰는 이름입니다",
+    "tone": "warn",
+    "youCan": "다른 이름을 적어 주세요."
+  },
   "computer_there": {
     "doing": "묶음은 그대로 두었습니다.",
     "title": "그 컴퓨터의 앱이 방금까지 켜져 있었습니다",
@@ -693,6 +705,12 @@ export const REFUSALS: Record<string, Words> & { unknown: Words } = {
     "title": "이 항목이 더는 없습니다",
     "tone": "warn",
     "youCan": "새로 고친 뒤 다시 해 주세요."
+  },
+  "order_not_now": {
+    "doing": "아무것도 시키지 않았습니다. 그사이 멈췄거나, 다시 시작했거나, 이미 바뀌었습니다.",
+    "title": "그 컴퓨터는 지금 그 일을 할 것이 없습니다",
+    "tone": "warn",
+    "youCan": "지금 상태를 보고 다시 골라 주세요."
   },
   "other_bytes": {
     "doing": "바뀐 파일은 옮기지 않고 그대로 두었습니다.",

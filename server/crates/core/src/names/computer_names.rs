@@ -24,8 +24,10 @@ pub fn is_placeholder(name: &str) -> bool {
 /// An untrusted name for the screen: no control or direction characters, single spaces
 /// and at most 64 characters. Empty when nothing readable is left.
 pub fn shown_name(name: &str) -> String {
-    let spaced = name.split_whitespace().collect::<Vec<_>>().join(" ");
-    let readable = HIDDEN.replace_all(&spaced, "");
+    let spaced = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    // A line break is a space first, and what was hidden may have stood between two spaces.
+    let name = spaced(name);
+    let readable = spaced(&HIDDEN.replace_all(&name, ""));
     shortened(&readable, COMPUTER_NAME_CHARS)
 }
 

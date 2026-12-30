@@ -1,6 +1,7 @@
 // What differs between the systems that this runs on. Nothing else here asks for the system.
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -45,6 +46,13 @@ export const system = {
     const { stdout } = await run('ps', ['-axo', 'pgid=,rss=']);
     const rows = stdout.trim().split('\n').map((line) => line.trim().split(/\s+/).map(Number));
     return Math.round(rows.filter(([group]) => group === pid).reduce((sum, [, kib]) => sum + kib, 0) / 1024);
+  },
+  /** How many files a program and all it started have open. Only on Linux. */
+  async files(pid) {
+    if (process.platform !== 'linux') return undefined;
+    const { stdout } = await run('ps', ['-axo', 'pgid=,pid=']);
+    const pids = stdout.trim().split('\n').map((line) => line.trim().split(/\s+/).map(Number)).filter(([group]) => group === pid);
+    return pids.reduce((sum, [, one]) => { try { return sum + readdirSync(`/proc/${one}/fd`).length; } catch { return sum; } }, 0);
   },
   /** Ends the programs whose command has all these parts, never those of an installed app. It tells how many. */
   async killProgram(...parts) {

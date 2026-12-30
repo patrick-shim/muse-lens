@@ -37,8 +37,9 @@ export function causes({ run, health }: Pick<AppView, 'run' | 'health'>): Cause[
   const trouble = health?.trouble;
   if (trouble && TOLD_AFTER[trouble] !== undefined) found.push({ key: SAME[trouble]!, after: TOLD_AFTER[trouble], ...said(trouble), screen: 'health' });
   for (const problem of health?.problems ?? []) {
-    const after = Object.hasOwn(PROBLEMS, problem.kind) ? PROBLEMS[problem.kind].toldAfter : null;
-    if (after === null) continue;
+    // The server says it itself, so that one with a new problem reaches an app from before it.
+    const after = problem.said ? problem.said.told_after : Object.hasOwn(PROBLEMS, problem.kind) ? PROBLEMS[problem.kind].toldAfter : null;
+    if (typeof after !== 'number') continue;
     // Without the NAS its check fails too, which is no other matter.
     if (problem.kind === 'archive_check_failed' && health!.problems.some(({ kind }) => kind === 'archive')) continue;
     const { title, text } = serverProblem({ ...problem, username: null });

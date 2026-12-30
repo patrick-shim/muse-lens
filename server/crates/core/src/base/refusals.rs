@@ -90,6 +90,9 @@ refusals! {
     // The computer.
     ComputerUnknown = "computer_unknown", Unauthorized "invalid_agent_credential", NeedsOwner;
     ConnectionEnded = "connection_ended", Conflict "connection_request_ended", NeedsOwner;
+    ComputerNameTaken = "computer_name_taken", Conflict "computer_name_taken", LookAgain;
+    ComputerAway = "computer_away", Conflict "computer_away", LookAgain;
+    OrderNotNow = "order_not_now", Conflict "order_not_now", LookAgain;
     AppTooOld = "app_too_old", Conflict "client_update_required", UpdateApp;
     AppUnsupported = "app_unsupported", Conflict "conflict", UpdateApp;
     DetectorDiffers = "detector_differs", Invalid "invalid_request", UpdateApp;

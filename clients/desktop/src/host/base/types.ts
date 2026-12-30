@@ -10,7 +10,7 @@ import type { Outline, PhotoStep } from '../../shared/view';
 
 export type HostState = {
   version: string;
-  connection: { phase: string; server: string; message: string; situation?: Situation; bootstrapSelected: boolean; digits?: string; asksOn?: boolean; givingUp?: boolean; refusal?: Situation };
+  connection: { phase: string; server: string; message: string; situation?: Situation; bootstrapSelected: boolean; digits?: string; asksOn?: boolean; givingUp?: boolean; refusal?: Situation; moved?: true };
   profiles: { id: number; username: string; folder?: string }[];
   /** The last time that Instagram refused a request of this computer. */
   refused?: Refusal;

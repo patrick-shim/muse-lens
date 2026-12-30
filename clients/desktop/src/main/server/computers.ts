@@ -2,11 +2,14 @@
 // command line. A server from before this has no such answer, and then nothing is shown.
 import { ticks } from '../../host/base/ticks';
 import type { ComputerNow, ComputersNow } from '../../../../../server/generated/web-v1';
+import { plainName } from '../../../../../ui/src/words/computer-names';
 import type { Asked } from '../../shared/computers';
 import type { AskServer } from './server-routes';
 
 /** Each question starts a program. The other apps tell the server no more often how far they are. */
 const EVERY = 20_000;
+/** An order to one of them is waited for. */
+const SOON = 4_000;
 /** A server that does not know the question is asked again when it was replaced, or after this. */
 const SELDOM = 10 * 60_000;
 /** An older answer says nothing about now any more. */
@@ -40,6 +43,16 @@ export class Computers {
     return { computers: this.#found, old };
   }
 
+  /** What the server calls this one. An earlier app gave it a name that says nothing. */
+  get own() {
+    const name = this.#found?.find(({ own }) => own)?.name;
+    return name && plainName(name) === name ? name : undefined;
+  }
+
+  get #waits() {
+    return this.#found?.some(({ ordered }) => ordered?.state === 'waiting');
+  }
+
   /** Another server, or one that is there again. */
   again() {
     this.#turn += 1;
@@ -50,7 +63,7 @@ export class Computers {
 
   /** Call often while somebody looks. It asks the server when it is time. */
   async look() {
-    if (!this.#asking && ticks.now() - this.#asked >= (this.#behind ? SELDOM : EVERY)) await this.now();
+    if (!this.#asking && ticks.now() - this.#asked >= (this.#behind ? SELDOM : this.#waits ? SOON : EVERY)) await this.now();
   }
 
   /** Asks at once, or waits for the answer that is on its way. */

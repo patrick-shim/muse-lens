@@ -45,17 +45,32 @@ pub fn health(parts: &[Value]) -> String {
     )
 }
 
-/// The words of a problem of the server. One of a newer server is shown by its name.
+/// The words of a problem of the server: title and text. The server sends its own, so that one of
+/// a newer server is no riddle.
+fn problem_words(row: &Value) -> Option<[String; 3]> {
+    let said = ["label", "title", "text"].map(|name| row["said"][name].as_str());
+    if let [Some(label), Some(title), Some(told)] = said {
+        return Some([label, title, told].map(clean));
+    }
+    let kind = serde_json::from_value(row["kind"].clone()).ok()?;
+    let words = situations::problem(kind);
+    Some([words.label, words.title, words.text].map(str::to_owned))
+}
+/// One of a newer server that sends no words is shown by its name.
 pub fn problem(row: &Value) -> String {
-    serde_json::from_value(row["kind"].clone()).map_or_else(
-        |_| text(&row["kind"]),
-        |kind| {
-            let words = situations::problem(kind);
-            let who = row["username"].as_str().unwrap_or_default();
-            let title = words.title.replace("{who}", &clean(who));
-            let told = words.text.replace("{count}", &text(&row["count"]));
-            format!("{}. {told}", title.trim())
-        },
+    let Some([_, title, told]) = problem_words(row) else {
+        return text(&row["kind"]);
+    };
+    let who = row["username"].as_str().unwrap_or_default();
+    let title = title.replace("{who}", &clean(who));
+    let told = told.replace("{count}", &text(&row["count"]));
+    format!("{}. {told}", title.trim())
+}
+/// The same for a column.
+pub fn problem_label(row: &Value) -> String {
+    problem_words(row).map_or_else(
+        || text(&row["kind"]),
+        |[label, ..]| label.replace("{count}", &text(&row["count"])),
     )
 }
 

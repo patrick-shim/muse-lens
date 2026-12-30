@@ -1274,6 +1274,13 @@
     },
     "Computer": {
       "properties": {
+        "id": {
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "last_seen": {
           "format": "date-time",
           "type": [
@@ -1287,6 +1294,17 @@
         "online": {
           "description": "It asked the server within the last two minutes.",
           "type": "boolean"
+        },
+        "said": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ComputerSaid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What its app says of itself, also what the records do not know, as that it needs a login.\nAbsent while the app is closed or from before this."
         },
         "version": {
           "description": "The version of the app on it, as it told it last.",
@@ -1347,9 +1365,31 @@
           "description": "It asked the server within the last two minutes.",
           "type": "boolean"
         },
+        "ordered": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LastOrder"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What it was asked to do last, for some minutes."
+        },
         "own": {
           "description": "It is the one that asks.",
           "type": "boolean"
+        },
+        "said": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ComputerSaid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What its app says of itself, also what the records do not know, as that it needs a login.\nAbsent while the app is closed or from before this."
         },
         "waiting": {
           "anyOf": [
@@ -1382,6 +1422,59 @@
       ],
       "type": "object"
     },
+    "ComputerOrder": {
+      "description": "The same as somebody at that computer can press. It never gets around a limit.",
+      "oneOf": [
+        {
+          "enum": [
+            "pause",
+            "resume"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "update",
+          "description": "Installs the new version that its app already has.",
+          "type": "string"
+        }
+      ]
+    },
+    "ComputerSaid": {
+      "description": "What a computer said of itself in the last minute.",
+      "properties": {
+        "stands": {
+          "$ref": "#/$defs/ComputerStands"
+        },
+        "takes": {
+          "description": "What it can be asked to do just now.",
+          "items": {
+            "$ref": "#/$defs/ComputerOrder"
+          },
+          "type": "array"
+        },
+        "words": {
+          "description": "For the owner, as its own screen says it.",
+          "type": "string"
+        },
+        "work": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SaidWork"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Absent while it has nothing in hand."
+        }
+      },
+      "required": [
+        "stands",
+        "words",
+        "takes"
+      ],
+      "type": "object"
+    },
     "ComputerSettings": {
       "properties": {
         "connected": {
@@ -1409,6 +1502,33 @@
         "settings"
       ],
       "type": "object"
+    },
+    "ComputerStands": {
+      "description": "How the work of a computer stands. Its words say more.",
+      "oneOf": [
+        {
+          "enum": [
+            "working",
+            "idle"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "resting",
+          "description": "It goes on by itself.",
+          "type": "string"
+        },
+        {
+          "const": "stopped",
+          "description": "The owner paused it.",
+          "type": "string"
+        },
+        {
+          "const": "needs_you",
+          "description": "Only somebody at that computer can help it on, as with a login.",
+          "type": "string"
+        }
+      ]
     },
     "ComputerWait": {
       "properties": {
@@ -1564,8 +1684,30 @@
         "name": {
           "type": "string"
         },
+        "ordered": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LastOrder"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What it was asked to do last, for some minutes."
+        },
         "os_name": {
           "type": "string"
+        },
+        "said": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ComputerSaid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What its app says of itself, also what the records do not know, as that it needs a login.\nAbsent while the app is closed or from before this."
         },
         "sets": {
           "default": 0,
@@ -2181,6 +2323,22 @@
         }
       ]
     },
+    "GivenOrder": {
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "order": {
+          "$ref": "#/$defs/ComputerOrder"
+        }
+      },
+      "required": [
+        "id",
+        "order"
+      ],
+      "type": "object"
+    },
     "HealthPart": {
       "oneOf": [
         {
@@ -2421,6 +2579,38 @@
         "narrower_than",
         "since"
       ],
+      "type": "object"
+    },
+    "LastOrder": {
+      "description": "What a computer was asked to do last, for some minutes.",
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "order": {
+          "$ref": "#/$defs/ComputerOrder"
+        },
+        "state": {
+          "$ref": "#/$defs/OrderState"
+        },
+        "words": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "order",
+        "state",
+        "at"
+      ],
+      "type": "object"
+    },
+    "LeaveServer": {
+      "additionalProperties": false,
+      "description": "A connected computer disconnects itself. Its sets stay until the owner says what becomes of\nthem. To come back it asks again, and is the same computer.",
       "type": "object"
     },
     "LeftOut": {
@@ -2743,6 +2933,24 @@
         }
       ]
     },
+    "NameComputer": {
+      "additionalProperties": false,
+      "description": "Gives a computer another name.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "name"
+      ],
+      "type": "object"
+    },
     "NextRelease": {
       "description": "A release that is not installed yet.",
       "properties": {
@@ -2842,6 +3050,82 @@
       "required": [
         "posts",
         "lists"
+      ],
+      "type": "object"
+    },
+    "OrderComputer": {
+      "additionalProperties": false,
+      "description": "`POST /api/v1/computers/{id}/order` and `POST /web/v1/computers/{id}/order`.",
+      "properties": {
+        "order": {
+          "$ref": "#/$defs/ComputerOrder"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "order"
+      ],
+      "type": "object"
+    },
+    "OrderEnded": {
+      "additionalProperties": false,
+      "properties": {
+        "done": {
+          "type": "boolean"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "words": {
+          "description": "Why it was not done, for the owner.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "done"
+      ],
+      "type": "object"
+    },
+    "OrderState": {
+      "oneOf": [
+        {
+          "enum": [
+            "waiting",
+            "done"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "refused",
+          "description": "The computer did not do it and says why.",
+          "type": "string"
+        },
+        {
+          "const": "unheard",
+          "description": "It did not answer in time, and does not get the order any more.",
+          "type": "string"
+        }
+      ]
+    },
+    "OwnName": {
+      "additionalProperties": false,
+      "description": "A connected computer names itself. The answer has the name as it is kept.",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
       ],
       "type": "object"
     },
@@ -3426,6 +3710,17 @@
         "kind": {
           "$ref": "#/$defs/ProblemKind"
         },
+        "said": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProblemSaid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The words for it, for an app or a page from before this kind. Only an answer has them."
+        },
         "username": {
           "type": [
             "string",
@@ -3567,6 +3862,36 @@
           "type": "string"
         }
       ]
+    },
+    "ProblemSaid": {
+      "description": "As in `base/situations`. `{who}` is the profile and `{count}` the number.",
+      "properties": {
+        "label": {
+          "description": "Fits in a column.",
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "told_after": {
+          "description": "The owner is notified once it has lasted so many minutes. Absent: never.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "label",
+        "title",
+        "text"
+      ],
+      "type": "object"
     },
     "Profile": {
       "properties": {
@@ -4101,6 +4426,36 @@
       ],
       "type": "object"
     },
+    "SaidWork": {
+      "additionalProperties": false,
+      "description": "What a computer has in hand, with the numbers that its own screen shows.",
+      "properties": {
+        "post": {
+          "description": "The posts that are done and how many there are. Absent until the list was read.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "posts": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "username": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "username"
+      ],
+      "type": "object"
+    },
     "SamePage": {
       "properties": {
         "next_cursor": {
@@ -4224,6 +4579,52 @@
       ],
       "type": "object"
     },
+    "SayState": {
+      "additionalProperties": false,
+      "description": "`PUT /api/v1/computers/own/state`, a few times a minute and when something changed.",
+      "properties": {
+        "ended": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OrderEnded"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What became of the order that an earlier answer brought."
+        },
+        "stands": {
+          "$ref": "#/$defs/ComputerStands"
+        },
+        "takes": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ComputerOrder"
+          },
+          "type": "array"
+        },
+        "words": {
+          "type": "string"
+        },
+        "work": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SaidWork"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Absent while it has nothing in hand."
+        }
+      },
+      "required": [
+        "stands",
+        "words"
+      ],
+      "type": "object"
+    },
     "SecureAddress": {
       "description": "For an app that is connected already, so that it can move there without being connected anew.",
       "properties": {
@@ -4264,6 +4665,17 @@
       "required": [
         "parts",
         "problems"
+      ],
+      "type": "object"
+    },
+    "ServerLeft": {
+      "properties": {
+        "disconnected": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "disconnected"
       ],
       "type": "object"
     },
@@ -4792,6 +5204,22 @@
         "hours",
         "used"
       ],
+      "type": "object"
+    },
+    "StateHeard": {
+      "description": "The answer. The same order comes again until the computer says what became of it.",
+      "properties": {
+        "order": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GivenOrder"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
       "type": "object"
     },
     "ToTrash": {

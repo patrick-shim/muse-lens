@@ -91,6 +91,8 @@ export class Instagram {
   /** How often the owner has answered it. */
   answered = 0;
   #photos = new Map();
+  #sums = new Map();
+  #retired = new Set();
   #drawn = new Map();
   #published = 0;
   #server;
@@ -165,6 +167,19 @@ export class Instagram {
   largest(id) {
     return [...new Set([true, false].map((all) => this.#widths(id, all)[0]))].map((width) => this.photo(id, width));
   }
+  /** The SHA-256 of each of these. Drawing thousands of photos again for every look would take longer than the test. */
+  sums(id) {
+    const key = `${id} ${this.redone.has(id)}`;
+    if (!this.#sums.has(key)) this.#sums.set(key, this.largest(id).map((bytes) => createHash('sha256').update(bytes).digest('hex')));
+    return this.#sums.get(key);
+  }
+  /** Nobody opens this account any more, and no page carries its posts along. The books still know them. */
+  retire(account) { this.#retired.add(account); }
+  /** Everything works again. What its posts are stays as it is. */
+  mend() {
+    Object.assign(this, { offline: false, tooMany: false, shows: 12, login: 1234567, slow: 0, redesigned: false, asks: undefined });
+    for (const some of [this.stay, this.gone, this.cut, this.old, this.elsewhere, this.leads, this.hidden]) some.clear();
+  }
   /** What a page has of one photo: all its addresses, and the one that it shows. */
   #offered({ id, kind }, until, all) {
     const candidates = this.#widths(id, all).map((width) => ({ width, height: tall(width), url: `https://scontent.cdninstagram.com/v/${id}.png?stp=dst-jpg_e35${width === this.#original(id) ? '' : `_p${width}x${width}`}_tt6&oe=${until}` }));
@@ -229,7 +244,7 @@ export class Instagram {
       ...([this.login, ...this.stay].some((login) => has.includes(`ds_user_id=${login}`)) ? [] : [`sessionid=soak; HttpOnly; ${lasting}`, `ds_user_id=${this.login}; ${lasting}`]),
       ...(first ? ['rur=soak; Path=/; Secure; HttpOnly; Domain=.instagram.com'] : []),
     ] };
-    const data = Object.fromEntries([...this.accounts].filter(([name]) => this.hidden.get(name) !== 'gone').map(([name, posts]) => [name, { name, posts: this.#dated(posts, place, first), hidden: this.hidden.get(name) }]));
+    const data = Object.fromEntries([...this.accounts].filter(([name]) => this.hidden.get(name) !== 'gone' && !this.#retired.has(name)).map(([name, posts]) => [name, { name, posts: this.#dated(posts, place, first), hidden: this.hidden.get(name) }]));
     let shown = this.redesigned ? page.replaceAll('article', 'section').replaceAll('<time ', '<span ') : page;
     if (after) shown = shown.replace(/<nav>.*?<\/nav>/, '').replace("route(true)});route();", `route(true)});setTimeout(route,${after});`);
     // As the real one: the page comes with the photos of its own post, for whoever reads them there.

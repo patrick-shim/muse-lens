@@ -182,7 +182,9 @@ export class Endings {
     connection.message = result.message;
     const unread = !result.ok && !stopped && !transportValid;
     stands(connection, unread ? 'server_unread' : result.situation);
+    const before = connection.server;
     lookForServer(connection, this.host.bootstrap);
+    if (mode === 'enroll' && result.ok && before && before !== connection.server && result.summary.enrollments === 0) connection.moved = true;
     // The owner waits no longer. Nothing went wrong, and a connection of before still stands.
     const calledOff = mode === 'enroll' && !result.ok && (stopped || result.situation === 'paused');
     if (calledOff) {

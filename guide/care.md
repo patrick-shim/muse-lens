@@ -147,7 +147,7 @@ DB가 살아 있으면 하지 마세요. 살아 있는 기록이 어떤 백업�
 | 사진 폴더에 문제가 있다고 함 | NAS가 켜져 있고 `/mnt/photos`에 연결돼 있는지 봅니다. 돌아오면 저절로 이어집니다 |
 | 관리자의 비밀번호를 잊음 | 새 비밀번호(14자 이상)를 `~/muselens/settings/admin_password`에 적고 `docker restart muselens-backend-1` |
 | `prepare`가 이 컴퓨터의 주소를 모른다고 함 | `--address 192.168.0.10`처럼 직접 적습니다 |
-| `GLIBC_2.39 not found` | Linux가 오래됐습니다. [필요한 것](README.md#필요한-것)을 보세요 |
+| `GLIBC_… not found` | Linux가 오래됐습니다. [필요한 것](README.md#필요한-것)을 보세요 |
 
 까닭을 모르겠으면 서버의 상태를 한 번에 봅니다.
 

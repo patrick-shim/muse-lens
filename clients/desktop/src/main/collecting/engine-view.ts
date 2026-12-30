@@ -196,21 +196,23 @@ export function askedInVain({ connection: { phase, situation, refusal, bootstrap
   return refusal ?? (OUT.includes(situation) ? situation : undefined);
 }
 
-/** Why there is no connection yet, where the code is put in. `before`: why asking came to nothing before the app was opened again. */
-function joining({ connection }: HostState, computer: string, before?: Situation): Joining {
-  const { phase, situation, bootstrapSelected, server, digits, givingUp, refusal } = connection;
+/** Why there is no connection yet, where the code is put in. `before`: why asking came to nothing before the app was opened again. `left`: the owner disconnected it, which is no problem to tell. */
+function joining({ connection }: HostState, computer: string, before?: Situation, left?: boolean): Joining {
+  const { phase, situation, bootstrapSelected, server, digits, givingUp, refusal, moved } = connection;
   const busy = phase === 'enrolling';
   // The answer to what was asked last says more than what is left of the connection.
   const last = bootstrapSelected || busy ? undefined : before;
   const why = refusal ?? (OUT.includes(situation) ? situation : (last ?? situation));
   const failed = phase === 'error' && (!bootstrapSelected || OUT.includes(situation));
+  const tells = failed || last || (refusal && !busy);
   return {
     needed: !bootstrapSelected || busy || failed,
     busy,
     computer,
     server,
+    ...(moved && !busy ? { moved } : {}),
     ...(busy && givingUp ? { givingUp } : busy && digits ? { digits } : {}),
-    ...(failed || last || (refusal && !busy) ? { problem: problemWords(why && why !== 'problem' ? why : 'not_connected') } : {}),
+    ...(tells && !(left && why === 'connection_refused') ? { problem: problemWords(why && why !== 'problem' ? why : 'not_connected') } : {}),
   };
 }
 
@@ -220,16 +222,17 @@ export function problemWords(situation: Parameters<typeof wordsOf>[0]): string {
   return `${title}. ${youCan ?? ''}`.trim();
 }
 
-function engine(state: HostState, live: Live, what: AppView['run'], lines: AppView['history'], directory: AppView['directory'], joining: Joining, beside: Beside): EngineView {
+function engine(state: HostState, live: Live, what: AppView['run'], lines: AppView['history'], directory: AppView['directory'], joining: Joining, beside: Beside, left = false): EngineView {
   const captions = captionsView(state, beside);
   const setup = captionSetup(state);
   const current = state.recovery.current;
   const phase = state.connection.phase;
+  const gone = left && phase === 'error' && state.connection.situation === 'connection_refused';
   const told = facts(state, live);
   return {
     ...(captions ? { captions } : {}),
     ...(setup ? { captionSetup: setup } : {}),
-    connection: !state.connection.bootstrapSelected
+    connection: !state.connection.bootstrapSelected || gone
       ? 'needs_code'
       : phase === 'ready'
         ? 'connected'
@@ -252,7 +255,7 @@ function engine(state: HostState, live: Live, what: AppView['run'], lines: AppVi
         ? { unfinished: { canResume: true, canRetry: false, aside: true } }
         : {}),
     joining,
-    ...(phase === 'error' && state.connection.situation ? { trouble: state.connection.situation } : {}),
+    ...(phase === 'error' && state.connection.situation && !gone ? { trouble: state.connection.situation } : {}),
     instagram:
       what.situation === 'sign_in' || what.situation === 'check_screen'
         ? 'needed'
@@ -291,7 +294,7 @@ const quiet = new PhotoFeed();
 
 export function viewFromState(
   state: HostState,
-  { said, unread, live = quiet.view(), directory, computer = '', unconnected, beside = {}, away, settings = shown() }: { said?: string | undefined; unread?: AppView['unread'] | undefined; live?: Live; directory?: AppView['directory']; computer?: string; unconnected?: Situation | undefined; beside?: Beside; away?: Away | undefined; settings?: AppView['settings'] } = {},
+  { said, unread, live = quiet.view(), directory, computer = '', unconnected, left, beside = {}, away, settings = shown() }: { said?: string | undefined; unread?: AppView['unread'] | undefined; live?: Live; directory?: AppView['directory']; computer?: string; unconnected?: Situation | undefined; left?: boolean | undefined; beside?: Beside; away?: Away | undefined; settings?: AppView['settings'] } = {},
 ): AppView {
   const what = run(state, live, away);
   const lines = history(state);
@@ -307,7 +310,7 @@ export function viewFromState(
     settings,
     history: lines,
     ...(directory ? { directory } : {}),
-    engine: engine(state, live, what, lines, directory, joining(state, computer, unconnected), beside),
+    engine: engine(state, live, what, lines, directory, joining(state, computer, unconnected, left), beside, left),
     ...(said ? { said } : {}),
     ...(unread ? { unread } : {}),
   };
