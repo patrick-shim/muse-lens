@@ -132,6 +132,7 @@ jobs:
           set -euo pipefail
           npm ci --ignore-scripts --no-fund --no-audit
           node node_modules/electron/install.js
+          npx playwright install --with-deps chromium
           xvfb-run --auto-servernum npm test
 
   engine:

@@ -147,7 +147,7 @@ test('a refusal and a move that failed are told in words', async (t) => {
   await button(page, '고른 것만 남기기').click();
   await button(page, '휴지통으로 옮기기').click();
   await page.getByText('그사이 이 사진의 파일이 바뀌었습니다').waitFor();
-  assert.equal(await page.locator('.cln-copy').count(), 2);
+  await page.waitForFunction(() => document.querySelectorAll('.cln-copy').length === 2);
   state.cleanup.fails = 'file_in_use';
   await button(page, '고른 것만 남기기').click();
   await button(page, '휴지통으로 옮기기').click();
