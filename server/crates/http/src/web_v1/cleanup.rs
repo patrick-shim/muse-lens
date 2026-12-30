@@ -1,6 +1,6 @@
 //! Photos that are in the archive more than once, photos that look alike, and the trash.
 //! Every move is one that the owner asked for. Open at home only, as the gallery is.
-use super::{ApiResult, WebV1State, changing, pages, profiles::body_up_to, signed_in};
+use super::{ApiResult, WebV1State, changing, profiles::body_up_to, signed_in};
 use crate::base::routers::Routes;
 use axum::{
     Json,

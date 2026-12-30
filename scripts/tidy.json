@@ -145,7 +145,7 @@
     "clients/desktop/src/host": ["instagram", "base", "captions", "browser", "engine", "controller", "mac", "windows"],
     "clients/desktop/src/renderer": ["parts", "connecting", "captions", "profiles", "collect", "status", "settings"],
     "ui/src": ["words", "base", "parts", "pace", "profiles"],
-    "server/web/src": ["base", "progress", "gallery", "cleanup", "computers", "phone", "settings"]
+    "server/web/src": ["words", "base", "frame", "progress", "gallery", "cleanup", "computers", "phone", "profiles", "collections", "server", "settings"]
   },
   "translated": {
     "in": ["clients/desktop/src/", "server/crates/cli/src/", "server/crates/core/src/", "server/crates/ops/src/", "server/crates/terminal/src/", "ui/src/"],

@@ -4,11 +4,10 @@ pub(crate) mod database;
 mod database_service;
 mod form;
 mod login;
-mod pages;
 mod session;
 use crate::{
     HttpError, HttpResult,
-    base::routers::Routes,
+    base::{pages, routers::Routes},
     boundary,
     sign_in::{
         Addresses, Attempt, FORM_SECONDS, LoginAdmission, LoginLimiter, SignIn, cookie, forbidden,
@@ -20,11 +19,10 @@ use axum::{
     body::to_bytes,
     extract::{Request, State},
     http::{HeaderMap, StatusCode, header},
-    response::{Html, IntoResponse, Redirect, Response},
+    response::{IntoResponse, Redirect, Response},
 };
 use chrono::Utc;
 use hmac::{Hmac, Mac};
-use minijinja::Environment;
 use muselens_core::{
     Error,
     base::security::{self, LOGIN_CSRF_COOKIE, SESSION_COOKIE},
@@ -39,13 +37,10 @@ use std::{
 
 use form::*;
 use login::*;
-pub use pages::templates;
-use pages::*;
 use session::*;
 
 #[derive(Clone)]
 pub struct WebState {
-    pub templates: Arc<Environment<'static>>,
     pub max_json_bytes: usize,
     pub sign_in: Arc<SignIn>,
     pub addresses: Addresses,
@@ -64,7 +59,6 @@ pub(crate) fn routes() -> Routes<WebState> {
         .get("/login", login_page)
         .post("/login", login)
         .post("/logout", logout)
-        .get("/static/style.css", style)
 }
 /// The screen that opens by itself.
 const FIRST: &str = "/app";

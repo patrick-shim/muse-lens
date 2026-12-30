@@ -1,14 +1,17 @@
 //! Shared ingress boundary. Gateway establishes trusted forwarding; application uses exact Host.
 mod accepting;
 mod probes;
-use crate::{HttpError, HttpResult, base::routers::Routes};
+use crate::{
+    HttpError, HttpResult,
+    base::{pages::Notice, routers::Routes},
+};
 use axum::{
     Json, Router,
     body::{Body, to_bytes},
     extract::{MatchedPath, Request, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware::{self, Next},
-    response::{Html, IntoResponse, Response},
+    response::{IntoResponse, Response},
 };
 use muselens_core::{
     Error,
@@ -199,13 +202,14 @@ async fn ingress(State(policy): State<Ingress>, request: Request, next: Next) ->
                 .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
                 .and_then(|v| v["message"].as_str().map(str::to_owned))
                 .unwrap_or_else(|| "The request could not be completed.".into());
-            let safe = message
-                .replace('&', "&amp;")
-                .replace('<', "&lt;")
-                .replace('>', "&gt;")
-                .replace('"', "&quot;")
-                .replace('\'', "&#39;");
-            response=(status,Html(format!("<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Request not completed</title><link rel=\"stylesheet\" href=\"/static/style.css\"><main class=\"auth\"><h1>Request not completed</h1><p role=\"alert\">{safe}</p><a href=\"/\">Return to workspace</a></main></html>"))).into_response();
+            let said = Notice {
+                title: "Request not completed",
+                message: &message,
+                more: "",
+                button: "Return to workspace",
+                leads: "/",
+            };
+            response = (status, said.page().map_err(HttpError::from)).into_response();
         }
     }
     if (is_web || as_data)

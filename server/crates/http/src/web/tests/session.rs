@@ -5,7 +5,6 @@ use super::*;
 async fn the_first_address_and_a_session_that_holds_lead_to_the_screens() {
     use tower::ServiceExt;
     let app = router(WebState {
-        templates: Arc::new(templates().unwrap()),
         max_json_bytes: 4096,
         sign_in: Arc::new(sign_in(Arc::new(SessionProbe::of("test")), "test")),
         addresses: Addresses {

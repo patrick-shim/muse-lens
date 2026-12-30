@@ -148,7 +148,10 @@ async fn unavailable_administration_exposes_only_safe_recovery_gets() {
         assert!(!body.contains("private-value"));
         if path == "/login" && status == StatusCode::SERVICE_UNAVAILABLE {
             assert!(body.contains("&lt;unreachable&gt;"));
-            assert!(body.contains("href=\"/storage/database\""));
+            assert!(
+                body.replace("&#x2f;", "/")
+                    .contains("href=\"/storage/database\"")
+            );
             assert!(!body.contains("<form"));
         }
     }

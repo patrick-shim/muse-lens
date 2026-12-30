@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="sui-panel">
+<h1>{{ title }}</h1>
+<p role="alert">{{ message }}</p>
+{% if more %}<p class="sui-muted">{{ more }}</p>{% endif %}
+<p class="page-buttons"><a class="sui-button" data-tone="primary" href="{{ leads }}">{{ button }}</a></p>
+</section>
+{% endblock %}

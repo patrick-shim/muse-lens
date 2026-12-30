@@ -290,7 +290,6 @@ async fn administration(
     let pool = connect_pool(&config, 8).await?;
     pg::base::schema::verify(&pool).await?;
     let state = WebState {
-        templates: Arc::new(web::templates()?),
         max_json_bytes: settings.max_json_bytes,
         sign_in: Arc::new(SignIn::new(
             Arc::new(pg::computers::admin_sessions::AdminSessionRepository::new(
@@ -421,6 +420,7 @@ async fn administration(
         settings,
         Screens {
             shared: vec![
+                crate::base::pages::files().with_state(()),
                 web::router(state),
                 web_v1::routes().with_state(page_state.clone()),
                 boundary::health_routes(Arc::new(pg::base::readiness::ReadinessRepository::new(

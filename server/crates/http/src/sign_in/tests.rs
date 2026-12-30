@@ -186,9 +186,9 @@ fn an_address_is_home_or_outside_and_nothing_else() {
     };
     let now = addresses("http://192.168.0.10:8081");
     let asked = |host: &str| headers(&[(header::HOST, host)]);
-    assert!(now.at_home(&asked("192.168.0.10:8081")));
-    assert!(!now.at_home(&asked("photos.example.com")));
-    assert!(!now.at_home(&HeaderMap::new()));
+    assert!(now.opens_all(&asked("192.168.0.10:8081")));
+    assert!(!now.opens_all(&asked("photos.example.com")));
+    assert!(!now.opens_all(&HeaderMap::new()));
     // The owner decides whether the outside address opens as much.
     let everywhere = Addresses {
         all_outside: true,

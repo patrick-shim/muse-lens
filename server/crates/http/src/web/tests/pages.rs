@@ -3,15 +3,15 @@ use super::*;
 
 #[test]
 fn a_page_shows_a_name_and_never_a_tag_that_somebody_wrote() {
-    let shown = templates()
-        .unwrap()
-        .get_template("login.html")
-        .unwrap()
-        .render(template_value(&json!({
+    let shown = crate::base::pages::page(
+        "login.html",
+        &json!({
             "title":"로그인","lang":"ko","login_csrf":"fixture","remember_days":30,
             "next":"/app\"><script>alert(1)</script>","error":"<b>wrong</b>"
-        })))
-        .unwrap();
+        }),
+    )
+    .unwrap()
+    .0;
     assert!(shown.contains("name=\"csrf_token\" value=\"fixture\""));
     assert!(!shown.contains("<script>") && !shown.contains("<b>"));
 }

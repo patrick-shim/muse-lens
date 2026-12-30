@@ -153,6 +153,7 @@ home outside GET /login
 home outside POST /login
 home outside POST /logout
 home outside GET /readyz
+home outside GET /static/icon.svg
 home outside GET /static/style.css
      outside GET /storage/database
      outside POST /storage/database
@@ -241,6 +242,7 @@ home outside POST /web/v1/phones/{id}/try
     fn every_route_opens_where_the_list_says() {
         let shared: Vec<_> = [
             crate::web::routes().served().to_vec(),
+            crate::base::pages::files::<()>().served().to_vec(),
             crate::web_v1::routes().served().to_vec(),
             crate::boundary::probes().served().to_vec(),
         ]
@@ -306,6 +308,7 @@ GET /configuration
 GET /jobs
 GET /photos
 GET /profiles
+GET /static/icon.svg
 GET /static/style.css
 GET /storage
 POST /web/v1/phones

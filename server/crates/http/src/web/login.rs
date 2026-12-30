@@ -23,10 +23,9 @@ fn login_form(
     retry_after: Option<StdDuration>,
 ) -> HttpResult<Response> {
     let token = s.sign_in.form();
-    let mut response = render(
-        s,
+    let page = pages::page(
         "login.html",
-        json!({
+        &json!({
             "title":"로그인",
             "lang":"ko",
             "error":error.unwrap_or_default(),
@@ -34,8 +33,8 @@ fn login_form(
             "next":next,
             "remember_days":s.sign_in.remember_days
         }),
-        status,
     )?;
+    let mut response = (status, page).into_response();
     set_cookie(
         &mut response,
         LOGIN_CSRF_COOKIE,

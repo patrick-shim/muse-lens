@@ -1,6 +1,6 @@
 //! What holds for all computers, for the administrator: how fast and at which hours they collect,
 //! and which photos they save. Open at home only.
-use super::{ApiResult, WebV1State, cleanup::asked, library::changes, pages, signed_in};
+use super::{ApiResult, WebV1State, cleanup::asked, library::changes, signed_in};
 use crate::base::routers::Routes;
 use axum::{
     Json,
