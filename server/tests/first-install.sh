@@ -112,6 +112,9 @@ if [[ -n $package ]]; then
     [[ $state == healthy ]] || { docker logs --tail 40 "$server" >&2; fail "the photo folder is $state"; }
     docker exec "$server" muselens server database verify >/dev/null || fail 'the records'
     as_operator "$home/bin/muselens-ops" --project-root "$home/current" --environment-file "$home/settings/operator.env" backup || fail 'the first backup'
+    units=$(ops units --home "$home") || fail "$units"
+    sh -n <<< "$units" || fail 'the commands for systemd'
+    [[ $units == *"User=$uid"* && $units == *'Europe/Berlin'* && $units == *"$home/current/bin"* && $units != *@HOME@* ]] || fail "$units"
     said=$(prepare --yes) && fail 'prepared over a server'
     [[ $said == *'installed here already'* ]] || fail "$said"
     docker images -q muselens-backend | sort -u | xargs -r docker rmi --force >/dev/null

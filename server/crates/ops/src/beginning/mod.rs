@@ -8,6 +8,7 @@ pub mod postgres;
 mod settings;
 #[cfg(test)]
 mod tests;
+pub mod units;
 
 use crate::{
     base::config::DeploymentSettings,

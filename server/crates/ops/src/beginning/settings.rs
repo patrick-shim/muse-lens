@@ -1,5 +1,5 @@
 //! The two settings files and the secrets they name, all in `settings` in the home of the server.
-use super::{Database, Existing, Wishes, certificate, defaults, postgres, unmade};
+use super::{Database, Existing, Wishes, certificate, defaults, postgres, units, unmade};
 use crate::base::{
     config::{DeploymentSettings, NO_PROXY, parse_environment},
     filesystem::Directory,
@@ -66,6 +66,11 @@ pub(super) fn fit(wishes: &Wishes) -> Result<()> {
     if !whole(&wishes.home) || !whole(&wishes.photos) {
         return Err(Error::invalid(
             "The folders need whole paths without quotes, colons and signs such as $ and #.",
+        ));
+    }
+    if !units::fits(&wishes.home) {
+        return Err(Error::invalid(
+            "The home of the server needs a path of letters, numbers and . _ - + @ only, as systemd reads it too.",
         ));
     }
     if wishes.photos.starts_with(&wishes.home) || wishes.home.starts_with(&wishes.photos) {

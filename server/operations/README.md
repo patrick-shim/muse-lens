@@ -34,9 +34,10 @@ mkdir package && tar -xf server.tar -C package
 package/bin/muselens-ops prepare --home "$HOME/muselens" --photos /mnt/photos          # tells what it would do
 package/bin/muselens-ops prepare --home "$HOME/muselens" --photos /mnt/photos --yes
 package/bin/muselens-ops install --home "$HOME/muselens" --package server.tar --yes
+package/bin/muselens-ops units --home "$HOME/muselens" | sudo sh                        # updates and daily backups
 ```
 
-Then install the units as under [Automatic updates](#automatic-updates), open the address that
+Then open the address that
 `prepare` told and sign in. The apps ask for a connection there.
 
 `prepare` makes
@@ -389,23 +390,18 @@ New versions come from the repository that `release.json` names. `MUSELENS_RELEA
 `operator.env` names another one, as its API address: `https://…/repos/<owner>/<name>`. A program
 from before this setting refuses the file, so take the line out before going back to one.
 
-`muselens-ops install` makes these folders. The key and the units are installed once:
+`muselens-ops install` makes these folders. The units come once, as the operator account:
 
 ```sh
-cd "$deployment"   # the folder that holds unified/
-install -m 600 /dev/stdin unified/settings/github-token   # only for a private repository: paste the key, then Ctrl+D
-zone=Asia/Seoul   # of the people who use it. The clock of a server is often UTC
-backup_time=$(sed -n 's/^MUSELENS_BACKUP_TIME=//p' unified/settings/operator.env)   # of the daily backup
-for unit in muselens-update.service muselens-update.timer muselens-update.path muselens-backup.service muselens-backup.timer; do
-  sed "s|@HOME@|$PWD/unified|g; s|@OPERATOR@|$(id -un)|g; s|@ZONE@|$zone|g; s|@TIME@|${backup_time:-03:20}|g" "unified/current/systemd/$unit" |
-    sudo tee "/etc/systemd/system/$unit" >/dev/null
-done
-sudo systemctl daemon-reload
-sudo systemctl enable --now muselens-update.timer muselens-update.path muselens-backup.timer
+unified/bin/muselens-ops units --home "$PWD/unified"              # shows them, changes nothing
+unified/bin/muselens-ops units --home "$PWD/unified" | sudo sh
 ```
 
+Only a private repository needs a key too:
+`install -m 600 /dev/stdin unified/settings/github-token`, paste it, then Ctrl+D.
+
 - The daily backup runs at `MUSELENS_BACKUP_TIME` of `operator.env`, such as `03:20`, which is also
-  the time without it. After a change, install the units again as above: an update leaves them alone.
+  the time without it, in the time zone of the settings. After a change, install the units again as above: an update leaves them alone.
 - See what it does: `journalctl -u muselens-update` and `unified/updates/shared/status.json`.
 - Stop it: `sudo systemctl disable --now muselens-update.timer muselens-update.path`. The server
   runs on.

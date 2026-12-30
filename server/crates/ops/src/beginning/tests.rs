@@ -82,3 +82,25 @@ fn wishes_that_cannot_work_are_refused_before_anything_is_made() {
     assert!(refused(|wishes| wishes.owner = "two\nlines".into()));
     assert!(refused(|wishes| wishes.time_zone = "Seoul".into()));
 }
+
+#[test]
+fn the_units_of_a_release_are_filled_in_and_leave_nothing_open() {
+    let templates = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../operations/systemd");
+    let open = units::Open {
+        home: "/home/sample/muselens",
+        operator: "1000".into(),
+        zone: "Europe/Berlin",
+        time: "04:10",
+    };
+    let script = units::script(&templates, &open).unwrap();
+    for unit in fs::read_dir(&templates).unwrap() {
+        let name = unit.unwrap().file_name().into_string().unwrap();
+        assert!(script.contains(&format!("/{name} <<")), "{name}");
+    }
+    assert!(script.contains("OnCalendar=*-*-* 04:10:00 Europe/Berlin\n"));
+    assert!(script.contains("User=1000\n"));
+    for open in ["@HOME@", "@OPERATOR@", "@ZONE@", "@TIME@"] {
+        assert!(!script.contains(open));
+    }
+    assert!(!units::fits(Path::new("/home/sample/two words")));
+}

@@ -86,6 +86,13 @@ enum Operation {
         #[command(flatten)]
         yes: Consent,
     },
+    /// 업데이트와 백업이 스스로 돌게 하는 systemd 등록 명령을 보여 주기. 아무것도 바꾸지 않습니다.
+    /// 그대로 실행하려면 뒤에 `| sudo sh`를 붙이세요
+    Units {
+        /// install로 서버를 둔 폴더
+        #[arg(long)]
+        home: PathBuf,
+    },
     #[command(flatten)]
     Configured(ConfiguredOperation),
 }
@@ -613,6 +620,13 @@ async fn run(arguments: Arguments, out: &Out) -> Done {
         }
         Operation::Prepare { wishes, yes } => prepare(*wishes, yes, out).await,
         Operation::Install { home, package, yes } => install(&home, &package, yes, out).await,
+        Operation::Units { home } => {
+            let script = beginning::units::commands(&home).await.map_err(failure)?;
+            out.tell(&json!({"result": "units", "script": script}), || {
+                script.trim_end().to_owned()
+            });
+            Ok(())
+        }
         Operation::Configured(operation) => {
             let environment_file = arguments
                 .environment_file
