@@ -1309,6 +1309,12 @@ export const PROBLEMS: Record<
     "toldAfter": 0,
     "tone": "bad"
   },
+  "database_unsafe": {
+    "text": "정전이 되면 방금 저장한 기록을 잃거나 DB가 깨질 수 있습니다. PostgreSQL의 fsync, full_page_writes, synchronous_commit을 모두 on으로 되돌리면 사라집니다.",
+    "title": "DB가 디스크에 다 쓰기 전에 저장했다고 답합니다",
+    "toldAfter": 0,
+    "tone": "warn"
+  },
   "failed_job": {
     "text": "최근 7일에 {count}번. 다음 수집이 성공하면 사라집니다.",
     "title": "{who} 수집이 실패했습니다",
@@ -1330,6 +1336,12 @@ export const PROBLEMS: Record<
   "missing_files": {
     "text": "파일 {count}개가 제자리에 없습니다. 직접 지웠는지 사진 정리의 'NAS 확인'에서 알려 주세요. 답할 때까지 기록은 그대로 둡니다.",
     "title": "NAS에서 사진이 많이 사라졌습니다",
+    "toldAfter": 0,
+    "tone": "warn"
+  },
+  "records_broken": {
+    "text": "{count}건. 사진은 NAS에 그대로 있고, 서버가 스스로 고치거나 지우지는 않습니다. 어느 기록인지는 서버에서 muselens server database verify로 볼 수 있습니다. 맞으면 사라집니다.",
+    "title": "DB의 기록이 서로 맞지 않습니다",
     "toldAfter": 0,
     "tone": "warn"
   },

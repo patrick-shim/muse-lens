@@ -3,6 +3,7 @@ pub(crate) mod audit;
 pub mod bell;
 pub mod certificate;
 pub mod connection;
+pub mod durability;
 pub mod errors;
 pub(crate) mod expiry;
 pub(crate) mod heard;

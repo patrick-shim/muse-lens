@@ -7,6 +7,7 @@ muselens-ops install --home=! --package=! --yes
 muselens-ops observe-profile --campaign-id= --profile=! --verify-archive
 muselens-ops old-answers --expected= --until=
 muselens-ops prepare --address= --administrator-password-file= --administrator= --database-address= --database-ca= --database-host= --database-name= --database-port= --home=! --outside-name= --owner= --password-file= --photos=! --port= --proxy-address= --time-zone= --yes
+muselens-ops recovery-key --enter-file= --new --saved= --show
 muselens-ops restore --administrator= --backup=! --password-file= --yes
 muselens-ops units --home=!
 muselens-ops update --home=! --token-file=!

@@ -5,14 +5,15 @@ pub(super) struct VerifiedBackup {
     pub(super) path: PathBuf,
     pub(super) manifest: BackupManifest,
 }
-pub async fn restore_list(settings: &DeploymentSettings, path: &Path) -> Result<()> {
-    let filename = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .ok_or_else(|| Error::invalid("The backup filename is invalid."))?;
+/// Reads a dump from its beginning to its end, with every record in it, and writes nothing.
+pub async fn read_through(settings: &DeploymentSettings, path: &Path) -> Result<()> {
+    let dump = sealing::open(settings, open_private(path, MAX_BACKUP_BYTES)?)?;
     let arguments = process::arguments(&[
         "run",
         "--rm",
+        "--log-driver",
+        "none",
+        "--interactive",
         "--read-only",
         "--cap-drop",
         "ALL",
@@ -32,15 +33,11 @@ pub async fn restore_list(settings: &DeploymentSettings, path: &Path) -> Result<
             rustix::process::geteuid().as_raw(),
             rustix::process::getegid().as_raw()
         ),
-        "--volume",
-        &format!("{}:/backup:ro", settings.backup_directory.display()),
         &settings.postgres_client_image,
         "pg_restore",
-        "--list",
-        &format!("/backup/{filename}"),
+        "--file=/dev/null",
     ]);
-    process::docker(&arguments, Duration::from_secs(120)).await?;
-    Ok(())
+    process::docker_in(&arguments, Duration::from_secs(3600), dump).await
 }
 pub async fn verify(settings: &DeploymentSettings, path: &Path) -> Result<PathBuf> {
     Ok(verified_set(settings, path).await?.path)
@@ -99,7 +96,7 @@ pub(super) async fn whole_set(
     let manifest: BackupManifest = serde_json::from_slice(&raw_manifest)
         .map_err(|_| Error::invalid("The native backup manifest is malformed."))?;
     if manifest_payload(&manifest)? != raw_manifest
-        || manifest.format_version != MANIFEST_VERSION
+        || !manifest.known_version()
         || manifest.backup_file != name
         || manifest.expected_baseline.name != compact_baseline().name
         || manifest
@@ -138,7 +135,7 @@ pub(super) async fn whole_set(
             "The backup checksum does not match its immutable evidence.",
         ));
     }
-    restore_list(settings, path).await?;
+    read_through(settings, path).await?;
     Ok(VerifiedBackup {
         path: path.to_owned(),
         manifest,

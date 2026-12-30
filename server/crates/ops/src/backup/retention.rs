@@ -12,7 +12,7 @@ use rustix::fs::AtFlags;
 use uuid::Uuid;
 
 use super::{
-    BackupManifest, COMPACT_EPOCH, MANIFEST_VERSION, VerifiedBackup,
+    BackupManifest, COMPACT_EPOCH, VerifiedBackup,
     bound::{BoundFile, names, open_entry, owned_regular_file, unlink},
     checksum_file, manifest_payload,
     names::{Kind, is_scheduled_dump, set_of},
@@ -24,7 +24,7 @@ use crate::base::filesystem::Directory;
 fn same_family(manifest: &BackupManifest, newest: &BackupManifest) -> bool {
     let identity = &manifest.database_state;
     let expected = &newest.database_state;
-    if manifest.format_version != MANIFEST_VERSION
+    if !manifest.known_version()
         || identity.database != expected.database
         || identity.server_address != expected.server_address
         || identity.server_port != expected.server_port

@@ -60,6 +60,7 @@ const FIELDS: &[(&str, Kind)] = &[
     ("thread", Text(64)),
     ("agrees", Switch),
     ("copied", Switch),
+    ("locked", Switch),
     ("asks", Switch),
     ("on", Switch),
     ("yes", Switch),

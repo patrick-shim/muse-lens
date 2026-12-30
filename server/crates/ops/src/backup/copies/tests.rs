@@ -55,6 +55,7 @@ impl Folders {
                 }),
                 migration_ledger: vec![compact_baseline()],
             },
+            locked_to: None,
         };
         let first = Directory::open(&self.copies.from, false, true).unwrap();
         first.publish(&name, dump.as_bytes()).unwrap();

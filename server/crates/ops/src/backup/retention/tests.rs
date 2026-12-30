@@ -30,7 +30,7 @@ fn write_set(directory: &Directory, name: String, created_at: DateTime<Utc>) -> 
     let digest = hex::encode(Sha256::digest(payload.as_bytes()));
     let epoch = COMPACT_EPOCH;
     let manifest = BackupManifest {
-        format_version: MANIFEST_VERSION,
+        format_version: BackupManifest::version(None),
         created_at,
         backup_file: name.clone(),
         backup_sha256: digest.clone(),
@@ -46,6 +46,7 @@ fn write_set(directory: &Directory, name: String, created_at: DateTime<Utc>) -> 
             }),
             migration_ledger: vec![compact_baseline()],
         },
+        locked_to: None,
     };
     let path = directory.publish(&name, payload.as_bytes()).unwrap();
     directory

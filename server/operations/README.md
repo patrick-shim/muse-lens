@@ -526,7 +526,35 @@ they change the database, names its set `<database>-before-change-...`. Those, m
 scheduled set that is incomplete, altered or from another endpoint is neither
 counted nor removed; the run reports how many there are. Each run first removes what a killed run
 left: unfinished scheduled dumps and its private working folder. What it cannot remove is reported
-and never stops a backup. 
+and never stops a backup.
+
+### Locking the backups
+
+```sh
+muselens-ops … recovery-key --show                 # makes the key the first time: keep it in a password manager
+muselens-ops … recovery-key --saved LAST-SIX       # its last six characters: from now on backups are locked
+muselens-ops … recovery-key                        # whether they are, and with which key
+```
+
+- Every backup from then on is locked while it is written, and so is each copy of it. The photos are not.
+- The key also lies in `recovery-keys.json` beside `operator.env`, so the server restores without
+  asking for it. When that computer is lost, only the key that you kept opens the backups. **Without
+  it nobody can.** The zip with the settings on the NAS therefore leaves it out.
+- Nothing is locked before `--saved`. Backups from before stay as they are and can still be read.
+- `--new` makes another key, which takes over once `--saved` confirms it. Keep the older one too, as
+  the older backups need it.
+- When the key is gone from the server while locked backups lie there, a new backup is still made, but
+  it is **not locked**, and the run says so as an error (`backup_not_locked`). The answer with
+  `--json` tells `locked` each time. Enter the kept key again to go on.
+- When `recovery-keys.json` is broken, no backup is made until it is moved away and the kept key is
+  entered. Backups that are not locked can be checked and restored all the while.
+- `--enter-file FILE` gives a kept key to another computer, `-` reads it from the keyboard or a pipe.
+  Beside a key that is in use it only opens older backups: new ones stay locked with the key in use.
+- The files are those of [age](https://age-encryption.org): `age --decrypt --identity KEYFILE x.dump`
+  opens one without this program. SHA-256 and `sha256sum -c` are of the locked file.
+- A program from before this command neither reads nor counts nor removes locked backups, and makes
+  its own without a lock.
+
 ### Copies on another disk
 
 A backup on the disk of the server is lost with it. `MUSELENS_BACKUP_COPY_DIR` names a folder on
@@ -574,7 +602,8 @@ muselens-ops … restore --backup "$MUSELENS_BACKUP_DIR/<newest>.dump" --passwor
 
 The PostgreSQL that `prepare` made needs no `--password-file`, and comes back empty first when it is gone. Else
 `--password-file -` reads the password of the superuser `postgres` from the keyboard or a pipe, and
-`--administrator` names another superuser. The command checks the set, makes the accounts
+`--administrator` names another superuser. On a new computer a locked backup first needs [the recovery
+key](#locking-the-backups): `recovery-key --enter-file -`. The command checks the set, makes the accounts
 and the database that are missing with the passwords of the DSN files, brings the tables in one
 transaction, gives each account its rights and proves them. It never touches a database that
 has anything in it. A run that was cut leaves an empty database, so do the same again. The program
@@ -621,6 +650,7 @@ First see what is lost, because the two ways differ in one step:
 4. Get the package of the server that ran last. Its code is in the zip beside the secrets. Unpacked:
    `bash server/scripts/package-server.sh server.tar`, about ten minutes and 5 GB. Or take `server.tar` of that published release.
    `mkdir package && tar -xf server.tar -C package` gives the program, `package/bin/muselens-ops`.
+   Give it [the recovery key](#locking-the-backups) with `recovery-key --enter-file -` when the backups are locked.
    Only when PostgreSQL was lost too, use it now for [the database](#a-database-that-is-lost).
 5. Install the server. Without `--yes` it only looks: at the settings, the NAS and the schema of the database.
 

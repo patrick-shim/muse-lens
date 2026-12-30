@@ -5,7 +5,7 @@ use axum::http::StatusCode;
 use muselens_core::{
     archive::records_check::RecordsReader as _, contracts::records_check::RecordsCheck,
 };
-use muselens_postgres::base::promises::Records;
+use muselens_postgres::base::{durability, promises::Records};
 use serde_json::{Value, json};
 use std::sync::Mutex;
 use uuid::Uuid;
@@ -166,6 +166,17 @@ pub fn the_job_leads_to_its_photo(job: &Value, photo: i64) {
         .map(|line| line["photo"].clone())
         .collect();
     assert_eq!(photos, [json!(photo)]);
+}
+
+/// A database that answers before its disk has the records is told apart.
+pub async fn a_database_that_does_not_wait_is_found(h: &Harness) {
+    let mut one = h.pool.acquire().await.unwrap();
+    assert!(durability::is_safe(&mut *one).await.unwrap());
+    for (way, safe) in [("off", false), ("local", true), ("on", true)] {
+        let set = format!("SET synchronous_commit={way}");
+        sqlx::query(&set).execute(&mut *one).await.unwrap();
+        assert_eq!(durability::is_safe(&mut *one).await.unwrap(), safe, "{way}");
+    }
 }
 
 /// Breaks each promise once and mends it again. One photo was collected for two posts.

@@ -139,6 +139,9 @@ enum ConfiguredOperation {
         #[arg(long, group = "act")]
         verify: bool,
     },
+    /// 백업을 잠그는 복구 열쇠. 적지 않으면 지금 잠그고 있는지 봅니다. 서버와 이 열쇠를 함께 잃으면
+    /// 잠긴 백업은 아무도 열 수 없으니, 열쇠를 다른 곳에 저장한 뒤에만 잠그기 시작합니다
+    RecoveryKey(backup::key_command::RecoveryKey),
     /// 30일이 지난 요청의 답을 세거나 지우기. 사진과 다른 기록은 그대로입니다. 먼저 백업하세요
     OldAnswers {
         /// 앞서 세었을 때 나온 시각. 적지 않으면 세기만 합니다
@@ -340,6 +343,7 @@ async fn work(
             before_change,
         } => {
             let mut copied = None;
+            let mut locked = None;
             let path = if let Some(path) = verify {
                 backup::verify(&settings, &path).await?
             } else if scheduled {
@@ -383,18 +387,27 @@ async fn work(
                 } else {
                     backup::copies::none_expected(&settings);
                 }
+                locked = Some(made.locked);
                 made.path
             } else if before_change {
-                backup::create_before_change(&settings).await?
+                let made = backup::create_before_change(&settings).await?;
+                locked = Some(made.locked);
+                made.path
             } else {
-                backup::create(&settings).await?
+                let made = backup::create(&settings).await?;
+                locked = Some(made.locked);
+                made.path
             };
             tracing::info!(
                 event = "backup_made",
                 copied,
+                locked,
                 "The backup is whole and checked"
             );
             let mut facts = json!({"result": "backup-ok", "path": path});
+            if let Some(locked) = locked {
+                facts["locked"] = locked.into();
+            }
             if let Some(copied) = copied {
                 facts["copied"] = copied.into();
             }
@@ -421,6 +434,10 @@ async fn work(
             } else {
                 named(out, "backup-copies", &copies.state().await?)?;
             }
+        }
+        ConfiguredOperation::RecoveryKey(wish) => {
+            let (facts, text) = wish.run(&settings, administrator_password)?;
+            out.tell(&facts, || text);
         }
         ConfiguredOperation::OldAnswers { until, expected } => {
             let role = muselens_postgres::base::connection::DatabaseRole::Schema;

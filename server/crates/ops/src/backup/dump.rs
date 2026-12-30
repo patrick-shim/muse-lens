@@ -40,9 +40,9 @@ pub(super) async fn database_state(
 /// Holds the snapshot while the program for dumps reads it, and says what was in it.
 pub(super) async fn copy_database(
     settings: &DeploymentSettings,
-    directory: &Directory,
     service: &Path,
-    partial: &str,
+    keys: Keys,
+    into: std::fs::File,
 ) -> Result<DatabaseState> {
     let pool = probes::pool(settings, DatabaseRole::Backup).await?;
     probes::verify_backup_role(&pool).await?;
@@ -54,11 +54,7 @@ pub(super) async fn copy_database(
     let state = database_state(&mut transaction, settings).await?;
     let snapshot = exported_snapshot(&mut transaction).await?;
     let mut arguments = probes::postgres_client_arguments(settings, service);
-    arguments.extend([
-        OsString::from("--volume"),
-        OsString::from(format!("{}:/backup", directory.path().display())),
-        OsString::from(&settings.postgres_client_image),
-    ]);
+    arguments.push(OsString::from(&settings.postgres_client_image));
     arguments.extend(process::arguments(&[
         "pg_dump",
         "--format=custom",
@@ -66,9 +62,17 @@ pub(super) async fn copy_database(
         "--compress=6",
         "--lock-wait-timeout=5s",
         &format!("--snapshot={snapshot}"),
-        &format!("--file=/backup/{partial}"),
     ]));
-    let dump = process::docker(&arguments, Duration::from_secs(1800)).await;
+    // It goes through this program, so that nothing of it lies on the disk before it is locked.
+    let dump = process::docker_out(&arguments, Duration::from_secs(1800), move |mut dump| {
+        let mut locked = keys.seal(into)?;
+        std::io::copy(&mut dump, &mut locked)
+            .map_err(|_| Error::unavailable("The backup could not be written."))?;
+        let file = locked.finish()?;
+        file.sync_all()
+            .map_err(|_| Error::unavailable("The backup could not be synchronized."))
+    })
+    .await;
     transaction
         .rollback()
         .await

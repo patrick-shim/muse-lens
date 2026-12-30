@@ -33,6 +33,22 @@ pub struct BackupManifest {
     pub backup_sha256: String,
     pub expected_baseline: LedgerRecord,
     pub database_state: DatabaseState,
+    /// The key that the dump is locked to. It opens nothing. [`super::sealing`] has the format.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locked_to: Option<String>,
+}
+impl BackupManifest {
+    /// A program from before the locked ones must not take one for damaged content.
+    pub(super) fn version(locked_to: Option<&String>) -> u32 {
+        if locked_to.is_some() {
+            LOCKED_VERSION
+        } else {
+            MANIFEST_VERSION
+        }
+    }
+    pub(super) fn known_version(&self) -> bool {
+        self.format_version == Self::version(self.locked_to.as_ref())
+    }
 }
 pub(super) const COMPACT_EPOCH: &str = "instagram-compact-1";
 pub(super) fn compact_baseline() -> LedgerRecord {
@@ -43,6 +59,7 @@ pub(super) fn compact_baseline() -> LedgerRecord {
     }
 }
 pub(super) const MANIFEST_VERSION: u32 = 2;
+const LOCKED_VERSION: u32 = 3;
 pub(super) fn validate_schema(state: &DatabaseState) -> Result<()> {
     if state
         .schema_identity

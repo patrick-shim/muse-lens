@@ -90,6 +90,10 @@ pub enum ProblemKind {
     ArchiveCheckFailed,
     /// Profiles that a computer collects from by itself, and it did not come for days.
     ChosenLate,
+    /// `count` records do not agree with each other.
+    RecordsBroken,
+    /// The database was told not to wait for its disk, so a power cut can cost records.
+    DatabaseUnsafe,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
