@@ -25,10 +25,18 @@ fn places(program: &Path) -> [PathBuf; 3] {
     ]
 }
 
+/// The file of this program. On the Mac a link in the Path of the owner may lead to it.
+fn itself(program: PathBuf) -> PathBuf {
+    if cfg!(windows) {
+        return program;
+    }
+    program.canonicalize().unwrap_or(program)
+}
+
 pub(crate) fn run(out: &Out) -> Done {
     let program = std::env::current_exe()
         .map_err(|error| Failure::new(Exit::Refused, "no_notices", error.to_string()))?;
-    let found = places(&program).into_iter().find_map(|file| {
+    let found = places(&itself(program)).into_iter().find_map(|file| {
         let text = std::fs::read_to_string(&file).ok()?;
         Some((file, text))
     });
@@ -57,5 +65,16 @@ mod tests {
             Path::new("/x/Contents/Helpers/../Resources").join(FILE)
         );
         assert_eq!(found[1], Path::new("/x/Contents/Helpers/..").join(FILE));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_the_program_leads_to_its_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let program = folder.path().canonicalize().unwrap().join("muselens");
+        std::fs::write(&program, "").unwrap();
+        let link = folder.path().join("link");
+        std::os::unix::fs::symlink(&program, &link).unwrap();
+        assert_eq!(itself(link), program);
     }
 }
