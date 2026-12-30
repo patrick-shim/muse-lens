@@ -14,6 +14,7 @@ news! {
         ArchiveNone "archive_none" Warn "사진을 저장할 곳을 아직 정하지 않았습니다";
         ArchiveSilent "archive_silent" Bad "저장하는 프로그램이 응답하지 않습니다. 서버를 다시 켜 주세요";
         BackupDone "backup_done" Ok "DB를 백업해 두었습니다";
+        BackupOpen "backup_open" Ok "DB를 백업해 두었습니다. 아직 잠그지 않았습니다. 잠그려면 서버 컴퓨터에서 muselens-ops recovery-key --show를 실행해 주세요";
         BackupFirst "backup_first" Ok "첫 백업을 기다립니다";
         BackupUnknown "backup_unknown" Warn "백업한 기록을 찾지 못했습니다";
         CaptionsDone "captions_done" Ok "기다리는 사진이 없습니다";

@@ -20,6 +20,8 @@ use std::{
 const STATUS: &str = "status.json";
 const AGREED: &str = "agreed";
 const BACKED_UP: &str = "backed-up";
+/// The time of the newest backup that is not locked.
+const OPEN: &str = "backed-up-open";
 const COPIED: &str = "backup-copied";
 const REHEARSED: &str = "backup-rehearsed.json";
 
@@ -95,6 +97,13 @@ impl Shelf {
     pub fn backed_up(&self) -> Option<Timestamp> {
         Timestamp::parse(read(&self.shared.join(BACKED_UP), 64)?.trim()).ok()
     }
+    /// Whether the newest backup lies there without a lock. A program on the host from before the
+    /// locks says nothing of it, and nor does this.
+    pub fn backup_is_open(&self) -> bool {
+        let open = read(&self.shared.join(OPEN), 64);
+        let open = open.and_then(|at| Timestamp::parse(at.trim()).ok());
+        open.is_some() && open == self.backed_up()
+    }
     /// Since when backups are to be copied to a second place. Nothing without such a place.
     pub fn tells_copies(&self) -> Option<SystemTime> {
         fs::metadata(self.shared.join(COPIED))
@@ -127,7 +136,10 @@ impl Shelf {
         let text = serde_json::to_vec(status).map_err(std::io::Error::from)?;
         replace(&self.shared, STATUS, &text)
     }
-    pub fn note_backup(&self, at: &Timestamp) -> Result<()> {
+    pub fn note_backup(&self, at: &Timestamp, locked: bool) -> Result<()> {
+        if !locked {
+            replace(&self.shared, OPEN, at.to_string().as_bytes())?;
+        }
         replace(&self.shared, BACKED_UP, at.to_string().as_bytes())
     }
     /// Whether there is a second place. The first copy is waited for from the first yes on.
@@ -286,12 +298,14 @@ mod tests {
         let shelf = Shelf::new(root.path());
         let [first, next] = ["2026-12-26T18:20:00Z", "2026-12-27T18:20:05.25Z"]
             .map(|at| Timestamp::parse(at).unwrap());
-        assert!(shelf.note_backup(&first).is_err());
+        assert!(shelf.note_backup(&first, true).is_err());
         assert!(shelf.tells_backups().is_none());
         shelf.prepare().unwrap();
         assert!(shelf.tells_backups().is_some() && shelf.backed_up().is_none());
-        shelf.note_backup(&first).unwrap();
-        shelf.note_backup(&next).unwrap();
+        shelf.note_backup(&first, false).unwrap();
+        assert!(shelf.backup_is_open());
+        shelf.note_backup(&next, true).unwrap();
+        assert!(!shelf.backup_is_open());
         shelf.prepare().unwrap();
         assert_eq!(shelf.backed_up(), Some(next));
         fs::write(shelf.shared.join(BACKED_UP), "2026-").unwrap();
