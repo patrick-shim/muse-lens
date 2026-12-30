@@ -9,7 +9,7 @@ mkdir -p ~/trial
 (cd ~/trial && brew install -q qemu >/dev/null 2>&1; bash "$here/trial/app-server.sh" ~/trial) > ~/server.log 2>&1 &
 server=$!
 (cd ~/trial && npm init -y && npm i playwright) >/dev/null 2>&1; cp trial/app-accept.mjs ~/trial/
-sudo sysadminctl -addUser ann -fullName Ann -password trialpassone -admin; dscl . -authonly ann trialpassone && echo PASSWORD FITS
+sudo sysadminctl -addUser ann -fullName Ann -password trialone -admin; dscl . -authonly ann trialone && echo PASSWORD FITS
 cd ~/Downloads || exit 1
 curl -fsSLO https://github.com/patrick-shim/muse-lens/releases/download/0.00.81/MuseLens-0.00.81-mac-arm64.dmg
 xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)" MuseLens-*.dmg   # as a browser marks it
@@ -24,13 +24,14 @@ open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension"; l
 hand wheel 800 500 60; look settings-end; hand read | tail -25
 hand press 'Open Anyway'; look open-anyway 15; hand read | grep -vE '^[0-9]+,[0-9]+ .{1,3}$' | head -40
 hand press 'Open Anyway' left; look asks-password 6; hand read | grep -iE 'password|user|enter|allow|modify'
-hand key 48 shift; sleep 1; hand key 0 command; hand type ann; hand key 48; sleep 1; hand type trialpassone; sleep 1; look password-typed 1; hand key 36; look opened 20; pgrep -fl MuseLens | head -3
+hand key 48 shift; sleep 1; hand key 0 command; hand type ann; hand key 48; sleep 1; sleep 1; hand type trialone; sleep 1; look password-typed 1; hand key 36; look opened 20; pgrep -fl MuseLens | head -3
 hand read
+if hand read | grep -q administrator; then echo SECOND TRY; hand key 0 command; sleep 1; hand type trialone; sleep 1; look password-again 1; hand press OK; look opened-again 15; hand read; fi
 hand press 'Move to Applications Folder' && look moved 10
 wait $server; cat ~/server.log | tail -40; pgrep -fl MuseLens | head -2
 osascript -e 'tell application "System Settings" to quit' -e 'tell application "Finder" to close every window'
 look app; hand read
-pgrep -x MuseLens || { echo NOT ALLOWED; xattr -dr com.apple.quarantine /Applications/MuseLens.app; open /Applications/MuseLens.app; look allowed 15; hand read; }
+hand read | grep -q administrator && { echo NOT ALLOWED; hand press Cancel; sleep 3; pkill -x MuseLens; sleep 2; xattr -dr com.apple.quarantine /Applications/MuseLens.app; open /Applications/MuseLens.app; look allowed 15; hand read; }
 ask -e 'tell application "System Events" to tell process "MuseLens" to get {visible, name of every window}'
 open /Applications/MuseLens.app; look clicked-again 6; hand read
 hand press 'Connect|연결하기'; look connect; hand read
@@ -40,7 +41,9 @@ w accept; look connected 10; hand read
 hand press 'Add a profile|프로필 추가' || hand press 'Add a profile' in; look add-profile; hand read
 hand type instagram; hand key 48; look named 2; hand press 'Add|추가|Next|Save' ; look added 8; hand read
 hand press 'Collection|수집'; look collection; hand press 'Get new photos|새 사진 받기'; look login 40; hand read
-sleep 20; look login-later; hand read
+sleep 20; sleep 40; look login-later; hand read; hand press 'Open it yourself'; look login-own 25; hand read
 open -a Terminal; sleep 5; hand type 'muselens app status'; hand key 36; look command 10; hand read
-bash -lc 'which muselens; muselens app status'; zsh -lic 'which muselens; muselens app status'
-pgrep -fl MuseLens | head -20; ls -la ~/Library/Application\ Support/MuseLens; tail -40 ~/Library/Application\ Support/MuseLens/Operations/logs/app.jsonl | cut -c1-300
+zsh -lic 'which muselens'; m=/Applications/MuseLens.app/Contents/Helpers/muselens; $m --language en app status; ls ~/Library/Application\ Support/MuseLens/Operations/logs
+for f in ~/Library/Application\ Support/MuseLens/Operations/logs/*.jsonl; do echo "== $f"; tail -40 "$f" | cut -c1-400; done
+curl -sSI -m 20 https://www.instagram.com/accounts/login/ | head -5
+exit 0

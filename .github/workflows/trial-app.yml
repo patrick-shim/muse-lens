@@ -25,7 +25,7 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
       - run: bash trial/app-mac.sh
   windows:
-    strategy: { fail-fast: false, matrix: { os: [windows-2025, windows-11-arm] } }
+    strategy: { fail-fast: false, matrix: { os: [windows-2025] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:

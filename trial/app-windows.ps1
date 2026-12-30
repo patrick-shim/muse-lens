@@ -55,10 +55,12 @@ if (Test-Path "$HOME\trial\server.qcow2") {
   Push-Location "$HOME\trial"; Copy-Item "$PSScriptRoot\app-accept.mjs" .; node app-accept.mjs http://192.168.0.10:8081 a-new-password-1 accept; Pop-Location
   Look connected 5; Raise; Look connected-raised 3; Read-App; Press '(Add a profile|프로필 추가)$'; Look add-profile; Read-App
   [Windows.Forms.SendKeys]::SendWait('instagram{TAB}'); Look named 2; Press '(Add|추가|Next|Save)$'; Look added 8; Read-App
-  Raise; Press '(Collection|수집)$'; Look collection; Press '(Get new photos|새 사진 받기)$'; Look login 40; Read-App; Look login-later 20; Read-App
+  Raise; Press '(Collection|수집)$'; Look collection; Press '(Get new photos|새 사진 받기)$'; Look login 40; Read-App; Look login-later 60; Read-App; Press 'Open it yourself'; Look login-own 25; Read-App
 }
 $p = [Environment]::GetEnvironmentVariable('Path','User'); Write-Host "user path: $p"
 Start-Process powershell -ArgumentList '-NoExit','-Command','muselens app status'; Look command 12
-$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + $p; Get-Command muselens -ErrorAction 0 | Out-String | Write-Host; muselens app status
-Get-Content "$env:LOCALAPPDATA\MuseLens\Operations\logs\app.jsonl" -Tail 30 | % { $_.Substring(0, [Math]::Min(300, $_.Length)) } | Write-Host
+$m = "$env:LOCALAPPDATA\Programs\MuseLens\resources\helpers\muselens.exe"; & $m --language en app status | Out-String | Write-Host; & $m --language en app log 2>&1 | select -Last 40 | Out-String | Write-Host
+Get-ChildItem "$env:LOCALAPPDATA\MuseLens\Operations\logs" | Out-String | Write-Host
+Get-ChildItem "$env:LOCALAPPDATA\MuseLens\Operations\logs\*.jsonl" | % { Write-Host "== $_"; Get-Content $_ -Tail 40 | % { $_.Substring(0, [Math]::Min(400, $_.Length)) } | Write-Host }
+curl.exe -sSI -m 20 https://www.instagram.com/accounts/login/ | select -First 5 | Write-Host
 exit 0
