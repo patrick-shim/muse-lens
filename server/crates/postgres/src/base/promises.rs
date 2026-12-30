@@ -11,6 +11,7 @@ use muselens_core::{
     archive::records_check::RecordsReader,
     contracts::records_check::{RecordPromise, RecordsCheck},
 };
+use muselens_language::phrase;
 use sqlx::PgPool;
 
 /// How many of the broken records are named.
@@ -18,6 +19,7 @@ const EXAMPLES: usize = 5;
 
 struct Promise {
     name: &'static str,
+    /// In English. The catalog of the server has the Korean.
     means: &'static str,
     /// Finds the records that break it, one row with an `id` for each.
     broken: &'static str,
@@ -32,57 +34,57 @@ const fn promise(name: &'static str, means: &'static str, broken: &'static str) 
 const PROMISES: &[Promise] = &[
     promise(
         "slides_hold_photos",
-        "저장된 장마다 사진이 있고, 그 사진의 자리가 적혀 있음",
+        "Every saved slide has a photo, and the place of that photo is recorded",
         include_str!("../../sql/compact/promises/slides_hold_photos.sql"),
     ),
     promise(
         "slides_are_what_came",
-        "앱이 보낸 사진과 저장한 사진의 내용이 똑같음",
+        "Every photo is saved exactly as the app sent it",
         include_str!("../../sql/compact/promises/slides_are_what_came.sql"),
     ),
     promise(
         "removed_photos",
-        "없어진 사진 표시가 사진의 자리와 맞음",
+        "Photos marked as gone have no place, and all others have one",
         include_str!("../../sql/compact/promises/removed_photos.sql"),
     ),
     promise(
         "captions_are_shown",
-        "캡션이 있는 사진은 그중 하나를 보여 줌",
+        "A photo with captions shows one of them",
         include_str!("../../sql/compact/promises/captions_are_shown.sql"),
     ),
     promise(
         "finished_posts",
-        "끝난 포스트의 장 수가 맞고, 모든 장이 끝났음",
+        "Finished posts have the right number of slides, and all of them are finished",
         include_str!("../../sql/compact/promises/finished_posts.sql"),
     ),
     promise(
         "jobs_and_runs",
-        "수집 중인 작업에만 일하는 컴퓨터가 있음",
+        "Only work that is being collected has a computer working on it",
         include_str!("../../sql/compact/promises/jobs_and_runs.sql"),
     ),
     promise(
         "finished_jobs",
-        "성공한 작업에 남은 포스트나 사진이 없음",
+        "Work that succeeded has no posts or photos left",
         include_str!("../../sql/compact/promises/finished_jobs.sql"),
     ),
     promise(
         "receipts_go_on",
-        "서버를 기다리는 사진은 모두 대기열에 있음",
+        "All photos that wait for the server are in the queue",
         include_str!("../../sql/compact/promises/receipts_go_on.sql"),
     ),
     promise(
         "queue_goes_on",
-        "시작한 저장 작업이 멈춘 채로 있지 않음",
+        "No save that was started stands still",
         include_str!("../../sql/compact/promises/queue_goes_on.sql"),
     ),
     promise(
         "queue_is_wanted",
-        "대기열에 필요 없는 일이 없음",
+        "The queue holds nothing that is not needed",
         include_str!("../../sql/compact/promises/queue_is_wanted.sql"),
     ),
     promise(
         "settings_are_there",
-        "수집 기준, 저장소, 프로필 폴더가 정해져 있음",
+        "The collecting rules, the storage and the profile folders are set",
         include_str!("../../sql/compact/promises/settings_are_there.sql"),
     ),
 ];
@@ -126,7 +128,7 @@ impl RecordsReader for Records {
             }
             checks.push(RecordPromise {
                 name: promise.name.into(),
-                means: promise.means.into(),
+                means: phrase(promise.means).into(),
                 broken: broken.unsigned_abs(),
                 examples,
             });

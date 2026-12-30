@@ -84,8 +84,21 @@ fn every_page_template_compiles_and_escapes_profile_fields() {
     assert!(text.contains("&lt;script&gt;"));
     assert!(text.contains("name=\"row_version\" value=\"1\""));
     assert!(text.contains("name=\"csrf_token\" value=\"test-csrf\""));
+    let login = json!({"title":"로그인","lang":"ko","words":login::words(30)});
+    let text = env
+        .get_template("login.html")
+        .expect("page")
+        .render(template_value(&login))
+        .expect("render");
+    for words in [
+        "본문으로 가기",
+        "사용자 이름<input",
+        "비밀번호<input",
+        "30일 동안",
+    ] {
+        assert!(text.contains(words), "{words}");
+    }
     for name in [
-        "login.html",
         "dashboard.html",
         "configuration.html",
         "clients.html",
