@@ -302,7 +302,13 @@ try {
             '--no-tests=error', '--timeout', '120')
         Test-Worker (Join-Path $stage 'muselens-processor.exe') $bundleResources $manifest
     }
-    [IO.Directory]::Move($stage, $destination)
+    # Windows still looks into the programs that were just written or run, and lets nobody move
+    # their folder until then.
+    for ($try = 1; ; $try++) {
+        try { [IO.Directory]::Move($stage, $destination); break }
+        catch { if ($try -ge 30 -or (Test-Path -LiteralPath $destination)) { throw } }
+        Start-Sleep -Seconds 1
+    }
     Write-Output $destination
 } finally {
     Remove-Item -LiteralPath $scope -Recurse -Force

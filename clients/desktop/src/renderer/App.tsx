@@ -15,14 +15,21 @@ import { Profiles } from './profiles/Profiles';
 import { Settings } from './settings/Settings';
 import { Version, VersionLine } from './parts/Version';
 
-const SCREENS: readonly NavItem<Screen>[] = [
+/** In the menu like the screens of the app, though the server has it and it opens in its own window. */
+const GALLERY = 'gallery';
+type Place = Screen | typeof GALLERY;
+const MENU: readonly NavItem<Place>[] = [
   { id: 'collect', label: '수집', icon: 'images' },
   { id: 'captions', label: '캡션', icon: 'sparkles' },
   { id: 'profiles', label: '프로필', icon: 'users' },
+  { id: GALLERY, label: '갤러리', icon: 'grid-2x2' },
   { id: 'health', label: '상태', icon: 'activity' },
   { id: 'history', label: '기록', icon: 'history' },
   { id: 'settings', label: '설정', icon: 'settings-2' },
 ];
+/** Each keeps its number wherever it stands in the menu. */
+const KEYS: Readonly<Record<string, Place>> = { '1': 'collect', '2': 'captions', '3': 'profiles', '4': 'health', '5': 'history', '6': 'settings', '7': GALLERY };
+const keyOf = (id: Place) => keysOf(Object.keys(KEYS).find((key) => KEYS[key] === id)!);
 
 const LINK = {
   connected: ['ok', '서버와 연결됨'],
@@ -35,6 +42,7 @@ const LINK = {
 export function App() {
   const view = useView();
   const { screen, adding, go } = useScreen();
+  const open = (place: Place) => (place === GALLERY ? ask({ type: 'server-screen', screen: GALLERY }) : go(place));
   useSeen();
   useJoined(view, () => screen === 'settings' && go('collect'));
   // An answer belongs to the screen where it was asked for.
@@ -54,8 +62,8 @@ export function App() {
     const press = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.repeat || !view) return;
       const main = mainAction(view);
-      const target = { '1': 'collect', '2': 'captions', '3': 'profiles', '4': 'health', '5': 'history', '6': 'settings', ',': 'settings' }[event.key] as Screen | undefined;
-      if (target) go(target);
+      const target = event.key === ',' ? 'settings' : KEYS[event.key];
+      if (target) open(target);
       else if (event.key === 'Enter' && main && !main.off) ask(main.command);
       else if (event.key === '.' && main?.icon === 'pause' && !main.off) ask(main.command);
       else return;
@@ -67,7 +75,7 @@ export function App() {
   if (!view) return <Starting />;
   const system = platform();
   const wrong = worries(view.health);
-  const items = SCREENS.map((item, index) => ({ ...item, keys: keysOf(String(index + 1)), ...(wrong && item.id === 'health' ? { waiting: wrong } : {}) }));
+  const items = MENU.map((item) => ({ ...item, keys: keyOf(item.id), ...(wrong && item.id === 'health' ? { waiting: wrong } : {}) }));
   return (
     <>
       <AppBar
@@ -75,7 +83,7 @@ export function App() {
         under={<Version view={view} />}
         items={items}
         current={screen}
-        onSelect={go}
+        onSelect={open}
         {...(system === 'linux' ? {} : { window: system })}
       >
         <button className="link-state" title="연결 설정 열기" {...(screen === 'settings' ? { 'aria-current': 'page' as const } : {})} onClick={() => go('settings')}>
