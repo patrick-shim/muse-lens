@@ -36,4 +36,12 @@ jobs:
           qemu-img convert -c -O qcow2 ~/trial/disk.qcow2 ~/trial/server.qcow2; ls -la ~/trial
       - if: matrix.keep && !cancelled()
         uses: actions/upload-artifact@v4
-        with: { name: trial-server, path: ~/trial/server.qcow2, retention-days: 1, compression-level: 0 }
+        with:
+          name: trial-server
+          path: |
+            ~/trial/server.qcow2
+            ~/trial/key
+            ~/trial/password
+          overwrite: true
+          retention-days: 1
+          compression-level: 0

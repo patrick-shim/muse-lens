@@ -65,8 +65,10 @@ s.run('cat ~/muselens/settings/admin_password')
 s.run('docker ps --all')
 s.run(oneline, 900)                                                 # the same line again
 password = subprocess.run(['ssh', '-i', T + '/key', 'ann@' + HOST, 'cat ~/muselens/settings/admin_password'], capture_output=True, text=True).stdout.strip()
+open(T + '/password', 'w').write(password)
+import shutil; shutil.copy(here + '/browser.mjs', T)
 print('\n######## browser', flush=True)
-if subprocess.run(['node', here + '/browser.mjs', f'http://{HOST}:8081', password], cwd=T).returncode: problems.append('browser')
+if subprocess.run(['node', T + '/browser.mjs', f'http://{HOST}:8081', password], cwd=T).returncode: problems.append('browser')
 for line in ['~/muselens/bin/muselens-ops recovery-key', "systemctl list-timers 'muselens-*' --no-pager", 'journalctl -u muselens-update --since -1h --no-pager | tail -20',
     '~/muselens/bin/muselens-ops backup --scheduled', 'ls -la ~/muselens ~/muselens/backups /mnt/photos', 'docker exec muselens-backend-1 muselens server report | head -60', 'free -m; df -h /; docker stats --no-stream']: s.run(line, 600)
 if where == 'nas':
