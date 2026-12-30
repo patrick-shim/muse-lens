@@ -55,10 +55,11 @@ pub fn spoken() -> Language {
     }
 }
 
-const KOREAN: [&str; 3] = [
+const KOREAN: [&str; 4] = [
     include_str!("../ko/core.json"),
     include_str!("../ko/terminal.json"),
     include_str!("../ko/cli.json"),
+    include_str!("../ko/ops.json"),
 ];
 static CATALOG: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
     let read = |text| serde_json::from_str::<HashMap<_, _>>(text).unwrap_or_default();
@@ -86,9 +87,11 @@ pub fn translated(english: &str) -> Option<&'static str> {
 pub fn filled(english: &'static str, values: &[(&str, &dyn Display)]) -> String {
     let words = phrase(english);
     let of = |name: &str| values.iter().find(|(own, _)| *own == name);
-    let words = match words.split_once('|') {
-        Some((one, _)) if of("count").is_some_and(|(_, value)| value.to_string() == "1") => one,
-        Some((_, many)) => many,
+    // Without a count, a `|` is only itself, for example in a command to be copied.
+    let forms = of("count").zip(words.split_once('|'));
+    let words = match forms {
+        Some(((_, count), (one, _))) if count.to_string() == "1" => one,
+        Some((_, (_, many))) => many,
         None => words,
     };
     let mut said = String::with_capacity(words.len());
@@ -164,6 +167,7 @@ mod tests {
         assert_eq!(photos(1), "1 photo of {count}");
         assert_eq!(photos(0), "0 photos of {count}");
         assert_eq!(say!("{left} of {count}", count = 2), "{left} of 2");
+        assert_eq!(say!("{ops} units | sh", ops = "x"), "x units | sh");
         speak(Language::Korean);
         assert_eq!(say!("Paused"), "일시정지");
         assert_eq!(say!("Nobody translated this"), "Nobody translated this");

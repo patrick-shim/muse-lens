@@ -102,3 +102,20 @@ fn invalid_bootstrap_policy_is_refused_before_creating_a_directory() {
         b"The secret initialization database policy is invalid. (invalid_request)\n"
     );
 }
+
+#[test]
+fn the_help_is_in_the_language_that_was_asked_for() {
+    let help = |arguments: &[&str]| {
+        let told = binary().args(arguments).output().unwrap();
+        assert!(told.status.success());
+        String::from_utf8(told.stdout).unwrap()
+    };
+    let korean = |text: &str| text.chars().any(|one| ('가'..='힣').contains(&one));
+    for written in [
+        &["--language", "en", "setup", "--help"][..],
+        &["setup", "--language=en", "--help"],
+    ] {
+        assert!(!korean(&help(written)), "{written:?}");
+    }
+    assert!(korean(&help(&["setup", "--help", "--language", "ko"])));
+}

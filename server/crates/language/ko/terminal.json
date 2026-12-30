@@ -47,5 +47,7 @@
   "[options]": "[옵션]",
   "Show the help of a command": "명령의 도움말 보기",
   "Commands": "명령",
-  "{before-help}{about-with-newline}\nUsage: {usage}\n\n{all-args}{after-help}": "{before-help}{about-with-newline}\n쓰는 법: {usage}\n\n{all-args}{after-help}"
+  "{before-help}{about-with-newline}\nUsage: {usage}\n\n{all-args}{after-help}": "{before-help}{about-with-newline}\n쓰는 법: {usage}\n\n{all-args}{after-help}",
+  "Language of the answers and the help. When left out, that of MUSELENS_LANGUAGE": "답과 도움말의 언어. 적지 않으면 MUSELENS_LANGUAGE의 것",
+  "language": "언어"
 }

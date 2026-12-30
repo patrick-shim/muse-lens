@@ -1,6 +1,6 @@
 {
   "idle": {
-    "server/crates/terminal/src/korean.rs untranslated": "Each program with commands asks it in a test, whether all of its help is translated."
+    "server/crates/terminal/src/help.rs untranslated": "Each program with commands asks it in a test, whether all of its help is translated."
   },
   "lines": {
     "code": 800,
@@ -76,6 +76,7 @@
       "of": "server/crates/ops/",
       "may": [
         "server/crates/core/",
+        "server/crates/language/",
         "server/crates/logs/",
         "server/crates/postgres/",
         "server/crates/media/",
@@ -146,7 +147,7 @@
     "server/web/src": ["base", "progress", "gallery", "cleanup", "computers", "phone", "settings"]
   },
   "translated": {
-    "in": ["server/crates/cli/src/", "server/crates/core/src/", "server/crates/terminal/src/", "ui/src/"],
+    "in": ["server/crates/cli/src/", "server/crates/core/src/", "server/crates/ops/src/", "server/crates/terminal/src/", "ui/src/"],
     "but": [
       { "file": "server/crates/core/src/base/security/report.rs", "why": "It looks for secrets behind Korean words, too." },
       { "file": "server/crates/core/src/contracts/logs.rs", "why": "The version of a trial has a Korean word behind it." }

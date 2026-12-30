@@ -818,7 +818,7 @@
   "Problem of the server": "서버 문제",
   "Doing": "하는 일",
   "Profiles that failed": "받지 못한 프로필",
-  "{left} more stopped profile first, then the rest|{left} more stopped profiles first, then the rest": "멈췄던 프로필 {left}개를 더 이어서 받은 뒤 나머지",
+  "{count} more stopped profile first, then the rest|{count} more stopped profiles first, then the rest": "멈췄던 프로필 {count}개를 더 이어서 받은 뒤 나머지",
   "Turn of all profiles": "모두 받는 차례",
   "Turn of the chosen profiles": "고른 프로필의 차례",
   ", all done": ", 모두 끝남",
