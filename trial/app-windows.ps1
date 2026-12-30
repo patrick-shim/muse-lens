@@ -22,6 +22,7 @@ function Clear-Desk { Get-Process WindowsTerminal, wsl, hosted-compute-agent, co
 function All { $A::RootElement.FindAll('Children', [Windows.Automation.Condition]::TrueCondition) | ? { $_.Current.Name -match 'MuseLens|Setup|Instagram' -and $_.Current.Name -notmatch 'hosted-compute' } |
   % { $_.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) } }
 function Read-App { All | % { $c = $_.Current; if ($c.Name) { "$($c.ControlType.ProgrammaticName -replace 'ControlType.') | $($c.Name)" } } | select -Unique -First 60 | % { Write-Host "  $_" } }
+function Raise { Get-Process SystemPropertiesAdvanced, rundll32, sysdm -ErrorAction 0 | Stop-Process -Force -ErrorAction 0; [Windows.Forms.SendKeys]::SendWait('{ESC}'); Clear-Desk; Start-Process "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\MuseLens.lnk"; Start-Sleep 3 }
 function Press($name) {
   Clear-Desk; Start-Sleep 1
   for ($i = 0; $i -lt 6; $i++) {
@@ -51,10 +52,10 @@ if (Test-Path "$HOME\trial\server.qcow2") {
   Get-Content "$HOME\server.log" -Tail 25 | Write-Host
   Press '(Connect|연결하기)$'; Look connect; Read-App
   [Windows.Forms.SendKeys]::SendWait('http://192.168.0.10:8081'); Look typed; Press '(Ask to connect|연결 요청)$'; Look asked 6; Read-App
-  Push-Location "$HOME\trial"; Copy-Item "$PSScriptRoot\app-accept.mjs" .; node app-accept.mjs http://192.168.0.10:8081 (Get-Content password -Raw).Trim() accept; Pop-Location
-  Look connected 10; Read-App; Press '(Add a profile|프로필 추가)$'; Look add-profile; Read-App
+  Push-Location "$HOME\trial"; Copy-Item "$PSScriptRoot\app-accept.mjs" .; node app-accept.mjs http://192.168.0.10:8081 a-new-password-1 accept; Pop-Location
+  Look connected 5; Raise; Look connected-raised 3; Read-App; Press '(Add a profile|프로필 추가)$'; Look add-profile; Read-App
   [Windows.Forms.SendKeys]::SendWait('instagram{TAB}'); Look named 2; Press '(Add|추가|Next|Save)$'; Look added 8; Read-App
-  Press '(Collection|수집)$'; Look collection; Press '(Get new photos|새 사진 받기)$'; Look login 40; Read-App; Look login-later 20; Read-App
+  Raise; Press '(Collection|수집)$'; Look collection; Press '(Get new photos|새 사진 받기)$'; Look login 40; Read-App; Look login-later 20; Read-App
 }
 $p = [Environment]::GetEnvironmentVariable('Path','User'); Write-Host "user path: $p"
 Start-Process powershell -ArgumentList '-NoExit','-Command','muselens app status'; Look command 12

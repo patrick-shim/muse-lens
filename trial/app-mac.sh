@@ -35,7 +35,7 @@ ask -e 'tell application "System Events" to tell process "MuseLens" to get {visi
 open /Applications/MuseLens.app; look clicked-again 6; hand read
 hand press 'Connect|연결하기'; look connect; hand read
 hand type http://192.168.0.10:8081; look typed; hand press 'Ask to connect|연결 요청'; look asked 6; hand read
-cd ~/trial; w() { node app-accept.mjs http://192.168.0.10:8081 "$(cat password)" "$1"; }
+cd ~/trial; w() { node app-accept.mjs http://192.168.0.10:8081 a-new-password-1 "$1"; }
 w accept; look connected 10; hand read
 hand press 'Add a profile|프로필 추가' || hand press 'Add a profile' in; look add-profile; hand read
 hand type instagram; hand key 48; look named 2; hand press 'Add|추가|Next|Save' ; look added 8; hand read

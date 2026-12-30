@@ -39,7 +39,7 @@ case "wheel":
   for _ in 0..<Int(a[4])! { CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -120, wheel2: 0, wheel3: 0)!.post(tap: .cghidEventTap); usleep(20_000) }
 case "type":
   for c in a[2].utf16 { var u = c
-    for down in [true, false] { let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down)!; e.keyboardSetUnicodeString(stringLength: 1, unicodeString: &u); e.post(tap: .cghidEventTap); usleep(60_000) } }
+    for down in [true, false] { let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down)!; e.flags = []; e.keyboardSetUnicodeString(stringLength: 1, unicodeString: &u); e.post(tap: .cghidEventTap); usleep(60_000) } }
 case "key": for down in [true, false] { let e = CGEvent(keyboardEventSource: nil, virtualKey: UInt16(a[2])!, keyDown: down)!
-  if a.count > 3 { e.flags = a[3] == "shift" ? .maskShift : .maskCommand }; e.post(tap: .cghidEventTap); usleep(80_000) }
+  if a.count > 3 { e.flags = a[3] == "shift" ? .maskShift : .maskCommand } else { e.flags = [] }; e.post(tap: .cghidEventTap); usleep(80_000) }
 default: exit(2) }
