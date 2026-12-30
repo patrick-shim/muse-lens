@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Profile } from '../../../generated/web-v1';
 import { isProblem, profiles, signOut } from '../base/api';
+import { usePress } from '../base/kept';
 
 /** `/` and the key of a system for searching, unless something is being typed. */
 export function useFindKey(find: () => void) {
@@ -24,7 +25,12 @@ export function useFindKey(find: () => void) {
 const TYPED = 200;
 const FEW = 6;
 
-/** Some profiles whose name or folder has these words. */
+/** As the server compares what is looked for. */
+export const plain = (text: string) => text.normalize('NFC').toLowerCase();
+/** A name may be written the way Instagram shows it. */
+export const wordsOf = (text: string) => plain(text.trim().replace(/^@/, ''));
+
+/** Some profiles whose name or folder has these words, as `wordsOf` gives them. */
 export function useFoundProfiles(words: string) {
   const [found, setFound] = useState<readonly Profile[]>([]);
   useEffect(() => {
@@ -44,18 +50,12 @@ export function useFoundProfiles(words: string) {
       clearTimeout(timer);
     };
   }, [words]);
-  return found;
+  // Until the answer to these words is here, what others found stays only where it fits. Else
+  // the key for opening the first one would open somebody else.
+  return found.filter(({ username, folder }) => plain(username).includes(words) || plain(folder ?? '').includes(words));
 }
 
 export function useSignOut() {
-  const [busy, setBusy] = useState(false);
-  const send = async () => {
-    setBusy(true);
-    try {
-      await signOut();
-    } finally {
-      setBusy(false);
-    }
-  };
-  return { busy, send };
+  const { busy, failed, press } = usePress();
+  return { busy, failed, send: () => void press(signOut) };
 }

@@ -1,7 +1,7 @@
 // What stands around every screen: the menu, the way back and forward, where one is, and the
 // search that leads everywhere. On a phone the menu is at the bottom.
 import { useEffect, useState, type ReactNode } from 'react';
-import { Button, Dialog, Icon, IconButton, PRODUCT_NAME, Status } from 'muselens-ui';
+import { Button, Dialog, Icon, IconButton, Notice, PRODUCT_NAME, Status } from 'muselens-ui';
 import logo from '../base/icon.svg';
 import { Link } from '../base/link';
 import { back, forward, type Place } from '../base/place';
@@ -50,21 +50,18 @@ function Groups({ names, onClick, ...item }: { names: readonly ScreenName[]; cur
   ));
 }
 
-function Account({ username }: { username: string | undefined }) {
-  const signOut = useSignOut();
+function Account({ username, busy, onSignOut }: { username: string | undefined; busy: boolean; onSignOut: () => void }) {
   if (!username) return null;
   return (
     <div className="frame-account">
       <Icon name="user-round" />
       <span title={username}>{username}</span>
-      <IconButton icon="log-out" label={say('Sign out')} disabled={signOut.busy} onClick={() => void signOut.send()} />
+      <IconButton icon="log-out" label={say('Sign out')} disabled={busy} onClick={onSignOut} />
     </div>
   );
 }
 
-function Trail({ place, current, atHome }: { place: Place; current: ScreenName; atHome: boolean }) {
-  const views = viewsOf(current, atHome);
-  const view = place.query.has('view') ? views.find(([name]) => name === viewOf(current, place.query, atHome))?.[1] : undefined;
+function Trail({ current, view }: { current: ScreenName; view: string | undefined }) {
   return (
     <nav className="frame-trail" aria-label={say('Where you are')}>
       <ol>
@@ -72,7 +69,7 @@ function Trail({ place, current, atHome }: { place: Place; current: ScreenName; 
         {view && (
           <li>
             <Icon name="chevron-right" />
-            <span aria-current="page">{view.label}</span>
+            <span aria-current="page">{view}</span>
           </li>
         )}
       </ol>
@@ -101,8 +98,9 @@ export function Frame({
   const [finding, setFinding] = useState(false);
   const [more, setMore] = useState(false);
   useFindKey(() => setFinding(true));
+  const { busy, failed, send } = useSignOut();
   const current = screenOf(place.path);
-  const view = place.query.has('view') && viewsOf(current, atHome).find(([name]) => name === viewOf(current, place.query, atHome))?.[1].label;
+  const view = place.query.has('view') ? viewsOf(current, atHome).find(([name]) => name === viewOf(current, place.query, atHome))?.[1].label : undefined;
   const title = view || SCREENS[current].label;
   useEffect(() => {
     document.title = `${title} · ${PRODUCT_NAME}`;
@@ -125,7 +123,7 @@ export function Frame({
         <nav aria-label={say('Menu')}>
           <Groups names={names} current={current} waiting={waiting} />
         </nav>
-        <Account username={username} />
+        <Account username={username} busy={busy} onSignOut={send} />
       </aside>
       <div className="frame-main">
         <header className="frame-bar">
@@ -133,7 +131,7 @@ export function Frame({
             <IconButton icon="chevron-left" label={say('Back')} disabled={!place.canBack} onClick={back} />
             <IconButton icon="chevron-right" label={say('Forward')} disabled={!place.canForward} onClick={forward} />
           </div>
-          <Trail place={place} current={current} atHome={atHome} />
+          <Trail current={current} view={view} />
           <Button className="frame-find" icon="search" aria-label={say('Go to')} aria-haspopup="dialog" onClick={() => setFinding(true)}>
             <span>{say('Go to a page, a setting or a profile')}</span>
             <kbd>/</kbd>
@@ -142,7 +140,14 @@ export function Frame({
             <Status tone={standing.tone}>{standing.words}</Status>
           </div>
         </header>
-        <div className="web-alerts">{alerts}</div>
+        <div className="web-alerts">
+          {alerts}
+          {failed && (
+            <Notice tone="bad" title={failed}>
+              {say('You are still signed in. Try to sign out again.')}
+            </Notice>
+          )}
+        </div>
         <div id="screen" className="frame-screen" tabIndex={-1}>
           {children}
         </div>
@@ -161,7 +166,15 @@ export function Frame({
         <nav className="frame-more" aria-label={say('More')}>
           <Groups names={rest} current={current} waiting={waiting} onClick={() => setMore(false)} />
         </nav>
-        <Account username={username} />
+        <Account
+          username={username}
+          busy={busy}
+          onSignOut={() => {
+            // What keeps it from working is said on the page behind.
+            setMore(false);
+            send();
+          }}
+        />
       </Dialog>
       <Dialog open={finding} title={say('Go to')} onClose={() => setFinding(false)}>
         <Finder atHome={atHome} onDone={() => setFinding(false)} />

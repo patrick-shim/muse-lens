@@ -18,6 +18,11 @@ const LAST = 'muselens.last-step';
 const last = () => Number(sessionStorage.getItem(LAST) ?? 0);
 export const held = () => (history.state ?? {}) as Held;
 const step = () => held().at ?? 0;
+// A page that was opened anew, as after signing in, has nothing after it.
+if (held().at === undefined) {
+  history.replaceState({ ...held(), at: 0 }, '');
+  sessionStorage.removeItem(LAST);
+}
 
 const listeners = new Set<() => void>();
 const tell = () => listeners.forEach((listener) => listener());

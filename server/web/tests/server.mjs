@@ -135,6 +135,14 @@ export async function serve({ profiles = 1000, port = 0 } = {}) {
       response.writeHead(200, { 'content-type': type, 'content-security-policy': CSP });
       return response.end(await readFile(dist + path.slice(5)));
     }
+    if (path === '/logout') {
+      if (state.down) return request.socket.destroy();
+      let form = '';
+      for await (const chunk of request) form += chunk;
+      if (state.signedIn && new URLSearchParams(form).get('csrf_token') !== state.csrf) return response.writeHead(403).end();
+      state.signedIn = false;
+      return response.writeHead(303, { location: '/login' }).end();
+    }
     if (path === '/login') {
       response.writeHead(200, { 'content-type': 'text/html' });
       return response.end('<!doctype html><title>login</title><h1>Sign in</h1>');
