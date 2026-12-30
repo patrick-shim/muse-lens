@@ -1,0 +1,173 @@
+muselens --json
+muselens app
+muselens app auto-minimize <minutes>=off|1|3|5
+muselens app auto-resume <state>=on|off
+muselens app cancel-wait
+muselens app captions
+muselens app captions accept <address>!
+muselens app captions check
+muselens app captions choice --order= <mode>=auto|own|chosen!
+muselens app captions decline <address>!
+muselens app captions limit --none <seconds>
+muselens app captions name <name> <slot>!
+muselens app captions refresh
+muselens app captions remove <slot>!
+muselens app captions retry <photos>
+muselens app captions save --address=! --model=! <slot>!
+muselens app captions setup --model=
+muselens app captions show
+muselens app check
+muselens app choose --all <profile>
+muselens app collect --all --rest --switch --timeout= --wait <profiles>
+muselens app connect --code-file= --name= --stop <address>
+muselens app detailed-tracing <state>=on|off
+muselens app dismiss
+muselens app dropped --profile=
+muselens app files-seen
+muselens app folder
+muselens app gallery
+muselens app health
+muselens app hours --free-until= --keep --off --on --once --windows=
+muselens app instagram --done
+muselens app log-sending --keep-mb=10|20|50|100 --level=debug|info|warn|error <state>=on|off
+muselens app logs --follow|-f --job= --last= --level= --search= --since= --source=
+muselens app machine
+muselens app notify <state>=on|off
+muselens app open <screen>=collect|captions|profiles|health|history|settings
+muselens app pause
+muselens app photo-choice --from= <choice>=any_trace|person
+muselens app photo-trial
+muselens app photo-trial show --from=
+muselens app photo-trial start --count= --timeout= --wait
+muselens app photo-trial stop
+muselens app profiles
+muselens app profiles add --folder= <name>!
+muselens app profiles archive <names>
+muselens app profiles edit --folder= --rename= <name>!
+muselens app profiles list --search= --state=on|paused|archived
+muselens app profiles pause <names>
+muselens app profiles priority <name>! <priority>=normal|high|highest!
+muselens app profiles restore <names>
+muselens app profiles resume <names>
+muselens app profiles retry --post= --since= --slide= --smaller-than= <name>!
+muselens app profiles skipped <name>!
+muselens app quit
+muselens app report --show
+muselens app resume --timeout= --wait
+muselens app retry --timeout= --wait
+muselens app schedule --drop --every=week|two-weeks|month --from= --none --of= --set= --take <profiles>
+muselens app speed --count-anew --day-limit --no-day-limit-until= --yes <speed>=slow|normal|fast
+muselens app start --program= --timeout= --window <more>
+muselens app start-minimized <state>=on|off
+muselens app status --watch
+muselens app stop
+muselens app switch-account --yes
+muselens app theme <theme>=system|light|dark
+muselens app ticker <state>=on|off
+muselens app update
+muselens app update install
+muselens app update look
+muselens app update show
+muselens app wait --timeout=
+muselens app window <what>=show|open|minimize
+muselens completions <shell>=bash|elvish|fish|powershell|zsh!
+muselens licenses
+muselens server
+muselens server app-settings
+muselens server app-settings copy <from>! <to>!
+muselens server app-settings history --computer= <name>!
+muselens server app-settings list
+muselens server app-settings revert --computer= <name>! <number>!
+muselens server app-settings set --computer= <name>! <value>!
+muselens server archive
+muselens server archive answer --yes <answer>=removed|keep!
+muselens server archive check --full --preview --timeout= --wait
+muselens server archive schedule --every= --full-at= --off --on
+muselens server archive status
+muselens server audit
+muselens server computers
+muselens server computers accept --new --same= <digits>!
+muselens server computers code --label= --minutes=
+muselens server computers decline <digits>!
+muselens server computers installer --replace <file>! <system>=macos|windows!
+muselens server computers list
+muselens server computers revoke --sets-end --sets-to= --yes <computer>!
+muselens server computers waiting
+muselens server config
+muselens server config activate <revision>!
+muselens server config create --note= <file>!
+muselens server config list
+muselens server config show --revision=
+muselens server database
+muselens server database check --host=! --port= --runtime-password-file=
+muselens server database initialize --host=! --migration-password-file=! --port= --runtime-password-file= --yes
+muselens server database save --host=! --port= --runtime-password-file= --yes
+muselens server database show
+muselens server database verify
+muselens server duplicates
+muselens server duplicates dismiss <photos>!
+muselens server duplicates keep-all <photo>!
+muselens server duplicates keep-one --yes <photo>! <place>!
+muselens server duplicates plan --cursor= --limit= --pages=
+muselens server duplicates same --cursor= --limit= --pages=
+muselens server duplicates similar --cursor= --limit= --pages=
+muselens server gallery
+muselens server gallery caption
+muselens server gallery caption cancel <photo>!
+muselens server gallery caption choose <caption>! <photo>!
+muselens server gallery caption length <text>!
+muselens server gallery caption rewrite <photo>!
+muselens server gallery caption set <photo>! <text>!
+muselens server gallery counts
+muselens server gallery folders
+muselens server gallery list --cursor= --folder= --limit= --pages= --reason= --search= --view=today|week|month|all|without-caption|corrected|added|removed
+muselens server gallery missing
+muselens server gallery save --replace --size=400|1600 <file>! <photo>!
+muselens server gallery show <photo>!
+muselens server health
+muselens server hours --free-until= --keep --off --on --once --windows=
+muselens server jobs
+muselens server jobs cancel --all-waiting --profile= --yes <jobs>
+muselens server jobs list --history --pages= --profile=
+muselens server logs --follow|-f --job= --last= --level= --search= --since= --source=
+muselens server maintenance
+muselens server maintenance show
+muselens server maintenance start --timeout= --wait
+muselens server maintenance stop --timeout= --wait
+muselens server overview
+muselens server password
+muselens server password set --new-password-file=!
+muselens server phones
+muselens server phones list
+muselens server phones remove --yes <phone>!
+muselens server phones try <phone>!
+muselens server photo-choice --from= <choice>=any_trace|person
+muselens server photos --before= --pages=
+muselens server profiles
+muselens server profiles add --folder= <name>!
+muselens server profiles archive <names>
+muselens server profiles delete --yes <names>
+muselens server profiles edit --folder= --rename= <name>!
+muselens server profiles list --search= --state=on|paused|archived
+muselens server profiles pause <names>
+muselens server profiles priority <name>! <priority>=normal|high|highest!
+muselens server profiles records <names>
+muselens server profiles restore <names>
+muselens server profiles resume <names>
+muselens server profiles retry --post= --since= --slide= --smaller-than= <name>!
+muselens server profiles settings --order= --overrides= --weight= <name>!
+muselens server profiles skipped <name>!
+muselens server report
+muselens server speed --count-anew --day-limit --yes <speed>=slow|normal|fast
+muselens server status --timeout= --until-idle --watch
+muselens server storage
+muselens server storage register --clear-scanner --disabled --location=! --scanner-prefix= --scanner-source= --uuid=!
+muselens server storage show
+muselens server trash
+muselens server trash delete --yes <places>!
+muselens server trash list --cursor= --limit= --pages=
+muselens server trash put --last --place= --yes <photo>!
+muselens server trash restore <places>!
+muselens server update
+muselens server update agree --yes
+muselens server update show

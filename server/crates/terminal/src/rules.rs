@@ -31,6 +31,61 @@ pub fn broken(program: &Command) -> Vec<String> {
     wrong
 }
 
+/// The commands of a program as others have written them into their own programs: a line for each
+/// with its options and values. A test of each program compares them with the list beside it.
+pub fn written(program: &Command) -> String {
+    let mut program = program.clone();
+    program.build();
+    let mut lines = Vec::new();
+    write(&program, program.get_name(), &mut lines);
+    lines.sort();
+    lines.join("\n") + "\n"
+}
+
+fn write(command: &Command, words: &str, lines: &mut Vec<String>) {
+    let mut parts: Vec<String> = command
+        .get_arguments()
+        .filter(|one| !["help", "version"].contains(&one.get_id().as_str()))
+        // Those that every command takes are told once, with the program.
+        .filter(|one| !one.is_global_set() || !words.contains(' '))
+        .map(shape)
+        .collect();
+    parts.sort();
+    lines.push([vec![words.to_owned()], parts].concat().join(" "));
+    for below in command.get_subcommands() {
+        if below.get_name() != "help" {
+            write(below, &format!("{words} {}", below.get_name()), lines);
+        }
+    }
+}
+
+fn shape(option: &Arg) -> String {
+    let short = option.get_short();
+    let mut shape = match (option.get_long(), short) {
+        (Some(long), Some(short)) => format!("--{long}|-{short}"),
+        (Some(long), None) => format!("--{long}"),
+        (None, Some(short)) => format!("-{short}"),
+        (None, None) => format!("<{}>", option.get_id()),
+    };
+    if option.get_action().takes_values() {
+        let values: Vec<String> = option
+            .get_possible_values()
+            .iter()
+            .map(|one| one.get_name().to_owned())
+            .collect();
+        if !values.is_empty() {
+            shape += &format!("={}", values.join("|"));
+        } else if !option.is_positional() {
+            shape += "=";
+        }
+    }
+    if option.is_required_set() {
+        shape + "!"
+    } else {
+        shape
+    }
+}
+
 fn long(option: &Arg) -> &str {
     option.get_long().unwrap_or_default()
 }
@@ -131,6 +186,19 @@ mod tests {
         }
         let good = <Both as clap::Args>::augment_args(Command::new("keep-one").about("하나만"));
         assert_eq!(broken(&program().subcommand(good)), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_line_tells_what_others_wrote_into_their_programs() {
+        let set = Command::new("set")
+            .arg(Arg::new("name").required(true))
+            .arg(option("mode").value_parser(["on", "off"]))
+            .arg(option("follow").short('f').action(ArgAction::SetTrue))
+            .arg(option("pages"));
+        assert_eq!(
+            written(&program().subcommand(set)),
+            "fixture --json\nfixture set --follow|-f --mode=on|off --pages= <name>!\n"
+        );
     }
 
     #[test]
