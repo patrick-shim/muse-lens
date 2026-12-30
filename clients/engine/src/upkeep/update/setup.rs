@@ -85,7 +85,12 @@ impl Machine for Setup {
         }
         for (file, key) in NOTES {
             let note = self.work.join(file);
-            done(system("reg.exe").args(["export", key]).arg(note).arg("/y"))?;
+            remove(&note)?;
+            // Without an entry nothing has to come back, and the setup program writes a new one.
+            let export = done(system("reg.exe").args(["export", key]).arg(note).arg("/y"));
+            if let Err(error) = export {
+                eprintln!("{key} could not be read: {error}");
+            }
         }
         Ok(rename(&partial, &self.kept)?)
     }
@@ -156,7 +161,10 @@ impl Machine for Setup {
             return Err(error.into());
         }
         for (file, _) in NOTES {
-            done(system("reg.exe").arg("import").arg(self.work.join(file)))?;
+            let note = self.work.join(file);
+            if note.exists() {
+                done(system("reg.exe").arg("import").arg(note))?;
+            }
         }
         let _ = remove(&aside);
         Ok(())

@@ -91,6 +91,7 @@ Root: HKCU; Subkey: "Software\MuseLens"; ValueType: string; ValueName: "Revision
 
 [Code]
 const
+  NewerIsHere = '이 컴퓨터에 더 새로운 {#ProductName}가 있어 설치하지 않았습니다. 지금 있는 앱을 그대로 쓰시면 됩니다.';
   Synchronize = $00100000;
   WaitObject0 = 0;
 function OpenProcess(Access: LongWord; Inherit: Boolean; Pid: LongWord): THandle;
@@ -168,6 +169,7 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   InstalledBuild: Cardinal;
+  Installed, Ours: Int64;
 begin
   Result := '';
   if not OwnerExited then begin
@@ -180,7 +182,10 @@ begin
   end;
   if RegQueryDWordValue(HKCU, 'Software\MuseLens', 'Build', InstalledBuild) then begin
     if InstalledBuild > {#WindowsBuild} then
-      Result := '이 컴퓨터에 더 새로운 {#ProductName}가 있어 설치하지 않았습니다. 지금 있는 앱을 그대로 쓰시면 됩니다.';
+      Result := NewerIsHere;
+  { Without the entry the program itself tells its version, and this installation writes the entry again. }
+  end else if GetPackedVersion(ExpandConstant('{app}\MuseLens.exe'), Installed) and StrToVersion('{#WindowsVersion}', Ours) then begin
+    if ComparePackedVersion(Installed, Ours) > 0 then Result := NewerIsHere;
   end else if FileExists(ExpandConstant('{app}\MuseLens.exe')) then
     Result := '이 컴퓨터에 있는 {#ProductName}의 버전을 알 수 없어 설치하지 않았습니다. Windows 설정에서 그 앱을 제거한 뒤 다시 설치해 주세요.';
   if Result <> '' then exit;
