@@ -8,7 +8,7 @@ import { KINDS, parseCommand } from '../out/test/commands.mjs';
 const windows = [{ from: 600, to: 780 }];
 /** One of each kind, and of each set of keys. */
 const RIGHT = [
-  ...['pause', 'stop', 'resume', 'collect', 'cancel-wait', 'open-instagram', 'close-instagram', 'gallery', 'dismiss', 'files-seen', 'enroll-stop', 'all-profiles', 'retry', 'check-connection'].map((type) => ({ type })),
+  ...['pause', 'stop', 'resume', 'collect', 'cancel-wait', 'open-instagram', 'close-instagram', 'dismiss', 'files-seen', 'enroll-stop', 'all-profiles', 'retry', 'check-connection'].map((type) => ({ type })),
   ...['update-now', 'update-look', 'report', 'caption-check', 'caption-refresh', 'photo-trial-stop', 'switch-account', 'caption-setup'].map((type) => ({ type })),
   ...['auto-resume', 'notify', 'ticker', 'start-minimized', 'detailed-tracing', 'hours'].flatMap((type) => [{ type, on: true }, { type, on: false }]),
   ...['select-profile', 'switch-profile'].map((type) => ({ type, name: 'demo_haru' })),
@@ -17,6 +17,7 @@ const RIGHT = [
   { type: 'change-chosen', names: [], was: ['demo_haru'] },
   { type: 'schedule', names: [], every: 'week', set: 2, computer: '11111111-2222-4333-8444-555555555555', was: { names: ['demo_haru'], every: 'month' } },
   { type: 'theme', theme: 'dark' },
+  { type: 'server-screen', screen: 'gallery' },
   { type: 'auto-minimize', minutes: 0 },
   { type: 'log-sending', on: false },
   { type: 'log-sending', on: true, level: 'debug', keep_mb: 50 },

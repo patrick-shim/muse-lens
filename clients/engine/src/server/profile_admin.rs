@@ -1,6 +1,6 @@
 //! What the app shows and changes on the server itself: its profiles, how many captions are
 //! missing, which photos are saved, how fast is collected, the settings of this computer, which
-//! profiles it collects from by itself and which version answers. The lines of its log go the same way. One request in, the answer of the server out. The key of
+//! profiles it collects from by itself, which version answers and where its screens open. The lines of its log go the same way. One request in, the answer of the server out. The key of
 //! this computer never leaves the engine, and nothing but these routes can be asked.
 use crate::{
     app::bootstrap,
@@ -22,6 +22,8 @@ const CHOSEN: &str = "/api/v1/chosen";
 const PASSED: &str = "/api/v1/chosen/passed";
 const LEFT: &str = "/api/v1/chosen/left";
 const PICKED: &str = "/api/v1/chosen/now";
+/// No route: where the screens of the server open, and the key that has to answer there.
+const SCREENS: &str = "screens";
 const STEPS: [&str; 5] = ["pause", "resume", "archive", "restore", "priority"];
 const RETRY: &str = "skipped/retry";
 /// Longest wait for an answer. The screen repeats a change as the same request.
@@ -78,9 +80,19 @@ fn allowed(method: &str, path: &str, has_body: bool) -> Option<Method> {
 }
 
 async fn send(client: &ApiClient, request: &Request) -> Result<Value> {
+    if (&*request.method, &*request.path, &request.body) == ("GET", SCREENS, &None) {
+        return said(async {
+            let (address, key) = client.screens().await?;
+            let key = key.map(hex::encode);
+            Ok((200, json!({"address":address,"key":key})))
+        })
+        .await;
+    }
     let method = allowed(&request.method, &request.path, request.body.is_some())
         .ok_or_else(|| Error::new(Kind::Protocol))?;
-    let answer = client.relay(method, &request.path, request.body.as_ref());
+    said(client.relay(method, &request.path, request.body.as_ref())).await
+}
+async fn said(answer: impl Future<Output = Result<(u16, Value)>>) -> Result<Value> {
     // Status 0 says that no answer came, which is not the same as a refusal.
     Ok(match tokio::time::timeout(PATIENCE, answer).await {
         Ok(Ok((status, body))) => json!({"status":status,"body":body}),

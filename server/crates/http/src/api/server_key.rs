@@ -2,7 +2,7 @@
 //! `computers/server_identity.rs` in the core for why that can be believed.
 use super::*;
 use muselens_core::{
-    computers::server_identity::{ComputerKeys, ServerKeyHash, hash_of, vouch},
+    computers::server_identity::{ComputerKeys, SCREENS, ServerKeyHash, hash_of, vouch},
     contracts::computers::{ServerKeyAsk, ServerKeyReply},
 };
 
@@ -31,10 +31,10 @@ async fn tell(State(s): State<ServerKeyState>, request: Request) -> HttpResult<R
     })?;
     let answer = |stored: &Vec<u8>| hex::encode(vouch(stored, asked.agent_id, &nonce, &s.server));
     // The same for a computer that is not known: who asks has shown nothing yet.
-    Ok(Json(ServerKeyReply {
+    let reply = Json(ServerKeyReply {
         answers: stored.iter().map(answer).collect(),
-    })
-    .into_response())
+    });
+    Ok(([(SCREENS, "encrypted")], reply).into_response())
 }
 
 #[cfg(test)]
@@ -65,6 +65,7 @@ mod tests {
         let request = Request::post("/api/v1/server-key").body(Body::from(body));
         let answer = router.oneshot(request.unwrap()).await.unwrap();
         let status = answer.status().as_u16();
+        assert_eq!(answer.headers().contains_key(SCREENS), status == 200);
         let body = to_bytes(answer.into_body(), 4096).await.unwrap();
         (status, body.to_vec())
     }

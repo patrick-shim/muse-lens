@@ -90,6 +90,7 @@ fn every_route_of_the_app_can_be_asked() {
     }
     assert!(source.contains(&format!("VERSION = {{ method: 'GET', path: '{PROBE}' }}")));
     assert!(allowed("GET", PROBE, false).is_some());
+    assert!(source.contains(&format!("SCREENS = {{ method: 'GET', path: '{SCREENS}' }}")));
     // What the screen of the profiles may ask for.
     let shared = include_str!("../../../../desktop/tests/fixtures/profile-requests.json");
     let requests: Vec<Value> = serde_json::from_str(shared).unwrap();
@@ -150,6 +151,20 @@ async fn the_version_is_asked_without_the_key() {
         json!({"status":200,"body":says})
     );
     assert!(!peer.observed.lock().unwrap()[0].authenticated);
+}
+
+#[tokio::test]
+async fn the_app_hears_where_the_screens_open() {
+    let nobody = ApiClient::nobody("https://photos.example.com").unwrap();
+    let screens = request("GET", SCREENS, None);
+    assert_eq!(
+        send(&nobody, &screens).await.unwrap(),
+        json!({"status":200,"body":{"address":"https://photos.example.com","key":null}})
+    );
+    // They are no route of the server.
+    let with_body = request("GET", SCREENS, Some(json!({})));
+    assert!(send(&nobody, &with_body).await.is_err());
+    assert!(allowed("GET", SCREENS, false).is_none());
 }
 
 #[tokio::test]

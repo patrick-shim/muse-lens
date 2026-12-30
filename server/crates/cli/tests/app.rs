@@ -132,6 +132,8 @@ const COMMANDS: &[&str] = &[
     "update install",
     "theme dark",
     "gallery",
+    "server-screen",
+    "server-screen settings",
     "dismiss",
     "files-seen",
     "folder",

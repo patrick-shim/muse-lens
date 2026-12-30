@@ -292,6 +292,12 @@ answer for this computer: the client passes that on as the reason and asks again
 without an answer that fits, so that nobody hears the code who only listens. Neither side keeps anything of this: the key may change, and an app or a server may
 go back to an earlier version, without a new connection.
 
+The screens of the server are there with `https` on this port too. A page has the origin
+`https://<home address>:<port>`, with the port also when it is 80, and changes from it are taken as
+those from the `http` one. Signed in there, the cookie of the session is `Secure`. A
+server that does so has the header `X-MuseLens-Screens` on its answer to `/api/v1/server-key`. Without
+it the app shows the pages in the browser at the `http` address.
+
 ### Connecting with encryption
 
 A computer that is not connected yet cannot have the key of the server vouched for. The owner does

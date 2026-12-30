@@ -34,6 +34,9 @@ export function screenSession(ui: string, pictureAt: (address: string) => Uint8A
   return screens;
 }
 
+/** Before the first page is there. */
+export const background = () => (nativeTheme.shouldUseDarkColors ? '#14152b' : '#eef0f8');
+
 const overlay = () => ({
   color: nativeTheme.shouldUseDarkColors ? '#1e2040' : '#ffffff',
   symbolColor: nativeTheme.shouldUseDarkColors ? '#f3f3fc' : '#191a33',
@@ -51,7 +54,7 @@ export function createWindow(screens: Session, preload: string): BrowserWindow {
     minHeight: 600,
     show: false,
     paintWhenInitiallyHidden: true,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#14152b' : '#eef0f8',
+    backgroundColor: background(),
     ...(mac
       ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 18, y: 22 } }
       : { titleBarStyle: 'hidden' as const, titleBarOverlay: overlay() }),

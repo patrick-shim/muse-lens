@@ -5,6 +5,8 @@ export type Ability =
   | 'needs_https'
   /** An iPhone allows them only to a page on its home screen. */
   | 'needs_home_screen'
+  /** The window of the desktop app, which notifies by itself. */
+  | 'in_app'
   /** The owner said no before. Only the settings of the browser can change it. */
   | 'denied'
   | 'cannot';
@@ -14,6 +16,7 @@ const PROGRAM = '/app/phone.js';
 const apple = () => /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
 export function ability(): Ability {
+  if (navigator.userAgent.includes(' Electron/')) return 'in_app';
   if (!isSecureContext) return 'needs_https';
   if ('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)
     return Notification.permission === 'denied' ? 'denied' : 'ready';

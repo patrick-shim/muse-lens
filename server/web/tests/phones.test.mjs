@@ -46,6 +46,14 @@ async function open(t, { allowed = true, before: prepare, userAgent, offered = t
   return { page, server, context };
 }
 
+test('the window of the app is no phone', async (t) => {
+  const userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Electron/45.2.1 Safari/537.36';
+  const { page } = await open(t, { userAgent, offered: false });
+  await page.getByRole('heading').first().waitFor();
+  await page.waitForLoadState('networkidle');
+  assert.equal(await page.getByRole('heading', { name: '휴대폰 알림' }).count(), 0);
+});
+
 test('a phone is added, tried and removed', async (t) => {
   const { page, server } = await open(t);
   await page.getByRole('button', { name: '이 기기로 알림 받기' }).click();

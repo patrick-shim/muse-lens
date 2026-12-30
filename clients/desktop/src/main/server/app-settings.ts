@@ -3,11 +3,13 @@
 // to the server when there is one, and what the server says later replaces the rest.
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { APP_SETTINGS, type AppSettingName } from '../../../../../server/generated/app-settings';
 import type { AppSettings as Answer, AppSettingsChange, AppSettingWish, CaptionComputers } from '../../../../../server/generated/web-v1';
 import type { AppView } from '../../shared/view';
 import { modelName, ownAddress } from '../../host/base/chosen';
+import { ticks } from '../../host/base/ticks';
 import type { AskServer } from './server-routes';
 import { isFields, readSmall, writeSmall, type Fields, type Unreadable } from '../base/small-file';
 
@@ -65,6 +67,18 @@ export function settingsBefore(own: string, preferences: string): Fields {
 const good = ({ status, body }: { status: number; body?: unknown }): Answer | undefined =>
   status === 200 && isFields(body) && typeof body.computer === 'string' && isFields(body.settings) ? (body as unknown as Answer) : undefined;
 
+/** How long work waits for the settings, and how long between two questions. */
+const MOST = 30_000;
+const PAUSE = 2_000;
+type Waiting = {
+  /** Whether the owner still wants the work. */
+  holds?: () => boolean;
+  /** They did not come at once. */
+  late?: () => void;
+  most?: number;
+  pause?: number;
+};
+
 export class AppSettings {
   #values = { ...DEFAULTS };
   /** Chosen for this computer, not followed from all computers or from the default. */
@@ -73,6 +87,10 @@ export class AppSettings {
   #unsent = new Map<string, AppSettingWish>();
   /** Which computer this was for the server when it last answered. */
   #computer: string | null = null;
+  /** Counts the connections that were asked for. */
+  #connections = 0;
+  /** The server that this computer was connected to last has not told its settings yet. */
+  #due: boolean;
   /** The server that answers now does not know these. The next one may. */
   readonly #refused = new Set<string>();
   /** The server knows no settings of apps at all. */
@@ -88,10 +106,12 @@ export class AppSettings {
   /** Without a path nothing outlives the app. `earlier` is what was kept before there was this file. */
   constructor(
     readonly path?: string,
-    readonly ask: AskServer = async () => ({ status: 0 }),
+    readonly ask?: AskServer,
     earlier: () => Fields = () => ({}),
     unreadable: Unreadable = () => undefined,
   ) {
+    // Without a server to ask there is none to wait for.
+    this.#due = ask !== undefined;
     let lost = false;
     const told: Unreadable = (instead, aside) => {
       lost = instead === 'lost';
@@ -104,6 +124,7 @@ export class AppSettings {
         for (const [name, wish] of Object.entries(kept.unsent))
           if (isFields(wish) && typeof wish.request_id === 'string') this.#unsent.set(name, { request_id: wish.request_id, value: wish.value });
       this.#computer = typeof kept.computer === 'string' ? kept.computer : null;
+      if (this.#computer !== null && kept.due !== true) this.#due = false;
       return;
     }
     // The server has them. What an earlier version kept is older, and would count as a choice.
@@ -147,17 +168,37 @@ export class AppSettings {
     return this.sync();
   }
 
-  /** Before work begins: a new app has what its server set for all computers, or has asked in vain.
-   * One that had it once does not wait. */
-  async received(most = 10_000) {
-    if (this.#computer !== null || this.#unknown) return;
-    let late: NodeJS.Timeout | undefined;
-    await Promise.race([this.sync(), new Promise((done) => (late = setTimeout(done, most)))]);
-    clearTimeout(late);
+  /** This computer asks to be connected, perhaps to another server. What it has is not from that one. */
+  connects() {
+    if (!this.ask) return;
+    this.#connections++;
+    this.#unknown = false;
+    if (this.#due) return;
+    this.#due = true;
+    this.#write();
+  }
+
+  /** Before work begins: whether the settings of the server are here. A new app would otherwise work
+   * by rules that its owner changed long ago. It asks until they come, `holds` ends or `most` is over.
+   * Once they were here, work begins with them, whether the server answers or not. */
+  async received({ holds = () => true, late = () => undefined, most = MOST, pause = PAUSE }: Waiting = {}): Promise<boolean> {
+    const end = ticks.now() + most;
+    const here = () => !this.#due || this.#unknown;
+    for (let asked = 0; !here() && holds() && ticks.now() < end; asked++) {
+      if (asked) {
+        late();
+        await sleep(Math.min(pause, end - ticks.now()));
+      }
+      const enough = new AbortController();
+      await Promise.race([this.sync(), sleep(Math.max(0, end - ticks.now()), undefined, { signal: enough.signal }).catch(() => undefined)]);
+      enough.abort();
+    }
+    return here();
   }
 
   /** Sends what the server does not have and takes what it says. Without an answer all stays. */
   sync(): Promise<void> {
+    if (!this.ask) return Promise.resolve();
     this.#again = true;
     this.#asking ??= Promise.resolve()
       .then(async () => {
@@ -171,6 +212,7 @@ export class AppSettings {
   }
 
   async #exchange() {
+    const connection = this.#connections;
     const sent = Object.fromEntries([...this.#unsent].filter(([name]) => !this.#refused.has(name)));
     let answer = await this.#send({ settings: sent });
     if (!answer) return;
@@ -185,12 +227,14 @@ export class AppSettings {
         Object.assign(sent, first);
       }
     }
+    // What was asked before a new connection was answered by the server from before it.
+    if (connection === this.#connections) this.#due = false;
     this.#take(answer, sent);
   }
 
   async #send(change: AppSettingsChange) {
     const path = '/settings';
-    const answer = await this.ask(Object.keys(change.settings).length ? { method: 'PUT', path, body: change as unknown as Fields } : { method: 'GET', path });
+    const answer = await this.ask!(Object.keys(change.settings).length ? { method: 'PUT', path, body: change as unknown as Fields } : { method: 'GET', path });
     const read = good(answer);
     if (read || answer.status === 404) this.#unknown = !read;
     return read;
@@ -245,6 +289,7 @@ export class AppSettings {
       settings: Object.fromEntries(NAMES.map((name) => [name, { value: this.#values[name], own: this.#own.has(name) }])),
       unsent: Object.fromEntries(this.#unsent),
       computer: this.#computer,
+      ...(this.#due ? { due: true } : {}),
     };
     const text = JSON.stringify(next);
     if (text === this.#written) return;

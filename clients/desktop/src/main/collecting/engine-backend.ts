@@ -33,7 +33,7 @@ import { Login } from './login';
 import { chooses, DONE, NOTHING, Orders } from './orders';
 import { OwnersPage } from './owners-page';
 import type { Parts } from './parts';
-import { isCutOff, UNCONNECTED } from './refusals';
+import { isCutOff, noScreen, UNCONNECTED } from './refusals';
 import { Rest } from './rest';
 import { Said } from './said';
 import { Schedule } from './schedule';
@@ -43,6 +43,7 @@ import { wholeView, type Known } from './whole-view';
 
 /** How often the program that writes captions is looked at. It only reads small files. */
 const LOOK = 1_000;
+const PREPARES = '서버에서 설정을 받고 있습니다. 받으면 바로 시작합니다.';
 /** No address and no code of a server is longer. */
 const ADDRESS = 512;
 /** With these the owner decides about the work, so nothing planned before holds any more. */
@@ -95,11 +96,12 @@ export class EngineBackend {
   /** The judged photos that the owner looks through. */
   readonly review: Review;
   readonly #report: () => Promise<boolean>;
+  readonly #openServer: NonNullable<Parts['openServer']>;
   readonly #looking: ReturnType<typeof setInterval>;
   /** Until when the last seen wait for a limit goes. */
   #limited: string | undefined;
 
-  constructor({ updater, ask = async () => ({ status: 0 }), askLibrary = async () => ({ status: 0 }), askVersion = async () => ({ status: 0 }), pictures, judged, dropped, trial, settings = new AppSettings(), own = new Own(), collections = new Collections(), network = () => true, room = async () => true, report = async () => false, logs }: Parts = {}) {
+  constructor({ updater, ask = async () => ({ status: 0 }), askLibrary = async () => ({ status: 0 }), askVersion = async () => ({ status: 0 }), pictures, judged, dropped, trial, settings = new AppSettings(), own = new Own(), collections = new Collections(), network = () => true, room = async () => true, report = async () => false, openServer = async () => undefined, logs }: Parts = {}) {
     this.#updater = updater;
     this.#versions = new ServerVersions(askVersion, () => {
       this.#updater?.server(this.#versions.now.serverBuild);
@@ -114,6 +116,7 @@ export class EngineBackend {
     this.#own = own;
     this.#collections = collections;
     this.#report = report;
+    this.#openServer = openServer;
     const host = () => this.host;
     const changed = () => this.#emit();
     this.#followed = new Followed(collections, this.#photos);
@@ -127,7 +130,7 @@ export class EngineBackend {
         this.#followed.follow(this.#state, this.#running);
       },
       trace: () => this.#trace(),
-      prepared: () => settings.received(),
+      prepared: (holds) => this.#prepared(holds),
       // The work needs the page, whoever asked for it to go on.
       begins: () => this.#byHand.end(),
       changed,
@@ -269,6 +272,7 @@ export class EngineBackend {
       this.#versions.begin();
       void this.#settings.connected();
     }
+    if (phase === 'enrolling' && this.#phase !== 'enrolling') this.#settings.connects();
     if (phase === 'error' && this.#phase !== 'error') this.#lost = ticks.now();
     this.#phase = phase;
     if (!this.#byHand.on) this.#goingOn.takeUp(state);
@@ -407,6 +411,10 @@ export class EngineBackend {
         this.#said.words = '점검 보고서를 만들어 폴더에서 보여 드렸습니다. 파일은 이 컴퓨터에만 있습니다.';
         this.#emit();
         return DONE;
+      case 'server-screen': {
+        const instead = await this.#openServer(command.screen);
+        return instead ? this.#said.refuse(...noScreen(instead)) : DONE;
+      }
       case 'schedule': case 'schedule-left': {
         const { ok, words } = await this.#schedule.changes(command, this.#directory.profiles ?? []);
         if (ok) this.tell(words);
@@ -463,6 +471,17 @@ export class EngineBackend {
   /** Without waiting for anything first, or a pause right after this would be overlooked. */
   #collects(command: Command) {
     return this.#inTurn.begin() ?? this.#orders.run(command);
+  }
+
+  /** The first work of a new app begins with the settings of its server, and says so if they take long. */
+  async #prepared(holds: () => boolean) {
+    const late = () => this.#said.words !== PREPARES && this.tell(PREPARES);
+    const here = await this.#settings.received({ holds, late });
+    if (this.#said.words === PREPARES) {
+      this.#said.clear();
+      this.#emit();
+    }
+    return here;
   }
 
   /** New photos of every active profile, or the unfinished work if there is some. */

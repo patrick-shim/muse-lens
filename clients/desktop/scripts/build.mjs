@@ -108,6 +108,8 @@ await build({
   format: 'esm',
   outExtension: { '.js': '.mjs' },
 });
+// With a real Electron, for its test.
+await build({ ...common, entryPoints: [at('src/main/window/server-screens.ts')], outfile: at('out/test/server-screens.mjs'), platform: 'node', format: 'esm', external: ['electron'] });
 await program({
   entryPoints: [at('src/renderer/main.tsx')],
   outfile: at('out/ui/ui.js'),

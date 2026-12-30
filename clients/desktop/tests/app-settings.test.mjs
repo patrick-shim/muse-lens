@@ -86,9 +86,56 @@ test('a new app waits for the settings of its server before its first work, and 
   await settings.received();
   await new AppSettings(file, server.ask).received();
   assert.equal(server.asked.length, 1);
-  // Without an answer it does not wait for ever.
-  server.slow = () => new Promise(() => undefined);
-  await new AppSettings(undefined, server.ask).received(20);
+});
+
+test('without the settings of its server a new app does not begin, and asks until they come', async (t) => {
+  const file = join(folder(t), 'settings.json');
+  const server = new Server();
+  server.all.limit_rest_hours = 24;
+  server.away = true;
+  const settings = new AppSettings(file, server.ask);
+  assert.equal(await settings.received({ most: 30, pause: 5 }), false);
+  // One question that is never answered does not hold it for ever.
+  assert.equal(await new AppSettings(undefined, () => new Promise(() => undefined)).received({ most: 20 }), false);
+  // The owner thought better of it.
+  let wanted = 3;
+  assert.equal(await settings.received({ holds: () => wanted-- > 0, pause: 1 }), false);
+  let late = 0;
+  assert.equal(await settings.received({ pause: 1, late: () => (server.away = ++late < 3) }), true);
+  assert.deepEqual([late, settings.values.limit_rest_hours], [3, 24]);
+  // Later it works from what it has, also when it starts while the server is away.
+  server.away = true;
+  assert.equal(await new AppSettings(file, server.ask).received({ most: 0 }), true);
+  // A server from before the settings has none to wait for.
+  assert.equal(await new AppSettings(undefined, async () => ({ status: 404 })).received(), true);
+});
+
+test('an app that is connected to another server waits for the settings of that one', async (t) => {
+  const file = join(folder(t), 'settings.json');
+  const [before, after] = [new Server(), new Server()];
+  after.computer = 'two';
+  after.all.limit_rest_hours = 24;
+  let server = before;
+  let go;
+  const settings = new AppSettings(file, (request) => server.ask(request));
+  await settings.connected();
+  before.slow = () => new Promise((done) => (go = done));
+  const asked = settings.sync();
+  await new Promise((done) => setTimeout(done, 5));
+  settings.connects();
+  // The answer to what was asked before says nothing about the new one.
+  go();
+  await asked;
+  server = after;
+  after.away = true;
+  assert.equal(await settings.received({ most: 10, pause: 2 }), false);
+  // Nor after a restart in between.
+  const again = new AppSettings(file, (request) => server.ask(request));
+  assert.equal(await again.received({ most: 10, pause: 2 }), false);
+  after.away = false;
+  assert.equal(await again.received(), true);
+  assert.equal(again.values.limit_rest_hours, 24);
+  assert.equal(await new AppSettings(file, (request) => server.ask(request)).received({ most: 0 }), true);
 });
 
 test('a change counts at once, and is sent when the server is there again', async (t) => {

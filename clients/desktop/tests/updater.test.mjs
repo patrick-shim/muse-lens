@@ -204,7 +204,12 @@ test('an attempt that cannot begin says why, and another one follows after a whi
   assert.deepEqual([a.at.quits, a.updater.view().state, a.updater.view().now], [0, 'failed', true]);
   assert.match(a.updater.view().text, /설치하지 못했습니다.*한 시간 뒤/);
   assert.doesNotMatch(a.updater.view().text, /응용 프로그램 폴더/);
+  // A run stops for each attempt, so the next ones are a day apart.
+  a.at.now += 3_600_000;
+  a.updater.consider();
+  assert.match(a.updater.view().text, /하루 뒤/);
   rmSync(helper, { recursive: true });
+  a.at.now += 23 * 3_600_000;
   a.updater.consider();
   assert.equal(a.at.quits, 0);
   a.at.now += 3_600_000;

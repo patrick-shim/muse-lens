@@ -2,7 +2,9 @@
 // Nobody is sent to wait or to look where that would change nothing.
 import type { CommandReply } from '../../host/base/contracts';
 import type { HostState } from '../../host/base/types';
-import type { CommandAnswer } from '../../shared/view';
+import { requestProblem } from '../../../../../ui/src/words/words';
+import type { CommandAnswer, ProfileAnswer } from '../../shared/view';
+import { problemWords } from './engine-view';
 
 export type Refusal = readonly [words: string, code?: CommandAnswer['code']];
 
@@ -14,6 +16,14 @@ export const cutOff = ({ connection }: HostState) => (connection.situation === '
 export const isCutOff = (said: string | undefined) => said === UNREAD || said === AWAY;
 
 export const UNCONNECTED: Refusal = ['앱이 아직 서버에 연결되지 않았습니다. 설정에서 연결한 뒤 다시 해 주세요.', 'not_connected'];
+/** Why no screen of the server opens. */
+export function noScreen({ status, body }: ProfileAnswer): Refusal {
+  const code = String((body as { code?: unknown } | null | undefined)?.code);
+  if (code === 'app_not_connected') return UNCONNECTED;
+  if (status !== 401 && !['engine_silent', 'database_unavailable'].includes(code)) return [problemWords('server_lost')];
+  const { title, youCan } = requestProblem(status === 401 ? 'app_refused' : code);
+  return [`${title}. ${youCan}`];
+}
 const OURS = '앱이 이 일을 해내지 못했습니다. 앱에서 생긴 문제이고, 받은 사진은 그대로 있습니다. 한 번 더 해 보고, 되풀이되면 상태 화면에서 점검 보고서를 만들어 주세요.';
 
 export function whyNot(state: HostState, code: CommandReply['code']): Refusal {

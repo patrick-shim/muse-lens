@@ -58,6 +58,8 @@ function told(command: Command): Partial<Fields> {
       return { on: command.on, level: command.level, keep_mb: command.keep_mb };
     case 'auto-minimize':
       return { minutes: command.minutes };
+    case 'server-screen':
+      return { screen: command.screen };
     case 'theme':
       return { theme: command.theme };
     default:

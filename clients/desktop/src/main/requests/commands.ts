@@ -1,6 +1,6 @@
 // The one place where a request of the screen is checked before it reaches a backend.
 import type { Every } from '../../../../../server/generated/web-v1';
-import { KEEP_MB, LOG_LEVELS, MINUTES, MOST_CHOSEN, MOST_SETS, type Command, type ProfileRequest } from '../../shared/view';
+import { KEEP_MB, LOG_LEVELS, MINUTES, MOST_CHOSEN, MOST_SETS, SERVER_SCREENS, type Command, type ProfileRequest } from '../../shared/view';
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 /** The last time that a date can hold. */
@@ -62,7 +62,6 @@ const CHECKS: { readonly [T in Kind]: (input: Input, type: T) => Command | undef
   'cancel-wait': bare,
   'open-instagram': bare,
   'close-instagram': bare,
-  gallery: bare,
   dismiss: bare,
   'files-seen': bare,
   'enroll-stop': bare,
@@ -108,6 +107,10 @@ const CHECKS: { readonly [T in Kind]: (input: Input, type: T) => Command | undef
     const { computer, set, take } = input;
     if (!only(input, 'computer', 'set', 'take') || typeof computer !== 'string' || !UUID.test(computer) || typeof take !== 'boolean') return undefined;
     return typeof set === 'number' && Number.isInteger(set) && set > 0 && set <= MOST_SETS ? { type, computer, set, take } : undefined;
+  },
+  'server-screen': (input, type) => {
+    const { screen } = input;
+    return only(input, 'screen') && oneOf(screen, SERVER_SCREENS) ? { type, screen } : undefined;
   },
   theme: (input, type) => {
     const { theme } = input;

@@ -49,6 +49,18 @@ test('it goes down just after a minute, whatever the app does meanwhile', (t) =>
   assert.deepEqual(window.calls, ['show', 'hide'], 'nothing brings it back');
 });
 
+test('it knows how long nobody used it', (t) => {
+  const { presence, pass } = begin(t);
+  presence.open();
+  pass(20_000);
+  assert.equal(presence.unused, 20_000);
+  presence.input({ type: 'mouseDown' });
+  pass(20_000);
+  assert.equal(presence.unused, 0, 'the owner holds it');
+  presence.input({ type: 'mouseUp' });
+  assert.equal(presence.unused, 0);
+});
+
 test('a window that others cover goes down as well, and to be seen again is no use of it', (t) => {
   for (const uncovered of [false, true]) {
     const { window, presence, pass } = begin(t);
