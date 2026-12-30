@@ -99,13 +99,13 @@ async fn a_broken_transfer_goes_on_and_only_the_published_file_is_kept() {
     .await;
     let error = look(&second.client, 160).await.unwrap_err();
     assert_eq!(error.kind, Kind::Validation);
-    let offer = look(&second.client, 160).await.unwrap().unwrap();
+    let offer = ready(look(&second.client, 160).await.unwrap());
     assert_eq!((offer.build, offer.version.as_str()), (161, "0.00.12"));
     // Everything is here, so nothing is fetched again.
-    assert!(look(&second.client, 160).await.unwrap().is_some());
+    ready(look(&second.client, 160).await.unwrap());
     assert_eq!(*fetches.borrow(), ["0.00.12"; 3]);
     // The installed one is as new.
-    assert_eq!(look(&second.client, 161).await.unwrap(), None);
+    assert_eq!(look(&second.client, 161).await.unwrap(), Found::Nothing);
     assert!(!folder.offer().exists());
     let seen = second.finish().await;
     assert_eq!(seen[1].path, "/api/v1/updates/161/MuseLens.dmg");
@@ -138,7 +138,35 @@ async fn only_the_apps_before_a_build_ask() {
             |_| (),
         )
         .await;
-        assert_eq!(offer.unwrap().unwrap().asks, asks);
+        assert_eq!(ready(offer.unwrap()).asks, asks);
+    }
+    peer.finish().await;
+}
+
+#[tokio::test]
+async fn a_version_that_the_server_gets_ready_is_told() {
+    let home = TempDir::new().unwrap();
+    let release = release(&home.path().join("shop"), 161);
+    let folder = Folder(home.path().join("updates"));
+    let said = serde_json::json!({
+        "make_way": false, "coming": {"version": "0.00.12", "build": 161}
+    });
+    let replies = vec![Reply::Json(200, said.clone()), Reply::Json(200, said)];
+    let peer = Peer::start(replies, uuid::Uuid::new_v4()).await;
+    for (present, found) in [
+        (160, Found::Coming("0.00.12".into())),
+        // It was put in by hand, before the server had it.
+        (161, Found::Nothing),
+    ] {
+        let look = look(
+            &peer.client,
+            &folder,
+            &release.keys,
+            present,
+            TARGET,
+            |_| (),
+        );
+        assert_eq!(look.await.unwrap(), found);
     }
     peer.finish().await;
 }
@@ -229,6 +257,12 @@ impl Machine for Fake {
     }
     fn stop(&self, process: u32) {
         self.log.borrow_mut().push(format!("stop {process}"));
+    }
+}
+fn ready(found: Found) -> Offer {
+    match found {
+        Found::Ready(offer) => offer,
+        other => panic!("{other:?}"),
     }
 }
 struct Computer {

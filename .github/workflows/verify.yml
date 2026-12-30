@@ -117,7 +117,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      FEATURES: muselens-media/decoders,muselens-ops/library-sync
+      FEATURES: muselens-media/decoders
       # Without these the build outputs fill the runner's disk.
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_PROFILE_TEST_DEBUG: '0'
@@ -189,10 +189,6 @@ jobs:
         if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         timeout-minutes: 8
         run: docker exec tools bash tests/compact-library.sh --typed
-      - name: Library synchronization
-        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
-        timeout-minutes: 8
-        run: docker exec tools bash tests/compact-library.sh --sync
       - name: Compact database media publication
         if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         timeout-minutes: 8
@@ -473,5 +469,4 @@ jobs:
           docker build --target compact-operations \
             --output "type=local,dest=$RUNNER_TEMP/muselens-compact-operations" .
           test -x "$RUNNER_TEMP/muselens-compact-operations/muselens-ops"
-          test -x "$RUNNER_TEMP/muselens-compact-operations/muselens-caption-source"
           docker image inspect --format '{{.Id}}' "muselens-unified:$GITHUB_SHA"

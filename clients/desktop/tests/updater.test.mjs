@@ -232,6 +232,8 @@ test('the owner can see whether this is the newest version', async (t) => {
   assert.deepEqual(seen(), ['unknown', '새 버전을 확인하지 못했습니다']);
   a.updater.answered('{"state":"none"}\n');
   assert.deepEqual(seen(), ['latest', '최신 버전입니다']);
+  a.updater.answered('{"state":"coming","version":"0.00.12"}\n');
+  assert.deepEqual(seen(), ['fetching', '0.00.12 버전을 서버가 준비하는 중입니다']);
   a.updater.answered('{"state":"off"}\n');
   assert.equal(a.updater.view().state, 'unknown');
   a.updater.answered(`{"state":"fetching","version":"0.00.12"}\n${ready}\n`);

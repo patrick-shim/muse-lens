@@ -29,7 +29,7 @@ use chrono::{DateTime, Utc};
 use memory::{Prepared, Step};
 use muselens_core::{
     Error, Result,
-    contracts::updates::{NextRelease, UpdateProblem, UpdateState, UpdateStatus},
+    contracts::updates::{ComingApp, NextRelease, UpdateProblem, UpdateState, UpdateStatus},
 };
 use muselens_release::{
     MANIFEST_FILE, Manifest, Package, SIGNATURE_FILE, ServerPart, Shelf, Target, TrustedKeys,
@@ -216,6 +216,7 @@ impl Updater<'_> {
         }
         let stocked = self.stock(&memory, number);
         memory.apps = stocked.or(memory.apps);
+        memory.coming = None;
         memory.save(&self.updates())?;
         self.tell(&memory, UpdateState::UpToDate, None)?;
         // What was fetched is still needed for another try.
@@ -298,6 +299,7 @@ impl Updater<'_> {
                 problem: memory.problem.as_ref().map(|noted| noted.problem),
                 problem_build: memory.problem.as_ref().and_then(|noted| noted.build),
                 apps: memory.apps,
+                coming: memory.coming.clone(),
             })
             .map_err(storage)
     }

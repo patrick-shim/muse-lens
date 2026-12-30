@@ -2,7 +2,7 @@
 //! photo contains. Everything is read from one proven mount, and nothing is written.
 //!
 //! The comparison with the database is in `muselens_core::archive::archive_plan`. The check before a
-//! collection and `muselens-sync-library` both look through this module.
+//! collection and the scanner both look through this module.
 use crate::{
     base::bytes::hash_bytes,
     pictures::{decoder::NativeImageInspector, perceptual},

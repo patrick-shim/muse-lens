@@ -11,10 +11,12 @@ import { ended, type Last, note, type Problem, read, UpdateHistory, WHY } from '
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const LOOK_EVERY = 10 * MINUTE;
+/** The server is getting a version ready, which takes some minutes. */
+const COMING_EVERY = 2 * MINUTE;
 const HOUR = 60 * MINUTE;
 const TRIES = 3;
 
-type Look = 'none' | 'latest' | 'off' | 'failed';
+type Look = 'none' | 'latest' | 'coming' | 'off' | 'failed';
 /** `asks`: the system will ask the owner something afterwards, so the owner has to be there. */
 type Offer = { build: number; version: string; notes: string[]; asks: boolean };
 export type Needs = {
@@ -87,6 +89,8 @@ export class Updater {
   #logged: string | undefined;
   /** The release whose bytes are on their way. */
   #fetching: string | undefined;
+  /** The version that the server is getting ready. */
+  #coming: string | undefined;
   #looking: ChildProcess | undefined;
   #timer: ReturnType<typeof setInterval> | undefined;
   /** This start is the trial of a new version, until the server answered. */
@@ -213,10 +217,12 @@ export class Updater {
     // The last line counts. One before it tells of a release that is being fetched.
     const answer = parsed(output?.trim().split('\n').at(-1)) ?? {};
     this.#trouble = answer.problem;
-    this.#looked = answer.state === 'none' ? 'latest' : answer.state === 'off' ? 'off' : 'failed';
+    this.#coming = answer.state === 'coming' ? answer.version : undefined;
+    if (this.#coming) this.#nextLook = this.#now() + COMING_EVERY;
+    this.#looked = answer.state === 'none' ? 'latest' : this.#coming ? 'coming' : answer.state === 'off' ? 'off' : 'failed';
     if (answer.state === 'ready' && answer.build && answer.version)
       this.#offer = { build: answer.build, version: answer.version, notes: answer.notes ?? [], asks: !!answer.asks };
-    else if (answer.state === 'none' || answer.state === 'off') this.#offer = undefined;
+    else if (answer.state === 'none' || answer.state === 'off' || this.#coming) this.#offer = undefined;
     else {
       // The same file would be fetched again and again.
       if (answer.problem === 'not_genuine') this.#nextLook = this.#now() + 6 * 60 * MINUTE;
@@ -301,6 +307,8 @@ export class Updater {
     switch (this.#looked) {
       case 'latest':
         return { state: 'latest', title: '최신 버전입니다', text: '새 버전이 나오면 컴퓨터를 쓰지 않을 때 저절로 바뀝니다.', now: false, look };
+      case 'coming':
+        return { state: 'fetching', version: this.#coming, title: `${this.#coming} 버전을 서버가 준비하는 중입니다`, text: '준비가 끝나면 앱이 저절로 받습니다. 하던 일은 계속합니다.', now: false, look };
       case 'off':
         return { state: 'unknown', title: '스스로 바뀌지 않는 앱입니다', text: '새 버전은 직접 설치해야 합니다.', now: false, look: false };
       case 'failed':

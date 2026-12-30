@@ -4,7 +4,8 @@ use muselens_client_engine::{
     base::error::{Kind, Result},
     server::api::ApiClient,
     upkeep::update::{
-        Folder, Install, Installed, Machine, Offer, Patience, install as replace, look as fetch,
+        Folder, Found, Install, Installed, Machine, Offer, Patience, install as replace,
+        look as fetch,
     },
 };
 use muselens_core::CLIENT_BUILD;
@@ -24,6 +25,10 @@ enum Answer<'a> {
     /// This app knows no key, so it takes no updates.
     Off,
     None,
+    /// The server has yet to get it ready.
+    Coming {
+        version: String,
+    },
     /// A line of its own before the answer, as a package takes a while.
     Fetching {
         version: &'a str,
@@ -46,8 +51,9 @@ pub fn look(mut arguments: impl Iterator<Item = OsString>) -> i32 {
         Err(Refused::NoKey) => Answer::Off,
         Err(_) => return 1,
         Ok(keys) => match search(bootstrap.into(), Folder(folder.into()), &keys) {
-            Ok(None) => Answer::None,
-            Ok(Some(offer)) => Answer::Ready(offer),
+            Ok(Found::Nothing) => Answer::None,
+            Ok(Found::Coming(version)) => Answer::Coming { version },
+            Ok(Found::Ready(offer)) => Answer::Ready(offer),
             Err(error) => Answer::Failed {
                 problem: match error.kind {
                     Kind::Transport | Kind::Service => "server",
@@ -66,7 +72,7 @@ fn tell(answer: &Answer) -> io::Result<()> {
     writeln!(io::stdout(), "{line}")
 }
 #[tokio::main(flavor = "current_thread")]
-async fn search(path: PathBuf, folder: Folder, keys: &TrustedKeys) -> Result<Option<Offer>> {
+async fn search(path: PathBuf, folder: Folder, keys: &TrustedKeys) -> Result<Found> {
     let api = ApiClient::enrolled(&bootstrap::load(&path)?)?;
     let target = Target::of_this_app();
     fetch(&api, &folder, keys, CLIENT_BUILD, target, |version| {

@@ -1,7 +1,10 @@
 //! What the updater remembers between passes, so that a pass that was cut off at any
 //! point can be put right by the next one.
 use chrono::{DateTime, Utc};
-use muselens_core::{Error, Result, contracts::updates::UpdateProblem};
+use muselens_core::{
+    Error, Result,
+    contracts::updates::{ComingApp, UpdateProblem},
+};
 use serde::{Deserialize, Serialize};
 use std::{fs, path::Path};
 
@@ -66,6 +69,9 @@ pub struct Memory {
     /// Since when new work is held back for a build.
     #[serde(default)]
     pub(super) held: Option<(i64, DateTime<Utc>)>,
+    /// What this pass gets ready for the apps.
+    #[serde(skip)]
+    pub(super) coming: Option<ComingApp>,
 }
 
 impl Memory {
@@ -82,6 +88,7 @@ impl Memory {
             checked_at: None,
             mismatch: None,
             held: None,
+            coming: None,
         }
     }
     pub fn load(folder: &Path) -> Result<Self> {

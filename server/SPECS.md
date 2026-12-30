@@ -235,8 +235,7 @@ both directions. Every save still checks the file itself afterwards.
 - The check has a time limit. When it ends before the search did, call nothing missing and
   open no post again for it. The next check looks again.
 - This check never deletes a record and asks no question. A file that returns is present
-  again. It uses the same comparison and registration code as the scanner and
-  `muselens-sync-library`.
+  again. It uses the same comparison and registration code as the scanner.
 - A finished post with a missing photo is opened again, only that post and only for the
   missing slides, without scrolling the profile. This also holds for photos recorded as
   missing earlier and for one that is only in the trash. A photo that was left out because
@@ -1342,23 +1341,13 @@ by the deployment with random values that nobody has to know. Do not add account
 passwords. One page explains where each account is used and how to recover access,
 without values. Connections use TLS with full verification.
 
-### Archive and library agreement before the scanner
-
-Until the scanner ships, `muselens-sync-library` establishes the agreement. It only
-reads the archive. Preview reports the difference and binds a plan. Apply writes that
-exact plan in one transaction or nothing, and only while no collection job runs. It
-registers unknown photos, marks records whose file is gone as missing instead of
-deleting them, and fills missing hashes and image facts. Captions made elsewhere attach
-only to photos with the same exact bytes, never replace a caption and keep their source
-identity. Synology and macOS system entries are not photos. The scanner uses the same comparison and registration code.
-
 ### Changing the database
 
 - Change the schema only with the server stopped, no active lease and a verified backup
   taken directly before. Rehearse on a copy named with `_dev`, compare the agreement,
   and delete the copy after acceptance.
-- Every program checks the exact schema identity at start: server, worker, operations,
-  backup and the sync tool. Update all of them in the same release.
+- Every program checks the exact schema identity at start: server, worker, operations
+  and backup. Update all of them in the same release.
 - Going back means stopping the server, exporting what the old schema cannot hold (the
   owner's caption choices, links, trash and connection changes), running the reverse
   script and comparing the schema identity with the old one. The owner's caption texts

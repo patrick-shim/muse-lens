@@ -1,5 +1,4 @@
 //! The archive operator and its local vision client agree on the same recipe.
-use crate::photos::media::ByteIdentity;
 use serde::{Deserialize, Serialize};
 
 pub const REVISION: &str = "sdxl-en-clip65-v1";
@@ -165,25 +164,7 @@ fn prose(body: &str, most_words: usize) -> bool {
                 .all(|sentence| unique.insert(sentence))
         }
 }
-#[derive(Serialize, Deserialize)]
-pub enum Frame {
-    Offer(i64),
-    Photo(ByteIdentity),
-    /// Its person check is done, or the owner asked for the caption. Only for a follower
-    /// that says it knows this answer.
-    Checked(ByteIdentity),
-    Unavailable,
-    Busy,
-    Saved,
-    Rejected,
-    /// The photo is known to show no person now and is not offered again. An earlier source
-    /// answers `Rejected` instead.
-    Noted,
-    End,
-}
-
-/// What became of a photo that was handed out. Over ssh it is one line, of which an earlier
-/// source knows only the text of a caption. It rejects the other two, which changes nothing.
+/// What became of a photo that was handed out.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Outcome {
@@ -204,14 +185,6 @@ impl Outcome {
             Self::Caption(text) => text.clone(),
             other => serde_json::to_string(other).unwrap_or_default(),
         }
-    }
-    /// `None`: nothing that may be stored.
-    pub fn read(line: &str) -> Option<Self> {
-        if valid(line) {
-            return Some(Self::Caption(line.to_owned()));
-        }
-        let outcome: Self = serde_json::from_str(line).ok()?;
-        outcome.plain().then_some(outcome)
     }
     /// Whether it may be stored.
     pub fn plain(&self) -> bool {
@@ -260,9 +233,7 @@ mod tests {
         );
     }
     #[test]
-    fn an_outcome_is_one_line_that_an_earlier_source_rejects() {
-        let text = "Two people in blue coats stand beside a green bicycle on a narrow path. Soft light falls across the path behind them.";
-        assert_eq!(Outcome::read(text), Some(Outcome::Caption(text.into())));
+    fn only_a_plain_outcome_is_stored() {
         for outcome in [
             Outcome::NoPerson {
                 policy_sha256: "a".repeat(64),
@@ -273,17 +244,20 @@ mod tests {
             },
         ] {
             let line = outcome.line();
-            assert!(!line.contains('\n') && !valid(&line));
-            assert_eq!(Outcome::read(&line), Some(outcome));
+            assert!(!line.contains('\n') && !valid(&line) && outcome.plain());
         }
-        for line in [
-            "",
-            "Blue wall.",
-            r#"{"caption":"Blue wall."}"#,
-            r#"{"refused":{"reason":"Not a code"}}"#,
-            r#"{"no_person":{"policy_sha256":"a","confidence":0.1}}"#,
+        for outcome in [
+            Outcome::Caption(String::new()),
+            Outcome::Caption("Blue wall.".into()),
+            Outcome::Refused {
+                reason: "Not a code".into(),
+            },
+            Outcome::NoPerson {
+                policy_sha256: "a".into(),
+                confidence: Some(0.1),
+            },
         ] {
-            assert_eq!(Outcome::read(line), None, "{line}");
+            assert!(!outcome.plain(), "{outcome:?}");
         }
     }
     #[test]

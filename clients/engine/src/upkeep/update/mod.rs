@@ -12,7 +12,7 @@ mod setup;
 
 #[cfg(unix)]
 pub use bundle::Bundle as Installed;
-pub use fetch::{Offer, look};
+pub use fetch::{Found, Offer, look};
 pub use install::{Install, Last, Machine, Patience, Problem, install, recover};
 #[cfg(windows)]
 pub use setup::Setup as Installed;

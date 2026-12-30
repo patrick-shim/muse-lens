@@ -96,8 +96,6 @@ try {
     ['-p','muselens-http','--features','integration-tests','--test','compact_media','cuts::'+process.argv[4],'--','--ignored','--exact','--nocapture'],
   ] : process.argv[3] === '--before' ? [
     ['-p','muselens-http','--features','integration-tests','--test','compact_media','before::the_nas_is_checked_before_a_collection','--','--ignored','--exact'],
-  ] : process.argv[3] === '--sync' ? [
-    ['-p','muselens-ops','--features','library-sync','--lib','library_sync::repository::tests::','--','--ignored'],
   ] : process.argv[3] === '--operators' ? [
     ['-p','muselens-ops','--test','compact_roles','--','--ignored'],
   ] : [
@@ -122,7 +120,6 @@ try {
   for (const args of suites) {
     runner=spawn('cargo',['test','--offline','--locked',...args],{
       stdio:'inherit',env:{...process.env,MUSELENS_COMPACT_FIXTURE_SOCKET:directory,
-        ...(process.argv[3]==='--sync'?{PGHOST:directory,PGPORT:'5432',PGUSER:'muselens_runtime',PGDATABASE:'muselens_db',PGSSLMODE:'disable'}:{}),
         ...(setup?{MUSELENS_COMPACT_SETUP_PORT:String(server.address().port),MUSELENS_COMPACT_SETUP_CA:ca}:{})}});
     const [status]=await once(runner,'exit');
     process.exitCode=status??1;

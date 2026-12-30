@@ -43,10 +43,10 @@ check() {
     # With it, the test that reads every line of the log in the sources of all crates.
     lint) cargo clippy --locked --workspace --all-targets --all-features -- -D warnings &&
       cargo test --locked -p muselens-logs --lib fields ;;
-    tests) cargo test --locked --workspace --no-fail-fast --features muselens-media/decoders,muselens-ops/library-sync ;;
+    tests) cargo test --locked --workspace --no-fail-fast --features muselens-media/decoders ;;
     # Those of one crate, with the same features.
     tests:media) cargo test --locked --no-fail-fast -p muselens-media --features decoders ;;
-    tests:ops) cargo test --locked --no-fail-fast -p muselens-ops --features library-sync ;;
+    tests:ops) cargo test --locked --no-fail-fast -p muselens-ops ;;
     tests:*) cargo test --locked --no-fail-fast -p "muselens-${1#*:}" ;;
     tables) bash "$library" ;;
     identity) [[ $(bash "$library" --identity) == "$(cat crates/postgres/sql/compact/identity.sha256)" ]] ;;

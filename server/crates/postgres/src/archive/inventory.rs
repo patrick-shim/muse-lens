@@ -2,8 +2,7 @@
 //! `muselens_core::archive::archive_plan` compares with a listing, and the statements that register
 //! what was found. [`apply`] carries out a group of a plan.
 //!
-//! The check before a collection and `muselens-sync-library` register through the same
-//! statements. The caller locks the photos first.
+//! The check before a collection and the scanner register through the same statements. The caller locks the photos first.
 use crate::{database_error, rule_error};
 use chrono::{DateTime, Utc};
 use muselens_core::{

@@ -26,6 +26,10 @@ impl Updater<'_> {
         if server.build < present || (server.build == present && !stock) {
             return Ok(None);
         }
+        memory.coming = stock.then(|| ComingApp {
+            version: manifest.version.clone(),
+            build: manifest.build,
+        });
         let folder = self
             .updates()
             .join("inbox")

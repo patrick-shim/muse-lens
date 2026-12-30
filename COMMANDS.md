@@ -86,5 +86,3 @@
 - `muselens`의 시험이 모든 명령을 `--json`으로 돌려 줄마다 객체인지 봅니다.
 - 서버 경로, 앱의 단추, 화면에 명령이 없으면 시험이 실패합니다([AGENTS](AGENTS.md)).
 - `node scripts/tidy.mjs`가 스크립트를 봅니다.
-
-곧 없앨 `muselens-caption-source`와 `muselens-sync-library`는 맞추지 않았습니다([ROADMAP](ROADMAP.md)).

@@ -52,6 +52,13 @@ pub struct NextRelease {
     pub changes_database: bool,
 }
 
+/// A version of the app that the server is getting ready and cannot give out yet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ComingApp {
+    pub version: String,
+    pub build: i64,
+}
+
 /// Written by the updater, read by the server.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpdateStatus {
@@ -71,6 +78,9 @@ pub struct UpdateStatus {
     /// The build whose packages the apps may have.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub apps: Option<i64>,
+    /// What the apps get once the work of this pass is done.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coming: Option<ComingApp>,
 }
 
 /// Seconds without a sign of life after which the updater counts as not running. New work
@@ -140,6 +150,9 @@ pub struct AppUpdates {
     /// The release that this server belongs to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offered: Option<OfferedUpdate>,
+    /// A newer one is on its way, so the present app is not the latest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coming: Option<ComingApp>,
     /// What the server speaks. Left out by a server from before the number.
     #[serde(default)]
     pub contract: Contract,

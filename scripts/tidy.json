@@ -128,7 +128,7 @@
     "server/crates/cli/src": ["shared", "app", "server"],
     "server/crates/media/src": ["base", "pictures", "storage", "mover", "publishing", "library", "worker"],
     "server/crates/http/src": ["base", "api", "boundary", "sign_in", "phones", "health", "web", "web_v1", "startup"],
-    "server/crates/ops/src": ["base", "readiness", "library_sync", "observation", "backup", "update"],
+    "server/crates/ops/src": ["base", "readiness", "observation", "backup", "update"],
     "clients/engine/src": ["base", "platform", "waiting", "app", "records", "server", "pace", "photos", "instagram", "campaign", "upkeep", "captions", "commands"],
     "clients/desktop/src/main": ["base", "server", "photos", "captions", "logs", "upkeep", "collecting", "window", "requests"],
     "clients/desktop/src/host": ["instagram", "base", "captions", "browser", "engine", "controller", "mac", "windows"],

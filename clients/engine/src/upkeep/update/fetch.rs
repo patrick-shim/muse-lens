@@ -21,6 +21,15 @@ pub struct Offer {
     pub asks: bool,
 }
 
+/// What a look found.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Found {
+    Nothing,
+    /// The server is still getting this version ready.
+    Coming(String),
+    Ready(Offer),
+}
+
 fn not_genuine(_: muselens_release::Refused) -> Error {
     Error::new(Kind::Validation)
 }
@@ -35,12 +44,14 @@ pub async fn look(
     present: i64,
     target: Option<Target>,
     fetching: impl FnOnce(&str),
-) -> Result<Option<Offer>> {
+) -> Result<Found> {
     let offer = folder.offer();
-    let offered = api.versions().await?.offered;
-    let Some(offered) = offered.filter(|offered| offered.build > present) else {
+    let said = api.versions().await?;
+    let offered = said.offered.filter(|offered| offered.build > present);
+    let Some(offered) = offered else {
         remove(&offer).map_err(filesystem)?;
-        return Ok(None);
+        let coming = said.coming.filter(|coming| coming.build > present);
+        return Ok(coming.map_or(Found::Nothing, |coming| Found::Coming(coming.version)));
     };
     let manifest = Manifest::open(offered.manifest.as_bytes(), &offered.signature, keys)
         .map_err(not_genuine)?;
@@ -48,7 +59,7 @@ pub async fn look(
     let package = target.and_then(|target| manifest.package(target));
     let Some(package) = package.filter(|_| manifest.build > present) else {
         remove(&offer).map_err(filesystem)?;
-        return Ok(None);
+        return Ok(Found::Nothing);
     };
     let known = fs::read(offer.join(MANIFEST_FILE)).ok();
     if known.as_deref() != Some(offered.manifest.as_bytes()) {
@@ -70,7 +81,7 @@ pub async fn look(
         }
         rename(&partial, &ready).map_err(filesystem)?;
     }
-    Ok(Some(Offer {
+    Ok(Found::Ready(Offer {
         build: manifest.build,
         version: manifest.version,
         notes: manifest.notes,

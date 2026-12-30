@@ -72,29 +72,6 @@ If one step fails nothing is left, so it can be tried again.
 - Progress: `muselens app captions show`, `muselens app logs --source captions`, or
   `sqlite3 -readonly <folder>/status.sqlite3 'SELECT state,count(*) FROM attempts GROUP BY state'`.
 
-### The caption source of apps up to 0.00.13
-
-Later workers do not use it. It goes when no computer has an earlier app any more.
-
-Build the Linux operator with Rust 1.90.0 using
-`cargo build --release --locked -p muselens-ops --bin muselens-caption-source`.
-Install that executable mode 0700 under `unified/bin/` on the deployment host.
-Neither inference endpoint credentials nor worker settings are required on the server.
-The Mac invokes it via noninteractive SSH at the server address of its enrollment, with
-the account that its own SSH configuration names, from `projects/muselens`. It loads `unified/settings/operator.env` with the runtime role over verified
-TLS. No listener, new grant, database migration or container replacement.
-Never run its private binary stream in a terminal or save the stream to disk.
-
-The source selects missing IDs in descending pages of 32, checks the live mount
-and archive sentinel, and tries only exact registered profile-folder names.
-It requires matching size, SHA-256, SHA-512 and BLAKE3. Only a fresh six-minute
-library claim releases the image to the local worker. After validating the text
-again it calls the same append-only completion routine as the API. Lost responses
-are resolved through the missing-only selection and claim expiry. The server is
-authoritative.
-The local status table counts this worker's observations, including interrupted
-attempts. Do not change receipts or fabricate captions to close any difference.
-
 ## Settings of the home
 
 Facts about the home are settings without a default. Before a server from 0.00.13 on is
@@ -604,9 +581,3 @@ docker build --target gateway --tag muselens-core-gateway:test .
 MUSELENS_TEST_PROJECT_ROOT=$PWD MUSELENS_TEST_GATEWAY_IMAGE=muselens-core-gateway:test MUSELENS_TEST_EVIDENCE_DIR=$(mktemp -d) \
   cargo test --locked -p muselens-ops --features native-operator-tests --test gateway_contract
 ```
-
-## The library before the scanner
-
-`muselens server archive check` compares the NAS with the records. The older `muselens-sync-library` in the image of the
-server did that before and goes in a later version. Only its `captions SNAPSHOT SHA256`, which takes in captions from a
-closed SQLite file, has nothing in its place.

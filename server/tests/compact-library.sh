@@ -92,18 +92,15 @@ if [[ ${1:-} == --identity ]]; then
     schema_digest
     exit 0
 fi
-if [[ ${1:-} == --media || ${1:-} == --arrivals || ${1:-} == --before || ${1:-} == --cuts || ${1:-} == --slides || ${1:-} == --byhand || ${1:-} == --crowd || ${1:-} == --operators || ${1:-} == --sync || ${1:-} == --typed || ${1:-} == --runtime || ${1:-} == --observation || ${1:-} == --restore ]]; then
+if [[ ${1:-} == --media || ${1:-} == --arrivals || ${1:-} == --before || ${1:-} == --cuts || ${1:-} == --slides || ${1:-} == --byhand || ${1:-} == --crowd || ${1:-} == --operators || ${1:-} == --typed || ${1:-} == --runtime || ${1:-} == --observation || ${1:-} == --restore ]]; then
     cat tests/fixtures/compact-roles.sql "$dir/grants.sql" | run_sql -1
 fi
-if [[ ${1:-} == --media || ${1:-} == --arrivals || ${1:-} == --before || ${1:-} == --cuts || ${1:-} == --slides || ${1:-} == --byhand || ${1:-} == --crowd || ${1:-} == --operators || ${1:-} == --sync ]]; then
+if [[ ${1:-} == --media || ${1:-} == --arrivals || ${1:-} == --before || ${1:-} == --cuts || ${1:-} == --slides || ${1:-} == --byhand || ${1:-} == --crowd || ${1:-} == --operators ]]; then
     docker exec "$id" psql -XqAtw -v ON_ERROR_STOP=1 -U postgres -d postgres \
         -c 'ALTER DATABASE muselens_review RENAME TO muselens_db'
     db=muselens_db
     if [[ $1 != --media && $1 != --arrivals && $1 != --before && $1 != --cuts && $1 != --slides && $1 != --byhand && $1 != --crowd ]]; then
         run_sql -1 --set=compact_sha256="$(cat "$dir/identity.sha256")" < tests/fixtures/compact-operators.sql
-        [[ $1 != --sync ]] || run_sql -c "INSERT INTO library.storage_roots(location_key,location_kind,display_name,created_at,archive_uuid,enabled,verification_status)
-            VALUES('sync','local_archive','Synthetic fixture','x',gen_random_uuid(),true,'healthy'),
-             ('early','local_archive','Records from before the archive','x',NULL,false,'unverified')"
         node tests/compact-socket.mjs "$id" "$1"
         exit 0
     fi
