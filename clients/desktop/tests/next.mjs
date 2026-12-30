@@ -33,6 +33,13 @@ if (!making && !process.env.CI) throw new Error('Only for a test computer: it re
 const windows = process.platform === 'win32';
 if (!windows && process.platform !== 'darwin') throw new Error('Only for macOS and Windows');
 const run = (program, ...words) => execFileSync(program, words, { encoding: 'utf8' }).trim();
+const alive = (process_) => {
+  try {
+    return process.kill(process_, 0);
+  } catch {
+    return false;
+  }
+};
 const digest = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'next-version-')));
 
@@ -93,7 +100,14 @@ const setup = {
   ].join('; ')),
   // What an administrator makes belongs to all of them.
   owned: (path) => run(system('icacls.exe'), path, '/setowner', userInfo().username),
-  end: (process_) => run(system('taskkill.exe'), '/PID', String(process_), '/T', '/F'),
+  end(process_) {
+    try {
+      run(system('taskkill.exe'), '/PID', String(process_), '/T', '/F');
+    } catch (error) {
+      // One of its children ended by itself in the same moment. Only the app itself counts.
+      if (alive(process_)) throw error;
+    }
+  },
 };
 const here = windows ? setup : mac;
 const release = JSON.parse(readFileSync(new URL('../../../release.json', import.meta.url), 'utf8'));
