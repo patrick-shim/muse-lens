@@ -206,6 +206,7 @@ fn answer(method: &str, route: &str, query: &str, headers: &HeaderMap) -> Respon
         }
         ("GET", "/audit") => ok(json!({"events":[{"action":"profile.created"}]})),
         ("GET" | "POST", "/web/v1/app-settings") => ok(app_settings()),
+        ("POST", "/web/v1/password") => ok(json!({"changed": true})),
         ("GET", "/web/v1/app-settings/history") => ok(json!({"changes":[
             {"number":2,"value":null,"by":ID,"at":"2026-01-02T03:04:05Z"},
             {"number":1,"value":"dark","by":"fixture","at":"2026-01-02T03:04:05Z"}]})),
@@ -365,6 +366,7 @@ const COMMANDS: &[&str] = &[
     "app-settings history theme --computer Mac",
     "app-settings revert theme 1 --computer Mac",
     "app-settings copy Mac PC",
+    "password set --new-password-file FOLDER/password",
     "storage show",
     "storage register --location nas --uuid 00000000-0000-4000-8000-000000000003",
     "database show",

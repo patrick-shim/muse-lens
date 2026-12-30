@@ -38,6 +38,9 @@ impl AdminSessions for SessionProbe {
         self.revoked.lock().unwrap().push(session.into());
         Ok(())
     }
+    async fn admin_password_changed(&self, _: &str) -> muselens_core::Result<()> {
+        Ok(())
+    }
 }
 /// The administrator `name`, whose password is the same word.
 pub(crate) fn sign_in(sessions: Arc<dyn AdminSessions>, name: &str) -> SignIn {
@@ -51,7 +54,7 @@ pub(crate) fn with(
 ) -> SignIn {
     let who = Administrator {
         username: username.into(),
-        password: password.into(),
+        password: AdminPassword::fixed(password, None),
         secret: secret.into(),
     };
     let terms = Terms {
@@ -107,9 +110,12 @@ async fn a_session_of_a_replaced_administrator_ends() {
 async fn a_new_session_is_the_one_that_its_cookie_opens() {
     let sessions = Arc::new(SessionProbe::of("admin"));
     let door = sign_in(sessions.clone(), "admin");
-    let (token, lasts) = door.open(false).await.unwrap();
+    let (token, lasts) = door.open("admin", false).await.unwrap();
     assert_eq!(lasts, chrono::Duration::hours(1));
-    assert_eq!(door.open(true).await.unwrap().1, chrono::Duration::days(1));
+    assert_eq!(
+        door.open("admin", true).await.unwrap().1,
+        chrono::Duration::days(1)
+    );
     let h = headers(&[(header::COOKIE, &format!("{SESSION_COOKIE}={token}"))]);
     let holder = door.holder(&h).await.unwrap();
     assert_eq!(sessions.created.lock().unwrap()[0], holder.session);
@@ -122,7 +128,7 @@ fn the_name_of_a_session_stays_through_versions_and_hides_the_password() {
     let name = |username, password, secret: &[u8], token| {
         let sessions = Arc::new(SessionProbe::of("admin"));
         with(sessions, username, password, secret)
-            .identity(token)
+            .identity(token, password)
             .unwrap()
     };
     let secret = b"owned-session-signing-secret-for-test";
@@ -152,7 +158,7 @@ fn a_password_that_is_wrong_too_often_waits() {
     }
     assert!(matches!(
         door.password("admin", "admin").unwrap(),
-        Attempt::Proven
+        Attempt::Proven(_)
     ));
     for _ in 0..3 {
         assert!(matches!(
@@ -200,4 +206,44 @@ fn an_address_is_home_or_outside_and_nothing_else() {
         assert_eq!(sent.is_ok(), ours, "{value}");
     }
     assert!(now.same_origin(&HeaderMap::new()).is_ok());
+}
+
+#[tokio::test]
+async fn a_new_password_holds_at_once_and_after_a_restart_and_ends_the_sessions() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().canonicalize().unwrap();
+    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let kept = root.join("admin_password");
+    let sessions = Arc::new(SessionProbe::of("admin"));
+    let mut door = sign_in(sessions.clone(), "admin");
+    door.who.password = AdminPassword::fixed("the first password", Some(kept.clone()));
+    let h = headers(&[(header::COOKIE, "ig_control_session=browser-token")]);
+    let holder = door.holder(&h).await.unwrap();
+
+    door.change_password(&holder, "one that is chosen")
+        .await
+        .unwrap();
+    let proven = |password| matches!(door.password("admin", password), Ok(Attempt::Proven(_)));
+    assert!(proven("one that is chosen") && !proven("the first password"));
+    // The same cookie asks for another session now, and that one was never opened.
+    assert_ne!(
+        door.identity("browser-token", "one that is chosen")
+            .unwrap(),
+        holder.session
+    );
+
+    let mode = std::fs::metadata(&kept).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+    let text = std::fs::read_to_string(&kept).unwrap();
+    let holds = |installed| muselens_core::setup::admin_password::holding(installed, Some(&text));
+    assert_eq!(holds("the first password"), "one that is chosen");
+    assert_eq!(holds("one after forgetting"), "one after forgetting");
+    // Whoever had proven the one before while it changed gets a session that opens nothing.
+    let (late, _) = door.open("the first password", false).await.unwrap();
+    let created = sessions.created.lock().unwrap().clone();
+    assert_ne!(
+        created.last(),
+        Some(&door.identity(&late, "one that is chosen").unwrap())
+    );
 }

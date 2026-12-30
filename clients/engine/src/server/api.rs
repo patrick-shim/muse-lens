@@ -132,7 +132,9 @@ impl ApiClient {
         let Some(token) = &self.token else {
             return Err(Error::new(Kind::Authentication));
         };
-        let request = request.header(contract::HEADER, Contract::CLIENT.number);
+        let request = request
+            .header(contract::HEADER, Contract::CLIENT.number)
+            .header(contract::VERSION, muselens_core::CLIENT_VERSION);
         let request = match self.agent_id {
             Some(agent) => request.header("X-Agent-ID", agent.to_string()),
             None => request,

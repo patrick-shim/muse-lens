@@ -4,6 +4,7 @@ mod setup;
 
 pub use secret_file::read_protected_text;
 use secret_file::{parse_keywords, parse_uri, protected_parent};
+pub use setup::keep_protected_text;
 
 use muselens_core::{Error, Result};
 use rustix::fs::{Mode, OFlags};

@@ -56,6 +56,8 @@ pub trait AdminSessions: Send + Sync {
     ) -> Result<()>;
     async fn admin_session(&self, token: &str) -> Result<Option<AdminSession>>;
     async fn revoke_admin_session(&self, token: &str) -> Result<()>;
+    /// Another password holds. Only a record of it: the sessions of the one before open nothing.
+    async fn admin_password_changed(&self, username: &str) -> Result<()>;
 }
 #[async_trait]
 pub trait Configurations: Send + Sync {

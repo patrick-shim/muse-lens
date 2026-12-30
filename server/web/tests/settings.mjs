@@ -8,6 +8,7 @@ const computer = (number, name, connected = true) => ({ id: `00000000-0000-4000-
 export class SettingsDesk {
   /** The next change is refused with this code. */
   refuses = undefined;
+  password = 'the-password-now';
   speed = {
     speed: 'fast',
     offers: [['slow', 140, 100], ['normal', 60, 300], ['fast', 30, 500]].map(([speed, minutes_for_100_posts, posts_a_day]) => ({ speed, minutes_for_100_posts, posts_a_day })),
@@ -28,7 +29,9 @@ export class SettingsDesk {
     if (path.endsWith('/photo-choice')) return this.photos;
     return { all: this.#settings({}), computers: this.#computers.map((one) => ({ ...one, settings: this.#settings(this.#own[one.id] ?? {}) })) };
   }
-  change(path, { change, computer, settings }) {
+  change(path, { change, computer, settings, current }) {
+    if (path.endsWith('/password'))
+      return current === this.password ? { status: 200, body: { changed: true } } : { status: 403, body: { code: 'wrong_password', message: '', retryable: false } };
     if (this.refuses) return { status: 409, body: { code: this.refuses, message: '', retryable: false } };
     if (path.endsWith('/speed')) {
       if (change.speed) this.speed.speed = change.speed;
@@ -45,4 +48,4 @@ export class SettingsDesk {
     return { status: 200, body: this.facts(path) };
   }
 }
-export const isSettings = (path) => /^\/web\/v1\/(speed|photo-choice|app-settings)$/.test(path);
+export const isSettings = (path) => /^\/web\/v1\/(speed|photo-choice|app-settings|password)$/.test(path);

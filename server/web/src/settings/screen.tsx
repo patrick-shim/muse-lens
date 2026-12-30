@@ -3,6 +3,7 @@ import { PHOTO_CHOICES, Page, PageHead, PaceSettings, Panel, Segmented, SettingR
 import { NotRead, Refused } from '../base/reading';
 import { AppsPanel } from './apps';
 import { useSettings } from './data';
+import { PasswordPanel } from './password';
 
 export function SettingsScreen() {
   const { speed, photos, apps } = useSettings();
@@ -32,6 +33,7 @@ export function SettingsScreen() {
         </Panel>
       )}
       <AppsPanel now={apps} />
+      <PasswordPanel />
     </Page>
   );
 }

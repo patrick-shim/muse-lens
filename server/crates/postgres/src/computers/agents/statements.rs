@@ -40,6 +40,7 @@ pub(super) const LOOKUP: &str = "SELECT agents.id,agents.name,agents.os_name,age
  AND credentials.kind='credential' AND credentials.client_id=$1 AND credentials.token_sha256=$2 AND credentials.revoked_at IS NULL AND(credentials.expires_at IS NULL OR credentials.expires_at>clock_timestamp())AND agents.enabled";
 pub(super) const TOUCH: &str = "UPDATE library.clients credentials SET last_seen_at=clock_timestamp()FROM library.clients agents WHERE agents.kind='desktop' AND agents.revoked_at IS NULL
  AND credentials.kind='credential' AND credentials.client_id=agents.id AND credentials.client_id=$1 AND credentials.token_sha256=$2 AND credentials.revoked_at IS NULL AND(credentials.expires_at IS NULL OR credentials.expires_at>clock_timestamp())AND agents.enabled RETURNING agents.id,agents.name,agents.os_name,agents.protocol_version::bigint AS protocol_version,agents.capabilities";
+pub(super) const RUNS: &str = "UPDATE library.clients SET app_version=$2 WHERE kind='desktop' AND id=$1 AND revoked_at IS NULL AND app_version IS DISTINCT FROM $2";
 pub(super) const HEARTBEAT: &str = "UPDATE library.clients SET app_version=$1,protocol_version=$2,capabilities=$3,last_seen_at=clock_timestamp()WHERE kind='desktop' AND revoked_at IS NULL AND id=$4 AND enabled RETURNING clock_timestamp() AS now,old.capabilities AS before,name";
 /// Numbered like the name of a new computer when another one has it.
 pub(super) const GIVE_NAME: &str = "UPDATE library.clients SET name=(SELECT label

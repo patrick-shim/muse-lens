@@ -9,7 +9,7 @@ use crate::{
     boundary::{self, Ingress},
     health::{Health, Records, WithHealth},
     phones::Phones,
-    sign_in::{Addresses, Administrator, SignIn, Terms},
+    sign_in::{Addresses, AdminPassword, Administrator, SignIn, Terms},
     web::{self, WebState},
 };
 use axum::{
@@ -261,8 +261,11 @@ pub async fn api_application(settings: &ApiProcessSettings) -> Result<axum::Rout
 }
 /// Database setup is composed once for the life of the process, so that its limit on
 /// sign-in attempts survives a changed waiting page.
-fn database_setup(settings: &ProfileProcessSettings) -> Result<Option<axum::Router>> {
-    Ok(Some(web::database::router(settings)?))
+fn database_setup(
+    settings: &ProfileProcessSettings,
+    password: Arc<AdminPassword>,
+) -> Result<Option<axum::Router>> {
+    Ok(Some(web::database::router(settings, password)?))
 }
 /// The home and outside routers, each answering its own host only.
 fn by_address(settings: &ProfileProcessSettings, screens: Screens) -> Result<axum::Router> {
@@ -281,6 +284,7 @@ fn by_address(settings: &ProfileProcessSettings, screens: Screens) -> Result<axu
 }
 async fn administration(
     settings: &ProfileProcessSettings,
+    password: Arc<AdminPassword>,
     database_setup: Option<axum::Router>,
     stop: watch::Receiver<bool>,
 ) -> Result<axum::Router> {
@@ -321,7 +325,7 @@ async fn administration(
             )),
             Administrator {
                 username: settings.admin_username.clone(),
-                password: read_protected_text(&settings.admin_password_file, 12, 4096)?,
+                password,
                 secret: read_protected_text(&settings.session_secret_file, 32, 4096)?.into_bytes(),
             },
             &Terms {
@@ -501,14 +505,16 @@ pub async fn run(is_api: bool) -> Result<()> {
         let (address, port) = (s.bind_address.clone(), s.port);
         let settings = Arc::new(s);
         let waiting = Arc::clone(&settings);
-        let setup = database_setup(&settings)?;
+        let password = Arc::new(AdminPassword::read(&settings)?);
+        let setup = database_setup(&settings, Arc::clone(&password))?;
         let waiting_setup = setup.clone();
         let service = recovering(
             move || {
                 let settings = Arc::clone(&settings);
                 let setup = setup.clone();
+                let password = Arc::clone(&password);
                 let stopped = stopped.clone();
-                async move { administration(&settings, setup, stopped).await }
+                async move { administration(&settings, password, setup, stopped).await }
             },
             move |reason| waiting_administration(&waiting, waiting_setup.clone(), reason),
             Backoff::new(RECOVERY_FIRST_DELAY, RECOVERY_MAX_DELAY),

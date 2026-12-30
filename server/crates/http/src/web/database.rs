@@ -1,6 +1,7 @@
 //! Database-independent setup. Authorization grants no business administration.
 use super::database_service::{self, DatabaseInput, DatabaseState};
 use super::*;
+use crate::sign_in::AdminPassword;
 use muselens_core::setup::settings::ProfileProcessSettings;
 use muselens_postgres::base::connection::read_protected_text;
 
@@ -12,23 +13,40 @@ const LIFETIME: i64 = 900;
 #[derive(Clone)]
 pub(crate) struct Setup {
     settings: Arc<ProfileProcessSettings>,
-    password: Arc<String>,
-    csrf_key: Arc<Vec<u8>>,
-    auth_key: Arc<Vec<u8>>,
-    proof_key: Arc<Vec<u8>>,
+    password: Arc<AdminPassword>,
+    secret: Arc<Vec<u8>>,
     limiter: Arc<LoginLimiter>,
     templates: Arc<Environment<'static>>,
 }
-fn derive(key: &[u8], domain: &[u8], username: &str, password: &str) -> Vec<u8> {
-    let mut mac = Hmac::<Sha256>::new_from_slice(key).expect("HMAC accepts any key length");
-    mac.update(domain);
-    mac.update(&(username.len() as u64).to_be_bytes());
-    mac.update(username.as_bytes());
-    mac.update(password.as_bytes());
-    mac.finalize().into_bytes().to_vec()
+/// The keys of this page. They change with the password, which ends what was open before.
+struct Keys {
+    csrf: Vec<u8>,
+    auth: Vec<u8>,
+    proof: Vec<u8>,
 }
-pub(crate) fn router(settings: &ProfileProcessSettings) -> muselens_core::Result<Router> {
-    let password = read_protected_text(&settings.admin_password_file, 12, 4096)?;
+impl Setup {
+    fn keys(&self) -> muselens_core::Result<Keys> {
+        let (username, password) = (&self.settings.admin_username, self.password.now()?);
+        let derive = |domain: &[u8]| {
+            let mut mac =
+                Hmac::<Sha256>::new_from_slice(&self.secret).expect("HMAC accepts any key length");
+            mac.update(domain);
+            mac.update(&(username.len() as u64).to_be_bytes());
+            mac.update(username.as_bytes());
+            mac.update(password.as_bytes());
+            mac.finalize().into_bytes().to_vec()
+        };
+        Ok(Keys {
+            csrf: derive(b"database-csrf-v1\0"),
+            auth: derive(b"database-auth-v1\0"),
+            proof: derive(b"database-preview-v1\0"),
+        })
+    }
+}
+pub(crate) fn router(
+    settings: &ProfileProcessSettings,
+    password: Arc<AdminPassword>,
+) -> muselens_core::Result<Router> {
     let secret = read_protected_text(&settings.session_secret_file, 32, 4096)?;
     let mut templates = super::templates()?;
     templates
@@ -39,25 +57,8 @@ pub(crate) fn router(settings: &ProfileProcessSettings) -> muselens_core::Result
         .map_err(|_| Error::internal("Database setup page is unavailable."))?;
     let state = Setup {
         settings: Arc::new(settings.clone()),
-        csrf_key: Arc::new(derive(
-            secret.as_bytes(),
-            b"database-csrf-v1\0",
-            &settings.admin_username,
-            &password,
-        )),
-        auth_key: Arc::new(derive(
-            secret.as_bytes(),
-            b"database-auth-v1\0",
-            &settings.admin_username,
-            &password,
-        )),
-        proof_key: Arc::new(derive(
-            secret.as_bytes(),
-            b"database-preview-v1\0",
-            &settings.admin_username,
-            &password,
-        )),
-        password: Arc::new(password),
+        password,
+        secret: Arc::new(secret.into_bytes()),
         limiter: Arc::new(LoginLimiter::new(
             settings.login_attempt_limit,
             StdDuration::from_secs(u64::from(settings.login_window_seconds)),
@@ -98,12 +99,13 @@ fn secure_cookie(s: &Setup, h: &HeaderMap) -> bool {
 }
 fn authorized(s: &Setup, h: &HeaderMap, now: i64) -> bool {
     cookie(h, AUTH_COOKIE).is_some_and(|token| {
-        security::validate_login_csrf(&s.auth_key, &token, &token, now, LIFETIME)
+        s.keys().is_ok_and(|keys| {
+            security::validate_login_csrf(&keys.auth, &token, &token, now, LIFETIME)
+        })
     })
 }
-fn proof(s: &Setup, input: &DatabaseInput, timestamp: i64) -> String {
-    let mut mac =
-        Hmac::<Sha256>::new_from_slice(&s.proof_key).expect("HMAC accepts any key length");
+fn proof(key: &[u8], input: &DatabaseInput, timestamp: i64) -> String {
+    let mut mac = Hmac::<Sha256>::new_from_slice(key).expect("HMAC accepts any key length");
     mac.update(b"empty-database-review-v1\0");
     for value in [
         timestamp.to_string(),
@@ -116,7 +118,7 @@ fn proof(s: &Setup, input: &DatabaseInput, timestamp: i64) -> String {
     }
     format!("{timestamp}.{}", hex::encode(mac.finalize().into_bytes()))
 }
-fn valid_proof(s: &Setup, input: &DatabaseInput, submitted: &str, now: i64) -> bool {
+fn valid_proof(key: &[u8], input: &DatabaseInput, submitted: &str, now: i64) -> bool {
     let Some((stamp, _)) = submitted.split_once('.') else {
         return false;
     };
@@ -125,7 +127,7 @@ fn valid_proof(s: &Setup, input: &DatabaseInput, submitted: &str, now: i64) -> b
     };
     stamp <= now
         && now.saturating_sub(stamp) <= LIFETIME
-        && security::constant_time_text(submitted, &proof(s, input, stamp))
+        && security::constant_time_text(submitted, &proof(key, input, stamp))
 }
 fn render_page(
     s: &Setup,
@@ -134,7 +136,7 @@ fn render_page(
     mut context: Value,
     status: StatusCode,
 ) -> HttpResult<Response> {
-    let csrf = security::issue_login_csrf(&s.csrf_key, Utc::now().timestamp());
+    let csrf = security::issue_login_csrf(&s.keys()?.csrf, Utc::now().timestamp());
     let data = context.as_object_mut().ok_or_else(invalid)?;
     data.insert("title".into(), json!("Database setup"));
     data.insert("csrf".into(), json!(csrf));
@@ -218,8 +220,9 @@ async fn action(State(s): State<Setup>, request: Request) -> HttpResult<Response
     )
     .await?;
     let now = Utc::now().timestamp();
+    let keys = s.keys()?;
     if !security::validate_login_csrf(
-        &s.csrf_key,
+        &keys.csrf,
         f.required("csrf_token", 512)?,
         &cookie(&h, CSRF_COOKIE).unwrap_or_default(),
         now,
@@ -249,7 +252,8 @@ async fn action(State(s): State<Setup>, request: Request) -> HttpResult<Response
     };
     let valid_user =
         security::constant_time_text(f.required("username", 128)?, &s.settings.admin_username);
-    let valid_password = security::constant_time_text(f.required("password", 4096)?, &s.password);
+    let valid_password =
+        security::constant_time_text(f.required("password", 4096)?, &s.password.now()?);
     if !(valid_user & valid_password) {
         s.limiter.failed(permit, Instant::now())?;
         return render_page(
@@ -280,7 +284,7 @@ async fn action(State(s): State<Setup>, request: Request) -> HttpResult<Response
                 .map(|()| (DatabaseState::Current, true)),
             "initialize" => {
                 if f.optional("confirm", 16)? != "initialize"
-                    || !valid_proof(&s, &input, f.required("review_proof", 256)?, now)
+                    || !valid_proof(&keys.proof, &input, f.required("review_proof", 256)?, now)
                 {
                     return Err(forbidden());
                 }
@@ -322,7 +326,7 @@ async fn action(State(s): State<Setup>, request: Request) -> HttpResult<Response
                     }
                 });
                 if matches!(state, DatabaseState::Empty) && !saved {
-                    context["review_proof"] = json!(proof(&s, &input, now));
+                    context["review_proof"] = json!(proof(&keys.proof, &input, now));
                 }
             }
             Err(_) => {
@@ -334,7 +338,7 @@ async fn action(State(s): State<Setup>, request: Request) -> HttpResult<Response
         }
     }
     let mut r = render_page(&s, &h, true, context, StatusCode::OK)?;
-    let token = security::issue_login_csrf(&s.auth_key, now);
+    let token = security::issue_login_csrf(&keys.auth, now);
     set_cookie(
         &mut r,
         AUTH_COOKIE,
@@ -361,6 +365,7 @@ mod tests {
                 lock_timeout_ms: 1000,
             },
             admin_password_file: "/nonexistent/muselens-test-admin".into(),
+            admin_password_chosen_file: None,
             session_secret_file: "/nonexistent/muselens-test-session".into(),
             admin_username: "fixture-admin".into(),
             updates: None,
@@ -391,10 +396,8 @@ mod tests {
             .unwrap();
         Setup {
             settings: Arc::new(settings),
-            password: Arc::new("fixture-admin-secret".into()),
-            csrf_key: Arc::new(vec![1; 32]),
-            auth_key: Arc::new(vec![2; 32]),
-            proof_key: Arc::new(vec![3; 32]),
+            password: AdminPassword::fixed("fixture-admin-secret", None),
+            secret: Arc::new(vec![1; 32]),
             limiter: Arc::new(
                 LoginLimiter::new(3, StdDuration::from_secs(60), StdDuration::from_secs(60))
                     .unwrap(),
@@ -406,23 +409,25 @@ mod tests {
     fn setup_authorization_expires_and_is_separate_from_csrf() {
         let s = setup();
         let mut h = HeaderMap::new();
-        let csrf = security::issue_login_csrf(&s.csrf_key, 1000);
+        let csrf = security::issue_login_csrf(&s.keys().unwrap().csrf, 1000);
         h.insert(
             header::COOKIE,
             format!("{AUTH_COOKIE}={csrf}").parse().unwrap(),
         );
         assert!(!authorized(&s, &h, 1001));
-        let token = security::issue_login_csrf(&s.auth_key, 1000);
+        let token = security::issue_login_csrf(&s.keys().unwrap().auth, 1000);
         h.insert(
             header::COOKIE,
             format!("{AUTH_COOKIE}={token}").parse().unwrap(),
         );
         assert!(authorized(&s, &h, 1001));
         assert!(!authorized(&s, &h, 1901));
-        assert_ne!(
-            derive(b"key", b"setup", "first", "pw"),
-            derive(b"key", b"setup", "second", "pw")
-        );
+        // Another password ends it.
+        let after = Setup {
+            password: AdminPassword::fixed("another-admin-secret", None),
+            ..s
+        };
+        assert!(!authorized(&after, &h, 1001));
     }
     #[test]
     fn setup_rejects_missing_duplicate_and_foreign_origins() {
@@ -446,18 +451,18 @@ mod tests {
             port: 5432,
             runtime_password: "private-runtime-secret".into(),
         };
-        let token = proof(&s, &input, 1000);
+        let token = proof(&s.keys().unwrap().proof, &input, 1000);
         assert!(!token.contains("private-runtime-secret"));
-        assert!(valid_proof(&s, &input, &token, 1001));
-        assert!(!valid_proof(&s, &input, &token, 1901));
+        assert!(valid_proof(&s.keys().unwrap().proof, &input, &token, 1001));
+        assert!(!valid_proof(&s.keys().unwrap().proof, &input, &token, 1901));
         input.host = "another.invalid".into();
-        assert!(!valid_proof(&s, &input, &token, 1001));
+        assert!(!valid_proof(&s.keys().unwrap().proof, &input, &token, 1001));
         input.host = "database.invalid".into();
         input.port = 5433;
-        assert!(!valid_proof(&s, &input, &token, 1001));
+        assert!(!valid_proof(&s.keys().unwrap().proof, &input, &token, 1001));
         input.port = 5432;
         input.runtime_password.clear();
-        assert!(!valid_proof(&s, &input, &token, 1001));
+        assert!(!valid_proof(&s.keys().unwrap().proof, &input, &token, 1001));
     }
     #[tokio::test]
     async fn anonymous_page_has_no_database_details_or_secrets() {
@@ -499,7 +504,7 @@ mod tests {
     #[tokio::test]
     async fn bad_credentials_never_reflect_posted_values() {
         let s = setup();
-        let token = security::issue_login_csrf(&s.csrf_key, Utc::now().timestamp());
+        let token = security::issue_login_csrf(&s.keys().unwrap().csrf, Utc::now().timestamp());
         let body = url::form_urlencoded::Serializer::new(String::new())
             .extend_pairs([
                 ("csrf_token", token.as_str()),

@@ -8,6 +8,7 @@ mod computers;
 mod gallery;
 mod library;
 mod pages;
+mod password;
 mod phones;
 mod profiles;
 mod progress;
@@ -220,6 +221,7 @@ pub(crate) fn home_routes() -> Routes<WebV1State> {
         .get("/web/v1/app-settings", settings::show)
         .post("/web/v1/app-settings", settings::change)
         .get("/web/v1/app-settings/history", settings::history)
+        .post("/web/v1/password", password::change)
 }
 
 #[cfg(test)]

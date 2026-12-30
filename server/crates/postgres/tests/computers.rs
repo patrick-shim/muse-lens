@@ -353,4 +353,15 @@ async fn a_computer_with_the_name_of_an_earlier_app_gets_its_own(pool: &PgPool) 
     // Only a name that says nothing is replaced.
     assert_eq!(says(first, "OTHER-PC").await, "DEMO-PC");
     assert_eq!(says(chosen, "DEMO-3").await, "Chosen by the owner");
+    // One that collects nothing sends no heartbeat, and is still seen to have a new version.
+    agents.agent_runs(chosen, "0.00.55").await.unwrap();
+    let (_, computers) = desk.computers().await.unwrap();
+    let version = |id: Uuid| {
+        let one = computers.iter().find(|computer| computer.id == id);
+        one.unwrap().app_version.clone()
+    };
+    assert_eq!(
+        (version(chosen), version(first)),
+        ("0.00.55".into(), "1".into())
+    );
 }

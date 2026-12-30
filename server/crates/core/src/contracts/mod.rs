@@ -21,6 +21,7 @@ pub mod logs;
 pub mod maintenance;
 pub mod media;
 pub mod pace;
+pub mod password;
 pub mod phones;
 pub mod records_check;
 mod rules;

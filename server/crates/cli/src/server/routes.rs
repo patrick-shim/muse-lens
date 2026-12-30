@@ -87,6 +87,7 @@ routes! {
     APP_SETTINGS = "GET" "/web/v1/app-settings";
     APP_SETTINGS_CHANGE = "POST" "/web/v1/app-settings";
     APP_SETTINGS_HISTORY = "GET" "/web/v1/app-settings/history";
+    PASSWORD_CHANGE = "POST" "/web/v1/password";
     SPEED = "GET" "/web/v1/speed";
     SPEED_CHANGE = "POST" "/web/v1/speed";
     PHOTO_CHOICE = "GET" "/web/v1/photo-choice";

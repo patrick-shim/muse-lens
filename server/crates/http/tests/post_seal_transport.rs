@@ -58,6 +58,9 @@ impl Agents for Probe {
     async fn enroll_agent(&self, _: &EnrollmentRequest, _: Uuid) -> Result<EnrollmentResponse> {
         Err(Error::internal("Unexpected fixture capability."))
     }
+    async fn agent_runs(&self, _: Uuid, _: &str) -> Result<()> {
+        Err(Error::internal("Unexpected fixture capability."))
+    }
     async fn heartbeat_agent(
         &self,
         _: Uuid,

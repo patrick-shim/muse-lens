@@ -87,3 +87,22 @@ test('what is refused is told, and the page shows what still holds', async (t) =
   await page.locator('.sui-notice').waitFor();
   await page.getByRole('radio', { name: '공격적 500', checked: true }).waitFor();
 });
+
+test('the password changes with the one before and leads to signing in', async (t) => {
+  const { page, asked } = await open(t);
+  const field = (name) => page.getByRole('textbox', { name, exact: true });
+  const button = page.getByRole('button', { name: '바꾸기', exact: true });
+  await field('지금 비밀번호').fill('not-the-password');
+  await field('새 비밀번호').fill('a-password-that-is-long');
+  await field('새 비밀번호 한 번 더').fill('another-one');
+  await page.getByText('위의 새 비밀번호와 다릅니다').waitFor();
+  assert.equal(await button.isDisabled(), true);
+  await field('새 비밀번호 한 번 더').fill('a-password-that-is-long');
+  await button.click();
+  await page.getByText('지금 비밀번호가 맞지 않습니다').waitFor();
+  await field('지금 비밀번호').fill('the-password-now');
+  await button.click();
+  await page.waitForURL('**/login?next=/app/settings');
+  const sent = (current) => ['password', { current, new: 'a-password-that-is-long' }];
+  assert.deepEqual(asked(), [sent('not-the-password'), sent('the-password-now')]);
+});

@@ -40,6 +40,7 @@ sed -i "s#/run/trust/$address.crt#$work/private/ca.crt#" "$work/private"/*_dsn
 export MUSELENS_POSTGRES_DATABASE=muselens_db MUSELENS_POSTGRES_HOST=$address
 export MUSELENS_POSTGRES_CA_FILE=$work/private/ca.crt
 export MUSELENS_ADMIN_USERNAME=fixture MUSELENS_ADMIN_PASSWORD_FILE=$work/private/admin
+export MUSELENS_ADMIN_PASSWORD_CHOSEN_FILE=$work/private/chosen
 export MUSELENS_SESSION_SECRET_FILE=$work/private/session
 export MUSELENS_TOKEN_DERIVATION_SECRET_FILE=$work/private/token
 export MUSELENS_STAGING_ROOT=$work/staging MUSELENS_LOGS_DIR=$work/staging/logs
@@ -163,11 +164,19 @@ ends 1 --password-file "$work/private/wrong" overview; says invalid_credentials
 MUSELENS_SERVER=http://127.0.0.1:1 ends 3 overview; says not_reachable
 step 'refusals and absence have their own ends'
 
+printf 'too short' > "$work/private/new"
+ends 1 password set --new-password-file "$work/private/new"; says password_too_simple
+printf 'another-password-of-the-owner' > "$work/private/new"
+ends 0 password set --new-password-file "$work/private/new"; says '"changed":true'
+ends 0 audit; says password.change
+MUSELENS_ADMIN_PASSWORD_CHOSEN_FILE=/nonexistent ends 1 overview; says invalid_credentials
+step 'the owner chooses another password'
+
 ends 0 logs --last 1000; says database_certificate
 for source in profile-manager cli; do says "\"source\":\"$source\""; done
 [[ $answer != *'"route":"/web/v1/profiles/{id}/pause"'* ]] || fail 'an ordinary request is in a file'
 grep -qF '"route":"/web/v1/profiles/{id}/pause"' "$work/manager.out" || fail 'the service did not say what it did'
-for private in "$(cat "$work/private/admin")" "$password" "$code" command_line 'Another folder'; do
+for private in "$(cat "$work/private/admin")" another-password-of-the-owner "$password" "$code" command_line 'Another folder'; do
     ! grep -rqF "$private" "$MUSELENS_LOGS_DIR" "$work/manager.out" "$work/apis.out" || fail 'a private word is in the logs'
 done
 [[ $(stat -c %a "$MUSELENS_LOGS_DIR") == 700 ]] || fail 'the logs are open to others'

@@ -3,6 +3,7 @@
 //! has a method here, now only [`SignIn::password`], and ends in the same [`SignIn::open`].
 mod addresses;
 mod limiter;
+mod password;
 use crate::{HttpError, HttpResult};
 pub use addresses::Addresses;
 use axum::http::{HeaderMap, StatusCode, header};
@@ -14,6 +15,7 @@ use muselens_core::{
     base::security::{self, LOGIN_CSRF_COOKIE, SESSION_COOKIE},
     services::control::{AdminSession, AdminSessions},
 };
+pub use password::AdminPassword;
 use sha2::Sha256;
 use std::{
     sync::Arc,
@@ -23,10 +25,10 @@ use std::{
 /// How long a form for signing in can be sent.
 pub(crate) const FORM_SECONDS: i64 = 900;
 
-/// The one administrator, as the settings of the installation name it.
+/// The one administrator.
 pub struct Administrator {
     pub username: String,
-    pub password: String,
+    pub password: Arc<AdminPassword>,
     /// Signs what the browser gets.
     pub secret: Vec<u8>,
 }
@@ -58,7 +60,8 @@ pub(crate) struct Holder {
 }
 /// What became of a password.
 pub(crate) enum Attempt {
-    Proven,
+    /// The password that was right. The session belongs to it, also when it changes meanwhile.
+    Proven(Arc<str>),
     Wrong,
     /// Too many were wrong. `now`: this one was the last that counted.
     Held {
@@ -84,7 +87,7 @@ impl SignIn {
 
     pub(crate) async fn holder(&self, h: &HeaderMap) -> HttpResult<Holder> {
         let token = cookie(h, SESSION_COOKIE).ok_or_else(HttpError::redirect_login)?;
-        let session = self.identity(&token)?;
+        let session = self.identity(&token, &self.who.password.now()?)?;
         let open = self
             .open_session(&session)
             .await?
@@ -118,10 +121,11 @@ impl SignIn {
             } => return Ok(Attempt::Held { retry_after, now }),
         };
         let valid_username = security::constant_time_text(username, &self.who.username);
-        let valid_password = security::constant_time_text(password, &self.who.password);
+        let now = self.who.password.now()?;
+        let valid_password = security::constant_time_text(password, &now);
         if valid_username & valid_password {
             self.limiter.succeeded()?;
-            return Ok(Attempt::Proven);
+            return Ok(Attempt::Proven(now));
         }
         let held = self.limiter.failed(permit, Instant::now())?;
         Ok(held.map_or(Attempt::Wrong, |retry_after| Attempt::Held {
@@ -131,14 +135,18 @@ impl SignIn {
     }
     /// Begins a session for the administrator, who has proven it. What the browser keeps, and
     /// for how long.
-    pub(crate) async fn open(&self, remember: bool) -> HttpResult<(String, chrono::Duration)> {
+    pub(crate) async fn open(
+        &self,
+        proven: &str,
+        remember: bool,
+    ) -> HttpResult<(String, chrono::Duration)> {
         let lasts = if remember {
             chrono::Duration::days(self.remember_days)
         } else {
             self.session
         };
         let token = security::random_token(32);
-        let session = self.identity(&token)?;
+        let session = self.identity(&token, proven)?;
         self.sessions
             .create_admin_session(&self.who.username, &session, Utc::now() + lasts)
             .await?;
@@ -146,6 +154,16 @@ impl SignIn {
     }
     pub(crate) async fn close(&self, holder: &Holder) -> HttpResult<()> {
         Ok(self.sessions.revoke_admin_session(&holder.session).await?)
+    }
+    /// After this no session is open any more.
+    pub(crate) async fn change_password(&self, holder: &Holder, password: &str) -> HttpResult<()> {
+        self.who.password.change(password)?;
+        tracing::info!(event = "admin_password_changed");
+        // It holds already, so a database that is away does not make it a failure.
+        if let Err(error) = self.sessions.admin_password_changed(&holder.username).await {
+            tracing::warn!(event = "admin_password_not_recorded", error_type = %error.code);
+        }
+        Ok(())
     }
     /// Proves later that this holder was shown exactly these parts.
     pub(crate) fn shown(
@@ -169,10 +187,10 @@ impl SignIn {
     }
     /// The browser keeps only its random cookie. The database gets another name for the
     /// session, which changes with the password, so that a new one ends every session.
-    fn identity(&self, token: &str) -> HttpResult<String> {
+    fn identity(&self, token: &str, password: &str) -> HttpResult<String> {
         let mut mac = self.mac()?;
         mac.update(b"admin-session-repository-token-v1\0");
-        for part in [&self.who.username, &self.who.password] {
+        for part in [self.who.username.as_str(), password] {
             mac.update(&(part.len() as u64).to_be_bytes());
             mac.update(part.as_bytes());
         }

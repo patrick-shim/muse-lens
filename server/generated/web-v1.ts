@@ -841,6 +841,17 @@ export interface PartHealth {
   tone: HealthTone;
 }
 
+/** `POST /web/v1/password`. It ends every session, also the one that asks. */
+export interface PasswordChange {
+  current: string;
+  new: string;
+  request_id: string;
+}
+
+export interface PasswordChanged {
+  changed: boolean;
+}
+
 export interface Phone {
   added_at: string;
   /** The last notification did not get through. */

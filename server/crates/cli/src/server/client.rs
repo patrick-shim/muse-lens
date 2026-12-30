@@ -6,13 +6,17 @@ use muselens_core::base::{
     security::{LOGIN_CSRF_COOKIE, SESSION_COOKIE},
     situations::Refusal,
 };
+use muselens_core::setup::admin_password;
 use reqwest::{
     Response,
     header::{ACCEPT, CONTENT_TYPE, COOKIE, HOST, LOCATION, ORIGIN, RETRY_AFTER, SET_COOKIE},
     redirect::Policy,
 };
 use serde_json::{Value, json};
-use std::{path::PathBuf, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 use url::Url;
 
 const ANSWER: Duration = Duration::from_secs(150);
@@ -56,6 +60,9 @@ pub struct Place {
         global = true
     )]
     password_file: Option<PathBuf>,
+    /// The standard input can be read only once.
+    #[arg(skip)]
+    password: std::cell::OnceCell<String>,
 }
 
 pub(super) struct Credentials {
@@ -63,9 +70,17 @@ pub(super) struct Credentials {
     pub password: String,
 }
 
-/// A secret from a file, as the server reads its own.
-pub(super) fn secret(file: &PathBuf) -> Result<String, Failure> {
-    let text = std::fs::read_to_string(file).map_err(|error| {
+/// Where the server keeps the password that its owner chose, within its container.
+const CHOSEN: &str = "MUSELENS_ADMIN_PASSWORD_CHOSEN_FILE";
+
+/// A secret from a file, as the server reads its own, or from the standard input.
+pub(super) fn secret(file: &Path) -> Result<String, Failure> {
+    let read = if file.as_os_str() == "-" {
+        std::io::read_to_string(std::io::stdin())
+    } else {
+        std::fs::read_to_string(file)
+    };
+    let text = read.map_err(|error| {
         Failure::usage(format!(
             "비밀번호 파일을 읽지 못했습니다: {}: {}",
             file.display(),
@@ -75,6 +90,12 @@ pub(super) fn secret(file: &PathBuf) -> Result<String, Failure> {
     Ok(text.trim().to_owned())
 }
 
+/// Another file than that of the installation is taken as it is: it does not fit to the chosen one.
+fn holding(installed: &str) -> String {
+    let kept = std::env::var_os(CHOSEN).and_then(|file| std::fs::read_to_string(file).ok());
+    admin_password::holding(installed, kept.as_deref())
+}
+
 impl Place {
     pub(super) fn credentials(&self) -> Result<Credentials, Failure> {
         let (Some(username), Some(file)) = (&self.username, &self.password_file) else {
@@ -82,9 +103,16 @@ impl Place {
                 "관리자 이름과 비밀번호 파일이 필요합니다. 서버 컨테이너 안에서 실행하거나 --username과 --password-file을 붙이세요.",
             ));
         };
+        let password = match self.password.get() {
+            Some(password) => password.clone(),
+            None => {
+                let read = holding(&secret(file)?);
+                self.password.get_or_init(|| read).clone()
+            }
+        };
         Ok(Credentials {
             username: username.clone(),
-            password: secret(file)?,
+            password,
         })
     }
 }

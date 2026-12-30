@@ -140,11 +140,7 @@ fn prompt(label: &str) -> Result<String> {
 }
 
 fn validate_new_password(password: &str, confirmation: &str) -> Result<()> {
-    if !(14..=4096).contains(&password.len())
-        || password != confirmation
-        || password.trim() != password
-        || password.chars().any(char::is_control)
-    {
+    if password != confirmation || !muselens_core::setup::admin_password::may_be_new(password) {
         return Err(Error::invalid(
             "The administration passwords do not match or meet the text and length policy.",
         ));
@@ -174,7 +170,7 @@ pub fn initialize(path: &Path, policy: &InitializationPolicy) -> Result<()> {
     let runtime = prompt("Runtime PostgreSQL DSN")?;
     let schema = prompt("Schema PostgreSQL DSN")?;
     let backup = prompt("Backup PostgreSQL DSN")?;
-    let password = prompt("Administration password (14 to 4096 bytes)")?;
+    let password = prompt("Administration password (14 characters or more)")?;
     let confirmation = prompt("Confirm administration password")?;
     drop(privacy);
     validate_new_password(&password, &confirmation)?;

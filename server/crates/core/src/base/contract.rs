@@ -6,6 +6,8 @@ use serde_json::Value;
 
 /// The number of the app, with every request it signs. One from before it was sent speaks 1.
 pub const HEADER: &str = "x-muselens-contract";
+/// The version of the app, with every request it signs. An app that rests shows it by this alone.
+pub const VERSION: &str = "x-muselens-version";
 /// Beside the capabilities of a claim, in `/healthz` and in `GET /api/v1/updates`.
 pub const FIELD: &str = "contract";
 

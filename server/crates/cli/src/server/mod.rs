@@ -8,6 +8,7 @@ mod database;
 mod files;
 mod gallery;
 mod jobs;
+mod password;
 mod phones;
 mod profiles;
 mod report;
@@ -105,6 +106,9 @@ enum Command {
     /// 알림을 받는 휴대폰. 켜기는 그 휴대폰에서 진행 화면으로 합니다
     #[command(subcommand)]
     Phones(phones::Phones),
+    /// 관리자 비밀번호
+    #[command(subcommand)]
+    Password(password::Password),
     /// 서버의 새 버전
     #[command(subcommand)]
     Update(setup::Update),
@@ -188,6 +192,7 @@ async fn signed_in(server: &Server, command: Command, out: &Out) -> Done {
         Command::Storage(command) => setup::storage(server, command, out).await,
         Command::Maintenance(command) => setup::maintenance(server, command, out).await,
         Command::Phones(command) => phones::run(server, command, out).await,
+        Command::Password(command) => password::run(server, command, out).await,
         Command::Update(command) => setup::update(server, command, out).await,
         Command::Gallery(command) => gallery::run(server, command, out).await,
         Command::Duplicates(command) => cleanup::duplicates(server, command, out).await,

@@ -700,6 +700,12 @@ export const REFUSALS: Record<string, Words> & { unknown: Words } = {
     "tone": "warn",
     "youCan": "다음 확인 때 서버가 기록을 NAS에 맞춥니다."
   },
+  "password_too_simple": {
+    "doing": "바꾸지 않았습니다.",
+    "title": "새 비밀번호로 쓸 수 없습니다",
+    "tone": "warn",
+    "youCan": "앞뒤에 빈칸이 없이 14자 이상으로 정해 주세요."
+  },
   "photo_changed": {
     "doing": "바뀐 파일은 보여 주지 않습니다.",
     "title": "NAS의 사진이 기록과 다릅니다",
@@ -796,6 +802,12 @@ export const REFUSALS: Record<string, Words> & { unknown: Words } = {
     "tone": "warn",
     "youCan": "새로 고친 뒤 다시 해 주세요."
   },
+  "too_many_attempts": {
+    "doing": "바꾸지 않았습니다.",
+    "title": "비밀번호를 너무 여러 번 틀렸습니다",
+    "tone": "warn",
+    "youCan": "15분쯤 뒤에 다시 해 주세요."
+  },
   "too_many_streams": {
     "doing": "잠시 뒤에 다시 연결합니다.",
     "title": "열어 둔 화면이 너무 많습니다",
@@ -825,6 +837,12 @@ export const REFUSALS: Record<string, Words> & { unknown: Words } = {
     "title": "NAS에서 파일을 읽지 못했습니다",
     "tone": "warn",
     "youCan": "파일의 권한을 확인하고 다시 해 주세요."
+  },
+  "wrong_password": {
+    "doing": "바꾸지 않았습니다.",
+    "title": "지금 비밀번호가 맞지 않습니다",
+    "tone": "warn",
+    "youCan": "다시 입력해 주세요."
   }
 };
 
