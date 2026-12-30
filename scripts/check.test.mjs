@@ -10,7 +10,8 @@ import { closure, modules } from './uses.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const { layers } = JSON.parse(readFileSync(join(root, 'scripts/tidy.json'), 'utf8'));
-const server = execFileSync('bash', [join(root, 'scripts/check-server.sh'), 'list'], { encoding: 'utf8' }).trim().split('\n');
+// Only root has the last three in the list of the script.
+const server = [...new Set([...execFileSync('bash', [join(root, 'scripts/check-server.sh'), 'list'], { encoding: 'utf8' }).trim().split('\n'), 'backup', 'update', 'first'])];
 const tracked = execFileSync('git', ['-C', root, '-c', 'core.quotePath=false', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8', maxBuffer: 1 << 26 }).split('\0').filter((file) => file && existsSync(join(root, file)));
 const sources = new Map(tracked.map((file) => [file, readable(file) ? readFileSync(join(root, file), 'utf8') : '']));
 const all = checks(layers, server, sources);
