@@ -52,18 +52,23 @@ pub(super) fn is_limit(error: &Error) -> bool {
 /// its top each time. One that already took half a day's loads until where it was cut off would
 /// mostly use up those of every day and be cut off again, so its known posts come first.
 pub(super) fn is_read_meanwhile(known: i64, factor: f64) -> bool {
+    2.0 * loads(known, factor) <= LISTS_A_DAY as f64
+}
+/// What it costs to see so many posts of a list.
+fn loads(posts: i64, factor: f64) -> f64 {
     let shown = if factor > 1.0 {
         POSTS_A_SCROLL
     } else {
         POSTS_A_LOAD
     };
-    2.0 * (known / shown) as f64 * factor <= LISTS_A_DAY as f64
+    (posts / shown) as f64 * factor
 }
 /// Whether an update may end the reading of a list, which begins at its top again after it. What
-/// was read is lost then, so it is only left while the longer part is still to come.
+/// was read is paid twice then, so that has to be the shorter part, and little of a day.
 fn may_be_left(seen: usize, shown: Option<u64>, factor: f64) -> bool {
     let seen = seen as u64;
-    shown.is_some_and(|shown| 2 * seen <= shown) && is_read_meanwhile(seen as i64, factor)
+    shown.is_some_and(|shown| 2 * seen <= shown)
+        && loads(seen as i64, factor) <= (LISTS_A_DAY / 10) as f64
 }
 /// The rest of the list since then, or that of the posts when it is over sooner.
 fn sooner(list: Error, since: Instant, posts: Option<Error>) -> Error {
@@ -168,8 +173,10 @@ mod tests {
         assert!(may_be_left(84, Some(922), 1.0));
         assert!(!may_be_left(500, Some(922), 1.0));
         assert!(!may_be_left(84, None, 1.0));
-        // The day would not have enough loads to begin again.
-        assert!(!may_be_left(4_000, Some(20_000), 1.0));
+        assert!(may_be_left(600, Some(4_000), 1.0));
+        // Too much of a day would be read twice.
+        assert!(!may_be_left(700, Some(4_000), 1.0));
+        assert!(!may_be_left(84, Some(922), 4.0));
     }
     #[test]
     fn the_run_goes_on_with_what_may_be_done_first() {
