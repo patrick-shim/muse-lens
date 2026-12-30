@@ -201,6 +201,7 @@ pub(crate) async fn reclaim_checkpoint(
             "The retained discovery checkpoint changed.",
         ));
     }
+    crate::collection::reopened_posts::rest(transaction, reclaim.job_id, reclaim.run_id).await?;
     reactivate_older_deferrals(transaction, reclaim.job_id, reclaim.run_id).await?;
     Ok(Some(ResumeDiscovery {
         mode,
