@@ -43,6 +43,7 @@ import { wholeView, type Known } from './whole-view';
 
 /** How often the program that writes captions is looked at. It only reads small files. */
 const LOOK = 1_000;
+const PREPARES = '서버에서 설정을 받고 있습니다. 받으면 바로 시작합니다.';
 /** No address and no code of a server is longer. */
 const ADDRESS = 512;
 /** With these the owner decides about the work, so nothing planned before holds any more. */
@@ -127,7 +128,7 @@ export class EngineBackend {
         this.#followed.follow(this.#state, this.#running);
       },
       trace: () => this.#trace(),
-      prepared: () => settings.received(),
+      prepared: (holds) => this.#prepared(holds),
       // The work needs the page, whoever asked for it to go on.
       begins: () => this.#byHand.end(),
       changed,
@@ -269,6 +270,7 @@ export class EngineBackend {
       this.#versions.begin();
       void this.#settings.connected();
     }
+    if (phase === 'enrolling' && this.#phase !== 'enrolling') this.#settings.connects();
     if (phase === 'error' && this.#phase !== 'error') this.#lost = ticks.now();
     this.#phase = phase;
     if (!this.#byHand.on) this.#goingOn.takeUp(state);
@@ -463,6 +465,17 @@ export class EngineBackend {
   /** Without waiting for anything first, or a pause right after this would be overlooked. */
   #collects(command: Command) {
     return this.#inTurn.begin() ?? this.#orders.run(command);
+  }
+
+  /** The first work of a new app begins with the settings of its server, and says so if they take long. */
+  async #prepared(holds: () => boolean) {
+    const late = () => this.#said.words !== PREPARES && this.tell(PREPARES);
+    const here = await this.#settings.received({ holds, late });
+    if (this.#said.words === PREPARES) {
+      this.#said.clear();
+      this.#emit();
+    }
+    return here;
   }
 
   /** New photos of every active profile, or the unfinished work if there is some. */

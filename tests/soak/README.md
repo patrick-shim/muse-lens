@@ -53,6 +53,18 @@ server, the `person` check, and the look for the same photo in the `archive`, wh
 that are kept need. The person check here is a stand-in, so its time says nothing about the real
 one. A real app writes the same lines: `muselens app logs`, `Slide 1: time …`.
 
+## From nothing to the first photo
+
+`first-photo.mjs` begins where an owner begins: a server that was only just installed, and an app that
+knows none. It connects the app by its six digits, looks that the settings of the server are here,
+adds a profile, signs in and collects. `first-install.sh` installs that server from its package first:
+
+```sh
+bash server/scripts/package-server.sh /root/server.tar
+(cd server && cargo +1.90.0 build -p muselens-ops)
+xvfb-run -a bash server/tests/first-install.sh server/target/debug/muselens-ops /root/server.tar node tests/soak/first-photo.mjs
+```
+
 ## A new scenario
 
 One file in `scenarios/`, found by itself:
