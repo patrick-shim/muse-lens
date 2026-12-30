@@ -60,11 +60,12 @@ pub fn spoken() -> Language {
     }
 }
 
-const KOREAN: [&str; 4] = [
+const KOREAN: [&str; 5] = [
     include_str!("../ko/core.json"),
     include_str!("../ko/terminal.json"),
     include_str!("../ko/cli.json"),
     include_str!("../ko/ops.json"),
+    include_str!("../ko/server.json"),
 ];
 static CATALOG: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
     let read = |text| serde_json::from_str::<HashMap<_, _>>(text).unwrap_or_default();

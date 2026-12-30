@@ -166,7 +166,7 @@ export function checks(layers, server, files) {
     // It takes minutes, and builds the program that signs.
     { name: 'publish', reads: but(any(under('scripts/', 'release.json', 'server/Cargo.'), crates('release'))), run: ['node', '--test', 'scripts/publish.test.mjs'] },
     { name: 'ui', reads: but(any(under('ui/', 'clients/desktop/src/'), contracts)), folder: 'ui', run: ['npm', 'test'] },
-    { name: 'web', reads: but(any(under('server/web/', 'ui/', 'server/crates/cli/'), contracts)), folder: 'server/web', run: ['npm', 'test'] },
+    { name: 'web', reads: but(any(under('server/web/', 'ui/', 'server/crates/cli/'), contracts, (file) => file === 'server/crates/core/data/default_configuration.json')), folder: 'server/web', run: ['npm', 'test'] },
     { name: 'app', reads: but(app), folder: 'clients/desktop', run: ['npm', 'test'] },
     { name: 'captions', reads: but(any(under('clients/caption-engine/', 'clients/shared', 'server/contracts/', 'server/Cargo.'), crates('core'))), folder: 'clients/caption-engine', run: ['bash', '-c', 'cargo fmt --check && cargo test --locked --all-features --no-fail-fast'] },
     ...pieces('engine').map((name) => ({ name, reads: any(reached[name], engine), folder: 'clients/engine', run: tested })),

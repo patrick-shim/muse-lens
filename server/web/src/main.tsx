@@ -30,9 +30,6 @@ import { ServerScreen } from './server/screen';
 import { SettingsScreen } from './settings/screen';
 import { say } from './words/say';
 
-// The server says in which language the page is.
-speak(document.documentElement.lang === 'en' ? 'en' : 'ko');
-
 function App() {
   const place = usePlace();
   const screen = screenOf(place.path);

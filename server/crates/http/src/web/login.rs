@@ -1,5 +1,6 @@
 //! Signing in and out.
 use super::*;
+use muselens_language::{phrase, say, spoken};
 
 /// A search in the gallery may be long.
 const LONGEST_RETURN: usize = 1024;
@@ -14,6 +15,15 @@ pub(super) fn return_to(asked: Option<&str>) -> Option<&str> {
     let is_screen = pages::SCREENS.contains(&path);
     (is_screen && shown.bytes().all(written)).then_some(asked)
 }
+/// What the page of the login says besides its title.
+pub(super) fn words(remember_days: i64) -> Value {
+    json!({
+        "about":phrase("See profiles, progress and saved photos."),
+        "username":phrase("User name"),
+        "password":phrase("Password"),
+        "remember":say!("Stay signed in on this browser for {count} day|Stay signed in on this browser for {count} days",count=remember_days)
+    })
+}
 fn login_form(
     s: &WebState,
     headers: &HeaderMap,
@@ -26,12 +36,12 @@ fn login_form(
     let page = pages::page(
         "login.html",
         &json!({
-            "title":"로그인",
-            "lang":"ko",
+            "title":phrase("Sign in"),
+            "lang":spoken().name(),
+            "words":words(s.sign_in.remember_days),
             "error":error.unwrap_or_default(),
             "login_csrf":token,
-            "next":next,
-            "remember_days":s.sign_in.remember_days
+            "next":next
         }),
     )?;
     let mut response = (status, page).into_response();
@@ -72,7 +82,9 @@ fn login_rate_limited(
         s,
         headers,
         next,
-        Some("로그인을 너무 여러 번 시도했습니다. 잠시 뒤 다시 해 주세요."),
+        Some(phrase(
+            "Too many attempts to sign in. Try again in a moment.",
+        )),
         StatusCode::TOO_MANY_REQUESTS,
         Some(retry_after),
     )
@@ -118,7 +130,7 @@ pub(super) async fn login(State(s): State<WebState>, request: Request) -> HttpRe
                 &s,
                 &headers,
                 next,
-                Some("사용자 이름이나 비밀번호가 맞지 않습니다."),
+                Some(phrase("The user name or the password is not right.")),
                 StatusCode::UNAUTHORIZED,
                 None,
             );

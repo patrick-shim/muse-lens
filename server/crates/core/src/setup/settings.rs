@@ -55,7 +55,6 @@ fn integer(
     Ok(parsed)
 }
 
-/// The folder shared with the updater on the host, where one is set up.
 /// `yes` or `no`, and `no` where nothing is said.
 fn agreed(values: &BTreeMap<String, String>, key: &str) -> Result<bool> {
     match value(values, key, "no") {
@@ -64,6 +63,7 @@ fn agreed(values: &BTreeMap<String, String>, key: &str) -> Result<bool> {
         _ => Err(Error::invalid(&format!("{key} must be yes or no."))),
     }
 }
+/// The folder shared with the updater on the host, where one is set up.
 fn updates(values: &BTreeMap<String, String>) -> Result<Option<PathBuf>> {
     const KEY: &str = "MUSELENS_UPDATES_DIR";
     values

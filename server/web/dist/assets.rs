@@ -467,9 +467,9 @@ pub(crate) const ASSETS: &[(&str, &str, &[u8])] = &[
         include_bytes!("assets/app-5422VVMO.css"),
     ),
     (
-        "app-RS5AJCDP.js",
+        "app-JJ266ANT.js",
         "text/javascript; charset=utf-8",
-        include_bytes!("assets/app-RS5AJCDP.js"),
+        include_bytes!("assets/app-JJ266ANT.js"),
     ),
     (
         "icon-PLTHCNO6.svg",

@@ -138,7 +138,7 @@
 |---|---|
 | `shared` | 화면과 프로그램이 함께 쓰는 모양과 문장 |
 | `host` | 브라우저와 엔진. 아래에서 위로: `instagram`(주소, 거절, 속도), `base`(주고받는 형식, 저장, 시스템의 차이를 묻는 자리), `captions`, `browser`, `engine`, `controller`, `mac`, `windows` |
-| `main` | 앱 프로그램. 아래에서 위로: `base`(이 컴퓨터에 남기는 파일), `server`(서버와 말하기, 프로필, 앱의 설정), `photos`, `captions`, `logs`, `upkeep`(시작, 업데이트, 옛 버전), `collecting`(수집의 차례와 일정), `window`(창, 트레이, 알림), `requests`(화면과 명령줄의 요청) |
+| `main` | 앱 프로그램. 아래에서 위로: `base`(이 컴퓨터에 남기는 파일), `server`(서버와 말하기, 프로필, 앱의 설정), `photos`, `captions`, `logs`, `upkeep`(시작, 업데이트, 옛 버전), `collecting`(수집의 차례와 일정), `window`(창, 트레이, 알림), `requests`(화면과 명령줄의 요청), `startup`(켜지고 꺼지는 차례) |
 | `renderer` | 화면. 아래에서 위로: `parts`(앱에 묻고 듣는 자리), `connecting`, `captions`, `profiles`, `collect`, `status`(상태와 기록), `settings` |
 
 ## ui와 서버의 화면

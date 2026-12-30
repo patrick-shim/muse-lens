@@ -1,4 +1,4 @@
-//! The jobs of the collection, for the command of the owner: which there are, and ending them.
+//! The jobs of the collection, for the screens and the command of the owner: which there are, and ending them.
 use super::{ApiResult, OperatorState, cleanup::asked, signed_in};
 use axum::{
     Json,

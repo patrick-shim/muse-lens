@@ -22,7 +22,7 @@ async function open(t, view = 'collecting') {
   await page.goto(`${server.url}/app/settings?view=${view}`);
   await page.locator('.sui-panel').first().waitFor();
   const asked = () => server.state.changes.map(({ path, method: _, request_id: __, ...body }) => [path.split('/').pop(), body]);
-  return { page, desk: server.state.settings, asked };
+  return { page, desk: server.state.settings, records: server.state.records, asked };
 }
 const pick = (page, group, name) => page.getByRole('radiogroup', { name: group }).getByRole('radio', { name }).click();
 const row = (page, words) => page.locator('.sui-setting', { hasText: words });
@@ -40,6 +40,28 @@ test('the limit of a day, the hours and the photos are chosen for all computers'
     ['speed', { change: { hours: { on: false } } }],
     ['photo-choice', { change: { choice: 'any_trace' } }],
   ]);
+});
+
+test('new dates keep the photos that were chosen after the page was opened, here or elsewhere', async (t) => {
+  const { page, records } = await open(t);
+  const used = () => records.facts('/configuration').document;
+  await page.getByRole('radiogroup', { name: '받을 사진' }).waitFor();
+  await page.waitForLoadState('networkidle');
+  await pick(page, '받을 사진', '조금이라도 보이면 모두');
+  await page.getByRole('link', { name: /날짜와 포스트/ }).first().click();
+  // The page shows the version that the choice made.
+  await page.getByText('버전 4', { exact: true }).waitFor();
+  await pick(page, '프로필마다 받을 최근 포스트', '200');
+  // An app chooses again and another window sets the last day, which this page does not know.
+  records.choosesPhotos('person');
+  const { document } = records.facts('/configuration');
+  const { id } = records.change('/configuration', { document: { ...document, selection: { ...document.selection, date_to: '2026-06-30' } } }).body;
+  records.change(`/configuration/${id}/activate`, {});
+  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await page.getByText('버전 7', { exact: true }).waitFor();
+  assert.equal(used().processing.photos, 'person');
+  assert.equal(used().run.scan_post_limit, 200);
+  assert.deepEqual(used().selection, { date_from: '2026-01-01', date_to: '2026-06-30' });
 });
 
 test('the day is counted anew only after a second word', async (t) => {

@@ -1,5 +1,5 @@
-//! What only the command of the owner asks for: the records behind the screens, the rules of
-//! collecting, and where photos are kept. No screen shows them. Open at home only.
+//! The records behind the screens, the rules of collecting, and where photos are kept, for the
+//! screens and the command of the owner. Open at home, and outside where the setting says so.
 use super::{
     ApiResult, WebV1State, changing, cleanup::asked, jobs, profiles::body_up_to, signed_in,
 };

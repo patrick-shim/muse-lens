@@ -6,7 +6,7 @@ fn a_page_shows_a_name_and_never_a_tag_that_somebody_wrote() {
     let shown = crate::base::pages::page(
         "login.html",
         &json!({
-            "title":"로그인","lang":"ko","login_csrf":"fixture","remember_days":30,
+            "title":"로그인","lang":"ko","words":login::words(30),"login_csrf":"fixture",
             "next":"/app\"><script>alert(1)</script>","error":"<b>wrong</b>"
         }),
     )
@@ -14,6 +14,9 @@ fn a_page_shows_a_name_and_never_a_tag_that_somebody_wrote() {
     .0;
     assert!(shown.contains("name=\"csrf_token\" value=\"fixture\""));
     assert!(!shown.contains("<script>") && !shown.contains("<b>"));
+    for words in ["사용자 이름</label>", "비밀번호</label>", "30일 동안"] {
+        assert!(shown.contains(words), "{words}");
+    }
 }
 
 #[tokio::test]

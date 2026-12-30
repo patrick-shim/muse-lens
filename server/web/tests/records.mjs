@@ -73,6 +73,12 @@ export class Records {
     const from = Number(query.get('older') ?? 0);
     return { jobs: found.slice(from, from + PAGE), older: from + PAGE < found.length ? String(from + PAGE) : null, all_enabled_schedule: this.schedule };
   }
+  /** The photos to save are a part of the rules, so a choice makes a version of them, too. */
+  choosesPhotos(choice) {
+    const { document } = this.facts('/configuration');
+    const made = this.change('/configuration', { document: { ...document, processing: { ...document.processing, photos: choice } } }).body;
+    this.change(`/configuration/${made.id}/activate`, {});
+  }
   change(path, body) {
     if (this.refuses) return { status: 409, body: { code: this.refuses, message: '', retryable: false } };
     const answer = (body) => ({ status: 200, body });

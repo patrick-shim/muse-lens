@@ -84,6 +84,18 @@ type Waiting = {
   pause?: number;
 };
 
+/** The name of the file in the folder of the app. */
+export const SETTINGS = 'settings.json';
+/** The language that was kept last. The file is only looked at, as nobody can be told yet of one that is damaged. */
+export function keptLanguage(path: string): AppSettingValues['language'] | undefined {
+  try {
+    const held: unknown = JSON.parse(readFileSync(path, 'utf8')).settings.language.value;
+    return APP_SETTINGS.language.values.find((known) => known === held);
+  } catch {
+    return undefined;
+  }
+}
+
 export class AppSettings {
   #values = { ...DEFAULTS };
   /** Chosen for this computer, not followed from all computers or from the default. */

@@ -43,7 +43,19 @@ function useAll() {
   const settings = useSettings();
   const rules = useRules();
   const nas = useArchiveCheck();
-  return { ...settings, rules, nas };
+  // A version holds the rules and the photos to save, so a new one of either shows in both.
+  const { photos } = settings;
+  const both = <Asked extends unknown[]>(asks: (...asked: Asked) => Promise<boolean>, other: () => void) => async (...asked: Asked) => {
+    const done = await asks(...asked);
+    if (done) other();
+    return done;
+  };
+  return {
+    ...settings,
+    photos: { ...photos, change: both(photos.change, rules.read) },
+    rules: { ...rules, save: both(rules.save, photos.read), use: both(rules.use, photos.read) },
+    nas,
+  };
 }
 type All = ReturnType<typeof useAll>;
 

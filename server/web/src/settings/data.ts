@@ -12,7 +12,7 @@ export function useSettings() {
   const apps = useKept<SettingsOfComputers>('/web/v1/app-settings');
   return {
     speed: { ...speed, change: (asked: SpeedChange) => void speed.send({ change: asked }) },
-    photos: { ...photos, change: (asked: PhotoChoiceChange) => void photos.send({ change: asked }) },
+    photos: { ...photos, change: (asked: PhotoChoiceChange) => photos.send({ change: asked }) },
     apps: {
       ...apps,
       /** Without a computer for all of them. `null` leaves it to the next place. */

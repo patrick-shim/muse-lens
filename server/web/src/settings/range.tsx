@@ -85,7 +85,7 @@ function Form({ facts, now }: { facts: Configuration; now: RulesNow }) {
           {changed ? say('Not saved yet') : say('Saved')}
         </p>
         {changed && <Button onClick={() => setPart(held)}>{say('Undo')}</Button>}
-        <Button tone="primary" disabled={!changed || wrong || now.busy} onClick={() => void now.save(part, rangeWords(part))}>
+        <Button tone="primary" disabled={!changed || wrong || now.busy} onClick={() => void now.save(part, rangeWords)}>
           {say('Save')}
         </Button>
       </div>

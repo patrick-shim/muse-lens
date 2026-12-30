@@ -220,6 +220,7 @@ export async function serve({ profiles = 1000, port = 0 } = {}) {
       const of = recorded ? state.records : sets ? state.settings : checks ? state.nas : connects ? state.computers : state.cleanup;
       const { status, body: answer } = of.change(path, body);
       if (status === 200) answered.set(body.request_id, answer);
+      if (status === 200 && path.endsWith('/photo-choice')) state.records.choosesPhotos(body.change.choice);
       return json(response, status, answer);
     }
     const done = (status, profile) => {
