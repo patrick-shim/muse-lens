@@ -20,7 +20,7 @@ export function Rest({ from, until: end, now }: { from: number; until: number; n
       </div>
       <div>
         <h2>{say('Resting')}</h2>
-        <p>{say('It goes on {when}.', { when: atTime(new Date(end)) })}</p>
+        <p>{say('It continues {when}.', { when: atTime(new Date(end)) })}</p>
         <p className="sui-small sui-muted">{say('It collects slowly to protect your account. There is nothing you have to do.')}</p>
       </div>
     </Panel>
