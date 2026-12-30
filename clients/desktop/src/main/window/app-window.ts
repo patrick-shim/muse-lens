@@ -3,6 +3,7 @@
 import type { BrowserWindow, InputEvent, WebContents } from 'electron';
 import { CLIENT_BUILD, CLIENT_VERSION, PRODUCT_NAME } from '../../shared/release';
 import type { AppView, ProfileAnswer, Screen, ServerScreen } from '../../shared/view';
+import { say } from '../../shared/words/say';
 import { Machine } from '../base/machine';
 import type { EngineBackend } from '../collecting/engine-backend';
 import type { Log } from '../logs/log';
@@ -149,9 +150,9 @@ export class AppWindow {
         log.write('ERROR', { code: 'screen_ended', reason, exit_code: exitCode, opens_again: again, version: CLIENT_VERSION, build: CLIENT_BUILD }),
       back: () => {
         log.write('INFO', { code: 'screen_back' });
-        engine()?.tell('화면에 문제가 생겨 다시 열었습니다. 하던 일은 멈추지 않았습니다.');
+        engine()?.tell(say('The window had a problem and was opened again. The work did not stop.'));
       },
-      givesUp: () => notify(`${PRODUCT_NAME} 화면이 자꾸 꺼집니다`, '하던 일은 계속하고 있습니다. 화면을 다시 열려면 이 알림을 누르세요.'),
+      givesUp: () => notify(say('The window of {product} keeps closing', { product: PRODUCT_NAME }), say('The work continues. Click this notification to open the window again.')),
     });
   }
   #follow() {
@@ -172,6 +173,11 @@ export class AppWindow {
     if (mac) this.#presence.putAway('owner');
     else this.host.hide();
     if (this.#needs.firstClosed())
-      this.#needs.notify(`${PRODUCT_NAME} 앱은 계속 일합니다`, `창을 닫아도 ${mac ? '메뉴 막대' : '알림 영역'} 아이콘에서 볼 수 있습니다.`);
+      this.#needs.notify(
+        say('{product} keeps working', { product: PRODUCT_NAME }),
+        mac
+          ? say('The window is closed, but the icon in the menu bar still shows how it goes.')
+          : say('The window is closed, but the icon in the notification area still shows how it goes.'),
+      );
   }
 }

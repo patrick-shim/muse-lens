@@ -1,6 +1,7 @@
 /** The app from its first line on. What each step does is in `startup/`. */
 import { app, protocol } from 'electron';
 import { CLIENT_BUILD, CLIENT_VERSION, PRODUCT_NAME } from '../shared/release';
+import { say } from '../shared/words/say';
 import { isAlone } from './startup/alone';
 import { type DataFolder, openData } from './startup/data-folder';
 import { hasIcons, trying, version } from './startup/program';
@@ -49,7 +50,9 @@ if (folder && alone) {
     const full = (error as NodeJS.ErrnoException).code === 'ENOSPC';
     trouble.cannotStart(
       error,
-      `이전 버전으로 돌아갈 때 쓸 복사본을 만들지 못했습니다. ${full ? '디스크 공간을 비우고' : '잠시 뒤'} 다시 열어 주세요. `,
+      full
+        ? say('The copy for going back to the earlier version could not be made. Free some disk space and open the app again. ')
+        : say('The copy for going back to the earlier version could not be made. Open the app again in a moment. '),
     );
   }
 }

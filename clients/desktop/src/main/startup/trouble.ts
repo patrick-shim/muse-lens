@@ -2,6 +2,7 @@
 import { app, dialog, Notification } from 'electron';
 import { format } from 'node:util';
 import { CLIENT_BUILD, CLIENT_VERSION, PRODUCT_NAME } from '../../shared/release';
+import { say } from '../../shared/words/say';
 import type { Log } from '../logs/log';
 import { startedAlone } from './program';
 
@@ -26,7 +27,7 @@ export class Trouble {
     // second start of the app then finds no answer and ends this one.
     process.on('uncaughtException', (error) => {
       this.keep(error);
-      tell('문제가 생겼지만 계속 일하고 있습니다. 자세한 내용은 기록 파일에 남겼습니다.');
+      tell(say('Something went wrong, but the app keeps working. The details are in the log file.'));
     });
     process.on('unhandledRejection', (error) => this.keep(error));
   }
@@ -37,7 +38,8 @@ export class Trouble {
     // The message waits for the owner, so another start of the app must not wait for this one.
     app.releaseSingleInstanceLock();
     this.failed = true;
-    const [title, body] = [`${PRODUCT_NAME} 앱을 시작하지 못했습니다`, `${why}사진, 로그인, 이어서 할 작업은 그대로 있습니다.`];
+    const title = say('{product} could not start', { product: PRODUCT_NAME });
+    const body = say('{why}The photos, the sign-in and the work to continue with are as they were.', { why });
     if (!app.isPackaged) return app.exit(1);
     if (!startedAlone()) {
       dialog.showErrorBox(title, body);

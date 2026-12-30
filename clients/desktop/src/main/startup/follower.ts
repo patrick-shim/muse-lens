@@ -24,6 +24,8 @@ export type Followed = {
   log: Log;
   data: string;
   act(action: MenuAction): void;
+  /** Makes the menu of the app in the language of now. */
+  menu(): void;
 };
 
 export class Follower {
@@ -66,7 +68,8 @@ export class Follower {
   }
 
   #follow(before: AppView, view: AppView) {
-    const { window, notices } = this.#parts;
+    const { window, notices, menu } = this.#parts;
+    if (before.settings.language !== view.settings.language) menu();
     window.send('muselens:changed', view);
     if (!window.host.isDestroyed()) {
       const share = progressShare(view.run);

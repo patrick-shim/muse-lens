@@ -3,6 +3,7 @@ import { app, powerMonitor } from 'electron';
 import { dirname } from 'node:path';
 import { isActive } from '../../host/base/run-presentation';
 import { CLIENT_BUILD } from '../../shared/release';
+import { say } from '../../shared/words/say';
 import type { Log } from '../logs/log';
 import { Updater } from '../upkeep/updater';
 import { ENGINE } from './program';
@@ -34,9 +35,9 @@ export function createUpdater(running: Running, data: string, log: Log) {
     inUse: () => inUse(running),
     visible: () => !!running.window?.visible,
     startsAway: () => running.engine?.view().settings.startMinimized ?? true,
-    leaves: (version) => notify(`${version} 버전으로 바꾸고 있습니다`, '앱이 잠시 닫혔다가 1분쯤 뒤에 스스로 다시 열립니다. 직접 켜지 않으셔도 됩니다.'),
-    asks: (version) => notify(`새 버전 ${version}이 있습니다`, '이번 버전은 직접 누르셔야 바뀝니다. 설정의 업데이트를 열어 주세요.', 'settings'),
-    gaveUp: (version, why) => notify(`새 버전 ${version}으로 바꾸지 못했습니다`, `${why} 지금 버전은 그대로 잘 동작합니다.`, 'settings'),
+    leaves: (version) => notify(say('The app is changing to version {version}', { version }), say('The app closes and opens again by itself in about a minute. You do not need to open it.')),
+    asks: (version) => notify(say('There is a new version, {version}', { version }), say('This version is installed only when you press for it. Open the updates in the settings.'), 'settings'),
+    gaveUp: (version, why) => notify(say('The app could not change to version {version}', { version }), say('{why} The current version works as before.', { why }), 'settings'),
     log: (level, fields) => log.write(level, fields),
     quit: () => app.quit(),
     changed: () => running.engine?.changed(),

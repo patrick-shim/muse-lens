@@ -5,6 +5,7 @@ import { host as nativeHost } from '#host';
 import { browserName } from '../../host/base/browser-name';
 import { CLIENT_BUILD, CLIENT_VERSION, PRODUCT_NAME } from '../../shared/release';
 import type { UnreadFile } from '../../shared/view';
+import { say } from '../../shared/words/say';
 import { Own } from '../base/own';
 import { reporter } from '../base/report';
 import { hasRoom } from '../base/room';
@@ -17,7 +18,7 @@ import { keptPhotos } from '../photos/kept';
 import { answerScreen } from '../requests/bridge';
 import { Control } from '../requests/control';
 import { Requests } from '../requests/requests';
-import { AppSettings, settingsBefore } from '../server/app-settings';
+import { AppSettings, SETTINGS, settingsBefore } from '../server/app-settings';
 import { askThrough } from '../server/directory';
 import { SCREENS, SERVER, VERSION } from '../server/server-routes';
 import type { StartTimes } from '../upkeep/start-times';
@@ -43,7 +44,7 @@ function openKept({ running, folder }: Start) {
   const own = new Own(earlier, unreadable('work'));
   running.own = own;
   own.opened();
-  const settings = new AppSettings(kept('settings.json'), askThrough(ENGINE, running.enrolled, SERVER), () => settingsBefore(earlier, join(folder.data, 'preferences.json')), unreadable('settings'));
+  const settings = new AppSettings(kept(SETTINGS), askThrough(ENGINE, running.enrolled, SERVER), () => settingsBefore(earlier, join(folder.data, 'preferences.json')), unreadable('settings'));
   folder.central.settings = () => settings.values;
   const collections = new Collections(kept('collections.json'), unreadable('counts'));
   own.unreadable(unread);
@@ -155,15 +156,20 @@ async function openEngine({ running, folder: { data, log, central }, trouble }: 
 
 /** What the owner should know of this start. */
 function tellOfStart({ running, folder: { hadData, log } }: Start, engine: EngineBackend, own: Own, window: AppWindow) {
-  if (isAsked('--updated')) engine.tell(`${CLIENT_VERSION} 버전으로 바뀌었습니다.`);
+  if (isAsked('--updated')) engine.tell(say('The app was changed to version {version}.', { version: CLIENT_VERSION }));
   const returned = isAsked('--not-updated') && running.updater?.returned();
   if (returned) engine.tell(returned);
   else if (own.cutOff) {
     log.write('WARN', { code: 'app_was_cut_off', working: own.state.working });
-    if (own.state.working) engine.tell('앱이 갑자기 꺼졌습니다. 받은 사진은 그대로 있고, 하던 수집은 저절로 이어서 합니다.');
+    if (own.state.working) engine.tell(say('The app closed suddenly. The collected photos are safe, and collecting continues by itself.'));
   }
   if (!hadData && !window.visible)
-    running.notices.notify(`${PRODUCT_NAME} 앱을 켰습니다`, `창은 ${mac ? 'Dock이나 메뉴 막대' : '작업 표시줄이나 알림 영역'}의 아이콘을 누르면 열립니다.`);
+    running.notices.notify(
+      say('{product} is on', { product: PRODUCT_NAME }),
+      mac
+        ? say('Click its icon in the Dock or the menu bar to open the window.')
+        : say('Click its icon on the taskbar or in the notification area to open the window.'),
+    );
 }
 
 /** The command line reaches the app. */
@@ -213,10 +219,11 @@ export async function start(given: Start) {
   if (trying) running.updater?.start(trying, trying);
   else running.updater?.start();
   lookSignedIn();
-  const follower = new Follower({ engine, window, notices: running.notices, own, log, data, act: running.act });
+  const menu = () => setApplicationMenu(() => running.open('settings'));
+  const follower = new Follower({ engine, window, notices: running.notices, own, log, data, act: running.act, menu });
   running.follower = follower;
 
-  setApplicationMenu(() => running.open('settings'));
+  menu();
   await page;
   times.done('engine');
   nowReady();
