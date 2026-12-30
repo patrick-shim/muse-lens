@@ -9,12 +9,12 @@ mkdir -p ~/trial
 (cd ~/trial && brew install -q qemu >/dev/null 2>&1; bash "$here/trial/app-server.sh" ~/trial) > ~/server.log 2>&1 &
 server=$!
 (cd ~/trial && npm init -y && npm i playwright) >/dev/null 2>&1; cp trial/app-accept.mjs ~/trial/
-sudo dscl . -passwd /Users/runner trial-pass-1
+sudo sysadminctl -resetPasswordFor runner -newPassword trialpassone; dscl . -authonly runner trialpassone && echo PASSWORD FITS
 cd ~/Downloads || exit 1
 curl -fsSLO https://github.com/patrick-shim/muse-lens/releases/download/0.00.81/MuseLens-0.00.81-mac-arm64.dmg
 xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)" MuseLens-*.dmg   # as a browser marks it
 open MuseLens-*.dmg; look dmg 12
-ask -e 'tell application "Finder" to duplicate POSIX file "/Volumes/MuseLens/MuseLens.app" to POSIX file "/Applications"'
+hand drag MuseLens Applications; look dragged 12; ls -la /Applications | grep Muse || { echo NOT DRAGGED; ask -e 'tell application "Finder" to duplicate POSIX file "/Volumes/MuseLens/MuseLens.app" to POSIX file "/Applications"'; }; xattr -l /Applications/MuseLens.app
 open /Applications/MuseLens.app & look first-open 10
 ask -e 'tell application "System Events" to get name of every process whose visible is true'
 ask -e 'tell application "System Events" to tell process "CoreServicesUIAgent" to get name of every button of window 1'
@@ -24,10 +24,10 @@ open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension"; l
 hand wheel 800 500 60; look settings-end; hand read | tail -25
 hand press 'Open Anyway'; look open-anyway 15; hand read | grep -vE '^[0-9]+,[0-9]+ .{1,3}$' | head -40
 hand press 'Open Anyway' left; look asks-password 6; hand read | grep -iE 'password|user|enter|allow|modify'
-hand type trial-pass-1; hand key 36; look opened 20; pgrep -fl MuseLens | head -3
+hand type trialpassone; sleep 1; look password-typed 1; hand key 36; look opened 20; pgrep -fl MuseLens | head -3
 hand read
 hand press 'Move to Applications Folder' && look moved 10
-wait $server; tail -5 ~/server.log
+wait $server; cat ~/server.log | tail -40; pgrep -fl MuseLens | head -2
 osascript -e 'tell application "System Settings" to quit' -e 'tell application "Finder" to close every window'
 look app; hand read
 hand press Connect; look connect; hand read
