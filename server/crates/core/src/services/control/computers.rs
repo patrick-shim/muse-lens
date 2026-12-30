@@ -65,6 +65,8 @@ pub trait Agents: Send + Sync {
         token: &str,
         mode: AuthenticationMode,
     ) -> Result<AuthenticatedAgent>;
+    /// Which version this computer runs now, when it is not the known one.
+    async fn agent_runs(&self, agent_id: Uuid, version: &str) -> Result<()>;
     async fn heartbeat_agent(
         &self,
         agent_id: Uuid,

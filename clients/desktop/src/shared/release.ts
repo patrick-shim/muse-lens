@@ -6,5 +6,5 @@ export const PRODUCT_NAME = 'MuseLens';
 export const CLIENT_CONTRACT = { number: 1, accepts_from: 1 };
 /** What is new in this version. */
 export const CLIENT_NOTES: readonly string[] = [
-  "서버 0.00.55에 맞춘 버전입니다. 앱에서 바뀐 것은 없습니다."
+  "수집을 쉬고 있어도 서버의 컴퓨터 목록에 지금 버전이 보입니다."
 ];

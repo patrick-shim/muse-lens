@@ -106,7 +106,15 @@ pub(super) async fn app_updates(
     State(s): State<ApiState>,
     request: Request,
 ) -> HttpResult<Response> {
-    agent(&s, request.headers(), None, AuthenticationMode::ReadOnly).await?;
+    let a = agent(&s, request.headers(), None, AuthenticationMode::ReadOnly).await?;
+    // Every app asks this from its first minute on, also one that collects nothing for weeks.
+    let version = request
+        .headers()
+        .get(muselens_core::base::contract::VERSION);
+    let version = version.and_then(|version| version.to_str().ok());
+    if let Some(version) = version.filter(|version| (1..=128).contains(&version.len())) {
+        s.agents.agent_runs(a.id, version).await?;
+    }
     Ok(Json(s.updates.for_apps().await?).into_response())
 }
 pub(super) async fn app_package(

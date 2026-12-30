@@ -330,6 +330,15 @@ impl muselens_core::services::control::Agents for AgentRepository {
         transaction.commit().await.map_err(crate::database_error)?;
         Ok(agent)
     }
+    async fn agent_runs(&self, agent_id: Uuid, version: &str) -> Result<()> {
+        sqlx::query(statements::RUNS)
+            .bind(agent_id)
+            .bind(version)
+            .execute(&self.pool)
+            .await
+            .map_err(crate::database_error)?;
+        Ok(())
+    }
     async fn heartbeat_agent(
         &self,
         agent_id: Uuid,

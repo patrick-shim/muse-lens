@@ -750,6 +750,9 @@ impl Agents for Fake {
     async fn enroll_agent(&self, _: &EnrollmentRequest, _: Uuid) -> Result<EnrollmentResponse> {
         unreachable!()
     }
+    async fn agent_runs(&self, _: Uuid, _: &str) -> Result<()> {
+        unreachable!()
+    }
     async fn heartbeat_agent(
         &self,
         _: Uuid,
