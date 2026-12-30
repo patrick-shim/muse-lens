@@ -70,6 +70,7 @@ fn release(offer: &Path, package: &Path, signer: &Signer) {
         build: CLIENT_BUILD,
         commit: "3".repeat(40),
         notes: vec![],
+        notes_en: vec![],
         asks_below: 0,
         database: "4".repeat(64),
         contract: Default::default(),
