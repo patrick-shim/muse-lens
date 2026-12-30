@@ -44,10 +44,10 @@ test('a faster choice on another computer ends the wait of this one, too', async
   }
 });
 
-test('the day is counted anew only by a server that tells what it counts, and ends a wait for it', async () => {
+test('a day that is counted anew ends a wait for it', async () => {
   const sent = [];
   let looked = 0;
-  const state = { speed: 'fast', offers: [{ speed: 'fast' }], used: [], hours: { on: false, windows: [] } };
+  const state = { speed: 'fast', offers: [{ speed: 'fast' }], used: [], hours: { on: false, windows: [] }, counted: { posts: 500, lists: 3, most_posts: 500 } };
   const library = new Library(async ({ method, body }) => {
     if (method === 'PUT') {
       sent.push(body);
@@ -55,10 +55,6 @@ test('the day is counted anew only by a server that tells what it counts, and en
     }
     return { status: 200, body: structuredClone(state) };
   }, () => {}, async () => void looked++);
-  await library.begin();
-  assert.match(await changePace(library, { type: 'count-anew' }), /서버가 이전 버전/);
-  assert.deepEqual(sent, []);
-  state.counted = { posts: 500, lists: 3, most_posts: 500 };
   await library.begin();
   assert.equal(await changePace(library, { type: 'count-anew' }), undefined);
   assert.deepEqual(sent, [{ count: 'anew' }]);

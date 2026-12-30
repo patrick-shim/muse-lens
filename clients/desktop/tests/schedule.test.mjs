@@ -4,8 +4,8 @@ import test from 'node:test';
 import { Schedule } from '../out/test/schedule.mjs';
 
 const PROFILES = [{ id: 7, username: 'demo_haru' }, { id: 8, username: 'demo_jiwoo' }];
-const answer = (own, rest = {}) => ({ most: 5, now: '2026-12-29T00:00:00Z', ...(own ? { own } : {}), others: [], ...rest });
-const own = { computer: 'x', name: 'Mac', removed: false, every: 'week', profiles: [{ id: 7, username: 'demo_haru', left: true }], due_at: '2026-12-29T00:00:00Z', due: true, late: false };
+const answer = (own, rest = {}) => ({ most: 5, sets: 3, anywhere: true, now: '2026-12-29T00:00:00Z', mine: own ? [own] : [], others: [], picked: [], ...rest });
+const own = { set: 1, computer: 'x', name: 'Mac', removed: false, every: 'week', profiles: [{ id: 7, username: 'demo_haru', left: true }], due_at: '2026-12-29T00:00:00Z', due: true, late: false };
 
 function server(...answers) {
   const asked = [];
@@ -16,7 +16,7 @@ function server(...answers) {
   return { asked, ask };
 }
 
-test('it is read three times a minute, and a server from before this has none', async () => {
+test('it is read three times a minute, and a server without it has none', async () => {
   const { asked, ask } = server({ status: 200, body: answer(own) }, { status: 0 }, { status: 404 });
   const schedule = new Schedule(ask, () => {});
   assert.equal(schedule.view, undefined);
@@ -24,25 +24,25 @@ test('it is read three times a minute, and a server from before this has none', 
   await schedule.look(now);
   await schedule.look(now + 10_000);
   assert.equal(asked.length, 1);
-  assert.equal(schedule.view.own.every, 'week');
+  assert.equal(schedule.view.mine[0].every, 'week');
   // No answer says nothing.
   await schedule.look(now + 60_000);
-  assert.equal(schedule.view.own.every, 'week');
+  assert.equal(schedule.view.mine[0].every, 'week');
   await schedule.look(now + 120_000);
   assert.deepEqual([schedule.view, schedule.behind], [undefined, true]);
 });
 
 test('the names are sent as numbers, and the owner hears who has the others', async () => {
-  const elsewhere = [{ id: 8, username: 'demo_jiwoo', computer: 'This Windows PC' }];
+  const elsewhere = [{ id: 8, username: 'demo_jiwoo', computer: 'This Windows PC', set: 1 }];
   const { asked, ask } = server({ status: 200, body: answer() }, { status: 200, body: answer(own, { elsewhere }) }, { status: 200, body: answer() }, { status: 0, body: { code: 'engine_silent' } });
   const schedule = new Schedule(ask, () => {});
   const wish = { names: ['demo_haru', 'demo_jiwoo'], every: 'week' };
-  assert.match((await schedule.choose(wish, PROFILES)).words, /서버가 이전 버전이거나/);
+  assert.match((await schedule.choose(wish, PROFILES)).words, /서버에 아직 닿지 않아/);
   await schedule.look();
   const { ok, words } = await schedule.choose({ ...wish, take: ['demo_haru'] }, PROFILES);
   assert.deepEqual(asked[1], { method: 'PUT', path: '/chosen', body: { profiles: [7, 8], every: 'week', take: [7] } });
   assert.equal(ok, true);
-  assert.match(words, /@demo_jiwoo 프로필은 다른 PC에서 맡고 있어/);
+  assert.match(words, /@demo_jiwoo 프로필은 다른 PC의 묶음 1에 있어/);
   assert.equal('elsewhere' in schedule.view, false);
   assert.match((await schedule.choose({ names: [], every: 'week' }, PROFILES)).words, /프로필이 없습니다/);
   assert.equal((await schedule.choose(wish, PROFILES)).ok, false);
@@ -62,14 +62,11 @@ test('a name that an earlier app gave means another computer, and a real one sta
   assert.equal(schedule.view.picked[0].name, '다른 PC');
 });
 
-test('what is picked here is told once, again when it changes or an hour went by, and never to an earlier server', async () => {
-  const { asked, ask } = server({ status: 200, body: answer() }, { status: 200, body: answer(undefined, { picked: [] }) }, { status: 0 }, { status: 200, body: answer(undefined, { picked: [] }) });
+test('what is picked here is told once, again when it changes or an hour went by', async () => {
+  const { asked, ask } = server({ status: 200, body: answer() }, { status: 0 }, { status: 200, body: answer() });
   const schedule = new Schedule(ask, () => {});
   const now = Date.now();
   const said = () => asked.filter(({ path }) => path === '/chosen/now').map(({ body }) => body.profiles);
-  await schedule.look(now);
-  await schedule.says(['demo_haru'], PROFILES, now);
-  assert.deepEqual(said(), [], 'an earlier server');
   await schedule.look(now + 20_000);
   await schedule.says(['demo_haru'], [], now + 20_000);
   assert.deepEqual(said(), [], 'the profiles are not read yet');
@@ -85,20 +82,15 @@ test('what is picked here is told once, again when it changes or an hour went by
   assert.deepEqual(said().slice(1), [[8, 7], [7], [7], []]);
 });
 
-test('each set is changed alone, and an earlier server is asked for the first only', async () => {
+test('each set is changed alone', async () => {
   const mine = [{ ...own, set: 1 }, { ...own, set: 2, profiles: [] }];
   const elsewhere = [{ id: 7, username: 'demo_haru', computer: 'Mac', own: true, set: 1 }, { id: 8, username: 'demo_jiwoo', computer: 'PC' }];
-  const { asked, ask } = server({ status: 200, body: answer(own) }, { status: 200, body: answer(own) }, { status: 200, body: answer(own, { sets: 3, mine, elsewhere }) });
+  const { asked, ask } = server({ status: 200, body: answer(own) }, { status: 200, body: answer(own, { mine, elsewhere }) });
   const schedule = new Schedule(ask, () => {});
   await schedule.look();
-  assert.deepEqual([schedule.view.sets, schedule.view.mine.map(({ set }) => set)], [1, [1]]);
   const wish = { names: ['demo_haru', 'demo_jiwoo'], every: 'week' };
-  assert.match((await schedule.choose({ ...wish, set: 2 }, PROFILES)).words, /이전 버전/);
-  await schedule.choose({ ...wish, set: 1 }, PROFILES);
-  assert.equal('set' in asked[1].body, false);
-  await schedule.choose(wish, PROFILES);
   const { words } = await schedule.choose({ ...wish, set: 2 }, PROFILES);
-  assert.equal(asked[3].body.set, 2);
+  assert.equal(asked[1].body.set, 2);
   assert.match(words, /@demo_haru 프로필은 이 컴퓨터의 묶음 1에 있어 그대로.*@demo_jiwoo 프로필은 PC에서 지금 받고 있어 그대로/);
   assert.equal(schedule.view.mine.length, 2);
 });
@@ -137,7 +129,7 @@ test('a set of a computer that is gone comes here or ends, and why not is said',
   const left = (rest = {}) => schedule.changes({ type: 'schedule-left', computer: 'old', set: 2, take: true, ...rest }, PROFILES);
   assert.match((await left({ set: 1 })).words, /이미 옮겼거나/);
   assert.equal(asked.length, 1);
-  for (const why of [/빈 묶음이 없습니다. 묶음은 3개까지/, /방금까지 켜져/, /이전 버전/]) assert.match((await left()).words, why);
+  for (const why of [/빈 묶음이 없습니다. 묶음은 3개까지/, /방금까지 켜져/, /저장하지 못했습니다/]) assert.match((await left()).words, why);
   const { ok, words } = await left();
   assert.deepEqual([ok, schedule.view.mine.length, schedule.view.busy], [true, 2, false]);
   assert.match(words, /MACBOOK-DEMO에 있던 묶음을 이 컴퓨터로/);

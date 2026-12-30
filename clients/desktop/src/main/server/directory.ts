@@ -64,8 +64,6 @@ function explained(answer: ProfileAnswer, request: ProfileRequest): ProfileAnswe
   const code = (answer.body as { code?: unknown } | null | undefined)?.code;
   if (answer.status === 404 && (request.method === 'GET' || code !== 'not_found'))
     return { status: 404, body: { code: 'server_too_old' } };
-  // It does not know the choice of one photo.
-  if (answer.status === 422 && request.body?.['slide'] !== undefined) return { status: 422, body: { code: 'server_too_old' } };
   if (answer.status === 401 && code !== 'app_not_connected') return { status: 401, body: { code: 'app_refused' } };
   return answer;
 }

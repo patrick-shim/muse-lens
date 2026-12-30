@@ -2,6 +2,7 @@
 use super::{channel, watch};
 use crate::outcome::{Done, Exit, Failure, Out};
 use muselens_core::computers::app_folder::refused;
+use muselens_language::say;
 use serde_json::{Value, json};
 use std::{
     path::{Path, PathBuf},
@@ -12,16 +13,16 @@ use tokio::time::Instant;
 
 #[derive(clap::Args)]
 pub(super) struct Start {
-    /// 창도 함께 열기
+    /// Also open the window
     #[arg(long)]
     window: bool,
-    /// 켤 프로그램. 적지 않으면 이 명령이 든 앱
+    /// Program to start. When left out, the app that this command belongs to
     #[arg(long, env = "MUSELENS_APP", hide_env_values = true)]
     program: Option<PathBuf>,
-    /// 켜질 때까지 기다릴 시간(초)
-    #[arg(long, value_name = "초", default_value_t = 60)]
+    /// Seconds to wait until it runs
+    #[arg(long, value_name = "seconds", default_value_t = 60)]
     timeout: u64,
-    /// 프로그램에 더 넘길 말
+    /// More words for the program
     #[arg(last = true)]
     more: Vec<String>,
 }
@@ -111,9 +112,9 @@ pub(super) async fn start(
         let facts = json!({"started": started, "version": answer["view"]["version"]});
         out.tell(&facts, || {
             let words = if started {
-                "앱을 켰습니다."
+                say!("The app was started.")
             } else {
-                "이미 켜져 있습니다."
+                say!("It is running already.")
             };
             words.into()
         });
@@ -125,7 +126,7 @@ pub(super) async fn start(
             Failure::new(
                 Exit::Away,
                 "not_answering",
-                "앱이 켜져 있지만 대답하지 않습니다. 하던 일을 끊지 않으려고 새로 켜지 않았습니다. 잠시 뒤 다시 하세요.",
+                say!("The app is running but does not answer. To not cut off its work, it was not started again. Try again in a while."),
             )
         })?;
     if let Ok(answer) = answer {
@@ -136,12 +137,14 @@ pub(super) async fn start(
         return Ok(());
     }
     let program = options.program.or_else(own).ok_or_else(|| {
-        Failure::usage("켤 앱을 찾지 못했습니다. --program으로 앱의 위치를 적으세요.")
+        Failure::usage(say!(
+            "The app was not found. Write where it is with --program."
+        ))
     })?;
     if installed(&program) && super::usual().is_some_and(|usual| usual != folder) {
-        return Err(Failure::usage(
-            "설치한 앱은 정해진 데이터 폴더만 씁니다. 다른 폴더로는 켤 수 없습니다. --data와 MUSELENS_APP_DATA 없이 켜세요.",
-        ));
+        return Err(Failure::usage(say!(
+            "The installed app always uses its own data folder and cannot start with another one. Start it without --data and MUSELENS_APP_DATA."
+        )));
     }
     // The app would say it only to who sits at this computer.
     if let Some(why) = refused(folder) {
@@ -163,9 +166,9 @@ pub(super) async fn start(
         .stderr(Stdio::null())
         .spawn()
         .map_err(|error| {
-            Failure::usage(format!(
-                "앱을 켜지 못했습니다: {}",
-                crate::shared::show::why(&error)
+            Failure::usage(say!(
+                "The app could not be started: {why}",
+                why = crate::shared::show::why(&error)
             ))
         })?;
     let end = Instant::now() + Duration::from_secs(options.timeout);
@@ -187,16 +190,18 @@ pub(super) async fn start(
             .try_wait()
             .is_ok_and(|ended| ended.is_some_and(|status| !status.success()))
         {
-            return Err(Failure::away(
-                "앱이 켜지다 끝났습니다. muselens app logs로 이유를 볼 수 있습니다.",
-            ));
+            return Err(Failure::away(say!(
+                "The app ended while it started. muselens app logs shows why."
+            )));
         }
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
     Err(Failure::new(
         Exit::Late,
         "not_started",
-        "기다리는 동안 앱이 켜지지 않았습니다. 창으로 열어 물어보는 것이 있는지 확인하세요.",
+        say!(
+            "The app did not start in time. Open it with its window and see whether it asks something."
+        ),
     ))
 }
 
@@ -213,9 +218,11 @@ pub(super) async fn quit(folder: &Path, out: &Out) -> Done {
             Failure::new(
                 Exit::Late,
                 "still_closing",
-                "앱이 하던 일을 아직 정리하고 있습니다.",
+                say!("The app is still finishing its work."),
             )
         })??;
-    out.tell(&json!({"ended": true}), || "앱을 끝냈습니다.".into());
+    out.tell(&json!({"ended": true}), || {
+        say!("The app has ended.").into()
+    });
     Ok(())
 }

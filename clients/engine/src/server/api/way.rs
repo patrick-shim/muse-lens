@@ -10,7 +10,7 @@
 use super::*;
 use muselens_core::{
     base::security::random_bytes,
-    computers::server_identity::{Nonce, SCREENS, ServerKeyHash, is_vouched},
+    computers::server_identity::{Nonce, ServerKeyHash, is_vouched},
     contracts::{
         computers::{NumberOffers, ServerKeyAsk, ServerKeyReply},
         read_answer,
@@ -56,8 +56,6 @@ struct Shown {
     key: ServerKeyHash,
     /// Talks with this key only.
     client: Client,
-    /// Its pages work over this connection, too.
-    has_screens: bool,
 }
 /// Why it did not come to an encrypted connection. Only the first is a reason to go without.
 enum Not {
@@ -140,7 +138,7 @@ impl Way {
         let away = || Not::Itself.error();
         let (seen, client) = opened(None)?;
         let answer = match self.said(&client, OFFERS, &json!({})).await {
-            Ok((answer, _)) => answer,
+            Ok(answer) => answer,
             Err(Not::Able) => return self.must_encrypt().map(|()| None),
             Err(not) => return Err(not.error()),
         };
@@ -200,8 +198,7 @@ impl Way {
     }
     /// Where the screens of the server are, and the key that every connection to them has to have.
     /// Asked anew each time, as a server gets another key when it is set up again. Without a key
-    /// the address has a certificate of its own, or the server is of a version that cannot encrypt
-    /// or takes no sign-in from an encrypted page. Such a one comes back when an update fails.
+    /// the address has a certificate of its own, or the server is one on this computer that cannot encrypt.
     pub(super) async fn screens(&self) -> Result<(&str, Option<ServerKeyHash>)> {
         let Some((secure, (computer, credential))) =
             self.secure.as_deref().zip(self.known.as_ref())
@@ -209,8 +206,7 @@ impl Way {
             return Ok((&self.server, None));
         };
         match self.shown(*computer, credential).await {
-            Ok(shown) if shown.has_screens => Ok((secure, Some(shown.key))),
-            Ok(_) => Ok((&self.server, None)),
+            Ok(shown) => Ok((secure, Some(shown.key))),
             Err(Not::Able) => self.must_encrypt().map(|()| (&*self.server, None)),
             Err(not) => Err(not.error()),
         }
@@ -234,7 +230,7 @@ impl Way {
             agent_id: computer,
             nonce: hex::encode(nonce),
         };
-        let (answer, headers) = self.said(&client, PATH, &asked).await?;
+        let answer = self.said(&client, PATH, &asked).await?;
         let answer: ServerKeyReply = read_answer(answer).map_err(|_| Not::Itself)?;
         if answer.answers.is_empty() {
             // It does not know this computer, and would refuse its key.
@@ -245,11 +241,7 @@ impl Way {
         if !is_vouched(credential, computer, &nonce, &key, &answer.answers) {
             return Err(Not::Itself);
         }
-        Ok(Shown {
-            key,
-            client,
-            has_screens: headers.contains_key(SCREENS),
-        })
+        Ok(Shown { key, client })
     }
     /// One question over an encrypted connection, without the key of this computer.
     async fn said(
@@ -257,7 +249,7 @@ impl Way {
         client: &Client,
         path: &str,
         asked: &impl serde::Serialize,
-    ) -> std::result::Result<(Value, header::HeaderMap), Not> {
+    ) -> std::result::Result<Value, Not> {
         let asked = serde_json::to_vec(asked).map_err(|_| Not::Reached)?;
         let answer = client
             .post(self.encrypted(path))
@@ -278,9 +270,8 @@ impl Way {
         if matches!(status, 404 | 405) {
             return Err(Not::Able);
         }
-        let headers = answer.headers().clone();
         match decode_response(answer, false).await {
-            Ok(Some(answer)) => Ok((answer, headers)),
+            Ok(Some(answer)) => Ok(answer),
             Err(error) if status != 200 => Err(Not::Now(error.at_http_response(status))),
             _ => Err(Not::Itself),
         }

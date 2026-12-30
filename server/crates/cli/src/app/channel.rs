@@ -1,5 +1,6 @@
 //! The local channel of the running app: `clients/desktop/src/main/requests/control.ts`.
 use crate::outcome::{Exit, Failure};
+use muselens_language::say;
 use serde_json::Value;
 use std::{path::Path, time::Duration};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader, ReadHalf};
@@ -18,11 +19,15 @@ pub(super) struct Answers {
 
 /// It went away while somebody followed it.
 pub(super) fn ended() -> Failure {
-    Failure::away("앱이 닫혔습니다. 다시 켜면 멈춘 곳부터 이어집니다: muselens app start")
+    Failure::away(say!(
+        "The app was closed. Start it again and it goes on where it stopped: muselens app start"
+    ))
 }
 
 pub(super) fn closed() -> Failure {
-    Failure::away("앱이 켜져 있지 않습니다. muselens app start로 켜세요.")
+    Failure::away(say!(
+        "The app is not running. Start it with muselens app start."
+    ))
 }
 
 #[cfg(unix)]
@@ -56,20 +61,20 @@ impl Answers {
             return Ok(None);
         }
         let answer: Value = serde_json::from_str(&line)
-            .map_err(|_| Failure::unexpected("앱의 답을 읽지 못했습니다."))?;
+            .map_err(|_| Failure::unexpected(say!("The answer of the app could not be read.")))?;
         if answer["ok"] == true {
             return Ok(Some(answer));
         }
         let code = answer["code"].as_str().unwrap_or("refused");
         let message = answer["message"].as_str().unwrap_or(match code {
             "unknown_request" => {
-                "앱이 이 요청을 모릅니다. 앱과 muselens의 버전이 같은지 확인하세요."
+                say!("The app does not know this request. Check that the app and muselens have the same version.")
             }
-            _ => "앱이 받아들이지 않았습니다. muselens app logs로 이유를 볼 수 있습니다.",
+            _ => say!("The app did not accept it. muselens app logs shows why."),
         });
         // A window has no button then. Here it was asked for, so it is said where to look.
         let look = if code == "nothing_to_do" {
-            " muselens app status로 지금 무엇을 하는지 볼 수 있습니다."
+            say!(" muselens app status shows what it does now.")
         } else {
             ""
         };
@@ -111,8 +116,8 @@ pub(super) async fn ask(folder: &Path, request: Value) -> Result<Value, Failure>
     let answer = async { open(folder, request).await?.next().await };
     tokio::time::timeout(ANSWER, answer)
         .await
-        .map_err(|_| Failure::away("앱이 제때 답하지 않았습니다."))??
+        .map_err(|_| Failure::away(say!("The app did not answer in time.")))??
         .ok_or_else(|| {
-            Failure::cut_off("앱이 답하기 전에 닫혔습니다. 시킨 일이 됐는지는 앱을 다시 켜고 muselens app status로 확인하세요.")
+            Failure::cut_off(say!("The app was closed before it answered. Start it again and see with muselens app status whether it did what you asked."))
         })
 }

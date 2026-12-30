@@ -1,4 +1,4 @@
-muselens-ops --environment-file= --json --project-root=
+muselens-ops --environment-file= --json --language=en|ko --project-root=
 muselens-ops archive-owner --take
 muselens-ops backup --before-change --rehearse= --scheduled --verify=
 muselens-ops backup-copies --mark --now --verify

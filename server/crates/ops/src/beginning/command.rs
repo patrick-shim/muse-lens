@@ -9,52 +9,57 @@ use std::{
 #[derive(clap::Args)]
 #[group(id = "wishes")]
 pub struct Prepare {
-    /// 서버를 둘 새 폴더. 설정, 비밀번호, 백업이 모두 그 안에 생깁니다
+    /// New folder for the server. Its settings, passwords and backups are all made in there
     #[arg(long)]
     home: PathBuf,
-    /// 사진을 둘 폴더. NAS라면 먼저 연결해 두세요
+    /// Folder for the photos. If it is on a NAS, connect that first
     #[arg(long)]
     photos: PathBuf,
-    /// 앱이 찾아올 이 컴퓨터의 집 안 주소. 적지 않으면 스스로 찾습니다
+    /// Address of this computer at home, where the apps come to. When left out, it is found
+    /// by itself
     #[arg(long)]
     address: Option<Ipv4Addr>,
-    /// 앱이 찾아올 포트
+    /// Port that the apps come to
     #[arg(long, default_value_t = 8081, value_parser = clap::value_parser!(u16).range(1024..))]
     port: u16,
-    /// 관리자의 이름
+    /// Name of the administrator
     #[arg(long, default_value = "admin")]
     owner: String,
-    /// 관리자의 비밀번호가 든 파일. 14자 이상. -면 표준 입력. 적지 않으면 새로 만들고 어디에 두었는지 알려 줍니다
+    /// File with the password of the administrator, 14 characters or more. - for the standard
+    /// input. When left out, a new one is made and you are told where it is
     #[arg(long)]
     password_file: Option<PathBuf>,
-    /// 날짜를 셀 시간대. 적지 않으면 이 컴퓨터의 것
+    /// Time zone to count the days in. When left out, that of this computer
     #[arg(long, value_name = "Asia/Seoul")]
     time_zone: Option<String>,
-    /// 바깥에서 여는 주소의 이름. 집 안에서만 쓰면 적지 않습니다
+    /// Name of the address that is opened from outside. Leave it out when it is only used at
+    /// home
     #[arg(long, requires = "proxy_address")]
     outside_name: Option<String>,
-    /// 바깥에서 오는 사람을 데려오는 프록시의 주소
+    /// Address of the proxy that brings people from outside
     #[arg(long, requires = "outside_name")]
     proxy_address: Option<Ipv4Addr>,
-    /// 이미 쓰는 PostgreSQL 18의 이름. 인증서에 적힌 그대로. 적지 않으면 이 컴퓨터에 새로 만듭니다
+    /// Name of a PostgreSQL 18 that you already have, as it stands in its certificate. When
+    /// left out, a new one is made on this computer
     #[arg(long, requires_all = ["database_address", "database_ca", "administrator_password_file"])]
     database_host: Option<String>,
-    /// 그 PostgreSQL의 IP 주소
+    /// IP address of that PostgreSQL
     #[arg(long, requires = "database_host")]
     database_address: Option<IpAddr>,
-    /// PostgreSQL의 포트
+    /// Port of PostgreSQL
     #[arg(long, default_value_t = 5432)]
     database_port: u16,
-    /// 만들 DB의 이름
+    /// Name of the database to make
     #[arg(long, default_value = DATABASE, requires = "database_host")]
     database_name: String,
-    /// 그 PostgreSQL의 인증서를 보증하는 CA 파일
+    /// CA file that vouches for the certificate of that PostgreSQL
     #[arg(long, requires = "database_host")]
     database_ca: Option<PathBuf>,
-    /// 그 PostgreSQL을 관리하는 계정의 이름
+    /// Name of the account that manages that PostgreSQL
     #[arg(long, default_value = "postgres", requires = "database_host")]
     administrator: String,
-    /// 그 계정의 비밀번호가 든 파일. -면 표준 입력에서 한 줄. 어디에도 저장하지 않습니다
+    /// File with the password of that account. - reads one line from the standard input. It
+    /// is kept nowhere
     #[arg(long, requires = "database_host")]
     administrator_password_file: Option<PathBuf>,
 }

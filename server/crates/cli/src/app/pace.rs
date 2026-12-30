@@ -1,21 +1,23 @@
 //! How fast and at which hours photos are collected.
 use super::*;
 use crate::shared::hours::{HoursChange, in_order};
+use muselens_language::say;
 
 #[derive(clap::Args)]
 pub(super) struct SpeedChange {
-    /// 하루 한도의 단계. slow는 보수, normal은 중간, fast는 공격적
+    /// Level of the daily limit: slow is careful, normal is medium, fast is aggressive
     #[arg(value_parser = crate::shared::speed::NAMES)]
     speed: Option<String>,
-    /// 이때까지만 24시간의 포스트 수를 제한하지 않기, 최대 24시간. 한 시간 한도와 요청이 막힌 뒤의
-    /// 대기는 그대로입니다. 이 컴퓨터의 시간으로 적습니다. 예: "2026-01-31 13:00"
+    /// Do not limit the posts of 24 hours until then, 24 hours at most. The limit of an hour
+    /// and the waiting after a refusal stay as they are. In the time of this computer, for
+    /// example "2026-01-31 13:00"
     #[arg(long, value_parser = crate::shared::time::written)]
     no_day_limit_until: Option<i64>,
-    /// 다시 24시간 한도를 지키기
+    /// Keep the limit of 24 hours again
     #[arg(long, conflicts_with = "no_day_limit_until")]
     day_limit: bool,
-    /// 오늘 센 포스트와 목록의 수를 처음부터 다시 세기. 한 시간 한도와, 요청이 막힌 뒤의 대기와
-    /// 느려짐은 그대로입니다
+    /// Count the posts and lists of today anew. The limit of an hour, and the waiting and
+    /// slowing down after a refusal, stay as they are
     #[arg(long)]
     count_anew: bool,
     #[command(flatten)]
@@ -53,7 +55,9 @@ impl App<'_> {
             return Err(Failure::new(
                 Exit::Refused,
                 "not_known",
-                "앱이 하루 한도를 아직 알지 못합니다. 서버에 연결된 뒤 다시 하세요.",
+                say!(
+                    "The app does not know the daily limit yet. Try again once it is connected to the server."
+                ),
             ));
         }
         self.out.tell(speed, || crate::shared::speed::told(speed));
@@ -95,7 +99,9 @@ impl App<'_> {
             return Err(Failure::new(
                 Exit::Refused,
                 "not_known",
-                "받는 시간을 아직 알지 못합니다. 서버에 연결되었는지, 서버가 0.00.16 이상인지 확인하세요.",
+                say!(
+                    "The collecting hours are not known yet. Check that it is connected to the server."
+                ),
             ));
         }
         self.out

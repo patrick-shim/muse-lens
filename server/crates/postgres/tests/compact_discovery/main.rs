@@ -63,7 +63,7 @@ async fn random_histories_miss_no_post(world: &World) {
     for seed in 1..=8_u64 {
         let mut random = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
         let mut profile = world.profile(&format!("random_{seed}")).await;
-        profile.continues = seed % 2 == 0;
+        profile.reads_anew = seed % 2 == 1;
         let length = 40 + random.below(40);
         let mut feed = posts(&format!("Random{seed}x"), length);
         let mut added = 0;
@@ -76,7 +76,7 @@ async fn random_histories_miss_no_post(world: &World) {
             // The last run has no limit and no range, so every post has to be there.
             let last = round == 10;
             if last && resumed {
-                let claim = profile.claim(campaign, true).await;
+                let claim = profile.claim(campaign).await;
                 profile.give_up(&claim).await;
                 (campaign, resumed) = (Uuid::new_v4(), false);
             }
@@ -175,7 +175,7 @@ async fn random_histories_miss_no_post(world: &World) {
             if until != Until::Done {
                 resumed = random.below(2) == 0;
                 if !resumed {
-                    let claim = profile.claim(campaign, true).await;
+                    let claim = profile.claim(campaign).await;
                     profile.give_up(&claim).await;
                     campaign = Uuid::new_v4();
                 }
@@ -240,7 +240,6 @@ macro_rules! database_tests {
     )+};
 }
 database_tests! {
-    older_app: an_older_app_sees_no_change,
     stop_rule: the_server_checks_the_stop_rule,
     interrupted: an_interrupted_scan_covers_nothing,
     open_list: a_list_without_an_end_gives_its_posts,

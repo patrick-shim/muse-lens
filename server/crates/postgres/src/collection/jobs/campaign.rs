@@ -1,8 +1,5 @@
 //! A campaign is the list of profiles that one press of the button collects, and their order.
-use super::{
-    conflicts::{claim_conflict, claim_readiness_conflict},
-    of_others,
-};
+use super::{conflicts::claim_readiness_conflict, of_others};
 use crate::{
     base::audit::{AuditEvent, record, record_job},
     collection::run_order,
@@ -110,10 +107,7 @@ pub(super) async fn held_job(
         .map_err(crate::database_error)
 }
 /// Where the photos of a new campaign go. An archive that is only away comes back by itself.
-async fn the_archive(
-    transaction: &mut Transaction<'_, Postgres>,
-    request: &ClaimRequest,
-) -> Result<String> {
+async fn the_archive(transaction: &mut Transaction<'_, Postgres>) -> Result<String> {
     let archives: Vec<(String, bool)> =
         sqlx::query_as(include_str!("../../../sql/compact/jobs/jobs_57.sql"))
             .fetch_all(&mut **transaction)
@@ -122,10 +116,9 @@ async fn the_archive(
     let mut healthy = archives.iter().filter(|(_, healthy)| *healthy);
     match (healthy.next(), healthy.next()) {
         (Some((archive, _)), None) => Ok(archive.clone()),
-        (None, _) if !archives.is_empty() => Err(claim_readiness_conflict(
-            request,
-            "claim_archive_unavailable",
-        )),
+        (None, _) if !archives.is_empty() => {
+            Err(claim_readiness_conflict("claim_archive_unavailable"))
+        }
         _ => Err(Error::refused(
             Refusal::ArchiveUnclear,
             "Exactly one healthy server archive is required.",
@@ -245,7 +238,7 @@ pub(super) async fn ensure_campaign(
             "Person-only analysis cannot be disabled for new campaigns.",
         ));
     }
-    let archive = the_archive(transaction, request).await?;
+    let archive = the_archive(transaction).await?;
     let candidates = sqlx::query(include_str!("../../../sql/compact/jobs/jobs_59.sql"))
         .bind(&request.profile_username)
         .fetch_all(&mut **transaction)
@@ -282,8 +275,7 @@ pub(super) async fn ensure_campaign(
             .into_iter()
             .collect();
     if request.profile_username.is_some() && !busy.is_empty() {
-        return Err(claim_conflict(
-            request,
+        return Err(Error::refused(
             Refusal::ProfileTaken,
             "A selected profile already has unfinished work.",
         ));

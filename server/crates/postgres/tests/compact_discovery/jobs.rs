@@ -6,7 +6,7 @@ use super::*;
 pub(super) async fn run_of_all(world: &World) -> Vec<String> {
     let campaign = Uuid::new_v4();
     let request = ClaimRequest::decode(
-        json!({"campaign_id":campaign,"browser_preference":"chrome","capabilities":capabilities(&world.config,true)}),
+        json!({"campaign_id":campaign,"browser_preference":"chrome","capabilities":capabilities(&world.config)}),
     )
     .unwrap();
     let claim = world.jobs.claim_job(&world.agent, &request, Uuid::new_v4());
@@ -61,7 +61,7 @@ pub(super) async fn a_run_starts_with_profiles_that_need_only_new_posts(world: &
     let campaign = Uuid::new_v4();
     let feed = posts("orderearlyx", 14);
     early.run_on(campaign, 12, Until::Worked(0), || feed).await;
-    let claim = early.claim(campaign, true).await;
+    let claim = early.claim(campaign).await;
     early.give_up(&claim).await;
     assert_eq!(
         run_of_all(world).await,
@@ -110,7 +110,7 @@ pub(super) async fn a_job_begins_when_it_starts(world: &World) {
     let campaign = Uuid::new_v4();
     let of_all = async || {
         let request = ClaimRequest::decode(
-            json!({"campaign_id":campaign,"browser_preference":"chrome","capabilities":capabilities(&world.config,true)}),
+            json!({"campaign_id":campaign,"browser_preference":"chrome","capabilities":capabilities(&world.config)}),
         )
         .unwrap();
         let claim = world.jobs.claim_job(&world.agent, &request, Uuid::new_v4());
@@ -195,7 +195,7 @@ pub(super) async fn a_job_begins_when_it_starts(world: &World) {
     started.give_up(&again).await;
     // An app that waits for one profile knows it under the name that it asked for.
     let campaign = Uuid::new_v4();
-    let request = ClaimRequest::decode(json!({"campaign_id":campaign,"browser_preference":"chrome","profile_username":"begin_renamed","capabilities":capabilities(&world.config,true)})).unwrap();
+    let request = ClaimRequest::decode(json!({"campaign_id":campaign,"browser_preference":"chrome","profile_username":"begin_renamed","capabilities":capabilities(&world.config)})).unwrap();
     let checking = world.jobs.clone().with_archive_check();
     let refused = checking.claim_job(&world.agent, &request, Uuid::new_v4());
     assert!(refused.await.is_err());
@@ -231,12 +231,7 @@ pub(super) async fn a_cancelled_job_leaves_no_post_behind(world: &World) {
             .await;
         assert_eq!(run.mode, "head");
         // Three more were only looked at: they have a date but are not finished.
-        let claim = profile.claim(campaign, true).await;
-        let scan = |batch, last| json!({"mode":"head","pass_number":1,"reload_id":null,"batch_sequence":batch,"final_batch":last,"reached_end":false,"coverage_incomplete":false});
-        let sent = profile.send(&claim, scan(1, false), &feed[..run.loaded]);
-        sent.await.unwrap();
-        let closed = profile.send(&claim, scan(2, true), &[]).await;
-        assert_eq!(closed.unwrap(), "closed");
+        let claim = profile.claim(campaign).await;
         for post in &feed[10..13] {
             let mut body = lease(&claim);
             body["published_at_utc"] = json!(wire(post.published));
@@ -255,7 +250,7 @@ pub(super) async fn a_cancelled_job_leaves_no_post_behind(world: &World) {
             let done = admin.cancel_queue_jobs(&targets, "fixture").await;
             assert_eq!(done.unwrap(), 1);
         } else {
-            let claim = profile.claim(campaign, true).await;
+            let claim = profile.claim(campaign).await;
             admin.cancel_job(claim.job_id, "fixture").await.unwrap();
             profile.release(&claim).await;
         }
@@ -294,8 +289,7 @@ pub(super) async fn a_profile_that_is_off_is_skipped(world: &World) {
         .execute(&world.pool)
         .await
         .unwrap();
-    let mut capable = capabilities(&world.config, true);
-    capable["claim_readiness_contracts"] = json!([1]);
+    let capable = capabilities(&world.config);
     let ask = async |campaign: Uuid, held: Option<Uuid>, one: Option<&str>| {
         let mut capable = capable.clone();
         capable["held_job"] = json!(held);
@@ -418,35 +412,6 @@ pub(super) async fn a_profile_that_is_off_is_skipped(world: &World) {
     first.give_up(&again).await;
 }
 
-pub(super) async fn an_older_app_sees_no_change(world: &World) {
-    let mut profile = world.profile("older").await;
-    let feed = posts("Older", 60);
-    profile.skips = feed
-        .iter()
-        .take(30)
-        .step_by(3)
-        .map(|p| p.code.clone())
-        .collect();
-    profile.run(&feed).await;
-    let claim = profile.claim(Uuid::new_v4(), false).await;
-    assert_eq!(covered(&claim), None);
-    // Its own rule still decides: 24 posts without the 8 skipped ones are too few.
-    let scan = |batch, last| json!({"mode":"head","pass_number":1,"reload_id":null,"batch_sequence":batch,"final_batch":last,"reached_end":false,"coverage_incomplete":false});
-    assert!(
-        profile
-            .send(&claim, scan(1, true), &feed[..24])
-            .await
-            .is_err()
-    );
-    profile
-        .send(&claim, scan(1, false), &feed[..24])
-        .await
-        .unwrap();
-    let state = profile.send(&claim, scan(2, true), &feed[..36]).await;
-    assert_eq!(state.unwrap(), "closed");
-    profile.give_up(&claim).await;
-}
-
 /// A computer has three of four profiles for itself. A run of all goes past them, also when it had
 /// them already, and takes them when nobody came for days.
 pub(super) async fn a_run_of_all_leaves_out_what_a_computer_chose(world: &World) {
@@ -472,7 +437,7 @@ pub(super) async fn a_run_of_all_leaves_out_what_a_computer_chose(world: &World)
     .unwrap();
     let claim = async |campaign: Uuid| {
         let request = ClaimRequest::decode(
-            json!({"campaign_id":campaign,"browser_preference":"chrome","capabilities":capabilities(&world.config,true)}),
+            json!({"campaign_id":campaign,"browser_preference":"chrome","capabilities":capabilities(&world.config)}),
         )
         .unwrap();
         let id = Uuid::new_v4();
@@ -557,7 +522,7 @@ pub(super) async fn a_run_of_all_leaves_out_what_a_computer_chose(world: &World)
             .unwrap()
     };
     assert_eq!(counted().await, 0);
-    let own = profiles[0].claim(Uuid::new_v4(), true).await;
+    let own = profiles[0].claim(Uuid::new_v4()).await;
     assert_eq!(counted().await, 1);
     profiles[0].give_up(&own).await;
     for set in [1, 2] {

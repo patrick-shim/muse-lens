@@ -9,6 +9,7 @@ use crate::{
     outcome::{Done, Exit, Failure, Out, agreed},
     shared::show::{self, text},
 };
+use muselens_language::say;
 use muselens_terminal::Consent;
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -17,37 +18,38 @@ const CSRF: &str = "muselens_database_csrf";
 
 #[derive(clap::Args)]
 pub(super) struct Target {
-    /// DB 서버의 주소
+    /// Address of the database server
     #[arg(long)]
     host: String,
-    /// DB 서버의 포트
+    /// Port of the database server
     #[arg(long, default_value_t = 5432)]
     port: u16,
-    /// 서버가 쓸 비밀번호가 든 파일. 지금 연결한 곳이면 없어도 됩니다
+    /// File with the password for the server. Not needed for the present connection
     #[arg(long)]
     runtime_password_file: Option<PathBuf>,
 }
 
 #[derive(clap::Subcommand)]
 pub(super) enum Database {
-    /// 지금 연결과 다시 시작하면 쓸 연결
+    /// The present connection, and the one after the next restart
     Show,
-    /// 연결해 보기. 바꾸는 것은 없습니다
+    /// Try to connect. Nothing is changed
     Check(Target),
-    /// 확인하고, 다음에 서버를 다시 시작할 때 쓰도록 저장하기
+    /// Check it and save it for the next restart of the server
     Save {
         #[command(flatten)]
         target: Target,
         #[command(flatten)]
         yes: Consent,
     },
-    /// 기록이 지켜야 할 약속을 모두 지키는지 확인하기. 읽기만 하고, 어긋나면 1로 끝납니다
+    /// Check whether the records keep all their promises. It only reads, and ends with 1 when
+    /// one is broken
     Verify,
-    /// 빈 데이터베이스에 표 만들기. 비어 있지 않으면 거절합니다
+    /// Make the tables in an empty database. One that is not empty is refused
     Initialize {
         #[command(flatten)]
         target: Target,
-        /// 표를 만들 계정의 비밀번호가 든 파일
+        /// File with the password of the account that makes the tables
         #[arg(long)]
         migration_password_file: PathBuf,
         #[command(flatten)]
@@ -83,7 +85,7 @@ async fn step(server: &Server, action: &str, fields: Fields) -> Result<Value, Fa
     let page = server.to(routes::DATABASE).outside().send().await?;
     let Some(token) = page.cookie(CSRF) else {
         return Err(page.done().err().unwrap_or_else(|| {
-            Failure::unexpected("이 주소에서는 데이터베이스 설정이 열리지 않습니다.")
+            Failure::unexpected(say!("The database settings do not open at this address."))
         }));
     };
     let Credentials { username, password } = server.credentials()?;
@@ -140,9 +142,10 @@ pub(super) async fn run(server: &Server, command: Database, out: &Out) -> Done {
         Database::Save { target, yes } => {
             agreed(
                 yes,
-                format!(
-                    "다시 시작하면 {}:{}에 연결하도록 저장합니다.",
-                    target.host, target.port
+                say!(
+                    "This saves {host}:{port} as the database to use after the next restart.",
+                    host = target.host,
+                    port = target.port
                 ),
                 json!(null),
             )?;
@@ -156,7 +159,11 @@ pub(super) async fn run(server: &Server, command: Database, out: &Out) -> Done {
             let checked = wanted(step(server, "check", target.fields()?).await?, &["empty"])?;
             agreed(
                 yes,
-                format!("빈 {}:{}에 표를 만듭니다.", target.host, target.port),
+                say!(
+                    "This makes the tables in the empty {host}:{port}.",
+                    host = target.host,
+                    port = target.port
+                ),
                 json!(null),
             )?;
             let mut fields = target.fields()?;
@@ -186,9 +193,9 @@ pub(super) async fn verify(server: &Server, out: &Out) -> Done {
         examples.iter().map(text).collect::<Vec<_>>().join(", ")
     };
     let columns: [show::Column<'_>; 3] = [
-        ("약속", &|row| text(&row["means"])),
-        ("어긋남", &|row| text(&row["broken"])),
-        ("예", &examples),
+        (say!("Promise"), &|row| text(&row["means"])),
+        (say!("Broken"), &|row| text(&row["broken"])),
+        (say!("Example"), &examples),
     ];
     let checks = facts["checks"].as_array().map_or(&[][..], Vec::as_slice);
     out.tell(&facts, || show::table(&columns, checks));
@@ -198,6 +205,6 @@ pub(super) async fn verify(server: &Server, out: &Out) -> Done {
     Err(Failure::new(
         Exit::Refused,
         "records_broken",
-        "약속과 어긋난 기록이 있습니다. 바꾼 것은 없습니다.",
+        say!("Some records break their promises. Nothing was changed."),
     ))
 }

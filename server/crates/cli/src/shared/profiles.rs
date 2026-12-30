@@ -9,6 +9,7 @@ use muselens_core::{
     contracts::web::NextTry,
     names::profiles::written_username,
 };
+use muselens_language::say;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -35,7 +36,7 @@ pub(crate) enum Step {
 /// A profile as the owner writes it, also as the address of its page.
 pub(crate) fn account(written: &str) -> Result<String, &'static str> {
     written_username(written).map_err(|_| {
-        "프로필의 이름이나 주소가 아닙니다. 이름은 영문, 숫자, 점, 밑줄로 30자까지이고, 포스트의 주소로는 누구의 것인지 알 수 없습니다"
+        say!("it is not the name or address of a profile. A name has up to 30 letters, digits, dots and underscores, and the address of a post does not tell whose it is")
     })
 }
 
@@ -46,87 +47,91 @@ pub(crate) trait Door {
 
 #[derive(clap::Subcommand)]
 pub(crate) enum ProfileCommand {
-    /// 프로필 찾기. 보관한 것은 --state archived
+    /// Find profiles. Archived ones with --state archived
     List {
-        /// 이름이나 폴더에 든 글자
+        /// Text in the name or the folder
         #[arg(long, default_value = "")]
         search: String,
-        /// 이 상태인 것만
+        /// Only those in this state
         #[arg(long, value_parser = ["on", "paused", "archived"])]
         state: Option<String>,
     },
-    /// 프로필 추가
+    /// Add a profile
     Add {
-        /// 프로필 이름
+        /// Name of the profile
         #[arg(value_parser = account)]
         name: String,
-        /// 사진을 저장할 폴더. 적지 않으면 이름과 같습니다
+        /// Folder for the photos. When left out, the same as the name
         #[arg(long)]
         folder: Option<String>,
     },
-    /// 이름이나 폴더 바꾸기
+    /// Change the name or the folder
     Edit {
-        /// 프로필 이름
+        /// Name of the profile
         #[arg(value_parser = account)]
         name: String,
-        /// 새 이름
+        /// New name
         #[arg(long, value_parser = account)]
         rename: Option<String>,
-        /// 새 폴더
+        /// New folder
         #[arg(long)]
         folder: Option<String>,
     },
-    /// 수집에서 잠시 빼기
+    /// Leave out of collecting for a while
     Pause {
-        /// 프로필 이름, 여럿도 됩니다
+        /// Names of profiles, also several
         #[arg(value_parser = account)]
         names: Vec<String>,
     },
-    /// 다시 수집하기
+    /// Collect again
     Resume {
-        /// 프로필 이름, 여럿도 됩니다
+        /// Names of profiles, also several
         #[arg(value_parser = account)]
         names: Vec<String>,
     },
-    /// 목록에서 빼기. 사진과 기록은 남고 restore로 되돌립니다
+    /// Take off the list. Photos and records stay, and restore brings it back
     Archive {
-        /// 프로필 이름, 여럿도 됩니다
+        /// Names of profiles, also several
         #[arg(value_parser = account)]
         names: Vec<String>,
     },
-    /// 뺀 프로필 되돌리기
+    /// Bring back a profile that was taken off
     Restore {
-        /// 프로필 이름, 여럿도 됩니다
+        /// Names of profiles, also several
         #[arg(value_parser = account)]
         names: Vec<String>,
     },
-    /// 모두 받을 때의 우선순위
+    /// Priority when all are collected
     Priority {
-        /// 프로필 이름
+        /// Name of the profile
         #[arg(value_parser = account)]
         name: String,
-        /// 보통, 높음, 가장 높음
+        /// Normal, high or highest
         #[arg(value_parser = ["normal", "high", "highest"])]
         priority: String,
     },
-    /// 건너뛴 포스트와 NAS에 사진이 없는 포스트, 그리고 언제 다시 받는지
+    /// Skipped posts and posts with photos missing on the NAS, and when they are tried again
     Skipped {
-        /// 프로필 이름
+        /// Name of the profile
         #[arg(value_parser = account)]
         name: String,
     },
-    /// 그 포스트를 다음 수집에서 다시 받기. 지금까지의 횟수는 세지 않습니다
+    /// Try the posts again in the next collection, however often they were tried before
     Retry {
-        /// 프로필 이름
+        /// Name of the profile
         #[arg(value_parser = account)]
         name: String,
-        /// 포스트 주소에 있는 코드. 적지 않으면 다시 받을 수 있는 모두
+        /// The code in the address of the post. When left out, all that can be tried
+        /// again
         #[arg(long = "post")]
         posts: Vec<String>,
-        /// 그 포스트의 몇 번째 사진. 사람이 보이지 않아 받지 않은 사진도 판정과 상관없이 받습니다
+        /// Which photo of the post. A photo that was left out because it shows nobody is
+        /// saved whatever the check says
         #[arg(long, requires = "posts")]
         slide: Option<u32>,
-        /// 앱이 저장한 사진 가운데 가로가 이보다 좁은 것을, 인스타그램에 더 큰 것이 있으면 다시 받습니다. 있던 파일은 그대로 두고, 직접 넣거나 편집한 사진은 건드리지 않습니다
+        /// Of the photos that the app saved, get those narrower than this again when
+        /// Instagram has a larger one. The present files stay, and photos that you added
+        /// or edited are not touched
         #[arg(
             long,
             value_name = "PIXELS",
@@ -134,7 +139,7 @@ pub(crate) enum ProfileCommand {
             conflicts_with = "slide"
         )]
         smaller_than: Option<u32>,
-        /// 그날 0시(이 컴퓨터의 시간)부터 받은 사진만
+        /// Only photos saved since 0:00 of that day, in the time of this computer
         #[arg(long, value_name = "YYYY-MM-DD", requires = "smaller_than")]
         since: Option<chrono::NaiveDate>,
     },
@@ -145,22 +150,26 @@ fn table(profiles: &[Value]) -> String {
         Value::Null => "-".to_owned(),
         work if work["waiting"].is_null() => {
             let far = match (work["post"].as_u64(), work["posts"].as_u64()) {
-                (Some(done), Some(all)) => format!(", 포스트 {done}/{all}"),
+                (Some(done), Some(all)) => say!(", post {done} of {all}", done, all),
                 _ => String::new(),
             };
-            format!("수집 중 ({}{far})", text(&work["computer"]))
+            say!(
+                "Collecting ({computer}{far})",
+                computer = text(&work["computer"]),
+                far
+            )
         }
         work => show::waits(&work["waiting"]),
     };
     show::table(
         &[
-            ("프로필", &|row| text(&row["username"])),
-            ("폴더", &|row| text(&row["folder"])),
-            ("상태", &|row| text(&row["state"])),
-            ("우선순위", &|row| text(&row["priority"])),
-            ("사진", &|row| text(&row["photos"])),
-            ("마지막 확인", &|row| text(&row["last_check"])),
-            ("하는 일", &work),
+            (say!("Profile"), &|row| text(&row["username"])),
+            (say!("Folder"), &|row| text(&row["folder"])),
+            (say!("State"), &|row| text(&row["state"])),
+            (say!("Priority"), &|row| text(&row["priority"])),
+            (say!("Photos"), &|row| text(&row["photos"])),
+            (say!("Last check"), &|row| text(&row["last_check"])),
+            (say!("Now"), &work),
         ],
         profiles,
     )
@@ -172,19 +181,19 @@ fn skipped_table(posts: &[Value]) -> String {
         None => text(&row["reason"]),
     };
     let next = |row: &Value| match serde_json::from_value(row["next"].clone()) {
-        Ok(NextTry::OnRequest) => "retry로 요청할 때만".to_owned(),
+        Ok(NextTry::OnRequest) => say!("Only when asked with retry").to_owned(),
         Ok(next) => next_try(next).to_owned(),
         Err(_) => text(&row["next"]),
     };
     show::table(
         &[
-            ("포스트", &|row| text(&row["post"])),
-            ("게시일", &|row| text(&row["published_at"])),
-            ("NAS에 없는 사진", &|row| text(&row["missing_photos"])),
-            ("마지막 이유", &reason),
-            ("시도", &|row| text(&row["tries"])),
-            ("마지막 시도", &|row| text(&row["last_try"])),
-            ("다시 받기", &next),
+            (say!("Post"), &|row| text(&row["post"])),
+            (say!("Published"), &|row| text(&row["published_at"])),
+            (say!("Not on the NAS"), &|row| text(&row["missing_photos"])),
+            (say!("Last reason"), &reason),
+            (say!("Tries"), &|row| text(&row["tries"])),
+            (say!("Last try"), &|row| text(&row["last_try"])),
+            (say!("Next try"), &next),
         ],
         posts,
     )
@@ -200,7 +209,9 @@ async fn skipped(door: &impl Door, id: i64) -> Result<Vec<Value>, Failure> {
             .map_or(String::new(), |cursor| format!("?cursor={cursor}"));
         let mut page = door.ask(Ask::Skipped(id, query), None).await?;
         let Value::Array(posts) = page["posts"].take() else {
-            return Err(Failure::unexpected("건너뛴 포스트를 읽지 못했습니다."));
+            return Err(Failure::unexpected(say!(
+                "The skipped posts could not be read."
+            )));
         };
         found.extend(posts);
         let next = page["next_cursor"].as_str().map(str::to_owned);
@@ -225,7 +236,9 @@ async fn find(door: &impl Door, search: &str, state: Option<&str>) -> Result<Vec
         }
         let mut page = door.ask(Ask::Find(query.finish()), None).await?;
         let Value::Array(profiles) = page["profiles"].take() else {
-            return Err(Failure::unexpected("프로필 목록을 읽지 못했습니다."));
+            return Err(Failure::unexpected(say!(
+                "The list of profiles could not be read."
+            )));
         };
         found.extend(profiles);
         let next = page["next_cursor"].as_str().map(str::to_owned);
@@ -251,14 +264,14 @@ async fn named(door: &impl Door, name: &str) -> Result<Value, Failure> {
     Err(Failure::new(
         Exit::Refused,
         "unknown_profile",
-        format!("@{name} 프로필이 없습니다."),
+        say!("There is no profile @{name}.", name),
     ))
 }
 
 fn id(profile: &Value) -> Result<i64, Failure> {
     profile["id"]
         .as_i64()
-        .ok_or_else(|| Failure::unexpected("프로필을 읽지 못했습니다."))
+        .ok_or_else(|| Failure::unexpected(say!("The profile could not be read.")))
 }
 
 async fn step(
@@ -269,7 +282,7 @@ async fn step(
     more: Option<&str>,
 ) -> Done {
     if names.is_empty() {
-        return Err(Failure::usage("프로필 이름을 적으세요."));
+        return Err(Failure::usage(say!("Write the name of a profile.")));
     }
     for name in names {
         let profile = named(door, name).await?;
@@ -301,7 +314,7 @@ pub(crate) async fn run(door: &impl Door, command: ProfileCommand, out: &Out) ->
             folder,
         } => {
             if rename.is_none() && folder.is_none() {
-                return Err(Failure::usage("--rename이나 --folder를 붙이세요."));
+                return Err(Failure::usage(say!("Add --rename or --folder.")));
             }
             let profile = named(door, &name).await?;
             let body = json!({
@@ -343,7 +356,7 @@ pub(crate) async fn run(door: &impl Door, command: ProfileCommand, out: &Out) ->
             let profile = named(door, &name).await?;
             let id = id(&profile)?;
             if slide.is_some() && posts.len() != 1 {
-                return Err(Failure::usage("--slide에는 --post를 하나만 적어 주세요."));
+                return Err(Failure::usage(say!("Write only one --post with --slide.")));
             }
             let mut body = json!({"request_id": Uuid::new_v4(), "posts": posts});
             if let Some(slide) = slide {
@@ -352,8 +365,9 @@ pub(crate) async fn run(door: &impl Door, command: ProfileCommand, out: &Out) ->
             if let (Some(pixels), Some(day)) = (smaller_than, since) {
                 let start = day.and_time(chrono::NaiveTime::MIN);
                 let since = start.and_local_timezone(chrono::Local).earliest();
-                let since =
-                    since.ok_or_else(|| Failure::usage("--since의 날짜를 읽지 못했습니다."))?;
+                let since = since.ok_or_else(|| {
+                    Failure::usage(say!("The date of --since could not be read."))
+                })?;
                 body["larger"] = json!({"narrower_than": pixels, "since": since.to_rfc3339()});
             }
             door.ask(Ask::Retry(id), Some(body)).await?;

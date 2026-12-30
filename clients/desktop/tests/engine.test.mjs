@@ -362,7 +362,7 @@ test('without any work a pause is about the turns of the sets, until something i
   const asked = [];
   const now = state({ run: { phase: 'completed', message: '', startedAt: '2027-01-01T00:00:00Z', progress } });
   const own = new Own();
-  const askLibrary = async ({ path }) => (path === '/chosen' ? { status: 200, body: { most: 10, sets: 3, others: [], mine, now: '2027-01-01T00:00:00Z' } } : { status: 0 });
+  const askLibrary = async ({ path }) => (path === '/chosen' ? { status: 200, body: { most: 10, sets: 3, others: [], picked: [], mine, now: '2027-01-01T00:00:00Z' } } : { status: 0 });
   const paused = async () => {
     const backend = new EngineBackend({ own, askLibrary });
     t.after(() => backend.close());

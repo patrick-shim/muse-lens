@@ -1,14 +1,14 @@
 {
   "name": "muselens-windows",
-  "version": "0.0.71",
+  "version": "0.0.72",
   "private": true,
   "type": "module",
   "engines": {
     "node": ">=24"
   },
   "overrides": {
-    "glob": "14.0.2",
-    "minimatch": "11.0.1"
+    "glob": "14.0.9",
+    "minimatch": "11.0.31"
   },
   "scripts": {
     "package": "node scripts/package.mjs"

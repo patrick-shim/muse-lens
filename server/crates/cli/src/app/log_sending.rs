@@ -1,6 +1,7 @@
 //! `log-sending`: what of this computer goes into the log of the server.
 use super::{App, Switch};
 use crate::outcome::{Done, Exit, Failure};
+use muselens_language::say;
 use serde_json::{Value, json};
 
 /// Without a wish it only shows how it is.
@@ -28,7 +29,7 @@ pub(super) async fn log_sending(
         return Err(Failure::new(
             Exit::Refused,
             "not_known",
-            "앱이 아직 준비 중이거나, 기록을 서버로 보내지 않는 버전입니다.",
+            say!("The app is still starting, or its version does not send logs to the server."),
         ));
     }
     app.out.tell(&json!({"logs": logs}), || words(&logs));
@@ -37,46 +38,48 @@ pub(super) async fn log_sending(
 
 fn words(logs: &Value) -> String {
     if logs["on"] != true {
-        return "기록을 서버로 보내지 않습니다. 이 컴퓨터에만 남습니다.".into();
+        return say!("The logs are not sent to the server. They stay only on this computer.")
+            .into();
     }
     let how = match logs["state"].as_str() {
-        Some("sent") => "보내고 있습니다",
-        Some("old_server") => "서버가 아직 기록을 받지 않는 버전입니다. 30분마다 다시 봅니다",
-        Some("busy") => "서버가 지금은 받지 않습니다. 조금 뒤 다시 보냅니다",
-        Some("no_answer") => "서버에 닿지 않습니다. 모아 두었다가 다시 보냅니다",
-        _ => "곧 보냅니다",
+        Some("sent") => say!("They are being sent"),
+        Some("old_server") => say!(
+            "The server is a version that does not take logs yet. It is asked again every 30 minutes"
+        ),
+        Some("busy") => say!("The server does not take them just now. They are sent again shortly"),
+        Some("no_answer") => say!("The server cannot be reached. They are kept and sent later"),
+        _ => say!("They are sent soon"),
     };
     let waiting = logs["waiting_bytes"].as_u64().unwrap_or_default();
     let mut lines = vec![
-        format!("기록 보내기  {how}"),
-        format!(
-            "정도         {} 이상",
-            logs["level"].as_str().unwrap_or_default()
+        say!("Sending logs   {how}", how),
+        say!(
+            "Level          {level} and above",
+            level = logs["level"].as_str().unwrap_or_default()
         ),
-        format!(
-            "모아 둔 것   {}KB (최대 {}MB)",
-            waiting.div_ceil(1024),
-            logs["keep_mb"]
+        say!(
+            "Kept           {size}KB (at most {most}MB)",
+            size = waiting.div_ceil(1024),
+            most = logs["keep_mb"]
         ),
     ];
     lines.push(
         if logs["arrives"] == true {
-            "이 컴퓨터    경고와 오류, 오류 직전의 기록만 남깁니다"
+            say!("This computer  Keeps only warnings and errors, and the records just before an error")
         } else {
-            "이 컴퓨터    모두 남깁니다. 중앙 기록에 도착하는 것이 확인되면 줄입니다"
+            say!("This computer  Keeps everything. It keeps less once the logs are known to arrive")
         }
         .to_owned(),
     );
     if let Some(lost) = logs["lost"].as_u64().filter(|lost| *lost > 0) {
-        lines.push(format!(
-            "버린 것      {lost}줄. 다음에 보낼 때 서버에 알립니다"
+        lines.push(say!(
+            "Dropped        {lost} lines. The server is told with the next ones",
+            lost
         ));
     }
     // An app from before this does not say it.
     if let Some(refused) = logs["refused"].as_u64().filter(|refused| *refused > 0) {
-        lines.push(format!(
-            "거절된 것    {refused}줄 (앱을 켠 뒤). 서버가 읽고 받지 않았고, 다시 보내지 않습니다"
-        ));
+        lines.push(say!("Refused        {refused} lines since the app started. The server read them and did not take them, and they are not sent again", refused));
     }
     lines.join("\n")
 }

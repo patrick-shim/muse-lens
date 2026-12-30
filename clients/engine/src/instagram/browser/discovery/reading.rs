@@ -33,7 +33,7 @@ pub async fn discover(
 
 /// Whether a list that is cut off is gone on with later, so that its posts may be opened before.
 pub fn goes_on(job: &ClaimResponse, settings: &Settings) -> bool {
-    !is_full(job, settings) && job.open_list_contract == Some(1)
+    !is_full(job, settings)
 }
 /// Every post is seen twice.
 fn is_full(job: &ClaimResponse, settings: &Settings) -> bool {
@@ -92,8 +92,6 @@ impl<'a> Reading<'a> {
                 ScanMode::Everything
             },
             full,
-            // A server that does not send the covered posts gets a scan to the end of the
-            // profile.
             covered: job
                 .covered_posts
                 .iter()
@@ -139,9 +137,7 @@ impl<'a> Reading<'a> {
 
     /// Whether the newest posts are wanted before the rest of a long list is read.
     pub(super) fn may_leave_for_first_posts(&self) -> bool {
-        self.mode == "bootstrap"
-            && self.job.resume_discovery.is_none()
-            && self.job.open_list_contract == Some(1)
+        self.mode == "bootstrap" && self.job.resume_discovery.is_none()
     }
 
     pub(super) async fn send(&self, batch: Batch<'_>) -> Result<DiscoveryResponse> {

@@ -9,20 +9,21 @@ use crate::{
         speed,
     },
 };
+use muselens_language::say;
 use muselens_terminal::Consent;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 #[derive(clap::Args)]
 pub(super) struct Speed {
-    /// 하루 한도의 단계. slow는 보수, normal은 중간, fast는 공격적
+    /// Level of the daily limit: slow is careful, normal is medium, fast is aggressive
     #[arg(value_parser = speed::NAMES)]
     speed: Option<String>,
-    /// 오늘 센 포스트와 목록의 수를 처음부터 다시 세기. 한 시간 한도와, 요청이 막힌 뒤의 대기와
-    /// 느려짐은 그대로입니다
+    /// Count the posts and lists of today anew. The limit of an hour, and the waiting and
+    /// slowing down after a refusal, stay as they are
     #[arg(long)]
     count_anew: bool,
-    /// 잠시 풀어 둔 하루 한도를 다시 지키기
+    /// Keep the daily limit again after it was lifted for a while
     #[arg(long)]
     day_limit: bool,
     #[command(flatten)]
@@ -88,10 +89,11 @@ pub(super) async fn hours(server: &Server, asked: HoursChange, out: &Out) -> Don
 
 #[derive(clap::Args)]
 pub(super) struct PhotoChoice {
-    /// 저장할 사진
+    /// Photos to save
     #[arg(value_parser = ["any_trace", "person"])]
     choice: Option<String>,
-    /// any_trace일 때 이 점수부터 저장하기. 0.01부터 확실한 사람의 점수 아래까지, 소수 셋째 자리까지
+    /// With any_trace, save from this score on. From 0.01 to below the score of a clear
+    /// person, with up to three decimals
     #[arg(long, requires = "choice")]
     from: Option<f64>,
 }
@@ -109,12 +111,7 @@ pub(super) async fn photo_choice(server: &Server, asked: PhotoChoice, out: &Out)
         }
     };
     out.tell(&facts, || {
-        format!(
-            "{}\nany_trace는 {}점부터, person은 {}점부터 저장. 다음 수집부터 적용됩니다.",
-            photos::chosen(&facts["choice"]),
-            facts["any_trace_from"],
-            facts["person_from"]
-        )
+        say!("{choice}\nany_trace saves from {trace} on, person from {person} on. It counts from the next collection.", choice = photos::chosen(&facts["choice"]), trace = facts["any_trace_from"], person = facts["person_from"])
     });
     Ok(())
 }

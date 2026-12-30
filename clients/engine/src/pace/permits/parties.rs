@@ -93,7 +93,7 @@ impl Server for ApiClient {
         Box::pin(async move { self.pace("go-on", key, encoded(request)?).await })
     }
     fn updates(&self) -> BoxFuture<'_, bool> {
-        // An older server does not know the question, and a lost answer costs nothing.
+        // A lost answer costs nothing.
         Box::pin(async move {
             let updates = self.versions().await;
             updates.is_ok_and(|updates| updates.make_way)

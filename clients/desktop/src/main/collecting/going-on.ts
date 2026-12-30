@@ -36,7 +36,11 @@ export class GoingOn {
   /** Only the next profile was to come. Work that stands there needs its owner. */
   readonly #between: boolean;
   #takeUpAt = 0;
+  /** The first tries were over. What is tried after them ends as it does for any other work. */
+  #gaveUp = false;
   #tries = false;
+  /** Counts what the owner decided, as an answer may come after that. */
+  #decision = 0;
   /** When the last run seen here began, and whether it was going on then. */
   #started: string | null = null;
   #ran = false;
@@ -49,9 +53,11 @@ export class GoingOn {
     this.#parts = parts;
   }
 
-  /** What the work waits for. */
+  /** What the work waits for. Work of before that has yet to be taken up waits too, and is not paused. */
   get away() {
-    return this.#outage.away;
+    if (this.#outage.away || !this.#takesUp || this.#between) return this.#outage.away;
+    const kept = this.#parts.host()?.controller.state.recovery.current?.disposition;
+    return kept && kept !== 'cancelled' ? 'again' : undefined;
   }
   /** When it is tried again, unless that is soon. */
   get triesAt() {
@@ -60,6 +66,7 @@ export class GoingOn {
 
   /** The owner decides about the work, so nothing planned before holds any more. */
   decided() {
+    this.#decision++;
     this.#takesUp = 0;
     this.#outage.forget();
   }
@@ -101,20 +108,24 @@ export class GoingOn {
     // What failed for good begins anew: what was accepted stays, and only unfinished posts are opened.
     if (kept === 'resumable' || kept === 'retryable_failed') {
       const waited = !!this.#outage.away;
+      const decision = this.#decision;
       if (this.#takesUp) this.#takeUpAt = ticks.now() + TAKE_UP * 2 ** (TAKE_UPS - this.#takesUp--);
       this.#tries = true;
       // Until it works again it still waits, and nobody is told otherwise.
       void this.#goOn().then((ok) => {
         this.#tries = false;
+        if (decision !== this.#decision) return;
         if (ok) this.#takesUp = 0;
         // The page may still be at work for a moment, so this counts as one more try.
         else if (this.#outage.away) this.#outage.fails();
         if (!ok && waited && !this.#outage.away) this.#over();
+        if (!ok && !waited) this.#waitsLonger();
       });
     } else if (kept === 'needs_attention') {
       // The server could not say yet what became of the work, so it is asked again, less and less often.
       if (this.#takesUp) this.#takeUpAt = ticks.now() + TAKE_UP * 2 ** (TAKE_UPS - this.#takesUp--);
       else this.#outage.fails();
+      this.#waitsLonger();
       if (this.#takesUp || this.#outage.away) void controller.execute({ type: 'refresh-profiles' });
       else this.#over();
       // The server ended the work meanwhile, so nothing is left to wait for.
@@ -122,6 +133,14 @@ export class GoingOn {
       this.#parts.own.change({ working: false });
       this.#over();
     }
+  }
+
+  /** The work of before could not be taken up soon after the start. Nobody paused it, so it is tried less often from now on. */
+  #waitsLonger() {
+    if (this.#takesUp || this.#outage.away || this.#gaveUp) return;
+    this.#gaveUp = true;
+    this.#outage.begins('again', 0);
+    this.#parts.changed();
   }
 
   /** The app was closed after one profile and before the next. */

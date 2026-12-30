@@ -7,6 +7,7 @@ use muselens_core::base::{
     situations::Refusal,
 };
 use muselens_core::setup::admin_password;
+use muselens_language::say;
 use reqwest::{
     Response,
     header::{ACCEPT, CONTENT_TYPE, COOKIE, HOST, LOCATION, ORIGIN, RETRY_AFTER, SET_COOKIE},
@@ -24,7 +25,7 @@ const ANSWER: Duration = Duration::from_secs(150);
 /// Where the server is and who asks. Within its container everything is known already.
 #[derive(clap::Args)]
 pub struct Place {
-    /// 서버의 관리 주소. 서버 컨테이너 안에서는 적지 않아도 됩니다
+    /// Admin address of the server. Not needed inside the container of the server
     #[arg(
         long,
         env = "MUSELENS_SERVER",
@@ -33,10 +34,11 @@ pub struct Place {
         global = true
     )]
     address: Url,
-    /// 서버가 아는 자기 주소. 다른 곳에서 부르면 --address와 같습니다
+    /// Address that the server knows as its own. From elsewhere it is the same as --address
     #[arg(long, env = "MUSELENS_BASE_URL", hide_env_values = true, global = true)]
     home: Option<Url>,
-    /// 바깥에서 여는 관리 주소. DB 설정 명령에만 씁니다
+    /// Admin address that is open to the outside. Only for the commands of the database
+    /// settings
     #[arg(
         long,
         env = "MUSELENS_ADMIN_PUBLIC_URL",
@@ -44,7 +46,7 @@ pub struct Place {
         global = true
     )]
     outside: Option<Url>,
-    /// 관리자 이름
+    /// Name of the administrator
     #[arg(
         long,
         env = "MUSELENS_ADMIN_USERNAME",
@@ -52,7 +54,7 @@ pub struct Place {
         global = true
     )]
     username: Option<String>,
-    /// 관리자 비밀번호가 든 파일
+    /// File with the password of the administrator
     #[arg(
         long,
         env = "MUSELENS_ADMIN_PASSWORD_FILE",
@@ -81,10 +83,10 @@ pub(super) fn secret(file: &Path) -> Result<String, Failure> {
         std::fs::read_to_string(file)
     };
     let text = read.map_err(|error| {
-        Failure::usage(format!(
-            "비밀번호 파일을 읽지 못했습니다: {}: {}",
-            file.display(),
-            crate::shared::show::why(&error)
+        Failure::usage(say!(
+            "The password file could not be read: {file}: {why}",
+            file = file.display(),
+            why = crate::shared::show::why(&error)
         ))
     })?;
     Ok(text.trim().to_owned())
@@ -99,9 +101,9 @@ fn holding(installed: &str) -> String {
 impl Place {
     pub(super) fn credentials(&self) -> Result<Credentials, Failure> {
         let (Some(username), Some(file)) = (&self.username, &self.password_file) else {
-            return Err(Failure::usage(
-                "관리자 이름과 비밀번호 파일이 필요합니다. 서버 컨테이너 안에서 실행하거나 --username과 --password-file을 붙이세요.",
-            ));
+            return Err(Failure::usage(say!(
+                "The name of the administrator and a password file are needed. Run it inside the container of the server, or add --username and --password-file."
+            )));
         };
         let password = match self.password.get() {
             Some(password) => password.clone(),
@@ -154,7 +156,7 @@ impl Reply {
             (401, _) | (303, Some("/login")) => Err(Failure::new(
                 Exit::Refused,
                 "signed_out",
-                "관리자 로그인이 끝났습니다. 다시 실행하세요.",
+                say!("You are signed out. Run it again."),
             )),
             // Where a page leads after it did what it was asked for.
             (303, _) => Ok(json!({"done": true})),
@@ -170,7 +172,7 @@ impl Reply {
                         format!("{}. {}", words.title, words.here().unwrap_or_default())
                     }
                     None => message
-                        .unwrap_or("서버가 받아들이지 않았습니다.")
+                        .unwrap_or(say!("The server did not accept it."))
                         .to_owned(),
                 };
                 Err(Failure::new(exit, code.unwrap_or("refused"), message)
@@ -248,7 +250,7 @@ impl Request<'_> {
         let place = &self.server.place;
         let host = if self.outside {
             place.outside.as_ref().ok_or_else(|| {
-                Failure::usage("바깥 관리 주소가 필요합니다. --outside를 붙이세요.")
+                Failure::usage(say!("The outside admin address is needed. Add --outside."))
             })?
         } else {
             place.home.as_ref().unwrap_or(&place.address)
@@ -256,11 +258,15 @@ impl Request<'_> {
         let authority = match (host.host_str(), host.port()) {
             (Some(name), Some(port)) => format!("{name}:{port}"),
             (Some(name), None) => name.to_owned(),
-            (None, _) => return Err(Failure::usage("서버 주소가 올바르지 않습니다.")),
+            (None, _) => {
+                return Err(Failure::usage(say!(
+                    "The address of the server is not valid."
+                )));
+            }
         };
         let base = place.address.as_str().trim_end_matches('/');
         let method = reqwest::Method::from_bytes(self.route.method.as_bytes())
-            .map_err(|_| Failure::unexpected("알 수 없는 요청입니다."))?;
+            .map_err(|_| Failure::unexpected(say!("Unknown request.")))?;
         let mut request = self
             .server
             .http
@@ -312,7 +318,7 @@ impl Request<'_> {
         Err(Reply { facts, ..reply }
             .done()
             .err()
-            .unwrap_or_else(|| Failure::unexpected("서버가 파일을 주지 않았습니다.")))
+            .unwrap_or_else(|| Failure::unexpected(say!("The server did not send the file."))))
     }
     async fn answer(self) -> Result<(Reply, Vec<u8>), Failure> {
         let response = tokio::time::timeout(ANSWER, self.open())
@@ -350,9 +356,9 @@ impl Request<'_> {
 }
 
 fn late() -> Failure {
-    Failure::cut_off(
-        "서버가 제때 답하지 않았습니다. 바꾸는 일이었다면 됐는지 확인한 뒤 다시 하세요.",
-    )
+    Failure::cut_off(say!(
+        "The server did not answer in time. If this was to change something, check whether it did before you try again."
+    ))
 }
 
 fn away(error: reqwest::Error) -> Failure {
@@ -369,12 +375,14 @@ fn away(error: reqwest::Error) -> Failure {
     }
     // Only without a connection is it sure that the server never heard of it.
     if error.is_connect() || error.is_builder() {
-        return Failure::away(format!(
-            "서버에 연결하지 못했습니다: {why}. 서버가 켜져 있는지, --address의 주소가 맞는지 확인하세요."
+        return Failure::away(say!(
+            "The server could not be reached: {why}. Check that it is running and that --address is right.",
+            why
         ));
     }
-    Failure::cut_off(format!(
-        "서버가 답하다가 끊겼습니다: {why}. 바꾸는 일이었다면 됐는지 확인한 뒤 다시 하세요."
+    Failure::cut_off(say!(
+        "The server was cut off while it answered: {why}. If this was to change something, check whether it did before you try again.",
+        why
     ))
 }
 
@@ -411,7 +419,9 @@ impl Server {
         let page = self.to(routes::LOGIN_PAGE).send().await?;
         let Some(token) = page.cookie(LOGIN_CSRF_COOKIE) else {
             return Err(page.done().err().unwrap_or_else(|| {
-                Failure::unexpected("이 주소는 MuseLens 서버의 관리 화면이 아닙니다.")
+                Failure::unexpected(say!(
+                    "This is not the address of the admin screens of a MuseLens server."
+                ))
             }));
         };
         let reply = self
@@ -429,18 +439,18 @@ impl Server {
                 (401, _) => Failure::new(
                     Exit::Refused,
                     "invalid_credentials",
-                    "관리자 이름이나 비밀번호가 맞지 않습니다.",
+                    say!("The name or the password of the administrator is wrong."),
                 ),
                 (429, seconds) => Failure::new(
                     Exit::Refused,
                     "too_many_attempts",
-                    "로그인을 너무 여러 번 틀렸습니다. 잠시 뒤 다시 하세요.",
+                    say!("Too many failed sign-ins. Try again in a while."),
                 )
                 .with(json!({"retry_after_seconds": seconds})),
                 _ => reply
                     .done()
                     .err()
-                    .unwrap_or_else(|| Failure::unexpected("로그인하지 못했습니다.")),
+                    .unwrap_or_else(|| Failure::unexpected(say!("Could not sign in."))),
             });
         };
         self.session = Some(Session {
@@ -450,7 +460,7 @@ impl Server {
         let known = self.to(routes::SESSION).done().await?;
         let csrf = known["csrf_token"]
             .as_str()
-            .ok_or_else(|| Failure::unexpected("로그인하지 못했습니다."))?;
+            .ok_or_else(|| Failure::unexpected(say!("Could not sign in.")))?;
         if let Some(session) = &mut self.session {
             session.csrf = csrf.to_owned();
         }

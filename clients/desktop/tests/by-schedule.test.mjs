@@ -12,12 +12,12 @@ const T = Date.parse('2026-12-29T00:00:00Z');
 function world({ due = T, unfinished = false } = {}) {
   const server = { now: T, up: true, profiles: ['one', 'two', 'three'], left: ['one', 'two', 'three'], due, passed: [] };
   const answer = () => ({
-    most: 5, now: new Date(server.now).toISOString(), others: [],
-    own: {
-      computer: 'x', name: 'Mac', removed: false, every: 'week', late: false, due_at: new Date(server.due).toISOString(),
+    most: 5, sets: 3, anywhere: true, now: new Date(server.now).toISOString(), others: [], picked: [],
+    mine: [{
+      set: 1, computer: 'x', name: 'Mac', removed: false, every: 'week', late: false, due_at: new Date(server.due).toISOString(),
       due: server.now >= server.due && server.left.length > 0,
       profiles: server.profiles.map((username, id) => ({ id, username, left: server.left.includes(username) })),
-    },
+    }],
   });
   const ask = async ({ method, body }) => {
     if (!server.up) return { status: 0 };
@@ -161,7 +161,7 @@ function sets() {
   ];
   const ask = async ({ method }) => {
     if (method === 'POST') throw new Error('nothing was missed');
-    return { status: 200, body: { most: 10, sets: 3, now: new Date(all.now).toISOString(), others: [], mine: structuredClone(mine) } };
+    return { status: 200, body: { most: 10, sets: 3, now: new Date(all.now).toISOString(), others: [], picked: [], mine: structuredClone(mine) } };
   };
   const own = { state: {}, change: (now) => Object.assign(own.state, now) };
   const all = { now: T, own, mine, begun: [], works: false, ok: true };

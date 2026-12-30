@@ -1,10 +1,11 @@
 //! Which photos are kept.
 use super::*;
+use muselens_language::say;
 
 pub(crate) fn chosen(choice: &Value) -> String {
     match choice.as_str() {
-        Some("any_trace") => "any_trace: 사람이 조금이라도 보이면 저장".into(),
-        Some("person") => "person: 사람이 분명할 때만 저장".into(),
+        Some("any_trace") => say!("any_trace: saved when any trace of a person shows").into(),
+        Some("person") => say!("person: saved only when a person is clear").into(),
         _ => text(choice),
     }
 }
@@ -12,10 +13,10 @@ pub(crate) fn chosen(choice: &Value) -> String {
 pub(crate) fn line(choice: Option<&str>, from: Option<f64>) -> Result<Option<f64>, Failure> {
     match from {
         Some(_) if choice != Some("any_trace") => {
-            Err(Failure::usage("--from은 any_trace와 함께 쓰세요."))
+            Err(Failure::usage(say!("Use --from together with any_trace.")))
         }
         Some(from) if !(0.0..=1.0).contains(&from) => {
-            Err(Failure::usage("--from은 0과 1 사이의 숫자입니다."))
+            Err(Failure::usage(say!("--from is a number between 0 and 1.")))
         }
         from => Ok(from),
     }
@@ -29,21 +30,16 @@ impl App<'_> {
             return Err(Failure::new(
                 Exit::Refused,
                 "not_known",
-                "앱이 저장할 사진의 기준을 아직 알지 못합니다. 서버에 연결된 뒤 다시 하세요.",
+                say!(
+                    "The app does not know yet which photos to save. Try again once it is connected to the server."
+                ),
             ));
         }
         self.out.tell(choice, || {
-            format!(
-                "{}{}\n최근 사진 {}장 가운데 any_trace는 {}장, person은 {}장 저장",
-                chosen(&choice["choice"]),
-                choice["note"]
+            say!("{choice}{note}\nOf the last {seen} photos, any_trace saves {trace} and person {person}", choice = chosen(&choice["choice"]), note = choice["note"]
                     .as_str()
                     .map(|note| format!("\n{note}"))
-                    .unwrap_or_default(),
-                choice["judged"]["all"],
-                choice["judged"]["any_trace"],
-                choice["judged"]["person"]
-            )
+                    .unwrap_or_default(), seen = choice["judged"]["all"], trace = choice["judged"]["any_trace"], person = choice["judged"]["person"])
         });
         Ok(())
     }
@@ -58,7 +54,7 @@ impl App<'_> {
         self.out.tell(
             &json!({"done": true, "choice": choice, "run": view["run"]}),
             || match &choice["note"] {
-                Value::Null => "했습니다. 다음 수집부터 적용됩니다.".into(),
+                Value::Null => say!("Done. It counts from the next collection.").into(),
                 note => text(note),
             },
         );
@@ -70,20 +66,20 @@ impl App<'_> {
 pub(super) fn dropped(photos: &Value) -> String {
     show::table(
         &[
-            ("점수", &|row| text(&row["score"])),
-            ("프로필", &|row| text(&row["profile"])),
-            ("포스트", &|row| text(&row["post"])),
-            ("사진", &|row| text(&row["slide"])),
-            ("본 때", &|row| text(&row["at"])),
-            ("받기", &|row| {
+            (say!("Score"), &|row| text(&row["score"])),
+            (say!("Profile"), &|row| text(&row["profile"])),
+            (say!("Post"), &|row| text(&row["post"])),
+            (say!("Photo"), &|row| text(&row["slide"])),
+            (say!("Seen at"), &|row| text(&row["at"])),
+            (say!("Save"), &|row| {
                 if row["asked"] == true {
-                    "다음 수집 때"
+                    say!("With the next collection")
                 } else {
                     "-"
                 }
                 .to_owned()
             }),
-            ("작은 그림", &|row| text(&row["file"])),
+            (say!("Small picture"), &|row| text(&row["file"])),
         ],
         photos.as_array().map_or(&[], Vec::as_slice),
     )

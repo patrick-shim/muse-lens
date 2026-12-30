@@ -1,5 +1,5 @@
 SELECT posts.status, posts.published_at_utc, states.membership_state, states.job_state,
-    $4::boolean AND posts.status <> 'complete' AND NOT posts.carousel_complete
+    posts.status <> 'complete' AND NOT posts.carousel_complete
       AND EXISTS (
           SELECT 1
           FROM library.job_posts prior

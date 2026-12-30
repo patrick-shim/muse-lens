@@ -53,8 +53,6 @@ pub(super) async fn adopt_pending_source_posts(
     job_id: Uuid,
     scan_id: i64,
     profile_id: i64,
-    ownership_skips: bool,
-    membership_ignores: bool,
 ) -> Result<()> {
     sqlx::query(include_str!(
         "../../../sql/compact/discovery/adopt_pending_source_posts.sql"
@@ -62,8 +60,6 @@ pub(super) async fn adopt_pending_source_posts(
     .bind(job_id)
     .bind(scan_id)
     .bind(profile_id)
-    .bind(ownership_skips)
-    .bind(membership_ignores)
     .execute(connection)
     .await
     .map_err(database_error)?;

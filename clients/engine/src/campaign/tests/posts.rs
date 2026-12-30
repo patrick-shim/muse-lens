@@ -92,10 +92,6 @@ async fn resume_checkpoint_drains_verified_work_before_any_required_fresh_discov
                 json!([{"pass_number":1,"next_batch_sequence":3,"reload_id":null}])
             } else { json!([]) }
         });
-        if mode == "open" {
-            claim["open_list_contract"] = json!(1);
-            claim["ownership_skip_contract"] = json!(1);
-        }
         let job = ClaimResponse::decode(claim).unwrap();
         let journal = Arc::new(
             Journal::open(root.path().canonicalize().unwrap().join("journal.json")).unwrap(),
@@ -118,16 +114,12 @@ async fn resume_checkpoint_drains_verified_work_before_any_required_fresh_discov
         let running = json!({"job_id":job.job_id,"campaign_id":job.campaign_id,
                 "state":"running","browser_sealed":false,"terminal":false,"processing":processing});
         let worklist = |closed| {
-            let mut list = json!({
+            json!({
                 "job_id":job.job_id,"run_id":job.run_id,"fence_generation":job.fence_generation,
-                "scope_total":1,"history_terminal_count":0,"coverage_closed":closed,"unresolved_count":0,
+                "scope_total":1,"history_terminal_count":0,"ownership_skipped_count":0,"acquisition_skipped_count":0,"coverage_closed":closed,"unresolved_count":0,
                 "next_after_post_id":null,"posts":[{"post_id":1,"shortcode":CODE,
                     "canonical_url":URL,"discovery_position":1,"membership_state":"verified"}]
-            });
-            if mode == "open" {
-                list["ownership_skipped_count"] = json!(0);
-            }
-            list
+            })
         };
         let mut found = worklist(mode == "closed");
         if mode == "open" {
@@ -371,8 +363,7 @@ async fn membership_ignores_visit_missing_registered_members_and_close_all_433_w
     };
     const PROFILE: &str = "fixture_profile";
     let root = private_fixture();
-    let mut job = job(Uuid::new_v4());
-    job.post_skip_contract = Some(2);
+    let job = job(Uuid::new_v4());
     let journal =
         Arc::new(Journal::open(root.path().canonicalize().unwrap().join("journal.json")).unwrap());
     journal
@@ -438,7 +429,7 @@ async fn membership_ignores_visit_missing_registered_members_and_close_all_433_w
             "skip_stage":skip.stage,"skip_reason":skip.reason})));
     for (page, posts) in rows.chunks(200).enumerate() {
         replies.push(Reply::Json(200,json!({"job_id":job.job_id,"run_id":job.run_id,"fence_generation":job.fence_generation,
-                "scope_total":433,"history_terminal_count":0,"coverage_closed":false,"unresolved_count":0,
+                "scope_total":433,"history_terminal_count":0,"ownership_skipped_count":0,"acquisition_skipped_count":0,"coverage_closed":false,"unresolved_count":0,
                 "next_after_post_id":if page<2 {Some((page+1)*200)}else{None},"acquisition_skipped_count":30,"posts":posts})));
     }
     replies.push(Reply::Json(
@@ -744,8 +735,7 @@ async fn acquisition_skips_continue_past_six_media_failures_and_close_the_origin
     use crate::instagram::browser::scripts;
     const PROFILE: &str = "fixture_profile";
     let root = private_fixture();
-    let mut job = job(Uuid::new_v4());
-    job.post_skip_contract = Some(1);
+    let job = job(Uuid::new_v4());
     let journal =
         Arc::new(Journal::open(root.path().canonicalize().unwrap().join("journal.json")).unwrap());
     journal
@@ -779,7 +769,7 @@ async fn acquisition_skips_continue_past_six_media_failures_and_close_the_origin
         ));
         replies.push(Reply::Json(200, running.clone()));
     }
-    replies.push(Reply::Json(200,json!({"job_id":job.job_id,"run_id":job.run_id,"fence_generation":job.fence_generation,"scope_total":6,"history_terminal_count":0,"coverage_closed":true,"unresolved_count":0,"next_after_post_id":null,"acquisition_skipped_count":6,"posts":codes.iter().enumerate().map(|(i,code)|json!({"post_id":i+1,"shortcode":code,"canonical_url":format!("https://www.instagram.com/p/{code}/"),"discovery_position":i+1,"membership_state":"verified","acquisition_skipped":true,"skip_stage":"carousel","skip_reason":"carousel_incomplete"})).collect::<Vec<_>>()})));
+    replies.push(Reply::Json(200,json!({"job_id":job.job_id,"run_id":job.run_id,"fence_generation":job.fence_generation,"scope_total":6,"history_terminal_count":0,"ownership_skipped_count":0,"acquisition_skipped_count":0,"coverage_closed":true,"unresolved_count":0,"next_after_post_id":null,"acquisition_skipped_count":6,"posts":codes.iter().enumerate().map(|(i,code)|json!({"post_id":i+1,"shortcode":code,"canonical_url":format!("https://www.instagram.com/p/{code}/"),"discovery_position":i+1,"membership_state":"verified","acquisition_skipped":true,"skip_stage":"carousel","skip_reason":"carousel_incomplete"})).collect::<Vec<_>>()})));
     replies.push(Reply::Json(200, json!({"status":"processing"})));
     let peer = Peer::start(replies, Uuid::new_v4()).await;
     let mut lease = Lease::start(

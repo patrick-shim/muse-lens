@@ -5,8 +5,9 @@ mod app;
 mod server;
 mod shared;
 
+use muselens_language::say;
 use muselens_terminal::{
-    korean,
+    Speech, help,
     outcome::{self, Failure},
 };
 pub use outcome::{Exit, Out};
@@ -16,30 +17,34 @@ use clap::{CommandFactory, FromArgMatches, error::ErrorKind};
 use serde_json::json;
 use std::{ffi::OsString, path::Path, time::Instant};
 
-/// 화면 없이 MuseLens의 서버와 앱을 쓰고 지켜봅니다.
+/// Use and watch the server and the app of MuseLens without a screen.
 ///
-/// 끝날 때의 값: 0 됨, 1 거절되거나 실패, 2 잘못 적음, 3 연결되지 않음, 4 주인이 정해야 함, 5 기다리다 시간이 다 됨.
+/// How it ends: 0 done, 1 refused or failed, 2 written wrongly, 3 not reachable, 4 the owner has
+/// to decide, 5 waited too long.
 #[derive(clap::Parser)]
 #[command(name = "muselens", version = muselens_core::BOTH_LINE.as_str())]
 struct Cli {
-    /// 답을 한 줄에 JSON 하나로
+    /// Answer with one JSON object per line
     #[arg(long, global = true)]
     json: bool,
+    #[command(flatten)]
+    _speech: Speech,
     #[command(subcommand)]
     part: Part,
 }
 
 #[derive(clap::Subcommand)]
 enum Part {
-    /// 서버의 관리 화면에서 하는 일
+    /// What the admin screens of the server do
     Server(Box<server::ServerArguments>),
-    /// 이 컴퓨터의 앱에서 하는 일
+    /// What the app on this computer does
     App(Box<app::AppArguments>),
-    /// 함께 들어 있는 다른 사람의 소프트웨어와 라이선스
+    /// Software of others that comes with it, and its licenses
     Licenses,
-    /// 누르던 명령을 Tab으로 마저 적게 하기. 나온 글을 셸의 설정에 넣습니다. zsh 예: source <(muselens completions zsh)
+    /// Let Tab complete commands. Put what it prints into the settings of your shell. For
+    /// zsh: source <(muselens completions zsh)
     Completions {
-        /// 쓰는 셸
+        /// Your shell
         #[arg(value_enum)]
         shell: clap_complete::Shell,
     },
@@ -82,8 +87,9 @@ fn path(matches: &clap::ArgMatches) -> String {
 
 pub async fn run(arguments: impl IntoIterator<Item = OsString>, out: Out) -> Exit {
     let arguments: Vec<OsString> = arguments.into_iter().collect();
+    Speech::hear(&arguments);
     let json = outcome::wants_json(&arguments);
-    let parsed = korean::spoken(Cli::command())
+    let parsed = help::spoken(Cli::command())
         .try_get_matches_from(arguments)
         .and_then(|matches| Ok((path(&matches), Cli::from_arg_matches(&matches)?)));
     let (path, cli) = match parsed {
@@ -94,12 +100,12 @@ pub async fn run(arguments: impl IntoIterator<Item = OsString>, out: Out) -> Exi
             } else if error.use_stderr() {
                 // A program that asked for JSON gets it, also when it wrote the command wrongly.
                 out.as_json(json);
-                out.fail(&Failure::usage(korean::wrong(&error)));
+                out.fail(&Failure::usage(help::wrong(&error)));
                 if !json {
-                    if let Some(usage) = korean::usage(&error) {
-                        eprintln!("쓰는 법: {usage}");
+                    if let Some(usage) = help::usage(&error) {
+                        eprintln!("{}", say!("Usage: {usage}", usage = usage));
                     }
-                    eprintln!("--help를 붙이면 설명을 봅니다.");
+                    eprintln!("{}", say!("Add --help for an explanation."));
                 }
             } else {
                 let _ = error.print();
@@ -171,6 +177,11 @@ mod tests {
     }
 
     #[test]
+    fn every_help_is_translated() {
+        assert_eq!(help::untranslated(&Cli::command()), [""; 0]);
+    }
+
+    #[test]
     fn no_help_has_english_that_clap_wrote() {
         fn look(command: &mut clap::Command) {
             let told = command.render_long_help().to_string();
@@ -191,7 +202,7 @@ mod tests {
                 }
             }
         }
-        look(&mut korean::spoken(Cli::command()));
+        look(&mut help::spoken(Cli::command()));
     }
 
     #[test]

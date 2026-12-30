@@ -81,7 +81,7 @@ async fn discovery_bottom_case(case: DiscoveryBottomCase) {
             200,
             json!({
                 "job_id":job.job_id,"run_id":job.run_id,"fence_generation":job.fence_generation,
-                "scope_total":codes.len(),"history_terminal_count":0,"next_after_post_id":null,
+                "scope_total":codes.len(),"history_terminal_count":0,"ownership_skipped_count":0,"acquisition_skipped_count":0,"next_after_post_id":null,
                 "coverage_closed":false,"unresolved_count":0,
                 "posts":codes.iter().enumerate().map(|(index,code)|json!({
                     "post_id":index+1,"shortcode":code,

@@ -27,6 +27,7 @@ use crate::{
     },
 };
 use client::{Place, Server};
+use muselens_language::say;
 use muselens_terminal::{Consent, Pages};
 use std::path::PathBuf;
 
@@ -34,7 +35,7 @@ use std::path::PathBuf;
 pub struct ServerArguments {
     #[command(flatten)]
     place: Place,
-    /// 서버가 기록 파일을 두는 폴더
+    /// Folder where the server keeps its logs
     #[arg(long, env = "MUSELENS_LOGS_DIR", hide_env_values = true, global = true)]
     pub(crate) logs_folder: Option<PathBuf>,
     #[command(subcommand)]
@@ -43,76 +44,82 @@ pub struct ServerArguments {
 
 #[derive(clap::Subcommand)]
 enum Command {
-    /// 서버와 DB가 살아 있는지
+    /// Whether the server and its database are alive
     Health,
-    /// 지금 수집 중인 일, 기다리는 일, 오늘 결과, 문제
+    /// What is being collected, what waits, the results of today and problems
     Status(watch::Watch),
-    /// 서버, DB, NAS, 백업, 컴퓨터, 기다리는 까닭, 버전, 최근 오류를 한 번에 점검하기. 서버가 답하지 않아도 기록에서 까닭을 찾습니다
+    /// Check the server, the database, the NAS, the backup, the computers, what they wait
+    /// for, the version and recent errors at once. When the server does not answer, it looks
+    /// for the reason in the logs
     Report,
-    /// 한눈에 보는 수와 최근 작업
+    /// The numbers at a glance and the last collections
     Overview,
-    /// 프로필
+    /// Profiles
     #[command(subcommand)]
     Profiles(Profiles),
-    /// 수집 작업
+    /// Collections
     #[command(subcommand)]
     Jobs(jobs::Jobs),
-    /// 수집 기준 문서
+    /// The document of collecting rules
     #[command(subcommand)]
     Config(setup::Config),
-    /// 연결된 컴퓨터
+    /// Connected computers
     #[command(subcommand)]
     Computers(computers::Computers),
-    /// 앱들의 설정. 서버가 지키고, 앱이 받아 씁니다
+    /// Settings of the apps. The server keeps them and the apps follow
     #[command(subcommand)]
     AppSettings(app_settings::AppSettings),
-    /// 하루 한도의 단계(보수, 중간, 공격적)와 오늘 센 수. 모든 컴퓨터에 함께 적용됩니다
+    /// The level of the daily limit (careful, medium, aggressive) and what was counted today.
+    /// It holds for all computers together
     Speed(speed::Speed),
-    /// 하루 중 받는 시간(서버의 시간대). 모든 컴퓨터에 적용됩니다
+    /// Collecting hours, in the time zone of the server. They hold for all computers
     Hours(HoursChange),
-    /// 저장할 사진: any_trace는 사람이 조금이라도 보이면, person은 사람이 분명할 때만
+    /// Photos to save: any_trace when any trace of a person shows, person only when a person
+    /// is clear
     PhotoChoice(speed::PhotoChoice),
-    /// 사진 저장소
+    /// Photo storage
     #[command(subcommand)]
     Storage(setup::Storage),
-    /// 데이터베이스 연결
+    /// Connection to the database
     #[command(subcommand)]
     Database(database::Database),
-    /// 갤러리: 사진 찾아보기, 저장하기, 캡션 고치기
+    /// Gallery: find photos, save them, edit captions
     #[command(subcommand)]
     Gallery(gallery::Gallery),
-    /// 중복 정리: 똑같은 사진과 비슷한 사진
+    /// Duplicates: photos that are the same or look alike
     #[command(subcommand)]
     Duplicates(cleanup::Duplicates),
-    /// 휴지통: 옮긴 사진 보기와 되돌리기
+    /// Trash: see what was moved there and put it back
     #[command(subcommand)]
     Trash(cleanup::Trash),
-    /// NAS 확인: NAS에서 더하거나 지우거나 이름을 바꾼 사진에 DB를 맞추기
+    /// Check of the NAS: bring the database in line with photos that were added, deleted or
+    /// renamed on the NAS
     #[command(subcommand)]
     Archive(archive::Archive),
-    /// 저장된 사진 목록, 새것부터
+    /// Saved photos, newest first
     Photos {
-        /// 이 번호보다 앞의 것
+        /// Those before this number
         #[arg(long)]
         before: Option<u64>,
         #[command(flatten)]
         pages: Pages,
     },
-    /// 누가 무엇을 바꾸었는지
+    /// Who changed what
     Audit,
-    /// 점검하려고 모든 일을 멈추거나 다시 시작
+    /// Stop all work for maintenance, or start it again
     #[command(subcommand)]
     Maintenance(setup::Maintenance),
-    /// 알림을 받는 휴대폰. 켜기는 그 휴대폰에서 진행 화면으로 합니다
+    /// Phones that get alarms. To turn them on, use the progress screen on the phone
     #[command(subcommand)]
     Phones(phones::Phones),
-    /// 관리자 비밀번호
+    /// Password of the administrator
     #[command(subcommand)]
     Password(password::Password),
-    /// 서버의 새 버전
+    /// New versions of the server
     #[command(subcommand)]
     Update(setup::Update),
-    /// 서버의 경고와 오류, 오류 직전의 기록. 서버 컨테이너 안에서 실행합니다. 나머지는 컨테이너의 출력에 있습니다
+    /// Warnings and errors of the server, with the records just before an error. Runs inside
+    /// the container of the server. The rest is in the output of the container
     Logs(Logs),
 }
 
@@ -120,16 +127,16 @@ enum Command {
 enum Profiles {
     #[command(flatten)]
     Common(ProfileCommand),
-    /// 순서, 가중치, 따로 정한 기준까지 모두 보기
+    /// Show everything, also the order, the weight and own rules
     Records {
-        /// 프로필 이름, 여럿도 됩니다. 적지 않으면 모두
+        /// Names of profiles, also several. When left out, all of them
         names: Vec<String>,
     },
-    /// 순서, 가중치, 따로 정한 기준 바꾸기
+    /// Change the order, the weight or own rules
     Settings(profiles::Settings),
-    /// 등록 지우기. 사진과 기록은 남습니다
+    /// Delete the registration. Photos and records stay
     Delete {
-        /// 프로필 이름, 여럿도 됩니다
+        /// Names of profiles, also several
         names: Vec<String>,
         #[command(flatten)]
         yes: Consent,
@@ -142,7 +149,9 @@ pub async fn run(arguments: ServerArguments, out: &Out) -> Done {
         // These need no session.
         Command::Logs(logs) => {
             let folder = arguments.logs_folder.ok_or_else(|| {
-                Failure::usage("서버 컨테이너 안에서 실행하거나 --logs-folder를 붙이세요.")
+                Failure::usage(say!(
+                    "Run it inside the container of the server, or add --logs-folder."
+                ))
             })?;
             return logs::run(logs, &folder, out, |_| false).await;
         }
@@ -209,30 +218,32 @@ fn overview(stats: &serde_json::Value) -> String {
     let jobs = stats["recent_jobs"].as_array().cloned().unwrap_or_default();
     let table = show::table(
         &[
-            ("작업", &|row| show::text(&row["id"])),
-            ("프로필", &|row| show::text(&row["username"])),
-            ("상태", &jobs::state),
-            ("만든 때", &|row| show::text(&row["created_at"])),
+            (say!("Collection"), &|row| show::text(&row["id"])),
+            (say!("Profile"), &|row| show::text(&row["username"])),
+            (say!("State"), &jobs::state),
+            (say!("Made at"), &|row| show::text(&row["created_at"])),
         ],
         &jobs,
     );
     let counts = show::named(
         stats,
         &[
-            ("켜 둔 프로필", "enabled_profiles"),
-            ("등록된 컴퓨터", "enabled_agents"),
-            ("연결된 컴퓨터", "online_agents"),
-            ("끝나지 않은 작업", "active_jobs"),
-            ("컴퓨터가 답하지 않는 작업", "expired_leases"),
+            (say!("Profiles that are on"), "enabled_profiles"),
+            (say!("Registered computers"), "enabled_agents"),
+            (say!("Connected computers"), "online_agents"),
+            (say!("Collections that have not ended"), "active_jobs"),
+            (
+                say!("Collections whose computer does not answer"),
+                "expired_leases",
+            ),
         ],
     );
-    format!("{counts}\n[최근 작업]\n{table}")
+    say!("{counts}\n[Last collections]\n{table}", counts, table)
 }
 
 async fn health(server: &Server, out: &Out) -> Done {
     let alive = server.to(routes::HEALTH).done().await?;
     server.to(routes::READY).done().await?;
-    // An older server does not tell its build and commit.
     let facts = serde_json::json!({
         "version": alive["version"],
         "build": alive["build"],
@@ -243,12 +254,15 @@ async fn health(server: &Server, out: &Out) -> Done {
         "ready": true,
     });
     out.tell(&facts, || {
-        let mut told = format!("정상입니다. 버전 {}", show::text(&facts["version"]));
+        let mut told = say!(
+            "It is well. Version {version}",
+            version = show::text(&facts["version"])
+        );
         for (name, key) in [
-            ("빌드", "build"),
-            ("커밋", "commit"),
+            (say!("Build"), "build"),
+            (say!("Commit"), "commit"),
             ("DB", "database"),
-            ("만든 때", "made"),
+            (say!("Made at"), "made"),
         ] {
             if !facts[key].is_null() {
                 told += &format!(", {name} {}", show::text(&facts[key]));

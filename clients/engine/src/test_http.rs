@@ -28,7 +28,9 @@ pub fn claim(campaign: Uuid) -> muselens_core::contracts::jobs::ClaimResponse {
         "profile": {"id": 1, "username": "fixture_profile", "folder": "fixture_profile"},
         "configuration": configuration,
         "head_sync": {"generation": 0, "bootstrap_status": "anchor_missing", "anchors": []},
-        "execution_contract": "client_analysis_v1"
+        "execution_contract": "client_analysis_v1",
+        "ownership_skip_contract": 1, "post_skip_contract": 2, "open_list_contract": 1,
+        "covered_posts": [], "known_posts": [],
     }))
     .unwrap()
 }
