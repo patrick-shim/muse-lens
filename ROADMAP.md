@@ -171,7 +171,8 @@
 
 ## 0.00.91~1.00.00 마지막 점검과 정식 게시
 
-- 긴 시험(7시간, 72시간)과 설치 안내서
+- 긴 시험(7시간, 72시간)과 설치 안내서. [x] 긴 시험의 도구와 보고: `bash tests/soak/long.sh --hours 7`
+  ([tests/soak](tests/soak/README.md)). 본시험은 1.00.00 직전에
 - 코드에 박힌 설정값 0개 확인. 남은 것은 없고, 다시 들어오면 `scripts/tidy.mjs`가 막음
   - 처음 권하는 캡션 모델, 이 컴퓨터의 Ollama 주소, 인스타그램이 막은 뒤 쉬는 시간은 앱이 서버에서
     받음(`muselens server app-settings`의 `caption_model`, `ollama_address`, `limit_rest_hours`).

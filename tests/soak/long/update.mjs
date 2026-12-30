@@ -1,5 +1,6 @@
 // An update while photos are on their way: of the server, of the app, and of both one after the other.
-import { until } from '../world/waiting.mjs';
+// The app is replaced as by somebody who installs it by hand, and who has the work go on afterwards.
+// That its own updater gives the work back first and takes it up by itself has tests in the app.
 
 export async function updated({ site, server, app, captions, account }, what, next) {
   site.open(account, Array.from({ length: 8 }, () => ['person', 'person']));
@@ -10,8 +11,8 @@ export async function updated({ site, server, app, captions, account }, what, ne
     await app.update(next);
     // The system starts the program for captions again, by now the one of this version.
     captions.kill();
-    // Nobody presses anything.
-    await until('the work to go on after the update', 180, async () => ['working', 'done'].includes((await app.status()).run.state));
+    await app.reached(({ state }) => ['paused', 'waiting', 'working'].includes(state), 'the work of before the update', 60);
+    if ((await app.status()).run.state === 'paused') await app.ask(['resume']);
   }
   await app.settle(account);
   // What the earlier version saved is known to this one.

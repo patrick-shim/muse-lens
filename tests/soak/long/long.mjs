@@ -40,6 +40,8 @@ export async function long(world, { hours, path, scenarios, seed, stopping }) {
       // Its photos stay. With work that nobody could finish it cannot go, and is only left alone.
       await app.run(['profiles', 'archive', old]);
       site.retire(old);
+      // Or a scenario that is only about another one would leave its first posts missing.
+      await app.finish('collect', name);
     }
   };
   const settled = async () => {
@@ -58,7 +60,7 @@ export async function long(world, { hours, path, scenarios, seed, stopping }) {
       'captions.txt': captions.said,
     });
   };
-  /** All is switched on again, the work that was begun is brought to its end, and new profiles come. */
+  /** All is switched on again, and the work that was begun is brought to its end. */
   const mend = async () => {
     site.mend();
     for (const model of captions.models) Object.assign(model, { slow: 150, useless: 0 });
@@ -70,10 +72,11 @@ export async function long(world, { hours, path, scenarios, seed, stopping }) {
     await captions.start();
     for (const account of accounts) {
       await server.restedFor(25, true);
+      // It may have gone on by itself by now, or stand still and wait for somebody.
+      await app.run(['wait', '--timeout', '600'], { seconds: 660 });
       await app.finish('collect', account).catch((error) => tell(`   ${account} stays as it is: ${error.message.split('\n')[0]}`));
     }
     await app.run(['stop']);
-    await newFaces([...accounts]);
   };
 
   /** One thing that is done, and whether all is right after it. */
@@ -103,9 +106,11 @@ export async function long(world, { hours, path, scenarios, seed, stopping }) {
       try {
         if (++failedInARow > TRIES) throw new Error(`${TRIES} turns in a row failed`);
         await mend();
-        // What is wrong only because the work was cut off is right by now. What is not, stays in the report.
+        // What was not saved only because the work was cut off is there by now. What is wrong still, or was after work that had ended, stays in the report.
         const { all, photos } = await settled();
         Object.assign(one, { photos, mended: true, wrong: [...new Set([...(error.wrong ?? []), ...all.filter((each) => !run.turns.some(({ wrong }) => wrong?.includes(each)))])] });
+        // What the failure left behind in these profiles shall not trouble the next turns.
+        await newFaces([...accounts]);
       } catch (again) {
         run.stopped = `${name} 뒤에 되돌리지 못했습니다. ${again.message.split('\n')[0]}`;
         tell(`   it cannot go on: ${again.message}`);
