@@ -238,7 +238,7 @@ test('a new version says that it runs, and that it works once the server answere
   assert.equal(existsSync(join(a.folder, 'works')), false);
   a.updater.connected();
   assert.equal(readFileSync(join(a.folder, 'works'), 'utf8'), '160');
-  await until(() => a.calls().some((c) => c.endsWith(' 160 --resume')));
+  await until(() => a.calls().some((c) => c.endsWith(' 160 --resume --hidden')));
   a.updater.close();
   assert.equal(existsSync(join(a.folder, 'closed')), false);
 
@@ -372,4 +372,14 @@ test('nothing is asked before this computer is connected', (t) => {
   none.look();
   assert.equal(none.view(), undefined);
   assert.deepEqual(a.calls(), []);
+});
+
+test('the window that the owner pressed in comes back, also when it was put away meanwhile', async (t) => {
+  const a = app(t, { visible: true, work: 'captions' });
+  a.updater.answered(ready);
+  a.updater.install();
+  a.at.visible = false;
+  a.at.work = 'none';
+  await until(() => (a.updater.consider(), a.at.quits));
+  assert.match(a.calls().at(-1), / 160$/);
 });

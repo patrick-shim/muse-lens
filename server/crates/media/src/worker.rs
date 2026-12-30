@@ -49,8 +49,6 @@ use muselens_postgres::{
 };
 use sqlx::PgPool;
 use std::{
-    collections::BTreeMap,
-    ffi::OsString,
     ops::AsyncFnMut,
     sync::{
         Arc,

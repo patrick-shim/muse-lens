@@ -1,7 +1,7 @@
 use super::running::{start_until_ready, unless_stuck};
 use super::{invalid_command_event, runtime_failure_event};
 use muselens_core::{Error, ErrorKind, base::retry::Backoff};
-use std::{ffi::OsString, time::Duration};
+use std::time::Duration;
 use tokio::sync::{Notify, watch};
 
 #[tokio::test]

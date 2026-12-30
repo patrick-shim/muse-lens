@@ -91,6 +91,8 @@ export class Updater {
   #cannot: { why: Problem; until: number } | undefined;
   /** The build that the owner clicked. The click counts for no other one. */
   #wanted: number | undefined;
+  /** The window was there when the owner pressed. It may be put away while work still ends. */
+  #watched = false;
   #installing = false;
   #closed = false;
   #nextLook = 0;
@@ -123,8 +125,9 @@ export class Updater {
     if (!existsSync(this.#file('trial.json'))) return;
     this.#trial = read<{ build: number }>(this.#file('trial.json'))?.build === this.#needs.build;
     this.#note('running', String(process.pid));
-    // After a power cut nobody else decides about the trial. Otherwise this ends at once.
-    this.#start(['--resume']).on('error', console.error);
+    // After a power cut nobody else decides about the trial, and nobody waits for a window.
+    // Otherwise this ends at once.
+    this.#start(['--resume', '--hidden']).on('error', console.error);
   }
 
   start(every = MINUTE / 2, first = MINUTE) {
@@ -168,6 +171,7 @@ export class Updater {
   /** The owner does not want to wait for a good moment. */
   install() {
     this.#wanted = this.#offer?.build;
+    this.#watched = this.#needs.visible();
     this.consider();
   }
 
@@ -414,7 +418,7 @@ export class Updater {
     };
     try {
       const pressed = this.#wanted === this.#offer?.build;
-      const helper = this.#start(this.#needs.visible() && (pressed || !this.#needs.startsAway()) ? [] : ['--hidden']);
+      const helper = this.#start((pressed ? this.#watched : this.#needs.visible() && !this.#needs.startsAway()) ? [] : ['--hidden']);
       this.#cannot = undefined;
       const refused = () => failed('cannot_move');
       helper.once('error', (error) => failed(reason(error), error));
