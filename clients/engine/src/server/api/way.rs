@@ -2,8 +2,11 @@
 //!
 //! No authority vouches for the key of a server at home. The server shows with what both know of
 //! the key of this computer that the key of the connection is its own, see `server_identity` in
-//! the core. Only then the key of this computer goes out. A server from before takes the beginning
-//! of the encryption for a request that it cannot read, and refuses it at once, so this app still works with one that went back.
+//! the core. Only then the key of this computer goes out.
+//!
+//! Without encryption nothing but the question for the version goes to another computer, or
+//! whoever stands between could say that the server cannot encrypt. A server on this computer is
+//! reached either way.
 use super::*;
 use muselens_core::{
     base::security::random_bytes,
@@ -37,6 +40,8 @@ pub(super) struct Way {
     /// Whom the server has to know. Without it, or with an address that has a certificate of its
     /// own, everything goes as the address says.
     known: Option<(Uuid, String)>,
+    /// What goes to the server never leaves this computer.
+    here: bool,
     now: tokio::sync::Mutex<Now>,
 }
 enum Now {
@@ -82,6 +87,8 @@ impl Way {
             plain: built(Client::builder())?,
             known: known.filter(|_| secure.is_some()),
             secure,
+            // The long test runs on one computer and has to show that nothing goes without.
+            here: !cfg!(feature = "soak") && is_here(server),
             server: server.to_owned(),
             now: tokio::sync::Mutex::new(Now::Unasked),
         })
@@ -93,8 +100,18 @@ impl Way {
         if let Some(key) = key {
             let (_, client) = opened(Some(key))?;
             way.now = tokio::sync::Mutex::new(Now::Encrypted(client));
+        } else if way.must_encrypt().is_err() {
+            // An app from before made it without encryption. A new one is made with it.
+            return Err(Error::new(Kind::ConnectionExpired));
         }
         Ok(way)
+    }
+    /// The refusal to go on without encryption, where that is not allowed.
+    fn must_encrypt(&self) -> Result<()> {
+        if self.here || self.secure.is_none() {
+            return Ok(());
+        }
+        Err(Error::new(Kind::ServerTooOld))
     }
     /// For a computer that brings a code: encrypted, if the server can do that. Nobody vouches for
     /// its key, but whoever only listens hears nothing.
@@ -109,13 +126,13 @@ impl Way {
         };
         match self.said(&client, PATH, &nobody).await {
             Ok(_) => *self.now.lock().await = Now::Encrypted(client),
-            Err(Not::Able) => {}
+            Err(Not::Able) => self.must_encrypt()?,
             Err(not) => return Err(not.error()),
         }
         Ok(())
     }
     /// What the server offers to a computer that asks, and the key of its connection. Nobody
-    /// vouches for the key yet: the digits do. None from a server that cannot encrypt.
+    /// vouches for the key yet: the digits do. None from one on this computer that cannot encrypt.
     pub(super) async fn offered(&self) -> Result<Option<(NumberOffers, ServerKeyHash)>> {
         if self.secure.is_none() {
             return Ok(None);
@@ -124,7 +141,7 @@ impl Way {
         let (seen, client) = opened(None)?;
         let answer = match self.said(&client, OFFERS, &json!({})).await {
             Ok((answer, _)) => answer,
-            Err(Not::Able) => return Ok(None),
+            Err(Not::Able) => return self.must_encrypt().map(|()| None),
             Err(not) => return Err(not.error()),
         };
         let offers = read_answer(answer).map_err(|_| away())?;
@@ -132,24 +149,30 @@ impl Way {
     }
     /// The beginning of a request. Nothing secret went out when this fails.
     pub(super) async fn request(&self, method: Method, path: &str) -> Result<RequestBuilder> {
-        let plain = |method| self.plain.request(method, format!("{}{path}", self.server));
+        let plain = |method| {
+            // The version is for anyone, and says why a server is too old.
+            if path != PROBE {
+                self.must_encrypt()?;
+            }
+            Ok(self.plain.request(method, format!("{}{path}", self.server)))
+        };
         let came = std::time::Instant::now();
         let mut now = self.now.lock().await;
         let Some((computer, credential)) = &self.known else {
-            return Ok(match &*now {
-                Now::Encrypted(client) => client.request(method, self.encrypted(path)),
+            return match &*now {
+                Now::Encrypted(client) => Ok(client.request(method, self.encrypted(path))),
                 _ => plain(method),
-            });
+            };
         };
         if let Now::Plain(since) = &*now
             && since.elapsed() < AGAIN
         {
-            return Ok(plain(method));
+            return plain(method);
         }
         if !matches!(&*now, Now::Encrypted(_)) {
             // No key goes along with it, so a server that can show nothing now answers it too.
             if path == PROBE {
-                return Ok(plain(method));
+                return plain(method);
             }
             // Whoever waited here meanwhile hears the same, and not one after the other.
             if let Now::Failed(at, error) = &*now
@@ -161,7 +184,7 @@ impl Way {
                 Ok(shown) => *now = Now::Encrypted(shown.client),
                 Err(Not::Able) => {
                     *now = Now::Plain(std::time::Instant::now());
-                    return Ok(plain(method));
+                    return plain(method);
                 }
                 Err(not) => {
                     let error = not.error();
@@ -187,7 +210,8 @@ impl Way {
         };
         match self.shown(*computer, credential).await {
             Ok(shown) if shown.has_screens => Ok((secure, Some(shown.key))),
-            Ok(_) | Err(Not::Able) => Ok((&self.server, None)),
+            Ok(_) => Ok((&self.server, None)),
+            Err(Not::Able) => self.must_encrypt().map(|()| (&*self.server, None)),
             Err(not) => Err(not.error()),
         }
     }
@@ -271,6 +295,16 @@ fn secure(server: &str) -> Result<Option<String>> {
             _ => None,
         },
     )
+}
+/// Whether the address is one of this computer itself.
+fn is_here(server: &str) -> bool {
+    let url = reqwest::Url::parse(server).ok();
+    url.as_ref()
+        .and_then(|url| url.host_str())
+        .is_some_and(|host| {
+            let ip = host.trim_matches(['[', ']']).parse::<std::net::IpAddr>();
+            host == "localhost" || ip.is_ok_and(|ip| ip.is_loopback())
+        })
 }
 /// A client that talks with one server only: the one with `key`, or else the first that it meets.
 fn opened(key: Option<ServerKeyHash>) -> Result<(Arc<OnlyOne>, Client)> {
