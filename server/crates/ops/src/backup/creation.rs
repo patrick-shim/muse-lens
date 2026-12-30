@@ -116,7 +116,7 @@ async fn create_set(settings: &DeploymentSettings, origin: Origin) -> Result<Mad
     let unverified_sets = match origin {
         // Beside a copy that still runs the next one removes them.
         Origin::Schedule | Origin::Update if alone.is_ok() => {
-            retention::retain_newest(&directory, &verified, settings.backup_keep)?
+            retention::thin_out(&directory, &verified, settings.backup_keep)?
         }
         _ => 0,
     };

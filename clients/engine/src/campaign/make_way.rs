@@ -39,7 +39,7 @@ impl MakeWay {
     /// Before a claim: an error when the server is too old for this app, or did not answer. The
     /// server says itself when the app is too old for it.
     pub async fn agree(&self, api: &ApiClient) -> Result<()> {
-        // Every server speaks the first one, so there is nothing to ask.
+        // Only in tests, whose servers have prepared answers.
         if self.speaks.accepts_from <= Contract::default().number {
             return Ok(());
         }
