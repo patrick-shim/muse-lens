@@ -1,11 +1,8 @@
 //! Exact observed carousel closure, independent of photo transfer and processing. The slides
 //! that the owner removed since then keep their records and photos.
 use crate::{
-    base::{
-        idempotency::{self, Mutation, MutationIdentity, ReplayDecoration},
-        leases::{self, LeaseIdentity},
-    },
-    collection::post_requests::post_digest,
+    base::idempotency::Mutation,
+    collection::post_requests::PostCall,
     photos::{
         carousel_kind_correction::effective_first_video, carousel_reopen_bound::approved_count,
     },
@@ -29,27 +26,9 @@ pub(crate) async fn seal(
     request: &PostSealRequest,
 ) -> Result<MutationReply<PostSealResponse>> {
     request.validate()?;
-    let digest = post_digest("post.seal", job_id, shortcode, request)?;
-    let mutation = MutationIdentity {
-        agent_id,
-        request_id,
-        operation: "post.seal",
-        request_sha256: &digest,
-    };
-    let mut transaction = match leases::begin_writable(
-        pool,
-        &mutation,
-        ReplayDecoration::Duplicate,
-        LeaseIdentity {
-            job_id,
-            agent_id,
-            run_id: request.run_id,
-            lease_token: &request.lease_token,
-            fence_generation: request.fence_generation,
-        },
-    )
-    .await?
-    {
+    let ids = (job_id, agent_id, request_id);
+    let call = PostCall::new("post.seal", ids, shortcode, request)?;
+    let mut transaction = match call.begin(pool).await? {
         Mutation::Fresh(transaction) => transaction,
         Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
     };
@@ -213,7 +192,7 @@ pub(crate) async fn seal(
         expected_assets: i64::from(count),
         duplicate: false,
     };
-    idempotency::accept(transaction, &mutation, response).await
+    call.accept(transaction, response).await
 }
 
 /// The job has something of a slide that its owner removed. A photo that did not come yet never

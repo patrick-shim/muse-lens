@@ -2,10 +2,9 @@
 use crate::{
     base::{
         audit::{AuditEvent, record},
-        idempotency::{self, Mutation, MutationIdentity, ReplayDecoration},
-        leases::{self, LeaseIdentity},
+        idempotency::Mutation,
     },
-    collection::post_requests::post_digest,
+    collection::post_requests::PostCall,
     photos::{
         carousel_kind_correction::effective_first_video,
         carousel_reopen_bound::approved_count,
@@ -144,27 +143,9 @@ impl Posts for PostRepository {
         request: &PostSkipRequest,
     ) -> Result<MutationReply<PostSkipResponse>> {
         request.validate()?;
-        let digest = post_digest("post.skip", job_id, shortcode, request)?;
-        let mutation = MutationIdentity {
-            agent_id,
-            request_id,
-            operation: "post.skip",
-            request_sha256: &digest,
-        };
-        let mut tx = match leases::begin_writable(
-            &self.pool,
-            &mutation,
-            ReplayDecoration::Duplicate,
-            LeaseIdentity {
-                job_id,
-                agent_id,
-                run_id: request.run_id,
-                lease_token: &request.lease_token,
-                fence_generation: request.fence_generation,
-            },
-        )
-        .await?
-        {
+        let ids = (job_id, agent_id, request_id);
+        let call = PostCall::new("post.skip", ids, shortcode, request)?;
+        let mut tx = match call.begin(&self.pool).await? {
             Mutation::Fresh(transaction) => transaction,
             Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
         };
@@ -206,7 +187,7 @@ impl Posts for PostRepository {
             state: PostSkipResponseState::AcquisitionSkipped,
             duplicate: false,
         };
-        idempotency::accept(tx, &mutation, response).await
+        call.accept(tx, response).await
     }
 
     async fn seal_post(
@@ -231,27 +212,9 @@ impl Posts for PostRepository {
         request: &PostInspectionRequest,
     ) -> Result<MutationReply<PostInspectionResponse>> {
         request.validate()?;
-        let digest = post_digest("post.inspect", job_id, shortcode, request)?;
-        let mutation = MutationIdentity {
-            agent_id,
-            request_id,
-            operation: "post.inspect",
-            request_sha256: &digest,
-        };
-        let mut transaction = match leases::begin_writable(
-            &self.pool,
-            &mutation,
-            ReplayDecoration::Duplicate,
-            LeaseIdentity {
-                job_id,
-                agent_id,
-                run_id: request.run_id,
-                lease_token: &request.lease_token,
-                fence_generation: request.fence_generation,
-            },
-        )
-        .await?
-        {
+        let ids = (job_id, agent_id, request_id);
+        let call = PostCall::new("post.inspect", ids, shortcode, request)?;
+        let mut transaction = match call.begin(&self.pool).await? {
             Mutation::Fresh(transaction) => transaction,
             Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
         };
@@ -367,7 +330,7 @@ impl Posts for PostRepository {
                 .contains(&state.as_str()),
             duplicate: false,
         };
-        idempotency::accept(transaction, &mutation, response).await
+        call.accept(transaction, response).await
     }
     async fn resume_post(
         &self,
@@ -395,27 +358,9 @@ impl Posts for PostRepository {
                 "Ownership skip stage and reason must be paired.",
             ));
         }
-        let digest = post_digest("post.defer", job_id, shortcode, request)?;
-        let mutation = MutationIdentity {
-            agent_id,
-            request_id,
-            operation: "post.defer",
-            request_sha256: &digest,
-        };
-        let mut transaction = match leases::begin_writable(
-            &self.pool,
-            &mutation,
-            ReplayDecoration::Duplicate,
-            LeaseIdentity {
-                job_id,
-                agent_id,
-                run_id: request.run_id,
-                lease_token: &request.lease_token,
-                fence_generation: request.fence_generation,
-            },
-        )
-        .await?
-        {
+        let ids = (job_id, agent_id, request_id);
+        let call = PostCall::new("post.defer", ids, shortcode, request)?;
+        let mut transaction = match call.begin(&self.pool).await? {
             Mutation::Fresh(transaction) => transaction,
             Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
         };
@@ -423,7 +368,7 @@ impl Posts for PostRepository {
             let response =
                 skip_unverified_post(&mut transaction, job_id, agent_id, shortcode, request)
                     .await?;
-            return idempotency::accept(transaction, &mutation, response).await;
+            return call.accept(transaction, response).await;
         }
         let state = sqlx::query(include_str!("../../sql/compact/posts/posts_11.sql"))
             .bind(job_id)
@@ -487,7 +432,7 @@ impl Posts for PostRepository {
             state: PostDeferResponseState::DeferredError,
             duplicate: false,
         };
-        idempotency::accept(transaction, &mutation, response).await
+        call.accept(transaction, response).await
     }
 }
 async fn lock_ownership_skip_candidate(
