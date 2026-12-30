@@ -139,6 +139,9 @@ enum ConfiguredOperation {
         #[arg(long, group = "act")]
         verify: bool,
     },
+    /// 백업을 잠그는 복구 열쇠. 적지 않으면 지금 잠그고 있는지 봅니다. 서버와 이 열쇠를 함께 잃으면
+    /// 잠긴 백업은 아무도 열 수 없으니, 열쇠를 다른 곳에 저장한 뒤에만 잠그기 시작합니다
+    RecoveryKey(backup::key_command::RecoveryKey),
     /// 30일이 지난 요청의 답을 세거나 지우기. 사진과 다른 기록은 그대로입니다. 먼저 백업하세요
     OldAnswers {
         /// 앞서 세었을 때 나온 시각. 적지 않으면 세기만 합니다
@@ -421,6 +424,10 @@ async fn work(
             } else {
                 named(out, "backup-copies", &copies.state().await?)?;
             }
+        }
+        ConfiguredOperation::RecoveryKey(wish) => {
+            let (facts, text) = wish.run(&settings, administrator_password)?;
+            out.tell(&facts, || text);
         }
         ConfiguredOperation::OldAnswers { until, expected } => {
             let role = muselens_postgres::base::connection::DatabaseRole::Schema;

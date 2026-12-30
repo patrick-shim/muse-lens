@@ -6,13 +6,11 @@ pub(super) struct VerifiedBackup {
     pub(super) manifest: BackupManifest,
 }
 pub async fn restore_list(settings: &DeploymentSettings, path: &Path) -> Result<()> {
-    let filename = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .ok_or_else(|| Error::invalid("The backup filename is invalid."))?;
+    let dump = Keys::of(settings)?.open(open_private(path, MAX_BACKUP_BYTES)?)?;
     let arguments = process::arguments(&[
         "run",
         "--rm",
+        "--interactive",
         "--read-only",
         "--cap-drop",
         "ALL",
@@ -32,15 +30,12 @@ pub async fn restore_list(settings: &DeploymentSettings, path: &Path) -> Result<
             rustix::process::geteuid().as_raw(),
             rustix::process::getegid().as_raw()
         ),
-        "--volume",
-        &format!("{}:/backup:ro", settings.backup_directory.display()),
         &settings.postgres_client_image,
         "pg_restore",
         "--list",
-        &format!("/backup/{filename}"),
     ]);
-    process::docker(&arguments, Duration::from_secs(120)).await?;
-    Ok(())
+    // All of it is read, though the list stands at its beginning: so it opens to the end.
+    process::docker_in(&arguments, Duration::from_secs(600), dump).await
 }
 pub async fn verify(settings: &DeploymentSettings, path: &Path) -> Result<PathBuf> {
     Ok(verified_set(settings, path).await?.path)
@@ -99,7 +94,7 @@ pub(super) async fn whole_set(
     let manifest: BackupManifest = serde_json::from_slice(&raw_manifest)
         .map_err(|_| Error::invalid("The native backup manifest is malformed."))?;
     if manifest_payload(&manifest)? != raw_manifest
-        || manifest.format_version != MANIFEST_VERSION
+        || !manifest.known_version()
         || manifest.backup_file != name
         || manifest.expected_baseline.name != compact_baseline().name
         || manifest

@@ -71,8 +71,10 @@ for name in ('server.env', 'operator.env'):
 # A password that the owner chose on the screen is theirs alone. The one of the installation is enough.
 chosen = {os.path.realpath(os.path.join(folder, 'admin_password')) for folder in
           [os.path.join(settings, 'database-settings')] + [value for key, value in values if key == 'MUSELENS_DATABASE_SETTINGS_DIR' and value.startswith('/')]}
+# The keys that open the backups must not lie on the disk where the copies of the backups are.
+keys = os.path.realpath(os.path.join(settings, 'recovery-keys.json'))
 def take(path, why):
-    if os.path.realpath(path) in chosen:
+    if os.path.realpath(path) in chosen or os.path.realpath(path) == keys:
         return
     if os.path.isdir(path):
         for folder, _, names in os.walk(path):

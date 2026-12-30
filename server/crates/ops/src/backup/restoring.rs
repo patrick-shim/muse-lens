@@ -78,7 +78,6 @@ async fn load(
     directory: &Directory,
     set: &VerifiedBackup,
 ) -> Result<()> {
-    let name = &set.manifest.backup_file;
     let temporary = probes::tempfile_directory(directory.path())?;
     let service = temporary.join("restore.conf");
     let result = async {
@@ -87,8 +86,7 @@ async fn load(
             .write_service_file(&service, "muselens_core")?;
         let mut arguments = probes::postgres_client_arguments(settings, &service);
         arguments.extend([
-            OsString::from("--volume"),
-            OsString::from(format!("{}:/backup:ro", directory.path().display())),
+            OsString::from("--interactive"),
             OsString::from(&settings.postgres_client_image),
         ]);
         arguments.extend(process::arguments(&[
@@ -97,14 +95,14 @@ async fn load(
             "--single-transaction",
             "--no-owner",
             "--no-acl",
-            &format!("/backup/{name}"),
         ]));
-        process::docker(&arguments, Duration::from_secs(3600)).await
+        let dump = Keys::of(settings)?.open(open_private(&set.path, MAX_BACKUP_BYTES)?)?;
+        process::docker_in(&arguments, Duration::from_secs(3600), dump).await
     }
     .await;
     let _ = std::fs::remove_file(service);
     let _ = std::fs::remove_dir(temporary);
-    result.map(|_| ())
+    result
 }
 
 async fn count(settings: &DeploymentSettings, made_at: DateTime<Utc>) -> Result<Restored> {

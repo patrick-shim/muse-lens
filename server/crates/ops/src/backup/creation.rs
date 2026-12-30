@@ -63,16 +63,19 @@ async fn create_set(settings: &DeploymentSettings, origin: Origin) -> Result<Sch
         settings
             .database(DatabaseRole::Backup)?
             .write_service_file(&service, "muselens_core")?;
-        let state = copy_database(settings, &directory, &service, &partial).await?;
+        let keys = Keys::of(settings)?;
+        let locked_to = keys.locked_to();
+        let state = copy_database(settings, &service, keys, pending.writer()?).await?;
         restore_list(settings, &pending_path).await?;
         let digest = checksum_file(&pending_path, pending.open_verified(MAX_BACKUP_BYTES)?)?;
         let manifest = BackupManifest {
-            format_version: MANIFEST_VERSION,
+            format_version: BackupManifest::version(locked_to.as_ref()),
             created_at: Utc::now(),
             backup_file: name.clone(),
             backup_sha256: digest.clone(),
             expected_baseline: compact_baseline(),
             database_state: state,
+            locked_to,
         };
         let published =
             publish_backup_set(&directory, pending, &name, &digest, &manifest, |_| Ok(()))?;

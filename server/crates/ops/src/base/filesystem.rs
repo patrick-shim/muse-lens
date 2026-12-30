@@ -133,19 +133,28 @@ impl Directory {
         .map_err(|_| Error::conflict("Another backup operation owns this directory."))
     }
 
+    fn lock_file(&self, name: &str) -> Result<File> {
+        rustix::fs::openat(
+            &self.file,
+            name,
+            OFlags::RDWR | OFlags::CREATE | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            Mode::RUSR | Mode::WUSR,
+        )
+        .map(File::from)
+        .map_err(|_| Error::unavailable("The protected directory cannot be locked."))
+    }
     /// The one program that does the work of this name here, until the answer is dropped.
     pub(crate) fn only_one(&self, name: &str) -> Result<File> {
-        let file = File::from(
-            rustix::fs::openat(
-                &self.file,
-                name,
-                OFlags::RDWR | OFlags::CREATE | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-                Mode::RUSR | Mode::WUSR,
-            )
-            .map_err(|_| Error::unavailable("The protected directory cannot be locked."))?,
-        );
+        let file = self.lock_file(name)?;
         rustix::fs::flock(&file, rustix::fs::FlockOperation::NonBlockingLockExclusive)
             .map_err(|_| Error::conflict("Another backup operation owns this directory."))?;
+        Ok(file)
+    }
+    /// The same for work that takes a moment: waits until the other one is done.
+    pub(crate) fn in_turn(&self, name: &str) -> Result<File> {
+        let file = self.lock_file(name)?;
+        rustix::fs::flock(&file, rustix::fs::FlockOperation::LockExclusive)
+            .map_err(|_| Error::unavailable("The protected directory cannot be locked."))?;
         Ok(file)
     }
     /// Beside others that only add files or read them, as long as nobody removes any.
@@ -299,6 +308,13 @@ impl Directory {
 impl PendingFile {
     pub fn path(&self) -> PathBuf {
         self.parent.path.join(&self.name)
+    }
+
+    /// The reserved file itself, to fill it.
+    pub fn writer(&self) -> Result<File> {
+        self.file
+            .try_clone()
+            .map_err(|_| Error::unavailable("The reserved output could not be opened."))
     }
 
     pub fn open_verified(&self, maximum: u64) -> Result<File> {
