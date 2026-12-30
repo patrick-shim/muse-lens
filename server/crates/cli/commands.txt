@@ -19,6 +19,7 @@ muselens app captions show
 muselens app check
 muselens app choose --all <profile>
 muselens app collect --all --rest --switch --timeout= --wait <profiles>
+muselens app computers
 muselens app connect --code-file= --name= --stop <address>
 muselens app detailed-tracing <state>=on|off
 muselens app dismiss

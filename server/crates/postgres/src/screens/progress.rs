@@ -1,25 +1,19 @@
 //! What `GET /web/v1/progress` shows, and the fingerprints behind `/web/v1/events`. Reads
 //! only, and nothing about a photo but counts.
-use crate::photos::worker::registry::Away;
-use crate::{
-    base::{
-        heard::{HEARD_AT, OPEN_SINCE},
-        reading::{count, midnight},
-    },
-    collection::pace::waiting_computers,
+use super::computers::{computers, pace_waits};
+use crate::base::{
+    heard::{HEARD_AT, OPEN_SINCE},
+    reading::{count, midnight},
 };
+use crate::photos::worker::registry::Away;
 use chrono::{DateTime, Utc};
 use muselens_core::{
     Error, Result,
-    collection::pace,
-    contracts::web::{
-        Computer, ComputerWait, Problem, ProblemKind, Progress, RunningJob, TodayCounts, WaitingJob,
-    },
+    contracts::web::{Problem, ProblemKind, Progress, RunningJob, TodayCounts, WaitingJob},
     services::web_views::{JobFacts, ProgressReader, WatchKind, Watermarks, waiting},
 };
 use sqlx::{PgConnection, PgPool, Row};
-use std::{collections::BTreeMap, time::Duration};
-use uuid::Uuid;
+use std::time::Duration;
 
 /// Jobs listed as waiting. `waiting_total` counts the rest.
 const WAITING: i64 = 50;
@@ -93,18 +87,19 @@ const JOB_PHOTOS: &str = "SELECT
 const COLLECTING: &str = " AND j.state IN ('leased','running','processing')";
 
 /// Every unfinished job with its latest run. A run is alive while its lease has not ended.
-const UNFINISHED: &str = "FROM library.jobs j
+pub(super) const JOBS_WITH_RUN: &str = "FROM library.jobs j
  JOIN library.profiles p ON p.id=j.profile_id
  LEFT JOIN library.campaigns g ON g.id=j.campaign_id
  LEFT JOIN library.storage_roots a ON a.location_key=j.storage_location_key
  LEFT JOIN LATERAL (SELECT r.id,r.state IN ('leased','running') AND r.lease_expires_at>clock_timestamp() AS alive,
-   r.error_type,r.progress,r.started_at,c.name AS computer FROM library.job_runs r JOIN library.clients c ON c.id=r.agent_id
+   r.error_type,r.progress,r.started_at,r.agent_id,c.name AS computer FROM library.job_runs r JOIN library.clients c ON c.id=r.agent_id
    WHERE r.job_id=j.id ORDER BY r.attempt_number DESC LIMIT 1) run ON true";
-const OPEN: &str = "WHERE j.state IN ('queued','leased','running','processing','paused')";
+pub(super) const JOB_UNFINISHED: &str =
+    "WHERE j.state IN ('queued','leased','running','processing','paused')";
 
 /// How far the posts of a job are, if an app said so in a heartbeat. A run that goes on with it
 /// passes the finished posts once more from the first one, so the furthest run counts.
-fn step(runs: &[Option<serde_json::Value>], name: &str) -> Option<u32> {
+pub(super) fn step(runs: &[Option<serde_json::Value>], name: &str) -> Option<u32> {
     runs.iter()
         .flatten()
         .filter(|value| value["phase"] == "posts")
@@ -120,8 +115,8 @@ pub(crate) async fn running(
     let rows = sqlx::query(&format!(
         "SELECT j.id,j.profile_id,p.username,run.computer,run.started_at,photos.*,
          ARRAY(SELECT r.progress FROM library.job_runs r WHERE r.job_id=j.id) AS runs
-         {UNFINISHED} LEFT JOIN LATERAL ({JOB_PHOTOS}) photos ON true
-         {OPEN} AND j.state IN ('leased','running') AND run.alive
+         {JOBS_WITH_RUN} LEFT JOIN LATERAL ({JOB_PHOTOS}) photos ON true
+         {JOB_UNFINISHED} AND j.state IN ('leased','running') AND run.alive
          AND ($1::bigint[] IS NULL OR j.profile_id=ANY($1)) ORDER BY run.started_at,j.id"
     ))
     .bind(profiles)
@@ -151,7 +146,7 @@ pub(crate) async fn running(
 /// The first waiting jobs and how many wait.
 async fn waiting_jobs(connection: &mut PgConnection) -> Result<(Vec<WaitingJob>, u64)> {
     let idle = format!(
-        "{UNFINISHED} {OPEN} AND NOT (j.state IN ('leased','running') AND coalesce(run.alive,false))"
+        "{JOBS_WITH_RUN} {JOB_UNFINISHED} AND NOT (j.state IN ('leased','running') AND coalesce(run.alive,false))"
     );
     let total: i64 = sqlx::query_scalar(&format!("SELECT count(*) {idle}"))
         .fetch_one(&mut *connection)
@@ -266,48 +261,6 @@ async fn today(connection: &mut PgConnection) -> Result<TodayCounts> {
     })
 }
 
-/// Why each computer waits for the pace, and which limit it is.
-type Waits = BTreeMap<Uuid, (pace::Wait, Option<pace::Limited>)>;
-
-async fn pace_waits(pool: &PgPool) -> Result<Waits> {
-    Ok(waiting_computers(pool).await?.into_iter().collect())
-}
-
-fn computer_wait((wait, limit): &(pace::Wait, Option<pace::Limited>)) -> ComputerWait {
-    ComputerWait {
-        reason: wait.reason.into(),
-        limit: *limit,
-        until: wait
-            .until
-            .and_then(|seconds| DateTime::<Utc>::from_timestamp(seconds, 0))
-            .map(Into::into),
-    }
-}
-
-async fn computers(connection: &mut PgConnection, waits: &Waits) -> Result<Vec<Computer>> {
-    let rows = sqlx::query(
-        &format!(
-            "SELECT id,name,app_version,{HEARD_AT} AS last_seen_at,coalesce({HEARD_AT}>{OPEN_SINCE},false) AS online
-             FROM library.clients computer WHERE kind='desktop' AND enabled AND revoked_at IS NULL ORDER BY lower(name),id"
-        ),
-    )
-    .fetch_all(connection)
-    .await
-    .map_err(crate::database_error)?;
-    Ok(rows
-        .iter()
-        .map(|row| Computer {
-            waiting: waits.get(&row.get::<Uuid, _>("id")).map(computer_wait),
-            name: row.get("name"),
-            online: row.get("online"),
-            version: row.get("app_version"),
-            last_seen: row
-                .get::<Option<DateTime<Utc>>, _>("last_seen_at")
-                .map(Into::into),
-        })
-        .collect())
-}
-
 #[async_trait::async_trait]
 impl ProgressReader for ProgressRepository {
     async fn progress(&self) -> Result<Progress> {
@@ -326,7 +279,11 @@ impl ProgressReader for ProgressRepository {
             problems: problems(&mut transaction).await?,
             health: Vec::new(),
             today: today(&mut transaction).await?,
-            computers: computers(&mut transaction, &waits).await?,
+            computers: computers(&mut transaction, &waits)
+                .await?
+                .into_iter()
+                .map(|(_, computer)| computer)
+                .collect(),
         };
         transaction.commit().await.map_err(crate::database_error)?;
         Ok(progress)
@@ -341,7 +298,7 @@ impl ProgressReader for ProgressRepository {
              UNION ALL
              SELECT 'progress',j.id::text,concat_ws('|',j.state,j.not_before<=clock_timestamp(),j.last_error_type,
                run.id,run.alive,run.progress::text,photos.saved,photos.without_person,photos.failed,photos.pending)
-             {UNFINISHED} LEFT JOIN LATERAL ({JOB_PHOTOS}{COLLECTING}) photos ON true {OPEN}
+             {JOBS_WITH_RUN} LEFT JOIN LATERAL ({JOB_PHOTOS}{COLLECTING}) photos ON true {JOB_UNFINISHED}
              UNION ALL
              SELECT 'progress','archive',coalesce(string_agg(concat_ws(':',location_key,enabled,verification_status),
                '|' ORDER BY location_key),'') FROM library.storage_roots

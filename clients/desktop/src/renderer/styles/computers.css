@@ -1,0 +1,145 @@
+/* What each computer does, one beside the other above the collection. */
+.computers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-14);
+  margin: 0 0 var(--space-20);
+  padding: 0;
+  list-style: none;
+}
+.computers[data-count='2'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.computers li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-width: 0;
+  padding: var(--space-10) var(--space-16) var(--space-10) var(--space-12);
+  border-radius: var(--radius-16);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.computers li[data-own] {
+  background: var(--select);
+}
+.computers li > div {
+  flex: 1;
+  min-width: 0;
+}
+.computers p {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  margin: 0;
+  white-space: nowrap;
+}
+.computer-name,
+.computers small,
+.computers p > b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.computer-name {
+  font-size: var(--size-13);
+  font-weight: var(--weight-strong);
+  color: var(--text-2);
+}
+.computers [data-own] .computer-name {
+  color: var(--on-select);
+}
+.computers em {
+  flex: none;
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-round);
+  background: var(--surface);
+  color: var(--on-select);
+  font-size: var(--size-12);
+  font-style: normal;
+  font-weight: var(--weight-strong);
+}
+.computers small {
+  font-size: var(--size-13);
+  color: var(--text-3);
+}
+.computers p > * + small {
+  flex: none;
+  max-width: 80%;
+  margin-left: auto;
+  font-weight: var(--weight-strong);
+}
+.computers [data-state='working'] small {
+  color: var(--ok);
+}
+.computers [data-state='resting'] small,
+.computers [data-state='stopped'] small,
+.computers [data-state='needs_you'] small {
+  color: var(--warn);
+}
+.computers b {
+  font-size: var(--size-16);
+  font-weight: var(--weight-bold);
+}
+.computer-count {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--size-13);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+.computer-count b {
+  color: var(--text);
+}
+.computers .sui-progress {
+  height: 5px;
+  margin-top: var(--space-4);
+}
+.computers li:not([data-state='working']) .sui-avatar img {
+  filter: saturate(0.4);
+  opacity: 0.8;
+}
+.computer-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--text-3);
+}
+.computers [data-own] .computer-mark {
+  background: var(--surface);
+}
+.computer-mark svg {
+  width: 20px;
+  height: 20px;
+}
+/* Closed: only its outline is there. */
+.computers li[data-state='away'] {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+.computers [data-state='away'] .computer-mark {
+  background: none;
+}
+@media (max-width: 1200px), (max-height: 800px) {
+  .computers {
+    gap: var(--space-8);
+    margin-bottom: var(--space-14);
+  }
+  .computers li {
+    gap: var(--space-8);
+    padding: var(--space-6) var(--space-12) var(--space-6) var(--space-8);
+  }
+  .computers .sui-avatar,
+  .computer-mark {
+    zoom: 0.8;
+  }
+}
+/* The color of the first one says that it is this computer. */
+@media (max-width: 1200px) {
+  .computers em {
+    display: none;
+  }
+}

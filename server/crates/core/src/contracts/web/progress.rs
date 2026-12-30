@@ -113,6 +113,47 @@ pub struct ComputerWait {
     pub until: Option<Timestamp>,
 }
 
+/// `GET /api/v1/computers`: what every connected computer does, for the app of one of them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ComputersNow {
+    pub computers: Vec<ComputerNow>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ComputerNow {
+    pub id: Uuid,
+    pub name: String,
+    /// It is the one that asks.
+    pub own: bool,
+    /// It asked the server within the last two minutes.
+    pub online: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_seen: Option<Timestamp>,
+    /// Set while the shared pace of its Instagram login makes it wait.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting: Option<ComputerWait>,
+    /// What it collects, or collected last and has not finished.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work: Option<ComputerWork>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ComputerWork {
+    pub username: String,
+    /// The folder of its photos, which is the name the owner knows.
+    pub folder: String,
+    /// Why it does not go on just now. Absent while it is collected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<WaitReason>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<Timestamp>,
+    /// The posts that are done and how many there are, when the app said so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub post: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub posts: Option<u32>,
+}
+
 /// `GET /web/v1/progress`. Holds no photo.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Progress {

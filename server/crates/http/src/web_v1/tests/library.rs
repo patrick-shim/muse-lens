@@ -56,6 +56,32 @@ async fn a_connected_app_reads_captions_and_chooses_photos_with_its_own_key() {
 }
 
 #[tokio::test]
+async fn a_connected_app_sees_what_every_computer_does() {
+    let fake = Arc::new(Fake::default());
+    let router = library_router(AppLibrary {
+        agents: fake.clone(),
+        library: fake.clone(),
+        captions: fake.clone(),
+        health: fake.clone(),
+        updates: Updates::default(),
+        originals: None,
+    });
+    let path = "/api/v1/computers";
+    assert_eq!(from_app(&router, "GET", path, false, "").await.0, 401);
+    let (status, answer) = from_app(&router, "GET", path, true, "").await;
+    let of = |one: usize| &answer["computers"][one];
+    assert_eq!((status, &of(0)["own"]), (200, &json!(true)));
+    assert_eq!(of(0).get("work"), None, "it rests");
+    assert_eq!(
+        (&of(1)["own"], &of(1)["work"]),
+        (
+            &json!(false),
+            &json!({"username":"sample.account","folder":"Sample","post":3,"posts":350})
+        )
+    );
+}
+
+#[tokio::test]
 async fn a_connected_app_learns_how_the_server_does_and_that_its_database_is_away() {
     let fake = Arc::new(Fake::default());
     let router = library_router(AppLibrary {

@@ -15,10 +15,12 @@ import {
   useNow,
 } from '../../../../../ui/src';
 import { collecting, offered, opening, type Line, type ScreenFact, type ScreenNotice } from '../../shared/collecting';
+import { besideEachOther } from '../../shared/computers';
 import { mainAction } from '../../shared/presentation';
 import type { AppView, EngineView, Run } from '../../shared/view';
 import { BrowserSlot } from './BrowserSlot';
 import { CaptionUse } from '../captions/CaptionUse';
+import { Computers } from './Computers';
 import { FirstSteps } from '../connecting/FirstSteps';
 import { ask, keysOf } from '../parts/bridge';
 import { Finished, Opened } from './Finished';
@@ -38,10 +40,12 @@ export function Collect({ view, go }: { view: AppView; go: Go }) {
   const { who, everyone, face, nothing, signIn, pause, way, writing, title, lead, notices, canStop, canSkip, rest, bar, ribbon, facts, page, pageDoing } = collecting(view, now);
   const main = mainAction(view);
   const roomy = useRoomy() && notices.length === 0 && !rest;
+  const computers = besideEachOther(view.computers);
   const toProfiles = () => go('new-profile');
 
   return (
     <main className="collect" data-screen="still" data-way={way ? (roomy ? 'tall' : 'low') : undefined}>
+      {computers.length > 0 && <Computers computers={computers} />}
       <PageHead
         before={
           nothing ? undefined : everyone ? (
@@ -122,7 +126,7 @@ export function Collect({ view, go }: { view: AppView; go: Go }) {
           )}
           {way && (pause && !writing ? <Rest from={pause.from} until={pause.until} now={now} /> : <NowPhoto view={view} />)}
           {way && <Finished photos={photos.finished} onOpen={setOpen} />}
-          {way ? <Strip view={view} onProfiles={toProfiles} /> : <Profiles view={view} onProfiles={toProfiles} />}
+          {way ? <Strip view={view} told={computers.length > 0} onProfiles={toProfiles} /> : <Profiles view={view} onProfiles={toProfiles} />}
           {way && open && <Opened photos={photos.finished} id={open} onOpen={setOpen} onClose={() => setOpen(undefined)} />}
         </div>
       )}
