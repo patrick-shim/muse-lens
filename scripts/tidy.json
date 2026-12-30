@@ -162,7 +162,7 @@
       "why": "Where Instagram itself sends its owner to answer something, the same everywhere."
     },
     {
-      "value": "https?://(?:www\\.w3\\.org|www\\.apple\\.com|schemas\\.microsoft\\.com|json-schema\\.org)",
+      "value": "https?://(?:www\\.w3\\.org|www\\.apple\\.com|schemas\\.microsoft\\.com|json-schema\\.org)|age-encryption\\.org",
       "why": "The name of a format."
     },
     {

@@ -48,6 +48,7 @@ fn native_manifest_denies_unknown_fields_and_duplicate_identity() {
         backup_sha256: "1".repeat(64),
         expected_baseline: compact_baseline(),
         database_state: state(),
+        locked_to: None,
     };
     let mut value = serde_json::to_value(manifest).unwrap();
     value["unexpected"] = "private-marker".into();
@@ -66,6 +67,7 @@ fn publication_fixture(directory: &Directory, name: &str) -> (PendingFile, Strin
         backup_sha256: digest.clone(),
         expected_baseline: compact_baseline(),
         database_state: state(),
+        locked_to: None,
     };
     (pending, digest, manifest)
 }

@@ -10,7 +10,7 @@ const FILES = new RegExp(
     String.raw`\.(pem|key|p8|p12|pfx|jks|kdbx?|ppk|asc|gpg|crt|cer|der|csr|keychain(-db)?|mobileprovision|dsn)$`,
     String.raw`\.(db|sqlite3?|dump|pgdump|bak|backup|sql\.gz|har|log|pcap)([-.](wal|shm|journal))?$|\.db-\w+$`,
     String.raw`\.(zip|7z|rar|tar|tgz|gz|xz|zst|dmg|pkg|msi|exe|app|asar)$`,
-    String.raw`(^|/)(github-token|[\w-]*_dsn|admin_password|session_secret|token_derivation_secret|id_(rsa|dsa|ecdsa|ed25519)|known_hosts|authorized_keys|\.?pgpass|\.netrc|\.npmrc|credentials(\.json)?|bootstrap\.toml|worker\.json)$`,
+    String.raw`(^|/)(github-token|[\w-]*_dsn|admin_password|session_secret|token_derivation_secret|id_(rsa|dsa|ecdsa|ed25519)|known_hosts|authorized_keys|\.?pgpass|\.netrc|\.npmrc|credentials(\.json)?|bootstrap\.toml|worker\.json|recovery-keys\.json)$`,
     String.raw`(^|/)(Cookies|Login Data|Local State|Web Data|cookies\.(txt|json|sqlite)|Local Storage|IndexedDB|Session Storage)(/|$)`,
     String.raw`(^|/)(\.DS_Store|Thumbs\.db|\._[^/]*)$`,
   ].join('|'),

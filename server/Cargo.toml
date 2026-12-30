@@ -17,6 +17,7 @@ muselens-release = { path = "crates/release" }
 muselens-logs = { path = "crates/logs" }
 muselens-terminal = { path = "crates/terminal" }
 muselens-cli = { path = "crates/cli" }
+age = { version = "=0.11.2", default-features = false }
 axum = { version = "=0.8.9", features = ["macros", "form", "json", "query"] }
 async-trait = "=0.1.89"
 base64 = "=0.22.1"

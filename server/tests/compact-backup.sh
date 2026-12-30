@@ -110,6 +110,34 @@ restores() {
 }
 restores "$newest"
 
+echo '== backups are locked once the recovery key is kept elsewhere'
+key() { operator recovery-key "$@"; }
+[[ $(key) == *'not locked, begin with --show' ]] || fail 'state without a key'
+recovery=$(key --show | sed -n 's/^recovery-key //p')
+[[ $recovery == AGE-SECRET-KEY-1* && $(key --show) == *"$recovery"* ]] || fail 'the key'
+ops --scheduled >/dev/null || fail 'a backup with a key that waits'
+if key --saved WRONG1 2>/dev/null; then fail 'a wrong end was taken'; fi
+key --saved "${recovery: -6}" | grep -q 'are locked to age1' || fail 'the key was not taken'
+newest=$(made --scheduled) || fail 'a locked backup'
+[[ $(head -c 19 "$newest") == age-encryption.org/ ]] || fail 'the backup is not locked'
+grep -q '"format_version":3.*"locked_to":"age1' "$newest.manifest.json" || fail 'the manifest does not tell the key'
+[[ $(stat -c '%a %u' "$work/private/recovery-keys.json") == "600 $uid" ]] || fail 'the file of the key'
+ops --verify "$newest" >/dev/null || fail 'the locked backup was not verified'
+
+echo '== a key that is gone or broken is told, and what is open stays readable'
+kept=$work/private/recovery-keys.json
+mv "$kept" "$work/private/away"
+open=$(made 2> "$work/error") || fail 'a backup without the key'
+grep -q 'NOT locked' "$work/error" || { cat "$work/error"; fail 'nobody is told that the new backup is not locked'; }
+[[ $(head -c 5 "$open") == PGDMP ]] || fail 'the backup without a key'
+if ops --verify "$newest" >/dev/null 2>&1; then fail 'a locked backup was verified without its key'; fi
+install -o $uid -g $uid -m 600 <(echo '{"vers') "$kept"
+ops --verify "$open" >/dev/null || fail 'a broken key file keeps an open backup from being read'
+if ops > "$work/error" 2>&1; then fail 'a backup beside a broken key file'; fi
+grep -q 'Move it away' "$work/error" || { cat "$work/error"; fail 'what to do with a broken key file'; }
+mv "$work/private/away" "$kept"
+rm "$open" "$open".*
+
 echo '== a new PostgreSQL gets the lost database back by one command'
 before=$(inventory | run_sql)
 new_address=$range.11
@@ -141,6 +169,10 @@ restore() {
     as_operator "$work/bin/muselens-ops" --project-root "$PWD" --environment-file "$work/private/new/operator.env" \
         restore --backup "$newest" --password-file "$work/private/new/administrator" "$@" 2>&1
 }
+said=$(restore) && fail 'a locked backup was read without its key'
+[[ $said == *recovery-key* ]] || fail "why it cannot be read: $said"
+printf '%s\n' "$recovery" | as_operator "$work/bin/muselens-ops" --project-root "$PWD" \
+    --environment-file "$work/private/new/operator.env" recovery-key --enter-file - >/dev/null || fail 'entering the key'
 code=0; said=$(restore) || code=$?
 [[ $code == 4 && $said == *'만들 계정은 3개'* ]] || fail "asked for consent: $code $said"
 [[ $(new_sql -c "SELECT count(*) FROM pg_roles WHERE rolname LIKE 'muselens%'") == 0 ]] || fail 'looking changed the new PostgreSQL'
@@ -173,20 +205,18 @@ run_sql -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE query L
 wait "$locker" || true
 [[ $(state) == "$kept" ]] || fail 'files changed after a failed dump'
 
-# A pass-through client that records how pg_dump ended and can damage a finished dump.
+# A client that damages a dump and records how pg_dump ended.
 real_docker=$(command -v docker)
 cat > "$work/bin/docker" <<EOF
 #!/usr/bin/env bash
-"$real_docker" "\$@"; status=\$?
-if [[ " \$* " == *' pg_dump '* ]]; then
+if [[ " \$* " == *' pg_dump '* && -e "$work/damage" ]]; then
+    "$real_docker" "\$@" | { printf BROKEN; tail -c +7; }
+    status=\${PIPESTATUS[0]}
     echo "\$status" > "/tmp/${name}-dump-status"
-    if [[ -e "$work/damage" && \$status == 0 ]]; then
-        file=\$(printf '%s\n' "\$@" | sed -n 's|^--file=/backup/||p')
-        printf 'BROKEN' | dd of="$work/backups/\$file" conv=notrunc status=none
-        touch "/tmp/${name}-damaged"
-    fi
+    touch "/tmp/${name}-damaged"
+    exit "\$status"
 fi
-exit \$status
+exec "$real_docker" "\$@"
 EOF
 chmod 755 "$work/bin/docker"
 wrapped() { operator_path="$work/bin:$PATH" ops "$@"; }
@@ -200,13 +230,12 @@ rm "$work/damage"
 [[ $(state) == "$kept" ]] || fail 'files changed after a failed verification'
 
 echo '== a disk that fills during the dump removes nothing'
-rm "/tmp/$name-dump-status"
 free_kb=$(df --output=avail -k "$work/backups" | tail -1)
 as_operator fallocate -l $(((free_kb - 200) * 1024)) "$work/backups/filler"
 full=$(state)
-if wrapped --scheduled 2> "$work/error"; then fail 'a backup fitted into a full disk'; fi
+if ops --scheduled 2> "$work/error"; then fail 'a backup fitted into a full disk'; fi
 cat "$work/error"
-[[ -s /tmp/$name-dump-status && $(cat "/tmp/$name-dump-status") != 0 ]] || fail 'pg_dump did not run out of space'
+grep -q 'The backup could not be written' "$work/error" || fail 'the dump did not run out of space'
 [[ $(state) == "$full" ]] || fail 'files changed on a full disk'
 rm "$work/backups/filler"
 ops --verify "$newest" >/dev/null || fail 'the newest set no longer verifies'
@@ -220,7 +249,7 @@ ops --scheduled >/dev/null || fail 'run after a killed run'
 [[ $(scheduled_sets | wc -l) == 7 ]] || fail 'seven sets were expected'
 
 echo '== a damaged older set is kept, reported and not counted'
-damaged=$work/backups/${all[4]}
+damaged=$work/backups/${all[6]}
 [[ -e $damaged ]] || fail 'the set to damage is gone'
 printf 'BROKEN' | dd of="$damaged" conv=notrunc status=none
 path=$(ops --scheduled 2> "$work/error") || fail 'run beside a damaged set'
@@ -330,6 +359,8 @@ ops >/dev/null || fail 'backup after the deletion'
 if ((photos)); then
     echo "== a library of $photos photos is saved and restored"
     mount -o remount,size=4g "$work/backups"
+    # Compared with the tools of PostgreSQL alone.
+    rm "$work/private/recovery-keys.json"
     # One post for every five photos, a caption of some lines and the hashes for each.
     run_sql -1 <<SQL
 SET LOCAL search_path=library,pg_catalog;

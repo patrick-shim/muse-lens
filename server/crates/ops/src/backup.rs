@@ -4,11 +4,13 @@ mod checksum;
 pub mod copies;
 mod creation;
 mod dump;
+pub mod key_command;
 mod manifest;
 mod names;
 mod publication;
 pub mod restoring;
 mod retention;
+pub mod sealing;
 mod verification;
 
 use std::{
@@ -40,9 +42,10 @@ use checksum::*;
 use dump::*;
 use manifest::*;
 use publication::*;
+use sealing::Keys;
 use verification::*;
 
-pub use creation::{ScheduledBackup, create, create_before_change, create_scheduled};
+pub use creation::{MadeBackup, create, create_before_change, create_scheduled};
 pub use verification::verify;
 
 const MAX_BACKUP_BYTES: u64 = 1024 * 1024 * 1024 * 1024;

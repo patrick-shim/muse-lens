@@ -258,6 +258,9 @@ pub fn postgres_client_arguments(
     let mut arguments = process::arguments(&[
         "run",
         "--rm",
+        // Else Docker keeps on the disk whatever goes through, which may be a whole dump.
+        "--log-driver",
+        "none",
         "--read-only",
         "--cap-drop",
         "ALL",
