@@ -201,9 +201,17 @@ async fn discovery_bottom_case(case: DiscoveryBottomCase) {
     )
     .await
     .unwrap();
-    let result = discovery::discover(&mut browser, &peer.client, &job, &journal, &lease, None)
-        .await
-        .map(|(work, _)| work);
+    let result = discovery::discover(
+        &mut browser,
+        &peer.client,
+        &job,
+        &journal,
+        &lease,
+        None,
+        &async |_, _| Ok(()),
+    )
+    .await
+    .map(|(work, _)| work);
     let result = if matches!(case, DiscoveryBottomCase::CoverageOnly) {
         let mut observed = result.unwrap();
         assert_eq!(

@@ -341,6 +341,8 @@ pub(super) struct World {
     pub(super) open_list: bool,
     /// The owner went on when the list showed none of the posts of before.
     pub(super) same_person: bool,
+    /// The app wants to be replaced once so many posts were seen.
+    pub(super) update_at: Option<usize>,
     /// The posts that came before the whole list, and what happened to the page meanwhile.
     pub(super) first: Mutex<Vec<String>>,
     pub(super) meanwhile: fn(&mut Page),
@@ -371,6 +373,7 @@ impl World {
             rescan: false,
             open_list: false,
             same_person: true,
+            update_at: None,
             first: Mutex::default(),
             meanwhile: |_| {},
             limits: None,
@@ -528,6 +531,12 @@ impl World {
         )
         .await
         .unwrap();
+        let goes_on = async |seen: usize, _: Option<u64>| {
+            if self.update_at.is_some_and(|at| seen >= at) {
+                return Err(Error::new(Kind::AppUpdate));
+            }
+            Ok(())
+        };
         let mut begun = None;
         let result = loop {
             let list = discovery::discover(
@@ -537,6 +546,7 @@ impl World {
                 &journal,
                 &lease,
                 begun.take(),
+                &goes_on,
             );
             match list.await {
                 Ok((work, Some(more))) => {

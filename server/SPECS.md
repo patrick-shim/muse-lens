@@ -1409,8 +1409,8 @@ state identities.
   No GitHub account or tool is needed on the computers with the app.
 - Update after the running work reached a safe checkpoint, never in the middle. Keep the
   previous version until the new one started and reached the server. If it does not,
-  return to the previous one. A run pauses between two posts and goes on by itself, also
-  when the server updates. An app installs an update while the owner does not use it. A
+  return to the previous one. A run pauses between two posts, or in the first half of a
+  profile's list, and goes on by itself, also when the server updates. An app installs an update while the owner does not use it. A
   release that did not work is tried again after a day, three times.
 - Settings, sign-in, the connection and unfinished work survive an update.
 - Platform code signing is decided when the product is ready for 1.00.00. Until then the

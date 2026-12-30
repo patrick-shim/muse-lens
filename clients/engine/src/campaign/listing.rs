@@ -59,6 +59,12 @@ pub(super) fn is_read_meanwhile(known: i64, factor: f64) -> bool {
     };
     2.0 * (known / shown) as f64 * factor <= LISTS_A_DAY as f64
 }
+/// Whether an update may end the reading of a list, which begins at its top again after it. What
+/// was read is lost then, so it is only left while the longer part is still to come.
+fn may_be_left(seen: usize, shown: Option<u64>, factor: f64) -> bool {
+    let seen = seen as u64;
+    shown.is_some_and(|shown| 2 * seen <= shown) && is_read_meanwhile(seen as i64, factor)
+}
 /// The rest of the list since then, or that of the posts when it is over sooner.
 fn sooner(list: Error, since: Instant, posts: Option<Error>) -> Error {
     let Some(mut rest) = list.hold() else {
@@ -84,7 +90,22 @@ impl Runner {
         looked: &mut Looked,
     ) -> Result<(Discovery, Option<Begun>)> {
         let (job, lease) = (work.job, work.lease);
-        let read = discovery::discover(browser, &self.api, job, &self.journal, lease, begun).await;
+        let goes_on = async |seen: usize, shown: Option<u64>| {
+            if may_be_left(seen, shown, self.pace.factor()) {
+                self.make_way.check(&self.api, &self.pipe).await?;
+            }
+            Ok(())
+        };
+        let read = discovery::discover(
+            browser,
+            &self.api,
+            job,
+            &self.journal,
+            lease,
+            begun,
+            &goes_on,
+        )
+        .await;
         let rest = match read {
             Err(rest) if is_limit(&rest) && discovery::goes_on(job, work.settings) => rest,
             read => return read,
@@ -141,6 +162,14 @@ mod tests {
         assert!(is_read_meanwhile(250, 4.0));
         assert!(!is_read_meanwhile(300, 4.0));
         assert!(!is_read_meanwhile(4_000, 1.0));
+    }
+    #[test]
+    fn a_list_is_left_for_an_update_only_in_its_first_half() {
+        assert!(may_be_left(84, Some(922), 1.0));
+        assert!(!may_be_left(500, Some(922), 1.0));
+        assert!(!may_be_left(84, None, 1.0));
+        // The day would not have enough loads to begin again.
+        assert!(!may_be_left(4_000, Some(20_000), 1.0));
     }
     #[test]
     fn the_run_goes_on_with_what_may_be_done_first() {

@@ -11,6 +11,8 @@ pub struct Begun {
 }
 /// Reads the list. With a [`Begun`] in the answer it is not over: the work holds only the first
 /// posts, and this has to be called again with it.
+/// `goes_on` hears before each load how many posts were seen, and how many the profile shows. Its
+/// error ends the reading there.
 pub async fn discover(
     browser: &mut Browser,
     api: &ApiClient,
@@ -18,8 +20,9 @@ pub async fn discover(
     journal: &Journal,
     lease: &Lease,
     begun: Option<Begun>,
+    goes_on: &impl AsyncFn(usize, Option<u64>) -> Result<()>,
 ) -> Result<(Discovery, Option<Begun>)> {
-    match read_list(browser, api, job, journal, lease, begun).await {
+    match read_list(browser, api, job, journal, lease, begun, goes_on).await {
         Err(error) if matches!(error.kind, Kind::Grid | Kind::Navigation) => {
             // A list that cannot be read may not be there for this login.
             Err(browser.why_no_list().await.unwrap_or(error.of_the_list()))
@@ -190,6 +193,7 @@ async fn read_list(
     journal: &Journal,
     lease: &Lease,
     mut begun: Option<Begun>,
+    goes_on: &impl AsyncFn(usize, Option<u64>) -> Result<()>,
 ) -> Result<(Discovery, Option<Begun>)> {
     browser
         .pipe
@@ -221,7 +225,7 @@ async fn read_list(
     for number in 1..=reading.passes() {
         lease.check().await?;
         let mut pass = Pass::open(&reading, browser, number, begun.take()).await?;
-        if let Some(first_posts) = pass.read(browser).await? {
+        if let Some(first_posts) = pass.read(browser, goes_on).await? {
             return Ok((first_posts, Some(pass.left())));
         }
         reached_end = pass.reached_end;

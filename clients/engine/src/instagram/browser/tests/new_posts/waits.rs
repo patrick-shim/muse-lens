@@ -145,3 +145,21 @@ async fn no_scroll_starts_before_the_next_posts_are_there() {
     assert_eq!(page.lock().unwrap().moves, 1);
     browser.close().await.unwrap();
 }
+
+#[tokio::test]
+async fn an_update_ends_a_long_list_between_two_loads() {
+    let mut world = World::new(Page::new(tiles("Post", 240), 12), Server::default());
+    world.ready = false;
+    world.update_at = Some(60);
+    let ended = world.scan().await.err().unwrap();
+    assert_eq!(ended.kind, Kind::AppUpdate);
+    {
+        let server = world.server();
+        assert!((60..120).contains(&server.seen.len()));
+        assert!(!server.closed && !server.reached_end);
+    }
+    world.update_at = None;
+    let work = world.scan().await.unwrap();
+    assert!(work.reached_end);
+    assert_eq!(work.shortcodes.len(), 240);
+}
