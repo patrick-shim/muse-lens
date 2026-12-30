@@ -217,8 +217,10 @@ export class Updater {
     // The last line counts. One before it tells of a release that is being fetched.
     const answer = parsed(output?.trim().split('\n').at(-1)) ?? {};
     this.#trouble = answer.problem;
+    // Also after no answer: a server that is being replaced has the new version soon after.
+    const soon = answer.state === 'coming' || this.#coming !== undefined;
     this.#coming = answer.state === 'coming' ? answer.version : undefined;
-    if (this.#coming) this.#nextLook = this.#now() + COMING_EVERY;
+    if (soon) this.#nextLook = this.#now() + COMING_EVERY;
     this.#looked = answer.state === 'none' ? 'latest' : this.#coming ? 'coming' : answer.state === 'off' ? 'off' : 'failed';
     if (answer.state === 'ready' && answer.build && answer.version)
       this.#offer = { build: answer.build, version: answer.version, notes: answer.notes ?? [], asks: !!answer.asks };
@@ -308,7 +310,7 @@ export class Updater {
       case 'latest':
         return { state: 'latest', title: '최신 버전입니다', text: '새 버전이 나오면 컴퓨터를 쓰지 않을 때 저절로 바뀝니다.', now: false, look };
       case 'coming':
-        return { state: 'fetching', version: this.#coming, title: `${this.#coming} 버전을 서버가 준비하는 중입니다`, text: '준비가 끝나면 앱이 저절로 받습니다. 하던 일은 계속합니다.', now: false, look };
+        return { state: 'fetching', version: this.#coming ?? '', title: `${this.#coming} 버전을 서버가 준비하는 중입니다`, text: '준비가 끝나면 앱이 저절로 받습니다. 하던 일은 계속합니다.', now: false, look };
       case 'off':
         return { state: 'unknown', title: '스스로 바뀌지 않는 앱입니다', text: '새 버전은 직접 설치해야 합니다.', now: false, look: false };
       case 'failed':

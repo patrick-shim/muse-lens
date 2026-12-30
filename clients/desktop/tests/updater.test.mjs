@@ -240,6 +240,26 @@ test('the owner can see whether this is the newest version', async (t) => {
   assert.deepEqual(seen(), ['ready', '0.00.12 버전이 나왔습니다']);
 });
 
+test('a version that the server gets ready is looked for sooner, also when the server is away once', async (t) => {
+  const a = app(t, { ready: false });
+  const later = (minutes) => {
+    a.at.now += minutes * 60_000;
+    a.updater.tick();
+  };
+  const coming = '{"state":"coming","version":"0.00.12"}';
+  a.updater.look();
+  await until(() => a.updater.view().state === 'latest');
+  for (const answer of [coming, '{"state":"failed","problem":"server"}']) {
+    a.updater.answered(coming);
+    a.updater.answered(answer);
+    const before = a.calls().length;
+    later(1);
+    assert.equal(a.calls().length, before);
+    later(1);
+    await until(() => a.calls().length === before + 1 && a.updater.view().state === 'latest');
+  }
+});
+
 test('a release is told of while its bytes come', async (t) => {
   const a = app(t, { inUse: true, before: '{"state":"fetching","version":"0.00.12"}' });
   a.updater.look();

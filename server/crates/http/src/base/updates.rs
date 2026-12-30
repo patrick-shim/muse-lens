@@ -105,10 +105,16 @@ impl Updates {
         Ok(AppUpdates {
             make_way: self.holds_work().await?,
             offered: self.shelf.as_ref().and_then(Shelf::offered),
-            // At rest the updater left it, for example because it did not work.
+            // At rest the updater left it, for example because it did not work. And while it waits
+            // for the owner, nothing is on its way.
             coming: self
                 .living()
-                .filter(|status| status.state != UpdateState::UpToDate)
+                .filter(|status| {
+                    !matches!(
+                        status.state,
+                        UpdateState::UpToDate | UpdateState::WaitingForOwner
+                    )
+                })
                 .and_then(|status| status.coming),
             contract: Contract::SERVER,
         })
@@ -335,7 +341,7 @@ mod tests {
             assert_eq!(updates.admits_captions().await.unwrap(), !held);
             let said = updates.for_apps().await.unwrap();
             assert_eq!(said.make_way, held);
-            let comes = ago < 3600 && state != UpdateState::UpToDate;
+            let comes = held;
             assert_eq!(said.coming.map(|app| app.build), comes.then_some(162));
             assert!(updates.admit_job(&old).await.is_ok());
         }
