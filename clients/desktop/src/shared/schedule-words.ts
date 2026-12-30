@@ -1,26 +1,29 @@
 // How the profiles that a computer collects from by itself are told.
 import type { ChosenOfComputer, Every } from '../../../../server/generated/web-v1';
 import { monthDay } from '../../../../ui/src/words/format';
+import { otherName } from '../../../../ui/src/words/computer-names';
+import { inEachLanguage } from '../../../../ui/src/words/language';
 import type { AppView, Command, ScheduleView } from './view';
+import { say } from './words/say';
 
-export const EVERY: readonly { value: Every; label: string }[] = [
-  { value: 'week', label: '1주마다' },
-  { value: 'two_weeks', label: '2주마다' },
-  { value: 'month', label: '한 달마다' },
-];
+export const EVERY = inEachLanguage((): readonly { value: Every; label: string }[] => [
+  { value: 'week', label: say('Every week') },
+  { value: 'two_weeks', label: say('Every 2 weeks') },
+  { value: 'month', label: say('Every month') },
+]);
 
 /** When it is their turn. The server counts the days. */
 export function turnNote({ due, late, due_at, profiles }: ChosenOfComputer, now: string): string {
   const day = monthDay(new Date(due_at));
-  const left = `${profiles.filter((profile) => profile.left).length}개 남음`;
-  if (late) return `${day}부터 받지 못함, 전체 수집이 대신 받음`;
-  if (due) return `${day === monthDay(new Date(now)) ? '오늘' : `${day}부터`} 받을 차례, ${left}`;
-  return `다음은 ${day}`;
+  const left = say('{profiles} left', { profiles: profiles.filter((profile) => profile.left).length });
+  if (late) return say('not collected since {day}, so the collection of all does it', { day });
+  if (due) return say('due {day}, {left}', { day: day === monthDay(new Date(now)) ? say('since today') : say('since {day}', { day }), left });
+  return say('next on {day}', { day });
 }
 
 /** Where a profile is that cannot be had here. Without `set` it is collected there now. */
 export const placeOf = ({ computer, own, set }: { computer: string; own?: boolean; set?: number | null }) =>
-  set == null ? `${computer}에서 지금 받고 있어` : `${own ? '이 컴퓨터' : computer}의 묶음 ${set}에 있어`;
+  set == null ? say('{computer} is collecting it right now', { computer }) : own ? say('It is in set {set} of this computer', { set }) : say('It is in set {set} of {computer}', { computer, set });
 
 /** Who else has this profile, so that it cannot be picked to be received now. A set of this computer is no hindrance. */
 export function heldFromNow({ mine, others, picked }: ScheduleView, name: string): { username: string; computer: string; set?: number } | undefined {
@@ -36,31 +39,33 @@ export function heldFromNow({ mine, others, picked }: ScheduleView, name: string
 export function placeElsewhere(schedule: ScheduleView, name: string, to?: { number: number; of?: { computer: string } | undefined }, coming: readonly string[] = []): string | undefined {
   if (!to) {
     const held = heldFromNow(schedule, name);
-    return held && `${held.computer}, ${held.set === undefined ? NOW : setName(held.set)}`;
+    return held && `${held.computer}, ${held.set === undefined ? fromNow() : setName(held.set)}`;
   }
   const has = ({ profiles }: ChosenOfComputer) => profiles.some(({ username }) => username === name);
   const here = (one: ChosenOfComputer) => schedule.mine.includes(one);
   const same = (one: ChosenOfComputer) => one.set === to.number && (to.of ? one.computer === to.of.computer : here(one));
   const set = [...schedule.mine, ...schedule.others].find((one) => !one.removed && !same(one) && has(one));
-  if (set) return here(set) ? (to.of ? `이 컴퓨터의 ${setName(set.set)}` : setName(set.set)) : `${set.name}, ${setName(set.set)}`;
+  if (set) return here(set) ? (to.of ? say('{set} of this computer', { set: setName(set.set) }) : setName(set.set)) : `${set.name}, ${setName(set.set)}`;
   const now = schedule.picked?.find(({ computer, silent, profiles }) => !silent && computer !== to.of?.computer && profiles.includes(name));
-  if (now) return `${now.name}, ${NOW}`;
-  return to.of && coming.includes(name) ? `이 컴퓨터, ${NOW}` : undefined;
+  if (now) return `${now.name}, ${fromNow()}`;
+  return to.of && coming.includes(name) ? say('this computer, {what}', { what: fromNow() }) : undefined;
 }
 
 /** The number of the next set of this computer, if it can have one more. */
 export const freeSet = ({ mine, sets }: ScheduleView) => Array.from({ length: sets }, (_, at) => at + 1).find((number) => !mine.some(({ set }) => set === number));
 
-const setName = (set: number) => `묶음 ${set}`;
-type State = '받는 중' | '쉬는 중' | '기다림' | '끝남' | '건너뜀' | '소식 없음';
+const setName = (set: number) => say('Set {number}', { number: set });
+/** How a profile stands on the card. */
+export const STATES = inEachLanguage(() => ({ collecting: say('Collecting now'), resting: say('Resting'), waiting: say('Waiting for its turn'), ended: say('Done'), skipped: say('Skipped'), silent: say('No news') }));
+type State = keyof typeof STATES;
 /** These are free for others. */
-const FREE: readonly (State | undefined)[] = ['끝남', '건너뜀', '소식 없음'];
+const FREE: readonly (State | undefined)[] = ['ended', 'skipped', 'silent'];
 type Mine = { name: string; state?: State | undefined; /** Other computers that have it as well. */ also: readonly string[] };
 /** What one computer has for one reason: a set with its rhythm, or picked to be received now. */
 export type Part = { note: string; set?: { number: number; every: string; turn: string }; profiles: readonly Mine[] };
 /** `gone`: it was disconnected, and its profiles are free. `quiet`: nothing was heard of it for days. */
 export type Share = { computer: string; name: string; here: boolean; gone?: boolean; quiet?: string; parts: readonly Part[] };
-const NOW = '지금 받기';
+const fromNow = () => say('Collecting right now');
 
 /** What each computer has: this one first, and each of them once. `here`: what this one is called. */
 export function shares({ schedule, engine: { chosen }, run, directory }: Pick<AppView, 'schedule' | 'engine' | 'run' | 'directory'>, here: string): readonly Share[] {
@@ -75,9 +80,9 @@ export function shares({ schedule, engine: { chosen }, run, directory }: Pick<Ap
   };
   /** Whether it is collected from there at this moment. */
   const going = (share: { here: boolean; name: string }, name: string): State | undefined => {
-    if (share.here) return run.profile !== name ? undefined : run.state === 'working' ? '받는 중' : run.state === 'waiting' ? '쉬는 중' : undefined;
+    if (share.here) return run.profile !== name ? undefined : run.state === 'working' ? 'collecting' : run.state === 'waiting' ? 'resting' : undefined;
     const work = directory?.find(({ username }) => username === name)?.work;
-    return work && !work.waiting && work.computer && [work.computer, `다른 ${work.computer}`].includes(share.name) ? '받는 중' : undefined;
+    return work && !work.waiting && work.computer && [work.computer, otherName(work.computer)].includes(share.name) ? 'collecting' : undefined;
   };
   // This one is always told, also with nothing.
   of(mine, here);
@@ -86,20 +91,20 @@ export function shares({ schedule, engine: { chosen }, run, directory }: Pick<Ap
     if ((plan.removed && !plan.away) || !plan.profiles.length) continue;
     const share = of(plan.computer, plan.name);
     if (plan.removed) share.gone = true;
-    else if (plan.silent) share.quiet = plan.last_seen ? `${monthDay(new Date(plan.last_seen))}부터 소식 없음` : '아직 소식 없음';
+    else if (plan.silent) share.quiet = plan.last_seen ? say('No news since {day}', { day: monthDay(new Date(plan.last_seen)) }) : say('No news yet');
     share.parts.push({
       note: setName(plan.set),
-      set: { number: plan.set, every: EVERY.find(({ value }) => value === plan.every)?.label ?? '주기마다', turn: turnNote(plan, now) },
-      profiles: plan.profiles.map(({ username: name, left }) => ({ name, state: going(share, name) ?? (!plan.due ? undefined : left ? '기다림' : '끝남') })),
+      set: { number: plan.set, every: EVERY.find(({ value }) => value === plan.every)?.label ?? say('Again and again'), turn: turnNote(plan, now) },
+      profiles: plan.profiles.map(({ username: name, left }) => ({ name, state: going(share, name) ?? (!plan.due ? undefined : left ? 'waiting' : 'ended') })),
     });
   }
-  const ended = (name: string): State | undefined => (chosen?.left.includes(name) ? undefined : chosen?.missed.includes(name) ? '건너뜀' : '끝남');
+  const ended = (name: string): State | undefined => (chosen?.left.includes(name) ? undefined : chosen?.missed.includes(name) ? 'skipped' : 'ended');
   for (const { computer, name, profiles, silent } of [{ computer: mine, name: here, profiles: chosen?.over ? [] : (chosen?.names ?? []), silent: false }, ...picked]) {
     // Those of its rhythm are told with it.
     const more = profiles.filter((one) => !all.get(computer)?.parts.some((part) => part.profiles.some((had) => had.name === one)));
     if (!more.length) continue;
     const share = of(computer, name);
-    share.parts.push({ note: NOW, profiles: more.map((name) => ({ name, state: (share.here ? ended(name) : undefined) ?? going(share, name) ?? (silent ? '소식 없음' : '기다림') })) });
+    share.parts.push({ note: fromNow(), profiles: more.map((name) => ({ name, state: (share.here ? ended(name) : undefined) ?? going(share, name) ?? (silent ? 'silent' : 'waiting') })) });
   }
   const list = [...all.values()].sort((a, b) => Number(b.here) - Number(a.here));
   const has = ({ gone, parts }: (typeof list)[number], name: string) => !gone && parts.some(({ profiles }) => profiles.some((one) => one.name === name && !FREE.includes(one.state)));

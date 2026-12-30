@@ -14,30 +14,32 @@ import { logo } from './parts/logo';
 import { Profiles } from './profiles/Profiles';
 import { Settings } from './settings/Settings';
 import { Version, VersionLine } from './parts/Version';
+import { inEachLanguage } from '../../../../ui/src/words/language';
+import { say } from '../shared/words/say';
 
 /** In the menu like the screens of the app, though the server has it and it opens in its own window. */
 const GALLERY = 'gallery';
 type Place = Screen | typeof GALLERY;
-const MENU: readonly NavItem<Place>[] = [
-  { id: 'collect', label: '수집', icon: 'images' },
-  { id: 'captions', label: '캡션', icon: 'sparkles' },
-  { id: 'profiles', label: '프로필', icon: 'users' },
-  { id: GALLERY, label: '갤러리', icon: 'grid-2x2' },
-  { id: 'health', label: '상태', icon: 'activity' },
-  { id: 'history', label: '기록', icon: 'history' },
-  { id: 'settings', label: '설정', icon: 'settings-2' },
-];
+const MENU = inEachLanguage((): readonly NavItem<Place>[] => [
+  { id: 'collect', label: say('Collection'), icon: 'images' },
+  { id: 'captions', label: say('Captions'), icon: 'sparkles' },
+  { id: 'profiles', label: say('Profiles'), icon: 'users' },
+  { id: GALLERY, label: say('Gallery'), icon: 'grid-2x2' },
+  { id: 'health', label: say('Status'), icon: 'activity' },
+  { id: 'history', label: say('History'), icon: 'history' },
+  { id: 'settings', label: say('Settings'), icon: 'settings-2' },
+]);
 /** Each keeps its number wherever it stands in the menu. */
 const KEYS: Readonly<Record<string, Place>> = { '1': 'collect', '2': 'captions', '3': 'profiles', '4': 'health', '5': 'history', '6': 'settings', '7': GALLERY };
 const keyOf = (id: Place) => keysOf(Object.keys(KEYS).find((key) => KEYS[key] === id)!);
 
-const LINK = {
-  connected: ['ok', '서버와 연결됨'],
-  checking: ['off', '서버 확인 중'],
-  problem: ['warn', '서버에 닿지 않음'],
-  unread: ['warn', '서버 답을 읽지 못함'],
-  needs_code: ['warn', '연결 전'],
-} as const;
+const LINK = inEachLanguage(() => ({
+  connected: ['ok', say('Connected to server')],
+  checking: ['off', say('Checking the server')],
+  problem: ['warn', say('Server not reached')],
+  unread: ['warn', say('Answer of the server not readable')],
+  needs_code: ['warn', say('Not connected yet')],
+} as const));
 
 export function App() {
   const view = useView();
@@ -86,7 +88,7 @@ export function App() {
         onSelect={open}
         {...(system === 'linux' ? {} : { window: system })}
       >
-        <button className="link-state" title="연결 설정 열기" {...(screen === 'settings' ? { 'aria-current': 'page' as const } : {})} onClick={() => go('settings')}>
+        <button className="link-state" title={say('Open the connection settings')} {...(screen === 'settings' ? { 'aria-current': 'page' as const } : {})} onClick={() => go('settings')}>
           <Status tone={LINK[view.engine.connection][0]}>{LINK[view.engine.connection][1]}</Status>
           <VersionLine view={view} />
         </button>
@@ -99,8 +101,8 @@ export function App() {
             title={view.said}
             actions={
               <>
-                {view.undo && <Button onClick={() => ask(view.undo!.command)}>되돌리기</Button>}
-                <Button onClick={() => ask({ type: 'dismiss' })}>닫기</Button>
+                {view.undo && <Button onClick={() => ask(view.undo!.command)}>{say('Undo')}</Button>}
+                <Button onClick={() => ask({ type: 'dismiss' })}>{say('Close')}</Button>
               </>
             }
           />
@@ -127,13 +129,13 @@ function Unread({ files }: { files: readonly UnreadFile[] }) {
       <Notice
         tone="warn"
         icon="hard-drive"
-        title={said.length === 1 ? said[0]!.title : `앱의 파일 ${said.length}개를 읽지 못했습니다`}
-        actions={<Button onClick={() => ask({ type: 'files-seen' })}>확인했습니다</Button>}
+        title={said.length === 1 ? said[0]!.title : say('{count} file of the app could not be read|{count} files of the app could not be read', { count: said.length })}
+        actions={<Button onClick={() => ask({ type: 'files-seen' })}>{say('OK')}</Button>}
       >
         {said.map(({ name, title, doing, youCan, aside }) => (
           <span key={name} className="unread">
             {said.length > 1 && <b>{title}. </b>}
-            {doing} {youCan} {aside && `읽지 못한 파일은 지우지 않고 앱 데이터 폴더에 '${aside}' 이름으로 남겨 두었습니다.`}
+            {doing} {youCan} {aside && say("Files that could not be read are not deleted. They are kept in the data folder of the app with the name '{name}'.", { name: aside })}
           </span>
         ))}
       </Notice>
@@ -151,10 +153,10 @@ function Starting() {
   if (!slow) return null;
   return (
     <main className="starting" role="status">
-      <h1>준비하고 있습니다</h1>
+      <h1>{say('The app is getting ready')}</h1>
       {platform() === 'mac' && (
         <p className="sui-muted">
-          Mac이 암호를 물으면 Mac의 로그인 암호를 넣고 허용을 눌러 주세요. 이전 버전의 인스타그램 로그인을 옮기는 데 한 번만 필요합니다.
+          {say('If the Mac asks for a password, enter the login password of the Mac and press Allow. This is needed only once, to take over the Instagram login of the earlier version.')}
         </p>
       )}
     </main>

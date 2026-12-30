@@ -1,11 +1,12 @@
 import { Avatar, Icon, IconButton, ORDERS, ProgressBar, count } from '../../../../../ui/src';
 import type { ComputerView } from '../../shared/view';
 import { ask } from '../parts/bridge';
+import { say } from '../../shared/words/say';
 
 /** This computer and the others beside each other: whom each collects from, and how far it is. */
 export function Computers({ computers }: { computers: readonly ComputerView[] }) {
   return (
-    <ul className="computers" aria-label="컴퓨터마다 하는 일" data-count={computers.length}>
+    <ul className="computers" aria-label={say('What each computer does')} data-count={computers.length}>
       {computers.map((one) => (
         <Computer key={one.id} {...one} />
       ))}
@@ -27,7 +28,7 @@ function Computer({ id, takes, name, own, state, words, profile, folder, face, d
       <div>
         <p>
           <span className="computer-name">{name}</span>
-          {own && <em>이 컴퓨터</em>}
+          {own && <em>{say('This computer')}</em>}
           {who && <small title={words}>{words}</small>}
         </p>
         {who ? (
@@ -37,14 +38,14 @@ function Computer({ id, takes, name, own, state, words, profile, folder, face, d
               <span className="computer-count">
                 {total ? (
                   <>
-                    <b>{count(done ?? 0)}</b> / {count(total)}개
+                    <b>{count(done ?? 0)}</b> {say('/ {posts}', { posts: count(total) })}
                   </>
                 ) : (
-                  state === 'working' && '포스트 세는 중'
+                  state === 'working' && say('Counting the posts')
                 )}
               </span>
             </p>
-            <ProgressBar still={state !== 'working'} label={`${name}의 진행`} {...(total ? { value: done ?? 0, max: total } : { value: 0 })} />
+            <ProgressBar still={state !== 'working'} label={say('Progress of {name}', { name })} {...(total ? { value: done ?? 0, max: total } : { value: 0 })} />
           </>
         ) : (
           <p>

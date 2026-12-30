@@ -5,14 +5,16 @@ import { ask } from '../parts/bridge';
 import { Enroll } from './Enroll';
 import { Leaving, OwnName } from './OwnComputer';
 import { VersionFacts } from '../parts/Version';
+import { inEachLanguage } from '../../../../../ui/src/words/language';
+import { say } from '../../shared/words/say';
 
-const CONNECTION = {
-  connected: ['ok', '연결됨'],
-  checking: ['off', '확인하는 중'],
-  problem: ['warn', '닿지 않음'],
-  unread: ['warn', '답을 읽지 못함'],
-  needs_code: ['warn', '연결하지 않음'],
-} as const;
+const CONNECTION = inEachLanguage(() => ({
+  connected: ['ok', say('Connected')],
+  checking: ['off', say('Checking')],
+  problem: ['warn', say('Cannot be reached')],
+  unread: ['warn', say('Answer not readable')],
+  needs_code: ['warn', say('Not connected')],
+} as const));
 
 type Shown = { view: AppView; open: boolean; onClose: () => void };
 
@@ -22,19 +24,19 @@ export function Connections({ view, onCollect }: { view: AppView; /** The sign-i
   const close = () => setOpen(undefined);
   const [tone, words] = CONNECTION[view.engine.connection];
   return (
-    <Panel title="연결과 버전">
-      <LinkRow title="서버" onClick={() => setOpen('server')}>
+    <Panel title={say('Connection and version')}>
+      <LinkRow title={say('Server')} onClick={() => setOpen('server')}>
         <Status tone={tone}>{words}</Status>
       </LinkRow>
-      <LinkRow title="인스타그램" onClick={() => setOpen('instagram')}>
-        {view.signedIn === undefined ? <span>확인하는 중</span> : <Status tone={view.signedIn ? 'ok' : 'warn'}>{view.signedIn ? '로그인됨' : '로그인 필요'}</Status>}
+      <LinkRow title={say('Instagram')} onClick={() => setOpen('instagram')}>
+        {view.signedIn === undefined ? <span>{say('Checking')}</span> : <Status tone={view.signedIn ? 'ok' : 'warn'}>{view.signedIn ? say('Signed in') : say('Sign in needed')}</Status>}
       </LinkRow>
-      <LinkRow title="버전과 업데이트" onClick={() => setOpen('update')}>
-        <span>{view.update?.title ?? `${view.version} 버전을 쓰고 있습니다`}</span>
+      <LinkRow title={say('Version and updates')} onClick={() => setOpen('update')}>
+        <span>{view.update?.title ?? say('You are using version {version}', { version: view.version })}</span>
       </LinkRow>
       <Server view={view} open={open === 'server'} onClose={close} />
       <Instagram view={view} open={open === 'instagram'} onClose={close} onCollect={onCollect} />
-      <Dialog open={open === 'update'} title="버전과 업데이트" onClose={close}>
+      <Dialog open={open === 'update'} title={say('Version and updates')} onClose={close}>
         <VersionFacts view={view} />
       </Dialog>
     </Panel>
@@ -49,7 +51,7 @@ function Server({ view, open, onClose }: Shown) {
   return (
     <Dialog
       open={open}
-      title="서버"
+      title={say('Server')}
       onClose={() => {
         onClose();
         setMoving(false);
@@ -59,26 +61,26 @@ function Server({ view, open, onClose }: Shown) {
         <Enroll joining={engine.joining} />
       ) : (
         <>
-          <SettingRow title="상태">
+          <SettingRow title={say('State')}>
             <Status tone={tone}>{words}</Status>
           </SettingRow>
           {engine.joining.problem && (
-            <Notice tone="warn" title="새로 요청한 연결은 되지 않았습니다">
-              {engine.joining.problem} 지금 연결은 그대로 있습니다.
+            <Notice tone="warn" title={say('The connection you asked for did not work')}>
+              {say('{problem} The present connection stays as it is.', { problem: engine.joining.problem })}
             </Notice>
           )}
-          <p className="sui-muted">서버는 프로필을 관리하고, 받은 사진을 저장합니다.</p>
+          <p className="sui-muted">{say('The server manages the profiles and saves the collected photos.')}</p>
           <Button icon="refresh-cw" disabled={engine.connection === 'checking'} onClick={() => ask({ type: 'check-connection' })}>
-            다시 확인
+            {say('Check again')}
           </Button>
           {view.serverCan?.includes('name_computer') && <OwnName key={view.engine.joining.computer} name={view.engine.joining.computer} />}
-          <SettingRow title="서버 주소 바꾸기" note="서버의 주소가 바뀌었거나 다른 서버를 쓸 때 바꿉니다. 같은 서버면 수락 없이 바로 이어지고, 새로 연결될 때까지 지금 연결은 그대로 있습니다.">
+          <SettingRow title={say('Change the address of the server')} note={say('For when the address of the server has changed or you use another server. The same server goes on right away without being accepted again, and the present connection stays until the new one works.')}>
             <Button disabled={view.run.state === 'working'} onClick={() => setMoving(true)}>
-              바꾸기
+              {say('Change')}
             </Button>
           </SettingRow>
           {view.serverCan?.includes('leave_server') && <Leaving view={view} />}
-          {view.run.state === 'working' && <p className="sui-small sui-muted">받는 중에는 바꿀 수 없습니다. 먼저 일시정지해 주세요.</p>}
+          {view.run.state === 'working' && <p className="sui-small sui-muted">{say('This cannot be changed while collecting. Pause first.')}</p>}
         </>
       )}
     </Dialog>
@@ -87,9 +89,9 @@ function Server({ view, open, onClose }: Shown) {
 
 function Instagram({ view, open, onClose, onCollect }: Shown & { onCollect: () => void }) {
   return (
-    <Dialog open={open} title="인스타그램" onClose={onClose}>
-      <p className="sui-muted">내 계정으로 로그인한 상태로 사진을 봅니다. 로그인은 이 컴퓨터에만 있습니다.</p>
-      <SettingRow title={view.signedIn ? '다른 계정으로 로그인' : '로그인'} note={view.signedIn ? '지금 계정에서 로그아웃하고 로그인 화면을 엽니다.' : '로그인 화면을 엽니다.'}>
+    <Dialog open={open} title={say('Instagram')} onClose={onClose}>
+      <p className="sui-muted">{say('Photos are viewed while signed in with your own account. The login is only on this computer.')}</p>
+      <SettingRow title={view.signedIn ? say('Sign in with another account') : say('Sign in')} note={view.signedIn ? say('Signs out of the present account and opens the login page.') : say('Opens the login page.')}>
         <Button
           icon="user-round"
           disabled={view.run.state === 'working' || view.run.state === 'waiting'}
@@ -99,10 +101,10 @@ function Instagram({ view, open, onClose, onCollect }: Shown & { onCollect: () =
             onCollect();
           }}
         >
-          {view.signedIn ? '계정 바꾸기' : '로그인하기'}
+          {view.signedIn ? say('Change account') : say('Go to sign in')}
         </Button>
       </SettingRow>
-      <SettingRow title="인스타그램 화면 직접 열기" note="인스타그램이 무언가를 물을 때 직접 누르고 입력합니다. 받는 중이면 잠시 멈췄다가 이어서 받습니다.">
+      <SettingRow title={say('Open the Instagram page yourself')} note={say('When Instagram asks something, you click and type yourself. If it is collecting, it pauses and then goes on.')}>
         <Button
           icon="hand"
           disabled={view.engine.byHand !== undefined}
@@ -112,10 +114,10 @@ function Instagram({ view, open, onClose, onCollect }: Shown & { onCollect: () =
             onCollect();
           }}
         >
-          열기
+          {say('Open')}
         </Button>
       </SettingRow>
-      {(view.run.state === 'working' || view.run.state === 'waiting') && <p className="sui-small sui-muted">받는 중에는 계정을 바꿀 수 없습니다. 먼저 일시정지해 주세요.</p>}
+      {(view.run.state === 'working' || view.run.state === 'waiting') && <p className="sui-small sui-muted">{say('The account cannot be changed while collecting. Pause first.')}</p>}
     </Dialog>
   );
 }

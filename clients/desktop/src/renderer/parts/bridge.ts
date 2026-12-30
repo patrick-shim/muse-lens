@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { profileRequests } from '../../../../../ui/src';
 import type { AppView, Bridge, Command } from '../../shared/view';
+import { say } from '../../shared/words/say';
 
 export const bridge = () => (window as unknown as { muselens: Bridge }).muselens;
 export const platform = () => bridge().platform;
 /** What the computer in use is called on its own screens. */
-export const here = () => (platform() === 'windows' ? '이 PC' : '이 Mac');
+export const here = () => (platform() === 'windows' ? say('this PC') : say('this Mac'));
 export const ask = (command: Command) => void bridge().command(command);
 
 /** What the screens ask the server about profiles. */

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Outline } from '../../shared/view';
+import { say } from '../../shared/words/say';
 
 /** Which part stays in view when nothing is known about the person: rather the upper. */
 const USUAL = { x: 0.5, y: 0.25 };
@@ -55,7 +56,7 @@ export function OutlinedPhoto({ src, outline, person }: { src: string; outline?:
     // Outside of what is in view.
     if (line.width < 20 || line.height < 20) line = undefined;
   }
-  const words = person === undefined ? undefined : <b>사람 {Math.round(person * 100)}%</b>;
+  const words = person === undefined ? undefined : <b>{say('Person {share}%', { share: Math.round(person * 100) })}</b>;
   return (
     <div className="outlined" ref={place}>
       <img

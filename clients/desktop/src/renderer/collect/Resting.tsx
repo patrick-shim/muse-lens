@@ -1,14 +1,15 @@
 import { Button, Icon } from '../../../../../ui/src';
 import type { ScreenRest } from '../../shared/collecting';
 import { ask } from '../parts/bridge';
+import { say } from '../../shared/words/say';
 
 /** A long rest. The clock runs, and what is read aloud stays the same meanwhile. */
 export function Resting({ rest: { clock, at, then, refused, title, words, tone } }: { rest: ScreenRest }) {
   return (
-    <section className="resting" data-tone={tone} aria-label="쉬는 중">
+    <section className="resting" data-tone={tone} aria-label={say('Resting')}>
       <p className="resting-clock" role="timer" aria-live="off">
         <span>
-          <Icon name="clock" /> 남은 시간
+          <Icon name="clock" /> {say('Time left')}
         </span>
         <b>{clock}</b>
       </p>
@@ -21,8 +22,8 @@ export function Resting({ rest: { clock, at, then, refused, title, words, tone }
           <b>{title}.</b> {words}
         </p>
       </div>
-      <Button title="정해진 때가 되어도 저절로 이어서 받지 않습니다. 계속을 누르면 이어서 받습니다." onClick={() => ask({ type: 'cancel-wait' })}>
-        자동으로 이어서 하지 않기
+      <Button title={say('It does not go on by itself when the time comes. Press Continue to go on.')} onClick={() => ask({ type: 'cancel-wait' })}>
+        {say('Do not go on automatically')}
       </Button>
     </section>
   );

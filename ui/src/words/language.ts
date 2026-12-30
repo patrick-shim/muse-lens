@@ -24,6 +24,9 @@ function filled(words: string, values: Readonly<Record<string, string | number>>
   return form.replace(/\{(\w+)\}/g, (hole, name: string) => (Object.hasOwn(values, name) ? String(values[name]) : hole));
 }
 
+/** For the clocks and dates that the browser writes. */
+export const locale = () => (language === 'ko' ? 'ko-KR' : 'en-US');
+
 /** Says the phrases of one catalog. One that is missing there, or that has other values, does not compile. */
 export const phrases =
   <C extends Catalog>(korean: C) =>

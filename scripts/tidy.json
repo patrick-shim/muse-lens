@@ -147,8 +147,9 @@
     "server/web/src": ["base", "progress", "gallery", "cleanup", "computers", "phone", "settings"]
   },
   "translated": {
-    "in": ["server/crates/cli/src/", "server/crates/core/src/", "server/crates/ops/src/", "server/crates/terminal/src/", "ui/src/"],
+    "in": ["clients/desktop/src/renderer/", "clients/desktop/src/shared/", "server/crates/cli/src/", "server/crates/core/src/", "server/crates/ops/src/", "server/crates/terminal/src/", "ui/src/"],
     "but": [
+      { "file": "clients/desktop/src/shared/release.ts", "why": "The notes of a version are written in release.json." },
       { "file": "server/crates/core/src/base/security/report.rs", "why": "It looks for secrets behind Korean words, too." },
       { "file": "server/crates/core/src/contracts/logs.rs", "why": "The version of a trial has a Korean word behind it." }
     ]
