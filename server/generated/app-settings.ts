@@ -20,7 +20,7 @@ export const APP_SETTINGS = {
       true,
       false
     ],
-    "words": "Go on collecting when the app starts"
+    "words": "Continue collecting when the app starts"
   },
   "caption_computers": {
     "applies": "at_once",

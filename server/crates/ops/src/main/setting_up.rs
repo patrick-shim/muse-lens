@@ -27,7 +27,7 @@ pub(super) async fn prepare(wishes: beginning::command::Prepare, yes: Consent, o
 pub(super) fn to_prepare(plan: &beginning::Plan) -> String {
     let what = if plan.goes_on {
         say!(
-            "This goes on with the settings that are already in {home}. Other values written now are not used.",
+            "This continues with the settings that are already in {home}. Other values written now are not used.",
             home = plan.home.display()
         )
     } else {
@@ -55,7 +55,7 @@ pub(super) fn to_prepare(plan: &beginning::Plan) -> String {
     };
     if plan.photos_known && !plan.goes_on {
         say!(
-            "{what} Another server used this photo folder. Do not go on if that server still runs: both would change the same photos.",
+            "{what} Another server used this photo folder. Do not continue if that server still runs: both would change the same photos.",
             what
         )
     } else {

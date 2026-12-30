@@ -204,7 +204,7 @@ function Several({ view: { engine, run, schedule }, several, onTake }: { view: A
 function Take({ view: { run, engine }, choice, place, onTake }: { view: AppView; choice: Choice; /** Another computer has it there. */ place: string | undefined; onTake: (held: boolean) => void }) {
   const held = holding(run);
   if (held && run.profile === choice.name) return <Tag tone="select">{run.state === 'waiting' ? say('Resting') : say('Collecting now')}</Tag>;
-  const words = choice.stopped ? say('Go on collecting') : say('Collect now');
+  const words = choice.stopped ? say('Continue collecting') : say('Collect now');
   return (
     <Button tone="quiet" icon="play" aria-label={`${profileLabel(choice.name, choice.folder)} ${words}`} {...(place ? { title: say('{place}, so it cannot be collected here now', { place }) } : {})} disabled={place !== undefined || engine.connection !== 'connected' || engine.switching || run.step === 'stop'} onClick={() => onTake(held)}>
       {words}

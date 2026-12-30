@@ -218,7 +218,7 @@ export class Schedule {
         const { elsewhere = [], ...now } = named(body);
         this.#now = now;
         if (elsewhere.length) return { ok: true, words: elsewhere.map((one) => say('@{username}: {place}, so it was left there.', { username: one.username, place: placeOf(one) })).join(' ') };
-        if (of) return { ok: true, words: names.length ? say('Set {number} of {computer} was changed. That computer finishes the profile it is at and then goes on with the change.', { computer: of.name, number: of.set }) : say('Set {number} of {computer} was deleted. That computer still finishes the profile it is at.', { computer: of.name, number: of.set }) };
+        if (of) return { ok: true, words: names.length ? say('Set {number} of {computer} was changed. That computer finishes the profile it is at and then continues with the change.', { computer: of.name, number: of.set }) : say('Set {number} of {computer} was deleted. That computer still finishes the profile it is at.', { computer: of.name, number: of.set }) };
         return { ok: true, words: names.length ? say('This computer collects them at the interval you set.') : now.mine.length ? say('That set is no longer collected. The other sets stay as they are.') : say('This computer collects no profiles at intervals.') };
       }
       if ((body as { code?: unknown } | null | undefined)?.code !== 'set_changed') return unsaved(answer);

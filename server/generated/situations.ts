@@ -118,11 +118,11 @@ export const SITUATIONS: Record<Situation, Words> = {
     "youCan": "Install Ollama from ollama.com and start it. If you have it already, check that it is running."
   },
   "captions_no_server": {
-    "doing": "Only the captions wait, and photos are still collected. The remaining captions go on by themselves once the server is reached again.",
-    "onWindows": "If this goes on while the server is on, check that this PC is on the same network as the server and that no security program blocks MuseLens or muselens-captions.",
+    "doing": "Only the captions wait, and photos are still collected. The remaining captions continue by themselves once the server is reached again.",
+    "onWindows": "If this continues while the server is on, check that this PC is on the same network as the server and that no security program blocks MuseLens or muselens-captions.",
     "title": "The caption program cannot reach the server",
     "tone": "warn",
-    "youCan": "If this goes on while the server is on, open System Settings on the Mac, then Privacy & Security, Local Network, and turn on MuseLens and muselens-captions."
+    "youCan": "If this continues while the server is on, open System Settings on the Mac, then Privacy & Security, Local Network, and turn on MuseLens and muselens-captions."
   },
   "captions_setup_failed": {
     "doing": "Nothing was changed. Photos are still collected.",
@@ -185,19 +185,19 @@ export const SITUATIONS: Record<Situation, Words> = {
     "youCan": "Open the app again. If it still stops, a file of the app is damaged, so install the app again."
   },
   "disk_full": {
-    "doing": "The app stopped so that no photo is lost. Everything collected is safe, and it goes on by itself once there is space.",
+    "doing": "The app stopped so that no photo is lost. Everything collected is safe, and it continues by itself once there is space.",
     "title": "This computer has no free space",
     "tone": "bad",
     "youCan": "Free up more than 1 GB of disk space. If nothing changes after a few minutes, press Continue."
   },
   "engine_again": {
-    "doing": "It starts again by itself and goes on where it stopped. Everything collected is safe.",
+    "doing": "It starts again by itself and continues where it stopped. Everything collected is safe.",
     "title": "The program that collects photos ended unexpectedly",
     "tone": "warn",
     "youCan": "If it keeps ending, the app stops and tells you."
   },
   "engine_ended": {
-    "doing": "It could not go on by itself, so it stopped. Everything collected is safe.",
+    "doing": "It could not continue by itself, so it stopped. Everything collected is safe.",
     "title": "The program that collects photos ended unexpectedly",
     "tone": "bad",
     "youCan": "Open the app again and press Continue to go on where it stopped."
@@ -218,10 +218,10 @@ export const SITUATIONS: Record<Situation, Words> = {
     "doing": "The app tried three more times and does not start by itself any more.",
     "title": "Instagram keeps refusing requests",
     "tone": "bad",
-    "youCan": "Leave it for about a day, then start it yourself. It goes on where it stopped."
+    "youCan": "Leave it for about a day, then start it yourself. It continues where it stopped."
   },
   "hours": {
-    "doing": "Photos are collected only at the hours that you set. It goes on by itself {when}.",
+    "doing": "Photos are collected only at the hours that you set. It continues by itself {when}.",
     "title": "It is resting time now",
     "tone": "ok",
     "youCan": "You can change the hours in the settings."
@@ -239,19 +239,19 @@ export const SITUATIONS: Record<Situation, Words> = {
     "youCan": "Press Continue to try again."
   },
   "network": {
-    "doing": "It goes on where it stopped once it is connected again.",
+    "doing": "It continues where it stopped once it is connected again.",
     "title": "The internet connection was lost",
     "tone": "warn",
     "youCan": "Please check the Wi-Fi or the network cable."
   },
   "network_away": {
-    "doing": "It goes on by itself once it is connected again. Everything collected is safe.",
+    "doing": "It continues by itself once it is connected again. Everything collected is safe.",
     "title": "The internet connection was lost",
     "tone": "warn",
-    "youCan": "If this goes on, check the internet connection of this computer."
+    "youCan": "If this continues, check the internet connection of this computer."
   },
   "no_caption_computer": {
-    "doing": "Only the captions wait, and photos are still collected. Captions go on once a computer is back.",
+    "doing": "Only the captions wait, and photos are still collected. Captions continue once a computer is back.",
     "title": "No computer writes captions",
     "tone": "warn",
     "youCan": "Please turn on a caption computer."
@@ -292,29 +292,29 @@ export const SITUATIONS: Record<Situation, Words> = {
     "youCan": "Press Continue to collect with this account. Otherwise sign in with the earlier account first."
   },
   "own_run_ending": {
-    "doing": "Once the server has closed the last connection, it goes on by itself where it stopped, within 2 minutes.",
+    "doing": "Once the server has closed the last connection, it continues by itself where it stopped, within 2 minutes.",
     "title": "Getting ready to take over the collection",
     "tone": "ok"
   },
   "pace": {
-    "doing": "It goes on by itself {when}.",
+    "doing": "It continues by itself {when}.",
     "title": "Going slowly to protect the account",
     "tone": "warn"
   },
   "pace_day": {
-    "doing": "Instagram did not refuse anything. There is a limit for each day to protect the account. Collecting goes on by itself {when}.",
+    "doing": "Instagram did not refuse anything. There is a limit for each day to protect the account. Collecting continues by itself {when}.",
     "title": "The day's posts are done, so the app is resting",
     "tone": "ok",
     "youCan": "The daily limit counts for the Instagram account, so another profile does not change it. You can see it under the daily limit in the settings."
   },
   "pace_day_lowered": {
-    "doing": "Nothing is refused right now. Instagram refused requests before, so the daily limit was lowered to protect the account. Collecting goes on by itself {when}.",
+    "doing": "Nothing is refused right now. Instagram refused requests before, so the daily limit was lowered to protect the account. Collecting continues by itself {when}.",
     "title": "The day's posts are done, so the app is resting",
     "tone": "ok",
     "youCan": "The daily limit counts for the Instagram account, so another profile does not change it. It doubles after every 7 days of collecting without trouble, and is back to normal after about 14 days at most."
   },
   "page_again": {
-    "doing": "The app opens the page again by itself and goes on where it stopped. Everything collected is safe.",
+    "doing": "The app opens the page again by itself and continues where it stopped. Everything collected is safe.",
     "title": "The Instagram page stopped responding",
     "tone": "warn",
     "youCan": "If it keeps stopping, the app rests and tells you."
@@ -323,10 +323,10 @@ export const SITUATIONS: Record<Situation, Words> = {
     "doing": "Not a single post could be read, so the app stopped. The app may need a fix. Everything collected is safe.",
     "title": "The Instagram page seems to have changed",
     "tone": "bad",
-    "youCan": "Update the app to the newest version, then press Continue. If that does not help, collecting can go on once the app has been fixed."
+    "youCan": "Update the app to the newest version, then press Continue. If that does not help, collecting can continue once the app has been fixed."
   },
   "page_ended": {
-    "doing": "It could not go on by itself, so it stopped. Everything collected is safe.",
+    "doing": "It could not continue by itself, so it stopped. Everything collected is safe.",
     "title": "The Instagram page keeps stopping",
     "tone": "bad",
     "youCan": "Open the app again and press Continue to go on where it stopped."
@@ -353,13 +353,13 @@ export const SITUATIONS: Record<Situation, Words> = {
     "doing": "It was renamed or deleted. The collected photos are safe.",
     "title": "There is no profile with this name on Instagram",
     "tone": "bad",
-    "youCan": "Look up its present name on Instagram, then rename this profile in the Profiles menu."
+    "youCan": "Look up its current name on Instagram, then rename this profile in the Profiles menu."
   },
   "profile_off": {
     "doing": "What was collected so far stays as it is.",
     "title": "This profile is turned off",
     "tone": "ok",
-    "youCan": "Turn the profile on again to go on."
+    "youCan": "Turn the profile on again to continue."
   },
   "profile_private": {
     "doing": "Only followers can see them, so the account signed in to the app has to follow it. The collected photos are safe.",
@@ -380,7 +380,7 @@ export const SITUATIONS: Record<Situation, Words> = {
     "youCan": "Leave it for a few hours, then press Continue."
   },
   "rest": {
-    "doing": "It goes on by itself {when}.",
+    "doing": "It continues by itself {when}.",
     "title": "Taking a short rest",
     "tone": "ok"
   },
@@ -391,7 +391,7 @@ export const SITUATIONS: Record<Situation, Words> = {
     "youCan": "Read what Instagram says, then press Continue."
   },
   "saved_full": {
-    "doing": "Up to 256 paused collections can be kept, so the present one could not be put aside. Everything collected is safe.",
+    "doing": "Up to 256 paused collections can be kept, so the current one could not be put aside. Everything collected is safe.",
     "title": "There is no room for more paused work",
     "tone": "bad",
     "youCan": "Press Continue to finish the present work. After that you can choose another profile."
@@ -410,7 +410,7 @@ export const SITUATIONS: Record<Situation, Words> = {
     "doing": "The app keeps trying to connect. Everything collected is safe.",
     "title": "The server cannot be reached",
     "tone": "warn",
-    "youCan": "If this goes on, check that the server is on and that you are connected to your home network or VPN."
+    "youCan": "If this continues, check that the server is on and that you are connected to your home network or VPN."
   },
   "server_behind": {
     "doing": "Photos are collected as before. Settings that this server does not know stay only on this computer, and some screens may be missing.",
@@ -425,7 +425,7 @@ export const SITUATIONS: Record<Situation, Words> = {
     "youCan": "Press Continue in a moment."
   },
   "server_disagrees": {
-    "doing": "The server did not let this work go on, so it stopped. Everything collected is safe.",
+    "doing": "The server did not let this work continue, so it stopped. Everything collected is safe.",
     "title": "The records of the server and the app do not match",
     "tone": "bad",
     "youCan": "Press Continue to try again. If it stops again, collect another profile first and make a diagnostic report on the Status screen."
@@ -452,10 +452,10 @@ export const SITUATIONS: Record<Situation, Words> = {
     "doing": "They are missing or from an old version, so nothing new is collected. Everything collected is safe.",
     "title": "The collection settings of the server are not ready",
     "tone": "bad",
-    "youCan": "Turn on new collection settings on the server's administration screen. Profiles that stopped halfway can still go on now."
+    "youCan": "Turn on new collection settings on the server's administration screen. Profiles that stopped halfway can still continue now."
   },
   "server_starting": {
-    "doing": "It goes on by itself in a moment.",
+    "doing": "It continues by itself in a moment.",
     "title": "The server is starting",
     "tone": "warn",
     "youCan": "If nothing changes after a few minutes, look at the logs of the server."
@@ -470,10 +470,10 @@ export const SITUATIONS: Record<Situation, Words> = {
     "doing": "The server is on, but the app did not understand its answer. You did nothing wrong, the collected photos are safe, and the app checks again by itself.",
     "title": "The answer of the server could not be read",
     "tone": "bad",
-    "youCan": "If this goes on, update both the app and the server."
+    "youCan": "If this continues, update both the app and the server."
   },
   "sign_in": {
-    "doing": "It goes on where it stopped once you have signed in.",
+    "doing": "It continues where it stopped once you have signed in.",
     "title": "Please sign in to Instagram",
     "tone": "bad",
     "youCan": "Sign in on the Instagram page in the app."
@@ -515,18 +515,18 @@ export const SITUATIONS: Record<Situation, Words> = {
     "youCan": "To collect on this computer, wait until that work is done, then press Continue."
   },
   "too_many_requests": {
-    "doing": "Resting to protect the account. It goes on by itself {when}.",
+    "doing": "Resting to protect the account. It continues by itself {when}.",
     "title": "Instagram is refusing requests for now",
     "tone": "warn"
   },
   "too_many_requests_open": {
-    "doing": "The server does not know yet when it goes on.",
+    "doing": "The server does not know yet when it continues.",
     "title": "Instagram is refusing requests for now",
     "tone": "warn",
     "youCan": "Please look at the app on the computer that was collecting."
   },
   "turn": {
-    "doing": "It goes on once the server has finished the work before this.",
+    "doing": "It continues once the server has finished the work before this.",
     "title": "It waits for its turn",
     "tone": "ok"
   },
@@ -534,7 +534,7 @@ export const SITUATIONS: Record<Situation, Words> = {
     "doing": "No profile is collected twice.",
     "title": "This profile has unfinished work",
     "tone": "bad",
-    "youCan": "Choose this profile again in the list of profiles to go on."
+    "youCan": "Choose this profile again in the list of profiles to continue."
   },
   "update_required": {
     "doing": "It does not collect until it is updated.",
@@ -543,7 +543,7 @@ export const SITUATIONS: Record<Situation, Words> = {
     "youCan": "Please update the app."
   },
   "updating": {
-    "doing": "It goes on by itself where it stopped when that is done.",
+    "doing": "It continues by itself where it stopped when that is done.",
     "title": "The server is under maintenance or changing to a new version",
     "tone": "ok"
   },
@@ -578,7 +578,7 @@ export const REFUSALS: Record<string, Words> & { unknown: Words } = {
     "doing": "Nothing was overwritten.",
     "title": "The caption was changed in the meantime",
     "tone": "warn",
-    "youCan": "Check the present caption and try again."
+    "youCan": "Check the current caption and try again."
   },
   "computer_away": {
     "doing": "Nothing was asked of it. The app is closed, the computer is asleep, or the app is an earlier version.",
@@ -626,7 +626,7 @@ export const REFUSALS: Record<string, Words> & { unknown: Words } = {
     "doing": "It does not mean that the server stopped. Your change may not have been saved.",
     "title": "A problem in the app kept it from asking the server",
     "tone": "warn",
-    "youCan": "Try again. If this goes on, restart the app."
+    "youCan": "Try again. If this continues, restart the app."
   },
   "file_in_use": {
     "doing": "The file is safe.",
@@ -710,7 +710,7 @@ export const REFUSALS: Record<string, Words> & { unknown: Words } = {
     "doing": "Nothing was asked of it. It stopped, started again or changed already in the meantime.",
     "title": "That computer has nothing to do for this now",
     "tone": "warn",
-    "youCan": "Look at its present state and choose again."
+    "youCan": "Look at its current state and choose again."
   },
   "other_bytes": {
     "doing": "A changed file is not moved and stays where it is.",
@@ -770,7 +770,7 @@ export const REFUSALS: Record<string, Words> & { unknown: Words } = {
     "doing": "Nothing was overwritten.",
     "title": "It was changed somewhere else in the meantime",
     "tone": "warn",
-    "youCan": "Check the present value and try again."
+    "youCan": "Check the current value and try again."
   },
   "profile_exists": {
     "doing": "It was not saved.",
@@ -806,7 +806,7 @@ export const REFUSALS: Record<string, Words> & { unknown: Words } = {
     "doing": "Nothing was overwritten.",
     "title": "This set was changed somewhere else in the meantime",
     "tone": "warn",
-    "youCan": "Check the present set and change it again."
+    "youCan": "Check the current set and change it again."
   },
   "sets_full": {
     "doing": "Nothing was changed. A computer can have up to 3 sets.",
@@ -965,10 +965,10 @@ export const UNREAD: Record<string, Words> = {
     "youCan": "Check on the Collect screen that no paused collection has started again and that none has stopped."
   },
   "work_lost": {
-    "doing": "The app does not know whether it was collecting, so it does not go on by itself. The collected photos are safe.",
+    "doing": "The app does not know whether it was collecting, so it does not continue by itself. The collected photos are safe.",
     "title": "The file with the unfinished work could not be read",
     "tone": "warn",
-    "youCan": "If it was collecting, start it again on the Collect screen. It goes on where it stopped."
+    "youCan": "If it was collecting, start it again on the Collect screen. It continues where it stopped."
   }
 };
 
@@ -1110,7 +1110,7 @@ export const NEWS = {
     "tone": "ok"
   },
   "clock_off": {
-    "text": "The clock of this computer is {count} min off from the server's. Collecting goes on by the time of the server",
+    "text": "The clock of this computer is {count} min off from the server's. Collecting continues by the time of the server",
     "tone": "warn"
   },
   "connected": {
@@ -1256,7 +1256,7 @@ export const PROBLEMS: Record<
     "tone": "bad"
   },
   "archive_check_failed": {
-    "text": "Failures in a row: {count}. Photos and records are fine, and collecting goes on. Check that the NAS is on and connected to the server, then press Check now under 'NAS check' on the Tidy screen. This disappears after one finished check.",
+    "text": "Failures in a row: {count}. Photos and records are fine, and collecting continues. Check that the NAS is on and connected to the server, then press Check now under 'NAS check' on the Tidy screen. This disappears after one finished check.",
     "title": "The NAS check cannot be finished",
     "toldAfter": 0,
     "tone": "warn"
@@ -1286,7 +1286,7 @@ export const PROBLEMS: Record<
     "tone": "warn"
   },
   "backup_overdue": {
-    "text": "Photos and the database are fine, and collecting goes on. Check the backup job of the server and the disk that holds the backups. This disappears after the next backup.",
+    "text": "Photos and the database are fine, and collecting continues. Check the backup job of the server and the disk that holds the backups. This disappears after the next backup.",
     "title": "There has been no database backup for more than two days",
     "toldAfter": 0,
     "tone": "warn"
@@ -1328,13 +1328,13 @@ export const PROBLEMS: Record<
     "tone": "bad"
   },
   "database_full": {
-    "text": "Saving stopped so that no photo is lost. Delete files that you do not need on that computer, and it goes on by itself. Do not delete files of the database. If that does not help, check that PostgreSQL is running.",
+    "text": "Saving stopped so that no photo is lost. Delete files that you do not need on that computer, and it continues by itself. Do not delete files of the database. If that does not help, check that PostgreSQL is running.",
     "title": "The disk of the computer with the database is full",
     "toldAfter": 0,
     "tone": "bad"
   },
   "database_read_only": {
-    "text": "Saving stopped so that no photo is lost. If the database is being restored, it goes on by itself afterwards. If this lasts long, check whether the database was set to read-only.",
+    "text": "Saving stopped so that no photo is lost. If the database is being restored, it continues by itself afterwards. If this lasts long, check whether the database was set to read-only.",
     "title": "The database takes no new records",
     "toldAfter": 0,
     "tone": "bad"
@@ -1394,7 +1394,7 @@ export const PROBLEMS: Record<
     "tone": "warn"
   },
   "work_stuck": {
-    "text": "Photos waiting for more than an hour: {count}. They are on the server and are not lost. First check that the NAS has free space. If it has and this goes on, restart the server.",
+    "text": "Photos waiting for more than an hour: {count}. They are on the server and are not lost. First check that the NAS has free space. If it has and this continues, restart the server.",
     "title": "Photos are waiting and not saved to the NAS",
     "toldAfter": 0,
     "tone": "bad"

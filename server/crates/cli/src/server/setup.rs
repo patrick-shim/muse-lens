@@ -25,7 +25,7 @@ fn rows(facts: &mut Value, name: &str) -> Vec<Value> {
 
 #[derive(clap::Subcommand)]
 pub(super) enum Config {
-    /// The present rules
+    /// The current rules
     Show {
         /// Another version
         #[arg(long)]
@@ -200,7 +200,7 @@ pub(super) enum Maintenance {
     Show,
     /// Begin nothing new and finish saving. Backups and updates wait, too
     Stop(Wait),
-    /// Go on with everything once the NAS can be written to
+    /// Continue with everything once the NAS can be written to
     Start(Wait),
 }
 
@@ -230,7 +230,7 @@ pub(super) async fn maintenance(server: &Server, command: Maintenance, out: &Out
         return Err(Failure::new(
             Exit::Late,
             "not_yet",
-            say!("It has not ended yet. It goes on by itself."),
+            say!("It has not ended yet. It continues by itself."),
         ));
     }
     Ok(())
@@ -244,7 +244,7 @@ pub(super) fn state(facts: &Value) -> &'static str {
         Some("stopped") => {
             say!("Everything has stopped. You can turn off the NAS or the computers now.")
         }
-        _ => say!("It is starting again and goes on once the NAS can be written to."),
+        _ => say!("It is starting again and continues once the NAS can be written to."),
     }
 }
 
@@ -264,7 +264,7 @@ fn standing(facts: &Value) -> String {
 
 #[derive(clap::Subcommand)]
 pub(super) enum Update {
-    /// The present and the next version
+    /// The current and the next version
     Show,
     /// Agree to change to the next version, or try again what failed
     Agree {

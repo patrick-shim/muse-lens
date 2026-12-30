@@ -62,7 +62,7 @@ said! {
         ProfileChanged "profile_changed" Warn
             "It was changed somewhere else in the meantime"
             "Nothing was overwritten."
-            youcan "Check the present value and try again.";
+            youcan "Check the current value and try again.";
         ProfileExists "profile_exists" Warn
             "This name exists already"
             "It was not saved."
@@ -74,7 +74,7 @@ said! {
         CaptionChanged "caption_changed" Warn
             "The caption was changed in the meantime"
             "Nothing was overwritten."
-            youcan "Check the present caption and try again.";
+            youcan "Check the current caption and try again.";
         ConnectionRequestEnded "connection_request_ended" Warn
             "This connection request has ended"
             "The computer was not connected."
@@ -90,7 +90,7 @@ said! {
         OrderNotNow "order_not_now" Warn
             "That computer has nothing to do for this now"
             "Nothing was asked of it. It stopped, started again or changed already in the meantime."
-            youcan "Look at its present state and choose again.";
+            youcan "Look at its current state and choose again.";
         SetsFull "sets_full" Warn
             "That computer has not enough room for the sets"
             "Nothing was changed. A computer can have up to 3 sets."
@@ -98,7 +98,7 @@ said! {
         SetChanged "set_changed" Warn
             "This set was changed somewhere else in the meantime"
             "Nothing was overwritten."
-            youcan "Check the present set and change it again.";
+            youcan "Check the current set and change it again.";
         ComputerThere "computer_there" Warn
             "The app on that computer was open until just now"
             "The set stays as it is."
@@ -186,7 +186,7 @@ said! {
         EngineSilent "engine_silent" Warn
             "A problem in the app kept it from asking the server"
             "It does not mean that the server stopped. Your change may not have been saved."
-            youcan "Try again. If this goes on, restart the app.";
+            youcan "Try again. If this continues, restart the app.";
         AppRefused "app_refused" Bad
             "The server does not accept this app"
             "It was not saved."

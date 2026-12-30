@@ -28,6 +28,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The longer words of English take a second line instead of an end that is cut. */
+.manage-list .sui-row-open > .sui-small:lang(en) {
+  white-space: normal;
+}
 .manage-list .sui-row-middle,
 .manage-list .sui-row-state:empty {
   display: none;
@@ -209,7 +213,7 @@
   .manage-bar {
     grid-template-columns: minmax(0, 1fr);
   }
-  .manage-bar > * {
+  .manage-bar > :not(.manage-tools) {
     grid-area: 1 / 1;
   }
   .manage-toast {

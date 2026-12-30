@@ -30,7 +30,7 @@ export function Rest({ from, until: end, now }: { from: number; until: number; n
 export function NowPhoto({ view: { run, engine } }: { view: AppView }) {
   const { now } = engine.photos;
   const words = now?.caption;
-  const heading = run.state === 'working' || words?.writing ? say('Present photo') : say('Last photo');
+  const heading = run.state === 'working' || words?.writing ? say('Current photo') : say('Last photo');
   if (!now)
     return (
       <Panel className="now">
@@ -55,7 +55,7 @@ export function NowPhoto({ view: { run, engine } }: { view: AppView }) {
       <div className="now-words">
         <h2>{heading}</h2>
         <p className="sui-small sui-muted">
-          {now.posted === undefined ? say('Photo {number} of a post', { number: now.slide }) : say('Photo {number} of the post of {date}', { date: date(new Date(now.posted)), number: now.slide })}
+          {now.posted === undefined ? say('Photo {number} of a post', { number: now.slide }) : say('Photo {number}, posted {date}', { date: date(new Date(now.posted)), number: now.slide })}
         </p>
         <PhotoWay now={now} photos={engine.photos} />
         <Lines className="lines now-caption" data-writing={words?.writing ? '' : undefined} key={words ? 'caption' : now.step}>

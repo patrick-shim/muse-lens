@@ -13,7 +13,7 @@ pub struct RecoveryKey {
     /// locked from the next one on
     #[arg(long, group = "key", value_name = "six characters")]
     saved: Option<String>,
-    /// Change to a new key. Until you confirm that you kept it, the earlier key goes on
+    /// Change to a new key. Until you confirm that you kept it, the earlier key keeps
     /// locking. Old backups still open with the earlier key, so do not throw that away either
     #[arg(long, group = "key")]
     new: bool,

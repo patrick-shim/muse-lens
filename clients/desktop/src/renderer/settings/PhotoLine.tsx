@@ -92,7 +92,7 @@ export function PhotoLine({ choice: { choice, line, busy }, trial, onBack }: { c
         photos.length === 0 && (
           <Panel>
             <div className="line-tools">{tools}</div>
-            <p className="sui-small sui-muted">{say('This can take some minutes. Collecting goes on meanwhile.')}</p>
+            <p className="sui-small sui-muted">{say('This can take some minutes. Collecting continues meanwhile.')}</p>
           </Panel>
         )
       )}
@@ -123,7 +123,7 @@ export function PhotoLine({ choice: { choice, line, busy }, trial, onBack }: { c
               <span>{say('Everything with any trace of one')}</span>
             </div>
             <div className="line-counts">
-              <Stat value={say('{photos}', { photos: count(now) })} label={say('Photos collected at present')} />
+              <Stat value={say('{photos}', { photos: count(now) })} label={say('Photos collected now')} />
               <Stat value={dropped ? say('−{photos}', { photos: count(dropped) }) : say('+{photos}', { photos: count(added) })} label={dropped ? say('Fewer with this line') : say('More with this line')} />
               <Stat value={say('{photos}', { photos: count(photos.length - now - added + dropped) })} label={say('Left out with this line')} />
               <Button tone="primary" icon="check" disabled={busy || lower === line.now || (at === 0 && choice === 'person')} onClick={apply}>

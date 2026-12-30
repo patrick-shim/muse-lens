@@ -31,6 +31,9 @@
   border-radius: var(--radius-14);
   background: var(--select);
 }
+:lang(en) .strip-now {
+  width: 268px;
+}
 .strip-now > div {
   flex: 1;
   min-width: 0;

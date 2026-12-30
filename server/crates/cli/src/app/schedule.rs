@@ -13,7 +13,7 @@ const EVERY: [(&str, &str, &str); 3] = [
 #[derive(clap::Args)]
 pub(super) struct ScheduleChange {
     /// All profiles of one set that this computer collects by itself at intervals, up to 10
-    /// in the order to collect. When left out, it shows the present ones
+    /// in the order to collect. When left out, it shows the current ones
     #[arg(value_name = "PROFILE")]
     profiles: Vec<String>,
     /// Number of the set to change. A new number makes a new set. Each set has its own
@@ -21,7 +21,7 @@ pub(super) struct ScheduleChange {
     #[arg(long, value_parser = clap::value_parser!(u8).range(1..=SETS as i64))]
     set: Option<u8>,
     /// Interval, counted from the day when the set was last finished. When left out, the
-    /// present one, and two weeks for a new set
+    /// current one, and two weeks for a new set
     #[arg(long, value_parser = ["week", "two-weeks", "month"])]
     every: Option<String>,
     /// Move profiles into this set, also from another set or another computer
@@ -105,7 +105,7 @@ fn told(schedule: &Value) -> String {
         lines.push(say!("This computer has no profiles that it collects at intervals.").to_owned());
     } else if schedule["paused"] == true {
         lines.push(
-            say!("It is paused, so it does not begin when they are due. To go on: muselens app resume").to_owned(),
+            say!("It is paused, so it does not begin when they are due. To continue: muselens app resume").to_owned(),
         );
     }
     let others = schedule["others"].as_array().into_iter().flatten();

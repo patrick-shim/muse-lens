@@ -19,7 +19,7 @@ export const COMMANDS: Readonly<Record<ComputerOrder, Command>> = {
 /** Whoever sits here is told why it happened. */
 export const ELSEWHERE = inEachLanguage((): Readonly<Record<ComputerOrder, string>> => ({
   pause: say('It was paused on the server screens or on another computer.'),
-  resume: say('It goes on, as asked on the server screens or on another computer.'),
+  resume: say('It continues, as asked on the server screens or on another computer.'),
   update: say('An update was asked for on the server screens or on another computer.'),
 }));
 

@@ -23,14 +23,14 @@ fn counted(speed: &Value) -> Option<String> {
     let (posts, lists, most) = (&counted["posts"], &counted["lists"], &counted["most_posts"]);
     Some(match shown(&counted["since"]) {
         Some(at) => say!(
-            "Counted anew since {at}: {posts} posts and {lists} lists. In the present collecting hours it opens up to {most} posts.",
+            "Counted anew since {at}: {posts} posts and {lists} lists. In the current collecting hours it opens up to {most} posts.",
             at,
             posts,
             lists,
             most
         ),
         None => say!(
-            "Counted in 24 hours: {posts} posts and {lists} lists. In the present collecting hours it opens up to {most} posts.",
+            "Counted in 24 hours: {posts} posts and {lists} lists. In the current collecting hours it opens up to {most} posts.",
             posts,
             lists,
             most

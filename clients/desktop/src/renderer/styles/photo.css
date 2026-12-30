@@ -119,6 +119,15 @@
   font-style: normal;
   white-space: nowrap;
 }
+/* English names of the steps are longer. Without the room for all of them the marks stand alone. */
+.photo-way {
+  container-type: inline-size;
+}
+@container (max-width: 340px) {
+  :lang(en) .photo-way em {
+    display: none;
+  }
+}
 .photo-way [data-state='done'] > span {
   background: var(--select);
   color: var(--on-select);

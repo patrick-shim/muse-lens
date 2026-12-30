@@ -15,7 +15,7 @@ export const chooses = (command: Command): command is Choose =>
 const BEGINS: readonly Command['type'][] = ['collect', 'resume', 'retry'];
 /** How long stopped work may take to be put aside before the owner is told. */
 const SETTLE = 60_000;
-const rests = () => say('It is resting and goes on by itself when the time comes. To change now, press Do not go on automatically first.');
+const rests = () => say('It is resting and continues by itself when the time comes. To change now, press Do not continue automatically first.');
 
 const busyNow = () => say('It cannot be changed while collecting. Pause and then choose.');
 const unprepared = () => say('It has not started, as the settings have not come from the server yet. Press again in a moment.');
@@ -30,7 +30,7 @@ const nameOf = (command: Choose) => (command.type === 'select-profile' ? command
 const keepsWork = ({ connection }: HostState) =>
   connection.phase === 'ready'
     ? problemWords('saved_full')
-    : say('The present work cannot be put aside, as the server is not reached. Try again once it is connected.');
+    : say('The current work cannot be put aside, as the server is not reached. Try again once it is connected.');
 /** It collects, and nothing is asked of the owner. */
 const goesOn = (run: HostState['run']) => (run.phase === 'starting' || run.phase === 'working') && !run.situation;
 
@@ -145,7 +145,7 @@ export class Orders {
     await stopped;
     const end = Date.now() + SETTLE;
     while ((running() || controller.busy) && Date.now() < end) await new Promise((done) => setTimeout(done, 50));
-    if (running()) return this.#parts.refuse(say('It is still finishing the present photo. Choose the profile after it has stopped.'));
+    if (running()) return this.#parts.refuse(say('It is still finishing the current photo. Choose the profile after it has stopped.'));
     // The choice puts it aside by itself.
     this.#putsAside = false;
     return decision;

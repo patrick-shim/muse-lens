@@ -28,7 +28,7 @@ export type HostRequest = object | ((state: HostState) => object | undefined);
 
 /** The place of the one hosted service among the caption computers. */
 const HOSTED = 3;
-const here = () => process.platform === 'win32' ? say('this PC') : say('this Mac');
+const hereName = () => (process.platform === 'win32' ? say('This PC') : say('This Mac'));
 const reasons = (model: string): Record<string, string> => ({
   ready: say('Can be used'),
   offline: say('Cannot be connected'),
@@ -128,7 +128,7 @@ export function captionsView(state: HostState, { report, names = {}, picture, wa
       const leftOut = (choice.mode === 'own' && !own) || (choice.mode === 'chosen' && !choice.order.includes(entry.slot));
       return {
         ...entry,
-        name: given ?? (own ? here() : host || say('Computer {number}', { number: entry.slot + 1 })),
+        name: given ?? (own ? hereName() : host || say('Computer {number}', { number: entry.slot + 1 })),
         detail: own ? chip : given ? host : entry.model,
         own,
         state: !entry.saved

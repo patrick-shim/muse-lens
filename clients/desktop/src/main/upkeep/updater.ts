@@ -314,30 +314,30 @@ export class Updater {
     const look = false;
     if (this.#installing || this.#wanted === offer.build) {
       const work = this.#installing ? 'none' : this.#needs.work();
-      const text = { none: '', run: say('Collecting stops for a moment for the change. '), captions: say('It changes once the present caption is written. ') }[work];
+      const text = { none: '', run: say('Collecting stops for a moment for the change. '), captions: say('It changes once the current caption is written. ') }[work];
       return { state: 'installing', version, title: say('Changing to version {version}', { version }), now: false, look, text: say('{before}The app closes for a moment and opens again by itself in about a minute.', { before: text }) };
     }
     const last = this.#failed();
     const cannot = this.#cannot;
-    const why = cannot ? `${WHY[cannot.why]}${cannot.why === 'cannot_move' ? '' : say(' The present version works as before.')}` : last && say('{why} The present version works as before.', { why: WHY[last.problem ?? 'not_installed'] });
+    const why = cannot ? `${WHY[cannot.why]}${cannot.why === 'cannot_move' ? '' : say(' The current version works as before.')}` : last && say('{why} The current version works as before.', { why: WHY[last.problem ?? 'not_installed'] });
     if (why) {
       const next = cannot ? (cannot.why === 'cannot_move' ? '' : say(' It tries again in {time}.', { time: this.#unbegun > 1 ? say('a day') : say('an hour') })) : offer.asks ? say(' Press again to try once more.') : last && last.failures < TRIES ? say(' It tries again in {time}.', { time: rest(last) === DAY ? say('about a day') : say('about an hour') }) : say(' It no longer tries by itself.');
       return { state: 'failed', version, title: say('Could not change to version {version}', { version }), now: cannot?.why !== 'cannot_move', look, text: `${why}${next}` };
     }
-    return { state: 'ready', version, title: say('Version {version} is here', { version }), now: true, look, text: say('{when} If it does not work well, it goes back to the present version by itself.{notes}', { when: offer.asks ? say('This version changes only when you press.') : say('It changes by itself while the computer is not used.'), notes }) };
+    return { state: 'ready', version, title: say('Version {version} is here', { version }), now: true, look, text: say('{when} If it does not work well, it goes back to the current version by itself.{notes}', { when: offer.asks ? say('This version changes only when you press.') : say('It changes by itself while the computer is not used.'), notes }) };
   }
 
   #nothingNew(): UpdateView | undefined {
     if (this.#fetching)
-      return { state: 'fetching', version: this.#fetching, title: say('Getting version {version}', { version: this.#fetching }), text: say('Everything goes on meanwhile.'), now: false, look: false };
+      return { state: 'fetching', version: this.#fetching, title: say('Getting version {version}', { version: this.#fetching }), text: say('Everything continues meanwhile.'), now: false, look: false };
     if (!this.#needs.enrolled()) return undefined;
-    if (this.#asked) return { state: 'unknown', title: say('Looking for a new version'), text: say('Everything goes on.'), now: false, look: false };
+    if (this.#asked) return { state: 'unknown', title: say('Looking for a new version'), text: say('Everything continues.'), now: false, look: false };
     const look = !this.#looking;
     switch (this.#looked) {
       case 'latest':
         return { state: 'latest', title: say('This is the newest version'), text: say('When a new version is published, the server changes first within minutes, and the app changes by itself while the computer is not used.'), now: false, look };
       case 'coming':
-        return { state: 'fetching', version: this.#coming ?? '', title: say('The server is preparing version {version}', { version: this.#coming ?? '' }), text: say('Once it is ready, the app gets it by itself. Everything goes on.'), now: false, look };
+        return { state: 'fetching', version: this.#coming ?? '', title: say('The server is preparing version {version}', { version: this.#coming ?? '' }), text: say('Once it is ready, the app gets it by itself. Everything continues.'), now: false, look };
       case 'off':
         return { state: 'unknown', title: say('This app does not update itself'), text: say('New versions have to be installed by hand.'), now: false, look: false };
       case 'failed':
@@ -350,7 +350,7 @@ export class Updater {
         // One before this version is over, and stands among the past ones only.
         if (last?.problem && last.problem !== 'closed' && last.build > this.#needs.build) {
           const { title, text } = ended(last);
-          return { state: 'failed', title, text: say('{text} The present version works as before. It looks for a new version again soon.', { text }), now: false, look };
+          return { state: 'failed', title, text: say('{text} The current version works as before. It looks for a new version again soon.', { text }), now: false, look };
         }
         return { state: 'unknown', title: say('It looks for a new version soon'), text: say('It looks for the first time one minute after the app was opened.'), now: false, look };
       }
