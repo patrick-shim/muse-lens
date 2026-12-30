@@ -28,11 +28,13 @@
     "notes": [
       "새로 설치하면 영어로 시작합니다. 이미 쓰던 앱과 서버는 한국어 그대로이고, 설정의 언어에서 바꿀 수 있습니다.",
       "여러 번 받지 못한 새 포스트 하나 때문에 수집이 끝나지 않던 문제를 고쳤습니다. 하루 넘게 세 번 미룬 포스트는 건너뛰고, 다음 수집 때 다시 받아 봅니다.",
+      "새 버전을 설치하기 전의 백업이 매일의 백업을 밀어내지 않습니다.",
       "GitHub의 안내서와 새 버전의 설명을 영어와 한국어로 볼 수 있습니다."
     ],
     "notes_en": [
       "New installations begin in English. Apps and servers that you already use stay Korean until you change the language in Settings.",
       "One new post that failed every time no longer keeps a collection from ending. A post put off three times over a day is skipped and tried again next time.",
+      "Backups made before a new version no longer push out the daily ones.",
       "The guide on GitHub and what is new in a version are written in English and Korean."
     ]
   },
