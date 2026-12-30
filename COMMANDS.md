@@ -83,6 +83,9 @@
 
 - `muselens_terminal::rules::broken`이 이름, 설명, 함께 쓰는 옵션을 봅니다. `muselens`와
   `muselens-ops`의 시험이 모든 명령을 여기에 넣습니다.
+- `crates/cli/commands.txt`와 `crates/ops/commands.txt`에 모든 명령과 옵션이 한 줄씩 있습니다. 이름을
+  바꾸거나 없애면 시험이 실패합니다. 새로 넣을 때는 `MUSELENS_WRITE=1`을 붙여 그 시험을 돌려
+  목록에 더합니다.
 - `muselens`의 시험이 모든 명령을 `--json`으로 돌려 줄마다 객체인지 봅니다.
 - 서버 경로, 앱의 단추, 화면에 명령이 없으면 시험이 실패합니다([AGENTS](AGENTS.md)).
 - `node scripts/tidy.mjs`가 스크립트를 봅니다.

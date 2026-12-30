@@ -109,7 +109,11 @@ test('one photo is looked at after another, by keys, and back is back', async (t
   await viewer.waitFor({ state: 'detached' });
   assert.ok(!page.url().includes('photo='));
   await page.waitForFunction(() => document.activeElement?.id === 'photo-348');
-  // The list goes on while photos are looked through one by one.
+  // The list goes on while photos are looked through one by one, also when they come slower than the keys.
+  await page.route(/photos\?.*cursor/, async (route) => {
+    await new Promise((done) => setTimeout(done, 1500));
+    await route.continue();
+  });
   await page.goto(page.url().replace('view=today', 'view=all'));
   await page.locator('#photo-349').click();
   for (let i = 1; i <= 70; i++) {

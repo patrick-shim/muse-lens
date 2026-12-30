@@ -168,10 +168,19 @@ impl Updater<'_> {
                 return Ok(());
             }
         }
+        // The same trouble in every pass would fill the log.
+        let before = memory.problem.as_ref().map(|noted| noted.problem);
         let candidate = match self.look(&mut memory).await {
             Ok(Some(candidate)) => candidate,
             Ok(None) => return self.tell(&memory, UpdateState::UpToDate, None),
             Err(problem) => {
+                if before != Some(problem) {
+                    tracing::warn!(
+                        event = "release_not_found",
+                        problem = %name(problem),
+                        "No published release could be looked at"
+                    );
+                }
                 memory.report(problem, None);
                 memory.save(&self.updates())?;
                 return self.tell(&memory, UpdateState::UpToDate, None);
@@ -201,6 +210,14 @@ impl Updater<'_> {
         match brought {
             Ok(()) => {}
             Err(problem) => {
+                if before != Some(problem) {
+                    tracing::warn!(
+                        event = "release_not_brought",
+                        problem = %name(problem),
+                        build = number,
+                        "The files of the release did not come"
+                    );
+                }
                 memory.report(problem, build);
                 memory.save(&self.updates())?;
                 return self.tell(&memory, UpdateState::UpToDate, next);
@@ -303,6 +320,14 @@ impl Updater<'_> {
             })
             .map_err(storage)
     }
+}
+
+/// As the status names it.
+fn name(problem: UpdateProblem) -> String {
+    serde_json::to_value(problem)
+        .ok()
+        .and_then(|name| name.as_str().map(ToOwned::to_owned))
+        .unwrap_or_default()
 }
 
 fn storage(error: muselens_release::Refused) -> Error {

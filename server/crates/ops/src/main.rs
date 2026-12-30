@@ -692,6 +692,28 @@ mod tests {
         assert_eq!(muselens_terminal::rules::broken(&commands), [""; 0]);
     }
 
+    /// Others have these in their own programs. Before 1.00.00 a changed line is a decision;
+    /// after it a line may only be added. `MUSELENS_WRITE=1` writes the list anew.
+    #[test]
+    fn the_commands_are_those_of_the_list() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/commands.txt");
+        let now =
+            muselens_terminal::rules::written(&<Arguments as clap::CommandFactory>::command());
+        if std::env::var_os("MUSELENS_WRITE").is_some() {
+            std::fs::write(path, &now).unwrap();
+        }
+        let kept = std::fs::read_to_string(path).unwrap();
+        let only = |here: &str, there: &str| -> Vec<String> {
+            let there: Vec<&str> = there.lines().collect();
+            here.lines()
+                .filter(|line| !there.contains(line))
+                .map(ToOwned::to_owned)
+                .collect()
+        };
+        assert_eq!(only(&kept, &now), [""; 0], "gone or changed");
+        assert_eq!(only(&now, &kept), [""; 0], "not in commands.txt yet");
+    }
+
     #[test]
     fn scheduled_backup_is_a_creation_and_never_a_verification() {
         let parse = |arguments: &[&str]| Arguments::try_parse_from(arguments);

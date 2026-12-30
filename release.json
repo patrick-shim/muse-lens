@@ -2,29 +2,30 @@
   "name": "MuseLens",
   "repository": "patrick-shim/muse-lens",
   "branch": "main",
-  "stage": "0.00.57",
+  "stage": "0.00.58",
   "client": {
-    "version": "0.00.57",
-    "build": 226,
+    "version": "0.00.58",
+    "build": 227,
     "contract": {
       "number": 1,
       "accepts_from": 1
     },
     "asks_below": 164,
     "notes": [
-      "받는 시간과 일정을 서버의 시간대로 보여 줍니다. 한국에서 쓰는 화면은 그대로입니다."
+      "처음 연결한 앱은 서버의 설정을 받은 뒤에 첫 사진을 받기 시작합니다.",
+      "새 버전을 몇 분 안에 알아보고, 이미 지난 업데이트 실패는 지난 업데이트에서만 보입니다."
     ]
   },
   "server": {
-    "version": "0.00.57",
-    "build": 226,
+    "version": "0.00.58",
+    "build": 228,
     "contract": {
       "number": 1,
       "accepts_from": 1
     },
     "notes": [
-      "받는 시간, 일정과 오늘의 수를 설치할 때 고른 시간대로 셉니다.",
-      "자동 업데이트와 매일 백업의 등록을 muselens-ops units 한 번으로 합니다."
+      "새 버전을 찾은 때, 받은 때와 받지 못한 까닭을 기록에 남깁니다.",
+      "갤러리에서 사진을 빠르게 넘길 때 다음 사진으로 가지 않던 것을 고쳤습니다."
     ]
   },
   "database": {

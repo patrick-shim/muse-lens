@@ -101,7 +101,10 @@ export class EngineBackend {
 
   constructor({ updater, ask = async () => ({ status: 0 }), askLibrary = async () => ({ status: 0 }), askVersion = async () => ({ status: 0 }), pictures, judged, dropped, trial, settings = new AppSettings(), own = new Own(), collections = new Collections(), network = () => true, room = async () => true, report = async () => false, logs }: Parts = {}) {
     this.#updater = updater;
-    this.#versions = new ServerVersions(askVersion, () => this.#emit());
+    this.#versions = new ServerVersions(askVersion, () => {
+      this.#updater?.server(this.#versions.now.serverBuild);
+      this.#emit();
+    });
     this.#pictures = pictures;
     this.#dropped = dropped;
     this.#trial = trial;
@@ -124,6 +127,7 @@ export class EngineBackend {
         this.#followed.follow(this.#state, this.#running);
       },
       trace: () => this.#trace(),
+      prepared: () => settings.received(),
       // The work needs the page, whoever asked for it to go on.
       begins: () => this.#byHand.end(),
       changed,

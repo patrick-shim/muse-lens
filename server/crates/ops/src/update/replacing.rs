@@ -206,6 +206,7 @@ impl Updater<'_> {
         tracing::info!(
             event = "server_updated",
             build = step.to.build,
+            became = step.to.version,
             "The server runs the new version"
         );
         Ok(())

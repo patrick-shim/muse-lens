@@ -10,9 +10,10 @@ import { ended, type Last, note, type Problem, read, UpdateHistory, WHY } from '
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
-const LOOK_EVERY = 10 * MINUTE;
+/** As often as the server itself looks, or the screen would call an old version the newest. */
+const LOOK_EVERY = 3 * MINUTE;
 /** The server is getting a version ready, which takes some minutes. */
-const COMING_EVERY = 2 * MINUTE;
+const COMING_EVERY = MINUTE;
 const HOUR = 60 * MINUTE;
 const TRIES = 3;
 /** The first time it may only have been a bad moment. */
@@ -80,6 +81,8 @@ export class Updater {
   readonly #helper: string;
   readonly #history: UpdateHistory;
   #offer: Offer | undefined;
+  /** The build of the server when it last told it. */
+  #server: number | undefined;
   /** Why the last attempt did not even begin, and from when another one may. */
   #cannot: { why: Problem; until: number } | undefined;
   /** The build that the owner clicked. The click counts for no other one. */
@@ -140,6 +143,13 @@ export class Updater {
     if (!this.#trial) return;
     this.#trial = false;
     this.#note('works', String(this.#needs.build));
+  }
+
+  /** A server that was just renewed has the app that belongs to it soon after. */
+  server(build: number | undefined) {
+    if (!build || build === this.#server) return;
+    if (this.#server) this.#nextLook = Math.min(this.#nextLook, this.#now());
+    this.#server = build;
   }
 
   close() {
@@ -314,19 +324,20 @@ export class Updater {
     const look = !this.#looking;
     switch (this.#looked) {
       case 'latest':
-        return { state: 'latest', title: '최신 버전입니다', text: '새 버전이 나오면 컴퓨터를 쓰지 않을 때 저절로 바뀝니다.', now: false, look };
+        return { state: 'latest', title: '최신 버전입니다', text: '새 버전이 게시되면 서버가 몇 분 안에 먼저 바뀌고, 앱은 컴퓨터를 쓰지 않을 때 저절로 바뀝니다.', now: false, look };
       case 'coming':
         return { state: 'fetching', version: this.#coming ?? '', title: `${this.#coming} 버전을 서버가 준비하는 중입니다`, text: '준비가 끝나면 앱이 저절로 받습니다. 하던 일은 계속합니다.', now: false, look };
       case 'off':
         return { state: 'unknown', title: '스스로 바뀌지 않는 앱입니다', text: '새 버전은 직접 설치해야 합니다.', now: false, look: false };
       case 'failed':
         if (this.#trouble === 'no_space')
-          return { state: 'unknown', title: '새 버전을 받지 못했습니다', text: '디스크에 빈 공간이 모자랍니다. 공간을 비우시면 10분 안에 다시 받습니다.', now: false, look };
-        return { state: 'unknown', title: '새 버전을 확인하지 못했습니다', text: '10분 안에 다시 확인합니다.', now: false, look };
+          return { state: 'unknown', title: '새 버전을 받지 못했습니다', text: '디스크에 빈 공간이 모자랍니다. 공간을 비우시면 몇 분 안에 다시 받습니다.', now: false, look };
+        return { state: 'unknown', title: '새 버전을 확인하지 못했습니다', text: '몇 분 안에 다시 확인합니다.', now: false, look };
       case 'none': {
         const last = this.#last();
         // Until the first look nobody knows whether that version is still the one to have.
-        if (last?.problem && last.problem !== 'closed' && last.build !== this.#needs.build) {
+        // One before this version is over, and stands among the past ones only.
+        if (last?.problem && last.problem !== 'closed' && last.build > this.#needs.build) {
           const { title, text } = ended(last);
           return { state: 'failed', title, text: `${text} 지금 버전은 그대로 잘 동작합니다. 새 버전이 있는지 곧 다시 확인합니다.`, now: false, look };
         }
