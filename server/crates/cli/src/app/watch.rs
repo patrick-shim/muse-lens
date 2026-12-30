@@ -5,24 +5,25 @@ use crate::{
     shared::show::{self, text},
 };
 use muselens_core::base::situations::Unread;
+use muselens_language::say;
 use serde_json::{Value, json};
 use std::{path::Path, time::Duration};
 
 fn posts(run: &Value) -> String {
     match &run["postsTotal"] {
-        Value::Null => format!("{}개", run["postsDone"]),
-        total => format!("{}/{total}개", run["postsDone"]),
+        Value::Null => run["postsDone"].to_string() + say!(" posts"),
+        total => say!("{done} of {total}", done = run["postsDone"], total),
     }
 }
 
 pub(super) fn state(name: &Value) -> &str {
     match name.as_str().unwrap_or_default() {
-        "idle" => "쉬는 중",
-        "working" => "받는 중",
-        "paused" => "일시정지",
-        "waiting" => "기다리는 중",
-        "needs_you" => "주인이 볼 일이 있음",
-        "done" => "끝남",
+        "idle" => say!("Resting"),
+        "working" => say!("Collecting"),
+        "paused" => say!("Paused"),
+        "waiting" => say!("Waiting"),
+        "needs_you" => say!("The owner is needed"),
+        "done" => say!("Done"),
         other => other,
     }
 }
@@ -30,15 +31,15 @@ pub(super) fn state(name: &Value) -> &str {
 /// What the app does just now, in the words of its window. A step of a newer app is told by its name.
 fn step(name: &Value) -> String {
     match name.as_str() {
-        Some("prepare") => "시작할 준비를 하는 중",
-        Some("find") => "포스트 목록을 훑어보는 중",
-        Some("open") => "포스트를 열어 보는 중",
-        Some("download") => "사진을 내려받는 중",
-        Some("compare") => "이미 있는 사진인지 확인하는 중",
-        Some("person") => "사람이 있는지 확인하는 중",
-        Some("send") => "사진을 저장하는 중",
-        Some("check") => "잘 저장됐는지 확인하는 중",
-        Some("stop") => "하던 사진까지 마무리하고 멈추는 중",
+        Some("prepare") => say!("Getting ready to begin"),
+        Some("find") => say!("Looking through the list of posts"),
+        Some("open") => say!("Opening a post"),
+        Some("download") => say!("Downloading photos"),
+        Some("compare") => say!("Checking whether the photos are there already"),
+        Some("person") => say!("Checking whether a person is on them"),
+        Some("send") => say!("Saving photos"),
+        Some("check") => say!("Checking that they were saved well"),
+        Some("stop") => say!("Finishing the photos at hand and stopping"),
         _ => return text(name),
     }
     .into()
@@ -47,11 +48,11 @@ fn step(name: &Value) -> String {
 /// The photos of this collection, in the order in which they go through it.
 fn photos(counts: &Value) -> String {
     [
-        ("downloaded", "내려받음"),
-        ("noPerson", "사람 없음"),
-        ("kept", "이미 있음"),
-        ("saved", "저장"),
-        ("captioned", "캡션 씀"),
+        ("downloaded", say!("Downloaded")),
+        ("noPerson", say!("Nobody on it")),
+        ("kept", say!("There already")),
+        ("saved", say!("Saved")),
+        ("captioned", say!("Captions written")),
     ]
     .into_iter()
     .filter(|(key, _)| counts[key].is_number())
@@ -63,11 +64,11 @@ fn photos(counts: &Value) -> String {
 /// How the app stands with the server, and whether that is well.
 pub(super) fn connection(name: &Value) -> (String, Option<bool>) {
     let (words, well) = match name.as_str() {
-        Some("connected") => ("연결됨", Some(true)),
-        Some("checking") => ("확인하는 중", None),
-        Some("problem") => ("연결되지 않음", Some(false)),
-        Some("unread") => ("답을 읽지 못함", Some(false)),
-        Some("needs_code") => ("서버 주소를 넣어야 함", Some(false)),
+        Some("connected") => (say!("Online"), Some(true)),
+        Some("checking") => (say!("Checking"), None),
+        Some("problem") => (say!("Not connected"), Some(false)),
+        Some("unread") => (say!("The answer could not be read"), Some(false)),
+        Some("needs_code") => (say!("The address of the server is needed"), Some(false)),
         _ => return (text(name), None),
     };
     (words.into(), well)
@@ -88,77 +89,84 @@ pub(super) fn ends(until: &Value) -> String {
         .filter(|minutes| *minutes > 0);
     let when = moment(until);
     left.map_or(when.clone(), |left| {
-        format!("{when} ({}시간 {}분 남음)", left / 60, left % 60)
+        say!(
+            "{when} ({hours} h {minutes} min left)",
+            when,
+            hours = left / 60,
+            minutes = left % 60
+        )
     })
 }
 
 /// What Instagram answered, only as far as it was really received.
 pub(super) fn refusal(refusal: &Value) -> Option<String> {
     let answer = match refusal["source"].as_str()? {
-        "notice" => "요청이 너무 많다는 안내 화면",
-        "photo" => "HTTP 429 (Too Many Requests), 사진을 받을 때",
+        "notice" => say!("the page that says there were too many requests"),
+        "photo" => say!("HTTP 429 (Too Many Requests) for a photo"),
         _ => "HTTP 429 (Too Many Requests)",
     };
     let said = refusal["said"].as_str();
     if refusal["over"] == true {
-        return Some(format!(
-            "마지막으로 막힌 때 {} ({answer}), 이 앱에서 그 뒤로 막힌 적 없음",
-            moment(&refusal["at"])
+        return Some(say!(
+            "Last refused {time} ({answer}), and not since then in this app",
+            time = moment(&refusal["at"]),
+            answer
         ));
     }
     let named = refusal["retryAfter"].is_number();
-    Some(format!(
-        "{answer}{}, {}에 받음{}",
-        said.map(|said| format!(" \"{said}\"")).unwrap_or_default(),
-        moment(&refusal["at"]),
-        if named {
-            format!(
-                ", 인스타그램이 말한 시각 {}",
-                moment(&refusal["retryAfter"])
+    Some(say!(
+        "{answer}{said}, received {time}{named}",
+        said = said.map(|said| format!(" \"{said}\"")).unwrap_or_default(),
+        time = moment(&refusal["at"]),
+        named = if named {
+            say!(
+                ", until {time} as Instagram said",
+                time = moment(&refusal["retryAfter"])
             )
         } else {
             String::new()
-        }
+        },
+        answer
     ))
 }
 
-/// `, 만든 때 …`, where it is known.
+/// `, made …`, where it is known.
 fn made(at: &Value) -> String {
     if at.is_null() {
         String::new()
     } else {
-        format!(", 만든 때 {}", moment(at))
+        say!(", made {time}", time = moment(at))
     }
 }
 
 /// A version with its build, where it is known: one version is built many times.
 fn numbers(version: &Value, build: &Value) -> String {
     match build.as_u64() {
-        Some(build) => format!("{} (빌드 {build})", text(version)),
+        Some(build) => say!("{version} (build {build})", version = text(version), build),
         None => text(version),
     }
 }
 
 /// The same as the card behind the version in the window.
 pub(super) fn version(view: &Value) -> String {
-    let mut lines = vec![format!(
-        "클라이언트 버전: {}{}",
-        numbers(&view["version"], &view["build"]),
-        made(&view["made"])
+    let mut lines = vec![say!(
+        "Client version: {version}{made}",
+        version = numbers(&view["version"], &view["build"]),
+        made = made(&view["made"])
     )];
     if view["serverVersion"].is_string() {
-        lines.push(format!(
-            "서버 버전: {}{}",
-            numbers(&view["serverVersion"], &view["serverBuild"]),
-            made(&view["serverMade"])
+        lines.push(say!(
+            "Server version: {version}{made}",
+            version = numbers(&view["serverVersion"], &view["serverBuild"]),
+            made = made(&view["serverMade"])
         ));
     }
     if let Some(database) = view["databaseVersion"].as_u64() {
-        lines.push(format!("DB 버전: {database}"));
+        lines.push(say!("Database version: {database}", database));
     }
     let update = &view["update"];
     if let (Some(title), Some(more)) = (update["title"].as_str(), update["text"].as_str()) {
-        lines.push(format!("업데이트: {title}. {more}"));
+        lines.push(say!("Update: {title}. {more}", title, more));
     }
     let ends = view["updates"].as_array().into_iter().flatten();
     let ends: Vec<_> = ends
@@ -168,13 +176,13 @@ pub(super) fn version(view: &Value) -> String {
         })
         .collect();
     if !ends.is_empty() {
-        lines.push("지난 업데이트:".into());
+        lines.push(say!("Last update:").into());
         lines.extend(ends);
     }
     let notes = view["notes"].as_array().into_iter().flatten();
     let notes: Vec<_> = notes.map(|note| format!("  {}", text(note))).collect();
     if !notes.is_empty() {
-        lines.push("이번 버전에서 바뀐 것:".into());
+        lines.push(say!("New in this version:").into());
         lines.extend(notes);
     }
     lines.join("\n")
@@ -197,20 +205,29 @@ pub(super) fn machine(reading: &Value) -> String {
     let disk_name = if disk["ssd"] == true {
         "SSD"
     } else {
-        "디스크"
+        say!("Disk")
     };
     [
         ("CPU".to_owned(), share(&reading["cpu"])),
         ("GPU".to_owned(), share(&reading["gpu"])),
-        ("메모리".to_owned(), of(&memory["used"], &memory["total"])),
         (
-            format!("{disk_name} 남음"),
+            say!("Memory").to_owned(),
+            of(&memory["used"], &memory["total"]),
+        ),
+        (
+            say!("{disk_name} free", disk_name),
             of(&disk["free"], &disk["total"]),
         ),
-        (format!("{disk_name} 읽기"), each(&disk["read"])),
-        (format!("{disk_name} 쓰기"), each(&disk["written"])),
-        ("네트워크 받기".to_owned(), each(&network["received"])),
-        ("네트워크 보내기".to_owned(), each(&network["sent"])),
+        (say!("{disk_name} read", disk_name), each(&disk["read"])),
+        (
+            say!("{disk_name} written", disk_name),
+            each(&disk["written"]),
+        ),
+        (
+            say!("Network received").to_owned(),
+            each(&network["received"]),
+        ),
+        (say!("Network sent").to_owned(), each(&network["sent"])),
     ]
     .into_iter()
     .filter_map(|(name, value)| Some(format!("{name}: {}", value?)))
@@ -239,13 +256,13 @@ pub(super) fn other_computer(computers: &Value, wanted: &str) -> Result<String, 
     match found[..] {
         [one] if one["own"] == true => refused(
             "own_computer",
-            "이 컴퓨터에는 시키지 않아도 됩니다. muselens app pause, resume, update install을 쓰세요."
+            say!("It is this computer, so you do not have to tell it. Use muselens app pause, resume or update install.")
                 .into(),
         ),
         [one] => Ok(one["id"].as_str().unwrap_or_default().to_owned()),
         _ => refused(
             "unknown_computer",
-            format!("컴퓨터 가운데 {wanted}이(가) 없거나 여럿입니다."),
+            say!("There is no computer {wanted}, or more than one.", wanted),
         ),
     }
 }
@@ -254,7 +271,7 @@ pub(super) fn other_computer(computers: &Value, wanted: &str) -> Result<String, 
 pub(super) fn computers(computers: &Value) -> String {
     let name = |row: &Value| {
         let own = if row["own"] == true {
-            " (이 컴퓨터)"
+            say!(" (this computer)")
         } else {
             ""
         };
@@ -268,15 +285,15 @@ pub(super) fn computers(computers: &Value) -> String {
     };
     let posts = |row: &Value| match (&row["done"], &row["total"]) {
         (_, Value::Null) => "-".to_owned(),
-        (done, total) => format!("{} / {total}개", done.as_u64().unwrap_or(0)),
+        (done, total) => say!("{done} / {total}", done = done.as_u64().unwrap_or(0), total),
     };
     show::table(
         &[
-            ("컴퓨터", &name),
-            ("하는 일", &|row| text(&row["words"])),
-            ("프로필", &profile),
-            ("포스트", &posts),
-            ("마지막 연결", &|row| moment(&row["seen"])),
+            (say!("Computer"), &name),
+            (say!("Now"), &|row| text(&row["words"])),
+            (say!("Profile"), &profile),
+            (say!("Posts done"), &posts),
+            (say!("Last seen"), &|row| moment(&row["seen"])),
         ],
         computers.as_array().map_or(&[], Vec::as_slice),
     )
@@ -287,24 +304,26 @@ pub(super) fn health(health: &Value) -> String {
     let list = |name: &str| health[name].as_array().cloned().unwrap_or_default();
     let mut words = match show::situation(&health["trouble"]) {
         Some(trouble) => format!("{trouble}\n"),
-        None if list("parts").is_empty() => return "아직 서버의 상태를 모릅니다.".into(),
+        None if list("parts").is_empty() => {
+            return say!("The state of the server is not known yet.").into();
+        }
         None => String::new(),
     };
     if !list("parts").is_empty() {
         words += &show::health(&list("parts"));
     }
     if health["at"].is_number() {
-        words += &format!("확인한 때: {}\n", moment(&health["at"]));
+        words += &say!("Checked at: {time}\n", time = moment(&health["at"]));
     }
     for problem in list("problems") {
-        words += &format!("문제: {}\n", show::problem(&problem));
+        words += &say!("Problem: {problem}\n", problem = show::problem(&problem));
         let files = problem["files"].as_array().cloned().unwrap_or_default();
         words.extend(files.iter().map(|file| format!("  {}\n", text(file))));
     }
     words.trim_end().to_owned()
 }
 
-/// `작업실 PC (qwen3-vl:8b), 캡션 쓰는 중`, and why the one that should go first does not write.
+/// `Studio PC (qwen3-vl:8b), writing captions`, and why the one that should go first does not write.
 pub(super) fn caption_use(captions: &Value) -> Option<String> {
     let using = &captions["use"];
     let [computer, model, state] = ["computer", "model", "text"].map(|name| using[name].as_str());
@@ -333,7 +352,7 @@ pub(super) fn unread(view: &Value) -> Vec<String> {
                 },
             );
             let aside = file["aside"].as_str().map(|aside| {
-                format!(" 읽지 못한 파일은 앱 데이터 폴더에 '{aside}' 이름으로 남겨 두었습니다.")
+                say!(" Files that could not be read were kept in the data folder of the app as '{aside}'.", aside)
             });
             format!(
                 "{said}{} ({})",
@@ -347,126 +366,141 @@ pub(super) fn unread(view: &Value) -> Vec<String> {
 pub(super) fn words(view: &Value) -> String {
     let run = &view["run"];
     let engine = &view["engine"];
-    let mut lines = vec![format!("상태: {}", state(&run["state"]))];
+    let mut lines = vec![say!("State: {state}", state = state(&run["state"]))];
     let mut add = |name: &str, value: String| {
         if value != "-" {
             lines.push(format!("{name}: {value}"));
         }
     };
     if let Some(why) = show::situation(&run["situation"]) {
-        add("이유", why);
+        add(say!("Reason"), why);
     }
     if let Some(site) = run["elsewhere"]["site"].as_str() {
         add(
-            "확인할 곳",
+            say!("Where to look"),
             if run["elsewhere"]["opens"] == true {
-                format!("{site}, muselens app instagram을 하면 앱의 화면에 열림")
+                say!("{site}, opens in the app with muselens app instagram", site)
             } else {
-                format!(
-                    "{site}, 앱이 열지 않는 사이트라 인스타그램 앱이나 웹브라우저에서 확인한 뒤 muselens app resume"
+                say!(
+                    "{site}. The app does not open this site, so look at it in the Instagram app or a browser, and then muselens app resume",
+                    site
                 )
             },
         );
     }
-    add("언제까지", ends(&run["until"]));
-    add("다시 해 보는 때", ends(&run["triesAt"]));
-    add("이어서 받기 전에 쉬는 때", ends(&run["restsUntil"]));
+    add(say!("Until"), ends(&run["until"]));
+    add(say!("Tries again"), ends(&run["triesAt"]));
+    add(say!("Rests before it goes on"), ends(&run["restsUntil"]));
     if let Some(lists) = run["lists"].as_object() {
         add(
-            "그때 이어지는 것",
+            say!("What goes on then"),
             match lists.get("postsFrom") {
-                Some(from) => format!("포스트 목록만 읽고, 사진은 {}부터 받음", moment(from)),
-                None => "포스트 목록부터 읽음".into(),
+                Some(from) => say!(
+                    "Only the list of posts, and photos from {time} on",
+                    time = moment(from)
+                ),
+                None => say!("From the list of posts on").into(),
             },
         );
     }
     if let (Some(opened), Some(most)) = (run["day"]["opened"].as_i64(), run["day"]["most"].as_i64())
     {
         add(
-            "하루 양",
-            format!(
-                "최근 24시간에 포스트 {opened}개를 열어 {most}개를 다 씀, 프로필을 바꿔도 같음"
+            say!("Daily limit"),
+            say!(
+                "{opened} posts were opened in the last 24 hours, which is all of {most}. It is the same with another profile",
+                opened,
+                most
             ),
         );
     }
     if let Some(posts) = run["begins"].get("postsFrom") {
         add(
-            "지금 시작하면",
+            say!("If it began now"),
             match run["begins"].get("listsFrom") {
-                Some(lists) => format!(
-                    "포스트 목록은 {}부터, 사진은 {}부터 받음",
-                    moment(lists),
-                    moment(posts)
+                Some(lists) => say!(
+                    "The list of posts from {lists} on, photos from {posts} on",
+                    lists = moment(lists),
+                    posts = moment(posts)
                 ),
-                None => format!("포스트 목록만 읽고, 사진은 {}부터 받음", moment(posts)),
+                None => say!(
+                    "Only the list of posts, and photos from {time} on",
+                    time = moment(posts)
+                ),
             },
         );
     }
     if let Some(refusal) = refusal(&run["refusal"]) {
-        add("인스타그램에서 받은 오류", refusal);
+        add(say!("Error from Instagram"), refusal);
     }
     let profile = match (&run["profile"], &engine["selected"]) {
-        (Value::Null, Value::String(all)) if all.is_empty() => "모두".into(),
+        (Value::Null, Value::String(all)) if all.is_empty() => say!("All").into(),
         (Value::Null, selected) => text(selected),
         (profile, _) => text(profile),
     };
-    add("프로필", profile);
+    add(say!("Profile"), profile);
     let chosen = &engine["chosen"];
     if chosen.is_object() {
         let over = if chosen["over"] == true {
-            ", 모두 끝남"
+            say!(", all done")
         } else {
             ""
         };
         add(
-            "고른 프로필의 차례",
+            say!("Turn of the chosen profiles"),
             format!("{}/{}{over}", chosen["at"], chosen["all"]),
         );
     }
     if let Some(left) = engine["inTurn"].as_u64() {
         add(
-            "모두 받는 차례",
-            format!("멈췄던 프로필 {left}개를 더 이어서 받은 뒤 나머지"),
+            say!("Turn of all profiles"),
+            say!(
+                "{left} more stopped profile first, then the rest|{left} more stopped profiles first, then the rest",
+                left
+            ),
         );
     }
     for missed in engine["missed"].as_array().into_iter().flatten() {
         let why = show::situation(&missed["situation"]).unwrap_or_default();
         add(
-            "받지 못한 프로필",
+            say!("Profiles that failed"),
             format!("{}. {why}", text(&missed["name"])),
         );
     }
-    add("폴더", text(&run["folder"]));
-    add("게시물", posts(run));
-    add("하는 일", step(&run["step"]));
+    add(say!("Folder"), text(&run["folder"]));
+    add(say!("Posts"), posts(run));
+    add(say!("Doing"), step(&run["step"]));
     let counts = &engine["photos"]["counts"];
     if counts.is_object() {
-        add("사진", photos(counts));
+        add(say!("Photos"), photos(counts));
     }
     if let Some(words) = caption_use(&engine["captions"]) {
-        add("캡션", words);
+        add(say!("Captions"), words);
     }
-    add("서버", connection(&engine["connection"]).0);
+    add(say!("Server"), connection(&engine["connection"]).0);
     if let Some(trouble) = show::situation(&engine["trouble"]) {
-        add("서버 문제", trouble);
+        add(say!("Problem of the server"), trouble);
     }
     if let Some(mismatch) = show::situation(&view["mismatch"]) {
-        add("버전 문제", mismatch);
+        add(say!("Problem of the versions"), mismatch);
     }
     let worries = view["health"]["parts"].as_array().into_iter().flatten();
     for part in worries.filter(|part| part["tone"] != "ok") {
-        add("서버 상태", text(&part["text"]));
+        add(say!("State of the server"), text(&part["text"]));
     }
-    add("클라이언트 버전", numbers(&view["version"], &view["build"]));
     add(
-        "서버 버전",
+        say!("Client version"),
+        numbers(&view["version"], &view["build"]),
+    );
+    add(
+        say!("Server version"),
         numbers(&view["serverVersion"], &view["serverBuild"]),
     );
-    add("DB 버전", text(&view["databaseVersion"]));
-    add("업데이트", text(&view["update"]["title"]));
-    add("알림", text(&view["said"]));
+    add(say!("Database version"), text(&view["databaseVersion"]));
+    add(say!("Update"), text(&view["update"]["title"]));
+    add(say!("Notice"), text(&view["said"]));
     for file in unread(view) {
-        add("앱의 파일", file);
+        add(say!("Files of the app"), file);
     }
     let recent = [&engine["recent"], &view["history"]]
         .into_iter()
@@ -519,14 +553,14 @@ pub(super) async fn until(
     let end = tokio::select! {
         end = tokio::time::timeout(Duration::from_secs(seconds), follow) => end,
         _ = crate::interrupted() => return Err(Failure::new(
-            Exit::Late, "interrupted", "기다리기를 그만두었습니다. 앱은 계속 일합니다.")),
+            Exit::Late, "interrupted", say!("Waiting was stopped. The app goes on."))),
     };
     match end {
         Ok(end) => end.map(|()| last),
         Err(_) => Err(Failure::new(
             Exit::Late,
             "still_working",
-            "기다리는 동안 끝나지 않았습니다. 앱은 계속 일합니다.",
+            say!("It did not end in time. The app goes on."),
         )
         .with(json!({"run": last["run"]}))),
     }
@@ -541,14 +575,16 @@ fn collected(view: &Value, asked: bool) -> Option<Done> {
         Some(Err(Failure::new(exit, code, message).with(facts)))
     };
     match run["state"].as_str() {
-        Some("idle") if asked => {
-            stands(Exit::Refused, "stopped", "시작하기 전에 멈췄습니다.".into())
-        }
+        Some("idle") if asked => stands(
+            Exit::Refused,
+            "stopped",
+            say!("It stopped before it began.").into(),
+        ),
         Some("idle" | "done") => Some(Ok(())),
-        Some("paused") => stands(Exit::Refused, "paused", "일시정지되어 있습니다.".into()),
+        Some("paused") => stands(Exit::Refused, "paused", say!("It is paused.").into()),
         Some("needs_you") => {
-            let why =
-                show::situation(&run["situation"]).unwrap_or_else(|| "앱을 확인해 주세요.".into());
+            let why = show::situation(&run["situation"])
+                .unwrap_or_else(|| say!("Look at the app.").into());
             stands(Exit::Owner, "needs_owner", why)
         }
         _ => None,

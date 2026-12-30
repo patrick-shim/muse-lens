@@ -1,6 +1,7 @@
 //! The windows of the app, its own and the one with the screens of the server: whether they are
 //! up, and moving them.
 use super::*;
+use muselens_language::say;
 
 impl App<'_> {
     pub(super) async fn window(&self) -> Done {
@@ -11,9 +12,9 @@ impl App<'_> {
     }
     pub(super) async fn move_window(&self, what: Window) -> Done {
         let (ask, words) = if what == Window::Open {
-            ("open", "창을 열었습니다.")
+            ("open", say!("The window was opened."))
         } else {
-            ("minimize", "창을 모두 최소화했습니다.")
+            ("minimize", say!("All windows were minimized."))
         };
         channel::ask(self.folder, json!({"ask": ask})).await?;
         self.out.tell(&json!({"done": true}), || words.into());
@@ -22,20 +23,28 @@ impl App<'_> {
 }
 
 fn said(window: &Value) -> String {
-    let one = |name: &str, of: &Value| {
-        let left = of["seconds_left"].as_u64();
-        let until = left.map(|left| format!(" 쓰지 않으면 {left}초 뒤에 최소화합니다."));
-        (of["open"] == true)
-            .then(|| format!("{name}이 열려 있습니다.{}", until.unwrap_or_default()))
-    };
-    let own = one("창", window);
-    match one("서버 화면 창", &window["server_screen"]) {
-        None => own.unwrap_or_else(|| "창이 최소화되어 있습니다.".into()),
-        Some(server) => {
-            let own = own.unwrap_or_else(|| "본 창은 최소화되어 있습니다.".into());
-            format!("{own}\n{server}")
+    let server = &window["server_screen"];
+    let left = |of: &Value| of["seconds_left"].as_u64();
+    let own = match (window["open"] == true, left(window)) {
+        (false, _) if server["open"] == true => say!("The main window is minimized.").into(),
+        (false, _) => say!("The window is minimized.").into(),
+        (true, None) => say!("The window is open.").into(),
+        (true, Some(left)) => {
+            say!(
+                "The window is open. When it is not used, it minimizes in {left} seconds.",
+                left
+            )
         }
-    }
+    };
+    let server = match (server["open"] == true, left(server)) {
+        (false, _) => return own,
+        (true, None) => say!("The window with the server screens is open.").into(),
+        (true, Some(left)) => say!(
+            "The window with the server screens is open. When it is not used, it minimizes in {left} seconds.",
+            left
+        ),
+    };
+    format!("{own}\n{server}")
 }
 
 #[cfg(test)]

@@ -5,6 +5,7 @@ use crate::{
     shared::show::{self, text},
 };
 use muselens_core::computers::app_settings::{APP_SETTINGS, AppSetting, Kind};
+use muselens_language::say;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
@@ -13,45 +14,45 @@ const DEFAULT: &str = "default";
 
 #[derive(clap::Args)]
 pub(super) struct Where {
-    /// 이 컴퓨터만. 이름이나 번호. 없으면 모든 컴퓨터
+    /// Only this computer, by name or number. When left out, all computers
     #[arg(long)]
     computer: Option<String>,
 }
 
 #[derive(clap::Subcommand)]
 pub(super) enum AppSettings {
-    /// 컴퓨터마다 지금 쓰는 값과, 그 값이 어디서 왔는지
+    /// The present values of each computer, and where they come from
     List,
-    /// 바꾸기. 값은 on, off, 숫자, 낱말. default면 따로 정한 값을 지웁니다
+    /// Change one. The value is on, off, a number or a word. default takes back what was set
     Set {
-        /// 설정의 이름. list에 있습니다
+        /// Name of the setting, from list
         name: String,
-        /// 새 값
+        /// New value
         value: String,
         #[command(flatten)]
         place: Where,
     },
-    /// 누가 언제 무엇으로 바꾸었는지
+    /// Who changed it when to what
     History {
-        /// 설정의 이름. list에 있습니다
+        /// Name of the setting, from list
         name: String,
         #[command(flatten)]
         place: Where,
     },
-    /// history에 있는 번호의 값으로 되돌리기. 최근 100개까지
+    /// Go back to the value of a number in history, among the last 100
     Revert {
-        /// 설정의 이름. list에 있습니다
+        /// Name of the setting, from list
         name: String,
-        /// history에 있는 번호
+        /// A number in history
         number: i64,
         #[command(flatten)]
         place: Where,
     },
-    /// 한 컴퓨터의 설정을 다른 컴퓨터로 옮겨 적기
+    /// Copy the settings of one computer to another
     Copy {
-        /// 옮겨 적을 설정이 있는 컴퓨터. 이름이나 번호
+        /// Computer with the settings to copy, by name or number
         from: String,
-        /// 그 설정을 받을 컴퓨터. 이름이나 번호
+        /// Computer that gets them, by name or number
         to: String,
     },
 }
@@ -66,9 +67,10 @@ fn known(name: &str) -> Result<&'static AppSetting, Failure> {
         let names: Vec<_> = APP_SETTINGS.iter().map(|setting| setting.name).collect();
         refused(
             "unknown_setting",
-            format!(
-                "{name}이라는 설정이 없습니다. 있는 것: {}",
-                names.join(", ")
+            say!(
+                "There is no setting {name}. There are: {names}",
+                names = names.join(", "),
+                name
             ),
         )
     })
@@ -92,12 +94,12 @@ fn parsed(setting: &AppSetting, value: &str) -> Result<Value, Failure> {
         }
         Kind::OwnAddress => (
             json!(value),
-            "그 컴퓨터 자신의 주소 (127.0.0.1과 포트)".to_owned(),
+            say!("the address of that computer itself (127.0.0.1 and a port)").to_owned(),
         ),
-        Kind::Model => (json!(value), "Ollama 모델의 이름".to_owned()),
+        Kind::Model => (json!(value), say!("the name of an Ollama model").to_owned()),
         Kind::CaptionComputers => {
             let value = serde_json::from_str(value).unwrap_or_default();
-            let like = "JSON (모양은 --json app-settings list에 있는 값과 같습니다)";
+            let like = say!("JSON (in the form of the value in --json app-settings list)");
             (value, like.to_owned())
         }
     };
@@ -106,7 +108,12 @@ fn parsed(setting: &AppSetting, value: &str) -> Result<Value, Failure> {
     }
     Err(refused(
         "unknown_value",
-        format!("{}에 쓸 수 있는 값: {offers}, {DEFAULT}", setting.name),
+        say!(
+            "{name} can be: {offers}, {default}",
+            name = setting.name,
+            offers,
+            default = DEFAULT
+        ),
     ))
 }
 
@@ -118,7 +125,7 @@ fn computers(list: &Map<String, Value>) -> String {
     };
     match list.get("computers").and_then(Value::as_array) {
         Some(all) if !all.is_empty() => all.iter().map(named).collect::<Vec<_>>().join(", "),
-        _ => "없음".into(),
+        _ => say!("None").into(),
     }
 }
 
@@ -149,7 +156,10 @@ fn chosen<'a>(facts: &'a Value, computer: &str) -> Result<&'a Value, Failure> {
         ([one], _) | ([], [one]) => Ok(one),
         _ => Err(refused(
             "unknown_computer",
-            format!("{computer}이(가) 없거나 여럿입니다. computers list의 번호를 쓰세요."),
+            say!(
+                "There is no computer {computer}, or more than one. Use its number from computers list.",
+                computer
+            ),
         )),
     }
 }
@@ -160,30 +170,35 @@ fn table(facts: &Value) -> String {
         for setting in APP_SETTINGS {
             let held = &settings[setting.name];
             let from = match held["from"].as_str() {
-                Some("computer") => "이 컴퓨터",
-                Some("all") => "모든 컴퓨터",
-                Some("default") => "기본값",
+                Some("computer") => say!("This computer"),
+                Some("all") => say!("All computers"),
+                Some("default") => say!("Default"),
                 // A server of another version.
                 _ => continue,
             };
-            let name = text(name) + if connected { "" } else { " (연결 끊김)" };
+            let name = text(name)
+                + if connected {
+                    ""
+                } else {
+                    say!(" (not connected)")
+                };
             rows.push(
                 json!({"computer": name, "name": setting.name, "words": setting.words(),
                 "value": said(&held["value"]), "from": from}),
             );
         }
     };
-    add(&json!("모든 컴퓨터"), true, &facts["all"]);
+    add(&json!(say!("All computers")), true, &facts["all"]);
     for row in facts["computers"].as_array().into_iter().flatten() {
         add(&row["name"], row["connected"] == true, &row["settings"]);
     }
     show::table(
         &[
-            ("컴퓨터", &|row| text(&row["computer"])),
-            ("설정", &|row| text(&row["name"])),
-            ("값", &|row| text(&row["value"])),
-            ("정한 곳", &|row| text(&row["from"])),
-            ("뜻", &|row| text(&row["words"])),
+            (say!("Computer"), &|row| text(&row["computer"])),
+            (say!("Setting"), &|row| text(&row["name"])),
+            (say!("Value"), &|row| text(&row["value"])),
+            (say!("Set for"), &|row| text(&row["from"])),
+            (say!("Meaning"), &|row| text(&row["words"])),
         ],
         &rows,
     )
@@ -254,10 +269,10 @@ pub(super) async fn run(server: &Server, command: AppSettings, out: &Out) -> Don
             out.tell(&json!({"changes": changes}), || {
                 show::table(
                     &[
-                        ("번호", &|row| text(&row["number"])),
-                        ("값", &|row| said(&row["value"])),
-                        ("때", &|row| text(&row["at"])),
-                        ("바꾼 이", &by),
+                        (say!("Number"), &|row| text(&row["number"])),
+                        (say!("Value"), &|row| said(&row["value"])),
+                        (say!("At"), &|row| text(&row["at"])),
+                        (say!("Changed by"), &by),
                     ],
                     &changes,
                 )
@@ -278,7 +293,10 @@ pub(super) async fn run(server: &Server, command: AppSettings, out: &Out) -> Don
                 .ok_or_else(|| {
                     refused(
                         "unknown_change",
-                        format!("{number}번 변경이 최근 100개 안에 없습니다. history로 보세요."),
+                        say!(
+                            "Change {number} is not among the last 100. Look at history.",
+                            number
+                        ),
                     )
                 })?;
             let settings = Map::from_iter([(setting.name.to_owned(), there["value"].clone())]);

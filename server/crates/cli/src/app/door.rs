@@ -1,5 +1,6 @@
 //! The running app, and the longer talks with it.
 use super::*;
+use muselens_language::say;
 
 /// The running app.
 pub(super) struct App<'a> {
@@ -34,16 +35,20 @@ impl Door for App<'_> {
         let mut answer = reply["answer"].take();
         match answer["status"].as_u64() {
             Some(200..300) => Ok(answer["body"].take()),
-            None | Some(0 | 502..=504) => Err(Failure::away("앱이 서버에 닿지 못했습니다.")),
+            None | Some(0 | 502..=504) => {
+                Err(Failure::away(say!("The app could not reach the server.")))
+            }
             Some(_) => {
                 let code = answer["body"]["code"].as_str().unwrap_or("refused");
                 let message = match code {
-                    "app_not_connected" => "앱이 아직 서버에 연결되지 않았습니다.",
-                    "app_refused" => "서버가 이 앱의 연결을 받아들이지 않습니다.",
-                    "server_too_old" => "서버가 이 요청을 모르는 옛 버전입니다.",
+                    "app_not_connected" => say!("The app is not connected to a server yet."),
+                    "app_refused" => say!("The server does not accept the connection of this app."),
+                    "server_too_old" => {
+                        say!("The server is an older version that does not know this request.")
+                    }
                     _ => answer["body"]["message"]
                         .as_str()
-                        .unwrap_or("서버가 받아들이지 않았습니다."),
+                        .unwrap_or(say!("The server did not accept it.")),
                 };
                 Err(Failure::new(Exit::Refused, code, message).with(json!({"answer": answer})))
             }
@@ -58,9 +63,9 @@ pub(super) fn code(file: &Path) -> Result<String, Failure> {
         std::fs::File::open(file).and_then(|mut file| file.read_to_string(&mut code))
     };
     read.map_err(|error| {
-        Failure::usage(format!(
-            "연결 코드를 읽지 못했습니다: {}",
-            crate::shared::show::why(&error)
+        Failure::usage(say!(
+            "The connection code could not be read: {why}",
+            why = crate::shared::show::why(&error)
         ))
     })?;
     Ok(code.trim().to_owned())

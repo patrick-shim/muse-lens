@@ -7,6 +7,7 @@ use crate::{
         show::{self, text},
     },
 };
+use muselens_language::say;
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -25,15 +26,23 @@ fn listed(all: &[String], none: &str) -> String {
 
 /// The version that runs, and whether the server has all that it needs.
 fn server(alive: &Value, ready: Result<Value, Failure>) -> Check {
-    let mut told = format!("버전 {}", text(&alive["version"]));
-    for (name, key) in [("커밋", "commit"), ("DB", "database"), ("만든 때", "made")] {
+    let mut told = say!("Version {version}", version = text(&alive["version"]));
+    for (name, key) in [
+        (say!("Commit"), "commit"),
+        ("DB", "database"),
+        (say!("Made at"), "made"),
+    ] {
         if !alive[key].is_null() {
             told += &format!(", {name} {}", text(&alive[key]));
         }
     }
     match ready {
-        Ok(_) => Check::new("서버", Some(true), told),
-        Err(why) => Check::new("서버", Some(false), format!("{told}. {}", why.message)),
+        Ok(_) => Check::new(say!("Server"), Some(true), told),
+        Err(why) => Check::new(
+            say!("Server"),
+            Some(false),
+            format!("{told}. {}", why.message),
+        ),
     }
 }
 
@@ -45,18 +54,21 @@ fn parts(progress: &Value) -> Check {
         .map(|part| text(&part["text"]))
         .chain(rows(&progress["problems"]).iter().map(show::problem))
         .collect();
-    let told = listed(&wrong, "DB, NAS, 백업, 수집에 문제가 없습니다");
-    Check::new("상태", Some(wrong.is_empty()), told)
+    let told = listed(
+        &wrong,
+        say!("Nothing is wrong with the database, the NAS, the backup and collecting"),
+    );
+    Check::new(say!("State"), Some(wrong.is_empty()), told)
 }
 
 fn work(progress: &Value, maintenance: &Value) -> Check {
     let running: Vec<String> = rows(&progress["running"])
         .iter()
         .map(|row| {
-            format!(
-                "{} 받는 중(남은 사진 {})",
-                text(&row["username"]),
-                text(&row["photos_left"])
+            say!(
+                "{profile} is being collected ({left} left)",
+                profile = text(&row["username"]),
+                left = text(&row["photos_left"])
             )
         })
         .collect();
@@ -64,13 +76,13 @@ fn work(progress: &Value, maintenance: &Value) -> Check {
         .iter()
         .map(|row| format!("{} {}", text(&row["username"]), show::waits(&row["reason"])));
     let all: Vec<String> = running.into_iter().chain(waiting).collect();
-    let mut told = listed(&all, "하는 일도 기다리는 일도 없습니다");
+    let mut told = listed(&all, say!("Nothing is being done and nothing waits"));
     // Whoever stopped everything may have forgotten it.
     let stopped = maintenance["state"] != "working";
     if stopped {
         told = format!("{} {told}", setup::state(maintenance));
     }
-    Check::new("하는 일", Some(!stopped), told)
+    Check::new(say!("Now"), Some(!stopped), told)
 }
 
 /// Which computers are there, and which run another version than the server.
@@ -81,12 +93,12 @@ fn computers(progress: &Value, version: &Value) -> Check {
         .map(|computer| {
             let mut told = text(&computer["name"]);
             told += if computer["online"] == true {
-                " 연결됨"
+                say!(" connected")
             } else {
-                " 꺼져 있음"
+                say!(" off")
             };
             if computer["version"].is_string() && computer["version"] != *version {
-                told += &format!("(클라이언트 {})", text(&computer["version"]));
+                told += &say!(" (client {version})", version = text(&computer["version"]));
             }
             if computer["waiting"].is_object() {
                 told += &format!(", {}", watch::rests(computer));
@@ -95,35 +107,44 @@ fn computers(progress: &Value, version: &Value) -> Check {
         })
         .collect();
     Check::new(
-        "컴퓨터",
+        say!("Computers"),
         (!all.is_empty()).then_some(true),
-        listed(&told, "연결한 컴퓨터가 없습니다"),
+        listed(&told, say!("No computer is connected")),
     )
 }
 
 fn archive(facts: &Value) -> Check {
-    const NAME: &str = "NAS 확인";
+    let name = say!("Check of the NAS");
     if facts["question"].is_object() {
         let files = text(&facts["question"]["files"]);
-        let told = format!(
-            "파일 {files}개가 사라져 답을 기다립니다. muselens server archive status로 봅니다"
+        let told = say!(
+            "{files} files are missing and wait for an answer. See muselens server archive status",
+            files
         );
-        return Check::new(NAME, Some(false), told);
+        return Check::new(name, Some(false), told);
     }
     let last = &facts["last"];
     if last.is_null() {
-        return Check::new(NAME, None, "아직 한 적이 없습니다");
+        return Check::new(name, None, say!("It was never done"));
     }
     let when = text(&last["ended_at"]);
     if !last["failed"].is_null() {
-        let told = format!("{when}에 하지 못했습니다({})", text(&last["failed"]));
-        return Check::new(NAME, Some(false), told);
+        let told = say!(
+            "It failed at {when} ({why})",
+            why = text(&last["failed"]),
+            when
+        );
+        return Check::new(name, Some(false), told);
     }
     let problems = last["report"]["problem_count"].as_u64().unwrap_or(0);
     Check::new(
-        NAME,
+        name,
         Some(problems == 0),
-        format!("{when}에 마쳤고 살펴볼 파일은 {problems}개입니다"),
+        say!(
+            "It ended at {when}, with {problems} files to look at",
+            when,
+            problems
+        ),
     )
 }
 
@@ -146,12 +167,12 @@ async fn signed_in(server: &Server, version: &Value) -> Vec<Check> {
     let mut all = match progress {
         Ok(progress) => vec![
             parts(&progress),
-            or_why("하는 일", maintenance, |facts| work(&progress, facts)),
+            or_why(say!("Now"), maintenance, |facts| work(&progress, facts)),
             computers(&progress, version),
         ],
-        Err(why) => vec![Check::new("상태", Some(false), why.message)],
+        Err(why) => vec![Check::new(say!("State"), Some(false), why.message)],
     };
-    all.push(or_why("NAS 확인", archive_check, archive));
+    all.push(or_why(say!("Check of the NAS"), archive_check, archive));
     all
 }
 
@@ -167,21 +188,21 @@ pub(super) async fn run(server: &mut Server, logs: Option<&Path>, out: &Out) -> 
                     all.extend(signed_in(server, &alive["version"]).await);
                     server.sign_out().await;
                 }
-                Err(why) => all.push(Check::new("로그인", Some(false), why.message)),
+                Err(why) => all.push(Check::new(say!("Sign-in"), Some(false), why.message)),
             }
         }
-        Err(why) => all.push(Check::new("서버", Some(false), why.message)),
+        Err(why) => all.push(Check::new(say!("Server"), Some(false), why.message)),
     }
     all.push(match logs {
         Some(folder) => checks::records(folder).1,
         None => Check::new(
-            "최근 오류",
+            say!("Recent errors"),
             None,
-            "서버 컨테이너 안에서 실행하거나 --logs-folder를 붙이면 봅니다",
+            say!("Run it inside the container of the server, or add --logs-folder, to see them"),
         ),
     });
     let facts = json!({"checks": checks::facts(&all)});
-    let failure = Failure::away("서버가 답하지 않습니다.");
+    let failure = Failure::away(say!("The server does not answer."));
     if away && out.json() {
         return Err(failure.with(facts));
     }

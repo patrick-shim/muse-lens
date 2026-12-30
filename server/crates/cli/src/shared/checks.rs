@@ -3,6 +3,7 @@
 use crate::shared::show;
 use chrono::{DateTime, TimeDelta, Utc};
 use muselens_core::base::security::for_report;
+use muselens_language::say;
 use muselens_logs::{Entry, Level, Query};
 use serde_json::{Value, json};
 use std::{fmt::Write as _, path::Path};
@@ -26,9 +27,9 @@ impl Check {
     }
     fn line(&self) -> String {
         let mark = match self.well {
-            Some(true) => "정상",
-            Some(false) => "확인 필요",
-            None => "알 수 없음",
+            Some(true) => say!("OK"),
+            Some(false) => say!("Needs a look"),
+            None => say!("Unknown"),
         };
         format!("[{mark}] {}: {}", self.name, self.text)
     }
@@ -54,11 +55,11 @@ pub(crate) fn records(folder: &Path) -> (Vec<Entry>, Check) {
             (found, errors)
         }
         Err(error) => {
-            let why = format!(
-                "기록을 읽지 못했습니다: {}",
-                crate::shared::show::why(&error)
+            let why = say!(
+                "The records could not be read: {why}",
+                why = crate::shared::show::why(&error)
             );
-            (Vec::new(), Check::new("최근 오류", None, why))
+            (Vec::new(), Check::new(say!("Recent errors"), None, why))
         }
     }
 }
@@ -84,18 +85,37 @@ fn errors(records: &[Entry]) -> Check {
         }
     }
     if kinds.is_empty() {
-        return Check::new("최근 오류", Some(true), "24시간 동안 없습니다");
+        return Check::new(say!("Recent errors"), Some(true), say!("None in 24 hours"));
     }
     kinds.sort_by_key(|(.., last)| std::cmp::Reverse(*last));
     let times: usize = kinds.iter().map(|(_, times, _)| times).sum();
-    let mut words = format!("24시간 동안 {times}번");
+    let mut words = say!(
+        "{count} time in 24 hours|{count} times in 24 hours",
+        count = times
+    );
     for (what, times, last) in kinds.iter().take(NAMED) {
-        let _ = write!(words, "\n    {}  {what} ({times}번)", show::when(*last));
+        let _ = write!(
+            words,
+            "\n    {}",
+            say!(
+                "{when}  {what} ({count} time)|{when}  {what} ({count} times)",
+                when = show::when(*last),
+                what,
+                count = times
+            )
+        );
     }
     if kinds.len() > NAMED {
-        let _ = write!(words, "\n    그 밖에 {}가지", kinds.len() - NAMED);
+        let _ = write!(
+            words,
+            "\n    {}",
+            say!(
+                "and {count} other kind|and {count} other kinds",
+                count = kinds.len() - NAMED
+            )
+        );
     }
-    Check::new("최근 오류", Some(false), words)
+    Check::new(say!("Recent errors"), Some(false), words)
 }
 
 /// What the programs of a folder wrote down, already without secrets.

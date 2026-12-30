@@ -4,6 +4,7 @@ use crate::{
     outcome::{Done, Exit, Failure, Out, agreed},
     shared::show::{self, text},
 };
+use muselens_language::say;
 use muselens_terminal::{Consent, Pages};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -13,29 +14,29 @@ const TOGETHER: usize = muselens_core::services::control::MAX_QUEUE_CANCEL_JOBS;
 
 #[derive(clap::Subcommand)]
 pub(super) enum Jobs {
-    /// 끝나지 않은 작업, 또는 --history로 끝난 작업
+    /// Collections that have not ended, or with --history those that have
     List {
-        /// 끝난 작업
+        /// Those that have ended
         #[arg(long)]
         history: bool,
-        /// 이 프로필의 작업만
+        /// Only those of this profile
         #[arg(long)]
         profile: Option<String>,
         #[command(flatten)]
         pages: Pages,
     },
-    /// 작업 끝내기. 끝낸 작업은 이어 할 수 없고, 받은 사진은 남습니다
+    /// End collections. They cannot go on afterwards. The saved photos stay
     Cancel {
-        /// 작업의 번호, 여럿도 됩니다
+        /// Numbers of collections, also several
         #[arg(
             required_unless_present = "all_waiting",
             conflicts_with = "all_waiting"
         )]
         jobs: Vec<Uuid>,
-        /// 기다리거나 멈춘 작업 모두
+        /// All that wait or are paused
         #[arg(long)]
         all_waiting: bool,
-        /// --all-waiting을 이 프로필만
+        /// With --all-waiting, only those of this profile
         #[arg(long, requires = "all_waiting")]
         profile: Option<String>,
         #[command(flatten)]
@@ -47,14 +48,14 @@ pub(super) enum Jobs {
 /// `--json` too. One of another server is shown as it is.
 pub(super) fn state(job: &Value) -> String {
     match job["state"].as_str() {
-        Some("queued") => "기다림",
-        Some("paused") => "일시정지",
-        Some("leased") => "곧 시작",
-        Some("running") => "받는 중",
-        Some("processing") => "서버가 저장 마무리 중",
-        Some("succeeded") => "끝남",
-        Some("failed") => "실패",
-        Some("cancelled") => "그만둠",
+        Some("queued") => say!("In line"),
+        Some("paused") => say!("Paused"),
+        Some("leased") => say!("Starts soon"),
+        Some("running") => say!("Collecting"),
+        Some("processing") => say!("The server is saving the rest"),
+        Some("succeeded") => say!("Done"),
+        Some("failed") => say!("Failed"),
+        Some("cancelled") => say!("Cancelled"),
         _ => return text(&job["state"]),
     }
     .into()
@@ -62,15 +63,25 @@ pub(super) fn state(job: &Value) -> String {
 
 fn why(job: &Value) -> String {
     match job["wait_reason"].as_str() {
-        Some("Cancel requested. Waiting for the attempt to settle.") => "그만두는 중",
-        Some("Browser lease expired. Waiting for recovery.") => "컴퓨터가 답하지 않음",
-        Some("The profile is unavailable for server jobs.") => "꺼졌거나 뺀 프로필",
-        Some("The pinned photo archive is disabled.") => "사진 저장소가 꺼져 있음",
-        Some("Waiting for the server to verify the photo archive again.") => "NAS 확인을 기다림",
-        Some("Waiting for the next eligible start.") => "다시 시작할 때를 기다림",
-        Some("Waiting for a browser client to claim this job.") => "맡을 컴퓨터를 기다림",
-        Some("Waiting for the browser client to start.") => "컴퓨터가 시작하는 중",
-        Some("Waiting for server processing to settle.") => "사진 저장이 끝나기를 기다림",
+        Some("Cancel requested. Waiting for the attempt to settle.") => say!("Being cancelled"),
+        Some("Browser lease expired. Waiting for recovery.") => {
+            say!("The computer does not answer")
+        }
+        Some("The profile is unavailable for server jobs.") => {
+            say!("The profile is off or was removed")
+        }
+        Some("The pinned photo archive is disabled.") => say!("The photo storage is turned off"),
+        Some("Waiting for the server to verify the photo archive again.") => {
+            say!("Waits for the check of the NAS")
+        }
+        Some("Waiting for the next eligible start.") => say!("Waits for the time to start again"),
+        Some("Waiting for a browser client to claim this job.") => {
+            say!("Waits for a computer to take it")
+        }
+        Some("Waiting for the browser client to start.") => say!("The computer is starting"),
+        Some("Waiting for server processing to settle.") => {
+            say!("Waits until the photos are saved")
+        }
         _ => return text(&job["wait_reason"]),
     }
     .into()
@@ -79,12 +90,12 @@ fn why(job: &Value) -> String {
 fn table(jobs: &[Value]) -> String {
     show::table(
         &[
-            ("작업", &|row| text(&row["id"])),
-            ("프로필", &|row| text(&row["pinned_username"])),
-            ("상태", &state),
-            ("이유", &why),
-            ("다시 시작", &|row| text(&row["retry_at"])),
-            ("만든 때", &|row| text(&row["created_at"])),
+            (say!("Collection"), &|row| text(&row["id"])),
+            (say!("Profile"), &|row| text(&row["pinned_username"])),
+            (say!("State"), &state),
+            (say!("Reason"), &why),
+            (say!("Starts again"), &|row| text(&row["retry_at"])),
+            (say!("Made at"), &|row| text(&row["created_at"])),
         ],
         jobs,
     )
@@ -109,7 +120,9 @@ async fn read(
     for _ in pages.each() {
         let mut page = request.done().await?;
         let Value::Array(jobs) = page["jobs"].take() else {
-            return Err(Failure::unexpected("작업을 읽지 못했습니다."));
+            return Err(Failure::unexpected(say!(
+                "The collections could not be read."
+            )));
         };
         found.extend(jobs);
         // The next page is known by its whole address.
@@ -171,7 +184,7 @@ pub(super) async fn run(server: &Server, command: Jobs, out: &Out) -> Done {
                                 Failure::new(
                                     Exit::Refused,
                                     "unknown_job",
-                                    format!("끝나지 않은 작업 가운데 {wanted}이(가) 없습니다."),
+                                    say!("{wanted} is not among the collections that have not ended.", wanted),
                                 )
                             })
                     })
@@ -192,17 +205,22 @@ async fn cancel(server: &Server, jobs: &[Value], yes: Consent, out: &Out) -> Don
         return Err(Failure::new(
             Exit::Refused,
             "jobs_blocked",
-            "아직 저장이나 확인이 끝나지 않아 끝낼 수 없는 작업이 있습니다.",
+            say!("Some collections cannot be ended yet, because photos are still being saved or checked."),
         )
         .with(json!({"jobs": stuck})));
     }
     if jobs.is_empty() {
-        out.tell(&json!({"cancelled": []}), || "끝낼 작업이 없습니다.".into());
+        out.tell(&json!({"cancelled": []}), || {
+            say!("There is no collection to end.").into()
+        });
         return Ok(());
     }
     agreed(
         yes,
-        format!("작업 {}개를 끝냅니다. 이어 할 수 없게 됩니다.", jobs.len()),
+        say!(
+            "This ends {count} collection, which cannot go on afterwards.|This ends {count} collections, which cannot go on afterwards.",
+            count = jobs.len()
+        ),
         json!({"jobs": jobs}),
     )?;
     let (running, waiting): (Vec<_>, Vec<_>) =
@@ -243,7 +261,11 @@ async fn cancel(server: &Server, jobs: &[Value], yes: Consent, out: &Out) -> Don
 fn ended(out: &Out, job: &Value) {
     let facts = json!({"cancelled": job["id"], "profile": job["pinned_username"]});
     out.tell(&facts, || {
-        format!("끝냄: {} {}", id(job), text(&job["pinned_username"]))
+        say!(
+            "Ended: {number} {profile}",
+            number = id(job),
+            profile = text(&job["pinned_username"])
+        )
     });
 }
 
@@ -252,7 +274,9 @@ fn changed_meanwhile(reply: super::client::Reply) -> Result<Value, Failure> {
         return Err(Failure::new(
             Exit::Refused,
             "jobs_changed",
-            "그 사이에 작업이 바뀌어 끝내지 않았습니다. jobs list로 다시 확인하세요.",
+            say!(
+                "The collections changed meanwhile, so none was ended. Look again with jobs list."
+            ),
         ));
     }
     reply.done()

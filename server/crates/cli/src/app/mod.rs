@@ -23,6 +23,7 @@ use crate::{
 };
 use captions::Captions;
 use muselens_core::{base::situations, computers::app_folder};
+use muselens_language::say;
 use muselens_terminal::{Consent, Wait};
 use serde_json::{Value, json};
 use std::{io::Read, path::Path, path::PathBuf};
@@ -67,19 +68,24 @@ impl App<'_> {
     async fn setting(&self, name: &str, key: &str) -> Done {
         let value = self.view().await?["settings"][name].take();
         self.out.tell(&json!({key: value}), || match &value {
-            Value::Bool(true) => "켜져 있습니다.".into(),
-            Value::Bool(false) => "꺼져 있습니다.".into(),
+            Value::Bool(true) => say!("It is on.").into(),
+            Value::Bool(false) => say!("It is off.").into(),
             Value::Number(minutes) if minutes.as_u64() == Some(0) => {
-                "off: 저절로 최소화하지 않습니다.".into()
+                say!("off: it never minimizes by itself.").into()
             }
-            Value::Number(minutes) => format!("{minutes}분 동안 쓰지 않으면 최소화합니다."),
+            Value::Number(minutes) => {
+                say!("It minimizes after {minutes} minutes without use.", minutes)
+            }
             Value::String(theme) => match theme.as_str() {
-                "system" => "system: 컴퓨터의 설정을 따릅니다.".into(),
-                "light" => "light: 밝게 보입니다.".into(),
-                "dark" => "dark: 어둡게 보입니다.".into(),
+                "system" => say!("system: like the settings of the computer.").into(),
+                "light" => say!("light: bright colors.").into(),
+                "dark" => say!("dark: dark colors.").into(),
                 _ => text(&value),
             },
-            _ => "앱이 알려 주지 않았습니다. 앱과 muselens의 버전이 같은지 확인하세요.".into(),
+            _ => {
+                say!("The app did not tell. Check that the app and muselens have the same version.")
+                    .into()
+            }
         });
         Ok(())
     }
@@ -91,7 +97,9 @@ impl App<'_> {
     async fn disconnect(&self, yes: Consent) -> Done {
         agreed(
             yes,
-            "이 컴퓨터를 서버에서 뺍니다. 다시 쓰려면 서버에서 다시 수락해야 합니다.",
+            say!(
+                "This takes the computer off the server. To use it again, it has to be accepted on the server again."
+            ),
             Value::Null,
         )?;
         self.once(json!({"type": "disconnect"})).await
@@ -123,14 +131,16 @@ impl App<'_> {
         let name = watch::own_name(&answer["computers"].take());
         self.out.tell(&json!({"name": name}), || match &name {
             Some(name) => show::clean(name),
-            None => "서버가 이 컴퓨터를 알려 주지 않았습니다.".into(),
+            None => say!("The server did not name this computer.").into(),
         });
         Ok(())
     }
     async fn switch_account(&self, yes: Consent) -> Done {
         agreed(
             yes,
-            "인스타그램에서 로그아웃합니다. 다시 로그인하려면 앱 창에서 직접 해야 합니다.",
+            say!(
+                "This signs you out of Instagram. To sign in again, you have to do it yourself in the window of the app."
+            ),
             Value::Null,
         )?;
         let request = json!({"ask": "command", "command": {"type": "switch-account"},
@@ -144,7 +154,7 @@ impl App<'_> {
         self.out.tell(
             &json!({"done": true, "said": view["said"], "run": view["run"]}),
             || match &view["said"] {
-                Value::Null => "했습니다.".into(),
+                Value::Null => say!("Done.").into(),
                 said => text(said),
             },
         );
@@ -194,7 +204,7 @@ impl App<'_> {
         let why = trial["why"].as_str();
         let said = || {
             if trial.is_null() {
-                return "아직 살펴보지 않았습니다. muselens app photo-trial start로 시작합니다."
+                return say!("Nothing was checked yet. Begin with muselens app photo-trial start.")
                     .into();
             }
             let counts = &found["counts"];
@@ -206,28 +216,33 @@ impl App<'_> {
                 format!("{}. {} {next}\n", words.title, words.doing)
             });
             if counts.is_null() {
-                return words + "서버의 지금 기준을 아직 몰라 비교하지 못했습니다.";
+                return words
+                    + say!(
+                        "The present score of the server is not known yet, so they could not be compared."
+                    );
             }
-            words += &format!(
-                "{} 사진 {}장을 봤습니다(열리지 않은 사진 {}장). 최근 받을 때 본 사진을 더해 {}장입니다.\n지금 기준({}부터)이면 {}장 저장",
-                match (
-                    trial["state"] == "looking",
-                    trial["stopped"] == true || why.is_some()
-                ) {
-                    (true, _) => "살펴보는 중.",
-                    (_, true) => "끝까지 보지 않고 멈췄습니다.",
-                    _ => "다 봤습니다.",
-                },
-                trial["judged"],
-                trial["skipped"],
-                counts["all"],
-                found["line"]["now"],
-                counts["now"]
+            let state = match (
+                trial["state"] == "looking",
+                trial["stopped"] == true || why.is_some(),
+            ) {
+                (true, _) => say!("Checking."),
+                (_, true) => say!("It stopped before the end."),
+                _ => say!("All were seen."),
+            };
+            words += &say!(
+                "{state} Photos checked: {judged} (not opened: {skipped}). With those seen while collecting lately: {all}.\nWith the present score (from {from}) it saves {now}",
+                state,
+                judged = trial["judged"],
+                skipped = trial["skipped"],
+                all = counts["all"],
+                from = found["line"]["now"],
+                now = counts["now"]
             );
             if let Some(from) = from {
-                words += &format!(
-                    ", {from}부터면 {}장 저장\n바꾸려면 muselens app photo-choice any_trace --from {from}",
-                    counts["next"]
+                words += &say!(
+                    ", {count} from {from} on\nTo change it: muselens app photo-choice any_trace --from {from}",
+                    count = counts["next"],
+                    from
                 );
             }
             words
@@ -251,10 +266,7 @@ impl App<'_> {
             let joining = &engine["joining"];
             if let Some(digits) = joining["digits"].as_str().filter(|_| !told.replace(true)) {
                 self.out.tell(&json!({"digits": digits}), || {
-                    format!(
-                        "확인 번호 {digits}. 서버 화면의 '컴퓨터'에서 같은 번호를 수락하면 연결됩니다.\n\
-                         CLI로는: muselens server computers accept {digits}"
-                    )
+                    say!("The digits are {digits}. Accept the same digits under 'Computers' on the screens of the server to connect.\nWith the command line: muselens server computers accept {digits}", digits)
                 });
             }
             match engine["connection"].as_str() {
@@ -268,7 +280,7 @@ impl App<'_> {
                         .as_str()
                         .map(str::to_owned)
                         .or_else(|| show::situation(&engine["trouble"]))
-                        .unwrap_or_else(|| "서버에 연결되지 않았습니다.".into());
+                        .unwrap_or_else(|| say!("It is not connected to a server.").into());
                     Some(Err(Failure::new(Exit::Refused, "not_connected", why)))
                 }
             }
@@ -280,11 +292,9 @@ impl App<'_> {
         let facts = json!({"connection": engine["connection"], "address": address,
             "moved": moved, "server": view["serverVersion"]});
         self.out.tell(&facts, || match address.as_str() {
-            Some(address) if moved => format!(
-                "서버의 새 주소({address})로 바꿨습니다. 전에 연결한 그 서버라 다시 수락하지 않아도 됩니다."
-            ),
-            Some(address) if !address.is_empty() => format!("서버({address})에 연결되어 있습니다."),
-            _ => "서버에 연결되어 있습니다.".into(),
+            Some(address) if moved => say!("It uses the new address of the server now ({address}). It is the server that it was connected to, so it does not have to be accepted again.", address),
+            Some(address) if !address.is_empty() => say!("It is connected to the server ({address}).", address),
+            _ => say!("It is connected to the server.").into(),
         });
         Ok(())
     }
@@ -293,7 +303,7 @@ impl App<'_> {
 pub async fn run(arguments: AppArguments, out: &Out) -> Done {
     let folder = arguments
         .folder()
-        .ok_or_else(|| Failure::usage("--data로 앱의 데이터 폴더를 적으세요."))?;
+        .ok_or_else(|| Failure::usage(say!("Write the data folder of the app with --data.")))?;
     let folder = folder.as_path();
     let app = App { folder, out };
     match arguments.command {
@@ -308,7 +318,9 @@ pub async fn run(arguments: AppArguments, out: &Out) -> Done {
                 request["screen"] = json!(screen);
             }
             channel::ask(folder, request).await?;
-            out.tell(&json!({"done": true}), || "창을 열었습니다.".into());
+            out.tell(&json!({"done": true}), || {
+                say!("The window was opened.").into()
+            });
             Ok(())
         }
         Command::Window { what: Window::Show } => app.window().await,

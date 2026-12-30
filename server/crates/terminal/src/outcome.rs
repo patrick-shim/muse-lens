@@ -1,5 +1,6 @@
 //! How a command ends and how it tells what it found.
 use crate::Consent;
+use muselens_language::say;
 use serde_json::{Value, json};
 use std::{
     ffi::OsString,
@@ -74,9 +75,9 @@ pub fn agreed(yes: Consent, what: impl Into<String>, facts: Value) -> Done {
     if yes.yes {
         return Ok(());
     }
-    let message = format!(
-        "{} 아직 아무것도 바꾸지 않았습니다. 이대로 하려면 --yes를 붙이세요.",
-        what.into()
+    let message = say!(
+        "{what} Nothing has been changed yet. Add --yes to go on.",
+        what = what.into()
     );
     Err(Failure::new(Exit::Owner, "confirmation_needed", message).with(facts))
 }

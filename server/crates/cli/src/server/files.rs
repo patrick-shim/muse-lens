@@ -1,6 +1,7 @@
 //! What the server gives as a file, kept on this computer.
 use super::client::Request;
 use crate::{outcome::Failure, shared::show};
+use muselens_language::say;
 use std::{io::Write as _, path::Path};
 
 /// How many bytes were written. No other file is replaced unasked.
@@ -12,12 +13,12 @@ pub(super) async fn keep(
     let unwritten = |error: std::io::Error| {
         let exists = error.kind() == std::io::ErrorKind::AlreadyExists;
         Failure::usage(if exists {
-            "같은 이름의 파일이 있습니다. 바꾸려면 --replace를 붙이세요.".to_owned()
+            say!("There is a file with this name. Add --replace to replace it.").to_owned()
         } else {
-            format!(
-                "파일을 쓰지 못했습니다: {}: {}",
-                file.display(),
-                show::why(&error)
+            say!(
+                "The file could not be written: {file}: {why}",
+                file = file.display(),
+                why = show::why(&error)
             )
         })
     };
