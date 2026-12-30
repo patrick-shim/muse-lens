@@ -46,8 +46,8 @@ import { quiet, works } from './standing';
 import { goesBack, wayBack } from './way-back';
 import { wholeView, type Known } from './whole-view';
 
-/** How often the program that writes captions is looked at. It only reads small files. */
 const MOVED = '서버의 새 주소로 바꿨습니다. 전에 연결한 그 서버라 다시 수락하지 않아도 됩니다.';
+/** How often the program that writes captions is looked at. It only reads small files. */
 const LOOK = 1_000;
 const PREPARES = '서버에서 설정을 받고 있습니다. 받으면 바로 시작합니다.';
 /** No address and no code of a server is longer. */
