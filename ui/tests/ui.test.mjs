@@ -234,8 +234,8 @@ test('a dialog that is kept open stays open through Escape', async (t) => {
   await page.goto(`${gallery}?s=profiles&keep=1`);
   await page.getByRole('button', { name: '프로필 추가' }).click();
   for (let press = 0; press < 4; press += 1) await page.keyboard.press('Escape');
-  await page.waitForTimeout(100);
-  assert.ok(await page.locator('dialog').evaluate((e) => e.open));
+  // The second press closes it, and a busy browser tells of that only after half a second. Then it opens again.
+  await page.locator('dialog[open]').waitFor();
 });
 
 test('an amount that is not known never looks like a share', async (t) => {
