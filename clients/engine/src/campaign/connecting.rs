@@ -45,7 +45,7 @@ struct Asked {
 enum Asking {
     /// Nothing went out yet.
     New,
-    /// To a server from before the encryption. So did every request of an app from before.
+    /// To a server on this computer that cannot encrypt. So did every request of an app from before.
     #[default]
     Plain,
     Encrypted {
