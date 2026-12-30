@@ -2,7 +2,7 @@
   "name": "MuseLens",
   "repository": "patrick-shim/muse-lens",
   "branch": "main",
-  "stage": "0.00.53",
+  "stage": "0.00.54",
   "client": {
     "version": "0.00.53",
     "build": 222,
