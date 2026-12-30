@@ -273,7 +273,7 @@ async fn compact_http_contract() {
             outside: None,
         },
     };
-    let (cookie, _) = state.sign_in.open(false).await.unwrap();
+    let (cookie, _) = state.sign_in.open("fixture", false).await.unwrap();
     let mut asked = HeaderMap::new();
     let kept = format!("{SESSION_COOKIE}={cookie}").parse().unwrap();
     asked.insert(header::COOKIE, kept);

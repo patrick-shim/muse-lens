@@ -60,6 +60,9 @@ pub struct Place {
         global = true
     )]
     password_file: Option<PathBuf>,
+    /// The standard input can be read only once.
+    #[arg(skip)]
+    password: std::cell::OnceCell<String>,
 }
 
 pub(super) struct Credentials {
@@ -100,9 +103,16 @@ impl Place {
                 "관리자 이름과 비밀번호 파일이 필요합니다. 서버 컨테이너 안에서 실행하거나 --username과 --password-file을 붙이세요.",
             ));
         };
+        let password = match self.password.get() {
+            Some(password) => password.clone(),
+            None => {
+                let read = holding(&secret(file)?);
+                self.password.get_or_init(|| read).clone()
+            }
+        };
         Ok(Credentials {
             username: username.clone(),
-            password: holding(&secret(file)?),
+            password,
         })
     }
 }

@@ -60,7 +60,8 @@ pub(crate) struct Holder {
 }
 /// What became of a password.
 pub(crate) enum Attempt {
-    Proven,
+    /// The password that was right. The session belongs to it, also when it changes meanwhile.
+    Proven(Arc<str>),
     Wrong,
     /// Too many were wrong. `now`: this one was the last that counted.
     Held {
@@ -86,7 +87,7 @@ impl SignIn {
 
     pub(crate) async fn holder(&self, h: &HeaderMap) -> HttpResult<Holder> {
         let token = cookie(h, SESSION_COOKIE).ok_or_else(HttpError::redirect_login)?;
-        let session = self.identity(&token)?;
+        let session = self.identity(&token, &self.who.password.now()?)?;
         let open = self
             .open_session(&session)
             .await?
@@ -120,10 +121,11 @@ impl SignIn {
             } => return Ok(Attempt::Held { retry_after, now }),
         };
         let valid_username = security::constant_time_text(username, &self.who.username);
-        let valid_password = security::constant_time_text(password, &self.who.password.now()?);
+        let now = self.who.password.now()?;
+        let valid_password = security::constant_time_text(password, &now);
         if valid_username & valid_password {
             self.limiter.succeeded()?;
-            return Ok(Attempt::Proven);
+            return Ok(Attempt::Proven(now));
         }
         let held = self.limiter.failed(permit, Instant::now())?;
         Ok(held.map_or(Attempt::Wrong, |retry_after| Attempt::Held {
@@ -133,14 +135,18 @@ impl SignIn {
     }
     /// Begins a session for the administrator, who has proven it. What the browser keeps, and
     /// for how long.
-    pub(crate) async fn open(&self, remember: bool) -> HttpResult<(String, chrono::Duration)> {
+    pub(crate) async fn open(
+        &self,
+        proven: &str,
+        remember: bool,
+    ) -> HttpResult<(String, chrono::Duration)> {
         let lasts = if remember {
             chrono::Duration::days(self.remember_days)
         } else {
             self.session
         };
         let token = security::random_token(32);
-        let session = self.identity(&token)?;
+        let session = self.identity(&token, proven)?;
         self.sessions
             .create_admin_session(&self.who.username, &session, Utc::now() + lasts)
             .await?;
@@ -181,11 +187,10 @@ impl SignIn {
     }
     /// The browser keeps only its random cookie. The database gets another name for the
     /// session, which changes with the password, so that a new one ends every session.
-    fn identity(&self, token: &str) -> HttpResult<String> {
+    fn identity(&self, token: &str, password: &str) -> HttpResult<String> {
         let mut mac = self.mac()?;
         mac.update(b"admin-session-repository-token-v1\0");
-        let password = self.who.password.now()?;
-        for part in [self.who.username.as_str(), &password] {
+        for part in [self.who.username.as_str(), password] {
             mac.update(&(part.len() as u64).to_be_bytes());
             mac.update(part.as_bytes());
         }

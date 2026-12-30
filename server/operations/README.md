@@ -188,7 +188,8 @@ It holds at once and ends every session; connected computers stay connected. The
 named by `MUSELENS_ADMIN_PASSWORD_FILE` as it is.
 
 Who forgot it writes a new one into that file and restarts the container. A changed file always wins
-over the password that was chosen before.
+over the password that was chosen before, and the server then removes that one. A server that does not
+start because `admin_password` in that folder cannot be read starts again without this file.
 
 ## Logs
 

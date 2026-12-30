@@ -25,10 +25,19 @@ fn kept(file: &Path) -> Result<Option<String>> {
 
 impl AdminPassword {
     pub fn read(settings: &ProfileProcessSettings) -> Result<Self> {
-        let installed = read_protected_text(&settings.admin_password_file, 12, 4096)?;
         let chosen = settings.admin_password_chosen_file.clone();
+        Self::of(&settings.admin_password_file, chosen)
+    }
+    fn of(installed: &Path, chosen: Option<PathBuf>) -> Result<Self> {
+        let installed = read_protected_text(installed, 12, 4096)?;
         let kept = chosen.as_deref().map(kept).transpose()?.flatten();
         let now = admin_password::holding(&installed, kept.as_deref());
+        // One that gave way does not come back with an older file of the installation.
+        if let (Some(file), true) = (&chosen, kept.is_some() && now == installed)
+            && std::fs::remove_file(file).is_err()
+        {
+            tracing::warn!(event = "admin_password_before_stays");
+        }
         Ok(Self {
             now: RwLock::new(now.into()),
             installed,
@@ -62,5 +71,42 @@ impl AdminPassword {
             chosen,
             now: RwLock::new(password.into()),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn a_password_that_gave_way_never_comes_back() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().canonicalize().unwrap();
+        std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let (file, chosen) = (root.join("installed"), root.join("admin_password"));
+        let starts_with = |installed: &str| {
+            keep_protected_text(&file, installed).unwrap();
+            AdminPassword::of(&file, Some(chosen.clone())).unwrap()
+        };
+        let holds = |password: AdminPassword| password.now().unwrap().to_string();
+
+        let first = starts_with("the first password");
+        first.change("one that is chosen").unwrap();
+        assert_eq!(
+            holds(starts_with("the first password")),
+            "one that is chosen"
+        );
+        assert_eq!(
+            holds(starts_with("one after forgetting")),
+            "one after forgetting"
+        );
+        assert_eq!(
+            holds(starts_with("the first password")),
+            "the first password"
+        );
+        // One that cannot be read stops the server instead of bringing back another.
+        std::fs::create_dir(&chosen).unwrap();
+        assert!(AdminPassword::of(&file, Some(chosen.clone())).is_err());
     }
 }

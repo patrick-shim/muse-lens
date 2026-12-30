@@ -113,7 +113,10 @@ pub(super) async fn app_updates(
         .get(muselens_core::base::contract::VERSION);
     let version = version.and_then(|version| version.to_str().ok());
     if let Some(version) = version.filter(|version| (1..=128).contains(&version.len())) {
-        s.agents.agent_runs(a.id, version).await?;
+        // It is only shown. The app gets its answer also from a database that takes no changes.
+        if let Err(error) = s.agents.agent_runs(a.id, version).await {
+            tracing::warn!(event = "app_version_not_recorded", error_type = %error.code);
+        }
     }
     Ok(Json(s.updates.for_apps().await?).into_response())
 }

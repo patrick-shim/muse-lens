@@ -119,8 +119,8 @@ pub(super) async fn login(State(s): State<WebState>, request: Request) -> HttpRe
     }
     let username = f.required("username", 128)?;
     let password = f.required("password", 4096)?;
-    match s.sign_in.password(username, password)? {
-        Attempt::Proven => (),
+    let proven = match s.sign_in.password(username, password)? {
+        Attempt::Proven(proven) => proven,
         Attempt::Held { retry_after, now } => {
             return login_rate_limited(&s, &headers, next, retry_after, now);
         }
@@ -134,9 +134,9 @@ pub(super) async fn login(State(s): State<WebState>, request: Request) -> HttpRe
                 None,
             );
         }
-    }
+    };
     let remember = f.boolean("remember_me")?;
-    let (token, lasts) = s.sign_in.open(remember).await?;
+    let (token, lasts) = s.sign_in.open(&proven, remember).await?;
     let is_secure = s.addresses.encrypted(&headers);
     let mut r = Redirect::to(next.unwrap_or("/")).into_response();
     set_cookie(

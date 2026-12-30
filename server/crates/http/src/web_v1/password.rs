@@ -37,7 +37,7 @@ pub(super) async fn change(
     }
     // A session alone is not enough: somebody may sit at a screen that was left open.
     match s.sign_in.password(&admin.username, &change.current)? {
-        Attempt::Proven => {}
+        Attempt::Proven(_) => {}
         Attempt::Wrong => {
             return Err(refused(
                 StatusCode::FORBIDDEN,
