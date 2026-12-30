@@ -159,11 +159,17 @@ export class AppSettings {
     if (withoutLanguage(before)) this.#set('language', BEFORE, false);
     // Nobody can tell a default that was chosen from one that was never touched.
     for (const [name, setting] of Object.entries(SHOWN)) if (before[name] !== DEFAULTS_BEFORE[setting]) this.#set(setting, before[name], true);
-    if (this.#own.size) this.#write();
+    // Also what is only the default: from now on other files of the app would look like those from before.
+    this.#write();
   }
 
   get values(): Readonly<AppSettingValues> {
     return this.#values;
+  }
+
+  /** A server has told its settings once, so this computer was connected. */
+  get met() {
+    return this.#computer !== null;
   }
 
   /** The server does not know all that this app keeps there, so some of it stays only here. */

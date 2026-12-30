@@ -18,6 +18,8 @@ export type AppWindowNeeds = {
   /** After so many minutes without use it is put away. 0 is never. */
   minutes(): number;
   engine(): EngineBackend | undefined;
+  /** This computer was connected to a server once. */
+  met(): boolean;
   log: Log;
   notify(title: string, body: string): void;
   /** Where the screens of the server are. */
@@ -45,7 +47,7 @@ export class AppWindow {
     this.#presence = new Presence(host, {
       platform: process.platform,
       minutes,
-      signingIn: () => needs.engine()?.view().engine.instagram === 'needed',
+      signingIn: () => !needs.met() || needs.engine()?.view().engine.instagram === 'needed',
       putAway: (why) => log.write('INFO', { code: 'window_put_away', why }),
     });
     this.#serverScreens = new ServerScreens({

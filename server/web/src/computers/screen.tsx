@@ -6,6 +6,7 @@ import {
   ButtonLink,
   Dialog,
   Icon,
+  NEWEST_RELEASE,
   ORDERS,
   STAND_TONES,
   Notice,
@@ -182,18 +183,27 @@ function Installers({ all }: { all: readonly Installer[] }) {
   );
 }
 
+function NewestRelease() {
+  return (
+    <span className="cmp-apps">
+      <ButtonLink icon="external-link" href={NEWEST_RELEASE} target="_blank" rel="noreferrer">
+        {say('Get the app from GitHub')}
+      </ButtonLink>
+    </span>
+  );
+}
+
 function HowTo({ address, installers, first }: Pick<Computers, 'address' | 'installers'> & { first: boolean }) {
   return (
     <Panel title={first ? say('Connect the first computer') : say('Connect another computer')}>
       <ol className="cmp-steps">
-        {installers.length > 0 && (
-          <li>
-            <span>
-              {say('If the computer has no app yet, open this page on it, download the app and install it.')}
-              <Installers all={installers} />
-            </span>
-          </li>
-        )}
+        <li>
+          <span>
+            {say('If the computer has no app yet, open this page on it, download the app and install it.')}
+            {/* A server has the installers only after its first update. */}
+            {installers.length > 0 ? <Installers all={installers} /> : <NewestRelease />}
+          </span>
+        </li>
         <li>
           <span>{say('Open the MuseLens app on the Mac or PC.')}</span>
         </li>

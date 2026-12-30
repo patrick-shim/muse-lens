@@ -12,18 +12,24 @@ else and get it again.
 ## On a Mac
 
 1. Open `MuseLens-…-mac-arm64.dmg` and move MuseLens into the Applications folder.
-2. Open MuseLens in the Applications folder. If your Mac says that it cannot check the app, do not move it to the Trash. Close the message.
-3. Go to **System Settings → Privacy & Security**, scroll down, click **Open Anyway** next to MuseLens and enter the
-   password of your Mac. From then on it opens as any other app.
+2. Open MuseLens in the Applications folder. Your Mac says that it was not opened. Click **Done**, not **Move to Trash**.
+3. Go to **System Settings → Privacy & Security** and scroll to the very end. At **Security** it says that MuseLens was
+   blocked. Click **Open Anyway**.
+4. A second message asks whether you want to open it. Click **Open Anyway** there as well. **Do not press Enter:** the marked
+   button is **Move to Trash**. Then enter the password of your Mac. The account has to be an administrator of the Mac.
+
+From then on MuseLens opens as any other app. You can eject the MuseLens disk on your desktop and delete the file that you got.
 
 **Open Anyway** is only there for about an hour after you tried to open the app. If it is missing, go back to step 2.
 ([What Apple says](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unidentified-developer-mh40616/mac))
 
 ## On Windows
 
-1. Open `MuseLens-Windows-Setup.exe`. It is the same file for Intel, AMD and ARM.
+1. Open `MuseLens-Windows-Setup.exe`. It is the same file for Intel, AMD and ARM. If your browser holds the download
+   back, choose there to keep the file.
 2. If "Windows protected your PC" appears, click **More info**, then **Run anyway**.
-3. The app opens when it is installed. It needs no administrator, and is installed only for the user who is signed in.
+3. Click **Install**. The app opens when it is installed. It needs no administrator, and is installed only for the user who is
+   signed in.
 
 If there is no **Run anyway** and **Smart App Control** blocked it, the app cannot simply be installed on that PC. Smart App
 Control has no way to allow a single app, and turning it off weakens the protection of the whole PC. If you still want to, read
