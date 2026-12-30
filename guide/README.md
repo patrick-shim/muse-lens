@@ -21,7 +21,7 @@ at your home. If you are new here, follow the parts in order. At the end your fi
 
 | | What you need |
 |---|---|
-| Server | A computer with a 64-bit Intel or AMD processor (x86-64) and **Ubuntu 22.04, Debian 12 or later**, with Docker Engine and Docker Compose 2.24 or later |
+| Server | A computer with a 64-bit Intel or AMD processor (x86-64) and **Ubuntu 22.04, Debian 12 or later**, with Docker Engine and Docker Compose 2.24 or later. A small one is enough: it was tried with 2 processor cores, 4 GB of memory and a disk of 30 GB |
 | Photo folder | A shared folder of a NAS that is connected to the server, or a disk of the server |
 | Mac | Apple silicon (M1 or later) with macOS 14 or later |
 | Windows | Windows 10 (2004) or later, or Windows 11, on Intel, AMD or ARM |

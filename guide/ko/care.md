@@ -19,7 +19,7 @@
 
 ```sh
 systemctl list-timers 'muselens-*'
-journalctl -u muselens-update --since -1h
+sudo journalctl -u muselens-update --since -1h
 ```
 
 ## 백업
