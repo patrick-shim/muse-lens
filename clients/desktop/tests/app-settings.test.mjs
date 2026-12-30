@@ -51,7 +51,7 @@ test('it starts with the defaults and takes what the server says', async (t) => 
   const file = join(folder(t), 'settings.json');
   const server = new Server();
   const settings = new AppSettings(file, server.ask);
-  assert.deepEqual(shown(settings.values), { theme: 'system', autoResume: false, notify: true, ticker: true, startMinimized: true, autoMinimize: 1, detailedTracing: false });
+  assert.deepEqual(shown(settings.values), { theme: 'system', autoResume: true, notify: true, ticker: true, startMinimized: true, autoMinimize: 1, detailedTracing: false });
   const seen = [];
   settings.changed = (names) => seen.push(names);
   await settings.connected();
@@ -201,9 +201,14 @@ test('what the two files before had comes along once, and only what is no defaul
   await settings.connected();
   // The value for all computers reaches it, and what was set for this one stays.
   assert.deepEqual([settings.values.notify, settings.values.auto_minimize], [false, 5]);
-  assert.deepEqual(server.own, { auto_resume: true, theme: 'dark', detailed_tracing: true, auto_minimize: 5 });
+  // What is the default now is no choice any more.
+  assert.deepEqual(server.own, { theme: 'dark', detailed_tracing: true, auto_minimize: 5 });
   writeFileSync(own, JSON.stringify({ autoResume: false }));
   assert.equal(new AppSettings(file, server.ask, earlier).values.auto_resume, true);
+  // Off was what those versions began with, and nobody chose it.
+  const began = new AppSettings(undefined, new Server().ask, earlier);
+  await began.connected();
+  assert.equal(began.values.auto_resume, true);
   for (const broken of ['', '7', '{"theme":3}']) {
     writeFileSync(host, broken);
     assert.equal(new AppSettings(undefined, server.ask, earlier).values.theme, 'system');

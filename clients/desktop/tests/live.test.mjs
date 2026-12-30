@@ -256,7 +256,7 @@ test('after a breakdown of the engine a collection goes on by itself, and one th
   }
   breaks();
   const { run } = backend.view();
-  assert.deepEqual([run.state, run.situation, own.state.working], ['needs_you', 'engine_ended', false]);
+  assert.deepEqual([run.state, run.situation, own.state.working], ['needs_you', 'engine_ended', true]);
   backend.close();
 });
 
@@ -978,21 +978,23 @@ test('work that was going on when the app closed goes on, unless the owner did s
   }
 });
 
-test('work goes on after a breakdown of the app, and after a proper end only when the owner chose that', async (t) => {
+test('work goes on after a breakdown of the app, and after a proper end unless the owner chose otherwise', async (t) => {
   const at = mkdtempSync(join(tmpdir(), 'muselens-own-'));
   t.after(() => rmSync(at, { recursive: true }));
-  for (const [ends, working, goesOn] of [['breaks down', true, true], ['breaks down', false, false], ['is closed', true, false]]) {
-    const file = join(at, `${ends} ${working}.json`);
+  for (const [ends, working, wanted, goesOn] of [['breaks down', true, false, true], ['breaks down', false, true, false], ['is closed', true, false, false], ['is closed', true, true, true]]) {
+    const file = join(at, `${ends} ${working} ${wanted}.json`);
     const last = new Own(file);
     last.opened();
     last.change({ working });
     if (ends === 'is closed') last.closed();
     const own = new Own(file);
-    const backend = new EngineBackend({ own });
+    const settings = new AppSettings();
+    settings.change('auto_resume', wanted);
+    const backend = new EngineBackend({ own, settings });
     const { controller, sent } = simulated(backend, state());
     controller.set({ recovery: { current: work('demo_haru', '1'), saved: [], canSave: true } });
     await soon();
-    assert.deepEqual(sent, goesOn ? ['resume'] : [], `${ends}, working: ${working}`);
+    assert.deepEqual(sent, goesOn ? ['resume'] : [], `${ends}, working: ${working}, wanted: ${wanted}`);
     backend.close();
   }
 });

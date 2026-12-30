@@ -20,14 +20,21 @@ type Parts = {
   room(): Promise<boolean>;
   /** Whether the work went on. */
   resume(): Promise<boolean>;
+  /** Whether the next of several profiles has its turn now. Nothing when none is to come. */
+  next(): Promise<boolean> | undefined;
   changed(): void;
 };
+
+/** What the app was closed in the middle of: a run, or several profiles that have their turn one after the other. */
+export type Unfinished = { work: boolean; turns: boolean };
 
 export class GoingOn {
   readonly #parts: Parts;
   readonly #outage = new Outage();
   /** The work that was going on when the app was last closed is taken up, and so often it is tried. */
   #takesUp: number;
+  /** Only the next profile was to come. Work that stands there needs its owner. */
+  readonly #between: boolean;
   #takeUpAt = 0;
   #tries = false;
   /** When the last run seen here began, and whether it was going on then. */
@@ -36,8 +43,9 @@ export class GoingOn {
   /** When the server is asked again, and how often it was asked in vain. */
   #recheck = { at: 0, tries: 0, asked: 0 };
 
-  constructor(takesUp: boolean, parts: Parts) {
-    this.#takesUp = takesUp ? TAKE_UPS : 0;
+  constructor({ work, turns }: Unfinished, parts: Parts) {
+    this.#takesUp = work || turns ? TAKE_UPS : 0;
+    this.#between = !work;
     this.#parts = parts;
   }
 
@@ -71,7 +79,8 @@ export class GoingOn {
       const away = (ran || begins) && awayOf(run);
       if (away) this.#outage.begins(away, run.progress?.posts_processed ?? 0);
       else if (run.phase === 'completed') this.#outage.forget();
-      if (!this.#outage.away) own.change({ working: false });
+      // What was tried in vain is still not done, and is tried anew when the app begins again.
+      if (!awayOf(run)) own.change({ working: false });
     }
   }
 
@@ -86,6 +95,9 @@ export class GoingOn {
     if (state.connection.phase !== 'ready' || controller.busy) return;
     if (this.#outage.away ? !this.#outage.due() : ticks.now() < this.#takeUpAt) return;
     const kept = state.recovery.current?.disposition;
+    if (this.#takesUp && this.#between && kept) this.#takesUp = 0;
+    if (this.#takesUp && !kept) return this.#nextTurn();
+    if (!this.#takesUp && !this.#outage.away) return;
     // What failed for good begins anew: what was accepted stays, and only unfinished posts are opened.
     if (kept === 'resumable' || kept === 'retryable_failed') {
       const waited = !!this.#outage.away;
@@ -106,12 +118,27 @@ export class GoingOn {
       if (this.#takesUp || this.#outage.away) void controller.execute({ type: 'refresh-profiles' });
       else this.#over();
       // The server ended the work meanwhile, so nothing is left to wait for.
-    } else if (this.#outage.away) this.#over();
+    } else if (this.#outage.away) {
+      this.#parts.own.change({ working: false });
+      this.#over();
+    }
   }
 
+  /** The app was closed after one profile and before the next. */
+  #nextTurn() {
+    const begins = this.#parts.next();
+    if (!begins) return;
+    this.#takeUpAt = ticks.now() + TAKE_UP * 2 ** (TAKE_UPS - this.#takesUp--);
+    this.#tries = true;
+    void begins.then((ok) => {
+      this.#tries = false;
+      if (ok) this.#takesUp = 0;
+    });
+  }
+
+  /** It is not tried any more, as long as the app runs. */
   #over() {
     this.#outage.ends();
-    this.#parts.own.change({ working: false });
     this.#parts.changed();
   }
 

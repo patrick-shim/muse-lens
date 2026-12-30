@@ -47,7 +47,7 @@ function Collecting({ view: { speed, settings } }: { view: AppView }) {
   return (
     <Panel title="수집">
       {speed && <PaceSettings pace={speed} busy={speed.busy} onChange={(change) => paceCommands(change).forEach(ask)} />}
-      <SettingRow title={platform() === 'windows' ? 'PC를 켜면 자동으로 이어서 수집' : 'Mac을 켜면 자동으로 이어서 수집'}>
+      <SettingRow title={platform() === 'windows' ? 'PC를 켜면 자동으로 이어서 수집' : 'Mac을 켜면 자동으로 이어서 수집'} note="앱이 저절로 켜져 하던 수집을 이어서 합니다. 일시정지한 수집은 그대로 둡니다.">
         <Switch label="켜면 자동으로 이어서 수집" checked={settings.autoResume} onChange={(on) => ask({ type: 'auto-resume', on })} />
       </SettingRow>
       <SettingRow title="수집이 끝나면 알림 받기">

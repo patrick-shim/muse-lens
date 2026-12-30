@@ -90,7 +90,7 @@ await build({
 await build({
   ...common,
   entryPoints: [
-    'base/machine', 'base/own', 'base/report', 'base/room',
+    'base/login-item', 'base/machine', 'base/own', 'base/report', 'base/room',
     'captions/captions',
     'collecting/by-schedule', 'collecting/engine-backend', 'collecting/engine-view', 'collecting/in-turn', 'collecting/login-watch', 'collecting/no-network', 'collecting/outage', 'collecting/refusal', 'collecting/refusals', 'collecting/schedule', 'collecting/sign-in',
     'logs/log',
