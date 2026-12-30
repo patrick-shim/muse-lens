@@ -4,8 +4,11 @@
 사람이 있는 사진을 고른 뒤 서버에 보냅니다. 서버는 프로필과 작업을 관리하고, 중복을 없애고,
 파일을 확인해 NAS에 저장합니다. NAS가 사진의 원본이고 PostgreSQL에는 정보만 둡니다.
 
+**설치하고 쓰는 법은 [안내서](guide/README.md)에 있습니다.** 서버 설치부터 첫 사진, 업데이트, 백업, 복구까지 차례로 따라 하면 됩니다.
+
 | 폴더 | 내용 |
 |---|---|
+| [guide](guide/README.md) | 처음 쓰는 사람을 위한 안내서 |
 | [clients](clients/README.md) | macOS·Windows 앱과 엔진 |
 | [server](server/README.md) | Rust 서버, 관리 화면, 배포와 운영 |
 | `ui` | 앱과 서버 화면이 함께 쓰는 부품 |
