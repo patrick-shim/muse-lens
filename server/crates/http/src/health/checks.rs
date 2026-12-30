@@ -1,8 +1,12 @@
 //! What can be wrong with the server, and how each of it is found.
 use super::*;
 use muselens_core::base::limits::{SKIPPED_IN_ONE_DAY, SKIPPED_ONE_OF};
+use muselens_core::{
+    archive::records_check::RecordsReader,
+    contracts::records_check::{RecordPromise, RecordsCheck},
+};
 use muselens_postgres::base::{
-    certificate,
+    certificate, durability,
     refusals::{self, Refusal},
 };
 
@@ -13,6 +17,8 @@ pub(super) const CHECK_AGAIN: Duration = Duration::from_secs(60 * 60);
 pub(super) const CHECK_OFTEN: Duration = Duration::from_secs(10 * 60);
 /// For what the owner may just have answered.
 const CHECK_SOON: Duration = Duration::from_secs(120);
+/// As the promises give work ten minutes before they call it stuck.
+pub(super) const SETTLES: Duration = Duration::from_secs(15 * 60);
 pub(super) const RETRY_FIRST: Duration = Duration::from_secs(60);
 /// An owner who looks once a week still has a week to change the certificate.
 const NOTICE_DAYS: i64 = 14;
@@ -87,6 +93,77 @@ fn refusal_problem(refusal: Option<Refusal>) -> Option<Problem> {
         at: None,
         files: Vec::new(),
     })
+}
+
+/// Whether the records agree with each other. It reads every photo, so once a day is enough.
+pub(super) struct Promises {
+    pub(super) records: Arc<dyn RecordsReader>,
+    /// How long work that was cut has to put itself right.
+    pub(super) settles: Duration,
+}
+#[async_trait]
+impl Check for Promises {
+    fn name(&self) -> &'static str {
+        "records_broken"
+    }
+    fn every(&self) -> Duration {
+        Duration::from_secs(24 * 60 * 60)
+    }
+    async fn find(&mut self) -> Result<Vec<Problem>> {
+        let began = Instant::now();
+        let mut broken = self.records.check().await?;
+        if broken.broken > 0 {
+            // A server that was off takes up in its first minutes what it had begun.
+            tokio::time::sleep(self.settles).await;
+            let again = self.records.check().await?;
+            broken = still_broken(&broken, again);
+        }
+        tracing::info!(
+            event = "records_checked",
+            count = broken.broken,
+            duration_ms = began.elapsed().as_millis() as u64,
+            "The records were compared with each other"
+        );
+        Ok(records_problem(&broken).into_iter().collect())
+    }
+}
+/// Only the promises that were broken before as well.
+fn still_broken(before: &RecordsCheck, mut now: RecordsCheck) -> RecordsCheck {
+    now.checks.retain(|check| {
+        let same = |old: &&RecordPromise| old.name == check.name && old.broken > 0;
+        before.checks.iter().any(|old| same(&old))
+    });
+    now.broken = now.checks.iter().map(|check| check.broken).sum();
+    now
+}
+fn records_problem(found: &RecordsCheck) -> Option<Problem> {
+    (found.broken > 0).then(|| Problem {
+        kind: ProblemKind::RecordsBroken,
+        username: None,
+        count: found.broken,
+        at: None,
+        files: Vec::new(),
+    })
+}
+
+/// Whether the database keeps what it said it had stored when the power goes.
+pub(super) struct Durability(pub(super) PgPool);
+#[async_trait]
+impl Check for Durability {
+    fn name(&self) -> &'static str {
+        "database_unsafe"
+    }
+    async fn find(&mut self) -> Result<Vec<Problem>> {
+        let problem = Problem {
+            kind: ProblemKind::DatabaseUnsafe,
+            username: None,
+            count: 1,
+            at: None,
+            files: Vec::new(),
+        };
+        let safe = durability::is_safe(&self.0).await?;
+        Ok(Some(problem).filter(|_| !safe).into_iter().collect())
+    }
 }
 
 pub(super) struct Names(pub(super) ArchiveMoves);
@@ -391,6 +468,47 @@ mod tests {
         // One hour is for copying, and without a new backup there is nothing to copy.
         assert!(!late(1, Some(73), 500) && !late(60, Some(60), 500));
         assert!(!late(20, None, 45) && late(20, None, 69));
+    }
+
+    /// Answers these numbers of broken records one after the other.
+    struct Answers(std::sync::Mutex<Vec<[u64; 2]>>);
+    #[async_trait]
+    impl RecordsReader for Answers {
+        async fn check(&self) -> Result<RecordsCheck> {
+            let broken = self.0.lock().unwrap().remove(0);
+            Ok(RecordsCheck {
+                checked_at: Utc::now().into(),
+                broken: broken.iter().sum(),
+                checks: ["one", "two"]
+                    .into_iter()
+                    .zip(broken)
+                    .map(|(name, broken)| RecordPromise {
+                        name: name.into(),
+                        means: String::new(),
+                        broken,
+                        examples: Vec::new(),
+                    })
+                    .collect(),
+            })
+        }
+    }
+    #[tokio::test(start_paused = true)]
+    async fn records_are_a_problem_only_when_they_stay_broken() {
+        for (answers, told) in [
+            (vec![[0, 0]], None),
+            // The server took up what it had begun.
+            (vec![[3, 0], [0, 0]], None),
+            // Something else that is new gets its time as well, with the next look.
+            (vec![[3, 0], [0, 5]], None),
+            (vec![[3, 1], [2, 0]], Some(2)),
+        ] {
+            let mut check = Promises {
+                records: Arc::new(Answers(std::sync::Mutex::new(answers.clone()))),
+                settles: Duration::from_secs(600),
+            };
+            let found = check.find().await.unwrap();
+            assert_eq!(found.first().map(|one| one.count), told, "{answers:?}");
+        }
     }
 
     #[test]

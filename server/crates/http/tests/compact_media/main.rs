@@ -247,6 +247,7 @@ async fn compact_media_publication_contract() {
     }
     let shape:(i64,i64)=sqlx::query_as("SELECT count(*) FILTER(WHERE n.nspname='library'),count(*) FILTER(WHERE n.nspname IN ('instagram_control','instagram_ingest','media_catalog')) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind IN ('r','p')").fetch_one(h.pool()).await.unwrap();
     assert_eq!(shape, (18, 0));
+    promises::a_database_that_does_not_wait_is_found(&h).await;
     promises::every_broken_promise_is_found(&h).await;
     drop(worker);
     let root = h.files.path().to_path_buf();

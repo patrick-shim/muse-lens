@@ -49,7 +49,14 @@ as_operator() {
 }
 operator() { as_operator "$work/bin/muselens-ops" --project-root "$PWD" --environment-file "$work/private/operator.env" "$@"; }
 ops() { operator backup "$@"; }
-made() { local out; out=$(ops "$@") || return 1; [[ $out == 'backup-ok '* ]] || return 1; echo "${out#backup-ok }"; }
+made() {
+    local out
+    if ! out=$(ops "$@") || [[ $out != 'backup-ok '* ]]; then
+        printf '%s\n' "$out" >&2
+        return 1
+    fi
+    echo "${out#backup-ok }"
+}
 scheduled_sets() { find "$work/backups" -maxdepth 1 -name 'muselens_db-scheduled-*.dump' -printf '%f\n' | sort; }
 # Every entry with its content, including hidden and partial files.
 state() { (cd "$work/backups" && find . -type f -print0 | sort -z | xargs -0r sha256sum; find . -mindepth 1 | sort); }

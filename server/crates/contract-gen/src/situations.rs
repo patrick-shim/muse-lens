@@ -43,7 +43,7 @@ const PACES: [PaceReason; 4] = [
     PaceReason::Stopped,
 ];
 
-const PROBLEMS: [ProblemKind; 21] = [
+const PROBLEMS: [ProblemKind; 23] = [
     ProblemKind::FailedJob,
     ProblemKind::FailedPhotos,
     ProblemKind::Archive,
@@ -65,6 +65,8 @@ const PROBLEMS: [ProblemKind; 21] = [
     ProblemKind::ArchiveSlow,
     ProblemKind::ArchiveCheckFailed,
     ProblemKind::ChosenLate,
+    ProblemKind::RecordsBroken,
+    ProblemKind::DatabaseUnsafe,
 ];
 
 const PARTS: [HealthPart; 5] = [
