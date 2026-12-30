@@ -30,10 +30,12 @@ jobs:
         working-directory: ${{ github.workspace }}
       - if: matrix.keep && !cancelled()
         run: |
-          ssh -i ~/trial/key -o StrictHostKeyChecking=no root@192.168.0.10 'fstrim -av; poweroff' || true
+          ssh -i ~/trial/key -o StrictHostKeyChecking=no root@192.168.0.10 'touch /etc/cloud/cloud-init.disabled; systemctl disable --now snapd.socket snapd.service snapd.seeded.service ModemManager multipathd apt-daily.timer apt-daily-upgrade.timer unattended-upgrades fwupd-refresh.timer motd-news.timer; systemctl mask systemd-networkd-wait-online snapd snapd.socket snapd.seeded; fstrim -av; poweroff' || true
           for i in $(seq 60); do sudo pgrep qemu-system || break; sleep 2; done
           sudo chown "$USER" ~/trial/disk.qcow2
           qemu-img convert -c -O qcow2 ~/trial/disk.qcow2 ~/trial/server.qcow2; ls -la ~/trial
+          qemu-system-x86_64 -machine q35 -accel tcg,thread=multi -cpu max -smp 3 -m 3072 -display none -serial file:$HOME/slow.log -snapshot -drive file=$HOME/trial/server.qcow2,if=virtio -device virtio-net-pci,netdev=n,mac=52:54:00:12:34:56 -netdev user,id=n,net=192.168.0.0/24,host=192.168.0.2,dns=192.168.0.3,dhcpstart=192.168.0.10,hostfwd=tcp:127.0.0.1:18081-192.168.0.10:8081 &
+          SECONDS=0; for i in $(seq 60); do curl -sS -m 5 http://127.0.0.1:18081/healthz && echo "AWAKE after ${SECONDS}s" && break; sleep 5; done; tail -c 3000 ~/slow.log
       - if: matrix.keep && !cancelled()
         uses: actions/upload-artifact@v4
         with:
