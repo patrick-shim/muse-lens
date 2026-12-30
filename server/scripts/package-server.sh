@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The server package of a release: the image, its Compose file, the host programs, their units and
-# the scripts that change the database from one release to another and back.
+# the scripts that change the database from one release to another and back. With it goes the script
+# that installs it on an empty computer, which publish.sh also puts beside the package.
 #   scripts/package-server.sh OUTPUT.tar
 # `muselens-ops update` on the server unpacks it. Nothing in it is private.
 set -Eeuo pipefail
@@ -34,6 +35,9 @@ if grep -rqaF "${here[@]}" "$package/bin"; then found=0; fi
 docker save "$image" | gzip > "$package/image.tar.gz"
 cp compose.unified.yaml "$package/"
 cp operations/systemd/muselens-* "$package/systemd/"
+repository=$(sed -n 's/^  "repository": "\(.*\)",$/\1/p' ../release.json)
+[[ -n $repository ]] || { echo 'The place of the releases could not be read.' >&2; exit 1; }
+sed "s|@RELEASES@|https://github.com/$repository/releases|" scripts/install-server.sh > "$package/install-server.sh"
 cp operations/sql/product-release.sql "$package/database/"
 find operations/sql/changes -name '*.sql' -exec cp -t "$package/database" {} +
 chmod -R u=rwX,go= "$package"

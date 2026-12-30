@@ -44,7 +44,7 @@ use checksum::*;
 use dump::*;
 use manifest::*;
 use publication::*;
-use sealing::Keys;
+pub use sealing::Keys;
 use verification::*;
 
 pub use creation::{MadeBackup, create, create_before_change, create_scheduled};

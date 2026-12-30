@@ -3,7 +3,7 @@
 평소에는 할 일이 없습니다. 서버와 앱은 스스로 새 버전으로 바뀌고, 매일 백업합니다. 문제가 있으면 서버의
 **진행 상황**과 앱의 **상태**에 까닭과 할 일이 나옵니다.
 
-`ops …`는 [서버를 설치할 때](server.md#백업-잠그기) 만든 짧은 이름입니다. 서버의 터미널에서 씁니다.
+아래의 명령은 서버의 터미널에서, 서버를 설치한 계정으로 합니다.
 
 ## 업데이트
 
@@ -27,8 +27,8 @@ journalctl -u muselens-update --since -1h
 기능 등으로 따로 해 두세요.
 
 ```sh
-ops backup --scheduled
-ops recovery-key
+~/muselens/bin/muselens-ops backup --scheduled
+~/muselens/bin/muselens-ops recovery-key
 ```
 
 첫 줄은 지금 한 벌을 만들고, 둘째 줄은 백업이 잠기는지 알려 줍니다.
@@ -40,9 +40,9 @@ ops recovery-key
 
 ```sh
 echo 'MUSELENS_BACKUP_COPY_DIR=/mnt/nas-backup/muselens' >> ~/muselens/settings/operator.env
-ops backup-copies --mark
-ops backup-copies --now
-ops backup-copies
+~/muselens/bin/muselens-ops backup-copies --mark
+~/muselens/bin/muselens-ops backup-copies --now
+~/muselens/bin/muselens-ops backup-copies
 ```
 
 마지막 줄의 답에 백업의 이름이 보이고 `"problem":null`이면 됩니다.
@@ -70,13 +70,13 @@ DB가 살아 있으면 하지 마세요. 살아 있는 기록이 어떤 백업�
 
    ```sh
    ls -t ~/muselens/backups/*.dump | head -1
-   ops restore --backup ~/muselens/backups/BACKUP.dump
+   ~/muselens/bin/muselens-ops restore --backup ~/muselens/backups/BACKUP.dump
    ```
 
 3. 맞으면 `--yes`를 붙여 되살리고 서버를 켭니다.
 
    ```sh
-   ops restore --backup ~/muselens/backups/BACKUP.dump --yes
+   ~/muselens/bin/muselens-ops restore --backup ~/muselens/backups/BACKUP.dump --yes
    docker start muselens-backend-1
    ```
 
@@ -121,7 +121,7 @@ DB가 살아 있으면 하지 마세요. 살아 있는 기록이 어떤 백업�
    package/bin/muselens-ops units --home ~/muselens | sudo sh
    ```
 
-7. [백업 잠그기](server.md#백업-잠그기)의 짧은 이름 `ops`를 다시 만듭니다. 새 열쇠는 필요 없습니다.
+   복구 열쇠는 쓰던 것 그대로입니다. 새로 만들 필요가 없습니다.
 
 ### 되살린 뒤에 할 일
 

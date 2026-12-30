@@ -11,6 +11,7 @@ muselens-ops prepare --address= --administrator-password-file= --administrator= 
 muselens-ops recovery-key --enter-file= --new --saved= --show
 muselens-ops restore --administrator= --backup=! --keep-computers --password-file= --yes
 muselens-ops restore-settings --backup=! --key-file=! --yes
+muselens-ops setup --address= --administrator-password-file= --administrator= --database-address= --database-ca= --database-host= --database-name= --database-port= --home=! --outside-name= --owner= --package=! --password-file= --photos=! --port= --proxy-address= --time-zone= --yes
 muselens-ops units --home=!
 muselens-ops update --home=! --token-file=!
 muselens-ops validate-config
