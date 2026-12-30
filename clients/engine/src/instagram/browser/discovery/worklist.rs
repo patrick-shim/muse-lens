@@ -59,19 +59,13 @@ pub(super) async fn read_worklist(
     let mut after = 0;
     let mut counts = None;
     let mut seen = BTreeSet::new();
-    let skip_enabled = job.ownership_skip_contract == Some(1);
-    let acquisition_skip_enabled = matches!(job.post_skip_contract, Some(1 | 2));
     loop {
         lease.check().await?;
         let mut body = lease_body(job);
         body["after_post_id"] = json!(after);
         body["limit"] = json!(200);
-        if skip_enabled {
-            body["ownership_skips"] = json!(true);
-        }
-        if acquisition_skip_enabled {
-            body["post_skips"] = json!(true);
-        }
+        body["ownership_skips"] = json!(true);
+        body["post_skips"] = json!(true);
         let page: JobWorklistResponse = api
             .read(
                 &format!("/api/v1/jobs/{}/worklist", job.job_id),
@@ -89,8 +83,8 @@ pub(super) async fn read_worklist(
             || page.unresolved_count > page.scope_total - page.history_terminal_count
             || page.coverage_closed != coverage_closed
             || (page.coverage_closed && page.unresolved_count != 0)
-            || skip_enabled != page.ownership_skipped_count.is_some()
-            || acquisition_skip_enabled != page.acquisition_skipped_count.is_some()
+            || page.ownership_skipped_count.is_none()
+            || page.acquisition_skipped_count.is_none()
         {
             return Err(Error::new(Kind::Protocol));
         }
@@ -110,28 +104,18 @@ pub(super) async fn read_worklist(
             if post.post_id <= after
                 || !seen.insert(post.shortcode.clone())
                 || post.acquisition_skipped == Some(false)
-                || (!acquisition_skip_enabled
-                    && (post.acquisition_skipped.is_some()
-                        || post.skip_stage.is_some()
-                        || post.skip_reason.is_some()))
                 || (post.acquisition_skipped == Some(true)
                     && (post.ownership_skipped == Some(true)
-                        || if post
+                        || (post
                             .skip_stage
-                            .is_some_and(|stage| stage.as_str() == "membership")
-                        {
-                            job.post_skip_contract != Some(2)
-                        } else {
-                            post.membership_state != MembershipState::Verified
-                        }
+                            .is_none_or(|stage| stage.as_str() != "membership")
+                            && post.membership_state != MembershipState::Verified)
                         || post.skip_stage.is_none()
                         || post.skip_reason.is_none()))
                 || (post.acquisition_skipped.is_none()
                     && (post.skip_stage.is_some() || post.skip_reason.is_some()))
                 || post.ownership_skipped == Some(false)
                 || post.ownership_skip_eligible == Some(false)
-                || (!skip_enabled
-                    && (post.ownership_skipped.is_some() || post.ownership_skip_eligible.is_some()))
                 || (post.ownership_skip_eligible == Some(true)
                     && (post.ownership_skipped == Some(true)
                         || post.membership_state != MembershipState::Unresolved))
@@ -203,9 +187,9 @@ pub(super) async fn read_worklist(
             ownership_skipped.push(post.shortcode);
         } else if post.membership_state == MembershipState::Verified {
             shortcodes.push(post.shortcode);
-        } else if job.post_skip_contract == Some(2) && reached_end {
+        } else if reached_end {
             membership_skip_candidates.push(post.shortcode);
-        } else if post.ownership_skip_eligible == Some(true) && (reached_end || coverage_closed) {
+        } else if post.ownership_skip_eligible == Some(true) && coverage_closed {
             // Before the end of the list a later read may still verify the post.
             ownership_skip_candidates.push(post.shortcode);
         }

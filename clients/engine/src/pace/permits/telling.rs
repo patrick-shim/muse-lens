@@ -121,7 +121,7 @@ impl Pace {
         let known = stored.logins.entry(login.mark.clone()).or_default();
         let by_hand = known.by_hand.min(MOST_BY_HAND);
         let requests = known.requests.min(MOST_REQUESTS);
-        let mut request = PaceAskRequest {
+        let request = PaceAskRequest {
             login: login.number.clone(),
             wants,
             gentler,
@@ -131,26 +131,9 @@ impl Pace {
             progress_since_round: known.progress.then_some(known.round),
         };
         let key = Uuid::new_v4();
-        if wants == Wanted::List && self.without_lists.load(Ordering::Relaxed) {
-            request.wants = Wanted::Action;
-        }
-        let mut result = self
+        let (answer, sent) = self
             .send(PATIENCE, cancel, || self.server.ask(key, request.clone()))
-            .await;
-        if request.wants == Wanted::List
-            && result
-                .as_ref()
-                .is_err_and(|error| error.status == Some(422))
-        {
-            // A server up to 0.00.14 counts a scroll like a page.
-            request.wants = Wanted::Action;
-            let key = Uuid::new_v4();
-            result = self
-                .send(PATIENCE, cancel, || self.server.ask(key, request.clone()))
-                .await;
-            self.without_lists.store(result.is_ok(), Ordering::Relaxed);
-        }
-        let (answer, sent) = result?;
+            .await?;
         let known = stored.logins.entry(login.mark.clone()).or_default();
         known.by_hand -= by_hand;
         known.requests -= requests;

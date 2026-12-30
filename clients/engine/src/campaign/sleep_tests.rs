@@ -240,7 +240,7 @@ impl Computer {
             "worklist" => json!({
                 "job_id":self.offered.job_id,"run_id":self.offered.run_id,
                 "fence_generation":self.offered.fence_generation,"scope_total":1,
-                "history_terminal_count":0,"coverage_closed":self.closed,"unresolved_count":0,
+                "history_terminal_count":0,"ownership_skipped_count":0,"acquisition_skipped_count":0,"coverage_closed":self.closed,"unresolved_count":0,
                 "next_after_post_id":null,"posts":[{"post_id":1,"shortcode":CODE,
                     "canonical_url":POST,"discovery_position":1,"membership_state":"verified"}]
             }),

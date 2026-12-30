@@ -57,8 +57,7 @@ async fn post_skip_receipt_reconciles_without_reacquiring_the_post_after_restart
 #[tokio::test]
 async fn acquisition_skip_pending_refusal_keeps_work_retryable_and_other_conflicts_strict() {
     let root = private_fixture();
-    let mut job = job(Uuid::new_v4());
-    job.post_skip_contract = Some(1);
+    let job = job(Uuid::new_v4());
     let journal =
         Arc::new(Journal::open(root.path().canonicalize().unwrap().join("journal.json")).unwrap());
     journal

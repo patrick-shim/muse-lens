@@ -81,7 +81,7 @@ impl Server {
             }
             "worklist" => json!({"job_id":self.job.job_id,"run_id":self.job.run_id,
                 "fence_generation":self.job.fence_generation,"scope_total":self.codes.len(),
-                "history_terminal_count":0,"coverage_closed":!self.reads_list,"unresolved_count":0,
+                "history_terminal_count":0,"ownership_skipped_count":0,"acquisition_skipped_count":0,"coverage_closed":!self.reads_list,"unresolved_count":0,
                 "next_after_post_id":null,
                 "posts":self.codes.iter().enumerate().map(|(at, code)| json!({"post_id":at + 1,
                     "shortcode":code,"canonical_url":format!("https://www.instagram.com/p/{code}/"),

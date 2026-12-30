@@ -8,7 +8,7 @@ type Facts = {
   choice: { mode: CaptionMode; order: readonly number[] };
   /** The place of the computer that writes now. */
   writing: number | undefined;
-  /** Photos that wait. Not known with an earlier server. */
+  /** Photos that wait. Not known before the server told it. */
   waiting: number | undefined;
   noServer: boolean;
 };

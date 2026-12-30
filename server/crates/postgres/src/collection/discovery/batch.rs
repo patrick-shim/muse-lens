@@ -5,10 +5,7 @@ mod posts;
 use super::{frontier::trusted_head_boundary, restore_retained_scan};
 use crate::{
     base::leases::{self, LeaseIdentity},
-    collection::{
-        covered_posts::{ProfileCoverage, negotiated},
-        run_contracts::{ownership_skip_enabled, post_skip_contract},
-    },
+    collection::covered_posts::ProfileCoverage,
     database_error,
 };
 use chrono::{DateTime, Utc};
@@ -38,8 +35,6 @@ pub(super) struct Batch<'a> {
     cutoff: DateTime<Utc>,
     /// Known where a reading for new posts begins or ends.
     coverage: Option<ProfileCoverage>,
-    ownership_skips: bool,
-    post_skip_contract: Option<i64>,
     now: String,
 }
 /// The place of a batch in its reading. This needs no database.
@@ -124,33 +119,22 @@ impl<'a> Batch<'a> {
                 "Discovery mode must match the pinned scan or sync job.",
             ));
         }
-        let bootstrap: Option<String> = sqlx::query_scalar(include_str!(
-            "../../../sql/compact/discovery/discovery_5.sql"
-        ))
-        .bind(profile_id)
-        .fetch_optional(&mut **transaction)
-        .await
-        .map_err(database_error)?;
         // The covered posts decide whether a scan for new posts may begin and may stop.
-        let covered = mode == "head" && negotiated(transaction, job_id, request.run_id).await?;
-        let coverage = if covered && (batch == 1 || request.scan.final_batch) {
+        let coverage = if mode == "head" && (batch == 1 || request.scan.final_batch) {
             let date_from = config.as_value()["selection"]["date_from"].as_str();
             Some(ProfileCoverage::load(transaction, profile_id, date_from).await?)
         } else {
             None
         };
-        let ready = match &coverage {
-            Some(coverage) => !coverage.full_pass_owed,
-            None => covered || bootstrap.as_deref() == Some("ready"),
-        };
-        if mode == "head" && !ready {
+        if coverage
+            .as_ref()
+            .is_some_and(|coverage| coverage.full_pass_owed)
+        {
             return Err(Error::refused(
                 Refusal::ListKindDiffers,
                 "Head discovery requires a ready committed frontier.",
             ));
         }
-        let ownership_skips = ownership_skip_enabled(transaction, job_id, request.run_id).await?;
-        let post_skip_contract = post_skip_contract(transaction, job_id, request.run_id).await?;
         Ok(Self {
             request,
             job_id,
@@ -165,8 +149,6 @@ impl<'a> Batch<'a> {
             config_digest,
             cutoff,
             coverage,
-            ownership_skips,
-            post_skip_contract,
             now: Utc::now().to_rfc3339(),
         })
     }

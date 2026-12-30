@@ -6,7 +6,7 @@ pub(super) async fn claim(State(s): State<ApiState>, request: Request) -> HttpRe
     let a = agent(&s, request.headers(), None, AuthenticationMode::RecordUse).await?;
     let p: ClaimRequest = body(request, s.max_json_bytes).await?;
     Updates::understands(&p.capabilities, Contract::SERVER)?;
-    s.updates.admit_job(&p.capabilities).await?;
+    s.updates.admit_job().await?;
     match s.jobs.claim_job(&a, &p, k).await? {
         ClaimOutcome::NoWork => Ok(StatusCode::NO_CONTENT.into_response()),
         ClaimOutcome::Fresh(value) => Ok(said(*value)),

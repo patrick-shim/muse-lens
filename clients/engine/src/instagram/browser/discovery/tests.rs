@@ -8,18 +8,12 @@ use std::{os::unix::fs::PermissionsExt, sync::Arc};
 
 #[tokio::test]
 async fn membership_ignore_reuse_accepts_later_verified_evidence_without_reacquisition() {
-    for (contract, membership) in [
-        (2, "verified"),
-        (2, "unresolved"),
-        (1, "verified"),
-        (1, "unresolved"),
-    ] {
+    for membership in ["verified", "unresolved"] {
         let root = tempfile::Builder::new()
             .permissions(std::fs::Permissions::from_mode(0o700))
             .tempdir()
             .unwrap();
-        let mut job = claim(Uuid::new_v4());
-        job.post_skip_contract = Some(contract);
+        let job = claim(Uuid::new_v4());
         let journal = Arc::new(
             Journal::open(root.path().canonicalize().unwrap().join("journal.json")).unwrap(),
         );
@@ -41,7 +35,7 @@ async fn membership_ignore_reuse_accepts_later_verified_evidence_without_reacqui
         let peer=Peer::start(vec![
             Reply::Json(200,json!({"cancel_requested":false,"lease_expires_at":job.lease_expires_at})),
             Reply::Json(200,json!({"job_id":job.job_id,"run_id":job.run_id,"fence_generation":job.fence_generation,
-                "scope_total":1,"history_terminal_count":0,"coverage_closed":true,"unresolved_count":0,
+                "scope_total":1,"history_terminal_count":0,"ownership_skipped_count":0,"acquisition_skipped_count":0,"coverage_closed":true,"unresolved_count":0,
                 "next_after_post_id":null,"acquisition_skipped_count":1,"posts":[{"post_id":1,"shortcode":"Remembered",
                 "canonical_url":"https://www.instagram.com/p/Remembered/","discovery_position":1,"membership_state":membership,
                 "acquisition_skipped":true,"skip_stage":"membership","skip_reason":"membership_unverified"}]})),
@@ -57,19 +51,13 @@ async fn membership_ignore_reuse_accepts_later_verified_evidence_without_reacqui
         )
         .await
         .unwrap();
-        match read_worklist(&peer.client, &job, &lease, true, true, Vec::new()).await {
-            Ok(work) => {
-                assert_eq!(contract, 2);
-                assert_eq!(work.acquisition_skipped.len(), 1);
-                assert!(work.shortcodes.is_empty());
-                assert!(work.membership_skip_candidates.is_empty());
-                assert_eq!(work.unresolved_count, 0);
-            }
-            Err(error) => {
-                assert_eq!(contract, 1);
-                assert_eq!(error.kind, Kind::Protocol);
-            }
-        }
+        let work = read_worklist(&peer.client, &job, &lease, true, true, Vec::new())
+            .await
+            .unwrap();
+        assert_eq!(work.acquisition_skipped.len(), 1);
+        assert!(work.shortcodes.is_empty());
+        assert!(work.membership_skip_candidates.is_empty());
+        assert_eq!(work.unresolved_count, 0);
         lease.stop().await.unwrap();
         assert_eq!(peer.finish().await.len(), 2);
     }

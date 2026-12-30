@@ -5,10 +5,7 @@ use crate::{
         idempotency::{self, Mutation, MutationIdentity, ReplayDecoration},
         leases::{self, LeaseIdentity},
     },
-    collection::{
-        post_requests::post_digest,
-        run_contracts::{ownership_skip_enabled, post_skip_contract, post_skip_enabled},
-    },
+    collection::post_requests::post_digest,
     photos::{
         carousel_kind_correction::effective_first_video,
         carousel_reopen_bound::approved_count,
@@ -87,20 +84,7 @@ impl Posts for PostRepository {
             Mutation::Fresh(transaction) => transaction,
             Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
         };
-        let contract = post_skip_contract(&mut tx, job_id, request.run_id).await?;
-        if contract.is_none() {
-            return Err(Error::refused(
-                Refusal::SkipsNotAgreed,
-                "This run did not negotiate acquisition skips.",
-            ));
-        }
         let membership_ignore = request.stage == PostDeferRequestStage::Membership;
-        if membership_ignore && contract != Some(2) {
-            return Err(Error::refused(
-                Refusal::SkipsNotAgreed,
-                "This run did not negotiate membership ignores.",
-            ));
-        }
         let post_id: i64 = sqlx::query_scalar(include_str!("../../sql/compact/posts/posts_1.sql"))
             .bind(job_id)
             .bind(request.run_id)
@@ -152,7 +136,7 @@ impl Posts for PostRepository {
             detail: json!({"run_id": request.run_id, "fence_generation": request.fence_generation,
                 "post_id": post_id, "shortcode": shortcode, "stage": request.stage,
                 "reason": request.reason, "attempts": request.attempts,
-                "post_skip_contract": contract}) }).await?;
+                "post_skip_contract": 2}) }).await?;
         let response = PostSkipResponse {
             post_id,
             shortcode: shortcode.to_owned(),
@@ -448,12 +432,6 @@ async fn skip_unverified_post(
     shortcode: &str,
     request: &PostDeferRequest,
 ) -> Result<PostDeferResponse> {
-    if !ownership_skip_enabled(transaction, job_id, request.run_id).await? {
-        return Err(Error::refused(
-            Refusal::SkipsNotAgreed,
-            "This run did not negotiate ownership skips.",
-        ));
-    }
     let post_id = lock_ownership_skip_candidate(transaction, job_id, request.run_id, shortcode)
         .await?
         .ok_or_else(|| {

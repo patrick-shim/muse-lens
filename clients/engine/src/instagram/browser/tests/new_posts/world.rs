@@ -320,7 +320,7 @@ impl Server {
         HttpReply::Json(
             200,
             json!({"job_id":job.job_id,"run_id":job.run_id,"fence_generation":job.fence_generation,
-                "scope_total":self.seen.len(),"history_terminal_count":history,
+                "scope_total":self.seen.len(),"history_terminal_count":history,"ownership_skipped_count":0,"acquisition_skipped_count":0,
                 "coverage_closed":self.closed,"unresolved_count":self.open(),
                 "acquisition_skipped_count":skipped.count(),"next_after_post_id":next,"posts":posts}),
         )
@@ -332,13 +332,10 @@ pub(super) struct World {
     pub(super) server: Arc<Mutex<Server>>,
     /// What the claim says: a scan for new posts is enough.
     pub(super) ready: bool,
-    pub(super) sends_covered: bool,
     /// Posts of the profile whose list was never read to its end.
     pub(super) known: Option<Vec<String>>,
     /// The owner asked for a full pass.
     pub(super) rescan: bool,
-    /// The server also gives the posts of a list without an end.
-    pub(super) open_list: bool,
     /// The owner went on when the list showed none of the posts of before.
     pub(super) same_person: bool,
     /// The app wants to be replaced once so many posts were seen.
@@ -368,10 +365,8 @@ impl World {
             page: Arc::new(Mutex::new(page)),
             server: Arc::new(Mutex::new(server)),
             ready: true,
-            sends_covered: true,
             known: None,
             rescan: false,
-            open_list: false,
             same_person: true,
             update_at: None,
             first: Mutex::default(),
@@ -387,15 +382,12 @@ impl World {
     }
     pub(super) async fn scan(&self) -> Result<discovery::Discovery> {
         self.server().begin();
+        self.first.lock().unwrap().clear();
         let mut job = claim(Uuid::new_v4());
-        job.post_skip_contract = Some(2);
-        job.open_list_contract = self.open_list.then_some(1);
         let mut head = serde_json::to_value(&job.head_sync).unwrap();
         head["bootstrap_status"] = json!(if self.ready { "ready" } else { "partial" });
         job.head_sync = serde_json::from_value(head).unwrap();
-        job.covered_posts = self
-            .sends_covered
-            .then(|| self.server().covered.iter().cloned().collect());
+        job.covered_posts = Some(self.server().covered.iter().cloned().collect());
         job.known_posts = self.known.clone();
         let root = tempfile::Builder::new()
             .permissions(std::fs::Permissions::from_mode(0o700))

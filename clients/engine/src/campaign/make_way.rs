@@ -86,7 +86,7 @@ impl MakeWay {
             return Ok(());
         }
         *asked = Some(Instant::now());
-        // An older server does not know the question, and a lost answer costs nothing.
+        // A lost answer costs nothing.
         match api.versions().await {
             Ok(updates) if updates.make_way => Err(Error::new(Kind::ServerUpdate)),
             _ => Ok(()),

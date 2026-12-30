@@ -572,7 +572,7 @@ async fn empty_document_recovery_loads_profile_before_next_registered_post() {
                 "scan_state":"accepting","duplicate":false})),
             Reply::Json(200, json!({"accepted":[],"scan_state":"accepting","duplicate":false})),
             Reply::Json(200, json!({"job_id":job.job_id,"run_id":job.run_id,"fence_generation":job.fence_generation,
-                "scope_total":2,"history_terminal_count":0,"coverage_closed":false,"unresolved_count":0,
+                "scope_total":2,"history_terminal_count":0,"ownership_skipped_count":0,"acquisition_skipped_count":0,"coverage_closed":false,"unresolved_count":0,
                 "next_after_post_id":null,"posts":[
                     {"post_id":1,"shortcode":NEXT,"canonical_url":"https://www.instagram.com/p/NextPost/","discovery_position":1,"membership_state":"verified"},
                     {"post_id":2,"shortcode":EMPTY,"canonical_url":"https://www.instagram.com/p/EmptyPost/","discovery_position":2,"membership_state":"verified"}]})),

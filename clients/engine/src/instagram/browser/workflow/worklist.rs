@@ -73,9 +73,7 @@ impl Work<'_> {
     pub(super) async fn resume(&self, shortcode: &str) -> Result<PostResumeResponse> {
         self.lease.check().await?;
         let mut body = lease_body(self.job);
-        if matches!(self.job.post_skip_contract, Some(1 | 2)) {
-            body["post_skips"] = json!(true);
-        }
+        body["post_skips"] = json!(true);
         body["identities"] = json!(true);
         let receipt = envelope(self.job.job_id, Some(shortcode), None, &body)?;
         let result: PostResumeResponse = self
@@ -97,10 +95,6 @@ impl Work<'_> {
             .await?;
         if result.shortcode != shortcode
             || result.acquisition_skipped == Some(false)
-            || (!matches!(self.job.post_skip_contract, Some(1 | 2))
-                && (result.acquisition_skipped.is_some()
-                    || result.skip_stage.is_some()
-                    || result.skip_reason.is_some()))
             || (result.acquisition_skipped.is_none()
                 && (result.skip_stage.is_some() || result.skip_reason.is_some()))
         {
@@ -120,12 +114,6 @@ impl Work<'_> {
                     .ok_or_else(|| Error::new(Kind::Protocol))?,
             }
             .validate()?;
-            if result.skip_stage
-                == Some(muselens_core::contracts::discovery::PostDeferRequestStage::Membership)
-                && self.job.post_skip_contract != Some(2)
-            {
-                return Err(Error::new(Kind::Protocol));
-            }
         }
         Ok(result)
     }
@@ -143,9 +131,6 @@ impl Work<'_> {
         browser: &mut Browser,
         shortcode: &str,
     ) -> Result<Option<&'static str>> {
-        if self.job.post_skip_contract != Some(2) {
-            return Err(Error::new(Kind::Protocol));
-        }
         self.lease.check().await?;
         self.pipe.trace_post(shortcode, None);
         self.ensure_checkpoint_profile(browser).await?;

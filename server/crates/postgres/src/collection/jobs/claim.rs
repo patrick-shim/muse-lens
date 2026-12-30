@@ -1,9 +1,6 @@
 //! An app asks for its next profile. One short transaction under the scheduling lock finds the
 //! job, agrees with the app on how it is done, and opens a fenced attempt.
-use super::{
-    JobRepository, campaign, chosen_ones,
-    conflicts::{claim_readiness_conflict, too_old},
-};
+use super::{JobRepository, campaign, chosen_ones, conflicts::claim_readiness_conflict};
 use crate::{
     base::{
         audit::record_job,
@@ -67,17 +64,6 @@ pub(super) async fn claim_job(
         transaction.commit().await.map_err(database_error)?;
         return Ok(outcome);
     }
-    if !request.speaks("profile_scope_contracts", 1) {
-        return Err(too_old(
-            "Update this client to support finite profile scope version 1 before starting work.",
-        ));
-    }
-    // An app that does not ask for permits would spend the login's shared limit unseen.
-    if !request.speaks("pace_contracts", 1) {
-        return Err(too_old(
-            "Update this client to share the pace of its Instagram login before starting work.",
-        ));
-    }
     campaign::skip_unavailable(&mut transaction, agent.id, request.campaign_id).await?;
     let all = match request.profile_username {
         Some(_) => ForAll::default(),
@@ -92,7 +78,7 @@ pub(super) async fn claim_job(
     // lets it go and asks again.
     if let Some(reason) = campaign::held_job(&mut transaction, request).await? {
         transaction.commit().await.map_err(database_error)?;
-        return Err(claim_readiness_conflict(request, &reason));
+        return Err(claim_readiness_conflict(&reason));
     }
     if exhausted {
         return no_work(transaction, &identity).await;
@@ -116,7 +102,6 @@ pub(super) async fn claim_job(
     let configuration = ValidatedConfiguration::new(job.get("config_document"))?
         .merge(&job.get::<Value, _>("config_overrides_snapshot"))?;
     let browser = browser(agent, request, &configuration)?;
-    let agreed = Agreed::with(&mut transaction, request, job_id, profile_id).await?;
     if repository.archive_check {
         let reason = match gate(&mut transaction, job_id, profile_id).await? {
             Gate::Open => None,
@@ -125,7 +110,7 @@ pub(super) async fn claim_job(
         };
         if let Some(reason) = reason {
             transaction.commit().await.map_err(database_error)?;
-            return Err(claim_readiness_conflict(request, reason));
+            return Err(claim_readiness_conflict(reason));
         }
     }
     sqlx::query(include_str!("../../../sql/compact/jobs/start_job.sql"))
@@ -133,7 +118,7 @@ pub(super) async fn claim_job(
         .execute(&mut *transaction)
         .await
         .map_err(database_error)?;
-    let list = KnownList::load(&mut transaction, request, &configuration, profile_id).await?;
+    let list = KnownList::load(&mut transaction, &configuration, profile_id).await?;
     let run_id = Uuid::new_v4();
     let token = derive_lease_token(&repository.token_key, run_id, request_id);
     let storage = json!({
@@ -172,36 +157,28 @@ pub(super) async fn claim_job(
             .await
             .map_err(database_error)?;
     uploads::forget_cut_off(&mut transaction, job_id, run_id).await?;
-    let resume_discovery = if agreed.resumes {
-        discovery::reclaim_checkpoint(
-            &mut transaction,
-            DiscoveryReclaim {
-                job_id,
-                run_id,
-                agent_id: agent.id,
-                fence,
-                browser: &browser,
-                job_type: &job_type,
-                cutoff,
-                configuration: &configuration,
-                storage: &storage,
-                open_list: agreed.open_list,
-            },
-        )
-        .await?
-    } else {
-        None
-    };
+    let resume_discovery = discovery::reclaim_checkpoint(
+        &mut transaction,
+        DiscoveryReclaim {
+            job_id,
+            run_id,
+            agent_id: agent.id,
+            fence,
+            browser: &browser,
+            job_type: &job_type,
+            cutoff,
+            configuration: &configuration,
+            storage: &storage,
+        },
+    )
+    .await?;
     lease_to(&mut transaction, agent.id, job_id, profile_id).await?;
-    // The posts and the skips of this run read here what its app agreed to.
     let mut detail = json!({"run_id": run_id, "fence_generation": fence});
-    agreed.write(&mut detail);
+    write_agreed(&mut detail);
     if let Some(checkpoint) = &resume_discovery {
         detail["resume_discovery"] = json!(checkpoint.state);
     }
-    if list.covered_posts.is_some() {
-        detail["covered_posts_contract"] = json!(1);
-    }
+    detail["covered_posts_contract"] = json!(1);
     record_job(&mut transaction, agent.id, "job.claim", job_id, detail).await?;
     let mut response = json!({
         "campaign_id": request.campaign_id,
@@ -223,17 +200,13 @@ pub(super) async fn claim_job(
         "execution_contract": CLIENT_EXECUTION,
         "scope": {"version": 1, "published_at_or_before": cutoff},
     });
-    agreed.write(&mut response);
+    write_agreed(&mut response);
     if let Some(checkpoint) = resume_discovery {
         response["resume_discovery"] = serde_json::to_value(checkpoint)
             .map_err(|_| Error::internal("The discovery checkpoint could not be encoded."))?;
     }
-    if let Some(posts) = list.covered_posts {
-        response["covered_posts"] = json!(posts);
-    }
-    if let Some(posts) = list.known_posts {
-        response["known_posts"] = json!(posts);
-    }
+    response["covered_posts"] = json!(list.covered_posts);
+    response["known_posts"] = json!(list.known_posts);
     keep(transaction, &identity, response).await
 }
 
@@ -341,7 +314,7 @@ async fn next_job(
             .await
             .map_err(database_error)?;
     if let Some(reason) = waits {
-        return Err(claim_readiness_conflict(request, &reason));
+        return Err(claim_readiness_conflict(&reason));
     }
     sqlx::query(include_str!("../../../sql/compact/jobs/jobs_12.sql"))
         .bind(request.campaign_id)
@@ -377,94 +350,26 @@ fn browser(
     )
 }
 
-/// The additions to the contract that the app knows and this run uses.
-struct Agreed {
-    post_skip: Option<i64>,
-    ownership_skip: bool,
-    resumes: bool,
-    open_list: bool,
-}
-impl Agreed {
-    /// Refuses an app that would not understand what this job recorded before.
-    async fn with(
-        transaction: &mut Transaction<'_, Postgres>,
-        request: &ClaimRequest,
-        job_id: Uuid,
-        profile_id: i64,
-    ) -> Result<Self> {
-        let post_skip = [2, 1]
-            .into_iter()
-            .find(|version| request.speaks("post_skip_contracts", *version));
-        if post_skip.is_none()
-            && sqlx::query_scalar::<_, bool>(include_str!("../../../sql/compact/jobs/jobs_13.sql"))
-                .bind(job_id)
-                .fetch_one(&mut **transaction)
-                .await
-                .map_err(database_error)?
-        {
-            return Err(too_old(
-                "Update this client to resume a job with recorded acquisition skips.",
-            ));
-        }
-        if post_skip != Some(2)
-            && sqlx::query_scalar::<_, bool>(include_str!("../../../sql/compact/jobs/jobs_14.sql"))
-                .bind(profile_id)
-                .fetch_one(&mut **transaction)
-                .await
-                .map_err(database_error)?
-        {
-            return Err(too_old(
-                "Update this client to preserve recorded membership ignores for this profile.",
-            ));
-        }
-        let ownership_skip = request.speaks("ownership_skip_contracts", 1);
-        if !ownership_skip
-            && sqlx::query_scalar::<_, bool>(include_str!("../../../sql/compact/jobs/jobs_15.sql"))
-                .bind(job_id)
-                .fetch_one(&mut **transaction)
-                .await
-                .map_err(database_error)?
-        {
-            return Err(too_old(
-                "Update this client to resume a job with recorded ownership skips.",
-            ));
-        }
-        let resumes = request.speaks("resume_discovery_contracts", 1);
-        Ok(Self {
-            post_skip: post_skip.map(|version| version as i64),
-            ownership_skip,
-            resumes,
-            open_list: resumes && request.speaks("open_list_contracts", 1),
-        })
-    }
-
-    /// The record of the claim and its answer say the same.
-    fn write(&self, value: &mut Value) {
-        if self.ownership_skip {
-            value["ownership_skip_contract"] = json!(1);
-        }
-        if let Some(version) = self.post_skip {
-            value["post_skip_contract"] = json!(version);
-        }
-        if self.open_list {
-            value["open_list_contract"] = json!(1);
-        }
-    }
+/// What every app of today does with skipped posts and with a list that it has not read to the
+/// end. The record of the claim and its answer say it for the server and the apps up to 0.00.70,
+/// which decide by it.
+fn write_agreed(value: &mut Value) {
+    value["ownership_skip_contract"] = json!(1);
+    value["post_skip_contract"] = json!(2);
+    value["open_list_contract"] = json!(1);
 }
 
 /// What is known about the profile's list: how often it was read to the end, and whether a new
-/// reading may stop at posts that are known already. Only what the server says is covered
-/// shows that, so an app that does not ask for it reads the whole list.
+/// reading may stop at posts that are known already.
 struct KnownList {
     generation: i64,
-    bootstrap: String,
-    covered_posts: Option<Vec<String>>,
-    known_posts: Option<Vec<String>>,
+    bootstrap: &'static str,
+    covered_posts: Vec<String>,
+    known_posts: Vec<String>,
 }
 impl KnownList {
     async fn load(
         transaction: &mut Transaction<'_, Postgres>,
-        request: &ClaimRequest,
         configuration: &ValidatedConfiguration,
         profile_id: i64,
     ) -> Result<Self> {
@@ -473,34 +378,16 @@ impl KnownList {
             .fetch_optional(&mut **transaction)
             .await
             .map_err(database_error)?;
-        let (generation, mut bootstrap): (i64, String) = match known {
-            Some(known) => (
-                known.get("anchor_generation"),
-                known.get("bootstrap_status"),
-            ),
-            None => (0, "anchor_missing".to_owned()),
-        };
-        let covered_posts = if request.speaks("covered_posts_contracts", 1) {
-            let date_from = configuration.as_value()["selection"]["date_from"].as_str();
-            let coverage = ProfileCoverage::load(transaction, profile_id, date_from).await?;
-            bootstrap = if coverage.full_pass_owed {
-                "partial"
-            } else {
-                "ready"
-            }
-            .into();
-            Some(coverage.claim_posts())
+        let generation = known.map_or(0, |known| known.get("anchor_generation"));
+        let date_from = configuration.as_value()["selection"]["date_from"].as_str();
+        let coverage = ProfileCoverage::load(transaction, profile_id, date_from).await?;
+        let bootstrap = if coverage.full_pass_owed {
+            "partial"
         } else {
-            if bootstrap == "ready" {
-                bootstrap = "anchor_missing".into();
-            }
-            None
+            "ready"
         };
-        let known_posts = if request.speaks("known_posts_contracts", 1) {
-            Some(known_posts(transaction, profile_id).await?)
-        } else {
-            None
-        };
+        let covered_posts = coverage.claim_posts();
+        let known_posts = known_posts(transaction, profile_id).await?;
         Ok(Self {
             generation,
             bootstrap,

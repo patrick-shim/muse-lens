@@ -352,13 +352,7 @@ impl Runner {
             return Err(Error::new(Kind::IncompleteWork));
         }
         let mut body = lease_body(job);
-        body["summary"] = json!({"discovered":discovered.scope_total,"history_terminal":discovered.history_terminal,"processed":posts.len()});
-        if job.ownership_skip_contract == Some(1) {
-            body["summary"]["ownership_skipped"] = json!(discovered.ownership_skipped.len());
-        }
-        if matches!(job.post_skip_contract, Some(1 | 2)) {
-            body["summary"]["acquisition_skipped"] = json!(discovered.acquisition_skipped.len());
-        }
+        body["summary"] = json!({"discovered":discovered.scope_total,"history_terminal":discovered.history_terminal,"processed":posts.len(),"ownership_skipped":discovered.ownership_skipped.len(),"acquisition_skipped":discovered.acquisition_skipped.len()});
         let request = envelope(job.job_id, None, None, &body)?;
         let status: JobStatusResponse = self
             .api

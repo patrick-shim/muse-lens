@@ -29,7 +29,7 @@ use sqlx::{
 use uuid::Uuid;
 
 fn capabilities(config: &ValidatedConfiguration) -> Value {
-    json!({"browser":"webkit","browsers":["webkit"],"client_processing_contracts":[1],"profile_scope_contracts":[1],"pace_contracts":[1],"content_hashes":["sha256","sha512","blake3"],"model_manifests":[config.analysis_policy().unwrap().model_manifest_sha256],"analysis_policy_contracts":[2],"analysis_providers":["onnx_cpu"]})
+    json!({"browser":"webkit","browsers":["webkit"],"client_processing_contracts":[1],"profile_scope_contracts":[1],"pace_contracts":[1],"content_hashes":["sha256","sha512","blake3"],"model_manifests":[config.analysis_policy().unwrap().model_manifest_sha256],"analysis_policy_contracts":[2],"analysis_providers":["onnx_cpu"],"claim_readiness_contracts":[1],"claim_conflict_reasons":true})
 }
 fn claim_value(value: ClaimOutcome) -> ClaimResponse {
     match value {
@@ -325,6 +325,10 @@ async fn compact_repository_runtime_contracts() {
     assert_eq!(first.job_id, second.job_id);
     assert_eq!(first.fence_generation + 1, second.fence_generation);
     assert_ne!(first.run_id, second.run_id);
+    // The list was open, so the second run may read it from the top.
+    assert!(second.resume_discovery.is_some());
+    let mut restarted = discovery(&second);
+    restarted.scan.restart_checkpoint = Some(true);
     assert!(
         jobs.heartbeat_job(
             first.job_id,
@@ -343,12 +347,7 @@ async fn compact_repository_runtime_contracts() {
     );
     assert!(matches!(
         scans
-            .discover_posts(
-                second.job_id,
-                agents[0].id,
-                Uuid::new_v4(),
-                &discovery(&second)
-            )
+            .discover_posts(second.job_id, agents[0].id, Uuid::new_v4(), &restarted)
             .await
             .unwrap(),
         MutationReply::Fresh(_)
