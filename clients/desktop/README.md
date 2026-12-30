@@ -41,7 +41,7 @@ closed. It is in the installed app: `MuseLens.app/Contents/Helpers/muselens` on 
 
 ```sh
 muselens app start                     # minimized; --window opens it too
-muselens app window                    # is it open, and how long until it is minimized; open, minimize
+muselens app window                    # are the windows open, and how long until they are minimized; open, minimize (all)
 muselens app auto-minimize 3           # after so many minutes without use: off, 1, 3 or 5
 muselens app start-minimized on        # or off
 muselens app detailed-tracing on       # to look for the cause of a problem, from the next job on

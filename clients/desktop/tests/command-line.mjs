@@ -152,6 +152,7 @@ try {
     let window;
     for (let i = 0; i < 20 && !window?.open; i++) [{ window }] = await muselens(0, 'window');
     assert.ok(window.open && window.seconds_left > 150 && window.seconds_left <= 180, JSON.stringify(window));
+    assert.deepEqual(window.server_screen, { open: false });
     await muselens(0, 'open', 'captions');
   } finally {
     await muselens(0, 'window', 'minimize');
