@@ -6,7 +6,7 @@ func words() -> [(String, CGRect)] {
   let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture"); p.arguments = ["-x", "/tmp/hand.png"]
   try! p.run(); p.waitUntilExit()
   let image = NSImage(contentsOfFile: "/tmp/hand.png")!.cgImage(forProposedRect: nil, context: nil, hints: nil)!
-  let r = VNRecognizeTextRequest(); r.recognitionLevel = .accurate; r.usesLanguageCorrection = false
+  let r = VNRecognizeTextRequest(); r.recognitionLevel = .accurate; r.usesLanguageCorrection = false; r.recognitionLanguages = ["en-US", "ko-KR"]
   try! VNImageRequestHandler(cgImage: image).perform([r])
   let s = CGDisplayBounds(CGMainDisplayID())
   return (r.results ?? []).compactMap { o in
@@ -21,7 +21,7 @@ func click(_ p: CGPoint) {
 switch a[1] {
 case "read": for (t, b) in words() { print("\(Int(b.midX)),\(Int(b.midY)) \(t)") }
 case "press": // text [which one, from the end when negative]
-  let hits = words().filter { a.count > 3 && a[3] == "in" ? $0.0.contains(a[2]) : $0.0.trimmingCharacters(in: .whitespaces) == a[2] }
+  let hits = words().filter { a.count > 3 && a[3] == "in" ? $0.0.contains(a[2]) : a[2].split(separator: "|").map(String.init).contains($0.0.trimmingCharacters(in: .whitespaces)) }
   guard let h = (a.contains("left") ? hits.min { $0.1.midX < $1.1.midX } : hits.last) else { print("NOT ON THE SCREEN: \(a[2])"); exit(1) }
   print("click \(a[2]) at \(Int(h.1.midX)),\(Int(h.1.midY))"); click(CGPoint(x: h.1.midX, y: h.1.midY))
 case "drag": // an icon onto another one of the same row; the names stand below them
@@ -40,5 +40,6 @@ case "wheel":
 case "type":
   for c in a[2].utf16 { var u = c
     for down in [true, false] { let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down)!; e.keyboardSetUnicodeString(stringLength: 1, unicodeString: &u); e.post(tap: .cghidEventTap); usleep(60_000) } }
-case "key": for down in [true, false] { CGEvent(keyboardEventSource: nil, virtualKey: UInt16(a[2])!, keyDown: down)!.post(tap: .cghidEventTap) }
+case "key": for down in [true, false] { let e = CGEvent(keyboardEventSource: nil, virtualKey: UInt16(a[2])!, keyDown: down)!
+  if a.count > 3 { e.flags = a[3] == "shift" ? .maskShift : .maskCommand }; e.post(tap: .cghidEventTap); usleep(80_000) }
 default: exit(2) }

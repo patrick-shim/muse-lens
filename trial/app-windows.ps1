@@ -21,7 +21,7 @@ Add-Type -Name S -Namespace W -MemberDefinition '[DllImport("user32.dll")] publi
 function Clear-Desk { Get-Process WindowsTerminal, wsl, hosted-compute-agent, conhost, OpenConsole -ErrorAction 0 | ? MainWindowHandle -ne 0 | % { [W.S]::ShowWindow($_.MainWindowHandle, 6) | Out-Null } }
 function All { $A::RootElement.FindAll('Children', [Windows.Automation.Condition]::TrueCondition) | ? { $_.Current.Name -match 'MuseLens|Setup|Instagram' -and $_.Current.Name -notmatch 'hosted-compute' } |
   % { $_.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) } }
-function Read-App { All | % { $c = $_.Current; if ($c.Name) { "$($c.ControlType.ProgrammaticName -replace 'ControlType.') | $($c.Name)" } } | select -Unique -First 90 | % { Write-Host "  $_" } }
+function Read-App { All | % { $c = $_.Current; if ($c.Name) { "$($c.ControlType.ProgrammaticName -replace 'ControlType.') | $($c.Name)" } } | select -Unique -First 60 | % { Write-Host "  $_" } }
 function Press($name) {
   Clear-Desk; Start-Sleep 1
   for ($i = 0; $i -lt 6; $i++) {
@@ -44,12 +44,20 @@ Read-App; Press 'Install'; Look installing 5; Look installed 30; Read-App; Get-P
 Get-ChildItem "$env:LOCALAPPDATA\Programs", "$env:LOCALAPPDATA" -ErrorAction 0 | ? Name -match 'Muse' | Out-String | Write-Host
 Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction 0 | Select DisplayName, DisplayVersion, InstallLocation | Out-String | Write-Host
 Get-Process | ? ProcessName -match 'muse|scrapper' | Select ProcessName, Path | Out-String | Write-Host
+Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter Muse* | Out-String | Write-Host
+Start-Process "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\MuseLens.lnk"; Look opened-by-owner 8
 if (Test-Path "$HOME\trial\server.qcow2") {
-  for ($i = 0; $i -lt 80; $i++) { if (Get-Content "$HOME\server.log" | sls 'SERVER AWAKE') { break }; Start-Sleep 10 }
-  Get-Content "$HOME\server.log" -Tail 40 | Write-Host
-  Press 'Connect'; Look connect; Read-App
-  [Windows.Forms.SendKeys]::SendWait('http://192.168.0.10:8081'); Look typed; Press 'Ask to connect'; Look asked 6; Read-App
+  for ($i = 0; $i -lt 60; $i++) { if (Get-Content "$HOME\server.log" | sls 'SERVER AWAKE') { break }; Start-Sleep 10 }
+  Get-Content "$HOME\server.log" -Tail 25 | Write-Host
+  Press '(Connect|연결하기)$'; Look connect; Read-App
+  [Windows.Forms.SendKeys]::SendWait('http://192.168.0.10:8081'); Look typed; Press '(Ask to connect|연결 요청)$'; Look asked 6; Read-App
   Push-Location "$HOME\trial"; Copy-Item "$PSScriptRoot\app-accept.mjs" .; node app-accept.mjs http://192.168.0.10:8081 (Get-Content password -Raw).Trim() accept; Pop-Location
-  Look connected 8; Read-App; Press 'Add a profile'; Look add-profile; Read-App
+  Look connected 10; Read-App; Press '(Add a profile|프로필 추가)$'; Look add-profile; Read-App
+  [Windows.Forms.SendKeys]::SendWait('instagram{TAB}'); Look named 2; Press '(Add|추가|Next|Save)$'; Look added 8; Read-App
+  Press '(Collection|수집)$'; Look collection; Press '(Get new photos|새 사진 받기)$'; Look login 40; Read-App; Look login-later 20; Read-App
 }
+$p = [Environment]::GetEnvironmentVariable('Path','User'); Write-Host "user path: $p"
+Start-Process powershell -ArgumentList '-NoExit','-Command','muselens app status'; Look command 12
+$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + $p; Get-Command muselens -ErrorAction 0 | Out-String | Write-Host; muselens app status
+Get-Content "$env:LOCALAPPDATA\MuseLens\Operations\logs\app.jsonl" -Tail 30 | % { $_.Substring(0, [Math]::Min(300, $_.Length)) } | Write-Host
 exit 0
