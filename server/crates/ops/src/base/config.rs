@@ -13,6 +13,7 @@ use muselens_core::{
         trusted_certificate,
     },
 };
+use muselens_language::Language;
 use muselens_postgres::base::connection::{DatabasePolicy, DatabaseRole, ProtectedDatabaseConfig};
 use muselens_release::Shelf;
 use url::Url;
@@ -100,6 +101,7 @@ pub const ENVIRONMENT_KEYS: &[&str] = &[
     "MUSELENS_RUNTIME_IMAGE",
     "MUSELENS_CADDY_IMAGE",
     "MUSELENS_RELEASES_ADDRESS",
+    muselens_language::VARIABLE,
 ];
 
 /// The place that new versions are published at.
@@ -241,6 +243,10 @@ impl DeploymentSettings {
         let backup_directory = required_path(&values, "MUSELENS_BACKUP_DIR")?;
         let backup_keep = number(&values, "MUSELENS_BACKUP_KEEP", 7, 1, 365)? as usize;
         daily_time(&values, "MUSELENS_BACKUP_TIME")?;
+        let language = values.get(muselens_language::VARIABLE);
+        if language.is_some_and(|name| Language::named(name).is_none()) {
+            return Err(Error::invalid("The language is en or ko."));
+        }
         let backup_copy_directory = optional_path(&values, "MUSELENS_BACKUP_COPY_DIR")?;
         let backup_copy_keep = number(&values, "MUSELENS_BACKUP_COPY_KEEP", 14, 1, 365)? as usize;
         let evidence_directory = required_path(&values, "MUSELENS_IMAGE_EVIDENCE_DIR")?;
