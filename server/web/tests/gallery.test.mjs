@@ -230,10 +230,11 @@ test('while the server is away it is said once, and afterwards the photos come b
   await page.waitForTimeout(500);
   assert.equal(await away.count(), 1);
   assert.equal(await tiles(page).count(), 0);
-  await page.unroute('**/web/v1/**');
   await button(page, '지금 다시 읽기').click();
+  // It also asks by itself, so the button may be gone as soon as the server is back.
+  await page.unroute('**/web/v1/**');
   await tiles(page).first().waitFor();
-  assert.equal(await away.count(), 0);
+  await away.waitFor({ state: 'detached' });
 });
 
 test('an edited photo and its original lead to each other, and every post is there', async (t) => {
