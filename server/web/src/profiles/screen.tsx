@@ -1,36 +1,16 @@
 // The profiles, as in the app. The address names the one that is open, so that the back button
 // closes it and other screens can lead to it.
-import { ManageProfiles, isProblem, type ProfileFilter, type useProfiles } from 'muselens-ui';
-import { useEffect, useState } from 'react';
-import type { Profile, RunningJob } from '../../../generated/web-v1';
+import { ManageProfiles, type ProfileFilter, type useProfiles } from 'muselens-ui';
+import type { RunningJob } from '../../../generated/web-v1';
 import { profiles as requests } from '../base/api';
 import { GoButton } from '../base/link';
 import { address, back, go, held, type Place } from '../base/place';
 import { SCREENS } from '../frame/screens';
 import { say } from '../words/say';
+import { useNamed } from './data';
 import { Forget } from './forget';
 
 const PATH = SCREENS.profiles.path;
-
-function useNamed(name: string | null) {
-  const [found, setFound] = useState<Profile>();
-  useEffect(() => {
-    if (!name || found?.username === name) return;
-    let wanted = true;
-    const look = async (state: string) => (await requests.page(new URLSearchParams({ q: name, ...(state && { state }) }))).profiles.find((one) => one.username === name);
-    void look('')
-      .then(async (one) => one ?? (await look('archived')))
-      .then(
-        (one) => wanted && setFound(one),
-        (error: unknown) => {
-          // The list says it when the server is away.
-          if (!isProblem(error)) throw error;
-        },
-      );
-    return () => void (wanted = false);
-  }, [name, found]);
-  return [found?.username === name ? found : undefined, setFound] as const;
-}
 
 export function ProfilesScreen({
   place,

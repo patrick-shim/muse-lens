@@ -49,7 +49,7 @@ pub(super) fn unavailable_administration_routes(reason: &Error) -> axum::Router 
         .route("/healthz", get(unavailable.clone()))
         .route("/readyz", get(unavailable.clone()))
         .merge(pages::files().with_state(()));
-    for path in web_v1::SCREENS.into_iter().chain(["/", "/login"]) {
+    for path in pages::SCREENS.into_iter().chain(["/", "/login"]) {
         router = router.route(path, get(administration.clone()));
     }
     router.fallback(unavailable)

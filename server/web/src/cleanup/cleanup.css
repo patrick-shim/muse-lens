@@ -333,15 +333,6 @@
     grid-template-columns: minmax(0, 1fr) 420px;
   }
 }
-@media (max-width: 860px) {
-  .cln-views {
-    width: 100%;
-  }
-  .cln-views .sui-segmented {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-  }
-}
 .cln-check,
 .cln-result {
   display: grid;

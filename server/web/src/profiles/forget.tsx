@@ -1,38 +1,11 @@
 // Takes a removed profile off the list for good. Its photos and what was collected stay.
-import { useState } from 'react';
-import { Button, Notice, isProblem, type Problem } from 'muselens-ui';
-import type { Profile, ProfileDeletion, ProfilesDeleted } from '../../../generated/web-v1';
-import { change } from '../base/api';
+import { Button, Notice } from 'muselens-ui';
+import type { Profile } from '../../../generated/web-v1';
 import { address, go } from '../base/place';
 import { Refused } from '../base/reading';
 import { SCREENS } from '../frame/screens';
 import { say } from '../words/say';
-
-function useForget({ id, version }: Profile, done: () => void) {
-  const [plan, setPlan] = useState<ProfileDeletion>();
-  const [refused, setRefused] = useState<Problem>();
-  const [busy, setBusy] = useState(false);
-  const send = async <T,>(path: string, then: (answer: T) => void) => {
-    setBusy(true);
-    setRefused(undefined);
-    try {
-      then(await change<T>('POST', `/web/v1/profiles/delete${path}`, { profiles: [{ id, row_version: version }] }));
-    } catch (error) {
-      if (!isProblem(error)) throw error;
-      setRefused(error);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return {
-    plan,
-    refused,
-    busy,
-    look: () => void send<ProfileDeletion>('/plan', setPlan),
-    leave: () => setPlan(undefined),
-    forget: () => void send<ProfilesDeleted>('', done),
-  };
-}
+import { useForget } from './data';
 
 export function Forget({ profile, onDone }: { profile: Profile; onDone: () => void }) {
   const { plan, refused, busy, look, leave, forget } = useForget(profile, () => {

@@ -33,7 +33,6 @@ pub use library::{AppLibrary, Originals, library_router};
 pub use operator::OperatorState;
 pub(crate) use operator::routes as operator_routes;
 pub use own_computer::{OwnComputer, own_computer_router};
-pub(crate) use pages::SCREENS;
 pub use profiles::{AppProfiles, app_router};
 pub use records_check::RecordsCheckState;
 pub(crate) use records_check::routes as records_check_routes;
@@ -43,7 +42,7 @@ pub(crate) use speed::routes as speed_routes;
 
 use crate::{
     HttpError,
-    base::{routers::Routes, updates::Updates},
+    base::{pages::SCREENS, routers::Routes, updates::Updates},
     phones::Phones,
     sign_in::{Addresses, Holder, SignIn},
 };

@@ -11,7 +11,7 @@ pub(super) fn return_to(asked: Option<&str>) -> Option<&str> {
     let asked = asked.filter(|asked| asked.len() <= LONGEST_RETURN)?;
     let (path, shown) = asked.split_once('?').unwrap_or((asked, ""));
     let written = |byte: u8| byte.is_ascii_alphanumeric() || b"-._~%=&+*".contains(&byte);
-    let is_screen = crate::web_v1::SCREENS.contains(&path);
+    let is_screen = pages::SCREENS.contains(&path);
     (is_screen && shown.bytes().all(written)).then_some(asked)
 }
 fn login_form(

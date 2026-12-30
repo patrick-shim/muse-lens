@@ -148,8 +148,9 @@
     "server/web/src": ["words", "base", "frame", "progress", "gallery", "cleanup", "computers", "phone", "profiles", "collections", "server", "settings"]
   },
   "translated": {
-    "in": ["clients/desktop/src/", "server/crates/cli/src/", "server/crates/core/src/", "server/crates/ops/src/", "server/crates/terminal/src/", "ui/src/"],
+    "in": ["clients/desktop/src/", "server/crates/cli/src/", "server/crates/core/src/", "server/crates/ops/src/", "server/crates/terminal/src/", "server/web/src/", "ui/src/"],
     "but": [
+      { "file": "server/web/src/phone/worker/worker.ts", "why": "It has no catalog. The server writes what it shows, and this is its last resort." },
       { "file": "clients/desktop/src/main/main.ts", "why": "It is being split up, and its texts follow then." },
       { "file": "clients/desktop/src/shared/release.ts", "why": "The notes of a version are written in release.json." },
       { "file": "server/crates/core/src/base/security/report.rs", "why": "It looks for secrets behind Korean words, too." },
@@ -245,6 +246,7 @@
       "clients/desktop/src/renderer/parts/Version.tsx": ["img"],
       "server/web/src/cleanup/same.tsx": ["input"],
       "server/web/src/cleanup/trash.tsx": ["input"],
+      "server/web/src/frame/frame.tsx": ["img"],
       "server/web/src/gallery/viewer.tsx": ["dialog"]
     }
   }

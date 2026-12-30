@@ -224,8 +224,8 @@ html {
   color: var(--text-2);
   font-weight: var(--weight-medium);
   text-decoration: none;
-  box-shadow: inset 0 -3px 0 transparent;
-  transition: box-shadow var(--fast);
+  border-block: 3px solid transparent;
+  transition: border-color var(--fast);
 }
 .frame-views a:hover {
   color: var(--text);
@@ -233,7 +233,7 @@ html {
 .frame-views a[aria-current] {
   color: var(--text);
   font-weight: var(--weight-bold);
-  box-shadow: inset 0 -3px 0 var(--accent);
+  border-bottom-color: var(--accent);
 }
 .frame-views a:focus-visible {
   outline-offset: -3px;

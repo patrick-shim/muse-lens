@@ -2,7 +2,7 @@
 // search that leads everywhere. On a phone the menu is at the bottom.
 import { useEffect, useState, type ReactNode } from 'react';
 import { Button, Dialog, Icon, IconButton, PRODUCT_NAME, Status } from 'muselens-ui';
-import logo from '../icon.svg';
+import logo from '../base/icon.svg';
 import { Link } from '../base/link';
 import { back, forward, type Place } from '../base/place';
 import { say } from '../words/say';

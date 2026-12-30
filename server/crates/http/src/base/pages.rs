@@ -9,6 +9,20 @@ use muselens_core::{Error, Result};
 use serde_json::{Value, json};
 use std::sync::LazyLock;
 
+/// The screens. Each opens at home and outside: the page holds nothing, and what it shows comes
+/// from `/web/v1`, where each address answers only what it opens.
+pub(crate) const SCREENS: [&str; 9] = [
+    "/app",
+    "/app/cleanup",
+    "/app/collections",
+    "/app/computers",
+    "/app/gallery",
+    "/app/profiles",
+    "/app/progress",
+    "/app/server",
+    "/app/settings",
+];
+
 static TEMPLATES: LazyLock<std::result::Result<Environment<'static>, minijinja::Error>> =
     LazyLock::new(|| {
         let mut all = Environment::new();
@@ -89,7 +103,7 @@ fn template_value(value: &Value) -> minijinja::Value {
 pub(crate) fn files<S: Clone + Send + Sync + 'static>() -> Routes<S> {
     Routes::new()
         .get("/static/icon.svg", || async {
-            let icon = include_bytes!("../../../../web/src/icon.svg");
+            let icon = include_bytes!("../../../../web/src/base/icon.svg");
             ([(header::CONTENT_TYPE, "image/svg+xml")], icon).into_response()
         })
         .get("/static/style.css", || async {
