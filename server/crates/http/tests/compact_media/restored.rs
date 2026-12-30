@@ -79,7 +79,6 @@ impl Nas {
     fn on_disk(&self) -> BTreeMap<String, String> {
         let mut found = BTreeMap::new();
         files(&self.h.archive_root, &self.h.archive_root, &mut found);
-        found.remove(ARCHIVE_OWNER);
         found
     }
     async fn booked(&self) -> BTreeMap<String, String> {

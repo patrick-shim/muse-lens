@@ -59,7 +59,7 @@ pub async fn life(connection: &mut PgConnection, actor: &str) -> Result<Life> {
         .map_err(crate::database_error)?;
     find(connection)
         .await?
-        .ok_or_else(|| Error::conflict("The life of this database is not known."))
+        .ok_or_else(|| Error::broken("The life of this database is not known."))
 }
 async fn find(connection: &mut PgConnection) -> Result<Option<Life>> {
     let document: Option<Value> = sqlx::query_scalar(FIND)
@@ -71,7 +71,7 @@ async fn find(connection: &mut PgConnection) -> Result<Option<Life>> {
             let id = document["id"].as_str().and_then(|id| id.parse().ok());
             id.zip(document["claims"].as_bool())
                 .map(|(id, claims)| Life { id, claims })
-                .ok_or_else(|| Error::conflict("The stored life of the database is invalid."))
+                .ok_or_else(|| Error::broken("The stored life of the database is invalid."))
         })
         .transpose()
 }

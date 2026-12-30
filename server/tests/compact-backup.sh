@@ -88,7 +88,7 @@ grep -q 'another database version' "$work/error" || { cat "$work/error"; fail 'w
 cp -p "$work/manifest" "$newest.manifest.json"
 
 echo '== the newest set restores with equal content'
-run_sql -c "INSERT INTO library.clients(kind,name,created_at,enabled) VALUES('desktop','fixture',now(),true)"
+run_sql -c "INSERT INTO library.clients(kind,name,os_name,protocol_version,created_at,enabled) VALUES('desktop','fixture','macos',1,now(),true)"
 newest=$(made --scheduled) || fail 'a backup with a computer'
 inventory() {
     cat <<'SQL'
