@@ -65,9 +65,6 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 ; What the version before left would otherwise stay beside the new files.
 Type: filesandordirs; Name: "{app}\resources"
 Type: filesandordirs; Name: "{app}\locales"
-; The names of earlier versions in the start menu.
-Type: files; Name: "{userprograms}\Instagram Scrapper.lnk"
-Type: files; Name: "{userprograms}\Scrapper.lnk"
 
 [UninstallRun]
 ; Windows no longer starts the program that writes captions. Its folder stays with the other data.
@@ -134,7 +131,7 @@ begin
   try
     Locator := CreateOleObject('WbemScripting.SWbemLocator');
     Service := Locator.ConnectServer('.', 'root\CIMV2');
-    Processes := Service.ExecQuery('SELECT ProcessId FROM Win32_Process WHERE Name = ''MuseLens.exe'' OR Name = ''Scrapper.exe'' OR Name = ''muselens-engine.exe'' OR Name = ''muselens-processor.exe'' OR Name = ''scrapper-client-engine.exe'' OR Name = ''scrapper-native-processor.exe''');
+    Processes := Service.ExecQuery('SELECT ProcessId FROM Win32_Process WHERE Name = ''MuseLens.exe'' OR Name = ''muselens-engine.exe'' OR Name = ''muselens-processor.exe''');
     Result := Processes.Count > 0;
   except
     { Ownership uncertainty fails closed; never terminate another process. }
@@ -166,9 +163,7 @@ begin
     Result := '{#ProductName}가 아직 켜져 있습니다. 작업 표시줄 오른쪽의 {#ProductName} 아이콘에서 앱을 끝낸 뒤 다시 설치해 주세요.';
     exit;
   end;
-  { The version before 0.00.13 has the other name. The app removes what it left once it works. }
-  if RegQueryDWordValue(HKCU, 'Software\MuseLens', 'Build', InstalledBuild) or
-     RegQueryDWordValue(HKCU, 'Software\InstagramScrapper', 'Build', InstalledBuild) then begin
+  if RegQueryDWordValue(HKCU, 'Software\MuseLens', 'Build', InstalledBuild) then begin
     if InstalledBuild > {#WindowsBuild} then
       Result := '이 컴퓨터에 더 새로운 {#ProductName}가 있어 설치하지 않았습니다. 지금 있는 앱을 그대로 쓰시면 됩니다.';
   end else if FileExists(ExpandConstant('{app}\MuseLens.exe')) then

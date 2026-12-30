@@ -134,7 +134,7 @@ pub fn install(
     resume: bool,
 ) -> io::Result<Option<Last>> {
     let lock = File::create(plan.folder.lock())?;
-    // A look whether it is held takes it for a moment, too. See `former`.
+    // A look whether it is held takes it for a moment, too.
     for left in (0..10).rev() {
         match lock.try_lock() {
             Ok(()) => break,
@@ -427,9 +427,7 @@ impl Install {
             .filter_map(|entry| {
                 let name = entry.file_name().into_string().ok()?;
                 let version = name.strip_prefix(&prefix)?;
-                // `former` adds this to a second copy of one version.
-                let numbers = version.strip_suffix("-former").unwrap_or(version);
-                let numbers = numbers.split('.').map(|part| part.parse().ok());
+                let numbers = version.split('.').map(|part| part.parse().ok());
                 Some((numbers.collect::<Option<Vec<u32>>>()?, entry.path()))
             })
             .collect();
@@ -464,6 +462,6 @@ pub(crate) fn patiently<T>(mut work: impl FnMut() -> io::Result<T>) -> io::Resul
     work()
 }
 /// One open file is enough to hold the name of its whole folder.
-pub(crate) fn rename(from: &Path, to: &Path) -> io::Result<()> {
+pub(super) fn rename(from: &Path, to: &Path) -> io::Result<()> {
     patiently(|| fs::rename(from, to))
 }

@@ -16,9 +16,8 @@ use muselens_caption_engine::{ARCHIVE_LOCAL, Failure, Provider, Recipe, Settings
 use muselens_client_engine::base::hash::hash_bytes;
 use muselens_client_engine::{
     app::bootstrap,
-    captions::caption_server::CaptionServer,
-    platform::{Current, Directory, FileLock, NativeLock, Platform, PrivateDirectory},
-    upkeep::former,
+    captions::{caption_home::CAPTIONS, caption_server::CaptionServer},
+    platform::{Current, Directory, FileLock, KeyStore, NativeLock, Platform, PrivateDirectory},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -182,7 +181,7 @@ async fn run() -> Result<bool> {
                 let token = if !key.is_empty() {
                     Some(key)
                 } else if config.keyed {
-                    Some(former::caption_key(&config.account())?)
+                    Some(caption_key(&config.account())?)
                 } else {
                     None
                 };
@@ -204,7 +203,7 @@ async fn run() -> Result<bool> {
             {
                 return Err("key".into());
             }
-            former::store_caption_key(&config.account(), key.as_bytes())?;
+            <Current as Platform>::Keys::store(CAPTIONS, &config.account(), key.as_bytes())?;
             return Ok(false);
         }
         Some("--ready" | "--discover") => 0,
@@ -269,17 +268,19 @@ async fn run() -> Result<bool> {
     tokio::time::sleep(APART.saturating_sub(began.elapsed())).await;
     Ok(report::news(&dir) != news)
 }
+/// The key of a caption service.
+fn caption_key(account: &str) -> Result<String> {
+    Ok(String::from_utf8(<Current as Platform>::Keys::stored(
+        CAPTIONS, account,
+    )?)?)
+}
 /// The folder of the app.
 fn home() -> Option<PathBuf> {
     // The app of tests/soak has a folder of its own, also on a system without an installed app.
     #[cfg(feature = "soak")]
     return std::env::var_os("MUSELENS_APP_DATA").map(PathBuf::from);
     #[cfg(not(feature = "soak"))]
-    Some(
-        muselens_core::computers::app_folder::AppFolder::of_this_computer()?
-            .in_use()
-            .to_owned(),
-    )
+    muselens_core::computers::app_folder::installed()
 }
 fn main() -> std::process::ExitCode {
     muselens_client_engine::platform::with_room(work)

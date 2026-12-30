@@ -1,28 +1,16 @@
-// The names from before MuseLens must not come back. Only the code that finds what the versions
-// before still left on a computer may say them, and only until the version below. The way of the
-// database into 0.00.14 is the other exception.
+// The names from before MuseLens must not come back. Only three kinds of files say them: how the
+// database came to its present form and back, the script that finds the publishing key of the
+// owner under its first name, as that key is never moved, and this one.
 import { execFileSync } from 'node:child_process';
 import { lstatSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 
-/** This version has none of the exceptions any more: delete those files and lines with it.
-    0.00.51 still has them, because an update to 0.00.50 can go back to the version before. */
-const LAST = [0, 0, 52];
 const OLD = /scrap+er|instagram_(runtime|migration|backup)\b/i;
 const EXCEPTIONS = [
-  /^clients\/engine\/src\/upkeep\/former\//,
-  // The words that a connection from before 0.00.14 is kept with.
-  /^clients\/engine\/src\/platform\/windows\/keys\.rs$/,
-  /^clients\/desktop\/src\/main\/upkeep\/former(-app)?\.ts$/,
-  /^clients\/desktop\/src\/host\/mac\/(caption-names|files)\.ts$/,
-  /^clients\/desktop\/tests\/(former|former-app|former-names|captions|data-copy|update-key|host\/mac-settings)\.test\.mjs$/,
-  /^clients\/desktop\/tests\/(moving|moving-windows)\.mjs$/,
-  /^clients\/windows\/Scripts\/MuseLens\.iss$/,
-  /^server\/crates\/core\/src\/computers\/app_folder\.rs$/,
-  /^server\/crates\/http\/src\/(base\/former|web\/compact_http)\.rs$/,
   /^server\/operations\/sql\/changes\/[0-9a-f-]+\.sql$/,
   /^scripts\/(names\.mjs|update-key\.sh)$/,
+  /^clients\/desktop\/tests\/update-key\.test\.mjs$/,
 ];
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -32,12 +20,8 @@ try {
 } catch {
   // A copy without its history. The checkout it came from was looked at.
 }
-const { version } = JSON.parse(readFileSync(resolve(root, 'release.json'), 'utf8')).client;
-const parts = version.split('.').map(Number);
-const over = parts.map((part, at) => part - LAST[at]).find(Boolean) ?? 0;
 const wrong = files.filter((file) => {
-  if (over < 0 && EXCEPTIONS.some((known) => known.test(file))) return false;
-  if (over >= 0 && file === 'scripts/names.mjs') return false;
+  if (EXCEPTIONS.some((known) => known.test(file))) return false;
   if (OLD.test(file)) return true;
   const path = resolve(root, file);
   const text = lstatSync(path, { throwIfNoEntry: false })?.isFile() ? readFileSync(path) : Buffer.alloc(0);

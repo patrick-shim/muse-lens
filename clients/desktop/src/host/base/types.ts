@@ -169,7 +169,7 @@ export type HostModule = {
   /** The file name of one of our programs here. */
   program(name: ProgramName): string;
   /** Before the app is ready: makes the folders in the data folder. `trial` is the one of a test. */
-  prepare(helpers: string, data: string, trial: boolean): { userData: string; operations: string };
+  prepare(helpers: string, data: string): { userData: string; operations: string };
   create(
     window: BrowserWindow,
     remote: Session,

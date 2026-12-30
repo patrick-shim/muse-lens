@@ -10,9 +10,7 @@ use core_foundation::{
     base::TCFType,
     string::{CFString, CFStringRef},
 };
-use security_framework::passwords::{
-    delete_generic_password, get_generic_password, set_generic_password,
-};
+use security_framework::passwords::{get_generic_password, set_generic_password};
 use std::{path::Path, time::Duration};
 
 unsafe extern "C" {
@@ -73,9 +71,6 @@ impl KeyStore for Keychain {
     }
     fn store(service: &str, account: &str, secret: &[u8]) -> Result<()> {
         set_generic_password(service, account, secret).map_err(|_| Error::new(Kind::Bootstrap))
-    }
-    fn remove(service: &str, account: &str) -> Result<()> {
-        delete_generic_password(service, account).map_err(|_| Error::new(Kind::Bootstrap))
     }
 }
 

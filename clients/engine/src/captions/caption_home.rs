@@ -4,16 +4,18 @@ use crate::{
     app::bootstrap::{self, Bootstrap},
     captions::caption_server::CaptionServer,
     platform::{Beside, Current, Platform},
-    upkeep::former::{CAPTIONS, PROGRAM},
 };
-use muselens_core::{
-    base::situations::Situation,
-    computers::app_folder::{self, AppFolder},
-};
+use muselens_core::{base::situations::Situation, computers::app_folder};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{env::consts::EXE_EXTENSION, io, path::Path, time::Duration};
 use uuid::Uuid;
+
+/// By this name the system starts the program that writes captions, and the keychain keeps its
+/// keys.
+pub const CAPTIONS: &str = "kr.co.neostation.MuseLens.captions";
+/// The program in its folder.
+const PROGRAM: &str = "muselens-captions";
 
 /// The program ends when nothing is left to write. The app wakes it for new photos, and this
 /// finds what came while the app was closed.
@@ -144,7 +146,7 @@ async fn ask(request: reqwest::RequestBuilder) -> Option<Value> {
 
 /// The system knows only the program of the installed app, and never that of a test.
 fn installed(folder: &Path) -> bool {
-    AppFolder::of_this_computer().is_some_and(|ours| ours.own == folder)
+    app_folder::installed().is_some_and(|ours| ours == folder)
 }
 /// The system starts the program now and from now on. False for the folder of a test.
 pub fn keep(folder: &Path) -> io::Result<bool> {
@@ -153,7 +155,7 @@ pub fn keep(folder: &Path) -> io::Result<bool> {
     }
     let program = folder
         .join("Captions")
-        .join(PROGRAM[0])
+        .join(PROGRAM)
         .with_extension(EXE_EXTENSION);
     if !program.is_file() {
         return Err(io::ErrorKind::NotFound.into());

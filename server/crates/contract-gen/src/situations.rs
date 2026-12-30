@@ -1,8 +1,8 @@
 //! The words of `muselens_core::base::situations` for the screens.
 use muselens_core::{
     base::situations::{
-        CLAIM_WAITS, Folder, NEXT_TRIES, News, Refusal, Situation, Skip, Start, Trial, Unread,
-        Unwritten, Words, next_try, pace_wait, part_name, problem, told_after, waiting,
+        CLAIM_WAITS, NEXT_TRIES, News, Refusal, Situation, Skip, Start, Trial, Unread, Unwritten,
+        Words, next_try, pace_wait, part_name, problem, told_after, waiting,
     },
     contracts::web::{HealthPart, PaceReason, ProblemKind, WaitReason},
 };
@@ -129,11 +129,6 @@ pub fn file() -> Result<String, String> {
         |each| each.name().into(),
         |each| said(each.words()),
     )?;
-    let folders = list(
-        Folder::ALL,
-        |each| each.name().into(),
-        |each| said(each.words()),
-    )?;
     let starts = list(
         Start::ALL,
         |each| each.name().into(),
@@ -200,11 +195,6 @@ pub fn file() -> Result<String, String> {
         |(each, _)| each.name().into(),
         |(_, minutes)| minutes.into(),
     )?;
-    let folder_names = Folder::ALL
-        .iter()
-        .map(|each| format!("'{}'", each.name()))
-        .collect::<Vec<_>>()
-        .join(" | ");
     let most = muselens_core::collection::chosen::MOST;
     let sets = muselens_core::collection::chosen::SETS;
     Ok(format!(
@@ -216,9 +206,6 @@ export const SITUATIONS: Record<Situation, Words> = {situations};
 
 /** Why a request was not done, by the code of the answer. `unknown` is for every other code. */
 export const REFUSALS: Record<string, Words> & {{ unknown: Words }} = {refusals};
-
-/** What became of the app's folder under the name of the earlier app. */
-export const FOLDERS: Record<{folder_names}, Words> = {folders};
 
 /** Why the app does not start at all. */
 export const STARTS: Record<string, Words> = {starts};

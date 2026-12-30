@@ -5,19 +5,22 @@ import { captionCommand, CaptionComputers } from '../captions/desk';
 import { CaptionFolder } from '../captions/program';
 import { macProgram } from '../base/programs';
 import type { HostSystem } from '../base/system';
-import { captionNames } from './caption-names';
-import { earlierSettings, files } from './files';
+import { files } from './files';
+
+/** By this name launchd knows the program that writes captions. The engine tells it (`caption_home.rs`). */
+const LABEL = 'kr.co.neostation.MuseLens.captions';
+const name = macProgram('captions');
 
 /** launchd knows only the program of the installed app. A test with a folder of its own must not start that one. */
 const installed = (root: string) => dirname(root) === join(homedir(), 'Library', 'Application Support');
 
 /** Starts the program that launchd knows, unless it runs already. */
 const kickstart = (root: string) => {
-  const job = `gui/${process.getuid?.() ?? 0}/${captionNames(root).label}`;
+  const job = `gui/${process.getuid?.() ?? 0}/${LABEL}`;
   if (installed(root)) execFile('/bin/launchctl', ['kickstart', job], () => undefined);
 };
 const program = (root: string, helpers: string) =>
-  new CaptionFolder(join(root, 'Captions'), helpers, { ours: macProgram('captions'), kept: captionNames(root).program }, () => kickstart(root));
+  new CaptionFolder(join(root, 'Captions'), helpers, { ours: name, kept: name }, () => kickstart(root));
 
 export const mac: HostSystem = {
   name: 'mac',
@@ -35,11 +38,10 @@ export const mac: HostSystem = {
   begin() {
     process.umask(0o077);
   },
-  earlierSettings,
   captionCommand,
   captionDesk(needs) {
     const { root } = needs.storage;
-    return new CaptionComputers(needs, { root, files, program: join(root, 'Captions', captionNames(root).program) }, () => program(root, dirname(needs.engine)).renew());
+    return new CaptionComputers(needs, { root, files, program: join(root, 'Captions', name) }, () => program(root, dirname(needs.engine)).renew());
   },
   captionProgram: (storage, helpers) => program(storage.root, helpers),
 };

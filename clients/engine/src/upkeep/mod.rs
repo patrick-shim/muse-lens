@@ -1,4 +1,3 @@
-//! The app itself: its updates, its earlier names and how busy the computer is.
-pub mod former;
+//! The app itself: its updates and how busy the computer is.
 pub mod machine;
 pub mod update;

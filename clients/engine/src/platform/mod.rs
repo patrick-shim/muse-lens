@@ -164,9 +164,6 @@ pub trait KeyStore {
     /// Secrets of other services, kept by the system and not in a file.
     fn stored(service: &str, account: &str) -> Result<Vec<u8>>;
     fn store(service: &str, account: &str, secret: &[u8]) -> Result<()>;
-    fn remove(_service: &str, _account: &str) -> Result<()> {
-        Err(Error::new(Kind::Bootstrap))
-    }
 }
 
 /// What each system tells in its own way about how busy the computer is. Everything here can

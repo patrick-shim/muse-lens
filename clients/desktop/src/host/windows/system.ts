@@ -37,7 +37,6 @@ export const windows: HostSystem = {
   // The engine creates the folders with the access lists it later insists on, so this comes
   // before Electron writes anything.
   begin: (helpers) => filesThrough(join(helpers, windowsProgram('engine'))),
-  earlierSettings: () => ({}),
   captionCommand,
   captionDesk(needs) {
     const { root } = needs.storage;

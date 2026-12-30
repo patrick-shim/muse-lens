@@ -19,8 +19,6 @@ export class Storage {
   constructor(
     readonly root: string,
     readonly files: PrivateFiles,
-    /** What an earlier version left elsewhere. Another data folder has nothing to do with it. */
-    private readonly earlier: () => Record<string, unknown> = () => ({}),
   ) {
     files.directory(root, true);
     this.bootstrapDefault = join(root, 'data', 'client', 'bootstrap.toml');
@@ -30,9 +28,8 @@ export class Storage {
     files.directory(this.operations, true);
   }
   load(): StoredPreferences {
-    let values = this.earlier();
     const stored = this.files.read(this.preferencesPath);
-    if (stored !== null) values = { ...values, ...object(stored) };
+    const values: Record<string, unknown> = stored === null ? {} : object(stored);
     const bootstrap = values['bootstrapPath'];
     if (
       bootstrap !== undefined &&

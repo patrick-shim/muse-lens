@@ -1,7 +1,6 @@
-import { app, BrowserWindow, dialog, nativeTheme, net, Notification, powerMonitor, powerSaveBlocker, protocol, safeStorage, session, shell } from 'electron';
-import { execFileSync } from 'node:child_process';
+import { app, BrowserWindow, dialog, nativeTheme, net, Notification, powerMonitor, powerSaveBlocker, protocol, session, shell } from 'electron';
 import { existsSync, readFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { format } from 'node:util';
 import { keepsAwake, longRunEnded, progressShare, type MenuAction } from '../shared/presentation';
 import { CLIENT_BUILD, PRODUCT_NAME, CLIENT_VERSION } from '../shared/release';
@@ -17,11 +16,8 @@ import { askThrough } from './server/directory';
 import { SERVER, VERSION } from './server/server-routes';
 import { Collections } from './photos/collections';
 import { EngineBackend } from './collecting/engine-backend';
-import { appFolder, folderNews, forgetFormer, moveLater, type AppFolder } from './upkeep/former';
-import { FORMER_KEY_OWNER, formerApp } from './upkeep/former-app';
 import { hostInto, Log, runInto } from './logs/log';
 import { CentralLog } from './logs/central';
-import { hasLockedLogin, takeLoginAlong } from './upkeep/login-copy';
 import { watchLogin } from './collecting/login-watch';
 import { Dropped } from './photos/dropped';
 import { Judged } from './photos/judged';
@@ -44,8 +40,6 @@ import { reporter } from './base/report';
 import { Updater } from './upkeep/updater';
 import type { UnreadFile } from '../shared/view';
 
-/** Where Chromium keeps the login, in its own folder. */
-const LOGIN = join('Partitions', 'instagram-proof-v1');
 const times = new StartTimes(process.getCreationTime());
 times.done('program');
 const root = app.getAppPath();
@@ -86,7 +80,7 @@ process.on('uncaughtException', (error) => {
 });
 process.on('unhandledRejection', (error) => keepError(error));
 
-const RESTARTED = ['--updated', '--not-updated', '--moved'];
+const RESTARTED = ['--updated', '--not-updated'];
 let failed = false;
 /**
  * A copy that tests or a developer run beside the installed app has no icon in the Dock, the menu
@@ -123,31 +117,19 @@ let data = '';
 /** The private folder for what the app itself keeps. */
 let operations = '';
 let hadData = false;
-/** What became of the folder under the name of the earlier app. Nothing in a test. */
-let folder: AppFolder | undefined;
-/** The login still needs the key that macOS keeps for the earlier app. */
-let locked = false;
 try {
   const wanted = app.isPackaged ? undefined : process.env['MUSELENS_DATA'];
-  // It would be the folder of the app that is installed here. Only `tests/moving.mjs` and `moving-windows.mjs` do this, in a home of their own.
-  if (!app.isPackaged && !wanted && !process.env['MUSELENS_TRIES_MOVING']) throw new Error('A copy that is not installed needs MUSELENS_DATA');
-  checkFolder(ENGINE, wanted);
-  folder = wanted === undefined ? appFolder(ENGINE, (former) => copyBefore(manifest.version, former, true)) : undefined;
-  data = wanted ?? folder!.data;
+  // It would be the folder of the app that is installed here.
+  if (!app.isPackaged && !wanted) throw new Error('A copy that is not installed needs MUSELENS_DATA');
+  data = checkFolder(ENGINE, wanted);
   finishPutBack(data);
   hadData = existsSync(data);
-  const folders = nativeHost.prepare(helpers, data, !app.isPackaged);
+  const folders = nativeHost.prepare(helpers, data);
   operations = folders.operations;
   log = new Log(join(operations, 'logs'));
   central = new CentralLog(join(operations, 'logs'), CLIENT_VERSION);
   log.also = central.own;
   log.elsewhere = central.has;
-  for (const [from, to] of folder?.moved ?? []) log.write('INFO', { code: 'folder_moved', from, to });
-  if (folder?.state)
-    log.write(['moved', 'update', 'running'].includes(folder.state) ? 'INFO' : 'WARN', { code: 'folder', state: folder.state, folder: data, why: folder.why });
-  // The key has the name of the app that made it.
-  locked = process.platform === 'darwin' && hasLockedLogin(join(folders.userData, LOGIN));
-  if (locked) app.setName(FORMER_KEY_OWNER);
   app.setPath('userData', folders.userData);
   app.setPath('sessionData', folders.userData);
   app.setPath('crashDumps', join(folders.operations, 'crashes'));
@@ -315,66 +297,6 @@ function follow(before: AppView, view: AppView) {
   if (ended) notify(ended.title, ended.body);
 }
 
-/** macOS gave no key for the login of the earlier version. True goes on without it. */
-const withoutLogin = async () => {
-  if (!visible()) {
-    notify('인스타그램 로그인을 옮기지 못했습니다', '앱을 열면 어떻게 할지 고를 수 있습니다.');
-    await presence!.opened();
-  }
-  const { response } = await dialog.showMessageBox(window!, {
-    type: 'question',
-    message: '인스타그램 로그인을 옮기지 못했습니다',
-    detail:
-      '이전 버전의 로그인을 옮기려면 Mac의 로그인 암호가 한 번 필요합니다. 다시 열어 암호를 넣으면 로그인이 그대로 이어지고, 다음부터는 묻지 않습니다.',
-    buttons: ['다시 열기', '새로 로그인하기'],
-    defaultId: 0,
-    cancelId: 0,
-  });
-  return response === 1;
-};
-
-/**
- * While macOS asks for the password this process stands still, and Chromium may begin its
- * network process again. A request from that moment is never answered. So nothing is asked
- * of the session until it has answered once, and after ten seconds the app goes on anyway.
- */
-async function answers(remote: Electron.Session) {
-  for (let attempt = 0; attempt < 10; attempt++) {
-    const asked = remote.cookies.get({ name: 'sessionid' }).then(() => true, () => true);
-    if (await Promise.race([asked, new Promise<false>((done) => setTimeout(() => done(false), 1_000))])) return;
-  }
-  console.error('The session of Instagram does not answer');
-}
-
-/** The former folder moves when it may, and what else had the former name goes once this version works. */
-function leaveFormer(folder: AppFolder) {
-  const news = folderNews(folder);
-  if (news) engine!.tell(news);
-  moveLater(
-    ENGINE,
-    folder,
-    () => !quitting && !quitTask && !inUse() && work() === 'none',
-    () => {
-      log?.write('INFO', { code: 'folder_moves_now' });
-      const before = process.argv.slice(1).filter((word) => ![...RESTARTED, '--hidden'].includes(word));
-      app.relaunch({ args: [...before, visible() ? '--moved' : '--hidden'] });
-      app.quit();
-    },
-    trying || undefined,
-  );
-  let done = false;
-  return (view: AppView) => {
-    if (done || view.engine.connection !== 'connected' || view.signedIn === undefined) return;
-    done = true;
-    void forgetFormer(ENGINE, view.signedIn && !locked).then((gone) => {
-      for (const what of gone) log?.write('INFO', { code: 'former_removed', what });
-      // On Windows the entry has the name of the app.
-      // On macOS it belongs to the bundle ID, which changed in 0.00.14.
-      if ((process.platform === 'win32' || gone.some((what) => what.includes('/Library/'))) && app.isPackaged && view.settings.autoResume) app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] });
-    });
-  };
-}
-
 /** Each copy of the data is as large as the data, so one is enough once this version works. */
 function leaveCopies() {
   let done = false;
@@ -386,25 +308,6 @@ function leaveCopies() {
       console.error,
     );
   };
-}
-
-/** Into the trash, so the owner can take it back. */
-async function removeFormerApp() {
-  try {
-    const former = formerApp(dirname(dirname(process.resourcesPath)), (bundle) =>
-      execFileSync('/usr/bin/plutil', ['-extract', 'CFBundleIdentifier', 'raw', '-o', '-', join(bundle, 'Contents', 'Info.plist')], {
-        encoding: 'utf8',
-      }).trim(),
-    );
-    if (!former) return;
-    const name = basename(former, '.app');
-    await shell.trashItem(former).then(
-      () => engine?.tell(`이제 ${PRODUCT_NAME} 앱만 쓰면 됩니다. 이전 이름의 ${name} 앱은 휴지통으로 옮겼습니다.`),
-      () => notify(`이전 이름의 ${name} 앱을 지워 주세요`, '응용 프로그램 폴더에서 휴지통으로 옮기면 됩니다. 로그인과 사진은 그대로 있습니다.'),
-    );
-  } catch (error: unknown) {
-    console.error(error);
-  }
 }
 
 /** The photos that the screens show, each kind in its folder. */
@@ -540,24 +443,11 @@ async function start() {
     room: () => hasRoom(app.getPath('userData')),
     report: reporter(join(helpers, nativeHost.program('command')), data, (file) => shell.showItemInFolder(file), keepError),
   });
-  const packaged = app.isPackaged;
-  if (mac && packaged) {
-    const partition = join(app.getPath('userData'), LOGIN);
-    // The question of macOS stops this process, so the window has to be drawn before.
-    if (locked) await new Promise((done) => setTimeout(done, 500));
-    if (!(await takeLoginAlong(partition, (value) => safeStorage.decryptString(value), withoutLogin))) {
-      own.closed();
-      app.relaunch();
-      app.exit(0);
-      return;
-    }
-  }
   const remote = session.fromPartition('persist:instagram-proof-v1');
   remote.setSpellCheckerLanguages([]);
   // Before its first page, and the photos are fetched under what the page says.
   remote.setUserAgent(browserName(remote.getUserAgent()));
   const told = hostInto(log!);
-  await answers(remote);
   const lookSignedIn = watchLogin(remote, (signedIn) => engine?.signedIn(signedIn), (signedIn, why) =>
     log?.write('INFO', { code: signedIn ? 'login_there' : 'login_gone', why }));
   engine.host = await nativeHost.create(
@@ -589,7 +479,6 @@ async function start() {
   else updater?.start();
   lookSignedIn();
   if (hasIcons) tray = new TrayIcon(engine.view(), act);
-  const leavesFormer = folder && leaveFormer(folder);
   const leavesCopies = leaveCopies();
   let last = engine.view();
   const note = runInto(log!);
@@ -597,7 +486,6 @@ async function start() {
   engine.subscribe((view) => {
     follow(last, view);
     note(view);
-    leavesFormer?.(view);
     leavesCopies(view);
     last = view;
   });
@@ -635,7 +523,6 @@ async function start() {
   // Without it the app works as ever, only the command line does not reach it.
   await control.start().catch((error: unknown) => keepError(error, 'control_unavailable'));
   log!.write('INFO', { code: 'app_started', version: CLIENT_VERSION, build: CLIENT_BUILD, ...times.fields });
-  if (mac && app.isPackaged) await removeFormerApp();
 }
 
 app.on('before-quit', (event) => {

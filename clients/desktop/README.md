@@ -99,22 +99,15 @@ packagers lie in `clients/{mac,windows}` (`DesktopClient/scripts/package.mjs`,
 - The version, the build and what is new (`notes`) come from `client` in `release.json`, for the
   app, the command line and the release. When and how to raise them: `VERSIONS.md`. The bar always shows the version, and behind it
   is a card with the rest (`Version.tsx`, `muselens app update show`).
-- Windows: the same setup identity as 0.00.10, in a folder of its own name. The app removes the
-  former folder once it works. A lower build is refused, so going back means removing the app
-  first. That leaves the data, but the settings of the app start with their defaults there: they are in
-  `settings.json` and on the server, which an earlier version does not know.
-- macOS: `MuseLens.app` with the bundle ID of the old `MuseLens.app`, beside it.
+- Windows: a lower build is refused, so going back means removing the app first. That leaves the
+  data, but the settings of the app start with their defaults there: they are in `settings.json`
+  and on the server, which an earlier version does not know.
 - The name that people read and the home of the releases are `name` and `repository` in
-  `release.json`; `scripts/release.mjs` says what to do after a change. The bundle ID and AppId
-  keep the earlier name, as updates depend on them; from 0.00.13 on the updater also takes
-  `kr.co.neostation.MuseLens`. On macOS a new name is a new file, so the app moves
-  `MuseLens.app` beside it into the trash (`src/main/upkeep/former-app.ts`).
-- The data folder is `~/Library/Application Support/MuseLens` or `%LOCALAPPDATA%\MuseLens`. Data
-  of a version before 0.00.13 moves there with everything beside it, once, at a start after the
-  update was confirmed; until then the former folder stays in use, so the way back finds the
-  login. Once the app is connected it removes the other former traces. The engine does it
-  (`engine/src/former`), `src/main/upkeep/former.ts` says when, `muselens app folder` shows it, and
-  `tests/moving.mjs` tries it, on Windows `tests/moving-windows.mjs`. The code goes when no computer has such a version any more.
+  `release.json`; `scripts/release.mjs` says what to do after a change. The bundle ID
+  `kr.co.neostation.MuseLens` and the AppId of the setup stay, as updates depend on them.
+- The data folder is `~/Library/Application Support/MuseLens` or `%LOCALAPPDATA%\MuseLens`
+  (`server/crates/core/src/computers/app_folder.rs`); `muselens app folder` shows it. Versions
+  before 0.00.14 had other names. 0.00.51 is the last one that takes over what they left.
 - The first start of a version copies the data folder to `<data folder>-before-<version>`
   (`src/main/upkeep/data-copy.ts`). Once that version is confirmed and connected, the copies of
   earlier versions go, so one stays. To go back, quit, put that copy in place of the data folder and

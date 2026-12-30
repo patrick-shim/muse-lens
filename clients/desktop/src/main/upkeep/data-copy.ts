@@ -62,7 +62,7 @@ export async function forgetCopies(version: string, data: string): Promise<strin
   for (const entry of await readdir(dirname(data), { withFileTypes: true })) {
     const { name } = entry;
     if (!entry.isDirectory() || name === own || !name.startsWith(`${basename(data)}-before-`)) continue;
-    const of = /^(\d+(?:\.\d+)*)(?:-trial)?(?:-former)?(?:\.partial)?$/.exec(name.slice(basename(data).length + 8))?.[1];
+    const of = /^(\d+(?:\.\d+)*)(?:-trial)?(?:\.partial)?$/.exec(name.slice(basename(data).length + 8))?.[1];
     if (!of || later(of, version)) continue;
     try {
       await rm(join(dirname(data), name), { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });

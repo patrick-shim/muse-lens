@@ -37,7 +37,7 @@ fn work() {
             return;
         }
         Some("machine") => std::process::exit(commands::machine::run(arguments)),
-        Some("app-folder") => std::process::exit(commands::former::run(arguments)),
+        Some("app-folder") => std::process::exit(commands::app_folder::run(arguments)),
         Some("update-look") => std::process::exit(commands::update::look(arguments)),
         Some("update-install") => std::process::exit(commands::update::install(arguments)),
         #[cfg(windows)]

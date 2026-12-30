@@ -14,7 +14,6 @@ import {
   writeFileSync,
   type Stats,
 } from 'node:fs';
-import { execFileSync } from 'node:child_process';
 import { dirname, isAbsolute, join, parse, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { ClientFault, parseStrict } from '../base/protocol';
@@ -108,65 +107,3 @@ function write(path: string, value: unknown, maximum = 262144): void {
   }
 }
 export const files: PrivateFiles = { directory, check, read, write };
-
-const legacyPreferenceTypes = {
-  bootstrapPath: 'string',
-  selectedServerProfile: 'string',
-} as const;
-
-/** UserDefaults may contain opaque data and dates outside our scalar settings. */
-export function earlierSettings(): Record<string, unknown> {
-  let plist: Buffer;
-  try {
-    plist = execFileSync(
-      '/usr/bin/defaults',
-      ['export', 'kr.co.neostation.InstagramScrapper', '-'],
-      {
-        timeout: 2000,
-        maxBuffer: 262144,
-        stdio: ['ignore', 'pipe', 'ignore'],
-      },
-    );
-  } catch {
-    // A missing defaults domain is an ordinary first launch.
-    return {};
-  }
-  if (plist.length > 262144) throw new ClientFault('configuration');
-  const run = (args: string[], maximum = 4096): string =>
-    execFileSync('/usr/bin/plutil', args, {
-      input: plist,
-      timeout: 2000,
-      maxBuffer: maximum,
-      stdio: ['pipe', 'pipe', 'ignore'],
-    }).toString('utf8');
-  try {
-    run(['-lint', '-s', '-']);
-  } catch {
-    throw new ClientFault('configuration');
-  }
-  const values: Record<string, unknown> = {};
-  for (const [key, expected] of Object.entries(legacyPreferenceTypes)) {
-    let type: string;
-    try {
-      type = run(['-type', key, '-']).trim();
-    } catch (error: unknown) {
-      // The already validated plist and fixed key paths make exit 1 a missing key.
-      if (error !== null && typeof error === 'object' && 'status' in error && error.status === 1)
-        continue;
-      throw new ClientFault('configuration');
-    }
-    if (type !== expected) {
-      // Preserve the existing host-file precedence before rejecting this value.
-      if (key === 'bootstrapPath') values[key] = null;
-      continue;
-    }
-    let value: string;
-    try {
-      value = run(['-extract', key, 'raw', '-expect', expected, '-n', '-o', '-', '-']);
-    } catch {
-      throw new ClientFault('configuration');
-    }
-    values[key] = value;
-  }
-  return values;
-}

@@ -156,13 +156,8 @@ async fn compact_http_contract() {
     let profiles: Value =
         serde_json::from_str(&get(&client, &path, auth(), StatusCode::OK).await).unwrap();
     assert_eq!(profiles["profiles"].as_array().unwrap().len(), 4);
-    // The folders come only when they are asked for, by the present name or by the one that
-    // apps of 0.00.13 send.
-    for (asks, folders) in [
-        (vec![], 0),
-        (vec![("X-MuseLens-Profile-Folders", "1")], 4),
-        (vec![("X-Scrapper-Profile-Folders", "1")], 4),
-    ] {
+    // The folders come only when they are asked for.
+    for (asks, folders) in [(vec![], 0), (vec![("X-MuseLens-Profile-Folders", "1")], 4)] {
         let mut request = Request::builder().uri(&path);
         for (name, value) in auth()
             .into_iter()

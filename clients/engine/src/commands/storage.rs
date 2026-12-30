@@ -3,7 +3,7 @@ use muselens_client_engine::{
     app::bootstrap,
     platform::{self, Directory, PrivateDirectory},
 };
-use muselens_core::computers::app_folder::AppFolder;
+use muselens_core::computers::app_folder;
 use std::{
     env,
     ffi::{OsStr, OsString},
@@ -14,10 +14,9 @@ use std::{
 const MAXIMUM: usize = 50 * 1024 * 1024;
 
 fn within_host_root(path: &Path) -> bool {
-    if env::var_os("LOCALAPPDATA").is_some_and(|base| {
-        let AppFolder { own, former } = AppFolder::on_windows(Path::new(&base));
-        path.starts_with(own) || path.starts_with(former)
-    }) {
+    if env::var_os("LOCALAPPDATA")
+        .is_some_and(|base| path.starts_with(app_folder::on_windows(Path::new(&base))))
+    {
         return true;
     }
     let temp = env::temp_dir();

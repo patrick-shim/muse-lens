@@ -11,9 +11,9 @@ export function hostOf(system: HostSystem): HostModule {
   let storage: Storage;
   return {
     program: system.program,
-    prepare(helpers, data, trial) {
+    prepare(helpers, data) {
       system.begin(helpers);
-      storage = new Storage(data, system.files, trial ? undefined : system.earlierSettings);
+      storage = new Storage(data, system.files);
       system.files.directory(storage.chromium, true);
       system.files.directory(join(storage.operations, 'crashes'), true);
       return { userData: storage.chromium, operations: storage.operations };

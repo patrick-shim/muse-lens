@@ -828,47 +828,6 @@ export const REFUSALS: Record<string, Words> & { unknown: Words } = {
   }
 };
 
-/** What became of the app's folder under the name of the earlier app. */
-export const FOLDERS: Record<'moved' | 'update' | 'running' | 'kept' | 'captions_left' | 'remains' | 'both', Words> = {
-  "both": {
-    "doing": "앱은 MuseLens 폴더만 쓰고, 예전 폴더는 덮어쓰거나 지우지 않습니다.",
-    "title": "예전 이름의 폴더가 하나 더 있습니다",
-    "tone": "warn",
-    "youCan": "필요한 것이 없는지 확인한 뒤 직접 지워 주세요."
-  },
-  "captions_left": {
-    "doing": "앱 데이터는 MuseLens 폴더로 옮겼고, 다음에 켤 때 캡션 프로그램을 다시 등록합니다.",
-    "title": "캡션 프로그램이 아직 쉬고 있습니다",
-    "tone": "warn",
-    "youCan": "바로 쓰려면 앱을 다시 켜 주세요."
-  },
-  "kept": {
-    "doing": "예전 폴더를 그대로 쓰므로 로그인과 설정은 안전합니다. 다음에 켤 때 다시 옮깁니다.",
-    "title": "앱 데이터를 아직 옮기지 못했습니다",
-    "tone": "warn"
-  },
-  "moved": {
-    "doing": "로그인과 설정은 그대로이고, 예전 이름의 폴더는 남아 있지 않습니다.",
-    "title": "앱 데이터를 MuseLens 폴더로 옮겼습니다",
-    "tone": "ok"
-  },
-  "remains": {
-    "doing": "앱은 MuseLens 폴더를 씁니다. 다음에 켤 때 나머지를 다시 정리합니다.",
-    "title": "예전 이름의 폴더가 조금 남았습니다",
-    "tone": "warn"
-  },
-  "running": {
-    "doing": "앱을 다음에 켤 때 MuseLens 폴더로 옮깁니다.",
-    "title": "예전 이름의 폴더를 아직 쓰고 있습니다",
-    "tone": "ok"
-  },
-  "update": {
-    "doing": "확인이 끝나면 앱 데이터를 MuseLens 폴더로 옮깁니다. 그때까지 예전 폴더를 씁니다.",
-    "title": "새 버전이 잘 도는지 확인하고 있습니다",
-    "tone": "ok"
-  }
-};
-
 /** Why the app does not start at all. */
 export const STARTS: Record<string, Words> = {
   "folder_closed": {

@@ -47,8 +47,6 @@ export interface HostSystem {
   program(name: ProgramName): string;
   /** Before the first private file is touched. */
   begin(helpers: string): void;
-  /** Settings that a version before Electron left somewhere else. */
-  earlierSettings(): Record<string, unknown>;
   /** A request about caption computers, checked, or nothing. */
   captionCommand(value: Record<string, unknown>): CaptionCommand | undefined;
   /** Writes what it knows into `state` and calls `changed`. */

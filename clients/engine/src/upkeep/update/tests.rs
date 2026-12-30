@@ -2,9 +2,7 @@ use super::{install::*, *};
 use crate::{
     base::error::Kind,
     test_http::{Peer, Reply},
-    upkeep::former::{self, tests::Quiet},
 };
-use muselens_core::computers::app_folder::AppFolder;
 use muselens_release::{
     MANIFEST_FILE, Manifest, Package, SIGNATURE_FILE, Signer, Target, TrustedKeys,
 };
@@ -214,10 +212,6 @@ impl Machine for Fake {
             fs::create_dir(&copy).unwrap();
             fs::copy(self.plan.data.join("state"), copy.join("state")).unwrap();
         }
-        // The version before needs its folder until this is decided.
-        let look = former::look(&self.folders(), &Quiet);
-        assert_eq!(look.waits, Some(former::Waits::Update));
-        assert_eq!((look.data, look.due), (self.plan.data.clone(), false));
         fs::write(self.plan.data.join("state"), "changed").unwrap();
         if self.new != New::Silent {
             write(&folder.running(), &77).unwrap();
@@ -235,15 +229,6 @@ impl Machine for Fake {
     }
     fn stop(&self, process: u32) {
         self.log.borrow_mut().push(format!("stop {process}"));
-    }
-}
-impl Fake {
-    /// As if these were the data of a version with the former name.
-    fn folders(&self) -> AppFolder {
-        AppFolder {
-            own: self.plan.data.with_file_name("own"),
-            former: self.plan.data.clone(),
-        }
     }
 }
 struct Computer {
@@ -335,17 +320,6 @@ fn a_new_version_that_reaches_the_server_stays() {
     assert_eq!(read::<Last>(&folder.last()), Some(last));
     let left = |version: &str| beside(data, &format!("-before-{version}")).exists();
     assert!(!left("0.0.9") && !left("0.0.10") && left("0.0.11") && left("0.0.12"));
-
-    // Now it is decided, and the data may get their new name with everything beside them.
-    let folders = computer.fake.folders();
-    let moved = former::go(&folders, &Quiet);
-    assert_eq!((&moved.data, moved.problem), (&folders.own, None));
-    let own = fs::read_to_string(folders.own.join("state")).unwrap();
-    assert_eq!(own, "changed");
-    for beside_it in ["-before-0.0.11", "-before-0.0.12", "-updates"] {
-        assert!(beside(&folders.own, beside_it).exists());
-    }
-    assert!(!folder.0.exists() && !data.exists());
 }
 
 #[test]
@@ -376,7 +350,6 @@ fn anything_else_brings_the_version_before_back_with_its_data() {
             assert_eq!(computer.log()[1..], log);
             assert_eq!(*computer.fake.app.borrow(), "old");
             assert_eq!(computer.state(), "before");
-            assert!(!computer.fake.folders().own.exists());
             assert!(!beside(&computer.fake.plan.data, "-before-0.0.12").exists());
             assert!(!beside(&computer.fake.plan.data, "-not-used").exists());
         }

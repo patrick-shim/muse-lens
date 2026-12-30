@@ -8,7 +8,7 @@ impl Config {
     }
     pub fn token(&self) -> Result<Option<String>> {
         if self.keyed {
-            return Ok(Some(former::caption_key(&self.account())?));
+            return Ok(Some(caption_key(&self.account())?));
         }
         if matches!(self.wire(), "openai" | "claude" | "foundry") {
             return Err("missing key".into());
