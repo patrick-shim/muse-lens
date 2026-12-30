@@ -2,28 +2,29 @@
   "name": "MuseLens",
   "repository": "patrick-shim/muse-lens",
   "branch": "main",
-  "stage": "0.00.56",
+  "stage": "0.00.57",
   "client": {
-    "version": "0.00.55",
-    "build": 224,
+    "version": "0.00.57",
+    "build": 226,
     "contract": {
       "number": 1,
       "accepts_from": 1
     },
     "asks_below": 164,
     "notes": [
-      "수집을 쉬고 있어도 서버의 컴퓨터 목록에 지금 버전이 보입니다."
+      "받는 시간과 일정을 서버의 시간대로 보여 줍니다. 한국에서 쓰는 화면은 그대로입니다."
     ]
   },
   "server": {
-    "version": "0.00.56",
-    "build": 225,
+    "version": "0.00.57",
+    "build": 226,
     "contract": {
       "number": 1,
       "accepts_from": 1
     },
     "notes": [
-      "빈 컴퓨터에 서버를 명령 둘로 처음 설치합니다. muselens-ops prepare가 설정, 비밀번호, DB와 기본 설정을 스스로 만들고, 시간대를 고르게 합니다."
+      "받는 시간, 일정과 오늘의 수를 설치할 때 고른 시간대로 셉니다.",
+      "자동 업데이트와 매일 백업의 등록을 muselens-ops units 한 번으로 합니다."
     ]
   },
   "database": {

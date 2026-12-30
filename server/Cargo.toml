@@ -3,7 +3,7 @@ members = ["crates/core", "crates/postgres", "crates/http", "crates/media", "cra
 resolver = "3"
 
 [workspace.package]
-version = "0.0.56"
+version = "0.0.57"
 edition = "2024"
 rust-version = "1.90"
 license = "AGPL-3.0-only"
