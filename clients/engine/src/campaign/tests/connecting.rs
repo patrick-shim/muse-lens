@@ -333,6 +333,21 @@ async fn an_encrypted_request_goes_on_only_with_the_same_server() {
     }
 }
 
+/// The digits on this screen are no longer those of the server then.
+#[tokio::test]
+async fn a_request_ends_when_its_server_goes_back_while_it_waits() {
+    let (world, door) = World::encrypted().await;
+    world.desk().answers = "waiting";
+    let changes = async {
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        door.goes_back();
+    };
+    let ((digits, ended), ()) = tokio::join!(world.asks(true), changes);
+    assert!(digits.is_some());
+    assert_eq!(ended.unwrap_err().kind, Kind::ConnectionExpired);
+    assert!(!world.waits());
+}
+
 /// The app is closed while it waits, or the computer goes out between two files.
 #[tokio::test]
 async fn an_app_that_starts_again_goes_on_with_the_same_request() {

@@ -371,6 +371,10 @@ async fn answered(request: &Request, pipe: &NativePipe, shown: &mut bool) -> Res
             .ask(Method::GET, &format!("{PATH}/{id}"), None, None, read)
             .await
         {
+            // The owner of the server sees other digits now, or none, whatever is shown here.
+            Err(error) if error.kind == Kind::Transport && request.lost_its_server().await => {
+                return Err(Error::new(Kind::ConnectionExpired));
+            }
             // The server starts again, or the network is away for a moment.
             Err(error) if matches!(error.kind, Kind::Transport | Kind::Service | Kind::Busy) => {
                 None

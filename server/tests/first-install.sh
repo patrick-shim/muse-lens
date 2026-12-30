@@ -135,6 +135,7 @@ if [[ -n $package ]]; then
             docker compose --env-file "$home/settings/server.env" --file "$home/current/compose.unified.yaml" up --detach >&2 || true
         fail "$said"
     }
+    [[ $said == *'recovery-key --show'* ]] || fail "nothing about locking the backups: $said"
     server=$(docker ps -q --filter label=com.docker.compose.project=muselens)
     said=$(docker exec "$server" muselens server --json overview 2>&1) || fail "the first sign-in: $said"
     curl --silent --show-error --fail --insecure --tlsv1.3 --output /dev/null "https://$address:$port/healthz" || fail 'nothing is encrypted'

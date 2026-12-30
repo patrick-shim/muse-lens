@@ -44,6 +44,11 @@ impl RecoveryKey {
     }
 }
 
+/// Whether the next backup is locked. Keys that cannot be read are told by the backup itself.
+pub fn is_locking(settings: &DeploymentSettings) -> bool {
+    Keys::of(settings).is_ok_and(|keys| keys.state().locked_to.is_some())
+}
+
 fn shown(keys: &Keys) -> (Value, String) {
     let key = keys.shown().unwrap_or_default();
     let waits = keys.state().waits;

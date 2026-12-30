@@ -38,7 +38,8 @@ package/bin/muselens-ops units --home "$HOME/muselens" | sudo sh                
 ```
 
 Then open the address that
-`prepare` told and sign in. The apps ask for a connection there.
+`prepare` told and sign in. The apps ask for a connection there. `install` also says how to
+[lock the backups](#locking-the-backups).
 
 `prepare` makes
 
@@ -555,6 +556,7 @@ muselens-ops … recovery-key                        # whether they are, and wit
 - The key also lies in `recovery-keys.json` beside `operator.env`, so the server restores without
   asking for it. When that computer is lost, only the key that you kept opens the backups. **Without
   it nobody can.** The zip with the settings on the NAS therefore leaves it out.
+- Until then the screen of the server says beside the last backup that it is not locked.
 - Nothing is locked before `--saved`. Backups from before stay as they are and can still be read.
 - A locked backup of an installed server also holds its settings and secrets, locked with the same key, so
   one copy of a backup and the key are enough [for another computer](#a-server-computer-that-is-lost).

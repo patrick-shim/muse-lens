@@ -12,6 +12,8 @@ use muselens_postgres::archive::part_facts::PartFacts;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Backup {
     Done(Timestamp),
+    /// The same without a lock: nobody kept the recovery key yet.
+    Open(Timestamp),
     /// It runs and has not made one yet.
     First,
     Unknown,
@@ -65,6 +67,7 @@ fn shape(part: HealthPart, facts: &Facts, now: DateTime<Utc>) -> (Shape, u64, Op
         },
         HealthPart::Backup => match &facts.backup {
             Backup::Done(at) => (Shape::BackupDone, 0, Some(at.clone())),
+            Backup::Open(at) => (Shape::BackupOpen, 0, Some(at.clone())),
             Backup::First => plain(Shape::BackupFirst),
             Backup::Unknown => plain(Shape::BackupUnknown),
         },
@@ -162,6 +165,11 @@ mod tests {
         assert_eq!(all.len(), 5);
         assert!(all.iter().all(|part| part.tone == HealthTone::Ok));
         assert!(of(&all, HealthPart::Server).1.contains("1,234GB"));
+        let mut open = facts(now);
+        open.backup = Backup::Open(now.into());
+        let all = parts(&open, &[], now);
+        let (tone, text) = of(&all, HealthPart::Backup);
+        assert!(tone == HealthTone::Ok && text.contains("recovery-key"));
         assert_eq!([grouped(0), grouped(1234567)], ["0", "1,234,567"]);
         let certificate = [found(ProblemKind::DatabaseCertificate)];
         let all = parts(&facts(now), &certificate, now);
