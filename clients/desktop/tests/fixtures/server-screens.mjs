@@ -106,9 +106,18 @@ async function run() {
   assert.ok(windows().length === 1 && windows()[0].isVisible());
   await shows('nobody');
 
-  // And the key that this one had is refused from then on.
+  // An update of the server fails, and the version before it is back. Then the browser shows it.
   await close(server);
+  answer = { status: 200, body: { address: 'http://192.168.0.10:8081', key: null } };
+  await reach("void (location.href = '/app/gallery')");
+  await shows('이전 버전으로 돌아가');
+  assert.deepEqual(opened, [], 'no browser opens by itself');
+  await screens.open('gallery');
+  assert.deepEqual([opened.splice(0), windows().length], [['http://192.168.0.10:8081/app/gallery'], 0]);
+
+  // And the key that this one had is refused from then on.
   server = await serve(own, port);
+  answer = good(other.hash);
   const now = heard.length;
   await screens.open('settings');
   await shows('다시 연결하는 중');

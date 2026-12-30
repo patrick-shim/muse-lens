@@ -14,9 +14,14 @@ const AGAIN = 5_000;
 const LEFT_ALONE = 30 * 60_000;
 /** A page that was left for another one, or became a file to save. */
 const ABORTED = -3;
-const WAITING = `data:text/html;charset=utf-8,${encodeURIComponent(
-  '<!doctype html><html lang="ko"><meta name="color-scheme" content="light dark"><title>.</title><body style="display:grid;place-items:center;height:100vh;margin:0;font:16px system-ui"><p role="status">서버에 닿지 않습니다. 다시 연결하는 중입니다.</p>',
-)}`;
+const note = (text: string) =>
+  `data:text/html;charset=utf-8,${encodeURIComponent(
+    `<!doctype html><html lang="ko"><meta name="color-scheme" content="light dark"><title>.</title><body style="display:grid;place-items:center;height:100vh;margin:0;font:16px system-ui"><p role="status">${text}</p>`,
+  )}`;
+const WAITING = note('서버에 닿지 않습니다. 다시 연결하는 중입니다.');
+/** An update of the server failed, and the version before it is back. */
+const WENT_BACK = note('서버가 이전 버전으로 돌아가 이 창에서는 쓸 수 없습니다. 앱에서 다시 여시면 브라우저로 열립니다.');
+const isNote = (url: string) => url === WAITING || url === WENT_BACK;
 
 type Place = { address: string; key: string | null };
 export type ServerScreensNeeds = Omit<PresenceNeeds, 'signingIn'> & {
@@ -66,7 +71,7 @@ export class ServerScreens {
     const answer = await this.#ask();
     const place = placeIn(answer);
     if (!place) return answer;
-    // A server that cannot encrypt is as it was before: a page of the browser.
+    // A server from before, or one that went back, is as it was: a page of the browser.
     if (place.address.startsWith('http:')) {
       this.#window?.destroy();
       await shell.openExternal(new URL(`/app/${name}`, place.address).href);
@@ -134,7 +139,7 @@ export class ServerScreens {
     pages.setPermissionRequestHandler((_contents, _permission, done) => done(false));
     pages.setPermissionCheckHandler(() => false);
     pages.setSpellCheckerLanguages([]);
-    pages.webRequest.onBeforeRequest(({ url }, done) => done({ cancel: !this.#ours(url) && url !== WAITING }));
+    pages.webRequest.onBeforeRequest(({ url }, done) => done({ cancel: !this.#ours(url) && !isNote(url) }));
     // The engine goes straight to the server, too.
     await pages.setProxy({ mode: 'direct' });
     return pages;
@@ -171,10 +176,10 @@ export class ServerScreens {
       return { action: 'deny' };
     });
     for (const name of ['will-navigate', 'will-redirect'] as const) contents.on(name as 'will-navigate', (event) => this.#ours(event.url) || event.preventDefault());
-    contents.on('did-fail-load', (_event, code, _words, url, isPage) => isPage && code !== ABORTED && url !== WAITING && this.#away(url));
+    contents.on('did-fail-load', (_event, code, _words, url, isPage) => isPage && code !== ABORTED && !isNote(url) && this.#away(url));
     contents.on('render-process-gone', (_event, { reason }) => reason === 'clean-exit' || this.#away(this.#wanted));
     contents.on('did-navigate', (_event, url) => {
-      if (url === WAITING) return;
+      if (isNote(url)) return;
       // Nothing leads back to the page that waited.
       if (this.#timer) {
         contents.navigationHistory.clear();
@@ -195,11 +200,11 @@ export class ServerScreens {
   }
 
   /** The page comes back by itself once the server answers. */
-  #away(url: string) {
+  #away(url: string, says = WAITING) {
     if (!this.#window) return;
     if (!this.#timer) this.#needs.noted('server_screen_away');
     const { webContents } = this.#window;
-    if (webContents.getURL() !== WAITING) webContents.loadURL(WAITING).catch(() => undefined);
+    if (webContents.getURL() !== says) webContents.loadURL(says).catch(() => undefined);
     this.#wanted = url;
     clearTimeout(this.#timer);
     this.#timer = setTimeout(() => void this.#again(), this.pause);
@@ -209,7 +214,7 @@ export class ServerScreens {
     // Nobody waits for it behind a window that was put away.
     const place = this.#presence?.isOpen ? placeIn(await this.#ask()) : undefined;
     if (!this.#window) return;
-    if (!place?.address.startsWith('https:')) return this.#away(this.#wanted);
+    if (!place?.address.startsWith('https:')) return this.#away(this.#wanted, place ? WENT_BACK : WAITING);
     await this.#windowAt(place);
     const { pathname, search } = new URL(this.#wanted);
     this.#load(new URL(pathname + search, place.address).href);
