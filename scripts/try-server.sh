@@ -227,7 +227,7 @@ answers() { # Up to three minutes for one that still starts, for example after a
         sleep 5
     done
 }
-# Not at every trial: the daily run keeps seven, and many would remove those. A backup is whole once
+# Not at every trial: only the newest seven of these are kept. A backup is whole once
 # its manifest is there, whoever made it.
 saved() {
     local folder last recent
@@ -239,7 +239,9 @@ saved() {
         return
     fi
     echo "The last backup: ${last:-none}. A new one is made."
-    operate backup --scheduled
+    local kind=--scheduled # A program from before this kind knows only this one.
+    [[ $(operate backup --help 2>/dev/null) != *--before-update* ]] || kind=--before-update
+    operate backup $kind
 }
 before_change() { # A program from before this kind of backup makes one by hand.
     local kind=''

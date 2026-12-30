@@ -1,7 +1,6 @@
 {
   "name": "MuseLens",
   "short_name": "MuseLens",
-  "lang": "ko",
   "id": "/app/progress",
   "start_url": "/app/progress",
   "scope": "/",

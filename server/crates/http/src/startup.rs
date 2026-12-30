@@ -164,7 +164,7 @@ pub async fn api_application(
     let app_settings: Arc<dyn AppSettingsStore> = Arc::new(
         pg::computers::app_settings::AppSettingsRepository::new(pool.clone()),
     );
-    tokio::spawn(crate::speech::follow(Arc::clone(&app_settings)));
+    crate::speech::begin(Arc::clone(&app_settings)).await;
     let (board, hears) = pg::computers::board::SharedBoard::new(pool.clone());
     tokio::spawn(hears);
     let board = Arc::new(board);
@@ -320,7 +320,7 @@ async fn administration(
     let app_settings: Arc<dyn AppSettingsStore> = Arc::new(
         pg::computers::app_settings::AppSettingsRepository::new(pool.clone()),
     );
-    tokio::spawn(crate::speech::follow(Arc::clone(&app_settings)));
+    crate::speech::begin(Arc::clone(&app_settings)).await;
     let (board, hears) = pg::computers::board::SharedBoard::new(pool.clone());
     tokio::spawn(hears);
     let board = Arc::new(board);

@@ -180,6 +180,7 @@ async fn first_backup(settings: &DeploymentSettings) -> Result<()> {
         verify: None,
         scheduled: true,
         before_change: false,
+        before_update: false,
         rehearse: None,
     };
     // This command has one answer, which comes at its end.

@@ -74,6 +74,8 @@ export class Captions {
   #running = false;
   #loop;
   said = '';
+  /** Photos, by id, for which the owner wrote a caption or wanted another one: these have more than one. */
+  byOwner = new Set();
   constructor(app) { this.#app = app; }
 
   /**
@@ -111,7 +113,7 @@ export class Captions {
         AND EXISTS (SELECT FROM photo_locations l WHERE l.file_id=p.id AND l.state='retained')`);
       return Number(n) === 0;
     }, 2000);
-    const twice = await server.rows('SELECT file_id FROM captions GROUP BY file_id HAVING count(*)>1');
+    const twice = (await server.rows('SELECT file_id FROM captions GROUP BY file_id HAVING count(*)>1')).filter(({ file_id: id }) => !this.byOwner.has(id));
     if (twice.length) throw new Error(`${twice.length} photos got more than one caption`);
   }
   /** Ends it in the middle of a photo. It is started again. */

@@ -151,7 +151,6 @@
   "translated": {
     "in": ["clients/desktop/src/", "server/crates/cli/src/", "server/crates/core/src/", "server/crates/http/src/", "server/crates/ops/src/", "server/crates/postgres/src/", "server/crates/terminal/src/", "server/web/src/", "ui/src/"],
     "but": [
-      { "file": "server/web/src/phone/worker/worker.ts", "why": "It has no catalog. The server writes what it shows, and this is its last resort." },
       { "file": "clients/desktop/src/shared/release.ts", "why": "The notes of a version are written in release.json." },
       { "file": "server/crates/core/src/base/security/report.rs", "why": "It looks for secrets behind Korean words, too." },
       { "file": "server/crates/core/src/contracts/logs.rs", "why": "The version of a trial has a Korean word behind it." }

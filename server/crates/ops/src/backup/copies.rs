@@ -1,5 +1,5 @@
-//! The second place of the scheduled backups and of those from before a change of the database,
-//! usually a share of the NAS.
+//! The second place of the scheduled backups and of those from before a change of the database
+//! or an update of the server, usually a share of the NAS.
 //!
 //! It is another disk with rules of its own: a share may give every file the same owner and
 //! mode and know no hard links. So a copy is proven by its content alone: it is written under
@@ -12,7 +12,7 @@
 //! things. Nothing outside of the one folder is read, and in it only what has our names.
 use std::{
     cmp::Reverse,
-    collections::BTreeSet,
+    collections::{BTreeSet, HashSet},
     fs::File,
     io::{self, Read, Write},
 };
@@ -69,7 +69,8 @@ pub struct Copy {
 }
 #[derive(Debug, Default, Serialize)]
 pub struct Copied {
-    /// The scheduled ones, then those from before a change, each newest first.
+    /// The scheduled ones, those from before a change, then those from before an update, each
+    /// newest first.
     pub copies: Vec<Copy>,
     pub added: usize,
     pub removed: usize,
@@ -232,11 +233,7 @@ impl Copies {
         let sources = self.sources(first)?;
         let mut all: BTreeSet<&str> = copies.iter().map(|copy| copy.name.as_str()).collect();
         all.extend(sources.iter().map(String::as_str));
-        let mut kept = BTreeSet::new();
-        for kind in Kind::ALL {
-            let same = |name: &&str| Kind::of(name, &self.database) == Some(kind);
-            kept.extend(all.iter().rev().copied().filter(same).take(self.keep));
-        }
+        let kept = self.staying(all.iter().rev().copied());
         let same = |name: &str| {
             let size = std::fs::metadata(first.path().join(name)).map_or(0, |file| file.len());
             copies
@@ -248,6 +245,17 @@ impl Copies {
             .filter(|name| kept.contains(name.as_str()) && !same(name))
             .cloned()
             .collect())
+    }
+
+    /// Which of these sets stay, all of them newest first.
+    fn staying<'a>(&self, sets: impl Iterator<Item = &'a str> + Clone) -> HashSet<&'a str> {
+        let of = |kind: Kind| {
+            let same = sets
+                .clone()
+                .filter(move |name| Kind::of(name, &self.database) == Some(kind));
+            kind.staying(&self.database, same, self.keep)
+        };
+        Kind::ALL.into_iter().flat_map(of).collect()
     }
 
     fn look(&self) -> Result<(&'static str, Vec<Copy>, Vec<String>)> {
@@ -281,17 +289,18 @@ impl Copies {
         done.copies = second.copies(self)?;
         // Only now, so that a failed copy leaves every older one in place.
         second.marked()?;
-        for kind in Kind::ALL {
-            let mut same = 0;
-            let old = done.copies.extract_if(.., |copy| {
-                same += usize::from(Kind::of(&copy.name, &self.database) == Some(kind));
-                same > self.keep && Kind::of(&copy.name, &self.database) == Some(kind)
-            });
-            for old in old.collect::<Vec<_>>() {
-                second.remove_set(&old.name)?;
-                done.removed += 1;
-            }
+        let staying = self.staying(done.copies.iter().map(|copy| copy.name.as_str()));
+        let old: Vec<String> = done
+            .copies
+            .iter()
+            .map(|copy| copy.name.clone())
+            .filter(|name| !staying.contains(name.as_str()))
+            .collect();
+        for name in &old {
+            second.remove_set(name)?;
+            done.removed += 1;
         }
+        done.copies.retain(|copy| !old.contains(&copy.name));
         Ok(done)
     }
 

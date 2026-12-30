@@ -17,9 +17,11 @@ use crate::{
 };
 use muselens_core::{
     Error, Result,
+    computers::app_settings::{AppSettingsStore, LANGUAGE},
     services::control::{ArchiveRegistration, Archives, Configurations},
     setup::configuration::{ValidatedConfiguration, default_configuration},
 };
+use muselens_language::spoken;
 use muselens_postgres::{
     archive::archives::ArchiveRegistryRepository,
     base::{
@@ -27,6 +29,7 @@ use muselens_postgres::{
         provisioning::Administrator,
         setup,
     },
+    computers::app_settings::AppSettingsRepository,
     profiles::configurations::ConfigurationRepository,
 };
 use serde::Serialize;
@@ -266,6 +269,9 @@ impl Beginning {
                     .await?;
                 configurations.activate_config(first.id, ACTOR).await?;
             }
+            AppSettingsRepository::new(pool.clone())
+                .settle(LANGUAGE, &spoken().name().into(), ACTOR)
+                .await?;
             let archives = ArchiveRegistryRepository::new(pool.clone());
             if archives.list_server_archives().await?.is_empty() {
                 let archive = ArchiveRegistration {

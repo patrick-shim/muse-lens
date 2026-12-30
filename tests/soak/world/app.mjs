@@ -75,11 +75,11 @@ export class App {
     Object.assign(this.#env, { MUSELENS_HELPERS: helpers, MUSELENS_RESOURCES: processing });
   }
   /** Another version takes its place, as the updater does it: the app ends, its files change, it begins again. */
-  async update(version) {
+  async update(version, how) {
     await this.quit();
     await until('the end of the app', 60, () => !existsSync(this.#control) || !this.#runs(), 200);
     this.#install(version);
-    await this.start({ updated: true });
+    await this.start({ ...how, updated: true });
   }
 
   /** How a command ended and what it said: { code, answers }. */
@@ -173,11 +173,16 @@ export class App {
    * asks once more, as they would. It gives back what the owner had to be told, if anything.
    */
   async settle(account) {
-    const { code, answers } = await this.#end(['wait']);
-    if (code === 0) return undefined;
-    this.hands.push(answers.at(-1)?.error?.code ?? 'unknown');
+    const why = await this.stands();
+    if (!why) return undefined;
+    this.hands.push(why.error?.code ?? 'unknown');
     await this.finish('collect', account);
-    return answers.at(-1);
+    return why;
+  }
+  /** Waits for the end of the work, and gives back what the app said if it stands still instead. */
+  async stands() {
+    const { code, answers } = await this.#end(['wait']);
+    return code === 0 ? undefined : answers.at(-1) ?? {};
   }
   quit() { return this.ask(['quit']); }
   get #control() { return join(this.data, 'Operations', 'Control', 'control.json'); }

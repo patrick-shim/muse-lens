@@ -2,31 +2,40 @@
   "name": "MuseLens",
   "repository": "patrick-shim/muse-lens",
   "branch": "main",
-  "stage": "0.00.73",
+  "stage": "0.00.80",
   "client": {
-    "version": "0.00.73",
-    "build": 239,
+    "version": "0.00.80",
+    "build": 241,
     "contract": {
       "number": 2,
       "accepts_from": 1
     },
     "asks_below": 164,
     "notes": [
-      "앱과 명령의 언어를 한국어와 영어 가운데 고를 수 있습니다(설정, 또는 muselens app language en). 고르지 않으면 한국어입니다."
+      "새로 설치하면 영어로 시작합니다. 이미 쓰던 앱과 서버는 한국어 그대로이고, 설정의 언어에서 바꿀 수 있습니다."
+    ],
+    "notes_en": [
+      "New installations begin in English. Apps and servers that you already use stay Korean until you change the language in Settings."
     ]
   },
   "server": {
-    "version": "0.00.73",
-    "build": 239,
+    "version": "0.00.80",
+    "build": 241,
     "contract": {
       "number": 2,
       "accepts_from": 2
     },
     "notes": [
-      "서버 화면을 앱과 같은 모양 하나로 새로 만들었습니다. 모든 화면에 같은 메뉴, 지금 있는 자리, 뒤로와 앞으로, 그리고 화면과 설정과 프로필을 찾는 칸이 있습니다.",
-      "설정은 쉬운 선택이 먼저 보이고, 자세한 것은 한 단계 안에 있습니다. 예전 관리 화면의 주소는 새 화면으로 이어집니다.",
-      "서버 화면과 로그인 화면을 한국어나 영어로 볼 수 있고, 앱의 언어를 모든 컴퓨터에 한 번에 정할 수 있습니다(설정의 앱).",
-      "집과 VPN에서만 닿는 바깥 주소라면 모든 화면을 거기서도 열 수 있습니다(MUSELENS_ADMIN_OPENS_ALL)."
+      "새로 설치하면 영어로 시작합니다. 이미 쓰던 앱과 서버는 한국어 그대로이고, 설정의 언어에서 바꿀 수 있습니다.",
+      "여러 번 받지 못한 새 포스트 하나 때문에 수집이 끝나지 않던 문제를 고쳤습니다. 하루 넘게 세 번 미룬 포스트는 건너뛰고, 다음 수집 때 다시 받아 봅니다.",
+      "새 버전을 설치하기 전의 백업이 매일의 백업을 밀어내지 않습니다.",
+      "GitHub의 안내서와 새 버전의 설명을 영어와 한국어로 볼 수 있습니다."
+    ],
+    "notes_en": [
+      "New installations begin in English. Apps and servers that you already use stay Korean until you change the language in Settings.",
+      "One new post that failed every time no longer keeps a collection from ending. A post put off three times over a day is skipped and tried again next time.",
+      "Backups made before a new version no longer push out the daily ones.",
+      "The guide on GitHub and what is new in a version are written in English and Korean."
     ]
   },
   "database": {

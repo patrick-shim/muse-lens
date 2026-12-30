@@ -105,6 +105,7 @@ impl World {
             build: app,
             commit: COMMIT.into(),
             notes: vec!["새 버전".into()],
+            notes_en: vec!["A new version".into()],
             asks_below: 0,
             database: database.into(),
             contract: Default::default(),
@@ -113,6 +114,7 @@ impl World {
                 version: format!("0.02.{}", server - 160),
                 build: server,
                 notes: vec!["새 서버".into()],
+                notes_en: vec!["A new server".into()],
                 contract: Default::default(),
             }),
             packages,
@@ -344,6 +346,7 @@ async fn a_release_may_raise_only_the_server_or_only_the_app() {
     let next = world.pass().await.next.unwrap();
     assert_eq!((next.version.as_str(), next.build), ("0.02.2", 162));
     assert_eq!(next.notes, ["새 서버"]);
+    assert_eq!(next.notes_en, ["A new server"]);
     world.machine().busy = false;
     let status = world.pass().await;
     assert_eq!(

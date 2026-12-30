@@ -64,7 +64,7 @@ wait_for() { # text, how often it has been there
 }
 ended() { code=0; wait "$running" || code=$?; exec 3>&-; }
 type_in() { sleep 0.3; printf '%s' "$1" >&3; }
-question='[y/N]' key_question='Enter를 누르세요' end_question='마지막 여섯 글자를 적으세요'
+question='[y/N]' key_question='Press Enter once you have kept it' end_question='Type the last six characters'
 
 echo '== without a terminal it only tells'
 code=0; setsid "${command[@]}" < /dev/null > "$seen" 2>&1 || code=$?

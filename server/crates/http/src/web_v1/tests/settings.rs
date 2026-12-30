@@ -36,6 +36,11 @@ impl AppSettingsStore for Fake {
     async fn overview(&self) -> Result<SettingsOfComputers> {
         Ok(app_settings::overview(Set::new(), Vec::new()))
     }
+    async fn settle(&self, name: &str, value: &Value, actor: &str) -> Result<()> {
+        let call = format!("settle {name} {value} {actor}");
+        self.calls.lock().unwrap().push(call);
+        Ok(())
+    }
     async fn set(
         &self,
         place: Place,

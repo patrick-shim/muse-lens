@@ -171,6 +171,25 @@ fn manual_backups_and_unrelated_entries_are_never_touched_or_counted() {
 }
 
 #[test]
+fn an_update_removes_only_older_sets_of_updates() {
+    let (_temporary, directory) = directory();
+    let nights = full(&directory);
+    let updates: Vec<_> = (0..4)
+        .map(|step| {
+            let at = Utc::now() - Duration::seconds(step);
+            write_set(&directory, Kind::BeforeUpdate.name(database(), at), at)
+        })
+        .collect();
+    assert_eq!(retain_newest(&directory, &updates[0], 2).unwrap(), 0);
+    assert!(nights.iter().all(complete));
+    let left: Vec<_> = updates.iter().map(complete).collect();
+    assert_eq!(left, [true, true, false, false]);
+    // And a night none of the updates.
+    retain_newest(&directory, &nights[0], 1).unwrap();
+    assert!(updates[..2].iter().all(complete) && !complete(&nights[1]));
+}
+
+#[test]
 fn a_manual_backup_cannot_start_retention() {
     let (_temporary, directory) = directory();
     let sets = full(&directory);

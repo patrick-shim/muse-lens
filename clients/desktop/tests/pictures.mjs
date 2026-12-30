@@ -1,6 +1,7 @@
 // Pictures of the collect screen in every state, drawn by the real screens from invented data.
 // node tests/pictures.mjs <folder> [state ...]
 // First, as it may stop the clock.
+import '../../../ui/tests/korean.mjs';
 import { all, screenOf } from './fixtures/screen.mjs';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';

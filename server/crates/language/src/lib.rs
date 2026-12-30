@@ -34,8 +34,10 @@ impl Language {
 
 /// Chooses the language of a program from the start, for example of the tests.
 pub const VARIABLE: &str = "MUSELENS_LANGUAGE";
-/// Without a choice. English takes its place once every text is translated.
-pub const DEFAULT: Language = Language::Korean;
+/// Without a choice.
+pub const DEFAULT: Language = Language::English;
+/// What everything spoke before there was a choice. Whoever used it then keeps it.
+pub const BEFORE: Language = Language::Korean;
 
 /// What the environment of this program asks for.
 pub fn asked() -> Option<Language> {

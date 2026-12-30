@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { APP_SETTINGS, type AppSettingName } from '../../../../../server/generated/app-settings';
 import type { AppSettings as Answer, AppSettingsChange, AppSettingWish, CaptionComputers } from '../../../../../server/generated/web-v1';
-import { speak } from '../../../../../ui/src/words/language';
+import { BEFORE, FIRST, speak } from '../../../../../ui/src/words/language';
 import type { AppView } from '../../shared/view';
 import { modelName, ownAddress } from '../../host/base/chosen';
 import { ticks } from '../../host/base/ticks';
@@ -38,7 +38,7 @@ function isCaptionComputers(value: unknown): value is CaptionComputers {
   );
 }
 
-const DEFAULTS = Object.fromEntries(NAMES.map((name) => [name, APP_SETTINGS[name].default])) as unknown as AppSettingValues;
+const DEFAULTS = { ...Object.fromEntries(NAMES.map((name) => [name, APP_SETTINGS[name].default])), language: FIRST } as unknown as AppSettingValues;
 
 /** The names on the screen, which are also those of the files from before the server had them. */
 const SHOWN = {
@@ -56,6 +56,8 @@ export const shown = (values: AppSettingValues = DEFAULTS) =>
 
 /** The versions that kept them in those files began with these. */
 const DEFAULTS_BEFORE: AppSettingValues = { ...DEFAULTS, auto_resume: false };
+/** Whether a version without a language wrote it. A new app has nothing yet. */
+const withoutLanguage = (kept: Fields) => Object.entries(kept).some(([name, value]) => name !== 'language' && value !== undefined) && kept['language'] === undefined;
 
 /** What the versions kept in two files before the server had it. The first is also `Own`'s. */
 export function settingsBefore(own: string, preferences: string): Fields {
@@ -89,7 +91,10 @@ export const SETTINGS = 'settings.json';
 /** The language that was kept last. The file is only looked at, as nobody can be told yet of one that is damaged. */
 export function keptLanguage(path: string): AppSettingValues['language'] | undefined {
   try {
-    const held: unknown = JSON.parse(readFileSync(path, 'utf8')).settings.language.value;
+    const { settings }: Fields = JSON.parse(readFileSync(path, 'utf8'));
+    if (!isFields(settings)) return undefined;
+    if (withoutLanguage(settings)) return BEFORE;
+    const held = isFields(settings['language']) && settings['language']['value'];
     return APP_SETTINGS.language.values.find((known) => known === held);
   } catch {
     return undefined;
@@ -136,6 +141,7 @@ export class AppSettings {
     };
     const kept = path ? readSmall(path, told) : {};
     if (isFields(kept.settings)) {
+      if (withoutLanguage(kept.settings)) this.#set('language', BEFORE, false);
       for (const [name, held] of Object.entries(kept.settings)) if (isFields(held)) this.#set(name, held.value, held.own === true);
       if (isFields(kept.unsent))
         for (const [name, wish] of Object.entries(kept.unsent))
@@ -150,6 +156,7 @@ export class AppSettings {
       return;
     }
     const before = earlier();
+    if (withoutLanguage(before)) this.#set('language', BEFORE, false);
     // Nobody can tell a default that was chosen from one that was never touched.
     for (const [name, setting] of Object.entries(SHOWN)) if (before[name] !== DEFAULTS_BEFORE[setting]) this.#set(setting, before[name], true);
     if (this.#own.size) this.#write();

@@ -2,6 +2,7 @@
 // once it is put back in place of the data folder. Invented files in the temporary folder;
 // no app starts. Windows, where the engine is strict about who may open the folder.
 //   node tests/going-back.mjs <muselens-engine.exe>
+import '../../../ui/tests/korean.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';

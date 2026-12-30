@@ -1020,8 +1020,10 @@ export interface NextRelease {
   build: number;
   /** It changes the database, which is installed only after the owner agreed. */
   changes_database: boolean;
-  /** What changed, one line each. */
+  /** What changed, in Korean, one line each. */
   notes: string[];
+  /** The same in English, if the release has it. */
+  notes_en?: string[];
   version: string;
 }
 

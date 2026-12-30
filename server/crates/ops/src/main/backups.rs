@@ -6,6 +6,7 @@ pub(super) struct Wish {
     pub(super) verify: Option<PathBuf>,
     pub(super) scheduled: bool,
     pub(super) before_change: bool,
+    pub(super) before_update: bool,
     pub(super) rehearse: Option<Option<PathBuf>>,
 }
 
@@ -15,6 +16,29 @@ fn tell_damaged(sets: &[String]) {
             event = "backup_sets_damaged",
             damaged = sets.len(),
             "Scheduled sets are damaged here and were not copied"
+        );
+    }
+}
+/// What was left in place beside the new one.
+fn tell_kept(made: &backup::MadeBackup) {
+    if made.unverified_sets > 0 {
+        tracing::warn!(
+            event = "backup_sets_unverified",
+            count = made.unverified_sets,
+            "Older sets could not be verified and were kept"
+        );
+    }
+    if made.uncleared_leftovers > 0 {
+        tracing::warn!(
+            event = "backup_leftovers_kept",
+            count = made.uncleared_leftovers,
+            "Remains of interrupted runs could not be removed"
+        );
+    }
+    if !made.noted {
+        tracing::warn!(
+            event = "backup_not_noted",
+            "The server cannot see when this backup was made"
         );
     }
 }
@@ -41,6 +65,7 @@ pub(super) async fn make(settings: &DeploymentSettings, wish: Wish, out: &Out) -
         verify,
         scheduled,
         before_change,
+        before_update,
         rehearse,
     } = wish;
     if let Some(path) = rehearse {
@@ -59,26 +84,7 @@ pub(super) async fn make(settings: &DeploymentSettings, wish: Wish, out: &Out) -
             return Ok(());
         }
         let made = backup::create_scheduled(settings).await?;
-        if made.unverified_sets > 0 {
-            tracing::warn!(
-                event = "backup_sets_unverified",
-                count = made.unverified_sets,
-                "Older scheduled sets could not be verified and were kept"
-            );
-        }
-        if made.uncleared_leftovers > 0 {
-            tracing::warn!(
-                event = "backup_leftovers_kept",
-                count = made.uncleared_leftovers,
-                "Remains of interrupted runs could not be removed"
-            );
-        }
-        if !made.noted {
-            tracing::warn!(
-                event = "backup_not_noted",
-                "The server cannot see when this backup was made"
-            );
-        }
+        tell_kept(&made);
         // Its own step after the backup is whole and noted: it may take long or fail.
         if settings.backup_copy_directory.is_some() {
             let copy = backup::copies::carry(settings).await;
@@ -97,6 +103,11 @@ pub(super) async fn make(settings: &DeploymentSettings, wish: Wish, out: &Out) -
         made.path
     } else if before_change {
         let made = backup::create_before_change(settings).await?;
+        locked = Some(made.locked);
+        made.path
+    } else if before_update {
+        let made = backup::create_before_update(settings).await?;
+        tell_kept(&made);
         locked = Some(made.locked);
         made.path
     } else {

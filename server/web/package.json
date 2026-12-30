@@ -11,7 +11,7 @@
   "scripts": {
     "check": "tsc --noEmit && tsc --noEmit -p src/phone/worker",
     "build": "node scripts/build.mjs",
-    "test": "npm run check && node --test tests/*.test.mjs",
+    "test": "npm run check && node --import ../../ui/tests/korean.mjs --test tests/*.test.mjs",
     "pictures": "node scripts/build.mjs && node scripts/pictures.mjs"
   },
   "dependencies": {

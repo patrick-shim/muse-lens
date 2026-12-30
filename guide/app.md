@@ -1,62 +1,65 @@
-# 2. 앱 설치하고 첫 사진 받기
+# 2. Install the app and get your first photos
 
-[서버](server.md)가 켜져 있어야 합니다. 앱은 [가장 새 릴리스](https://github.com/patrick-shim/muse-lens/releases/latest)에서
-받습니다. 서버 화면의 **컴퓨터**에 앱을 받는 버튼이 보이면 거기서 받아도 같습니다.
+*[한국어](ko/app.md)*
 
-앱에 Apple과 Microsoft의 확인을 받은 서명이 없어, 처음 열 때 컴퓨터가 막습니다. 아래처럼 한 번 직접
-허락하면 됩니다. **꼭 위의 두 곳에서 받은 파일에만 하세요.** 다른 곳에서 받은 파일이면 지우고 다시 받으세요.
+The [server](server.md) has to be running. Get the app from the [newest release](https://github.com/patrick-shim/muse-lens/releases/latest).
+If **Computers** on the server screens has a button for getting the app, that is the same one.
 
-## Mac에 설치하기
+The app has no signature that Apple or Microsoft checked, so your computer stops it when you open it for the first
+time. You allow it once, as described below. **Only do so for a file from one of these two places.** Delete a file from anywhere
+else and get it again.
 
-1. `MuseLens-…-mac-arm64.dmg`를 열고 MuseLens를 응용 프로그램 폴더로 옮깁니다.
-2. 응용 프로그램 폴더에서 MuseLens를 엽니다. 확인할 수 없는 앱이라는 창이 뜨면 휴지통으로 옮기지 말고 닫습니다.
-3. **시스템 설정 → 개인정보 보호 및 보안**의 아래쪽에서 MuseLens 옆의 **그래도 열기**를 누르고 Mac의
-   로그인 암호를 넣습니다. 다음부터는 그냥 열립니다.
+## On a Mac
 
-**그래도 열기**는 앱을 열어 본 뒤 한 시간쯤만 보입니다. 없으면 2번부터 다시 하세요.
-([Apple의 안내](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unidentified-developer-mh40616/mac))
+1. Open `MuseLens-…-mac-arm64.dmg` and move MuseLens into the Applications folder.
+2. Open MuseLens in the Applications folder. If your Mac says that it cannot check the app, do not move it to the Trash. Close the message.
+3. Go to **System Settings → Privacy & Security**, scroll down, click **Open Anyway** next to MuseLens and enter the
+   password of your Mac. From then on it opens as any other app.
 
-## Windows에 설치하기
+**Open Anyway** is only there for about an hour after you tried to open the app. If it is missing, go back to step 2.
+([What Apple says](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unidentified-developer-mh40616/mac))
 
-1. `MuseLens-Windows-Setup.exe`를 엽니다. Intel, AMD, ARM PC 모두 같은 파일입니다.
-2. "Windows의 PC 보호" 창이 뜨면 **추가 정보**를 누르고 **실행**을 누릅니다.
-3. 설치가 끝나면 앱이 열립니다. 관리자 권한은 필요 없고, 지금 로그인한 사용자에게만 설치됩니다.
+## On Windows
 
-**실행**이 없고 **스마트 앱 컨트롤**이 막았다고 나오면 그 PC에는 바로 설치할 수 없습니다. 스마트 앱 컨트롤에는 앱
-하나만 허락하는 방법이 없고, 끄면 PC 전체의 보호가 약해집니다. 그래도 쓰려면 먼저
-[Microsoft의 안내](https://support.microsoft.com/ko-kr/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)를 읽고
-정하세요. 다른 컴퓨터에 설치하는 편이 안전합니다.
+1. Open `MuseLens-Windows-Setup.exe`. It is the same file for Intel, AMD and ARM.
+2. If "Windows protected your PC" appears, click **More info**, then **Run anyway**.
+3. The app opens when it is installed. It needs no administrator, and is installed only for the user who is signed in.
 
-## 서버에 연결하기
+If there is no **Run anyway** and **Smart App Control** blocked it, the app cannot simply be installed on that PC. Smart App
+Control has no way to allow a single app, and turning it off weakens the protection of the whole PC. If you still want to, read
+[what Microsoft says](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
+first. Installing the app on another computer is safer.
 
-1. 앱의 **연결하기**를 누르고 서버의 주소를 넣은 뒤 **연결 요청**을 누릅니다. 브라우저로 서버를 열 때 쓰는
-   주소를 그대로 넣으면 됩니다. 예: `http://192.168.0.10:8081`
-2. 앱에 여섯 자리 번호가 나옵니다.
-3. 브라우저의 서버 화면에서 **컴퓨터**를 엽니다. **같은 번호**가 보이면 **수락**을 누릅니다. 번호가 다르거나 모르는
-   컴퓨터면 거절하세요. 요청은 10분 동안 기다립니다.
+## Connect to the server
 
-연결되면 앱이 서버의 설정을 받아 옵니다. 앱에서 따로 정할 것은 없습니다.
+1. Click **Connect** in the app, enter the address of the server and click **Ask to connect**. It is the address that
+   opens the server in your browser, for example `http://192.168.0.10:8081`.
+2. The app shows a number with six digits.
+3. Open **Computers** on the server screens in your browser. If you see **the same number**, click **Accept**. Decline
+   if the number differs or you do not know the computer. A request waits for 10 minutes.
 
-## 첫 사진 받기
+Once connected, the app gets its settings from the server. There is nothing else to set up.
 
-1. **프로필 추가**를 누르고 인스타그램 계정 이름과 사진을 저장할 폴더 이름을 넣습니다.
-2. **수집**에서 그 프로필을 고르고 **새 사진 받기**를 누릅니다.
-3. 처음에는 인스타그램 로그인 화면이 앱 안에 열립니다. 직접 로그인하면 저절로 이어서 받습니다. 비밀번호는
-   인스타그램에만 가고, 앱과 서버는 저장하지 않습니다.
-4. 받은 사진은 앱의 **수집**과 서버 화면의 **갤러리**에 보이고, 사진 폴더에도 들어 있습니다.
+## Get your first photos
 
-## 알아 두면 좋은 것
+1. Click **Add a profile** and enter the name of the Instagram account and of the folder for its photos.
+2. Choose that profile in **Collection** and click **Get new photos**.
+3. The first time, the login page of Instagram opens inside the app. Sign in yourself, and the app continues. Your password
+   goes to Instagram only. The app and the server do not keep it.
+4. The photos appear in **Collection** in the app and in the **Gallery** on the server screens, and they are in the photo folder.
 
-- **천천히 받습니다.** 내 계정을 지키려고 쉬어 가며 받고, 하루에 받는 양에도 한도가 있습니다. 화면에 언제
-  이어지는지 나옵니다. **설정 → 수집**의 **하루 한도**와 **받는 시간**에서 바꿀 수 있습니다.
-- **창을 닫아도 됩니다.** 수집은 계속합니다. 메뉴 막대(Mac)나 알림 영역(Windows)의 아이콘에서 다시 열고, 완전히
-  끄려면 **종료**를 누릅니다.
-- **컴퓨터를 다시 켜도 이어서 받습니다.** 컴퓨터에 로그인하면 앱이 저절로 켜져 하던 수집을 이어서 합니다. 덮개를
-  닫았다 열어도 같습니다. **일시정지**한 수집은 **계속**을 누를 때까지 그대로 둡니다. 원하지 않으면 **설정 →
-  수집**에서 끕니다.
-- **사람이 있는 사진만 저장합니다.** 기준은 **설정**에서 바꾸고, 저장하지 않은 사진도 거기서 다시 볼 수 있습니다.
-- **일정:** **프로필**에서 여러 프로필을 골라 정한 주기마다 받게 할 수 있습니다.
-- **캡션은 골라 쓰는 기능입니다.** 컴퓨터에 [Ollama](https://ollama.com)와 그림을 볼 수 있는 모델이 있으면 앱의
-  **캡션**에서 시작합니다. 사진마다 무엇이 찍혔는지 짧은 글을 써 줍니다.
+## Good to know
 
-다음: [돌보기](care.md)
+- **It takes its time.** To protect your account, the app rests between photos and gets only so many a day. The screen tells
+  when it continues. You can change **Daily limit** and **Collecting hours** at **Settings → Collection**.
+- **You can close the window.** The app keeps collecting. Open it again from its icon in the menu bar (Mac) or the notification
+  area (Windows). Choose **Quit** there to end it.
+- **It continues after a restart.** When you sign in to your computer, the app starts by itself and continues what it was
+  doing, just as when you open the lid again. Work that you paused waits until you click **Continue**. You can turn this off at
+  **Settings → Collection**.
+- **Only photos with people in them are saved.** You can change the rule in **Settings**, and also look at the photos that were not saved.
+- **Schedules:** choose several profiles in **Profiles** to have them collected at regular times.
+- **Captions are optional.** If a computer has [Ollama](https://ollama.com) and a model that can see pictures, start them at
+  **Captions** in the app. Each photo then gets a short text about what is in it.
+
+Next: [Look after it](care.md)

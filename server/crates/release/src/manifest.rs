@@ -76,6 +76,8 @@ pub struct ServerPart {
     pub build: i64,
     #[serde(default)]
     pub notes: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes_en: Vec<String>,
     #[serde(default)]
     pub contract: Contract,
 }
@@ -90,9 +92,12 @@ pub struct Manifest {
     /// Only grows. This number decides what is newer, never the version text.
     pub build: i64,
     pub commit: String,
-    /// What changed, in the owner's language, one line each.
+    /// What changed, in Korean, one line each.
     #[serde(default)]
     pub notes: Vec<String>,
+    /// The same in English. Nothing from before 0.00.80.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes_en: Vec<String>,
     /// Apps before this build wait for the owner's click instead of replacing themselves while
     /// nobody looks, because the system will ask the owner something afterwards.
     #[serde(default)]
@@ -107,7 +112,7 @@ pub struct Manifest {
     pub packages: Vec<Package>,
 }
 
-fn check_version(version: &str, build: i64, notes: &[String]) -> Result<()> {
+fn check_version(version: &str, build: i64, notes: [&[String]; 2]) -> Result<()> {
     let parts: Vec<_> = version.split('.').collect();
     if parts.len() != 3
         || parts
@@ -119,10 +124,10 @@ fn check_version(version: &str, build: i64, notes: &[String]) -> Result<()> {
     if !(1..=65_535).contains(&build) {
         return Err(Refused::Manifest("build"));
     }
-    if notes.len() > 20
-        || notes
-            .iter()
-            .any(|note| note.chars().count() > 200 || note.chars().any(char::is_control))
+    let fits = |note: &String| note.chars().count() <= 200 && !note.chars().any(char::is_control);
+    if notes
+        .iter()
+        .any(|notes| notes.len() > 20 || !notes.iter().all(fits))
     {
         return Err(Refused::Manifest("notes"));
     }
@@ -163,9 +168,13 @@ impl Manifest {
         if self.format != 1 {
             return Err(Refused::Manifest("format"));
         }
-        check_version(&self.version, self.build, &self.notes)?;
+        check_version(&self.version, self.build, [&self.notes, &self.notes_en])?;
         let server = self.server();
-        check_version(&server.version, server.build, &server.notes)?;
+        check_version(
+            &server.version,
+            server.build,
+            [&server.notes, &server.notes_en],
+        )?;
         // An app and a server of one release always work together.
         if behind(self.contract, server.contract).is_some() {
             return Err(Refused::Manifest("contract"));
@@ -196,6 +205,7 @@ impl Manifest {
             version: self.version.clone(),
             build: self.build,
             notes: self.notes.clone(),
+            notes_en: self.notes_en.clone(),
             contract: self.contract,
         })
     }
@@ -215,6 +225,7 @@ impl Manifest {
             }
             self.version.clone_from(&previous.version);
             self.notes.clone_from(&previous.notes);
+            self.notes_en.clone_from(&previous.notes_en);
             self.asks_below = previous.asks_below;
             self.contract = previous.contract;
         }
@@ -306,6 +317,7 @@ pub(crate) mod tests {
             build,
             commit: "a".repeat(40),
             notes: vec!["자동 업데이트".into()],
+            notes_en: vec!["Updates by itself".into()],
             asks_below: 0,
             database: "b".repeat(64),
             contract: Contract::default(),
@@ -355,6 +367,7 @@ pub(crate) mod tests {
             ("commit", "main".into()),
             ("database", "B".repeat(64).into()),
             ("notes", serde_json::json!(["one\u{1b}[2J"])),
+            ("notes_en", serde_json::json!(["one\u{1b}[2J"])),
             ("server", serde_json::json!({"version":"0.00.13","build":0})),
             ("server", serde_json::json!({"version":"13","build":162})),
             // The server gave up what this app speaks, or does not know it yet.
@@ -423,6 +436,7 @@ pub(crate) mod tests {
                 version: "8.00.00".into(),
                 build: server,
                 notes: vec![],
+                notes_en: vec![],
                 contract: Contract {
                     number: 2,
                     accepts_from: 1,

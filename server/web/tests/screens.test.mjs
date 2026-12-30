@@ -469,10 +469,11 @@ test('a new version is shown, and one that changes the database asks once', asyn
   await page.getByText('서버 0.00.12').waitFor();
   await page.getByText('DB 3').waitFor();
   await page.getByText('최신 버전입니다.').waitFor();
-  const next = { version: '0.00.13', build: 162, notes: ['갤러리 추가'], changes_database: true };
+  const next = { version: '0.00.13', build: 162, notes: ['갤러리 추가'], notes_en: ['A gallery'], changes_database: true };
   server.state.update = { ...server.state.update, state: 'waiting_for_owner', next };
   server.cut();
   await page.getByText('새 버전(0.00.13)을 설치할까요?').waitFor();
+  assert.equal(await page.getByText('갤러리 추가').count(), 1);
   assert.deepEqual(await smallTargets(page), []);
   assert.equal(await sideways(page), 0);
   await page.getByRole('button', { name: '설치', exact: true }).click();

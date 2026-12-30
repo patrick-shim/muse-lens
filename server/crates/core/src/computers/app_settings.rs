@@ -292,6 +292,9 @@ pub trait AppSettingsStore: Send + Sync {
     /// What arrives last counts. The answer is what then holds for this computer.
     async fn sent(&self, computer: Uuid, change: &AppSettingsChange) -> Result<AppSettings>;
     async fn overview(&self) -> Result<SettingsOfComputers>;
+    /// Sets a value for all computers, unless somebody ever set one there, also when it was
+    /// left to the default later.
+    async fn settle(&self, name: &str, value: &Value, actor: &str) -> Result<()>;
     /// Refused as a whole when one of the wishes is not good. The same request counts once.
     async fn set(
         &self,

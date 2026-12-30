@@ -72,6 +72,10 @@ Instagram in the app.
 The server uses six CPUs at most, or as many as this computer has: `MUSELENS_CPU_LIMIT` in
 `settings/server.env`. When the settings move to a smaller computer, lower it, as Docker refuses more.
 
+The server begins in English, or in Korean with `--language ko`. That is only the first value: the language of the
+server and its apps is the setting `language` for all computers, and that of `muselens-ops` is `MUSELENS_LANGUAGE` in
+`settings/operator.env`. A server without that line is from before there was a choice, and stays Korean.
+
 It keeps whatever it finds, so do the same again when it was cut off. It never takes over a database
 with anything in it, a container or volume of another server, or a photo folder with a strange mark. A folder
 that another server used keeps its number, and `prepare` says so: that server must not run any more.
@@ -393,7 +397,7 @@ One release is published by running the workflow
 
 Everything after a publication goes by itself. `muselens-update.timer` starts `muselens-ops update` every three minutes on
 this host. A pass finds the newest release, checks its signature, size and digest, asks the
-server to give out no new work, waits until nothing runs, makes a scheduled backup and
+server to give out no new work, waits until nothing runs, makes a backup and
 replaces the container. If the new server does not become healthy, the release before it
 runs again. Only then the apps are offered theirs. A release that changes the database
 waits until the owner agrees on the administration screen; its scripts come with it
@@ -557,12 +561,16 @@ Each is a dump of one moment with its SHA-256 and a manifest, which comes last: 
 not whole. `backup --verify` reads a set again and lets PostgreSQL list what is in it.
 `backup` makes a set that nothing removes. `backup --scheduled`, which the daily
 timer runs, names its set `<database>-scheduled-...` and, only after that set is
-verified, keeps the newest verified sets of that name, `MUSELENS_BACKUP_KEEP` or seven.
+verified, keeps the newest verified sets of that name, `MUSELENS_BACKUP_KEEP` or seven. A second set
+of a day goes before the only one of another day, so many on one day do not push out the history.
+`backup --before-update`, which the updater runs before it installs a new version, names its set
+`<database>-before-update-...` and keeps as many of those, counted apart: versions never take the
+place of a night.
 `backup --before-change`, which `scripts/try-server.sh database` and the updater run right before
 they change the database, names its set `<database>-before-change-...`. Those, manual sets, subdirectories and other files are never touched. A
-scheduled set that is incomplete, altered or from another endpoint is neither
+daily set, or one from before an update, that is incomplete, altered or from another endpoint is neither
 counted nor removed; the run reports how many there are. Each run first removes what a killed run
-left: unfinished scheduled dumps and its private working folder. What it cannot remove is reported
+left: unfinished dumps and its private working folder. What it cannot remove is reported
 and never stops a backup.
 
 ### Trying a backup
@@ -613,9 +621,10 @@ muselens-ops … recovery-key                        # whether they are, and wit
 
 A backup on the disk of the server is lost with it. `MUSELENS_BACKUP_COPY_DIR` names a folder on
 another disk, such as a share of the NAS. `backup --scheduled` then copies every scheduled set, and
-every one from before a change, that is not there yet, reads the copy again from the disk, compares its SHA-256, and gives it its name only
-then, the manifest last. After that the newest `MUSELENS_BACKUP_COPY_KEEP` sets of each of the two
-kinds stay, or fourteen: changes of the database never take the place of a night.
+every one from before a change or an update, that is not there yet, reads the copy again from the disk, compares its SHA-256, and gives it its name only
+then, the manifest last. After that the newest `MUSELENS_BACKUP_COPY_KEEP` sets of each of the three
+kinds stay, or fourteen, with the same rule for the days: neither changes of the database nor new
+versions take the place of a night.
 
 ```sh
 muselens-ops … backup-copies --mark     # once, when the share is connected

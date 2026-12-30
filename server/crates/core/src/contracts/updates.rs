@@ -46,8 +46,11 @@ pub enum UpdateProblem {
 pub struct NextRelease {
     pub version: String,
     pub build: i64,
-    /// What changed, one line each.
+    /// What changed, in Korean, one line each.
     pub notes: Vec<String>,
+    /// The same in English, if the release has it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes_en: Vec<String>,
     /// It changes the database, which is installed only after the owner agreed.
     pub changes_database: bool,
 }

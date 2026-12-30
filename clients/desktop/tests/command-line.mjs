@@ -1,6 +1,7 @@
 // Uses the built app only through `muselens`, on a desktop or under xvfb, as somebody would who
 // never sees its window. `node tests/command-line.mjs <muselens>`. In an
 // empty folder nothing is connected or collected.
+import '../../../ui/tests/korean.mjs';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';

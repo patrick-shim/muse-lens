@@ -1,6 +1,6 @@
 {
   "name": "muselens-desktop",
-  "version": "0.0.73",
+  "version": "0.0.80",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -11,7 +11,7 @@
     "check": "tsc --noEmit && oxlint --deny-warnings src/main/main.ts src/main/preload.cts src/renderer/main.tsx && npm run --silent functions",
     "functions": "cd ../.. && oxlint --config functions.oxlintrc.json --disable-nested-config clients/desktop/src ui/src server/web/src",
     "build": "node scripts/build.mjs",
-    "test": "npm run check && node scripts/build.mjs && node --test tests/*.test.mjs tests/host/*.test.mjs",
+    "test": "npm run check && node scripts/build.mjs && node --import ../../ui/tests/korean.mjs --test tests/*.test.mjs tests/host/*.test.mjs",
     "test:app": "node scripts/build.mjs && node tests/real.mjs",
     "start": "node scripts/build.mjs && electron ."
   },

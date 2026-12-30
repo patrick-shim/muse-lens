@@ -1,42 +1,45 @@
-# 3. 돌보기
+# 3. Look after it
 
-평소에는 할 일이 없습니다. 서버와 앱은 스스로 새 버전으로 바뀌고, 매일 백업합니다. 문제가 있으면 서버의
-**진행 상황**과 앱의 **상태**에 까닭과 할 일이 나옵니다.
+*[한국어](ko/care.md)*
 
-아래의 명령은 서버의 터미널에서, 서버를 설치한 계정으로 합니다.
+Usually there is nothing to do. The server and the apps change to new versions by themselves and make a backup every day. If
+something is wrong, **Overview** on the server screens and **Status** in the app tell you why and what to do.
 
-## 업데이트
+Type the commands below in a terminal of the server, with the account that installed it.
 
-- **서버**는 몇 분마다 새 버전을 찾습니다. 진짜 릴리스인지 서명을 확인하고, 하던 일이 끝나면 백업한 뒤
-  바꿉니다. 새 버전이 잘 켜지지 않으면 전의 버전으로 돌아갑니다.
-- **앱**은 서버가 바뀐 뒤 서버에서 새 버전을 받습니다. 컴퓨터를 쓰지 않을 때 바꾸고, 서버와 만나지 못하면 전의
-  앱과 데이터로 돌아갑니다. 바로 바꾸려면 앱의 버전 번호를 누르고 **지금 바꾸기**를 누릅니다.
-- **서버 화면이 물을 때가 있습니다.** DB의 구조가 바뀌는 버전은 **설치**를 눌러야 바꿉니다.
+## Updates
 
-지금 어떤지 보려면:
+- **The server** looks for a new version every few minutes. It checks the signature of the release, finishes its work, makes a
+  backup and changes. If the new version does not start well, it goes back to the one before.
+- **The app** gets the new version from the server once the server has changed. It changes while you are not using the computer,
+  and goes back to the earlier app and its data if it cannot reach the server. To change at once, click the version number in the app, then
+  **Change now**.
+- **Sometimes the server screens ask you.** A version that changes the structure of the database waits until you click **Install**.
+
+To see how it is going:
 
 ```sh
 systemctl list-timers 'muselens-*'
 journalctl -u muselens-update --since -1h
 ```
 
-## 백업
+## Backups
 
-매일 새벽에 저절로 만들고, 새것 일곱 벌을 `~/muselens/backups`에 둡니다. 한 달에 한 번은 정말 되살아나는지
-임시 DB에 되살려 봅니다. 백업에는 **기록과 설정**이 들어 있고 **사진은 없습니다.** 사진 폴더의 백업은 NAS의
-기능 등으로 따로 해 두세요.
+The server makes a backup every night and keeps the newest seven in `~/muselens/backups`. Once a month it restores one into a
+temporary database to see that it really works. A backup holds **the records and the settings, but not the photos.** Back up the photo
+folder in another way, for example with what your NAS offers.
 
 ```sh
 ~/muselens/bin/muselens-ops backup --scheduled
 ~/muselens/bin/muselens-ops recovery-key
 ```
 
-첫 줄은 지금 한 벌을 만들고, 둘째 줄은 백업이 잠기는지 알려 줍니다.
+The first line makes a backup now. The second tells you whether the backups are locked.
 
-### 다른 디스크에 한 벌 더
+### A second copy on another disk
 
-서버의 디스크가 고장 나면 거기 있던 백업도 함께 없어집니다. NAS처럼 **다른 디스크에 있는 폴더**를 정해 두면 매일의
-백업이 거기에도 복사됩니다. 사진 폴더 안이 아니어야 합니다. 예: `/mnt/nas-backup/muselens`
+If the disk of the server breaks, the backups on it are gone too. Name **a folder on another disk**, such as one on a NAS, and
+the daily backup is copied there as well. It must not be inside the photo folder. An example is `/mnt/nas-backup/muselens`.
 
 ```sh
 echo 'MUSELENS_BACKUP_COPY_DIR=/mnt/nas-backup/muselens' >> ~/muselens/settings/operator.env
@@ -45,52 +48,54 @@ echo 'MUSELENS_BACKUP_COPY_DIR=/mnt/nas-backup/muselens' >> ~/muselens/settings/
 ~/muselens/bin/muselens-ops backup-copies
 ```
 
-마지막 줄의 답에 백업의 이름이 보이고 `"problem":null`이면 됩니다.
+It works if the last line answers with the name of the backup and `"problem":null`.
 
-## 복구
+## Restoring
 
-먼저 무엇을 잃었는지 보세요. **사진 폴더의 사진은 어느 경우에도 지우거나 옮기지 마세요.**
+First look at what you lost. **Whatever happened, do not delete or move the photos in the photo folder.**
 
-### Mac이나 PC를 바꿀 때
+### When you replace a Mac or PC
 
-새 컴퓨터에 [앱을 설치하고 연결](app.md)합니다. 서버의 **컴퓨터**에서 수락할 때 **쓰던 컴퓨터를 바꾸는 것이면**을
-열어 옛 컴퓨터를 고르면 하던 일과 설정이 이어집니다. 인스타그램에는 다시 로그인합니다.
+[Install the app and connect it](app.md) on the new computer. When you accept it at **Computers** on the server screens, open **If it
+replaces a computer** and choose the old one. Its work and its settings then continue on the new one. You have to sign in to
+Instagram again.
 
-### DB만 잃었을 때
+### When only the database is lost
 
-DB가 살아 있으면 하지 마세요. 살아 있는 기록이 어떤 백업보다 새것입니다.
+Do not do this while the database is alive. Its records are newer than any backup.
 
-1. 서버를 멈춥니다.
+1. Stop the server.
 
    ```sh
    docker stop muselens-backend-1
    ```
 
-2. 가장 새 백업의 이름을 찾아, 무엇을 할지 먼저 봅니다.
+2. Find the name of the newest backup, and look at what would be done.
 
    ```sh
    ls -t ~/muselens/backups/*.dump | head -1
    ~/muselens/bin/muselens-ops restore --backup ~/muselens/backups/BACKUP.dump
    ```
 
-3. 맞으면 `--yes`를 붙여 되살리고 서버를 켭니다.
+3. If that is right, add `--yes` to restore it, and start the server.
 
    ```sh
    ~/muselens/bin/muselens-ops restore --backup ~/muselens/backups/BACKUP.dump --yes
    docker start muselens-backend-1
    ```
 
-4. [되살린 뒤에 할 일](#되살린-뒤에-할-일)로 갑니다.
+4. Continue with [after restoring](#after-restoring).
 
-### 서버 컴퓨터를 잃었을 때
+### When the computer of the server is lost
 
-필요한 것은 두 가지입니다. **다른 디스크에 둔 잠긴 백업 한 벌**(이름이 같은 `.dump`, `.dump.sha256`,
-`.dump.manifest.json` 세 파일)과 **저장해 둔 복구 열쇠**입니다.
+You need two things: **a locked backup from another disk** (three files with the same name, `.dump`, `.dump.sha256` and
+`.dump.manifest.json`) and **the recovery key that you saved**.
 
-1. 옛 컴퓨터가 꺼져 있고 다시 켜지지 않는지 확인합니다. 두 서버가 함께 돌면 안 됩니다.
-2. 새 컴퓨터에 [준비하기](server.md#준비하기)의 Docker와 사진 폴더를 **전과 같은 자리에** 갖추고, 되도록 옛 서버와
-   같은 계정 이름과 같은 주소를 씁니다. 두 번째 백업 폴더도 전과 같은 자리에 연결합니다.
-3. [가장 새 릴리스](https://github.com/patrick-shim/muse-lens/releases/latest)의 `server.tar`를 받아 풉니다.
+1. Make sure that the old computer is off and will not start again. Two servers must never run at once.
+2. Prepare the new computer as in [before you begin](server.md#before-you-begin), with Docker and with the photo folder **in the same
+   place as before**. If you can, use the same account name and the same address as the old server. Connect the folder of the second
+   copy in the same place, too.
+3. Get `server.tar` of the [newest release](https://github.com/patrick-shim/muse-lens/releases/latest) and unpack it.
 
    ```sh
    cd ~
@@ -98,14 +103,15 @@ DB가 살아 있으면 하지 마세요. 살아 있는 기록이 어떤 백업�
    mkdir package && tar -xf server.tar -C package
    ```
 
-4. 설정을 되돌립니다. 명령이 기다리면 복구 열쇠를 붙여 넣고 Enter를 누릅니다. 첫 줄은 보기만 하고, 둘째 줄이 되돌립니다.
+4. Restore the settings. When the command waits, paste the recovery key and press Enter. The first line only looks, the second
+   restores.
 
    ```sh
    package/bin/muselens-ops restore-settings --backup /mnt/nas-backup/muselens/BACKUP.dump --key-file -
    package/bin/muselens-ops restore-settings --backup /mnt/nas-backup/muselens/BACKUP.dump --key-file - --yes
    ```
 
-5. 백업을 제자리에 두고 DB를 되살립니다.
+5. Put the backup into its place and restore the database.
 
    ```sh
    mkdir -m 700 ~/muselens/backups
@@ -114,21 +120,22 @@ DB가 살아 있으면 하지 마세요. 살아 있는 기록이 어떤 백업�
    package/bin/muselens-ops --project-root ~/muselens --environment-file ~/muselens/settings/operator.env restore --backup ~/muselens/backups/BACKUP.dump --yes
    ```
 
-6. 서버를 설치하고, 업데이트와 백업을 다시 등록합니다.
+6. Install the server, and register the updates and the backups again.
 
    ```sh
    package/bin/muselens-ops install --home ~/muselens --package server.tar --yes
    package/bin/muselens-ops units --home ~/muselens | sudo sh
    ```
 
-   복구 열쇠는 쓰던 것 그대로입니다. 새로 만들 필요가 없습니다.
+   The recovery key stays the same. You do not need a new one.
 
-### 되살린 뒤에 할 일
+### After restoring
 
-1. 서버에 로그인합니다. 화면에서 바꾼 비밀번호는 백업에 들어 있지 않습니다. 서버 컴퓨터를 잃었다면 설치할 때의
-   비밀번호(`~/muselens/settings/admin_password`)로 로그인해 다시 바꿉니다.
-2. 앱들이 스스로 다시 연결을 요청합니다. **컴퓨터**에서 번호를 보고 하나씩 수락합니다.
-3. 기록과 사진 폴더를 맞춰 봅니다. 사진은 바뀌지 않습니다. 셋째 줄은 백업한 뒤에 저장한 사진을 기록에 넣습니다.
+1. Sign in to the server. A password that you changed on the screen is not in the backup. If you lost the computer of the server,
+   sign in with the password from the installation (`~/muselens/settings/admin_password`) and change it again.
+2. The apps ask to be connected again by themselves. Compare the numbers at **Computers** and accept them one by one.
+3. Compare the records with the photo folder. No photo is changed. The third line adds photos to the records that were saved
+   after the backup.
 
    ```sh
    docker exec muselens-backend-1 muselens server database verify
@@ -136,40 +143,40 @@ DB가 살아 있으면 하지 마세요. 살아 있는 기록이 어떤 백업�
    docker exec muselens-backend-1 muselens server archive check
    ```
 
-## 문제가 생겼을 때
+## When something is wrong
 
-| 보이는 것 | 할 일 |
+| What you see | What to do |
 |---|---|
-| 앱이 서버에 닿지 않는다고 함 | 서버가 켜져 있는지, 같은 네트워크나 VPN인지 봅니다. 브라우저로 서버의 주소가 열리면 앱의 **설정 → 서버 → 다시 확인**을 누릅니다 |
-| 앱이 서버의 설정을 받지 못해 시작하지 않음 | 서버가 켜졌는지 보고 잠시 뒤 다시 누릅니다 |
-| 인스타그램이 확인을 요구함 | 앱의 **설정 → 인스타그램 → 인스타그램 화면 직접 열기**에서 직접 답합니다 |
-| 받다가 쉬고 있음 | 고장이 아닙니다. 화면에 나온 시각에 저절로 이어집니다. 재촉하면 계정이 막힐 수 있습니다 |
-| 사진 폴더에 문제가 있다고 함 | NAS가 켜져 있고 `/mnt/photos`에 연결돼 있는지 봅니다. 돌아오면 저절로 이어집니다 |
-| 관리자의 비밀번호를 잊음 | 새 비밀번호(14자 이상)를 `~/muselens/settings/admin_password`에 적고 `docker restart muselens-backend-1` |
-| `prepare`가 이 컴퓨터의 주소를 모른다고 함 | `--address 192.168.0.10`처럼 직접 적습니다 |
-| `GLIBC_… not found` | Linux가 오래됐습니다. [필요한 것](README.md#필요한-것)을 보세요 |
+| The app says that it cannot reach the server | See whether the server is on, and in the same network or VPN. If its address opens in your browser, click **Settings → Server → Check again** in the app |
+| The app does not begin because it has no settings from the server | See whether the server is on, wait a moment and click again |
+| Instagram asks you to confirm something | Answer it yourself at **Settings → Instagram → Open the Instagram page yourself** in the app |
+| It rests in the middle of collecting | Nothing is broken. It continues by itself at the time on the screen. Hurrying can get your account blocked |
+| It says that something is wrong with the photo folder | See whether the NAS is on and connected at `/mnt/photos`. When it is back, everything continues by itself |
+| You forgot the password of the administrator | Write a new one (14 characters or more) into `~/muselens/settings/admin_password` and run `docker restart muselens-backend-1` |
+| `prepare` says that it does not know the address of this computer | Name it yourself, for example `--address 192.168.0.10` |
+| `GLIBC_… not found` | Your Linux is too old. See [what you need](README.md#what-you-need) |
 
-까닭을 모르겠으면 서버의 상태를 한 번에 봅니다.
+If you cannot tell what is wrong, look at the whole state of the server at once.
 
 ```sh
 docker exec muselens-backend-1 muselens server report
 docker ps --all
 ```
 
-앱의 **상태 → 점검 보고서 만들기**는 앱과 서버의 상태를 파일 하나로 만듭니다. 비밀번호와 사진은 들어가지 않습니다.
-[GitHub의 Issues](https://github.com/patrick-shim/muse-lens/issues)는 누구나 볼 수 있으니, 올리기 전에 계정 이름 같은
-것이 없는지 한 번 읽어 보세요.
+**Status → Make a diagnostic report** in the app puts the state of the app and the server into one file, without passwords and
+photos. Anybody can read the [issues on GitHub](https://github.com/patrick-shim/muse-lens/issues), so read the file once before you attach
+it, and take out things such as account names.
 
-## 그만 쓸 때
+## When you stop using it
 
-- **Mac:** 앱을 종료하고 응용 프로그램 폴더에서 지웁니다. 로그인과 앱의 기록은
-  `~/Library/Application Support/MuseLens`에 남으니, 다시 쓰지 않으면 함께 지웁니다.
-- **Windows:** **설정 → 앱**에서 MuseLens를 제거합니다. 남는 폴더는 `%LOCALAPPDATA%\MuseLens`입니다.
-- **서버:** 멈추기만 하려면 아래처럼 합니다. 기록과 사진은 그대로 남습니다.
+- **Mac:** quit the app and delete it from the Applications folder. The login and the records of the app stay in
+  `~/Library/Application Support/MuseLens`. Delete that folder as well if you will not use the app again.
+- **Windows:** remove MuseLens at **Settings → Apps**. The folder `%LOCALAPPDATA%\MuseLens` stays.
+- **Server:** this only stops it. The records and the photos stay as they are.
 
   ```sh
   sudo systemctl disable --now muselens-update.timer muselens-update.path muselens-backup.timer
   docker stop muselens-backend-1 muselens-database
   ```
 
-더 자세한 설정과 까닭은 [서버 운영 문서](../server/operations/README.md)(영어)에 있습니다.
+There is more about settings and reasons in [the operations manual of the server](../server/operations/README.md).

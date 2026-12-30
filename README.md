@@ -1,48 +1,56 @@
 # MuseLens
 
-직접 만들어 쓰는 사진 수집 앱입니다. 앱이 로그인한 브라우저로 게시물을 열어 원본을 받고
-사람이 있는 사진을 고른 뒤 서버에 보냅니다. 서버는 프로필과 작업을 관리하고, 중복을 없애고,
-파일을 확인해 NAS에 저장합니다. NAS가 사진의 원본이고 PostgreSQL에는 정보만 둡니다.
+*[한국어](README.ko.md)*
 
-**설치하고 쓰는 법은 [안내서](guide/README.md)에 있습니다.** 서버 설치부터 첫 사진, 업데이트, 백업, 복구까지 차례로 따라 하면 됩니다.
+MuseLens collects photos from Instagram accounts that allowed you to, into the storage at your home. The app opens posts in a
+browser that is signed in with your account, gets the original photos, picks those with people in them and sends them to your
+server. The server looks after the profiles and the work, keeps every photo only once, checks the files and saves them on the NAS.
+The NAS holds the originals, PostgreSQL only what is known about them.
 
-| 폴더 | 내용 |
+**The [guide](guide/README.md) tells you how to install and use it**, step by step from the server to the first photo, updates,
+backups and restoring. The app, the server and the commands speak English or Korean.
+
+| Folder | What is in it |
 |---|---|
-| [guide](guide/README.md) | 처음 쓰는 사람을 위한 안내서 |
-| [clients](clients/README.md) | macOS·Windows 앱과 엔진 |
-| [server](server/README.md) | Rust 서버, 관리 화면, 배포와 운영 |
-| `ui` | 앱과 서버 화면이 함께 쓰는 부품 |
-| `scripts` | 검사, 빌드, 설치, 게시 |
-| `tests` | 서버, 앱, 가짜 인스타그램을 함께 돌리는 시험 |
+| [guide](guide/README.md) | The guide for new users, also [in Korean](guide/ko/README.md) |
+| [clients](clients/README.md) | The macOS and Windows app and its engine |
+| [server](server/README.md) | The server in Rust, its screens, installation and operation |
+| `ui` | The parts that the app and the server screens share |
+| `scripts` | Checks, building, installing, publishing |
+| `tests` | Tests that run the server, the app and an invented Instagram together |
 
-## 문서
+## Documents
 
-- [STRUCTURE](STRUCTURE.md): 어떤 코드가 어디에 있고 무엇을 부를 수 있는지
-- [ROADMAP](ROADMAP.md): 버전별 계획
-- [COMMANDS](COMMANDS.md): 명령줄의 규칙
-- [SPECS](server/SPECS.md): 요구사항과 규칙(기준 문서)
-- [API](server/API.md): 서버 경로와 형식
-- [운영](server/operations/README.md): 설치, 백업, 업데이트
-- [AGENTS](AGENTS.md): 작업 규칙
+- [STRUCTURE](STRUCTURE.md): where which code is, and what it may call (Korean)
+- [ROADMAP](ROADMAP.md): the plan for each version (Korean)
+- [COMMANDS](COMMANDS.md): the rules of the command line (Korean)
+- [SPECS](server/SPECS.md): requirements and rules, which everything else follows
+- [API](server/API.md): the routes and formats of the server
+- [Operations](server/operations/README.md): installation, backups, updates
+- [AGENTS](AGENTS.md): the rules for working on the code
 
-## 버전, 시험, 게시
+## Versions, tests, publishing
 
-클라이언트, 서버, DB의 버전과 앱 이름은 [release.json](release.json) 한 곳에서 정합니다. 언제 무엇을 올리는지는 [VERSIONS.md](VERSIONS.md)에 있습니다.
-`node scripts/release.mjs`가 모든 파일이 같은지 확인하고, 로컬에서 바꾼 쪽은 `--raise`로, 게시할 때는 `--next client 0.00.26`처럼 올릴 쪽만 올립니다.
+The versions of the app, the server and the database, and the name of the product, are decided in [release.json](release.json) alone.
+[VERSIONS.md](VERSIONS.md) (Korean) says when to raise which. `node scripts/release.mjs` checks that all files agree. Raise what you
+changed locally with `--raise`, and only what you publish with, for example, `--next client 0.00.26`.
 
-- 안 쓰는 코드, 너무 큰 파일, 거꾸로 부르는 층, 코드에 박힌 설정값 찾기: `node scripts/tidy.mjs`
-- 게시하기 전에 내 Mac에서 바로 써 보기: `bash scripts/try-mac.sh`, 게시된 앱으로 돌아가기(데이터는 마지막 버전을 넣기 직전의 것): `bash scripts/try-mac.sh back`
-- 게시하기 전에 내 서버에서 바로 써 보기: `bash scripts/try-server.sh 계정@서버`(다음부터는 이름 없이), 바로 앞에 돌던 서버로 돌아가기: `bash scripts/try-server.sh back`(DB가 다르면 바꾸지 않고 멈춤), 게시된 서버와 그 DB로 돌아가기: `bash scripts/try-server.sh published`. 앱도 함께면 서버를 먼저: `bash scripts/try-server.sh && bash scripts/try-mac.sh`
-- Mac: `bash scripts/release-mac.sh test|package <새 폴더>`
-- Windows: `pwsh -File scripts\release-windows.ps1 -Mode test|package -Work <새 폴더>`. 설치된 앱이 다음 버전으로
-  스스로 바뀌고 실패하면 돌아오는지(Windows 샌드박스 안에서만): `-Mode update -Package <package의 폴더> -Work <새 폴더>`
-- 게시: main에 새 버전이 들어오면 GitHub의 기계가 `.github/workflows/build.yml`로 모든 파일을
-  만들고 시험해 둡니다. main에서 `.github/workflows/release.yml`을 한 번 실행하면 그 파일에
-  서명해 올리기만 합니다. 서버, Mac, Windows의 파일이 언제나 함께 들어갑니다.
+- Find unused code, files that are too large, layers that call upwards and settings in the code: `node scripts/tidy.mjs`
+- Try the app on your own Mac before publishing: `bash scripts/try-mac.sh`. Go back to the published app, with the data from just
+  before the last trial: `bash scripts/try-mac.sh back`
+- Try the server on your own server before publishing: `bash scripts/try-server.sh ACCOUNT@SERVER` (later without the name). Go back to
+  the server that ran just before: `bash scripts/try-server.sh back` (it stops, and changes nothing, if the database differs). Go back
+  to the published server and its database: `bash scripts/try-server.sh published`. With both, the server comes first:
+  `bash scripts/try-server.sh && bash scripts/try-mac.sh`
+- Mac: `bash scripts/release-mac.sh test|package <new folder>`
+- Windows: `pwsh -File scripts\release-windows.ps1 -Mode test|package -Work <new folder>`. Whether an installed app changes to the
+  next version by itself, and comes back if that fails (only inside Windows Sandbox): `-Mode update -Package <folder of package> -Work <new folder>`
+- Publishing: when a new version reaches main, `.github/workflows/build.yml` builds and tests all files on the machines of GitHub.
+  Running `.github/workflows/release.yml` on main then only signs and uploads them. The files for the server, Mac and Windows always
+  go out together.
 
-## 라이선스
+## License
 
-[AGPL-3.0](LICENSE). 인물 판독에 쓰는 YOLO11n 모델이 AGPL-3.0이라 저장소 전체가 이것을
-따릅니다. 함께 배포하는 다른 라이브러리와 글꼴의 고지는 설치 파일의
-`THIRD-PARTY-NOTICES.txt`와 `muselens licenses`에 있습니다.
-허락받은 계정의 사진만 받으세요. Instagram과 관계없는 개인 프로젝트입니다.
+[AGPL-3.0](LICENSE). The YOLO11n model that recognizes people is under AGPL-3.0, so the whole repository is. The notices of the other
+libraries and fonts are in `THIRD-PARTY-NOTICES.txt` of the installed app and in `muselens licenses`.
+Only get photos of accounts that allowed you to. This is a personal project that has nothing to do with Instagram.

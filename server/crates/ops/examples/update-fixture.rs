@@ -30,6 +30,7 @@ fn publish(shop: &Path, app: &str, version: &str, build: &str, database: &str) {
         build: app.parse().unwrap(),
         commit: "3".repeat(40),
         notes: vec!["시험".to_owned()],
+        notes_en: Vec::new(),
         asks_below: 0,
         database: database.to_owned(),
         contract: Default::default(),
@@ -37,6 +38,7 @@ fn publish(shop: &Path, app: &str, version: &str, build: &str, database: &str) {
             version: version.to_owned(),
             build: build.parse().unwrap(),
             notes: Vec::new(),
+            notes_en: Vec::new(),
             contract: Default::default(),
         }),
         packages: vec![

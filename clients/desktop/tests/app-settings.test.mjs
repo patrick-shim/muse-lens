@@ -1,6 +1,7 @@
 // The settings between the app and the server, with a server that is invented but keeps the
 // rules of the real one, which `muselens-postgres/tests/app_settings.rs` checks.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -43,7 +44,7 @@ class Server {
   held(name) {
     if (name in this.own) return { value: this.own[name], from: 'computer' };
     if (name in this.all) return { value: this.all[name], from: 'all' };
-    return { value: APP_SETTINGS[name].default, from: 'default' };
+    return { value: name === 'language' ? 'ko' : APP_SETTINGS[name].default, from: 'default' };
   }
 }
 
@@ -353,9 +354,31 @@ test('the language is known before the settings are read, and a damaged file sta
   const file = join(folder(t), 'settings.json');
   assert.equal(keptLanguage(file), undefined);
   const kept = (value) => JSON.stringify({ settings: { language: { value, own: true } } });
-  for (const [text, language] of [['{', undefined], ['{}', undefined], [kept('xx'), undefined], [kept('en'), 'en'], [kept('ko'), 'ko']]) {
+  const before = JSON.stringify({ settings: { theme: { value: 'dark', own: true } } });
+  for (const [text, language] of [['{', undefined], ['{}', undefined], ['{"settings":{}}', undefined], [before, 'ko'], [kept('xx'), undefined], [kept('en'), 'en'], [kept('ko'), 'ko']]) {
     writeFileSync(file, text);
     assert.equal(keptLanguage(file), language);
     assert.equal(readFileSync(file, 'utf8'), text);
   }
+});
+
+test('a new app speaks English, and one from before there was a choice keeps its Korean', (t) => {
+  const run = (kept, earlier) => {
+    const at = folder(t);
+    if (kept) writeFileSync(join(at, 'settings.json'), JSON.stringify({ settings: kept }));
+    if (earlier) writeFileSync(join(at, 'preferences.json'), JSON.stringify(earlier));
+    const { MUSELENS_LANGUAGE: _, ...env } = process.env;
+    const module = new URL('../out/test/app-settings.mjs', import.meta.url).href;
+    const code = `import { AppSettings, settingsBefore } from ${JSON.stringify(module)};
+      const [settings, own, host] = process.argv.slice(1);
+      const app = new AppSettings(settings, undefined, () => settingsBefore(own, host));
+      console.log(app.values.language);`;
+    const files = ['settings.json', 'own.json', 'preferences.json'].map((name) => join(at, name));
+    return execFileSync(process.execPath, ['--input-type=module', '-e', code, ...files], { encoding: 'utf8', env }).trim();
+  };
+  assert.equal(run(), 'en');
+  assert.equal(run({ theme: { value: 'dark', own: true } }), 'ko');
+  assert.equal(run({ language: { value: 'en', own: false } }), 'en');
+  assert.equal(run({ language: { value: 'ko', own: false } }), 'ko');
+  assert.equal(run(undefined, { theme: 'dark' }), 'ko');
 });

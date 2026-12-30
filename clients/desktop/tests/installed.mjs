@@ -2,6 +2,7 @@
 // Instagram login over a restart, and ends cleanly. Nothing is connected and nothing opens
 // Instagram; the login is one invented cookie. The computer never had the app before.
 //   node tests/installed.mjs <executable>
+import '../../../ui/tests/korean.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';

@@ -11,7 +11,7 @@
 //   node scripts/release.mjs --database              the next database, after its SQL changed. Needs Docker
 // `stage` is the version of ROADMAP.md that is being made. A side that changed in it has to have
 // its number, which the check without a mode asks of git. `--raise` keeps the notes.
-// `--next` empties the notes of what it raises: fill them and run `--sync`. They tell the owner
+// `--next` empties `notes` (Korean) and `notes_en` (English) of what it raises: fill both and run `--sync`. They tell the owner
 // what is new. To change `name` or `repository`, edit release.json, run `--sync` and build
 // server/web again, whose result is part of the repository. Only what people read follows the
 // name: bundle ID, AppId, data folder and programs stay.
@@ -43,8 +43,8 @@ function ordinal(label) {
 const only = (what, ...keys) => assert.deepEqual(Object.keys(what).filter(key => !keys.includes(key)), [], 'release.json');
 const count = (value, name) => assert(Number.isSafeInteger(value) && value > 0 && value <= 65535, name);
 only(original, 'name', 'repository', 'branch', 'stage', 'client', 'server', 'database');
-only(original.client, 'version', 'build', 'contract', 'asks_below', 'notes');
-only(original.server, 'version', 'build', 'contract', 'notes');
+only(original.client, 'version', 'build', 'contract', 'asks_below', 'notes', 'notes_en');
+only(original.server, 'version', 'build', 'contract', 'notes', 'notes_en');
 for (const part of PARTS) only(original[part].contract, 'number', 'accepts_from');
 only(original.database, 'version', 'schemas', 'sql');
 const release = structuredClone(original);
@@ -102,15 +102,17 @@ if (mode === '--next') {
   if (ordinal(version) > ordinal(release.stage)) release.stage = version;
   for (const part of PARTS.filter(part => which === part || which === 'both')) {
     assert(ordinal(version) > ordinal(release[part].version), `The ${part} is at ${release[part].version} already.`);
-    Object.assign(release[part], {version, build, notes: []});
+    Object.assign(release[part], {version, build, notes: [], notes_en: []});
   }
 }
 for (const part of PARTS) {
-  const {version, build, notes} = release[part];
+  const {version, build, notes, notes_en} = release[part];
   assert(ordinal(version) > 0);
   assert(ordinal(version) <= ordinal(release.stage), `The ${part} is ahead of the stage.`);
   count(build, `${part}.build`);
-  assert(Array.isArray(notes) && notes.length <= 20 && notes.every(note => typeof note === 'string' && /^[^\p{Cc}]{1,200}$/u.test(note) && note === note.trim()), `${part}.notes`);
+  for (const [name, lines] of Object.entries({notes, notes_en}))
+    assert(Array.isArray(lines) && lines.length <= 20 && lines.every(note => typeof note === 'string' && /^[^\p{Cc}]{1,200}$/u.test(note) && note === note.trim()), `${part}.${name}`);
+  assert(notes.length === notes_en.length, `${part}.notes is Korean and ${part}.notes_en is English: write each line in both.`);
 }
 // asks_below: apps before that build wait for the owner's click. operations/README.md
 assert(client.asks_below === undefined || (Number.isSafeInteger(client.asks_below) && client.asks_below > 0 && client.asks_below <= original.client.build), 'asks_below');
@@ -234,8 +236,8 @@ export const CLIENT_BUILD = ${client.build};
 export const PRODUCT_NAME = '${name}';
 /** What this app speaks, and the oldest of the server that it still understands. */
 export const CLIENT_CONTRACT = { number: ${client.contract.number}, accepts_from: ${client.contract.accepts_from} };
-/** What is new in this version. */
-export const CLIENT_NOTES: readonly string[] = ${JSON.stringify(client.notes,null,2)};
+/** What is new in this version, in Korean and in English. */
+export const CLIENT_NOTES = ${JSON.stringify({notes: client.notes, notes_en: client.notes_en},null,2)};
 `);
 for (const platform of ['windows','mac']) {
   const desktop = 'clients/' + platform + '/DesktopClient/';
