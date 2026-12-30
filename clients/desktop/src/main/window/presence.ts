@@ -3,7 +3,7 @@
 // opens it: in the Dock, the taskbar, the menu bar, a notification or the command line.
 import type { BrowserWindow, Rectangle } from 'electron';
 
-/** Somebody who signs in looks for a code or a password meanwhile. */
+/** Somebody who signs in looks for a code or a password meanwhile, and a request to be connected waits as long on the server. */
 const SIGNING_IN = 10;
 /** The end of a drag can get lost, and must not keep the window open for ever. */
 const LONGEST_DRAG = 5 * 60_000;
@@ -16,7 +16,7 @@ export type PresenceNeeds = {
   platform: string;
   /** After so many minutes without use the window is put away. 0 is never. */
   minutes(): number;
-  /** The owner is asked for something on a page of Instagram. */
+  /** The owner is asked for something on a page of Instagram, or connects this computer in the browser. */
   signingIn(): boolean;
   putAway(why: 'owner' | 'unused' | 'command'): void;
 };
