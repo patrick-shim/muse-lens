@@ -3,12 +3,15 @@
 # its own and everything a new database begins with. With the package of a server, that server
 # is installed on it and asked whether it works.
 #   cargo build --locked -p muselens-ops --bin muselens-ops
-#   bash tests/first-install.sh target/debug/muselens-ops [SERVER.TAR]
+#   bash tests/first-install.sh target/debug/muselens-ops [SERVER.TAR [COMMAND...]]
+# COMMAND uses the installed server and is told where: ADDRESS OWNER PASSWORD_FILE PHOTOS. With
+# `node tests/soak/first-photo.mjs` (see its README) a new app is connected to it and saves its first photo.
 set -euo pipefail
 usage() { sed -n '2,/^set /{/^set /!p;}' "$0" >&2; exit 2; }
-[[ $# == [12] ]] || usage
+[[ $# -ge 1 ]] || usage
 program=$(realpath "$1")
 package=${2:+$(realpath "$2")}
+then=("${@:3}")
 [[ $(id -u) == 0 ]] || { echo 'Run as root (user switch).' >&2; exit 1; }
 own=muselens-database
 if docker container inspect "$own" >/dev/null 2>&1 || docker volume inspect "$own" >/dev/null 2>&1 ||
@@ -137,6 +140,7 @@ if [[ -n $package ]]; then
     }
     # The key was kept already, above.
     [[ $said != *'recovery-key'* ]] || fail "the backups are locked already: $said"
+    [[ $said == *"address: http://$address:$port"* && $said == *"units --home $home"* ]] || fail "what comes next: $said"
     server=$(docker ps -q --filter label=com.docker.compose.project=muselens)
     said=$(docker exec "$server" muselens server --json overview 2>&1) || fail "the first sign-in: $said"
     curl --silent --show-error --fail --insecure --tlsv1.3 --output /dev/null "https://$address:$port/healthz" || fail 'nothing is encrypted'
@@ -147,6 +151,10 @@ if [[ -n $package ]]; then
     done
     [[ $state == healthy ]] || { docker logs --tail 40 "$server" >&2; fail "the photo folder is $state"; }
     docker exec "$server" muselens server database verify >/dev/null || fail 'the records'
+    if [[ ${#then[@]} -gt 0 ]]; then
+        echo '== a new app saves its first photo on it'
+        "${then[@]}" "http://$address:$port" admin "$home/settings/admin_password" "$work/photos" || { docker logs --tail 40 "$server" >&2; fail 'the first photo'; }
+    fi
     # Another server names itself in the photo folder. Then this one waits until the owner decides.
     ours() { as_operator "$home/bin/muselens-ops" --project-root "$home/current" --environment-file "$home/settings/operator.env" archive-owner "$@" 2>&1; }
     until_state() { for ((i = 0; i < 90; i++)); do state=$(sql "SELECT verification_status FROM library.storage_roots"); [[ $state != "$1" ]] || return 0; sleep 1; done; fail "the photo folder is $state"; }

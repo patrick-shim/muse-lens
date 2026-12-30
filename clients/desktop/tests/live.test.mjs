@@ -304,6 +304,35 @@ test('collecting asks a server that was away once more before it is refused', as
   backend.close();
 });
 
+test('a new app begins with the settings of its server, says that they are late, and a stop ends the wait', async () => {
+  const answer = { status: 200, body: { computer: 'one', settings: {}, refused: [] } };
+  let there = false;
+  const settings = new AppSettings(undefined, async () => (there ? answer : { status: 0 }));
+  const { backend, sent } = hosted(state(), {}, new Own(), settings);
+  const late = async () => { while (!/설정을 받고/.test(backend.view().said)) await new Promise((done) => setTimeout(done, 5)); };
+  const first = backend.command({ type: 'collect' });
+  await late();
+  await backend.command({ type: 'stop' });
+  assert.equal((await first).ok, false);
+  assert.deepEqual([sent.includes('start'), backend.view().said], [false, undefined]);
+  const second = backend.command({ type: 'collect' });
+  await late();
+  there = true;
+  assert.deepEqual(await second, { ok: true });
+  assert.deepEqual([sent.at(-1), backend.view().said], ['start', undefined]);
+  backend.close();
+});
+
+test('a new app whose settings never come does not begin, and says why', async () => {
+  const settings = new AppSettings(undefined, async () => ({ status: 0 }));
+  settings.received = async () => false;
+  const { backend, sent } = hosted(state(), {}, new Own(), settings);
+  const refused = await backend.command({ type: 'collect' });
+  assert.deepEqual([refused.code, sent], ['refused', []]);
+  assert.match(refused.message, /설정을 아직 받지 못해/);
+  backend.close();
+});
+
 test('choosing a profile asks a server that was away once more before it is refused', async () => {
   // Without the server the engine tells no profiles at all.
   const away = state({ connection: { phase: 'error', server: 'http://127.0.0.1:1', bootstrapSelected: true, message: '' }, profiles: [] });
