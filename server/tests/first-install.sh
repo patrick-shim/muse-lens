@@ -62,7 +62,8 @@ echo '== the database has what a new one begins with, and no password of its sup
     fail 'the first configuration'
 [[ $(sql "SELECT archive_uuid FROM library.storage_roots WHERE enabled") == "$(cat "$work/photos/.instagram-archive-id")" ]] || fail 'the photo folder'
 [[ $(sql "SELECT count(*) FROM pg_authid WHERE rolname='postgres' AND rolpassword IS NULL") == 1 ]] || fail 'the superuser'
-[[ ! -e $home/settings/database-first ]] || fail 'the first password stayed'
+[[ ! -e $home/settings/database/password ]] || fail 'the first password stayed'
+[[ -z $(docker exec "$own" cat /var/lib/postgresql/muselens/password) ]] || fail 'the first password stayed beside the records'
 [[ -z $(find "$home" -perm /077 ! -type l) ]] || fail 'others can read the settings'
 docker port "$own" | grep -q "^5432/tcp -> $address:5432$" || fail "where PostgreSQL listens: $(docker port "$own")"
 
@@ -71,6 +72,27 @@ before=$(sql "SELECT count(*),max(id) FROM library.settings")
 docker restart "$own" >/dev/null
 said=$(prepare --yes) || fail "$said"
 [[ $(sql "SELECT count(*),max(id) FROM library.settings") == "$before" ]] || fail 'the second run wrote something'
+
+echo '== a container that is gone comes back with the records of its volume, without a password again'
+docker rm --force "$own" >/dev/null
+said=$(prepare --yes) || fail "$said"
+[[ $(sql "SELECT count(*),max(id) FROM library.settings") == "$before" ]] || fail 'the records did not come back'
+[[ $(sql "SELECT count(*) FROM pg_authid WHERE rolname='postgres' AND rolpassword IS NULL") == 1 ]] || fail 'the superuser after it came back'
+[[ ! -e $home/settings/database/password ]] || fail 'the password after it came back'
+
+echo '== a database that is lost with its volume comes back from a backup'
+mkdir -p "$home/current" && chown $uid:$uid "$home/current"
+operator() { ops --project-root "$home/current" --environment-file "$home/settings/operator.env" "$@"; }
+said=$(operator backup) || fail "$said"
+dump=$(find "$home/backups" -name '*.dump' | sort | tail -1)
+said=$(operator restore --backup "$dump" --yes) && fail 'restored over records'
+[[ $(sql "SELECT count(*),max(id) FROM library.settings") == "$before" ]] || fail 'the refused restore wrote something'
+docker rm --force "$own" >/dev/null && docker volume rm "$own" >/dev/null
+said=$(operator restore --backup "$dump" --yes) || fail "$said"
+[[ $(sql "SELECT count(*),max(id) FROM library.settings") == "$before" ]] || fail 'the restored records'
+[[ $(sql "SELECT count(*) FROM pg_authid WHERE rolname='postgres' AND rolpassword IS NULL") == 1 ]] || fail 'the superuser after the restore'
+[[ ! -e $home/settings/database/password ]] || fail 'the password after the restore'
+rmdir "$home/current"
 
 echo '== another home gets neither this database nor its container'
 said=$(ops prepare --home "$work/other" --photos "$work/photos" --address "$address" --port $port --time-zone UTC --yes) && fail 'a second server took the database'

@@ -4,7 +4,7 @@
 mod certificate;
 pub mod command;
 mod here;
-mod postgres;
+pub mod postgres;
 mod settings;
 #[cfg(test)]
 mod tests;
@@ -87,6 +87,8 @@ pub struct Plan {
     pub owner: String,
     pub time_zone: String,
     pub own_database: bool,
+    /// A server used this photo folder before. It must not run any more.
+    pub photos_known: bool,
     /// The settings of an earlier run hold, and not the ones that were given now.
     pub goes_on: bool,
 }
@@ -131,13 +133,17 @@ impl Beginning {
         }
         postgres::docker_answers().await?;
         let goes_on = self.began();
+        let mark = photos_mark(&wishes.photos)?;
         if goes_on {
             settings_of(&wishes.home)?;
         } else {
-            self.free_address()?;
-            photos_mark(&wishes.photos)?;
+            free(wishes.address, wishes.port)?;
+            let reached = self.reached().await?;
+            // What the programs refuse later would stand in the way of every other run.
+            settings::check(wishes, &reached, mark.unwrap_or_else(Uuid::new_v4))?;
             if matches!(wishes.database, Database::Own { .. }) {
                 postgres::nothing_there(&wishes.home).await?;
+                postgres::free(&reached)?;
             }
         }
         Ok(Plan {
@@ -147,18 +153,16 @@ impl Beginning {
             owner: wishes.owner.clone(),
             time_zone: wishes.time_zone.clone(),
             own_database: matches!(wishes.database, Database::Own { .. }),
+            photos_known: mark.is_some(),
             goes_on,
         })
     }
 
-    fn free_address(&self) -> Result<()> {
-        TcpListener::bind((self.0.address, self.0.port))
-            .map(drop)
-            .map_err(|_| {
-                Error::invalid(
-                    "The address is not one of this computer, or another program uses its port.",
-                )
-            })
+    async fn reached(&self) -> Result<settings::Reached> {
+        match &self.0.database {
+            Database::Own { port } => postgres::own_address(*port).await,
+            Database::Existing(existing) => Ok(settings::Reached::from(existing)),
+        }
     }
 
     pub async fn run(&self) -> Result<Prepared> {
@@ -170,10 +174,7 @@ impl Beginning {
                 .mode(0o700)
                 .create(&wishes.home)
                 .map_err(unmade("The folder of the server could not be made."))?;
-            let reached = match &wishes.database {
-                Database::Own { port } => postgres::own_address(*port).await?,
-                Database::Existing(existing) => settings::Reached::from(existing),
-            };
+            let reached = self.reached().await?;
             let archive = mark_photos(&wishes.photos)?;
             settings::write(wishes, &reached, archive)?;
         }
@@ -227,7 +228,7 @@ impl Beginning {
                 ));
             }
         };
-        administrator.look().await?;
+        let there = administrator.look().await?.accounts;
         let accounts = DatabaseRole::ALL
             .into_iter()
             .map(|role| settings.database(role))
@@ -235,10 +236,14 @@ impl Beginning {
         administrator.prepare(&accounts).await?;
         for role in DatabaseRole::ALL {
             // One that was there keeps its password, so another server may still use it.
-            let pool = probes::pool(settings, role).await.map_err(|_| {
-                Error::conflict(
-                    "This PostgreSQL has accounts of another MuseLens server. Take another PostgreSQL, or restore that server.",
-                )
+            let pool = probes::pool(settings, role).await.map_err(|error| {
+                if there.contains(&role.name()) {
+                    Error::conflict(
+                        "This PostgreSQL has accounts of another MuseLens server. Name another PostgreSQL together with a new --home, or restore that server.",
+                    )
+                } else {
+                    error
+                }
             })?;
             pool.close().await;
         }
@@ -288,6 +293,12 @@ fn defaults(time_zone: &str) -> Result<ValidatedConfiguration> {
         .map_err(|_| Error::invalid("There is no such time zone. Name it like Asia/Seoul."))
 }
 
+fn free(address: Ipv4Addr, port: u16) -> Result<()> {
+    TcpListener::bind((address, port)).map(drop).map_err(|_| {
+        Error::invalid("The address is not one of this computer, or another program uses its port.")
+    })
+}
+
 /// The number that a photo folder carries once a server uses it.
 fn photos_mark(photos: &Path) -> Result<Option<Uuid>> {
     let file = photos.join(muselens_media::storage::ARCHIVE_SENTINEL);
@@ -306,11 +317,16 @@ fn mark_photos(photos: &Path) -> Result<Uuid> {
         return Ok(known);
     }
     let mark = Uuid::new_v4();
-    let failed = unmade("This account cannot write into the folder of the photos.");
-    let mut file = fs::File::create_new(photos.join(muselens_media::storage::ARCHIVE_SENTINEL))
-        .map_err(&failed)?;
-    file.write_all(mark.to_string().as_bytes())
-        .and_then(|()| file.sync_all())
-        .map_err(failed)?;
+    let place = photos.join(muselens_media::storage::ARCHIVE_SENTINEL);
+    let partial = place.with_extension("partial");
+    let write = || {
+        let mut file = fs::File::create(&partial)?;
+        file.write_all(mark.to_string().as_bytes())?;
+        file.sync_all()?;
+        fs::rename(&partial, &place)
+    };
+    write().map_err(unmade(
+        "This account cannot write into the folder of the photos.",
+    ))?;
     Ok(mark)
 }

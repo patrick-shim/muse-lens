@@ -1,6 +1,9 @@
 //! The two settings files and the secrets they name, all in `settings` in the home of the server.
 use super::{Database, Existing, Wishes, certificate, defaults, postgres, unmade};
-use crate::base::{config::NO_PROXY, filesystem::Directory};
+use crate::base::{
+    config::{DeploymentSettings, NO_PROXY, parse_environment},
+    filesystem::Directory,
+};
 use muselens_core::{
     Error, Result,
     setup::{admin_password, settings::trusted_certificate},
@@ -96,7 +99,7 @@ pub(super) fn fit(wishes: &Wishes) -> Result<()> {
     defaults(&wishes.time_zone).map(drop)
 }
 
-fn secret() -> String {
+pub(super) fn secret() -> String {
     hex::encode(rand::random::<[u8; 32]>())
 }
 fn file_of(role: DatabaseRole) -> &'static str {
@@ -197,6 +200,14 @@ fn text(of: &Lines) -> String {
     text
 }
 
+/// Refuses what the programs would refuse, before anything is written.
+pub(super) fn check(wishes: &Wishes, reached: &Reached, archive: Uuid) -> Result<()> {
+    let (_, operator) = lines(wishes, reached, archive);
+    let values = parse_environment(text(&operator).as_bytes())?;
+    let file = wishes.home.join(FOLDER).join("operator.env");
+    DeploymentSettings::from_values(wishes.home.clone(), file, values).map(drop)
+}
+
 /// All of them or none: the folder gets its name when everything is in it.
 pub(super) fn write(wishes: &Wishes, reached: &Reached, archive: Uuid) -> Result<()> {
     let failed = unmade("The settings could not be written.");
@@ -226,14 +237,8 @@ pub(super) fn write(wishes: &Wishes, reached: &Reached, archive: Uuid) -> Result
         Database::Own { .. } => {
             let made = certificate::of(reached.address)?;
             put("database-ca.crt", &made.authority)?;
-            // These three are for the container alone and go when it has them.
-            let first = partial.join(postgres::FIRST);
-            let first = Directory::open(&first, true, true)?;
-            for (name, text) in [
-                ("server.crt", made.certificate),
-                ("server.key", made.key),
-                ("password", secret()),
-            ] {
+            let first = Directory::open(&partial.join(postgres::FOR_IT), true, true)?;
+            for (name, text) in [("server.crt", made.certificate), ("server.key", made.key)] {
                 first.publish(name, text.as_bytes())?;
             }
         }

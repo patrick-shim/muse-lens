@@ -51,7 +51,8 @@ Then install the units as under [Automatic updates](#automatic-updates), open th
   it already are taken in by `muselens server archive check`.
 
 It keeps whatever it finds, so do the same again when it was cut off. It never takes over a database
-with anything in it, a container or volume of another server, or a photo folder with a strange mark.
+with anything in it, a container or volume of another server, or a photo folder with a strange mark. A folder
+that another server used keeps its number, and `prepare` says so: that server must not run any more.
 
 A PostgreSQL 18 that is there already is used with `--database-host`, `--database-address`,
 `--database-ca` and `--administrator-password-file`. It needs TLS. The password of its superuser
@@ -65,8 +66,9 @@ sign in as its superuser over the network. On this computer:
 docker exec -it -u postgres muselens-database psql -d muselens
 ```
 
-[Restoring a backup](#a-database-that-is-lost) needs a password for it: give it one there with `\password`, and take it
-away afterwards with `ALTER ROLE postgres PASSWORD NULL`. Never remove the volume: it is the database.
+When the container is gone, `restore` as under [A database that is lost](#a-database-that-is-lost), but without
+`--password-file`, makes it again: with its records when the volume is there, and it then refuses
+to write over them. Without the volume it brings the newest backup. Never remove the volume: it is the database.
 
 ## Local archive captions
 
@@ -236,6 +238,10 @@ named by `MUSELENS_ADMIN_PASSWORD_FILE` as it is.
 Who forgot it writes a new one into that file and restarts the container. A changed file always wins
 over the password that was chosen before, and the server then removes that one. A server that does not
 start because `admin_password` in that folder cannot be read starts again without this file.
+
+A server from before 0.00.55 knows only the password of the installation. When one comes back, by itself or
+by hand, sign in with that one; the chosen one holds again with the next newer server. The
+zips with the secrets have only the one of the installation, too.
 
 ## Logs
 
@@ -567,6 +573,7 @@ muselens-ops … restore --backup "$MUSELENS_BACKUP_DIR/<newest>.dump" --passwor
 muselens-ops … restore --backup "$MUSELENS_BACKUP_DIR/<newest>.dump" --password-file - --yes
 ```
 
+The PostgreSQL that `prepare` made needs no `--password-file`, and comes back empty first when it is gone. Else
 `--password-file -` reads the password of the superuser `postgres` from the keyboard or a pipe, and
 `--administrator` names another superuser. The command checks the set, makes the accounts
 and the database that are missing with the passwords of the DSN files, brings the tables in one

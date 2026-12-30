@@ -113,9 +113,10 @@ enum ConfiguredOperation {
         /// PostgreSQL을 관리하는 계정의 이름
         #[arg(long, default_value = "postgres")]
         administrator: String,
-        /// 그 계정의 비밀번호가 든 파일. -면 표준 입력에서 한 줄을 읽습니다
+        /// 그 계정의 비밀번호가 든 파일. -면 표준 입력에서 한 줄을 읽습니다. prepare가 만든
+        /// PostgreSQL에는 필요 없고, 그 컨테이너가 없으면 빈 것으로 다시 만듭니다
         #[arg(long)]
-        password_file: PathBuf,
+        password_file: Option<PathBuf>,
         #[command(flatten)]
         yes: Consent,
     },
@@ -242,6 +243,9 @@ async fn configured(
     else {
         return work(settings, operation, out).await.map_err(failure);
     };
+    let Some(password_file) = password_file else {
+        return restore_own(&settings, &backup, yes, out).await;
+    };
     let password = administrator_password(&password_file).map_err(failure)?;
     let administrator = muselens_postgres::base::provisioning::Administrator::new(
         &settings.postgres_policy,
@@ -249,6 +253,28 @@ async fn configured(
         &password,
     );
     restore(&settings, &backup, &administrator, yes, out).await
+}
+/// Into the PostgreSQL that `prepare` made, whose superuser has a password only meanwhile.
+async fn restore_own(
+    settings: &DeploymentSettings,
+    backup: &Path,
+    yes: Consent,
+    out: &Out,
+) -> Done {
+    use beginning::postgres;
+    let home = settings
+        .postgres_container
+        .as_ref()
+        .and(settings.environment_file.parent())
+        .and_then(Path::parent)
+        .ok_or_else(|| failure(Error::invalid("This PostgreSQL needs --password-file.")))?;
+    postgres::start(home, settings).await.map_err(failure)?;
+    let done = match postgres::administrator(home, settings).await {
+        Ok(administrator) => restore(settings, backup, &administrator, yes, out).await,
+        Err(error) => Err(failure(error)),
+    };
+    let sealed = postgres::seal(home).await.map_err(failure);
+    done.and(sealed)
 }
 /// From a protected file, or as one line that is typed or piped in.
 fn administrator_password(file: &Path) -> Result<String> {
@@ -488,6 +514,13 @@ async fn prepare(wishes: beginning::command::Prepare, yes: Consent, out: &Out) -
             plan.owner,
             plan.time_zone,
         )
+    };
+    let what = if plan.photos_known && !plan.goes_on {
+        format!(
+            "{what} 이 사진 폴더는 다른 서버가 쓰던 것입니다. 그 서버가 아직 돌고 있으면 하지 마세요. 두 서버가 같은 사진을 함께 바꾸게 됩니다."
+        )
+    } else {
+        what
     };
     agreed(yes, what, facts)?;
     let prepared = beginning.run().await.map_err(failure)?;

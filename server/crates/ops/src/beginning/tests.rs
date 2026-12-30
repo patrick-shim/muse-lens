@@ -39,8 +39,8 @@ fn what_is_written_is_what_the_programs_read() {
         let mode = entry.unwrap().metadata().unwrap().permissions().mode();
         assert_eq!(mode & 0o077, 0);
     }
-    let first = folder.join(postgres::FIRST);
-    assert!(first.join("server.key").is_file() && first.join("password").is_file());
+    let own = folder.join(postgres::FOR_IT);
+    assert!(own.join("server.key").is_file() && !own.join("password").exists());
     if rustix::process::geteuid().is_root() {
         // The server itself never runs as root, and its settings say so.
         assert!(settings_of(&wishes.home).is_err());

@@ -1,7 +1,10 @@
 //! PostgreSQL in a container of its own, for a home that has none. It is no part of the release:
 //! an update of the server never touches it, and its records are in a volume of Docker.
-use super::{settings::Reached, unmade};
-use crate::base::{config::DeploymentSettings, process};
+use super::{
+    settings::{Reached, secret},
+    unmade,
+};
+use crate::base::{config::DeploymentSettings, filesystem::Directory, process};
 use muselens_core::{Error, Result};
 use muselens_postgres::base::{connection::read_protected_text, provisioning::Administrator};
 use std::{fs, net::IpAddr, path::Path, time::Duration};
@@ -10,8 +13,9 @@ use std::{fs, net::IpAddr, path::Path, time::Duration};
 pub(super) const NAME: &str = "muselens-database";
 pub(super) const IMAGE: &str =
     "postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5";
-/// What the container gets once, in the folder of the settings.
-pub(super) const FIRST: &str = "database-first";
+/// What the container needs from the folder of the settings: its certificate and, only while
+/// somebody works as its superuser, a password.
+pub(super) const FOR_IT: &str = "database";
 /// The same in the volume, beside the records.
 const INSIDE: &str = "/var/lib/postgresql/muselens";
 const SHORT: Duration = Duration::from_secs(60);
@@ -43,6 +47,17 @@ pub(super) async fn own_address(port: u16) -> Result<Reached> {
         .ok_or_else(|| Error::unavailable("Docker has no network of its own on this computer."))
 }
 
+pub(super) fn free(reached: &Reached) -> Result<()> {
+    std::net::TcpListener::bind((reached.address, reached.port))
+        .map(drop)
+        .map_err(|_| {
+            Error::conflict(&format!(
+                "Another program uses port {} of this computer. Name another one for PostgreSQL with --database-port.",
+                reached.port
+            ))
+        })
+}
+
 /// The home that a container or volume of this name was made for.
 async fn made_for(kind: &str) -> Option<String> {
     let label = match kind {
@@ -66,7 +81,8 @@ pub(super) async fn nothing_there(home: &Path) -> Result<()> {
     Ok(())
 }
 
-pub(super) async fn start(home: &Path, settings: &DeploymentSettings) -> Result<()> {
+/// Makes what is missing: also when only the container is gone, or its records with it.
+pub async fn start(home: &Path, settings: &DeploymentSettings) -> Result<()> {
     let label = format!("muselens.home={}", home.display());
     let ours = home.display().to_string();
     for kind in ["container", "volume"] {
@@ -90,9 +106,10 @@ pub(super) async fn start(home: &Path, settings: &DeploymentSettings) -> Result<
         .map_err(|_| Error::unavailable("PostgreSQL could not be fetched. Is there internet?"))?;
     }
     docker(&["volume", "create", "--label", &label, NAME]).await?;
-    let first = home.join("settings").join(FIRST);
+    password(home)?;
+    let given = home.join("settings").join(FOR_IT);
     let give = format!(
-        "install -d -o postgres -g postgres -m 700 {INSIDE} && install -o postgres -g postgres -m 600 /first/* {INSIDE}/"
+        "install -d -o postgres -g postgres -m 700 {INSIDE} && install -o postgres -g postgres -m 600 /given/* {INSIDE}/"
     );
     docker(&[
         "run",
@@ -102,7 +119,7 @@ pub(super) async fn start(home: &Path, settings: &DeploymentSettings) -> Result<
         "--volume",
         &volume,
         "--volume",
-        &format!("{}:/first:ro", first.display()),
+        &format!("{}:/given:ro", given.display()),
         "--entrypoint",
         "sh",
         IMAGE,
@@ -145,47 +162,66 @@ pub(super) async fn start(home: &Path, settings: &DeploymentSettings) -> Result<
     ])
     .await;
     if began.is_err() {
-        // It was made and did not start. Nothing is in it yet, and the volume stays.
+        // It was made and did not start. The volume stays: it may hold records.
         let _ = docker(&["rm", "--force", NAME]).await;
         return Err(Error::unavailable(&format!(
-            "PostgreSQL could not be started at {}:{}. Another program may use that port: name another with --database-port in an empty home.",
+            "PostgreSQL could not be started at {}:{}. When another program uses that port, stop it and do the same again.",
             settings.postgres_address, policy.port
         )));
     }
     Ok(())
 }
 
+fn password_file(home: &Path) -> std::path::PathBuf {
+    home.join("settings").join(FOR_IT).join("password")
+}
+/// The one of the superuser until [`seal`], which a run after a cut finds again.
+fn password(home: &Path) -> Result<String> {
+    let file = password_file(home);
+    if !file.exists() {
+        let folder = home.join("settings").join(FOR_IT);
+        Directory::open(&folder, false, true)?.publish("password", secret().as_bytes())?;
+    }
+    Ok(read_protected_text(&file, 32, 128)?.trim().to_owned())
+}
+
 /// Its superuser, once it takes connections. The first start makes the files and takes a while.
-pub(super) async fn administrator(
-    home: &Path,
-    settings: &DeploymentSettings,
-) -> Result<Administrator> {
-    let file = home.join("settings").join(FIRST).join("password");
-    let password = read_protected_text(&file, 32, 128)?;
-    let administrator = Administrator::new(&settings.postgres_policy, "postgres", password.trim());
+pub async fn administrator(home: &Path, settings: &DeploymentSettings) -> Result<Administrator> {
+    let password = password(home)?;
+    let administrator = Administrator::new(&settings.postgres_policy, "postgres", &password);
     for _ in 0..60 {
         if administrator.answers().await {
             return Ok(administrator);
         }
+        // Once it was sealed, it needs the new password first. No command line ever holds it.
+        let _ = give_password(home).await;
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
     Err(Error::unavailable(
         "PostgreSQL started and does not answer. See: docker logs muselens-database",
     ))
 }
+async fn give_password(home: &Path) -> Result<()> {
+    let inside = format!("{INSIDE}/password");
+    let file = password_file(home).display().to_string();
+    docker(&["cp", "--quiet", &file, &format!("{NAME}:{inside}")]).await?;
+    let take = format!(
+        "chown postgres:postgres {inside} && printf '%s\\n' '\\set given `cat {inside}`' \"ALTER ROLE postgres PASSWORD :'given';\" | psql --no-psqlrc --quiet --username postgres --set ON_ERROR_STOP=1"
+    );
+    docker(&["exec", NAME, "sh", "-c", &take]).await.map(drop)
+}
 
 /// From now on its superuser comes only through Docker, and no file has a password for it.
-pub(super) async fn seal(home: &Path) -> Result<()> {
+pub async fn seal(home: &Path) -> Result<()> {
     // Only the first start reads the file, but it has to be there every time.
     let forget = format!(
         "psql --no-psqlrc --quiet --command 'ALTER ROLE postgres PASSWORD NULL' && : > {INSIDE}/password"
     );
     docker(&["exec", "--user", "postgres", NAME, "sh", "-c", &forget]).await?;
-    let first = home.join("settings").join(FIRST);
-    if first.exists() {
-        fs::remove_dir_all(first).map_err(unmade(
+    match fs::remove_file(password_file(home)) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(unmade(
             "The first password of PostgreSQL could not be removed from the settings.",
-        ))?;
+        )(error)),
+        _ => Ok(()),
     }
-    Ok(())
 }
