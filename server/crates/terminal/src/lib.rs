@@ -12,8 +12,8 @@ use std::ffi::OsString;
 /// The language of one command. `Speech::hear` has to come before anything is said.
 #[derive(Debug, clap::Args)]
 pub struct Speech {
-    /// Language of the answers and the help. When left out, that of MUSELENS_LANGUAGE or of
-    /// the app on this computer
+    /// Language of the answers and the help. When left out, that of MUSELENS_LANGUAGE, or of
+    /// the server or the app on this computer
     #[arg(long, global = true, value_name = "language", value_parser = ["en", "ko"])]
     pub language: Option<String>,
 }

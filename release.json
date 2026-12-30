@@ -26,9 +26,11 @@
       "accepts_from": 2
     },
     "notes": [
+      "서버의 명령이 화면에서 고른 언어로 말합니다. 0.00.80에서는 한국어 서버에서도 일부가 영어로 나왔습니다.",
       "포스트를 다루는 요청의 시작과 끝을 한 곳으로 모았습니다. 하는 일은 그대로입니다."
     ],
     "notes_en": [
+      "The commands of the server speak the language chosen on its screens. In 0.00.80 a part of them was in English on a Korean server, too.",
       "The requests about a post now begin and end in one place. What they do stays the same."
     ]
   },
