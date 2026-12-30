@@ -52,8 +52,10 @@ esac
     await mkdir(`${data}-updates`, { mode: 0o700 });
     await writeFile(join(`${data}-updates`, 'last.json'), JSON.stringify({ build: 999999, version: '9.00.00', problem: 'no_server', at: new Date().toISOString(), failures: 1 }));
   }
+  // One came back from an update that its owner pressed for, and shows itself again.
+  const started = how === 'clicked' ? ['--updated', '--show'] : ['--hidden', ...(how === 'returned' ? ['--not-updated'] : [])];
   const app = await launch({
-    args: [...(process.platform === 'linux' ? ['--no-sandbox'] : []), root, '--hidden', ...(how === 'returned' ? ['--not-updated'] : [])],
+    args: [...(process.platform === 'linux' ? ['--no-sandbox'] : []), root, ...started],
     env: { ...process.env, MUSELENS_DATA: data, MUSELENS_HELPERS: helpers, MUSELENS_RESOURCES: join(root, '..', 'shared', 'Resources'), MUSELENS_UPDATES: '700' },
   });
   let said = '';
@@ -63,7 +65,9 @@ esac
   try {
     const page = await app.firstWindow();
     await page.getByRole('button', { name: '설정', exact: true }).waitFor();
-    assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()), false, 'the window came up by itself');
+    // The screen of a test on Linux has nothing that could minimize a window. The log tells it there.
+    if (how !== 'clicked' && process.platform !== 'linux')
+      assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()), false, 'the window came up by itself');
     await idle(0);
     if (how === 'returned') {
       await page.getByText('9.00.00 버전에서 앞 버전으로 돌아왔습니다. 새 버전이 서버에 닿지 못했습니다.').filter({ visible: true }).waitFor();
@@ -121,6 +125,8 @@ esac
   const install = readFileSync(calls, 'utf8').split('\n').filter((line) => line.startsWith('update-install '));
   assert.equal(install.length, 1);
   assert.ok(install[0].startsWith(`update-install ${data}-updates `) && install[0].includes(` ${data} `), install[0]);
+  const away = jsonl(join(data, 'Operations', 'logs', 'app.jsonl')).filter(({ code, why }) => code === 'window_put_away' && why === 'command');
+  assert.equal(away.length, how === 'clicked' ? 0 : 1, how === 'clicked' ? 'the window did not come back' : 'the window came up by itself');
   const errors = jsonl(join(data, 'Operations', 'logs', 'app.jsonl')).filter(({ code }) => code === 'error').map(({ message }) => message)
     // This engine reaches no server.
     .filter((message) => !message.startsWith('The engine did not ask '));

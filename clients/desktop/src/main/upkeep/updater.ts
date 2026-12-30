@@ -37,6 +37,10 @@ export type Needs = {
   inUse(): boolean;
   /** Whether the window is on screen, so that the new version looks the same. */
   visible(): boolean;
+  /** The owner wants the window out of the way at a start that nobody asked for. */
+  startsAway(): boolean;
+  /** The app closes for a version that the owner pressed for, and comes back by itself. */
+  leaves(version: string): void;
   /** A version is here that only the owner's click installs. */
   asks(version: string): void;
   /** The version could not be put in place, and only the owner can change that. */
@@ -304,7 +308,7 @@ export class Updater {
     if (this.#installing || this.#wanted === offer.build) {
       const work = this.#installing ? 'none' : this.#needs.work();
       const text = { none: '', run: '하던 수집을 잠깐 멈추고 바꿉니다. ', captions: '쓰고 있는 캡션이 끝나면 바꿉니다. ' }[work];
-      return { state: 'installing', version, title: `${version} 버전으로 바꾸는 중입니다`, now: false, look, text: `${text}끝나면 앱이 저절로 다시 열립니다.` };
+      return { state: 'installing', version, title: `${version} 버전으로 바꾸는 중입니다`, now: false, look, text: `${text}앱이 잠시 닫혔다가 1분쯤 뒤에 스스로 다시 열립니다.` };
     }
     const last = this.#failed();
     const cannot = this.#cannot;
@@ -409,7 +413,8 @@ export class Updater {
       this.#needs.changed();
     };
     try {
-      const helper = this.#start(this.#needs.visible() ? [] : ['--hidden']);
+      const pressed = this.#wanted === this.#offer?.build;
+      const helper = this.#start(this.#needs.visible() && (pressed || !this.#needs.startsAway()) ? [] : ['--hidden']);
       this.#cannot = undefined;
       const refused = () => failed('cannot_move');
       helper.once('error', (error) => failed(reason(error), error));
@@ -419,6 +424,7 @@ export class Updater {
       helper.stdout?.once('data', () => {
         helper.off('exit', refused);
         this.#needs.log('INFO', { code: 'update_begins', version: this.#offer?.version, build: this.#offer?.build });
+        if (pressed && this.#offer) this.#needs.leaves(this.#offer.version);
         this.#needs.quit();
       });
     } catch (error: unknown) {

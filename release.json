@@ -2,18 +2,18 @@
   "name": "MuseLens",
   "repository": "patrick-shim/muse-lens",
   "branch": "main",
-  "stage": "0.00.59",
+  "stage": "0.00.60",
   "client": {
-    "version": "0.00.58",
-    "build": 227,
+    "version": "0.00.60",
+    "build": 230,
     "contract": {
       "number": 1,
       "accepts_from": 1
     },
     "asks_below": 164,
     "notes": [
-      "처음 연결한 앱은 서버의 설정을 받은 뒤에 첫 사진을 받기 시작합니다.",
-      "새 버전을 몇 분 안에 알아보고, 이미 지난 업데이트 실패는 지난 업데이트에서만 보입니다."
+      "직접 누른 업데이트가 끝나면 보고 있던 창이 다시 보이게 열립니다.",
+      "누르면 앱이 잠시 닫혔다가 스스로 다시 열린다고 먼저 알려 줍니다."
     ]
   },
   "server": {
