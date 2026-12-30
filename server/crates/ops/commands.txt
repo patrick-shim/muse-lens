@@ -1,4 +1,5 @@
 muselens-ops --environment-file= --json --project-root=
+muselens-ops archive-owner --take
 muselens-ops backup --before-change --rehearse= --scheduled --verify=
 muselens-ops backup-copies --mark --now --verify
 muselens-ops check-idle
@@ -8,7 +9,8 @@ muselens-ops observe-profile --campaign-id= --profile=! --verify-archive
 muselens-ops old-answers --expected= --until=
 muselens-ops prepare --address= --administrator-password-file= --administrator= --database-address= --database-ca= --database-host= --database-name= --database-port= --home=! --outside-name= --owner= --password-file= --photos=! --port= --proxy-address= --time-zone= --yes
 muselens-ops recovery-key --enter-file= --new --saved= --show
-muselens-ops restore --administrator= --backup=! --password-file= --yes
+muselens-ops restore --administrator= --backup=! --keep-computers --password-file= --yes
+muselens-ops restore-settings --backup=! --key-file=! --yes
 muselens-ops units --home=!
 muselens-ops update --home=! --token-file=!
 muselens-ops validate-config

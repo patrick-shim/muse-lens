@@ -75,6 +75,10 @@ async fn create_set(settings: &DeploymentSettings, origin: Origin) -> Result<Mad
                 "Older backups are locked, but the recovery key is gone from this server: the new backup is NOT locked. Enter the key that you kept: muselens-ops recovery-key --enter-file FILE"
             );
         }
+        let kept = kept_settings::collect(settings, &keys).unwrap_or_else(|error| {
+            tracing::warn!(event="settings_not_kept",stage="backup",detail=%error.message,"The backup has the records, but not the settings of the server");
+            None
+        });
         let state = copy_database(settings, &service, keys, pending.writer()?).await?;
         read_through(settings, &pending_path).await?;
         let digest = checksum_file(&pending_path, pending.open_verified(MAX_BACKUP_BYTES)?)?;
@@ -86,6 +90,7 @@ async fn create_set(settings: &DeploymentSettings, origin: Origin) -> Result<Mad
             expected_baseline: compact_baseline(),
             database_state: state,
             locked_to,
+            settings: kept,
         };
         let published =
             publish_backup_set(&directory, pending, &name, &digest, &manifest, |_| Ok(()))?;

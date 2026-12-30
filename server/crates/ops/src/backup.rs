@@ -4,6 +4,7 @@ mod checksum;
 pub mod copies;
 mod creation;
 mod dump;
+pub mod kept_settings;
 pub mod key_command;
 mod manifest;
 mod names;

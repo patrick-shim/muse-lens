@@ -556,6 +556,8 @@ muselens-ops … recovery-key                        # whether they are, and wit
   asking for it. When that computer is lost, only the key that you kept opens the backups. **Without
   it nobody can.** The zip with the settings on the NAS therefore leaves it out.
 - Nothing is locked before `--saved`. Backups from before stay as they are and can still be read.
+- A locked backup of an installed server also holds its settings and secrets, locked with the same key, so
+  one copy of a backup and the key are enough [for another computer](#a-server-computer-that-is-lost).
 - `--new` makes another key, which takes over once `--saved` confirms it. Keep the older one too, as
   the older backups need it.
 - When the key is gone from the server while locked backups lie there, a new backup is still made, but
@@ -667,7 +669,15 @@ First see what is lost, because the two ways differ in one step:
    database. When that one was restored, the old server [leaves the NAS alone](#which-server-stores-photos).
 2. On the new computer install what is named at the top of this page, make the operator account and connect the shares of the NAS where they were: the photos, the second folder of the backups, and
    the folder of `MUSELENS_CODE_BACKUP_DIR`.
-3. Put the settings back. The newest `muselens-server_..._secrets.zip` holds every file with its
+3. Put the settings back, as the operator account. With a locked backup, or a copy of one:
+
+   ```sh
+   muselens-ops restore-settings --backup <newest>.dump --key-file -          # looks, changes nothing
+   muselens-ops restore-settings --backup <newest>.dump --key-file - --yes    # puts them where they were
+   ```
+
+   It asks for [the recovery key](#locking-the-backups), gives it to the server again, and never replaces a file
+   that is there. Else the newest `muselens-server_..._secrets.zip` holds every file with its
    whole path, and `unzip -z` prints the rights and the owner of each. Without that zip make new secrets with `init-secrets`
    and a `.env` from [env.example](../env.example); then every app has to be connected again.
 
@@ -684,7 +694,8 @@ First see what is lost, because the two ways differ in one step:
 4. Get the package of the server that ran last. Its code is in the zip beside the secrets. Unpacked:
    `bash server/scripts/package-server.sh server.tar`, about ten minutes and 5 GB. Or take `server.tar` of that published release.
    `mkdir package && tar -xf server.tar -C package` gives the program, `package/bin/muselens-ops`.
-   Give it [the recovery key](#locking-the-backups) with `recovery-key --enter-file -` when the backups are locked.
+   When the backups are locked and the settings came from the zip, give it [the recovery
+   key](#locking-the-backups) with `recovery-key --enter-file -`.
    Only when PostgreSQL was lost too, use it now for [the database](#a-database-that-is-lost).
 5. Install the server. Without `--yes` it only looks: at the settings, the NAS and the schema of the database.
 

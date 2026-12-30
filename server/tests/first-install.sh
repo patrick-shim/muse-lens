@@ -92,6 +92,29 @@ said=$(operator restore --backup "$dump" --yes) || fail "$said"
 [[ $(sql "SELECT count(*),max(id) FROM library.settings WHERE name<>'life'") == "$before" ]] || fail 'the restored records'
 [[ $(sql "SELECT count(*) FROM pg_authid WHERE rolname='postgres' AND rolpassword IS NULL") == 1 ]] || fail 'the superuser after the restore'
 [[ ! -e $home/settings/database/password ]] || fail 'the password after the restore'
+
+echo '== a computer that is lost with everything on it comes back from a locked copy and the kept key'
+mkdir -p "$home/updates/shared" && chown -R $uid:$uid "$home/updates"
+recovery=$(operator recovery-key --show | sed -n 's/^recovery-key //p')
+said=$(operator recovery-key --saved "${recovery: -6}") || fail "$said"
+said=$(operator backup) || fail "$said"
+dump=$(ls -t "$home"/backups/*.dump | head -1)
+as_operator mkdir -m 700 "$work/kept"
+as_operator cp -p "$dump" "$dump.sha256" "$dump.manifest.json" "$work/kept/"
+# Everything but the keys, which are written again.
+settings() { (cd "$home/settings" && find . -type f ! -name '*recovery-keys*' -printf '%m %p ' -exec sha256sum {} \; | sort -k2); }
+was=$(settings)
+docker rm --force "$own" >/dev/null && docker volume rm "$own" >/dev/null
+rm -rf -- "$home"
+returned() { as_operator "$work/bin/muselens-ops" restore-settings --backup "$work/kept/${dump##*/}" --key-file - "$@" 2>&1 <<< "$recovery"; }
+code=0; said=$(returned) || code=$?
+[[ $code == 4 && ! -e $home ]] || fail "looking at the settings: $code $said"
+said=$(returned --yes) || fail "$said"
+[[ $(settings) == "$was" ]] || fail 'the settings that came back'
+as_operator mkdir -p -m 700 "$home/backups" "$home/current"
+as_operator cp -p "$work/kept"/* "$home/backups/"
+said=$(operator restore --backup "$dump" --yes) || fail "$said"
+[[ $(sql "SELECT count(*),max(id) FROM library.settings WHERE name<>'life'") == "$before" ]] || fail 'the records of the new computer'
 rmdir "$home/current"
 
 echo '== another home gets neither this database nor its container'

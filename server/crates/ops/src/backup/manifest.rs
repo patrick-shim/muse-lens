@@ -36,6 +36,9 @@ pub struct BackupManifest {
     /// The key that the dump is locked to. It opens nothing. [`super::sealing`] has the format.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub locked_to: Option<String>,
+    /// The settings of the server, locked to the same key. [`super::kept_settings`] has them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings: Option<String>,
 }
 impl BackupManifest {
     /// A program from before the locked ones must not take one for damaged content.

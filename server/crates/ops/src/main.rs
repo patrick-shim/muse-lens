@@ -16,6 +16,10 @@ use muselens_terminal::{
 };
 use serde_json::json;
 
+#[path = "main/restoring.rs"]
+mod restoring;
+use restoring::secret_from;
+
 #[derive(Parser)]
 #[command(
     name = "muselens-ops",
@@ -83,6 +87,18 @@ enum Operation {
         /// 이 프로그램이 들어 있던 서버 묶음(server.tar)
         #[arg(long)]
         package: PathBuf,
+        #[command(flatten)]
+        yes: Consent,
+    },
+    /// 잃어버린 서버의 설정과 비밀번호 파일을 잠긴 백업에서 제자리에 되돌리기. 그다음은 restore나
+    /// install. 이미 있는 파일은 바꾸지 않습니다
+    RestoreSettings {
+        /// 백업의 .dump 파일. 곁에 있는 .manifest.json만 읽습니다
+        #[arg(long)]
+        backup: PathBuf,
+        /// 따로 저장해 둔 복구 열쇠가 든 파일. -면 표준 입력에서 한 줄을 읽습니다
+        #[arg(long)]
+        key_file: PathBuf,
         #[command(flatten)]
         yes: Consent,
     },
@@ -286,90 +302,15 @@ async fn configured(
     else {
         return work(settings, operation, out).await.map_err(failure);
     };
-    let Some(password_file) = password_file else {
-        return restore_own(&settings, &backup, keep_computers, yes, out).await;
+    let from = restoring::Wanted {
+        settings: &settings,
+        backup: &backup,
+        keep_computers,
     };
-    let password = administrator_password(&password_file).map_err(failure)?;
-    let administrator = muselens_postgres::base::provisioning::Administrator::new(
-        &settings.postgres_policy,
-        &administrator,
-        &password,
-    );
-    restore(&settings, &backup, &administrator, keep_computers, yes, out).await
-}
-/// Into the PostgreSQL that `prepare` made, whose superuser has a password only meanwhile.
-async fn restore_own(
-    settings: &DeploymentSettings,
-    backup: &Path,
-    keep_computers: bool,
-    yes: Consent,
-    out: &Out,
-) -> Done {
-    use beginning::postgres;
-    let home = settings
-        .postgres_container
-        .as_ref()
-        .and(settings.environment_file.parent())
-        .and_then(Path::parent)
-        .ok_or_else(|| failure(Error::invalid("This PostgreSQL needs --password-file.")))?;
-    postgres::start(home, settings).await.map_err(failure)?;
-    let done = match postgres::administrator(home, settings).await {
-        Ok(administrator) => {
-            restore(settings, backup, &administrator, keep_computers, yes, out).await
-        }
-        Err(error) => Err(failure(error)),
-    };
-    let sealed = postgres::seal(home).await.map_err(failure);
-    done.and(sealed)
-}
-/// From a protected file, or as one line that is typed or piped in.
-fn administrator_password(file: &Path) -> Result<String> {
-    if file != Path::new("-") {
-        return muselens_postgres::base::connection::read_protected_text(file, 1, 4096);
+    match password_file {
+        Some(password) => from.restore_as(&administrator, &password, yes, out).await,
+        None => from.restore_own(yes, out).await,
     }
-    let mut line = String::new();
-    std::io::stdin()
-        .read_line(&mut line)
-        .map_err(|_| Error::invalid("The password could not be read."))?;
-    let password = line.trim_end_matches(['\r', '\n']);
-    if password.is_empty() {
-        return Err(Error::invalid("The password is empty."));
-    }
-    Ok(password.to_owned())
-}
-async fn restore(
-    settings: &DeploymentSettings,
-    set: &Path,
-    administrator: &muselens_postgres::base::provisioning::Administrator,
-    keep_computers: bool,
-    yes: Consent,
-    out: &Out,
-) -> Done {
-    use backup::restoring;
-    let plan = restoring::plan(settings, set, administrator)
-        .await
-        .map_err(failure)?;
-    let (facts, _) = encoded(&plan).map_err(failure)?;
-    agreed(
-        yes,
-        format!(
-            "{}의 빈 DB {}에 {}의 백업을 되돌립니다. 만들 계정은 {}개입니다. {} 그 뒤에 저장한 기록은 백업에 없으므로 NAS와 다시 맞추어야 합니다.",
-            plan.server,
-            plan.database,
-            plan.made_at.format("%Y-%m-%d %H:%M UTC"),
-            plan.accounts_to_make.len(),
-            if keep_computers {
-                "백업에 있는 컴퓨터는 모두 연결된 채로 둡니다."
-            } else {
-                "컴퓨터는 모두 연결을 다시 승인해야 합니다(--keep-computers로 그대로 둘 수 있습니다)."
-            },
-        ),
-        facts,
-    )?;
-    let restored = restoring::restore(settings, set, administrator, keep_computers)
-        .await
-        .map_err(failure)?;
-    named(out, "database-restored", &restored).map_err(failure)
 }
 async fn work(
     settings: DeploymentSettings,
@@ -489,7 +430,7 @@ async fn work(
             }
         }
         ConfiguredOperation::RecoveryKey(wish) => {
-            let (facts, text) = wish.run(&settings, administrator_password)?;
+            let (facts, text) = wish.run(&settings, secret_from)?;
             out.tell(&facts, || text);
         }
         ConfiguredOperation::OldAnswers { until, expected } => {
@@ -569,7 +510,7 @@ async fn work(
 }
 
 async fn prepare(wishes: beginning::command::Prepare, yes: Consent, out: &Out) -> Done {
-    let beginning = wishes.read(administrator_password).map_err(failure)?;
+    let beginning = wishes.read(secret_from).map_err(failure)?;
     let plan = beginning.look().await.map_err(failure)?;
     let (facts, _) = encoded(&plan).map_err(failure)?;
     let what = if plan.goes_on {
@@ -690,6 +631,11 @@ async fn run(arguments: Arguments, out: &Out) -> Done {
         }
         Operation::Prepare { wishes, yes } => prepare(*wishes, yes, out).await,
         Operation::Install { home, package, yes } => install(&home, &package, yes, out).await,
+        Operation::RestoreSettings {
+            backup,
+            key_file,
+            yes,
+        } => restoring::settings(&backup, &key_file, yes, out),
         Operation::Units { home } => {
             let script = beginning::units::commands(&home).await.map_err(failure)?;
             out.tell(&json!({"result": "units", "script": script}), || {

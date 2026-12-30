@@ -11,7 +11,10 @@ use crate::{
     },
     library::watch::ArchiveWatch,
     pictures::decoder::NativeImageInspector,
-    publishing::workflow::{ArchiveVerifier, PublicationService},
+    publishing::{
+        admission::admit,
+        workflow::{ArchiveVerifier, PublicationService},
+    },
     storage::{FilesystemArchive, staged_ready_keys, verify_staging_root},
 };
 use crate::{
@@ -35,7 +38,6 @@ use muselens_postgres::collection::chosen::ChosenRepository;
 use muselens_postgres::{
     base::{
         connection::{DatabasePolicy, DatabaseRole, ProtectedDatabaseConfig, connect_pool},
-        life::Standing,
         schema,
     },
     photos::worker::{
@@ -62,7 +64,6 @@ use std::{
 use tokio::sync::watch;
 use uuid::Uuid;
 
-pub(crate) use binding::admit;
 use events::*;
 pub use events::{command_arguments, invalid_command_event, runtime_failure_event};
 use moves::*;

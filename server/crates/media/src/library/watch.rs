@@ -2,7 +2,7 @@
 //! file operation wait without an end or an error. The work then stands still, but the database
 //! says that the archive is away, so that nothing new begins and everybody is told why.
 //! After a standstill it is also the one who lets the work begin again.
-use crate::worker::admit;
+use crate::publishing::admission::admit;
 use muselens_core::services::web_views::MaintenanceDesk;
 use muselens_core::{Error, Result, photos::media::ArchiveStorage};
 use muselens_postgres::{
