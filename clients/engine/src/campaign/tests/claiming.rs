@@ -16,7 +16,7 @@ async fn single_profile_claim_refuses_foreign_profile_before_checkpointing() {
         .unwrap();
     let original = journal.state().unwrap();
     let runner = checkpointed_runner(
-        ApiClient::enrollment("http://192.168.0.10:8081").unwrap(),
+        ApiClient::nobody("http://192.168.0.10:8081").unwrap(),
         journal.clone(),
     );
     for context in [ClaimContext::Execution, ClaimContext::HistoricalReceipt] {
@@ -106,7 +106,7 @@ async fn idle_pacing_adoption_claim_preserves_recovery_and_historical_guards() {
         )
         .unwrap();
     let runner = checkpointed_runner(
-        ApiClient::enrollment("http://192.168.0.10:8081").unwrap(),
+        ApiClient::nobody("http://192.168.0.10:8081").unwrap(),
         journal.clone(),
     );
     runner
@@ -372,7 +372,7 @@ async fn chromium_claim_refuses_mismatched_projection_and_foreign_historical_bro
     let journal =
         Arc::new(Journal::open(root.path().canonicalize().unwrap().join("journal.json")).unwrap());
     let runner = checkpointed_runner(
-        ApiClient::enrollment("http://192.168.0.10:8081").unwrap(),
+        ApiClient::nobody("http://192.168.0.10:8081").unwrap(),
         journal,
     );
     let mut claim = job(Uuid::new_v4());

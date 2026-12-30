@@ -17,7 +17,8 @@ use chrono::{DateTime, Utc};
 use futures_util::StreamExt;
 use muselens_core::{
     base::contract::{self, Contract},
-    contracts::Validate,
+    computers::server_identity::ServerKeyHash,
+    contracts::{Validate, computers::NumberOffers},
 };
 pub use mutation::*;
 use reqwest::{Client, Method, RequestBuilder, header};
@@ -65,12 +66,23 @@ impl ApiClient {
             login,
         ))
     }
-    pub fn enrollment(server: &str) -> Result<Self> {
-        Self::new(server, None, None)
+    pub async fn enrollment(server: &str) -> Result<Self> {
+        let new = Self::new(server, None, None)?;
+        new.way.encrypts().await?;
+        Ok(new)
     }
-    /// A computer that asks to be connected, with the key that it will have then.
-    pub fn asking(server: &str, credential: &str) -> Result<Self> {
-        Self::new(server, None, Some(credential.to_owned()))
+    /// A computer that asks to be connected, with the key that it will have then. `key`: that of
+    /// the server, if the request was made with encryption.
+    pub fn asking(server: &str, credential: &str, key: Option<ServerKeyHash>) -> Result<Self> {
+        Ok(Self {
+            way: Arc::new(Way::asking(server, key)?),
+            ..Self::new(server, None, Some(credential.to_owned()))?
+        })
+    }
+    /// The number that a server picked for a computer that is about to ask, and its key.
+    pub async fn offered(server: &str) -> Result<Option<(NumberOffers, ServerKeyHash)>> {
+        let offered = Way::new(server, None)?.offered().await;
+        offered.map_err(|error| error.at_stage(ApiStage::Transport))
     }
     /// Whether anybody answers at an address that was just typed, and soon.
     pub async fn answers(server: &str) -> Result<()> {
@@ -107,6 +119,11 @@ impl ApiClient {
                 duration,
             );
         }
+    }
+    /// Of no computer, so nothing that needs one goes out.
+    #[cfg(all(test, unix))]
+    pub(crate) fn nobody(server: &str) -> Result<Self> {
+        Self::new(server, None, None)
     }
     #[cfg(test)]
     pub(crate) fn loopback(address: std::net::SocketAddr, agent: Uuid) -> Self {

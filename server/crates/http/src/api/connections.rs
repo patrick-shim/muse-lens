@@ -3,17 +3,27 @@
 use super::*;
 use muselens_core::{
     base::refusals::Refusal,
-    computers::connecting::{ConnectionDesk, parse_credential},
-    contracts::computers::ConnectionAsk,
+    computers::{
+        connecting::{ConnectionDesk, parse_credential},
+        numbers::{Numbers, Offers},
+        server_identity::hash_of,
+    },
+    contracts::computers::{ConnectionAsk, NumberOffer, NumberOffers},
 };
 
 #[derive(Clone)]
 pub struct ConnectionsState {
     pub desk: Arc<dyn ConnectionDesk>,
     pub protocol_version: i64,
+    /// Only a server that encrypts makes any. Otherwise the route is not there, as before.
+    pub offers: Option<Arc<Offers>>,
 }
 pub fn connections_router(state: ConnectionsState) -> Router {
-    Router::new()
+    let mut router = Router::new();
+    if state.offers.is_some() {
+        router = router.route("/api/v1/connections/offers", post(offer));
+    }
+    router
         .route("/api/v1/connections", post(ask))
         .route("/api/v1/connections/{id}", get(answer).delete(withdraw))
         .with_state(state)
@@ -21,6 +31,14 @@ pub fn connections_router(state: ConnectionsState) -> Router {
 /// Longest request. The boundary allows no more to a caller without a credential either.
 const BODY: usize = 8 * 1024;
 
+async fn offer(State(s): State<ConnectionsState>) -> HttpResult<Response> {
+    let made = s.offers.as_ref().and_then(|offers| offers.make());
+    let offer = made.map(|(offer, sealed)| NumberOffer {
+        offer,
+        sealed: hex::encode(sealed),
+    });
+    Ok(Json(NumberOffers { offer }).into_response())
+}
 async fn ask(State(s): State<ConnectionsState>, request: Request) -> HttpResult<Response> {
     let asked: ConnectionAsk = body(request, BODY).await?;
     if asked.protocol_version != s.protocol_version {
@@ -30,7 +48,19 @@ async fn ask(State(s): State<ConnectionsState>, request: Request) -> HttpResult<
         )
         .into());
     }
-    Ok(said(s.desk.ask(&asked).await?))
+    let numbers = match (&asked.number, &s.offers) {
+        (Some(said), Some(offers)) => {
+            let computer = hash_of(&said.number)?;
+            // Without the offer only a request that is there already goes on.
+            offers.take(said.offer).map(|server| Numbers {
+                computer,
+                server,
+                key: offers.key,
+            })
+        }
+        _ => None,
+    };
+    Ok(said(s.desk.ask(&asked, numbers.as_ref()).await?))
 }
 async fn answer(
     State(s): State<ConnectionsState>,

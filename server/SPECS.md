@@ -128,7 +128,8 @@ There is no code to create in advance.
    sends a request with its own request ID, computer name, system, version, supported
    features and only the SHA-256 of the key.
 2. The app and the server page show the same six-digit number. Each computes it from
-   the request ID and the key hash.
+   the request ID, the key hash, the key of the encrypted connection and a number that each side
+   picked. Somebody between the two makes the numbers differ.
 3. The owner compares the numbers and presses Accept or Decline on the home address.
 4. The app is asking every two seconds and starts working. The key was never in a reply,
    so a lost reply needs no repair.
@@ -158,7 +159,8 @@ Two routes carry this. `POST /api/v1/connections` takes the request ID, key hash
 system, version, protocol and capabilities. `GET /api/v1/connections/{id}` takes the key as
 bearer and answers waiting, accepted with the computer ID, declined or expired. After
 acceptance the app signs every call with `iga2.{request ID}.{key}`. Older `iga1` keys keep
-working. The six digits are the first four bytes of
+working. Between an app and a server that both encrypt, [API.md](API.md#connecting-with-encryption)
+has how the six digits come about. Otherwise they are the first four bytes of
 SHA-256(`muselens-connect-v1` | 0 | request ID bytes | key hash bytes), read as a big-endian
 number modulo 1,000,000 and padded with zeros.
 

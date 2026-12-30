@@ -108,7 +108,7 @@ async fn retry_bounds_are_validated_before_journal_or_network() {
             response_binding: None,
         };
         assert!(
-            ApiClient::enrollment("http://192.168.0.10:8081")
+            ApiClient::nobody("http://192.168.0.10:8081")
                 .unwrap()
                 .mutation(&policy, "/api/v1/jobs/claim", &body, true, required)
                 .await

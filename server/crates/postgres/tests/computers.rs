@@ -5,10 +5,11 @@ use muselens_core::{
     computers::connecting::{
         ComputerDesk, ConnectionDesk, ConnectionKey, machine_hash, six_digits,
     },
+    computers::numbers::Numbers,
     computers::server_identity::{ComputerKeys as _, stored_hash},
     contracts::{
         agents::{AgentHeartbeatRequest, EnrollmentRequest, EnrollmentRequestOsName},
-        computers::{ConnectedComputer, ConnectionAsk, ConnectionState},
+        computers::{ConnectedComputer, ConnectionAsk, ConnectionState, NumberSaid},
     },
     services::control::{AgentAdministration, Agents, AuthenticationMode},
 };
@@ -54,6 +55,7 @@ fn asking(name: &str, number: u8) -> Asking {
         app_version: "1".into(),
         protocol_version: 1,
         capabilities: json!({}),
+        number: None,
     };
     Asking {
         request,
@@ -108,7 +110,7 @@ async fn a_computer_asks_and_is_connected_once_the_owner_accepted() {
 
     let one = asking("living room\u{202e}", 1);
     for _ in 0..2 {
-        assert_eq!(desk.ask(&one.asked).await.unwrap().state, Waiting);
+        assert_eq!(desk.ask(&one.asked, None).await.unwrap().state, Waiting);
     }
     // Whoever has another key does not hear anything of it.
     assert_eq!(
@@ -156,7 +158,7 @@ async fn a_computer_asks_and_is_connected_once_the_owner_accepted() {
     assert!(!opens(before.agent_id, &before.agent_token).await);
     assert!(!named(before.agent_id).await.unwrap().connected);
     let two = asking("Living room", 2);
-    desk.ask(&two.asked).await.unwrap();
+    desk.ask(&two.asked, None).await.unwrap();
     let nobody = desk.accept(two.request, Some(Uuid::nil()), "owner").await;
     assert_eq!(nobody.unwrap_err().kind, ErrorKind::NotFound);
     let same = desk
@@ -176,15 +178,15 @@ async fn a_computer_asks_and_is_connected_once_the_owner_accepted() {
     assert_eq!(state(&two).await, (Refused, None));
 
     let three = asking("거실 PC", 3);
-    desk.ask(&three.asked).await.unwrap();
+    desk.ask(&three.asked, None).await.unwrap();
     desk.decline(three.request, "owner").await.unwrap();
     assert_eq!(state(&three).await, (Declined, None));
-    assert_eq!(desk.ask(&three.asked).await.unwrap().state, Declined);
+    assert_eq!(desk.ask(&three.asked, None).await.unwrap().state, Declined);
     assert!(desk.accept(three.request, None, "owner").await.is_err());
 
     // The computer gives up. Nobody can accept it any more, and one that was accepted stays.
     let four = asking("PC", 4);
-    desk.ask(&four.asked).await.unwrap();
+    desk.ask(&four.asked, None).await.unwrap();
     let wrong = desk.withdraw(four.request, &three.key.hash()).await;
     assert_eq!(wrong.unwrap().state, Expired);
     assert_eq!(state(&four).await, (Waiting, None));
@@ -200,7 +202,7 @@ async fn a_computer_asks_and_is_connected_once_the_owner_accepted() {
     let many: Vec<_> = (10..16).map(|number| asking("PC", number)).collect();
     for (number, one) in many.iter().enumerate() {
         let expected = if number < 5 { Waiting } else { Full };
-        assert_eq!(desk.ask(&one.asked).await.unwrap().state, expected);
+        assert_eq!(desk.ask(&one.asked, None).await.unwrap().state, expected);
     }
     sqlx::query("UPDATE library.clients SET expires_at=clock_timestamp() WHERE id=$1")
         .bind(many[0].request)
@@ -209,7 +211,7 @@ async fn a_computer_asks_and_is_connected_once_the_owner_accepted() {
         .unwrap();
     assert_eq!(state(&many[0]).await, (Expired, None));
     assert!(desk.accept(many[0].request, None, "owner").await.is_err());
-    assert_eq!(desk.ask(&many[5].asked).await.unwrap().state, Waiting);
+    assert_eq!(desk.ask(&many[5].asked, None).await.unwrap().state, Waiting);
     for one in &many[1..] {
         desk.decline(one.request, "owner").await.unwrap();
     }
@@ -235,7 +237,7 @@ async fn a_machine_that_was_wiped_goes_on_as_the_computer_that_it_was() {
     let connects = async |name: &str, key: u8, number: u128, same: Option<Uuid>| {
         let mut one = asking(name, key);
         one.asked.capabilities = machine(number);
-        desk.ask(&one.asked).await.unwrap();
+        desk.ask(&one.asked, None).await.unwrap();
         let (waiting, _) = desk.computers().await.unwrap();
         let waiting = waiting.into_iter().find(|asks| asks.request == one.request);
         let known = waiting.unwrap().known;
@@ -297,6 +299,7 @@ async fn a_machine_that_was_wiped_goes_on_as_the_computer_that_it_was() {
     assert_ne!(copy, mac);
     assert!(known.is_none());
 
+    a_number_binds_the_digits_to_the_key_of_the_server(&pool).await;
     // One that was disconnected before is known as well.
     owner
         .revoke_agent(mac, Default::default(), "owner")
@@ -319,6 +322,48 @@ async fn a_machine_that_was_wiped_goes_on_as_the_computer_that_it_was() {
 }
 
 /// Not a test of its own: the one before counts the computers.
+async fn a_number_binds_the_digits_to_the_key_of_the_server(pool: &PgPool) {
+    use ConnectionState::*;
+    let desk = Connections::new(pool.clone());
+    let mut one = asking("Bound", 77);
+    // What it says there itself does not count.
+    one.asked.capabilities = json!({"connecting": ["00", "00", "00"]});
+    one.asked.number = Some(NumberSaid {
+        offer: Uuid::new_v4(),
+        number: hex::encode([1; 32]),
+    });
+    // The offer is gone: it asks anew.
+    assert_eq!(desk.ask(&one.asked, None).await.unwrap().state, Expired);
+    let mut numbers = Numbers {
+        computer: [1; 32],
+        server: [2; 32],
+        key: [3; 32],
+    };
+    let digits = numbers.digits(one.request, &one.key.hash());
+    // The answer was lost, and then the server started again. A second number changes nothing.
+    for again in [0, 1, 2] {
+        numbers.server = [2 + again; 32];
+        let given = (again < 2).then_some(&numbers);
+        let reply = desk.ask(&one.asked, given).await.unwrap();
+        assert_eq!(reply.state, Waiting);
+        assert_eq!(reply.number, Some(hex::encode([2; 32])));
+    }
+    let (waiting, _) = desk.computers().await.unwrap();
+    let shown = waiting.iter().find(|it| it.request == one.request).unwrap();
+    assert_eq!(shown.digits, digits);
+    // An app that knows no encryption still gets the digits that it can work out.
+    let mut two = asking("Plain", 78);
+    two.asked.capabilities = json!({"connecting": ["00", "00", "00"]});
+    let reply = desk.ask(&two.asked, None).await.unwrap();
+    assert_eq!((reply.state, reply.number), (Waiting, None));
+    let (waiting, _) = desk.computers().await.unwrap();
+    let shown = waiting.iter().find(|it| it.request == two.request).unwrap();
+    assert_eq!(shown.digits, six_digits(two.request, &two.key.hash()));
+    for one in [one, two] {
+        desk.withdraw(one.request, &one.key.hash()).await.unwrap();
+    }
+}
+/// As the one before.
 async fn a_computer_with_the_name_of_an_earlier_app_gets_its_own(pool: &PgPool) {
     let desk = Connections::new(pool.clone());
     let owner = AgentAdministrationRepository::new(pool.clone());

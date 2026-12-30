@@ -1,5 +1,6 @@
 //! A server that encrypts, one from before, and somebody between.
 use super::*;
+use crate::test_http::encryption;
 use muselens_core::computers::server_identity::{stored_hash, vouch};
 use std::{
     net::SocketAddr,
@@ -9,7 +10,6 @@ use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
     net::{TcpListener, TcpStream},
 };
-use tokio_rustls::TlsAcceptor;
 
 const COMPUTER: Uuid = Uuid::from_u128(0x11111111_2222_4333_8444_555555555555);
 fn credential() -> String {
@@ -37,7 +37,7 @@ impl Server {
             heard: Arc::default(),
         };
         let (is, heard) = (server.is.clone(), server.heard.clone());
-        let (keys, hash) = key();
+        let (keys, hash) = encryption();
         tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
                 let (is, heard, keys) = (is.load(Ordering::SeqCst), heard.clone(), keys.clone());
@@ -63,22 +63,6 @@ impl Server {
     fn heard(&self) -> Vec<(bool, String, bool)> {
         std::mem::take(&mut *self.heard.lock().unwrap())
     }
-}
-fn key() -> (TlsAcceptor, ServerKeyHash) {
-    use rcgen::PublicKeyData as _;
-    let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
-    let envelope = rcgen::CertificateParams::default()
-        .self_signed(&key)
-        .unwrap();
-    let secret = rustls::pki_types::PrivatePkcs8KeyDer::from(key.serialize_der());
-    let config = rustls::ServerConfig::builder_with_provider(Arc::new(default_provider()))
-        .with_protocol_versions(&[&rustls::version::TLS13])
-        .unwrap()
-        .with_no_client_auth()
-        .with_single_cert(vec![envelope.der().clone()], secret.into())
-        .unwrap();
-    let hash = Sha256::digest(key.subject_public_key_info()).into();
-    (TlsAcceptor::from(Arc::new(config)), hash)
 }
 async fn answer(
     mut stream: impl AsyncRead + AsyncWrite + Unpin,
@@ -229,4 +213,22 @@ async fn nobody_there_is_not_a_reason_to_go_without_encryption() {
     assert_eq!(first, 0x16);
     let more = tokio::time::timeout(Duration::from_millis(100), listener.accept());
     assert!(more.await.is_err(), "it was tried without");
+}
+#[tokio::test]
+async fn a_connection_code_goes_encrypted_when_the_server_can() {
+    let enroll = "/api/v1/agents/enroll";
+    for (is, encrypted) in [(ENCRYPTS, true), (FROM_BEFORE, false), (KEYLESS, false)] {
+        let server = Server::start(is).await;
+        let address = format!("http://{}", server.address);
+        let client = ApiClient::enrollment(&address).await.unwrap();
+        let code = json!({"enrollment_code": "x"});
+        let sent = client.way.request(Method::POST, enroll).await.unwrap();
+        sent.body(code.to_string()).send().await.unwrap();
+        let heard = server.heard();
+        assert_eq!(heard.last(), Some(&was(encrypted, enroll, false)), "{is}");
+    }
+    let nobody = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", nobody.local_addr().unwrap());
+    drop(nobody);
+    assert!(ApiClient::enrollment(&address).await.is_err());
 }

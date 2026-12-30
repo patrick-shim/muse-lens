@@ -1,10 +1,15 @@
 //! Connecting this computer by the address of the server alone.
 use super::*;
 use crate::{
-    campaign::connecting::ask_to_connect, test_http::Observation,
+    campaign::connecting::ask_to_connect,
+    test_http::{Door, Observation},
     waiting::cancellation::Cancellation,
 };
-use muselens_core::computers::connecting::parse_credential;
+use muselens_core::computers::{
+    connecting::parse_credential,
+    numbers::{Numbers, sealed},
+    server_identity::hash_of,
+};
 use std::sync::Mutex;
 
 /// What the server knows of the computers.
@@ -20,6 +25,12 @@ struct Desk {
     known: Option<String>,
     /// The next replies, instead of an answer.
     away: usize,
+    /// The key by which the owner sees the digits. Without it the server does not encrypt.
+    key: Option<[u8; 32]>,
+    offers: Vec<(Uuid, [u8; 32])>,
+    /// It shows another number than the one that it chose.
+    cheats: bool,
+    digits: Option<String>,
 }
 impl Desk {
     fn reply(&mut self, seen: &Observation) -> Reply {
@@ -47,6 +58,13 @@ impl Desk {
                 json!({"agent_status":"online","protocol_version":1,"server_time":now}),
             );
         }
+        if seen.path == "/api/v1/connections/offers" {
+            assert!(token.is_empty() && self.key.is_some());
+            let (offer, number) = (Uuid::new_v4(), [self.offers.len() as u8 + 1; 32]);
+            self.offers.push((offer, number));
+            let sealed = hex::encode(sealed(offer, &number));
+            return Reply::Json(200, json!({"offer":{"offer":offer,"sealed":sealed}}));
+        }
         let (request, key) = parse_credential(&token).unwrap();
         assert!(!seen.headers.contains_key("x-agent-id"));
         let hash = hex::encode(key.hash());
@@ -56,6 +74,7 @@ impl Desk {
             assert!(!seen.body.to_string().contains(&token));
             // The server reads no more of a computer that it does not know.
             assert!(seen.body.to_string().len() < 8 * 1024);
+            assert_eq!(seen.body["number"].is_null(), self.key.is_none());
             if !self.asked.iter().any(|(id, ..)| *id == request.to_string()) {
                 self.asked
                     .push((request.to_string(), hash.clone(), "waiting"));
@@ -87,7 +106,24 @@ impl Desk {
             self.known = Some(token);
             return Reply::Json(200, json!({"state":state,"agent_id":self.agent}));
         }
-        Reply::Json(200, json!({"state":state}))
+        let mut reply = json!({"state":state});
+        if let Some(server_key) = self.key.filter(|_| seen.method == "POST") {
+            let offer = seen.body["number"]["offer"].as_str().unwrap();
+            let (_, mut server) = *self
+                .offers
+                .iter()
+                .find(|(id, _)| id.to_string() == offer)
+                .unwrap();
+            let numbers = Numbers {
+                computer: hash_of(seen.body["number"]["number"].as_str().unwrap()).unwrap(),
+                server,
+                key: server_key,
+            };
+            self.digits = Some(numbers.digits(request, &key.hash()));
+            server[0] ^= u8::from(self.cheats);
+            reply["number"] = json!(hex::encode(server));
+        }
+        Reply::Json(200, reply)
     }
 }
 struct World {
@@ -171,6 +207,14 @@ impl World {
         };
         tokio::join!(self.asks(true), gives_up).0.1
     }
+    /// With a server that encrypts.
+    async fn encrypted() -> (Self, Door) {
+        let mut world = Self::new().await;
+        let door = Door::before(&world.peer.origin).await;
+        world.peer.origin = door.origin.clone();
+        world.desk().key = Some(door.new_key());
+        (world, door)
+    }
     fn again(self) -> Self {
         Self {
             cancel: Cancellation::default(),
@@ -218,6 +262,75 @@ async fn the_address_alone_connects_once_the_owner_accepted() {
     assert_eq!(world.asks(true).await.1.unwrap(), 1);
     world.works();
     assert_eq!(world.desk().asked.len(), 3);
+}
+
+#[tokio::test]
+async fn the_digits_are_those_of_the_encrypted_connection() {
+    let (world, _door) = World::encrypted().await;
+    let (digits, ended) = world.asks(true).await;
+    assert_eq!(ended.unwrap(), 1);
+    assert!(digits.is_some());
+    assert_eq!(digits, world.desk().digits);
+    // Nothing went out before the offer.
+    let first = world.peer.observed.lock().unwrap()[0].path.clone();
+    assert_eq!(first, "/api/v1/connections/offers");
+
+    // Somebody between has another key, so its digits are not those of the owner.
+    let (world, _door) = World::encrypted().await;
+    world.desk().key = Some([9; 32]);
+    let (digits, _) = world.asks(true).await;
+    assert!(digits.is_some());
+    assert_ne!(digits, world.desk().digits);
+
+    // Whoever chooses its number afterwards gets no digits at all.
+    let (world, _door) = World::encrypted().await;
+    world.desk().cheats = true;
+    let (digits, ended) = world.asks(true).await;
+    assert_eq!(digits, None);
+    assert_eq!(ended.unwrap_err().kind, Kind::ConnectionExpired);
+}
+#[tokio::test]
+async fn an_encrypted_request_goes_on_only_with_the_same_server() {
+    let left = async || {
+        let (world, door) = World::encrypted().await;
+        world.desk().answers = "waiting";
+        let closes = async {
+            tokio::time::sleep(Duration::from_millis(800)).await;
+            world.cancel.cancel();
+        };
+        let ((digits, _), ()) = tokio::join!(world.asks(true), closes);
+        world.desk().answers = "accepted";
+        (digits, world.again(), door)
+    };
+    let (digits, world, _door) = left().await;
+    assert_eq!(world.asks(false).await.0, digits);
+    world.works();
+    assert_eq!(world.desk().offers.len(), 1);
+
+    // It has another key by now, or went back to a version from before. An app that goes on by
+    // itself says that the request ended, and whoever presses again gets a new one.
+    for back in [false, true] {
+        for anew in [false, true] {
+            let (digits, world, door) = left().await;
+            let key = (!back).then(|| door.new_key());
+            if back {
+                door.goes_back();
+            }
+            world.desk().key = key;
+            let (now, ended) = world.asks(anew).await;
+            if anew {
+                assert_eq!(ended.unwrap(), 1, "{back}");
+                assert!(now.is_some() && now != digits);
+                world.works();
+            } else {
+                assert_eq!(
+                    (now, ended.unwrap_err().kind),
+                    (None, Kind::ConnectionExpired)
+                );
+                assert!(!world.waits());
+            }
+        }
+    }
 }
 
 /// The app is closed while it waits, or the computer goes out between two files.

@@ -6,7 +6,10 @@ use crate::{
 };
 use muselens_core::{
     collection::chosen::Leaves,
-    computers::connecting::{ComputerDesk, ConnectionDesk, ConnectionKey, request_ended},
+    computers::{
+        connecting::{ComputerDesk, ConnectionDesk, ConnectionKey, request_ended},
+        numbers::{Numbers, Offers},
+    },
     contracts::computers::{
         ConnectedComputer, ConnectionAsk, ConnectionReply, ConnectionState, WaitingComputer,
     },
@@ -53,11 +56,19 @@ impl AgentAdministration for Desk {
 }
 #[async_trait]
 impl ConnectionDesk for Desk {
-    async fn ask(&self, asked: &ConnectionAsk) -> Result<ConnectionReply> {
+    async fn ask(
+        &self,
+        asked: &ConnectionAsk,
+        numbers: Option<&Numbers>,
+    ) -> Result<ConnectionReply> {
         self.call(format!("ask {}", asked.name));
+        if let Some(numbers) = numbers {
+            self.call(format!("with {}", hex::encode(numbers.computer)));
+        }
         Ok(ConnectionReply {
             state: ConnectionState::Waiting,
             agent_id: None,
+            number: None,
         })
     }
     async fn state(&self, request: Uuid, key: &[u8; 32]) -> Result<ConnectionReply> {
@@ -65,6 +76,7 @@ impl ConnectionDesk for Desk {
         Ok(ConnectionReply {
             state: ConnectionState::Accepted,
             agent_id: Some(Uuid::nil()),
+            number: None,
         })
     }
     async fn withdraw(&self, request: Uuid, key: &[u8; 32]) -> Result<ConnectionReply> {
@@ -72,6 +84,7 @@ impl ConnectionDesk for Desk {
         Ok(ConnectionReply {
             state: ConnectionState::Expired,
             agent_id: None,
+            number: None,
         })
     }
 }
@@ -176,6 +189,7 @@ async fn a_computer_hears_of_its_own_request_only() {
     let router = connections_router(ConnectionsState {
         desk: desk.clone(),
         protocol_version: 1,
+        offers: Some(Arc::new(Offers::new([3; 32]))),
     });
     let key = ConnectionKey::new([1; 32]);
     let request = Uuid::parse_str(ONE).unwrap();
@@ -212,6 +226,24 @@ async fn a_computer_hears_of_its_own_request_only() {
         asked[field] = wrong;
         assert_eq!(send("POST", page, None, asked).await, status, "{field}");
     }
+    // A computer that knows encryption says a number, once for every offer.
+    let offers = format!("{page}/offers");
+    let made = Request::post(&offers).body(Body::empty()).unwrap();
+    let made = router.clone().oneshot(made).await.unwrap().into_body();
+    let made = axum::body::to_bytes(made, 4096).await.unwrap();
+    let made: Value = serde_json::from_slice(&made).unwrap();
+    assert_eq!(made["offer"]["sealed"].as_str().unwrap().len(), 64);
+    let number = |number: String| {
+        let mut asked = asked.clone();
+        asked["number"] = json!({"offer": made["offer"]["offer"], "number": number});
+        asked
+    };
+    assert_eq!(send("POST", page, None, number("07".into())).await, 422);
+    let said = "07".repeat(32);
+    assert_eq!(send("POST", page, None, number(said.clone())).await, 200);
+    assert_eq!(desk.calls(), ["ask Mac".to_owned(), format!("with {said}")]);
+    assert_eq!(send("POST", page, None, number(said)).await, 200);
+    assert_eq!(desk.calls(), ["ask Mac"]);
     let one = format!("{page}/{ONE}");
     let other = key.credential(Uuid::nil());
     for token in [None, Some("iga2.wrong".to_owned()), Some(other)] {

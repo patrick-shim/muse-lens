@@ -6,9 +6,10 @@
 //! of the encryption for a request that it cannot read, and refuses it at once, so this app still works with one that went back.
 use super::*;
 use muselens_core::{
+    base::security::random_bytes,
     computers::server_identity::{Nonce, ServerKeyHash, is_vouched},
     contracts::{
-        computers::{ServerKeyAsk, ServerKeyReply},
+        computers::{NumberOffers, ServerKeyAsk, ServerKeyReply},
         read_answer,
     },
 };
@@ -23,6 +24,7 @@ use sha2::{Digest, Sha256};
 use std::sync::Mutex;
 
 const PATH: &str = "/api/v1/server-key";
+const OFFERS: &str = "/api/v1/connections/offers";
 /// A server that cannot encrypt is asked again after so long: it may have been updated.
 const AGAIN: Duration = Duration::from_secs(120);
 
@@ -58,13 +60,62 @@ impl Way {
             now: tokio::sync::Mutex::new(Now::Unasked),
         })
     }
+    /// For a computer that asks to be connected. With the key that the server had when the
+    /// request began nothing goes to another one, and nothing without encryption.
+    pub(super) fn asking(server: &str, key: Option<ServerKeyHash>) -> Result<Self> {
+        let mut way = Self::new(server, None)?;
+        if let Some(key) = key {
+            let (_, client) = opened(Some(key))?;
+            way.now = tokio::sync::Mutex::new(Now::Encrypted(client));
+        }
+        Ok(way)
+    }
+    /// For a computer that brings a code: encrypted, if the server can do that. Nobody vouches for
+    /// its key, but whoever only listens hears nothing.
+    pub(super) async fn encrypts(&self) -> Result<()> {
+        if !self.server.starts_with("http://") {
+            return Ok(());
+        }
+        let (_, client) = opened(None)?;
+        let nobody = ServerKeyAsk {
+            agent_id: Uuid::nil(),
+            nonce: hex::encode(random_bytes::<32>()),
+        };
+        match self.said(&client, PATH, &nobody).await {
+            Ok(_) => *self.now.lock().await = Now::Encrypted(client),
+            Err(Not::Able(lasts)) if !lasts.is_zero() => {}
+            Err(_) => return Err(Error::new(Kind::Transport)),
+        }
+        Ok(())
+    }
+    /// What the server offers to a computer that asks, and the key of its connection. Nobody
+    /// vouches for the key yet: the digits do. None from a server that cannot encrypt.
+    pub(super) async fn offered(&self) -> Result<Option<(NumberOffers, ServerKeyHash)>> {
+        if !self.server.starts_with("http://") {
+            return Ok(None);
+        }
+        let away = || Error::new(Kind::Transport);
+        let (seen, client) = opened(None)?;
+        let answer = match self.said(&client, OFFERS, &json!({})).await {
+            Ok(answer) => answer,
+            Err(Not::Able(lasts)) if !lasts.is_zero() => return Ok(None),
+            Err(_) => return Err(away()),
+        };
+        let offers = read_answer(answer).map_err(|_| away())?;
+        Ok(Some((offers, seen.key().ok_or_else(away)?)))
+    }
     /// The beginning of a request. Nothing secret went out when this fails.
     pub(super) async fn request(&self, method: Method, path: &str) -> Result<RequestBuilder> {
         let plain = |method| self.plain.request(method, format!("{}{path}", self.server));
-        let Some((computer, credential)) = &self.known else {
-            return Ok(plain(method));
-        };
         let mut now = self.now.lock().await;
+        let Some((computer, credential)) = &self.known else {
+            return Ok(match &*now {
+                Now::Encrypted(client) => {
+                    client.request(method, format!("{}{path}", self.encrypted()))
+                }
+                _ => plain(method),
+            });
+        };
         if let Now::Plain(since) = &*now
             && since.elapsed() < AGAIN
         {
@@ -94,7 +145,7 @@ impl Way {
     /// first.
     pub(super) async fn lost(&self) {
         let mut now = self.now.lock().await;
-        if matches!(&*now, Now::Encrypted(_)) {
+        if self.known.is_some() && matches!(&*now, Now::Encrypted(_)) {
             *now = Now::Unasked;
         }
     }
@@ -103,28 +154,34 @@ impl Way {
     }
     /// Has the server show its key, and gives a client that talks with this key only.
     async fn shown(&self, computer: Uuid, credential: &str) -> std::result::Result<Client, Not> {
-        let seen = Arc::new(OnlyOne::default());
-        let config = ClientConfig::builder_with_provider(seen.provider.clone())
-            .with_protocol_versions(&[&rustls::version::TLS13])
-            .map_err(|_| Not::Reached)?
-            .dangerous()
-            .with_custom_certificate_verifier(seen.clone())
-            .with_no_client_auth();
-        let client = built(
-            Client::builder()
-                .use_preconfigured_tls(config)
-                .https_only(true),
-        )
-        .map_err(|_| Not::Reached)?;
-        let mut nonce: Nonce = [0; 32];
-        rand::RngCore::fill_bytes(&mut rand::rng(), &mut nonce);
+        let (seen, client) = opened(None).map_err(|_| Not::Reached)?;
+        let nonce: Nonce = random_bytes();
         let asked = ServerKeyAsk {
             agent_id: computer,
             nonce: hex::encode(nonce),
         };
-        let asked = serde_json::to_vec(&asked).map_err(|_| Not::Reached)?;
+        let answer = self.said(&client, PATH, &asked).await?;
+        let answer: ServerKeyReply = read_answer(answer).map_err(|_| Not::Itself)?;
+        if answer.answers.is_empty() {
+            // It does not know this computer, and says so to whatever is asked next.
+            return Err(Not::Able(Duration::ZERO));
+        }
+        let key = seen.key().ok_or(Not::Itself)?;
+        if !is_vouched(credential, computer, &nonce, &key, &answer.answers) {
+            return Err(Not::Itself);
+        }
+        Ok(client)
+    }
+    /// One question over an encrypted connection, without the key of this computer.
+    async fn said(
+        &self,
+        client: &Client,
+        path: &str,
+        asked: &impl serde::Serialize,
+    ) -> std::result::Result<Value, Not> {
+        let asked = serde_json::to_vec(asked).map_err(|_| Not::Reached)?;
         let answer = client
-            .post(format!("{}{PATH}", self.encrypted()))
+            .post(format!("{}{path}", self.encrypted()))
             .header(header::CONTENT_TYPE, "application/json")
             .header(header::ACCEPT, "application/json")
             .header(header::USER_AGENT, "muselens-native-client/1")
@@ -145,19 +202,22 @@ impl Way {
             _ => return Err(Not::Able(Duration::ZERO)),
         }
         let answer = decode_response(answer, false).await.ok().flatten();
-        let answer: ServerKeyReply = answer
-            .and_then(|answer| read_answer(answer).ok())
-            .ok_or(Not::Itself)?;
-        if answer.answers.is_empty() {
-            // It does not know this computer, and says so to whatever is asked next.
-            return Err(Not::Able(Duration::ZERO));
-        }
-        let key = seen.key().ok_or(Not::Itself)?;
-        if !is_vouched(credential, computer, &nonce, &key, &answer.answers) {
-            return Err(Not::Itself);
-        }
-        Ok(client)
+        answer.ok_or(Not::Itself)
     }
+}
+/// A client that talks with one server only: the one with `key`, or else the first that it meets.
+fn opened(key: Option<ServerKeyHash>) -> Result<(Arc<OnlyOne>, Client)> {
+    let seen = Arc::new(OnlyOne::with(key));
+    let config = ClientConfig::builder_with_provider(seen.provider.clone())
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .map_err(|_| Error::new(Kind::Transport))?
+        .dangerous()
+        .with_custom_certificate_verifier(seen.clone())
+        .with_no_client_auth();
+    let client = Client::builder()
+        .use_preconfigured_tls(config)
+        .https_only(true);
+    Ok((seen, built(client)?))
 }
 fn built(client: reqwest::ClientBuilder) -> Result<Client> {
     client
@@ -185,21 +245,19 @@ fn speaks_plainly(error: &reqwest::Error) -> bool {
 }
 
 /// Takes the key that comes first and no other after it. Whether it is the right one is for
-/// `Way::shown` to find out, before anything secret goes out.
+/// `Way::shown` or the digits to find out, before anything secret goes out.
 #[derive(Debug)]
 struct OnlyOne {
     key: Mutex<Option<ServerKeyHash>>,
     provider: Arc<CryptoProvider>,
 }
-impl Default for OnlyOne {
-    fn default() -> Self {
+impl OnlyOne {
+    fn with(key: Option<ServerKeyHash>) -> Self {
         Self {
-            key: Mutex::default(),
+            key: Mutex::new(key),
             provider: Arc::new(default_provider()),
         }
     }
-}
-impl OnlyOne {
     fn key(&self) -> Option<ServerKeyHash> {
         self.key.lock().ok().and_then(|key| *key)
     }

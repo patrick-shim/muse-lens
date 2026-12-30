@@ -22,7 +22,7 @@ use axum::{
 use muselens_core::{
     Error, Result,
     base::retry::Backoff,
-    computers::server_identity::ServerKeyHash,
+    computers::{numbers::Offers, server_identity::ServerKeyHash},
     services::{
         control::Readiness,
         web_views::{MaintenanceDesk, ProgressReader},
@@ -205,6 +205,7 @@ pub async fn api_application(
     let connections = api::connections_router(api::ConnectionsState {
         desk: Arc::new(pg::computers::connections::Connections::new(pool.clone())),
         protocol_version: state.protocol_version,
+        offers: server.map(|key| Arc::new(Offers::new(key))),
     });
     // Without a key nothing answers there, as on a server from before.
     let server_key = server.map_or_else(axum::Router::new, |server| {

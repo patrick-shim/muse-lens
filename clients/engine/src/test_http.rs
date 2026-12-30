@@ -7,7 +7,7 @@ use std::{
     time::Duration,
 };
 use tokio::{
-    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader, copy_bidirectional},
     net::TcpListener,
     task::JoinHandle,
 };
@@ -46,6 +46,70 @@ fn fits(asked: &Observation) -> bool {
         Some("skip") => PostSkipRequest::decode(body).is_ok(),
         Some("defer") => PostDeferRequest::decode(body).is_ok(),
         _ => true,
+    }
+}
+/// A new key of a server that encrypts, and its hash.
+pub fn encryption() -> (tokio_rustls::TlsAcceptor, [u8; 32]) {
+    use rcgen::PublicKeyData as _;
+    use sha2::Digest as _;
+    let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
+    let envelope = rcgen::CertificateParams::default()
+        .self_signed(&key)
+        .unwrap();
+    let secret = rustls::pki_types::PrivatePkcs8KeyDer::from(key.serialize_der());
+    let config = rustls::ServerConfig::builder_with_provider(Arc::new(
+        rustls::crypto::ring::default_provider(),
+    ))
+    .with_protocol_versions(&[&rustls::version::TLS13])
+    .unwrap()
+    .with_no_client_auth()
+    .with_single_cert(vec![envelope.der().clone()], secret.into())
+    .unwrap();
+    let hash = sha2::Sha256::digest(key.subject_public_key_info()).into();
+    (tokio_rustls::TlsAcceptor::from(Arc::new(config)), hash)
+}
+/// Stands in front of a peer and encrypts, as the door of the server does.
+pub struct Door {
+    pub origin: String,
+    /// None: a server from before.
+    keys: Arc<Mutex<Option<tokio_rustls::TlsAcceptor>>>,
+}
+impl Door {
+    pub async fn before(peer: &str) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let door = Self {
+            origin: format!("http://{}", listener.local_addr().unwrap()),
+            keys: Arc::default(),
+        };
+        let inside = peer.trim_start_matches("http://").to_owned();
+        let keys = door.keys.clone();
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                let (keys, inside) = (keys.lock().unwrap().clone(), inside.clone());
+                tokio::spawn(async move {
+                    let mut inside = tokio::net::TcpStream::connect(inside).await.ok()?;
+                    let mut stream = stream;
+                    let copied = match keys {
+                        Some(keys) => {
+                            let mut stream = keys.accept(stream).await.ok()?;
+                            copy_bidirectional(&mut stream, &mut inside).await
+                        }
+                        None => copy_bidirectional(&mut stream, &mut inside).await,
+                    };
+                    copied.ok()
+                });
+            }
+        });
+        door
+    }
+    /// From now on it has another key.
+    pub fn new_key(&self) -> [u8; 32] {
+        let (keys, hash) = encryption();
+        *self.keys.lock().unwrap() = Some(keys);
+        hash
+    }
+    pub fn goes_back(&self) {
+        *self.keys.lock().unwrap() = None;
     }
 }
 pub enum Reply {
@@ -116,6 +180,19 @@ impl Peer {
                     .await
                     .unwrap()
                     .unwrap();
+                let mut begins = [0];
+                if stream
+                    .peek(&mut begins)
+                    .await
+                    .is_ok_and(|_| begins[0] == 0x16)
+                {
+                    // It does not encrypt, and says so as a server from before does.
+                    let mut stream = stream;
+                    let _ = stream.read(&mut [0; 4096]).await;
+                    let refused = b"HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n";
+                    let _ = stream.write_all(refused).await;
+                    continue;
+                }
                 let mut reader = BufReader::new(stream);
                 let mut first = String::new();
                 reader.read_line(&mut first).await.unwrap();
