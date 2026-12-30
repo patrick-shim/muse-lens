@@ -6,6 +6,8 @@ import type { CaptionProgram, CaptionReport, GivenUp } from '../base/types';
 
 /** The system starts a program again no sooner. */
 const AGAIN = 10_000;
+/** macOS ends the first start after the program was replaced, so another one follows. One that runs stays. */
+const AFTER_RENEWAL = [1000, 15_000, 30_000];
 const LARGEST = 1024 * 1024;
 
 const whole = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
@@ -113,6 +115,7 @@ export class CaptionFolder implements CaptionProgram {
     readonly names: { ours: string; kept: string },
     /** Has the system start the program, unless it runs already. */
     readonly begin: () => void,
+    readonly starts: readonly number[] = AFTER_RENEWAL,
   ) {}
 
   /** Whether somebody set it up on this computer. */
@@ -140,6 +143,7 @@ export class CaptionFolder implements CaptionProgram {
       if (!existsSync(installed) || !readFileSync(installed).equals(bytes)) {
         makeRoom(installed);
         this.#write(kept, bytes, 0o700);
+        for (const after of this.starts) setTimeout(() => this.begin(), after).unref();
       }
       const contents = dirname(this.helpers);
       const known = join(this.folder, 'app-contents');
