@@ -60,7 +60,7 @@ impl ComputerBoard for SharedBoard {
     async fn say(&self, computer: Uuid, said: SayState) -> Result<Option<GivenOrder>> {
         for news in news_of(computer, said)? {
             if let News::Ended(_, ended) = &news {
-                tracing::info!(event = "computer_order_ended", client_id = %computer, order_id = %ended.id, done = ended.done);
+                tracing::info!(event = "computer_order_ended", computer_id = %computer, request_id = %ended.id, yes = ended.done);
             }
             tell(&self.pool, &news).await?;
             self.board.hear(news, Utc::now());
@@ -103,7 +103,7 @@ impl ComputerBoard for SharedBoard {
         .await?;
         tell(&mut *transaction, &news).await?;
         transaction.commit().await.map_err(database_error)?;
-        tracing::info!(event = "computer_ordered", client_id = %computer, order_id = %request, ?order, by = actor);
+        tracing::info!(event = "computer_ordered", computer_id = %computer, request_id = %request, kind = ?order, source = actor);
         self.board.hear(news, Utc::now());
         Ok(())
     }
