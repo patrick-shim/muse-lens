@@ -40,6 +40,14 @@ pub(crate) fn authority(url: &url::Url) -> muselens_core::Result<String> {
     })
 }
 
+/// How a request can name this address. One without a port is also asked with encryption, where
+/// 80 is not the usual port and so is named.
+pub(crate) fn authorities(url: &url::Url) -> muselens_core::Result<Vec<String>> {
+    let plain = authority(url)?;
+    let named = (url.scheme() == "http" && url.port().is_none()).then(|| format!("{plain}:80"));
+    Ok(std::iter::once(plain).chain(named).collect())
+}
+
 #[derive(Clone)]
 pub struct Ingress {
     authorities: BTreeSet<String>,
@@ -61,7 +69,7 @@ impl Ingress {
         for origin in std::iter::once(private).chain(public) {
             let url = url::Url::parse(origin)
                 .map_err(|_| Error::invalid("The ingress origin is invalid."))?;
-            authorities.insert(authority(&url)?);
+            authorities.extend(self::authorities(&url)?);
         }
         Ok(Self {
             authorities,

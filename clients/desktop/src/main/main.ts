@@ -13,7 +13,7 @@ import { answerScreen } from './requests/bridge';
 import { Control } from './requests/control';
 import { copyBefore, finishPutBack, forgetCopies, updateIsOpen } from './upkeep/data-copy';
 import { askThrough } from './server/directory';
-import { SERVER, VERSION } from './server/server-routes';
+import { SCREENS, SERVER, VERSION } from './server/server-routes';
 import { Collections } from './photos/collections';
 import { EngineBackend } from './collecting/engine-backend';
 import { hostInto, Log, runInto } from './logs/log';
@@ -31,6 +31,7 @@ import { createWindow, PAGE, screenSession, setApplicationMenu } from './window/
 import { Machine } from './base/machine';
 import { Requests } from './requests/requests';
 import { ScreenAgain } from './window/screen-again';
+import { ServerScreens } from './window/server-screens';
 import { writeWaiting, type Unreadable } from './base/small-file';
 import { runsSilently } from './upkeep/second-start';
 import { checkFolder, StartRefused } from './upkeep/start-refused';
@@ -145,6 +146,7 @@ protocol.registerSchemesAsPrivileged([
 let window: BrowserWindow | undefined;
 let presence: Presence | undefined;
 let screenAgain: ScreenAgain | undefined;
+let serverScreens: ServerScreens | undefined;
 let requests: Requests | undefined;
 let control: Control | undefined;
 let quitTask: Promise<void> | undefined;
@@ -183,7 +185,7 @@ const work = () => {
 };
 /** Also in another program: the window closes and comes back. A trial of the line waits for
  * the owner, and would be lost. */
-const inUse = () => powerMonitor.getSystemIdleTime() < AWAY_SECONDS || engine?.view().trial?.state === 'looking' || engine?.view().engine.byHand !== undefined;
+const inUse = () => powerMonitor.getSystemIdleTime() < AWAY_SECONDS || engine?.view().trial?.state === 'looking' || engine?.view().engine.byHand !== undefined || !!serverScreens?.inUse;
 const visible = () => !!presence?.visible;
 
 function createUpdater() {
@@ -255,7 +257,7 @@ function act(action: MenuAction) {
   else {
     // Collecting from the menu means every active profile.
     if (action === 'collect') void engine?.collectAll((command) => requests!.command(command, 'menu'));
-    else void requests?.command({ type: action }, 'menu');
+    else void requests?.command(action === 'server-screen' ? { type: action, screen: 'gallery' } : { type: action }, 'menu');
   }
 }
 
@@ -292,6 +294,7 @@ function follow(before: AppView, view: AppView) {
     awake = undefined;
   }
   if (before.settings.ticker !== view.settings.ticker) seen();
+  if (before.settings.autoMinimize !== view.settings.autoMinimize) serverScreens?.look();
   if (before.settings.autoMinimize !== view.settings.autoMinimize || before.engine.instagram !== view.engine.instagram) presence?.look();
   startsWithComputer(view.settings.autoResume);
   alarms?.look(view);
@@ -360,6 +363,13 @@ async function start() {
     minutes: () => settings.values.auto_minimize,
     signingIn: () => engine?.view().engine.instagram === 'needed',
     putAway: (why) => log?.write('INFO', { code: 'window_put_away', why }),
+  });
+  serverScreens = new ServerScreens({
+    platform: process.platform,
+    minutes: () => settings.values.auto_minimize,
+    putAway: (why) => log?.write('INFO', { code: 'server_window_put_away', why }),
+    ask: () => askThrough(ENGINE, enrolled, '')(SCREENS),
+    noted: (code) => log?.write('INFO', { code }),
   });
   screenAgain = new ScreenAgain({
     load: () => host.loadURL(PAGE),
@@ -443,6 +453,7 @@ async function start() {
     logs: central!,
     own,
     collections,
+    openServer: (name) => serverScreens!.open(name),
     network: () => net.isOnline(),
     room: () => hasRoom(app.getPath('userData')),
     report: reporter(join(helpers, nativeHost.program('command')), data, (file) => shell.showItemInFolder(file), keepError),
@@ -547,6 +558,7 @@ app.on('before-quit', (event) => {
   }
   quitting = true;
   screenAgain?.close();
+  serverScreens?.close();
   presence?.close();
   control?.close();
   if (requests) log?.write('INFO', { code: 'app_ended' });
@@ -558,7 +570,7 @@ app.on('before-quit', (event) => {
 // Why a page of Instagram or a helping process of Chromium ended. The engine opens the page again.
 app.on('web-contents-created', (_event, contents) => {
   // Not of a page that the app works in, where it scrolls by itself.
-  contents.on('input-event', (_input, input) => contents.isOffscreen() || presence?.input(input));
+  contents.on('input-event', (_input, input) => contents.isOffscreen() || serverScreens?.has(contents) || presence?.input(input));
   contents.on('render-process-gone', (_gone, { reason, exitCode }) => {
     if (contents !== window?.webContents) log?.write('WARN', { code: 'page_ended', reason, exit_code: exitCode });
   });

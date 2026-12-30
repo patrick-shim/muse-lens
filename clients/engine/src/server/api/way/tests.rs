@@ -26,19 +26,21 @@ const FORGOT: u8 = 5;
 struct Server {
     address: SocketAddr,
     is: Arc<AtomicU8>,
+    key: ServerKeyHash,
     /// The way and the path of every request, and whether the key of the computer came along.
     heard: Arc<Mutex<Vec<(bool, String, bool)>>>,
 }
 impl Server {
     async fn start(is: u8) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let (keys, hash) = encryption();
         let server = Self {
             address: listener.local_addr().unwrap(),
             is: Arc::new(AtomicU8::new(is)),
+            key: hash,
             heard: Arc::default(),
         };
         let (is, heard) = (server.is.clone(), server.heard.clone());
-        let (keys, hash) = encryption();
         tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
                 let (is, heard, keys) = (is.load(Ordering::SeqCst), heard.clone(), keys.clone());
@@ -207,6 +209,36 @@ async fn a_server_that_cannot_show_its_key_now_hears_none_and_is_asked_again() {
     ask(&client).await.unwrap();
     assert_eq!(server.heard(), [shows, plain.clone(), plain]);
 }
+#[tokio::test]
+async fn the_screens_open_with_the_key_of_the_server_and_no_other() {
+    let server = Server::start(ENCRYPTS).await;
+    let (plain, secure) = (
+        format!("http://{}", server.address),
+        format!("https://{}", server.address),
+    );
+    let client = server.client();
+    let here = (&*secure, Some(server.key));
+    assert_eq!(client.screens().await.unwrap(), here);
+    // The server may have another key by now, so it is asked each time.
+    client.screens().await.unwrap();
+    let asked = was(true, PATH, false);
+    assert_eq!(server.heard(), [asked.clone(), asked]);
+    for is in [FROM_BEFORE, KEYLESS] {
+        server.is.store(is, Ordering::SeqCst);
+        assert_eq!(client.screens().await.unwrap(), (&*plain, None));
+    }
+    for (is, status) in [
+        (BETWEEN, None),
+        (DATABASE_AWAY, Some(503)),
+        (FORGOT, Some(401)),
+    ] {
+        server.is.store(is, Ordering::SeqCst);
+        assert_eq!(client.screens().await.unwrap_err().status, status);
+    }
+    let own = "https://photos.example.com";
+    let client = ApiClient::new(own, Some(COMPUTER), Some(credential())).unwrap();
+    assert_eq!(client.screens().await.unwrap(), (own, None));
+}
 #[test]
 fn the_port_stays_the_same_with_encryption() {
     for (server, with) in [
@@ -227,6 +259,7 @@ async fn nobody_there_is_not_a_reason_to_go_without_encryption() {
     let server = Server {
         address: listener.local_addr().unwrap(),
         is: Arc::default(),
+        key: ServerKeyHash::default(),
         heard: Arc::default(),
     };
     let first = tokio::spawn(async move {

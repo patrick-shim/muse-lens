@@ -10,6 +10,7 @@ import type { Pictures } from '../photos/pictures';
 import type { AskServer } from '../server/server-routes';
 import type { Updater } from '../upkeep/updater';
 import type { AskVersion } from '../server/versions';
+import type { ProfileAnswer, ServerScreen } from '../../shared/view';
 
 /** What the backend works with beside the host. All of it can be left out. */
 export type Parts = {
@@ -25,6 +26,8 @@ export type Parts = {
   settings?: AppSettings;
   own?: Own;
   collections?: Collections;
+  /** Opens a screen of the server. Gives back the answer that there is instead of one. */
+  openServer?: (screen: ServerScreen) => Promise<ProfileAnswer | undefined>;
   /** Whether this computer has any network. */
   network?: () => boolean;
   /** Makes the report of `muselens app report` and shows where it lies. */

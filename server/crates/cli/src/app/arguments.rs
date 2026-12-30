@@ -221,8 +221,15 @@ pub(super) enum Command {
         #[arg(value_parser = ["system", "light", "dark"])]
         theme: Option<String>,
     },
-    /// 서버의 사진 화면을 브라우저로 열기
+    /// 앱에서 서버의 갤러리 열기
     Gallery,
+    /// 앱에서 서버의 화면 열기. 열쇠가 확인된 서버만 앱의 창에 열리고, 암호화를 모르는 이전 버전의 서버는
+    /// 브라우저에 열립니다
+    ServerScreen {
+        /// 진행 상황, 갤러리, 사진 정리, 프로필, 컴퓨터, 설정
+        #[arg(default_value = "progress", value_parser = ["progress", "gallery", "cleanup", "profiles", "computers", "settings"])]
+        screen: String,
+    },
     /// 앱 화면의 알림 닫기
     Dismiss,
     /// 읽지 못한 앱 파일을 알리는 글 닫기. 무엇이었는지는 status에 있습니다

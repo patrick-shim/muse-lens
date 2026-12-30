@@ -16,7 +16,6 @@ export function command(value: unknown, captions: HostSystem['captionCommand']):
       'stop-enroll',
       'save-current',
       'switch-instagram-account',
-      'open-photo-library',
     ].includes(type)
   )
     exact(c, ['type']);

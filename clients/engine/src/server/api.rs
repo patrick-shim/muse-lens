@@ -83,6 +83,10 @@ impl ApiClient {
     pub async fn offered(server: &str) -> Result<Option<(NumberOffers, ServerKeyHash)>> {
         Way::new(server, None)?.offered().await
     }
+    /// Where a window opens the screens of the server, and the key that has to answer there.
+    pub(crate) async fn screens(&self) -> Result<(&str, Option<ServerKeyHash>)> {
+        self.way.screens().await
+    }
     /// Whether anybody answers at an address that was just typed, and soon.
     pub async fn answers(server: &str) -> Result<()> {
         let asked = Self::new(server, None, None)?;
@@ -120,7 +124,7 @@ impl ApiClient {
         }
     }
     /// Of no computer, so nothing that needs one goes out.
-    #[cfg(all(test, unix))]
+    #[cfg(test)]
     pub(crate) fn nobody(server: &str) -> Result<Self> {
         Self::new(server, None, None)
     }

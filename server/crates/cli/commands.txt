@@ -56,6 +56,7 @@ muselens app report --show
 muselens app resume --timeout= --wait
 muselens app retry --timeout= --wait
 muselens app schedule --drop --every=week|two-weeks|month --from= --none --of= --set= --take <profiles>
+muselens app server-screen <screen>=progress|gallery|cleanup|profiles|computers|settings
 muselens app speed --count-anew --day-limit --no-day-limit-until= --yes <speed>=slow|normal|fast
 muselens app start --program= --timeout= --window <more>
 muselens app start-minimized <state>=on|off

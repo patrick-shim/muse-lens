@@ -23,7 +23,6 @@ let Controller,
 export const writePrivate = files.write, readPrivate = files.read;
 export const parseCommand = (value) => check(value, system.captionCommand);
 export const electron = {
-  openExternal: async () => {},
 };
 export const profiles = [
   { id: 1, username: 'zeta_profile' },
@@ -113,7 +112,6 @@ before(async () => {
         export const powerMonitor = { on() {}, removeListener() {} };
         export const safeStorage = { isEncryptionAvailable: () => false };
         export const dialog = {}, screen = {};
-        export const shell = { openExternal: (...args) => scoped.openExternal(...args) };
         export class WebContentsView { constructor() { throw new Error('Unexpected real browser construction in controller fixture'); } }
       `,
           }));

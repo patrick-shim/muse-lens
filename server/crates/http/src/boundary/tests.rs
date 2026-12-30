@@ -750,3 +750,13 @@ async fn the_log_names_the_field_that_a_refused_request_breaks() {
         }
     }
 }
+#[test]
+fn an_address_without_a_port_is_also_asked_with_encryption() {
+    let names = |origin: &str| authorities(&url::Url::parse(origin).unwrap()).unwrap();
+    assert_eq!(
+        names("http://192.168.0.10"),
+        ["192.168.0.10", "192.168.0.10:80"]
+    );
+    assert_eq!(names("http://192.168.0.10:8081"), ["192.168.0.10:8081"]);
+    assert_eq!(names("https://photos.example.com"), ["photos.example.com"]);
+}

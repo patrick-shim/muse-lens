@@ -507,7 +507,9 @@ export type Command =
   | { type: 'files-seen' }
   /** Lends the page of Instagram to the owner, and takes it back. */
   | { type: 'open-instagram' | 'close-instagram' }
-  | { type: 'pause' | 'resume' | 'collect' | 'cancel-wait' | 'gallery' | 'dismiss' }
+  | { type: 'pause' | 'resume' | 'collect' | 'cancel-wait' | 'dismiss' }
+  /** Opens a screen of the server in a window of its own. */
+  | { type: 'server-screen'; screen: ServerScreen }
   | { type: 'theme'; theme: Theme };
 
 /** Connecting this computer to a server. */
@@ -550,6 +552,10 @@ export type ProfileRequest = {
 };
 /** Status 0 means that no answer came: from the server, or with the code `engine_silent` from this app. */
 export type ProfileAnswer = { status: number; body?: unknown };
+
+/** The screens of the server: `SCREENS` in `server/web/src/main.tsx`. */
+export const SERVER_SCREENS = ['progress', 'gallery', 'cleanup', 'profiles', 'computers', 'settings'] as const;
+export type ServerScreen = (typeof SERVER_SCREENS)[number];
 
 export type Screen = 'collect' | 'captions' | 'profiles' | 'health' | 'history' | 'settings';
 

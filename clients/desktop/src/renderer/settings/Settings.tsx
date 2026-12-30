@@ -88,9 +88,14 @@ function Looks({ view: { settings } }: { view: AppView }) {
 function Kept({ view: { settings } }: { view: AppView }) {
   return (
     <Panel title="사진과 기록">
-      <SettingRow title="저장한 사진" note="서버의 갤러리를 브라우저로 엽니다.">
-        <Button icon="external-link" onClick={() => ask({ type: 'gallery' })}>
+      <SettingRow title="저장한 사진" note="서버의 갤러리를 엽니다.">
+        <Button icon="external-link" onClick={() => ask({ type: 'server-screen', screen: 'gallery' })}>
           갤러리 열기
+        </Button>
+      </SettingRow>
+      <SettingRow title="서버 화면" note="진행 상황, 사진 정리, 연결된 컴퓨터, 서버의 설정을 봅니다.">
+        <Button icon="external-link" onClick={() => ask({ type: 'server-screen', screen: 'progress' })}>
+          서버 화면 열기
         </Button>
       </SettingRow>
       <SettingRow title="자세한 기록 남기기" note="문제의 원인을 찾을 때만 켭니다. 다음 수집부터 남깁니다.">

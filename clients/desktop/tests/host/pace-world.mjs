@@ -26,7 +26,7 @@ const stubs = {
     export const nativeTheme = { themeSource: 'system' };
     export const powerMonitor = { on() {}, removeListener() {} };
     export const safeStorage = { isEncryptionAvailable: () => false };
-    export const dialog = {}, shell = {};
+    export const dialog = {};
     export class WebContentsView {}`,
   '../engine/engine': `
     export class NativeProcessorHost {}

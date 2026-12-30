@@ -24,6 +24,9 @@ export const ROUTES = [
 /** Which version answers. It lies beside the routes, as any app may ask any server for it. */
 export const VERSION = { method: 'GET', path: '/healthz' } as const;
 
+/** Where the screens of the server open, and with which key. No route: the engine finds it out. */
+export const SCREENS = { method: 'GET', path: 'screens' } as const;
+
 type Request<Route> = Route extends `GET ${infer Path}`
   ? { method: 'GET'; path: Path; body?: never }
   : Route extends `PUT ${infer Path}`

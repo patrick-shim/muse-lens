@@ -29,7 +29,6 @@ command enroll
 command enroll-stop
 command files-seen
 command free
-command gallery
 command hours
 command log-sending
 command notify
@@ -44,6 +43,7 @@ command retry
 command schedule
 command schedule-left
 command select-profile
+command server-screen
 command speed
 command start-minimized
 command stop

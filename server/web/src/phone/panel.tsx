@@ -6,6 +6,7 @@ import { usePhones } from './data';
 
 const HELP: Record<Exclude<Ability, 'ready'>, string> = {
   needs_https: '이 기기에서 받으려면 https로 시작하는 주소로 이 화면을 열어 주세요.',
+  in_app: '이 앱은 스스로 알려 드립니다. 휴대폰에서 받으려면 휴대폰의 브라우저로 이 화면을 열어 주세요.',
   needs_home_screen:
     '아이폰에서는 먼저 홈 화면에 추가해야 합니다. Safari의 공유 버튼을 누르고 "홈 화면에 추가"를 고른 뒤, 홈 화면의 MuseLens를 열어 여기서 알림을 켜 주세요.',
   denied: '이 기기에서 알림이 꺼져 있습니다. 기기의 설정에서 MuseLens의 알림을 허용한 뒤 다시 열어 주세요.',
@@ -20,7 +21,7 @@ function standing(phone: Phone, now: Date) {
 export function PhonesPanel({ now }: { now: Date }) {
   const { known, own, can, busy, told, add, attempt, remove } = usePhones();
   // At home there is no https, and there is no other address. So nobody is sent to look for one.
-  if (!known || (can === 'needs_https' && !known.phones.length)) return null;
+  if (!known || ((can === 'needs_https' || can === 'in_app') && !known.phones.length)) return null;
   const here = known.phones.some((phone) => phone.id === own);
   return (
     <Panel

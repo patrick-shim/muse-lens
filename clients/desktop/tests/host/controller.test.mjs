@@ -163,46 +163,6 @@ test('native claim wait reports server access in the workspace and Activity', as
   }
 });
 
-test('the photo library opens at the server of this computer and leaves the current owner alone', async () => {
-  const f = await fixture({ selectedProfile: 'zeta_profile', current: recovery });
-  const opened = [],
-    openExternal = electron.openExternal,
-    owner = deferred();
-  electron.openExternal = async (url) => opened.push(url);
-  try {
-    for (const extra of [{ url: 'https://example.invalid' }, { token: 'private' }])
-      assert.throws(() => parseCommand({ type: 'open-photo-library', ...extra }));
-    await f.refresh();
-    const invocations = await f.invocations();
-    const state = f.controller.state;
-    state.run.phase = 'starting';
-    state.run.message = claimWaitMessage;
-    state.run.claimWait = 'browser_busy';
-    f.controller.task = owner.promise;
-    const preserved = structuredClone({ run: state.run, recovery: state.recovery });
-    // Without a connection there is no address to open.
-    assert.equal((await f.controller.execute({ type: 'open-photo-library' })).ok, false);
-    for (const address of ['file:///etc', 'https://user:secret@server.example', 'server.example']) {
-      await writeFile(f.storage.bootstrapDefault, `api_url = "${address}"\n`);
-      assert.equal((await f.controller.execute({ type: 'open-photo-library' })).ok, false);
-    }
-    assert.deepEqual(opened, []);
-    await writeFile(f.storage.bootstrapDefault, 'device = "fixture"\napi_url = "https://server.example/api"\n');
-    assert.equal((await f.controller.execute({ type: 'open-photo-library' })).ok, true);
-    assert.deepEqual(opened, ['https://server.example/app/gallery']);
-    assert.deepEqual({ run: state.run, recovery: state.recovery }, preserved);
-    assert.equal(f.controller.busy, true);
-    assert.deepEqual(await f.invocations(), invocations);
-    assert.equal(f.calls.begins, 0);
-    assert.deepEqual(f.calls.navigations, []);
-  } finally {
-    owner.resolve();
-    f.controller.task = null;
-    electron.openExternal = openExternal;
-    await f.close();
-  }
-});
-
 test('busy refusals distinguish claim wait, campaign and browser work while preserving recovery and quarantine', async () => {
   const entered = deferred(),
     loaded = deferred();
