@@ -1663,6 +1663,12 @@ export interface SkippedRetry {
 }
 
 /**
+ * The lower limits that are left from an earlier 429. A wait after one stays, and the next 429
+ * lowers them again.
+ */
+export type SlowdownChange = "lift";
+
+/**
  * How fast the owner wants to collect, for all computers. None of them passes a wait after
  * a 429, the rests or the slow factor.
  */
@@ -1677,6 +1683,7 @@ export interface SpeedChange {
   day?: DayChange | null;
   free?: FreeChange | null;
   hours?: HoursChange | null;
+  slowdown?: SlowdownChange | null;
   speed?: Speed | null;
 }
 

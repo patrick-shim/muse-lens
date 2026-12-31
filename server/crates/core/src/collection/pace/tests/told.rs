@@ -107,3 +107,26 @@ fn a_shorter_limit_is_not_told_as_the_day() {
     count_posts(&mut pace, korea(11), 1_000);
     assert_eq!(limit(&mut pace, korea(11) + 60), None);
 }
+
+#[test]
+fn the_owner_takes_back_what_a_429_left() {
+    let mut pace = new().with(Speed::Normal, Hours::off(), Counted::new());
+    let slow_down = |pace: &mut LoginPace, now, round| {
+        pace.slow_down(now, (MAC, Uuid::new_v4()), round, None, false)
+    };
+    assert!(!pace.lift_slowdown());
+    let until = slow_down(&mut pace, T, 0).wait.unwrap().until.unwrap();
+    // The wait itself stays, and so does what was counted.
+    assert!(pace.lift_slowdown());
+    assert_eq!(
+        reason(act(&mut pace, T + HOUR)),
+        Some((SlowDown, Some(until)))
+    );
+    assert_eq!(pace.lowered(), None);
+    let mut pace = stored(&pace).with(Speed::Normal, Hours::off(), Counted::new());
+    assert_eq!(burst(&mut pace, until).0, 25);
+    // The next one slows down like the first one.
+    let round = pace.round();
+    slow_down(&mut pace, until + HOUR, round);
+    assert_eq!(pace.lowered().unwrap().posts_a_day, 125);
+}

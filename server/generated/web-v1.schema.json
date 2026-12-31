@@ -5784,6 +5784,16 @@
       ],
       "type": "object"
     },
+    "SlowdownChange": {
+      "description": "The lower limits that are left from an earlier 429. A wait after one stays, and the next 429\nlowers them again.",
+      "oneOf": [
+        {
+          "const": "lift",
+          "description": "The full limits of the chosen speed hold again.",
+          "type": "string"
+        }
+      ]
+    },
     "Speed": {
       "description": "How fast the owner wants to collect, for all computers. None of them passes a wait after\na 429, the rests or the slow factor.",
       "oneOf": [
@@ -5839,6 +5849,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/HoursChange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "slowdown": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SlowdownChange"
             },
             {
               "type": "null"
