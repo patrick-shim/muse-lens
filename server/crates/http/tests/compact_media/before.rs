@@ -682,6 +682,18 @@ async fn a_taken_post_is_finished(nas: &mut Nas) {
     let (_, work) = nas.collect(&posts).await;
     assert!(work.is_empty(), "{work:?}");
 
+    // Servers of before marked only the post as whole, and no job says so. It is finished too.
+    for change in [
+        "UPDATE library.posts SET status='discovered' WHERE shortcode='TAKEN'",
+        "UPDATE library.job_posts SET job_state='discovered',carousel_complete=false,expected_assets=NULL
+         WHERE post_id=(SELECT id FROM library.posts WHERE shortcode='TAKEN')",
+    ] {
+        sqlx::query(change).execute(&nas.h.pool).await.unwrap();
+    }
+    let (job, work) = nas.collect(&posts).await;
+    assert_eq!(job.report["finished"], 1);
+    assert!(work.is_empty(), "{work:?}");
+
     // An operator corrected the kind of a slide, so that a job reads the post again.
     for change in [
         "UPDATE library.posts SET status='discovered' WHERE shortcode='TAKEN'",
