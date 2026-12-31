@@ -1,3 +1,41 @@
+    // The fixed name of a refusal, which may be logged. A text that it does not know gets none.
+    function refusalName(reason) {
+        const reasons = new Map([
+            ["Instagram requires identity or challenge verification.", "challenge"],
+            ["Log in manually in the browser before continuing.", "login_required"],
+            ["Instagram reports a restriction; stop and review the visible browser.", "restricted"],
+            ["Instagram asks to try again later without a reason.", "unclear_notice"],
+            ["The shared-post association is invalid.", "association_invalid"],
+            ["More than one post dialog is visible.", "post_dialog_not_unique"],
+            ["A dialog obscures the post; review the browser.", "dialog_obscured"],
+            ["Cannot identify exactly one intended post article.", "article_not_unique"],
+            ["The intended post is outside the current viewport.", "scope_offscreen"],
+            ["The post header has conflicting owner evidence.", "owner_conflict"],
+            ["The post header does not match the owner in the current route.", "route_owner_conflict"],
+            ["More than one displayed media item is plausible.", "media_ambiguous"],
+            [mediaNotReadyReason, "media_not_ready"],
+            ["A linked thumbnail cannot establish the intended post media.", "linked_thumbnail"],
+            ["The intended split post lacks an exact timed owner permalink.", "split_timed_owner_missing"],
+            ["The intended split post exceeds bounded permalink inspection.", "split_inspection_limit"],
+            ["The intended split post exceeds bounded child inspection.", "split_inspection_limit"],
+            ["The intended split post lacks bounded metadata rows.", "split_metadata_missing"],
+            ["The intended split post lacks one independent top author row.", "split_owner_row"],
+            ["The intended split post contains conflicting post evidence.", "split_post_conflict"],
+            ["Cannot identify the intended split post's fixed card boundary.", "split_card"],
+            ["More than one intended split post card is plausible.", "split_card_not_unique"],
+            ["Cannot identify exactly one main for the intended post scope.", "main_not_unique"],
+            ["The intended post scope exceeds bounded inspection limits.", "scope_inspection_limit"],
+            ["The intended post scope lacks exact owner permalink evidence.", "scope_owner_missing"],
+            ["The intended post scope has conflicting owner permalink evidence.", "scope_owner_conflict"],
+            ["The intended post scope lacks an independent owner header boundary.", "scope_owner_header"],
+            ["Cannot identify exactly one intended post scope from owner permalink evidence.", "scope_not_unique"],
+            ["The intended post scope contains an unrelated post article.", "scope_foreign_article"],
+            ["The intended post scope contains another post permalink.", "scope_foreign_post"],
+            ["The intended post scope has conflicting owner header evidence.", "scope_owner_conflict"]
+        ]);
+        return reasons.get(reason) || "unclassified";
+    }
+
     function transportObservation(expectedShortcode, expectedOwner, allowCoauthors = false, association = null, diagnostics = false,
         { proof = false, worklistPreflight = false } = {}) {
         function unavailable(stage, active = null) {
@@ -6,40 +44,7 @@
             try {
                 // Project only maintained literals and scalars from this failed
                 // observation. Do not enable snapshot/layout diagnostic reads.
-                const reasons = new Map([
-                    ["Instagram requires identity or challenge verification.", "challenge"],
-                    ["Log in manually in the browser before continuing.", "login_required"],
-                    ["Instagram reports a restriction; stop and review the visible browser.", "restricted"],
-                    ["Instagram asks to try again later without a reason.", "unclear_notice"],
-                    ["The shared-post association is invalid.", "association_invalid"],
-                    ["More than one post dialog is visible.", "post_dialog_not_unique"],
-                    ["A dialog obscures the post; review the browser.", "dialog_obscured"],
-                    ["Cannot identify exactly one intended post article.", "article_not_unique"],
-                    ["The intended post is outside the current viewport.", "scope_offscreen"],
-                    ["The post header has conflicting owner evidence.", "owner_conflict"],
-                    ["The post header does not match the owner in the current route.", "route_owner_conflict"],
-                    ["More than one displayed media item is plausible.", "media_ambiguous"],
-                    [mediaNotReadyReason, "media_not_ready"],
-                    ["A linked thumbnail cannot establish the intended post media.", "linked_thumbnail"],
-                    ["The intended split post lacks an exact timed owner permalink.", "split_timed_owner_missing"],
-                    ["The intended split post exceeds bounded permalink inspection.", "split_inspection_limit"],
-                    ["The intended split post exceeds bounded child inspection.", "split_inspection_limit"],
-                    ["The intended split post lacks bounded metadata rows.", "split_metadata_missing"],
-                    ["The intended split post lacks one independent top author row.", "split_owner_row"],
-                    ["The intended split post contains conflicting post evidence.", "split_post_conflict"],
-                    ["Cannot identify the intended split post's fixed card boundary.", "split_card"],
-                    ["More than one intended split post card is plausible.", "split_card_not_unique"],
-                    ["Cannot identify exactly one main for the intended post scope.", "main_not_unique"],
-                    ["The intended post scope exceeds bounded inspection limits.", "scope_inspection_limit"],
-                    ["The intended post scope lacks exact owner permalink evidence.", "scope_owner_missing"],
-                    ["The intended post scope has conflicting owner permalink evidence.", "scope_owner_conflict"],
-                    ["The intended post scope lacks an independent owner header boundary.", "scope_owner_header"],
-                    ["Cannot identify exactly one intended post scope from owner permalink evidence.", "scope_not_unique"],
-                    ["The intended post scope contains an unrelated post article.", "scope_foreign_article"],
-                    ["The intended post scope contains another post permalink.", "scope_foreign_post"],
-                    ["The intended post scope has conflicting owner header evidence.", "scope_owner_conflict"]
-                ]);
-                const diagnostic = {stage, reason:reasons.get(active?.reason) || "unclassified"};
+                const diagnostic = {stage, reason:refusalName(active?.reason)};
                 if (active?.scopeKind === "split_media_pane") diagnostic.scope = "split_media_pane";
                 if (Array.isArray(active?.media)) diagnostic.mediaCount = Math.min(10000, active.media.length);
                 const scroll = window.scrollY, viewport = window.innerHeight;

@@ -70,6 +70,8 @@ struct Driver {
     pipe: Arc<NativePipe>,
     requests: Arc<Mutex<Vec<Value>>>,
     events: Arc<Mutex<Vec<String>>>,
+    /// The reasons that were written into the log as warnings.
+    warnings: Arc<Mutex<Vec<String>>>,
     task: tokio::task::JoinHandle<()>,
 }
 
@@ -86,12 +88,28 @@ impl Driver {
         let (engine, native) = std::os::unix::net::UnixStream::pair().unwrap();
         native.set_nonblocking(true).unwrap();
         let input = engine.try_clone().unwrap();
-        let pipe = NativePipe::from_descriptors(input.into(), engine.into()).unwrap();
+        let (log, log_lines) = std::os::unix::net::UnixStream::pair().unwrap();
+        let pipe =
+            NativePipe::from_descriptors_with_log(input.into(), engine.into(), log.into()).unwrap();
         let native = tokio::net::UnixStream::from_std(native).unwrap();
         let requests = Arc::new(Mutex::new(Vec::new()));
         let captured = requests.clone();
         let events = Arc::new(Mutex::new(Vec::new()));
         let captured_events = events.clone();
+        let warnings = Arc::new(Mutex::new(Vec::new()));
+        let captured_warnings = warnings.clone();
+        std::thread::spawn(move || {
+            use std::io::BufRead;
+            let lines = std::io::BufReader::new(log_lines).lines();
+            for line in lines.map_while(|line| line.ok()) {
+                let line: Value = serde_json::from_str(&line).unwrap();
+                if line["level"] == "warning"
+                    && let Some(reason) = line["facts"]["reason"].as_str()
+                {
+                    captured_warnings.lock().unwrap().push(reason.to_owned());
+                }
+            }
+        });
         let task = tokio::spawn(async move {
             let mut reader = BufReader::new(native);
             let mut line = String::new();
@@ -158,6 +176,7 @@ impl Driver {
             pipe,
             requests,
             events,
+            warnings,
             task,
         }
     }
@@ -176,6 +195,22 @@ impl Driver {
             .iter()
             .filter(|request| request["args"]["script"] == script)
             .count()
+    }
+    /// Whether the log says `reason` as a warning. It is written beside the work, so a little later.
+    async fn warned(&self, reason: &str) -> bool {
+        for _ in 0..100 {
+            if self
+                .warnings
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|word| word == reason)
+            {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        false
     }
     fn messages(&self) -> Vec<String> {
         self.events.lock().unwrap().clone()

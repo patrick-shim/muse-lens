@@ -5,14 +5,18 @@
             return JSON.stringify({kind:"wrong_page"});
         }
         const loading = reason => JSON.stringify({kind:"loading", reason});
+        // The fixed name of what is missing goes along, and nothing of what the page says.
+        const noOwner = detail => JSON.stringify({kind:"loading", reason:"missing_post_owner", detail});
         const wrongOwner = () => JSON.stringify({kind:"wrong_owner"});
         try {
-            if (blockingSurface(route.url)) return loading("missing_post_owner");
+            const blocked = blockingSurface(route.url);
+            if (blocked) return noOwner(refusalName(blocked.reason));
             const profileLink = allowCoauthors === true;
             const active = activePost(route, null, profileLink ? owner : null, association, false, owner);
             if (active.reason === "The shared-post association is invalid.") return loading("association_invalid");
             if (active.reason === "The post header has conflicting owner evidence.") return loading("owner_conflict");
-            if (!active.scope || active.reason || !active.owner) return loading("missing_post_owner");
+            if (!active.scope || active.reason) return noOwner(refusalName(active.reason));
+            if (!active.owner) return noOwner("header_owner_missing");
             if (active.owner !== owner) {
                 if (profileLink && association === null && collaboratorSummary(active.scope, route, active.owner)) {
                     return JSON.stringify({kind:"collaborator_summary"});
@@ -23,8 +27,9 @@
             if (active.coauthored) {
                 // Keep the ready scope requirement for profile-link association.
                 const proof = active.association || association;
-                if (!proof || transportOwner(shortcode, owner, true, active.scope, association) !== "owned") {
-                    return loading("missing_post_owner");
+                if (!proof) return noOwner("association_missing");
+                if (transportOwner(shortcode, owner, true, active.scope, association) !== "owned") {
+                    return noOwner("association_not_ready");
                 }
                 return publication([{source:"permalink_time", timestamp:proof.published_at_utc}]);
             }

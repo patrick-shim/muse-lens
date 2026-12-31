@@ -472,3 +472,63 @@ async fn worklist_entry_refuses_foreign_stopped_and_unknown_mutations_without_re
         browser.close().await.unwrap();
     }
 }
+
+#[tokio::test]
+async fn a_post_that_shows_its_author_a_little_later_is_not_looked_for_in_the_list() {
+    for (refusal, reads, arrives) in [
+        ("scope_owner_missing", 3, true),
+        ("scope_owner_header", 3, true),
+        ("split_timed_owner_missing", 3, true),
+        // It names several, which no waiting changes.
+        ("owner_conflict", 1, false),
+        // It never comes, so the list is asked after all.
+        ("scope_owner_missing", usize::MAX, false),
+    ] {
+        let mut observations = 0;
+        let driver = Driver::new(move |request| {
+            if request["op"] == "navigate" {
+                let on_post = request["args"]["url"].as_str().unwrap().contains("/p/");
+                // The list is asked for only when the author never came.
+                assert!(on_post || !arrives, "{refusal}");
+                return Some(if on_post {
+                    Reply::text("started")
+                } else {
+                    Reply::timeout()
+                });
+            }
+            let script = request["args"]["script"].as_str().unwrap_or("");
+            if script == *scripts::STATUS {
+                return Some(Reply::json(status("/p/Target/")));
+            }
+            if script == scripts::worklist_media(PROFILE, "Target").unwrap() {
+                observations += 1;
+                return Some(Reply::json(if observations <= reads {
+                    json!({"kind":"loading","reason":"native_media_unavailable",
+                        "diagnostic":{"stage":"active_scope","reason":refusal}})
+                } else {
+                    owned_worklist_media(PROFILE)
+                }));
+            }
+            // Whatever else is read of the post is of no interest here.
+            (request["op"] == "evaluate").then(Reply::timeout)
+        });
+        let mut settings = settings();
+        settings.media = if reads == usize::MAX { 0.2 } else { 2.0 };
+        let mut browser = Browser::begin(driver.pipe.clone(), settings, Cancellation::default())
+            .await
+            .unwrap();
+        let entered = browser
+            .open_worklist_post(workflow::WorklistPost::fixture("Target", PROFILE))
+            .await;
+        let read = driver.count_script(&scripts::worklist_media(PROFILE, "Target").unwrap());
+        if arrives {
+            assert_eq!(entered.unwrap(), PostEntry::WorklistCanonical, "{refusal}");
+            assert!(read > reads, "{refusal}");
+        } else {
+            assert!(entered.is_err(), "{refusal}");
+            assert_eq!(read == 1, reads == 1, "{refusal}");
+            // The log tells why, and not only that the author is missing.
+            assert!(driver.warned(refusal).await, "{refusal}");
+        }
+    }
+}
