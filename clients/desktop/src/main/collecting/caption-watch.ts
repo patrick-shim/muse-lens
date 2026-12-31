@@ -61,7 +61,7 @@ export class CaptionWatch {
       const every = this.#calls < CALLS * 10 ? 10 : report.away ? AWAY : SELDOM;
       if (this.#calls++ % every === 0) captions.wake(false);
     }
-    const looks = report ? [report.at, report.written, report.away, report.no_server, report.server_unread, report.now?.sha256, report.now?.text.length, report.given_up_total, report.retrying].join() : '';
+    const looks = report ? [report.at, report.written, report.away, report.refused, report.no_server, report.server_unread, report.now?.sha256, report.now?.text.length, report.given_up_total, report.retrying].join() : '';
     if (looks === this.#looked && !changed) return false;
     this.#looked = looks;
     return true;

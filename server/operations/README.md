@@ -154,8 +154,10 @@ If one step fails nothing is left, so it can be tried again.
 - The login agent `kr.co.neostation.MuseLens.captions`
   (`~/Library/LaunchAgents/<label>.plist`) runs `muselens-captions --follow` at login and
   every five minutes, without overlapping itself.
-- Stop it until the next login with `launchctl bootout "gui/$(id -u)/<label>"`, start it again
-  with `launchctl bootstrap`; `launchctl disable` keeps it off across logins.
+- While photos wait, the open app has launchd start it, and gives it to launchd anew when launchd
+  refuses the program of a new version (`last exit code = 78`). `launchctl disable
+  "gui/$(id -u)/<label>"` keeps it off, also across logins, and `enable` ends that. The app then
+  says that the program does not start.
 - Progress: `muselens app captions show`, `muselens app logs --source captions`, or
   `sqlite3 -readonly <folder>/status.sqlite3 'SELECT state,count(*) FROM attempts GROUP BY state'`.
 

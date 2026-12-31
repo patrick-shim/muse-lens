@@ -2,38 +2,38 @@
   "name": "MuseLens",
   "repository": "patrick-shim/muse-lens",
   "branch": "main",
-  "stage": "0.00.96",
+  "stage": "0.00.97",
   "client": {
-    "version": "0.00.96",
-    "build": 250,
+    "version": "0.00.97",
+    "build": 251,
     "contract": {
       "number": 2,
       "accepts_from": 2
     },
     "asks_below": 164,
     "notes": [
-      "여러 컴퓨터가 함께 받을 때 큰 프로필의 목록을 서로 끊지 않아, 모두 새 포스트까지 나아갑니다.",
-      "목록을 훑은 횟수를 더 정확히 셉니다. 다음 포스트를 기다리는 표시와 이미 불러온 구간은 세지 않습니다. 한도는 그대로입니다.",
-      "두 사람이 함께 올린 포스트를 장소나 음악이 적혀 있어도 받습니다. 받지 못하면 그 까닭을 기록에 남깁니다."
+      "업데이트 뒤에 macOS가 캡션 프로그램을 켜 주지 않아 캡션이 멈추던 문제를 고쳤습니다. 앱이 스스로 다시 등록해 켭니다.",
+      "캡션 프로그램이 켜지지 않거나 서버에 닿지 않으면 화면과 명령 모두에서 까닭과 할 일을 알려 줍니다."
     ],
     "notes_en": [
-      "When several computers collect together, they no longer cut off each other's long lists, so all of them get to new posts.",
-      "The way down a list is counted more exactly: not the sign that more posts are coming, nor posts that were loaded before. The limits stay the same.",
-      "A post by two people is saved also when it names a place or music. When it cannot be saved, the log says why."
+      "Captions no longer stop after an update because macOS does not start the caption program. The app registers it anew by itself.",
+      "When the caption program does not start or cannot reach the server, both the screen and the commands tell why and what to do."
     ]
   },
   "server": {
-    "version": "0.00.96",
-    "build": 250,
+    "version": "0.00.97",
+    "build": 251,
     "contract": {
       "number": 2,
       "accepts_from": 2
     },
     "notes": [
-      "긴 목록을 읽는 컴퓨터에 필요한 만큼을 남겨 두고 다른 컴퓨터에 알립니다. 하루 한도는 그대로입니다."
+      "요청이 막힌 뒤로 줄여 둔 한도를 명령 하나로 되돌릴 수 있습니다. 다시 막히면 전처럼 쉬고 줄입니다.",
+      "캡션 프로그램이 켜지지 않을 때 새 앱이 쓰는 안내 말을 더했습니다."
     ],
     "notes_en": [
-      "What a computer still needs for its long list is left to it, and the others are told so. The limits of a day stay the same."
+      "One command takes back the limits that were lowered after requests were refused. After the next refusal it rests and lowers them as before.",
+      "It has the words that the new app uses when the caption program does not start."
     ]
   },
   "database": {

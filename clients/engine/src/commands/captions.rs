@@ -11,7 +11,7 @@ enum Asked<'a> {
 
 /// `caption-home <folder> look <address>` tells what is there to write captions with, where an
 /// Ollama of this computer listens at that address, and `caption-home <folder> keep`
-/// has the system start the program beside the app. With `forget` it no longer does.
+/// has the system start the program beside the app and tells whether it does. With `forget` it no longer does.
 #[tokio::main(flavor = "current_thread")]
 pub async fn home(arguments: impl Iterator<Item = OsString>) -> i32 {
     let words: Vec<_> = arguments.collect();
@@ -30,7 +30,7 @@ pub async fn home(arguments: impl Iterator<Item = OsString>) -> i32 {
     let answer = match asked {
         Asked::Look(ollama) => json!(caption_home::look(&folder, ollama).await),
         Asked::Keep => match caption_home::keep(&folder) {
-            Ok(kept) => json!({ "kept": kept }),
+            Ok(starts) => json!({ "kept": starts.is_some(), "starts": starts }),
             Err(error) => json!({ "kept": false, "why": error.to_string() }),
         },
         Asked::Forget => match caption_home::forget(&folder) {

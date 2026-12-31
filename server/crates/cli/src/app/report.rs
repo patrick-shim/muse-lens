@@ -66,7 +66,7 @@ const CAPTIONS: [&str; 10] = [
     "today",
     "given_up_total",
     "stuck",
-    "no_server",
+    "halted",
     "limit",
     "locked",
 ];
@@ -156,7 +156,7 @@ fn health(view: &Value) -> Check {
 fn captions(view: &Value) -> Check {
     let name = say!("Caption computers");
     let captions = &view["engine"]["captions"];
-    let stuck = captions["stuck"] == true || captions["no_server"] == true;
+    let stuck = captions["stuck"] == true || captions["halted"].is_string();
     if let Some(using) = watch::caption_use(captions) {
         // `off` is a computer that rests because no photo waits.
         let trouble = captions["use"]["tone"] == "warn";
