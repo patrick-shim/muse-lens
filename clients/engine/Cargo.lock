@@ -1312,7 +1312,7 @@ dependencies = [
 
 [[package]]
 name = "muselens-caption-engine"
-version = "0.0.90"
+version = "0.0.91"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
@@ -1329,7 +1329,7 @@ dependencies = [
 
 [[package]]
 name = "muselens-client-engine"
-version = "0.0.90"
+version = "0.0.91"
 dependencies = [
  "base64 0.22.1",
  "blake3",

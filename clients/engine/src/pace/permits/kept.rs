@@ -69,7 +69,8 @@ pub(super) struct Stored {
     pub(super) by_hand: u64,
     /// The last 429 that is already reported.
     pub(super) slow_down_at_ms: u64,
-    /// Whose wait ended the last run. Only this login may continue by itself.
+    /// Whose run was the last one. Only this login may continue by itself. Versions before
+    /// 0.00.91 forgot it with each permit.
     pub(super) held: Option<String>,
     pub(super) logins: BTreeMap<String, Login>,
 }

@@ -140,7 +140,7 @@ impl Pace {
         known.sign = None;
         known.progress = false;
         if answer.granted {
-            stored.held = None;
+            stored.held = Some(login.mark.clone());
         }
         self.learn(stored, login, &answer, sent)?;
         Ok((answer, sent))
