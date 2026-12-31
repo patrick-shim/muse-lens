@@ -29,6 +29,8 @@ const NOT_FOR_APPS: &[&str] = &[
     "media/src/storage/publication.rs",
     "media/src/storage/root.rs",
     "media/src/worker",
+    "media/src/publishing/archive.rs",
+    "media/src/publishing/verification.rs",
     "media/src/publishing/workflow.rs",
     "postgres/src/archive/archives.rs",
     "postgres/src/archive/chores.rs",
