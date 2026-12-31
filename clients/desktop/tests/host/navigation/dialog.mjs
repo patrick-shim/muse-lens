@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readProbe } from '../../../../shared/Browser/read-probe.mjs';
 import { post, summaryStamp, until } from './fixtures.mjs';
+import { namedPair } from './named-pair.mjs';
 
 export async function summary(world) {
   const { result, invoke, window, browser } = world;
@@ -274,4 +275,5 @@ export async function summary(world) {
   assert.deepEqual(await counts(), { opens: 0, closes: 0, popup: false, retained: true });
   result.summaryOpenWindow.push({ variant: 'already_expired', stage: alreadyExpired.diagnostics.stage });
   assert(window.isMinimized() && !window.isFocused() && world.focusEvents === 0);
+  await namedPair(world);
 }

@@ -67,20 +67,6 @@
                 nameRect.left - clusterRight <= 32;
             return accepted ? { textBounds } : authorRefused("scopeSplitCountRefusal", 5, false);
         };
-        const attributionKind = link => {
-            const href = link.href, url = href.length <= 2048 && instagramURL(href);
-            const kind = url && url.origin === location.origin &&
-                /^\/reels\/audio\/[0-9]{1,24}\/?$/.test(url.pathname) ? 1 :
-                url && url.origin === location.origin &&
-                /^\/explore\/locations\/[0-9]{1,24}(?:\/[^/]{1,160})?\/?$/.test(url.pathname) ? 2 : 3;
-            return kind;
-        };
-        const authorLinkHazards = link => {
-            const role = link.getAttribute("role");
-            return ((role !== null && role !== "link") ||
-                link.closest("[aria-disabled='true'],[disabled],button,[role='button'],[contenteditable]") ? 16 : 0) |
-                (link.querySelector("img,video,audio,time,article,a[href],button,input,select,textarea,[role='button'],[role='link'],[tabindex],[contenteditable]") ? 32 : 0);
-        };
         const authorRowLinks = (rawLinks, rowLinks, profiles) => {
             // HiddenMask: 1 original-profile copy, 2 second-author copy,
             // 4 recognized neutral metadata, 8 post, 16 other profile,

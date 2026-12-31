@@ -318,6 +318,25 @@ fn a_post_without_its_owner_tells_what_is_missing_in_known_words() {
         assert_eq!(told(detail), (Some("missing_post_owner"), Some(detail)));
         assert_eq!(crate::base::trace::reason(detail), detail);
     }
+    let author = include_str!("../../../../../shared/Browser/probe/20-author.js");
+    let steps = author.split("refused(").skip(1).flat_map(|rest| {
+        let call = rest.split(");").next().unwrap_or_default();
+        call.split('"').skip(1).step_by(2)
+    });
+    // Within a call the choice asks for pictures, which is no step.
+    let steps = steps.filter(|step| *step != "img").chain(["changed"]);
+    let mut told_steps = std::collections::BTreeSet::new();
+    for step in steps {
+        let step = format!("author_pair_{step}");
+        let value = json!({"kind":"loading","reason":"owner_conflict","detail":step});
+        assert_eq!(
+            publication_loading(&value),
+            (Some("owner_conflict"), Some(step.as_str()))
+        );
+        assert_eq!(crate::base::trace::reason(&step), step);
+        told_steps.insert(step);
+    }
+    assert_eq!(told_steps.len(), 10);
     // What the page says never gets through.
     assert_eq!(told("PRIVATE words"), (Some("missing_post_owner"), None));
     for reason in words("loading") {
