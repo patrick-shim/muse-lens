@@ -337,6 +337,20 @@ fn a_post_without_its_owner_tells_what_is_missing_in_known_words() {
         told_steps.insert(step);
     }
     assert_eq!(told_steps.len(), 10);
+    // The words for the look of the header: the log knows all that the page can say.
+    let shape = author.split("function authorPairShape").nth(1).unwrap();
+    for word in AUTHOR_PAIR_SHAPES {
+        assert_eq!(crate::base::trace::reason(word), *word);
+        let short = word.trim_start_matches("pair_");
+        let built = short.starts_with("links_") || short.ends_with("_parts");
+        assert!(built || shape.contains(&format!("\"{short}\"")), "{word}");
+    }
+    let value = json!({"shape":["pair_row_word","PRIVATE words","pair_links_two",7]});
+    assert_eq!(
+        author_pair_shape(&value).collect::<Vec<_>>(),
+        ["pair_links_two", "pair_row_word"]
+    );
+    assert_eq!(author_pair_shape(&json!({"shape":"PRIVATE"})).count(), 0);
     // What the page says never gets through.
     assert_eq!(told("PRIVATE words"), (Some("missing_post_owner"), None));
     for reason in words("loading") {

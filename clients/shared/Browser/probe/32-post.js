@@ -162,7 +162,7 @@
             if (!captured || (retainedAssociation &&
                 (captured.original_author !== retainedAssociation.original_author ||
                     captured.published_at_utc !== retainedAssociation.published_at_utc))) {
-                return { reason: "The post header has conflicting owner evidence.", step: captured ? "author_pair_changed" : told.step };
+                return { reason: "The post header has conflicting owner evidence.", step: captured ? "author_pair_changed" : told.step, article };
             }
             return { scope: article, owner: expectedCoauthor, coauthored: true, association: captured };
         }

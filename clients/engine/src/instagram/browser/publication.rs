@@ -227,7 +227,7 @@ impl Browser {
             let expected = address::post(shortcode);
             let mut deadline = ReadinessDeadline::new(self.settings.media, self.budget_pauses());
             let mut reentered = false;
-            let mut last_loading = (None, None);
+            let mut last_loading = Vec::new();
             let mut waiting_for_collaborators = false;
             let mut collaborator_association: Option<PostAssociation> = None;
             loop {
@@ -336,7 +336,7 @@ impl Browser {
                         .await?;
                         return Ok(published);
                     }
-                    let conflict = (Some("conflicting_publication_timestamp"), None);
+                    let conflict = vec!["conflicting_publication_timestamp"];
                     if last_loading != conflict {
                         self.trace_publication(
                             shortcode,
@@ -347,9 +347,14 @@ impl Browser {
                     }
                     last_loading = conflict;
                 } else if v["kind"] == "loading" {
-                    let loading = publication_loading(&v);
+                    let (reason, detail) = publication_loading(&v);
+                    let loading = reason
+                        .into_iter()
+                        .chain(detail)
+                        .chain(author_pair_shape(&v))
+                        .collect::<Vec<_>>();
                     if last_loading != loading {
-                        for reason in [loading.0, loading.1].into_iter().flatten() {
+                        for reason in &loading {
                             self.trace_publication(shortcode, "observe", reason, "unknown");
                         }
                     }

@@ -325,6 +325,49 @@ pub(super) fn publication_loading(value: &Value) -> (Option<&'static str>, Optio
     let detail = known("detail", DETAILS).or_else(|| known("detail", MEDIA_FAILURE_REASONS));
     (reason, detail)
 }
+/// What the header of a shared post looks like when its two names prove nothing. Words that are not
+/// known are left out.
+pub(super) fn author_pair_shape(value: &Value) -> impl Iterator<Item = &'static str> {
+    let said = value["shape"].as_array().map_or(&[][..], Vec::as_slice);
+    AUTHOR_PAIR_SHAPES
+        .iter()
+        .copied()
+        .filter(|known| said.iter().any(|word| word == known))
+}
+pub(super) const AUTHOR_PAIR_SHAPES: &[&str] = &[
+    "pair_links_fewer",
+    "pair_links_two",
+    "pair_links_three",
+    "pair_links_more",
+    "pair_has_audio",
+    "pair_has_place",
+    "pair_has_post",
+    "pair_has_tag",
+    "pair_has_outside",
+    "pair_has_other",
+    "pair_name_twice",
+    "pair_without_profile",
+    "pair_row_none",
+    "pair_row_two_parts",
+    "pair_row_three_parts",
+    "pair_row_more_parts",
+    "pair_row_other_tags",
+    "pair_row_loose_text",
+    "pair_row_word",
+    "pair_row_other_word",
+    "pair_row_no_word",
+    "pair_row_more_links",
+    "pair_row_pictures",
+    "pair_row_button",
+    "pair_row_more_text",
+    "pair_row_low",
+    "pair_row_tall",
+    "pair_row_wide",
+    "pair_row_indented",
+    "pair_row_wider_than_names",
+    "pair_row_names_apart",
+    "pair_row_names_uneven",
+];
 /// What the row with the author looks like when it proves nobody.
 pub(super) const AUTHOR_ROW_SHAPES: &[&str] = &[
     "author_row_not_read",

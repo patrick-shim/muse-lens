@@ -259,3 +259,54 @@
             original_author: other, published_at_utc: publishedAt } : refused("publication");
     }
 
+    // What the header of a shared post looks like when its two names prove nothing: fixed words, and
+    // no name, address or text of the page. It is only for the log and grants nothing.
+    function authorPairShape(article, expectedOwner) {
+        const seen = new Set(), say = (word, when = true) => { if (when) seen.add(`pair_${word}`); };
+        try {
+            const headers = Array.from(article.querySelectorAll("header")).filter(header =>
+                header.closest("article") === article && rendered(header));
+            if (headers.length !== 1 || headers[0].querySelectorAll("*").length > 512) return [];
+            const header = headers[0], links = Array.from(header.querySelectorAll("a[href]")).filter(rendered);
+            say(`links_${links.length < 2 ? "fewer" : links.length === 2 ? "two" : links.length === 3 ? "three" : "more"}`);
+            const named = new Map();
+            for (const link of links) {
+                const url = link.href.length <= 2048 && instagramURL(link.href), kind = attributionKind(link);
+                const name = url && /^\/([A-Za-z0-9._]{1,30})\/?$/.exec(url.pathname)?.[1].toLowerCase();
+                if (name && !reservedProfiles.has(name)) {
+                    if ((link.innerText || "").trim().toLowerCase() !== name) continue;
+                    say("name_twice", named.has(name));
+                    if (!named.has(name)) named.set(name, link);
+                } else say(kind === 1 ? "has_audio" : kind === 2 ? "has_place" : !url ? "has_outside" : postRoute(link.href) ? "has_post" :
+                    url.pathname.startsWith("/explore/tags/") ? "has_tag" : "has_other");
+            }
+            say("without_profile", !named.has(expectedOwner));
+            if (named.size !== 2) return Array.from(seen);
+            const [[one, first], [two, last]] = named;
+            let row = first.parentElement;
+            while (row !== header && !row.contains(last)) row = row.parentElement;
+            if (row === header) { say("row_none"); return Array.from(seen); }
+            const children = Array.from(row.children), before = children.findIndex(child => child.contains(first));
+            const between = children.slice(before + 1, children.findIndex(child => child.contains(last)));
+            const flat = text => text.replace(/\s+/g, "").toLowerCase();
+            const loose = Array.from(row.childNodes).filter(node => node.nodeType === 3).map(node => node.textContent).join("");
+            const word = flat(between.map(child => child.innerText || "").join("") + loose), said = flat(row.innerText || "");
+            say(`row_${children.length === 2 ? "two" : children.length === 3 ? "three" : "more"}_parts`);
+            say("row_other_tags", children.some(child => child.tagName !== "DIV"));
+            say("row_loose_text", !!loose.trim());
+            say(word === "및" || word === "and" ? "row_word" : word ? "row_other_word" : "row_no_word");
+            say("row_more_links", row.querySelectorAll("a[href]").length !== 2);
+            say("row_pictures", !!row.querySelector("img,video,time,svg"));
+            say("row_button", !!row.querySelector("button,[role='button']"));
+            say("row_more_text", said !== one + word + two);
+            const [bounds, left, right] = [row, first, last].map(element => element.getBoundingClientRect());
+            say("row_low", bounds.height < 12);
+            say("row_tall", bounds.height > 48);
+            say("row_wide", bounds.width > 480);
+            say("row_indented", Math.abs(left.left - bounds.left) > 4);
+            say("row_wider_than_names", Math.abs(right.right - bounds.right) > 4);
+            say("row_names_apart", right.left - left.right > 44 || right.left < left.right);
+            say("row_names_uneven", Math.abs((left.top + left.bottom - right.top - right.bottom) / 2) > 8);
+        } catch (_) { /* What it saw before still helps. */ }
+        return Array.from(seen);
+    }

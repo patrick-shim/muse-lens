@@ -31,7 +31,23 @@ const cases = [
   ['another word', header({ word: 'x', below: place }), 'row'],
   ['more words beside a place', header({ below: place }).replace(`>${selected}</a></div>`, `>${selected}</a><span> fixture</span></div>`), 'row'],
   ['a third picture', header({ pictures: '<img width="20" height="20">', below: place }), 'pictures'],
+  ['text between the names', header().replace('<div>및</div>', '및'), 'row'],
+  ['names in spans', header().replaceAll(/<div>(<a [^]*?<\/a>)<\/div>/g, '<span>$1</span>'), 'row'],
+  ['a wider row', header({ below: '<div style="width:300px">fixture</div>' }), 'row'],
 ];
+
+// What the log has to say of some of them.
+const shapes = {
+  'two places': ['links_more', 'has_place', 'row_word', 'row_three_parts'],
+  'a foreign address': ['links_three', 'has_outside'],
+  'a tag': ['has_tag'],
+  'two others': ['without_profile'],
+  'another word': ['links_three', 'row_other_word', 'row_wider_than_names'],
+  'more words beside a place': ['row_more_text'],
+  'text between the names': ['links_two', 'row_two_parts', 'row_loose_text', 'row_word'],
+  'names in spans': ['links_two', 'row_other_tags'],
+  'a wider row': ['links_two', 'row_word', 'row_wider_than_names'],
+};
 
 export async function namedPair({ result, invoke }) {
   result.stage = 'named-pair';
@@ -53,11 +69,15 @@ export async function namedPair({ result, invoke }) {
     // Without the way through the list of the profile, two names prove nothing.
     assert.notEqual(direct.kind, 'publication', name);
     if (step) {
+      const { shape, ...refused } = published;
       assert.deepEqual(
-        published,
+        refused,
         { kind: 'loading', reason: 'owner_conflict', detail: `author_pair_${step}` },
         name,
       );
+      // The log learns what the header looks like in fixed words, and nothing that stands there.
+      assert(shape.length && shape.every((word) => /^pair_[a-z_]+$/.test(word)), name);
+      for (const word of shapes[name] ?? []) assert(shape.includes(`pair_${word}`), `${name}: ${shape}`);
       assert.deepEqual(captured, { kind: 'missing' }, name);
       continue;
     }
