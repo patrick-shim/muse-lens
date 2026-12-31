@@ -102,6 +102,8 @@ export class Updater {
   #nextLook = 0;
   /** What the last look said. */
   #looked: Look = 'none';
+  /** The last look got no good answer. */
+  #away = false;
   /** Why it failed, and what the log knows already. */
   #trouble: string | undefined;
   #logged: string | undefined;
@@ -247,6 +249,7 @@ export class Updater {
     // The last line counts. One before it tells of a release that is being fetched.
     const answer = parsed(output?.trim().split('\n').at(-1)) ?? {};
     this.#trouble = answer.problem;
+    this.#away = !answer.state || answer.state === 'failed';
     // Also after no answer: a server that is being replaced has the new version soon after.
     const soon = answer.state === 'coming' || this.#coming !== undefined;
     this.#coming = answer.state === 'coming' ? answer.version : undefined;
@@ -297,7 +300,8 @@ export class Updater {
   consider() {
     if (!this.#offer || this.#installing || this.#closed) return;
     if (this.#cannot && (this.#cannot.why === 'cannot_move' || (this.#now() < this.#cannot.until && this.#wanted !== this.#offer.build))) return;
-    if (this.#wanted !== this.#offer.build && (this.#offer.asks || this.#held() || this.#needs.inUse())) return;
+    // Without the server the new version would go back, which is no fault of its own.
+    if (this.#wanted !== this.#offer.build && (this.#offer.asks || this.#away || this.#held() || this.#needs.inUse())) return;
     const work = this.#needs.work();
     if (work === 'run') this.#needs.makeWay();
     if (work !== 'none' || this.#looking) return;

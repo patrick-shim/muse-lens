@@ -133,6 +133,20 @@ test('a release whose files another one replaced is not installed when that one 
   }
 });
 
+test('without the server a new version waits, unless it is wanted', async (t) => {
+  for (const wanted of [false, true]) {
+    const a = app(t, { inUse: true });
+    a.updater.answered(ready);
+    a.updater.answered(undefined);
+    a.at.inUse = false;
+    a.updater.consider();
+    assert.equal(a.updater.view().state, 'ready');
+    if (wanted) a.updater.install();
+    else a.updater.answered(ready);
+    await until(() => a.at.quits);
+  }
+});
+
 test('a click counts only for the release that was clicked', async (t) => {
   const a = app(t, { work: 'run' });
   a.updater.answered(ready);
