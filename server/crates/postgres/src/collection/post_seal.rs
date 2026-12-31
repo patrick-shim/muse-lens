@@ -1,8 +1,8 @@
 //! Exact observed carousel closure, independent of photo transfer and processing. The slides
 //! that the owner removed since then keep their records and photos.
 use crate::{
-    base::idempotency::Mutation,
-    collection::post_requests::PostCall,
+    base::idempotency::{Mutation, ReplayDecoration},
+    collection::post_requests::post_call,
     photos::{
         carousel_kind_correction::effective_first_video, carousel_reopen_bound::approved_count,
     },
@@ -27,8 +27,8 @@ pub(crate) async fn seal(
 ) -> Result<MutationReply<PostSealResponse>> {
     request.validate()?;
     let ids = (job_id, agent_id, request_id);
-    let call = PostCall::new("post.seal", ids, shortcode, request)?;
-    let mut transaction = match call.begin(pool).await? {
+    let call = post_call("post.seal", ids, shortcode, request)?;
+    let mut transaction = match call.begin(pool, ReplayDecoration::Duplicate).await? {
         Mutation::Fresh(transaction) => transaction,
         Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
     };

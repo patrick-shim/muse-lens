@@ -11,10 +11,7 @@ use crate::{
     },
     library::watch::ArchiveWatch,
     pictures::decoder::NativeImageInspector,
-    publishing::{
-        admission::admit,
-        workflow::{ArchiveVerifier, PublicationService},
-    },
+    publishing::{admission::admit, verification::ArchiveVerifier, workflow::PublicationService},
     storage::{FilesystemArchive, staged_ready_keys, verify_staging_root},
 };
 use crate::{

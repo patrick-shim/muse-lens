@@ -5,7 +5,7 @@ use muselens_core::{
 };
 use muselens_media::{
     base::bytes::hash_bytes,
-    publishing::workflow::{ArchiveVerifier, PublicationService},
+    publishing::{verification::ArchiveVerifier, workflow::PublicationService},
 };
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};

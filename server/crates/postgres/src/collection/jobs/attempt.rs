@@ -4,9 +4,10 @@ use super::JobRepository;
 use crate::{
     base::{
         audit::record_job,
+        calls::job_call,
         expiry::interrupt_scan,
-        idempotency::{self, Mutation, MutationIdentity, ReplayDecoration},
-        leases::{self, LeaseIdentity},
+        idempotency::{Mutation, ReplayDecoration},
+        leases,
     },
     collection::discovery,
 };
@@ -17,7 +18,6 @@ use muselens_core::{
     contracts::{Validate, jobs::*},
     services::control::MutationReply,
 };
-use serde::Serialize;
 use serde_json::json;
 use sqlx::Row;
 use uuid::Uuid;
@@ -30,30 +30,12 @@ pub(super) async fn heartbeat_job(
     request_id: Uuid,
 ) -> Result<MutationReply<JobHeartbeatResponse>> {
     request.validate()?;
-    let digest = job_digest("job.heartbeat", job_id, request)?;
-    let identity = MutationIdentity {
-        agent_id,
-        request_id,
-        operation: "job.heartbeat",
-        request_sha256: &digest,
+    let call = job_call("job.heartbeat", (job_id, agent_id, request_id), request)?;
+    let mut transaction = match call.open(&repository.pool, ReplayDecoration::Exact).await? {
+        Mutation::Fresh(transaction) => transaction,
+        Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
     };
-    let mut transaction =
-        match idempotency::begin(&repository.pool, &identity, ReplayDecoration::Exact).await? {
-            Mutation::Fresh(transaction) => transaction,
-            Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
-        };
-    let lease = leases::lock(
-        &mut transaction,
-        LeaseIdentity {
-            job_id,
-            agent_id,
-            run_id: request.run_id,
-            lease_token: &request.lease_token,
-            fence_generation: request.fence_generation,
-        },
-        &[],
-    )
-    .await?;
+    let lease = leases::lock(&mut transaction, call.lease, &[]).await?;
     let expiry: DateTime<Utc> =
         sqlx::query_scalar(include_str!("../../../sql/compact/jobs/jobs_31.sql"))
             .bind(&request.progress)
@@ -76,7 +58,7 @@ pub(super) async fn heartbeat_job(
         lease_expires_at: expiry.into(),
         cancel_requested: lease.cancel_requested,
     };
-    idempotency::accept(transaction, &identity, response).await
+    call.accept(transaction, response).await
 }
 
 pub(super) async fn complete_job(
@@ -87,30 +69,12 @@ pub(super) async fn complete_job(
     request_id: Uuid,
 ) -> Result<MutationReply<JobStatusResponse>> {
     request.validate()?;
-    let digest = job_digest("job.browser_seal", job_id, request)?;
-    let identity = MutationIdentity {
-        agent_id,
-        request_id,
-        operation: "job.browser_seal",
-        request_sha256: &digest,
+    let call = job_call("job.browser_seal", (job_id, agent_id, request_id), request)?;
+    let mut transaction = match call.open(&repository.pool, ReplayDecoration::Exact).await? {
+        Mutation::Fresh(transaction) => transaction,
+        Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
     };
-    let mut transaction =
-        match idempotency::begin(&repository.pool, &identity, ReplayDecoration::Exact).await? {
-            Mutation::Fresh(transaction) => transaction,
-            Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
-        };
-    let lease = leases::lock_writable(
-        &mut transaction,
-        LeaseIdentity {
-            job_id,
-            agent_id,
-            run_id: request.run_id,
-            lease_token: &request.lease_token,
-            fence_generation: request.fence_generation,
-        },
-        &["succeeded"],
-    )
-    .await?;
+    let lease = leases::lock_writable(&mut transaction, call.lease, &["succeeded"]).await?;
     if lease.state == "succeeded" {
         transaction.commit().await.map_err(crate::database_error)?;
         return Ok(MutationReply::Fresh(JobStatusResponse {
@@ -212,7 +176,7 @@ pub(super) async fn complete_job(
     let response = JobStatusResponse {
         status: "processing".into(),
     };
-    idempotency::accept(transaction, &identity, response).await
+    call.accept(transaction, response).await
 }
 
 pub(super) async fn fail_job(
@@ -227,30 +191,12 @@ pub(super) async fn fail_job(
         muselens_core::base::security::redact_storage_diagnostic(&request.error_type, 128);
     let error_message =
         muselens_core::base::security::redact_storage_diagnostic(&request.error_message, 4000);
-    let digest = job_digest("job.fail", job_id, request)?;
-    let identity = MutationIdentity {
-        agent_id,
-        request_id,
-        operation: "job.fail",
-        request_sha256: &digest,
+    let call = job_call("job.fail", (job_id, agent_id, request_id), request)?;
+    let mut transaction = match call.open(&repository.pool, ReplayDecoration::Exact).await? {
+        Mutation::Fresh(transaction) => transaction,
+        Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
     };
-    let mut transaction =
-        match idempotency::begin(&repository.pool, &identity, ReplayDecoration::Exact).await? {
-            Mutation::Fresh(transaction) => transaction,
-            Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
-        };
-    let lease = leases::lock(
-        &mut transaction,
-        LeaseIdentity {
-            job_id,
-            agent_id,
-            run_id: request.run_id,
-            lease_token: &request.lease_token,
-            fence_generation: request.fence_generation,
-        },
-        &["failed"],
-    )
-    .await?;
+    let lease = leases::lock(&mut transaction, call.lease, &["failed"]).await?;
     if lease.state == "failed" {
         transaction.commit().await.map_err(crate::database_error)?;
         return Ok(MutationReply::Fresh(JobStatusResponse {
@@ -299,7 +245,7 @@ pub(super) async fn fail_job(
     let response = JobStatusResponse {
         status: next.into(),
     };
-    idempotency::accept(transaction, &identity, response).await
+    call.accept(transaction, response).await
 }
 
 pub(super) async fn release_job(
@@ -311,30 +257,12 @@ pub(super) async fn release_job(
 ) -> Result<MutationReply<JobStatusResponse>> {
     request.validate()?;
     let reason = muselens_core::base::security::redact_storage_diagnostic(&request.reason, 4000);
-    let digest = job_digest("job.release", job_id, request)?;
-    let identity = MutationIdentity {
-        agent_id,
-        request_id,
-        operation: "job.release",
-        request_sha256: &digest,
+    let call = job_call("job.release", (job_id, agent_id, request_id), request)?;
+    let mut transaction = match call.open(&repository.pool, ReplayDecoration::Exact).await? {
+        Mutation::Fresh(transaction) => transaction,
+        Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
     };
-    let mut transaction =
-        match idempotency::begin(&repository.pool, &identity, ReplayDecoration::Exact).await? {
-            Mutation::Fresh(transaction) => transaction,
-            Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
-        };
-    let lease = leases::lock(
-        &mut transaction,
-        LeaseIdentity {
-            job_id,
-            agent_id,
-            run_id: request.run_id,
-            lease_token: &request.lease_token,
-            fence_generation: request.fence_generation,
-        },
-        &["released"],
-    )
-    .await?;
+    let lease = leases::lock(&mut transaction, call.lease, &["released"]).await?;
     if lease.state == "released" {
         transaction.commit().await.map_err(crate::database_error)?;
         return Ok(MutationReply::Fresh(JobStatusResponse {
@@ -371,7 +299,7 @@ pub(super) async fn release_job(
     let response = JobStatusResponse {
         status: next.into(),
     };
-    idempotency::accept(transaction, &identity, response).await
+    call.accept(transaction, response).await
 }
 
 pub(super) async fn ingest_events(
@@ -381,26 +309,14 @@ pub(super) async fn ingest_events(
     request: &EventBatchRequest,
 ) -> Result<MutationReply<EventBatchResponse>> {
     request.validate()?;
-    let digest = job_digest("job.events", job_id, request)?;
-    let identity = MutationIdentity {
-        agent_id,
-        request_id: request.request_id,
-        operation: "job.events",
-        request_sha256: &digest,
-    };
-    let mut transaction = match leases::begin_writable(
-        &repository.pool,
-        &identity,
-        ReplayDecoration::Duplicate,
-        LeaseIdentity {
-            job_id,
-            agent_id,
-            run_id: request.run_id,
-            lease_token: &request.lease_token,
-            fence_generation: request.fence_generation,
-        },
-    )
-    .await?
+    let call = job_call(
+        "job.events",
+        (job_id, agent_id, request.request_id),
+        request,
+    )?;
+    let mut transaction = match call
+        .begin(&repository.pool, ReplayDecoration::Duplicate)
+        .await?
     {
         Mutation::Fresh(transaction) => transaction,
         Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
@@ -477,15 +393,5 @@ pub(super) async fn ingest_events(
             .sequence,
         duplicate: false,
     };
-    idempotency::accept(transaction, &identity, response).await
-}
-
-fn job_digest<T: Serialize>(operation: &str, job_id: Uuid, request: &T) -> Result<Vec<u8>> {
-    let mut value = serde_json::to_value(request)
-        .map_err(|_| Error::invalid("The mutation request is invalid."))?;
-    value
-        .as_object_mut()
-        .ok_or_else(|| Error::invalid("The mutation request must be an object."))?
-        .insert("job_id".into(), json!(job_id));
-    canonical::request_digest(operation, &value)
+    call.accept(transaction, response).await
 }
