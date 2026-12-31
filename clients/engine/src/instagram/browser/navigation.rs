@@ -190,15 +190,15 @@ impl Browser {
     }
     pub async fn reload(&mut self, url: &str) -> Result<()> {
         self.provenance = None;
-        self.reload_document(url).await
+        let dwell_end = self.dwell_deadline(self.settings.navigation_delay);
+        self.reload_document(url).await?;
+        self.remaining_dwell(dwell_end).await
     }
     async fn reload_document(&mut self, url: &str) -> Result<()> {
         let result = async {
             let expected = canonical_url(url, false)?;
-            let dwell_end = self.dwell_deadline(self.settings.navigation_delay);
             self.guarded_reload(&expected).await?;
-            self.ready(&expected).await?;
-            self.remaining_dwell(dwell_end).await
+            self.ready(&expected).await
         };
         result
             .await

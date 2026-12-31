@@ -550,6 +550,9 @@ The computers are the ones the owner chose, up to three and the server. They app
    nothing is lost, and the app says which computers failed and why. Look again about once
    a minute and continue the captions by itself when one returns.
 
+The caption program looks for a new photo until 30 seconds after the last one, every 2 seconds, so
+its caption begins soon after the photo is in the library. Passes begin at least 3 seconds apart.
+
 A collection never waits for captions. Whether a caption computer answers never decides
 whether a collection starts or goes on.
 
@@ -719,7 +722,7 @@ from the next action on, also while one collects.
 
 - A list that comes before the rest is over still belongs to the row before it. Posts do
   not count in it, and may be opened during this rest.
-- Slow is a slow factor of at least 2, so its waits are longer too. The table shows its
+- Slow is a slow factor of at least 2, so its lists wait longer too. The table shows its
   limits after the division.
 - Fast has its higher limits only while the slow factor is 1. The screen says that the platform
   is more likely to ask for a break.
@@ -762,16 +765,24 @@ minutes. One of our actions can cause several requests, so the values above are 
 Count the requests that the page itself makes, only their number, and correct the limits
 with that later.
 
-- **Waits.** The limits hold how much is asked of the platform. At a slow factor of 1 the app
-  waits only 1 to 3 seconds before a page, and slides and photos of the open page follow at
-  once. Above 1 it waits a random 1 to 10 seconds, times the factor, before every page,
-  scroll, carousel step and photo. On the way down a profile's list the app scrolls five times in a row
-  and then rests 1 to 3 seconds. It never scrolls on at the end of the loaded posts: it
-  waits there until the next ones came, or for the random time. Every scroll asks the server first, so none follows a 429. While the slow factor is above
-  1, which includes the slow speed, every scroll counts and waits like the other actions.
+- **Waits.** The limits hold how much is asked of the platform, and the owner chose the waits
+  between. They are random, and they do not add up: nothing else waits between two photos or two posts.
+
+  | Before | Slow factor 1 | Above 1 |
+  |---|---|---|
+  | The next post | 1 to 3 seconds | the same |
+  | The next slide of the open post; its photo follows at once | 1 to 5 seconds | the same |
+  | A profile | 1 to 3 seconds | 1 to 15 seconds |
+  | A scroll down a profile's list | none, and 1 to 3 seconds after five | 1 to 15 seconds |
+
+  What was fetched is checked and saved at once, and its caption is written beside that. At the
+  end of the loaded posts the app never scrolls on: it waits there until the next ones came, or for
+  1 to 10 seconds. Every scroll asks the server first, so none follows a 429. While the slow factor
+  is above 1, which includes the slow speed, every scroll counts.
 - **Slow factor.** The server keeps one factor for each login, from 1 to 8. It
-  multiplies the random and the base waits and the rest between two rows of lists, and
-  divides the limits and the rows, rounded down. It does not change the 50 and 10 minutes or the wait after a 429. It starts at 1,
+  multiplies the rest between two rows of lists and the pause after something failed, and
+  divides the limits and the rows, rounded down. The waits between posts, photos and scrolls do
+  not grow with it. It does not change the 50 and 10 minutes or the wait after a 429. It starts at 1,
   also for a login the server sees for the first time. It has a floor below which it does
   not fall: 1 normally, 4 after a 429. The slow speed and the older setting Gentler of an app
   double the result once, still at most 8.
@@ -1118,9 +1129,9 @@ Supported targeted Retry creates a distinct campaign while preserving accepted
 history and privately archiving its old failed checkpoint. Save/Restore changes
 which idle client checkpoint is current; it does not silently start or cancel work.
 
-New campaigns default to steady 1× pacing. Their base navigation, carousel,
-scroll and post waits are 2, 2, 0.8 and 3 seconds, and the one after a post counts only above a slow
-factor of 1. The shared pace described above adds to them. Activation and profile
+New campaigns default to steady 1× pacing. The app stays at least 2 seconds on the page of a
+profile and 0.8 after a scroll. The policy also has 2 seconds for a slide and 3 after a post, which
+only apps up to 0.00.92 add to their waits. Activation and profile
 settings edits affect jobs that have not started yet, through ordinary policy snapshotting.
 
 Pacing adoptions already recorded stay in effect. Changing the pace

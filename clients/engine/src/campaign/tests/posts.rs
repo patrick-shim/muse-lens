@@ -528,7 +528,6 @@ async fn membership_ignores_visit_missing_registered_members_and_close_all_433_w
     });
     let mut settings = Settings::fixture();
     settings.navigation_delay = 0.001;
-    settings.post_delay = 0.001;
     let mut browser = Browser::begin(pipe.clone(), settings.clone(), lease.browser_cancellation())
         .await
         .unwrap();
@@ -874,7 +873,6 @@ async fn acquisition_skips_continue_past_six_media_failures_and_close_the_origin
     let mut settings = Settings::fixture();
     settings.media = 0.005;
     settings.poll = 0.001;
-    settings.post_delay = 0.001;
     let mut browser = Browser::begin(pipe.clone(), settings.clone(), lease.browser_cancellation())
         .await
         .unwrap();

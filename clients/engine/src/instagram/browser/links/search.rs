@@ -178,7 +178,6 @@ impl Browser {
     async fn open_found_link(&mut self, search: &mut Search<'_>) -> Result<Step> {
         let shortcode = search.shortcode;
         self.action_pause(Action::Navigation).await?;
-        let dwell_end = self.dwell_deadline(self.settings.navigation_delay);
         let result = self
             .act(
                 Action::Navigation,
@@ -215,7 +214,6 @@ impl Browser {
             }
             Err(error) => return Err(error),
         };
-        self.remaining_dwell(dwell_end).await?;
         self.provenance = Some(PostProvenance {
             shortcode: shortcode.to_owned(),
             profile: self.settings.profile.clone(),
