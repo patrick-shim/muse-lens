@@ -32,7 +32,8 @@ pub use page_loads::*;
 pub use run_order::*;
 pub use stages::*;
 
-/// Seconds of work, and the seconds in which the program then does nothing.
+/// Seconds of work, and the seconds in which the program then does nothing. Only a login that was
+/// slowed down rests: the limits hold the work of the others already.
 pub const WORK: i64 = 50 * 60;
 pub const REST: i64 = 10 * 60;
 pub const FACTOR_MOST: i64 = 8;
@@ -345,9 +346,9 @@ impl LoginPace {
             self.resumed = true;
             allowance = Allowance {
                 // The apps hold on to the time that they heard last, so there always is one.
-                rest_at: match self.develops(now) {
-                    true => Some(now + WORK),
-                    false => self.work_started_at.map(|start| start + WORK),
+                rest_at: match self.rests(now) {
+                    true => self.work_started_at.map(|start| start + WORK),
+                    false => Some(now + WORK),
                 },
                 factor: self.factor_for(gentler),
                 change: self.change,
