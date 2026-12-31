@@ -30,10 +30,12 @@
       "accepts_from": 2
     },
     "notes": [
-      "두 곳에 적혀 있던 규칙을 한곳으로 모으고 구조 문서를 고쳤습니다. 하는 일은 그대로입니다."
+      "두 곳에 적혀 있던 규칙을 한곳으로 모으고 구조 문서를 고쳤습니다. 하는 일은 그대로입니다.",
+      "수집 상황에서 이미 NAS에 있던 사진을 저장한 사진과 나누어 보여 줍니다."
     ],
     "notes_en": [
-      "Rules that stood in two places now stand in one, and the document of the structure is up to date. It does the same as before."
+      "Rules that stood in two places now stand in one, and the document of the structure is up to date. It does the same as before.",
+      "The progress tells photos that were on the NAS already apart from the saved ones."
     ]
   },
   "database": {
