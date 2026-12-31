@@ -16,6 +16,7 @@ export type Words = {
 export type Situation =
   | 'too_many_requests'
   | 'too_many_requests_open'
+  | 'refused_elsewhere'
   | 'pace'
   | 'pace_day'
   | 'pace_day_lowered'
@@ -386,6 +387,12 @@ export const SITUATIONS: Record<Situation, Words> = {
     "title": "Instagram is refusing requests for now",
     "tone": "bad",
     "youCan": "Leave it for a few hours, then press Continue."
+  },
+  "refused_elsewhere": {
+    "doing": "Instagram refused requests of another computer. All computers rest now to protect the account. It continues by itself {when}.",
+    "title": "Another computer was refused, so this one rests too",
+    "tone": "warn",
+    "youCan": "Nothing is wrong with this computer. The limits count for all computers together, so another profile does not change it."
   },
   "rest": {
     "doing": "It continues by itself {when}.",

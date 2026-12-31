@@ -31,8 +31,6 @@ impl ProgressRepository {
         let mut connection = self.pool.acquire().await.map_err(crate::database_error)?;
         problems(&mut connection).await
     }
-    /// How many photos that this server has in hand wait to be saved, and since when. A queue
-    /// that moves is none of them for a day. An archive that is away has its own problem.
     /// How many photos of the last half hour were stored at the first try, and how long half of
     /// them took at most. One that waited for a try more says nothing about the archive.
     pub async fn storing(&self) -> Result<(u64, Duration)> {
@@ -52,6 +50,8 @@ impl ProgressRepository {
         let took = Duration::try_from_secs_f64(row.get("seconds")).unwrap_or_default();
         Ok((count(&row, "count")?, took))
     }
+    /// How many photos that this server has in hand wait to be saved, and since when. A queue
+    /// that moves is none of them for a day. An archive that is away has its own problem.
     pub async fn stuck_photos(&self) -> Result<Option<(u64, DateTime<Utc>)>> {
         let row = sqlx::query(
             "SELECT count(*) AS count,min(r.updated_at) AS since FROM library.receipts r

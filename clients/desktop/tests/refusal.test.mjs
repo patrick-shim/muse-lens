@@ -35,6 +35,26 @@ test('a lowered day says that the refusal is the reason', () => {
   assert.equal(shown('too_many_requests', {}, { ...page, at: now - 9 * 24 * HOUR }).refusal, undefined);
 });
 
+test('while the account is refused, that is the reason on every computer', () => {
+  const shown = (refusal, { situation = 'pace_day', ends = 8, state = 'waiting' } = {}) => {
+    const speed = { lowered: { posts_a_day: 250, refused: true }, refused_until: new Date(now + ends * HOUR).toISOString() };
+    const view = { run: { state, situation, until: now + 31 * HOUR }, speed };
+    showRefusal(view, refusal, now);
+    return [view.run.situation, view.run.refusal];
+  };
+  // The day is full for longer than the wait, but it is not why this computer rests now.
+  for (const situation of ['pace', 'pace_day', 'too_many_requests']) {
+    assert.deepEqual(shown(undefined, { situation }), ['refused_elsewhere', undefined]);
+    // An old refusal of this computer is not this one.
+    assert.deepEqual(shown({ ...page, at: now - 72 * HOUR }, { situation }), ['refused_elsewhere', undefined]);
+    assert.deepEqual(shown(page, { situation }), ['too_many_requests', page]);
+  }
+  // It is over, and the rest of the wait is for the day.
+  assert.deepEqual(shown(undefined, { ends: -1 }), ['pace_day_lowered', undefined]);
+  assert.equal(shown(undefined, { situation: 'hours' })[0], 'hours');
+  assert.equal(shown(undefined, { situation: 'network' })[0], 'network');
+});
+
 test('of the hours of rest and a limit, the one that ends later is the reason', () => {
   const opens_at = new Date(now + 4 * HOUR).toISOString();
   const shown = (until, refusal, waitReason = 'pace_limit') => {

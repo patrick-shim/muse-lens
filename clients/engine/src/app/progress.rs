@@ -238,6 +238,8 @@ pub enum Update<'a> {
         unresolved_count: i64,
         ownership_skipped: &'a [String],
         acquisition_skipped: &'a [AcquisitionSkip],
+        /// What the job took before, also in an earlier run. Each is passed once more, perhaps last.
+        finished: &'a [String],
     },
     Post {
         shortcode: &'a str,
@@ -356,6 +358,7 @@ impl Progress {
                 unresolved_count,
                 ownership_skipped,
                 acquisition_skipped,
+                finished,
             } => {
                 if total < 0
                     || history < 0
@@ -386,6 +389,12 @@ impl Progress {
                     .take(MAX_VISIBLE_OWNERSHIP_SKIPS)
                     .cloned()
                     .collect();
+                for shortcode in finished {
+                    if !self.posts.contains_key(shortcode) {
+                        self.posts.insert(shortcode.clone(), false);
+                        self.snapshot.posts_processed += 1;
+                    }
+                }
                 self.snapshot.phase = Phase::Posts;
             }
             Update::AcquisitionSkipped { skip, unresolved } => {

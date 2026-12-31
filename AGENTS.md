@@ -112,8 +112,8 @@ a record.** A feature without its command is not finished.
    does. Rules, limits and texts stay in the server or the app, never in the command line.
 2. There is no switch around request limits, rests or the protection of the account, and none
    may be added. The one exception, by decision of the owner, is developer mode
-   (`server dev-mode`): for two hours it sets aside the hours, the day, the ten minutes and the
-   rests, but never the limit of an hour, the slow factor or a wait after a 429.
+   (`server dev-mode`): for two hours it sets aside the hours, the day, the time between
+   posts and the rests, but never the limits of an hour and of three, the slow factor or a wait after a 429.
 3. Names, options, answers and exits follow [COMMANDS.md](COMMANDS.md), for `muselens`,
    `muselens-ops` and the scripts alike. What they share is in `crates/terminal`: take it from
    there and do not write a second one.

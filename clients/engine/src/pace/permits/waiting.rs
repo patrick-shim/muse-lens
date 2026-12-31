@@ -37,7 +37,10 @@ impl Pace {
         }
         let seconds = hold.seconds.unwrap_or(0).max(1);
         if self.is_new(hold.reason, seconds) {
-            self.host.tell(News::Rests, &hold.notice(), false).await?;
+            let usual = wants == Wanted::Action && hold.reason == WaitReason::Limit;
+            if !usual || seconds > BETWEEN_POSTS {
+                self.host.tell(News::Rests, &hold.notice(), false).await?;
+            }
             self.host.rest(hold.reason, wants, seconds).await;
         }
         let time = seconds as f64;

@@ -24,6 +24,19 @@ test('a photo is counted once at each stage it passes', () => {
   assert.ok(!feed.view(0).photos.flow.some((p) => p.id === 'd'));
 });
 
+test('a photo with a caption never goes back to those that wait for one', () => {
+  const feed = new PhotoFeed();
+  const done = [];
+  for (let i = 0; i < 7; i++) {
+    feed.photo({ id: `p${i}`, slide: 1, step: 'sent', picture: 'x', sha256: `s${i}` }, i);
+    if (i === 6) break;
+    done.unshift({ sha256: `s${i}`, slot: 0, at: i, ms: 1, reason: '', text: 't' });
+    feed.captions({ at: i, written: i, away: false, done: done.slice(0, 4) }, i);
+  }
+  // Only the last few stay on the pile, and the newest still waits.
+  assert.deepEqual(feed.view(7).photos.flow.map((p) => `${p.id} ${p.stage}`), ['p5 caption', 'p4 caption', 'p3 caption', 'p2 caption', 'p6 nas']);
+});
+
 test('a saved photo passes the last stage when its caption was written', () => {
   const feed = new PhotoFeed();
   feed.photo({ id: 'a', slide: 2, step: 'sent', picture: 'pa', sha256: 'aa', person: 0.9, posted: 5 }, 10);

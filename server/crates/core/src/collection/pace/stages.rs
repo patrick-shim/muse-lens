@@ -4,9 +4,10 @@ use crate::contracts::pace::{Lowered, Speed};
 
 /// Seconds, and how much may be done in them.
 pub type Limits = [(i64, i64); 3];
-/// What one of the speeds allows, as the owner chose the days: 300, 500 and 1,000 posts. In the
-/// records of real runs a 429 came mostly after 320 to 1,138 posts in 24 hours, and after every
-/// hour above 200. So the ten minutes and the hour do not follow the day.
+/// What one of the speeds allows: in an hour, in three and in a day. The owner chose the days: 300,
+/// 500 and 1,000 posts. Before both refusals with a known pace the hours had at most 151 posts, as
+/// many as hours without one, but the last three together had 425 and 402. The most that three hours
+/// had without a refusal are 317. After every hour above 200 a 429 came.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Stage {
     pub posts: Limits,
@@ -16,28 +17,30 @@ pub struct Stage {
     /// So many of them in a row, and then [`LIST_REST`] seconds without one. The owner chose
     /// five minutes after 1,000 posts, and one of them shows about 12.
     pub lists_in_a_row: i64,
-    /// About how long 100 posts take, from a simulation with 12 seconds for a post. To correct
-    /// with real runs.
+    /// About how long 100 posts take at an even pace.
     pub minutes_for_100_posts: u32,
 }
 const SLOW: Stage = Stage {
-    posts: [(600, 15), (3_600, 60), (86_400, 300)],
+    posts: [(3_600, 40), (10_800, 110), (86_400, 300)],
     lists_a_day: 250,
     lists_in_a_row: 42,
-    minutes_for_100_posts: 140,
+    minutes_for_100_posts: 165,
 };
 const NORMAL: Stage = Stage {
-    posts: [(600, 25), (3_600, 100), (86_400, 500)],
+    posts: [(3_600, 60), (10_800, 170), (86_400, 500)],
     lists_a_day: 400,
     lists_in_a_row: 70,
-    minutes_for_100_posts: 60,
+    minutes_for_100_posts: 105,
 };
 const FAST: Stage = Stage {
-    posts: [(600, 35), (3_600, 150), (86_400, 1_000)],
+    posts: [(3_600, 100), (10_800, 250), (86_400, 1_000)],
     lists_a_day: LISTS_A_DAY,
     lists_in_a_row: 84,
-    minutes_for_100_posts: 30,
+    minutes_for_100_posts: 70,
 };
+/// So many posts may follow each other at once. Then they come evenly, so that an hour is not used
+/// up in its first minutes and waited out. A slowed pace divides it.
+pub const POSTS_AT_ONCE: i64 = 5;
 /// The most of any speed. The apps judge with it whether a list can be read in one day.
 pub const LISTS_A_DAY: i64 = 500;
 pub const LIST_REST: i64 = 5 * 60;

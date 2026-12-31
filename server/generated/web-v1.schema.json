@@ -6010,6 +6010,14 @@
             "null"
           ]
         },
+        "refused_until": {
+          "description": "Only while all computers wait because Instagram refused one of them: until then no limit\nis the first reason.",
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "speed": {
           "$ref": "#/$defs/Speed"
         },

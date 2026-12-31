@@ -2,44 +2,44 @@
   "name": "MuseLens",
   "repository": "patrick-shim/muse-lens",
   "branch": "main",
-  "stage": "0.00.99",
+  "stage": "0.01.00",
   "client": {
-    "version": "0.00.99",
-    "build": 253,
+    "version": "0.01.00",
+    "build": 254,
     "contract": {
       "number": 2,
       "accepts_from": 2
     },
     "asks_below": 164,
     "notes": [
-      "앱에서 페이지가 가려지거나 창이 낮을 때 다음 사진을 못 찾아 포스트를 건너뛰던 문제를 고쳤습니다.",
-      "수집 화면 위쪽 글이 바뀌어도 아래가 움직이지 않습니다.",
-      "열어도 받지 못한 포스트는 다음 수집에서 새 포스트 뒤로 보냅니다.",
-      "두 사람이 함께 올린 포스트를 알아보지 못했을 때 그 까닭을 로그에 더 자세히 남깁니다.",
-      "앱을 막 켰을 때 캡션을 기다리는 사진이 잠깐 0으로 보이던 것을 고쳤습니다."
+      "사진이 화면의 페이지에서 나와 끊기지 않고 단계를 따라 흐릅니다.",
+      "이어서 받는 수집의 포스트 수가 처음부터 바르게 올라갑니다.",
+      "다른 컴퓨터가 막혀 함께 쉬는 때에는 그렇다고 알려 줍니다.",
+      "포스트 사이의 짧은 쉼은 화면에만 보이고 기록에는 남기지 않습니다."
     ],
     "notes_en": [
-      "Posts are no longer passed over because the page was covered in the app or the window was low.",
-      "The collecting screen stays still while the words at its top change.",
-      "A post that could not be taken comes after the new posts in the next collection.",
-      "The log tells more about why a post of two people was not recognized.",
-      "Right after a start the app no longer shows for a moment that no photos wait for a caption."
+      "Photos come out of the page and float through the stages without a halt.",
+      "Work that goes on counts its posts correctly from the start.",
+      "When this computer rests because another one was refused, it says so.",
+      "The short wait between two posts is shown on the screen and no longer fills the history."
     ]
   },
   "server": {
-    "version": "0.00.99",
-    "build": 253,
+    "version": "0.01.00",
+    "build": 254,
     "contract": {
       "number": 2,
       "accepts_from": 2
     },
     "notes": [
-      "두 곳에 적혀 있던 규칙을 한곳으로 모으고 구조 문서를 고쳤습니다. 하는 일은 그대로입니다.",
-      "수집 상황에서 이미 NAS에 있던 사진을 저장한 사진과 나누어 보여 줍니다."
+      "3시간 한도가 생기고 포스트를 고르게 받습니다. 보통은 한 시간 60개, 3시간 170개, 하루 500개입니다.",
+      "이어서 받는 앱에 이미 끝난 포스트를 알려, 포스트 수가 멈춰 보이지 않습니다.",
+      "한 컴퓨터가 막혀 모두 쉬는 동안에는 하루 한도가 아니라 그것을 까닭으로 보여 줍니다."
     ],
     "notes_en": [
-      "Rules that stood in two places now stand in one, and the document of the structure is up to date. It does the same as before.",
-      "The progress tells photos that were on the NAS already apart from the saved ones."
+      "There is a limit of three hours, and posts come evenly. Normal is 60 in an hour, 170 in three and 500 in a day.",
+      "An app that goes on is told which posts are finished, so the count no longer seems to stand still.",
+      "While all computers rest because one was refused, that is shown as the reason, not the limit of the day."
     ]
   },
   "database": {

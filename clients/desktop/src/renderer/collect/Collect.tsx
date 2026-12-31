@@ -19,6 +19,7 @@ import { besideEachOther } from '../../shared/computers';
 import { mainAction } from '../../shared/presentation';
 import type { AppView, EngineView, Run } from '../../shared/view';
 import { BrowserSlot } from './BrowserSlot';
+import { photoOnPage } from './browser-slot';
 import { CaptionUse } from '../captions/CaptionUse';
 import { Computers } from './Computers';
 import { FirstSteps } from '../connecting/FirstSteps';
@@ -95,7 +96,7 @@ export function Collect({ view, go }: { view: AppView; go: Go }) {
       {way && (
         <div className="way">
           {facts && <FactsLine facts={facts} onSkipped={() => go('history')} />}
-          <Pipeline size={roomy ? 'tall' : 'low'} {...ribbon} photos={photos.flow} />
+          <Pipeline size={roomy ? 'tall' : 'low'} {...ribbon} photos={photos.flow} origin={photoOnPage} />
         </div>
       )}
       {under && told}

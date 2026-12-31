@@ -26,17 +26,26 @@ export async function keyboardTroubles(page, most = 400) {
     const at = await page.evaluate(async () => {
       const e = document.activeElement;
       if (!e || e === document.body) return undefined;
-      // It may still be on its way into view.
-      for (let last; last !== (last = e.getBoundingClientRect().left + e.getBoundingClientRect().top); ) await new Promise((done) => setTimeout(done, 60));
+      const rests = async () => {
+        for (let last; last !== (last = e.getBoundingClientRect().left + e.getBoundingClientRect().top); ) await new Promise((done) => setTimeout(done, 60));
+      };
+      const covered = () => {
+        const box = e.getBoundingClientRect();
+        const middle = document.elementFromPoint(box.left + box.width / 2, box.top + Math.min(box.height / 2, 20));
+        return !middle || !(e.contains(middle) || middle.contains(e) || middle.closest('label')?.contains(e));
+      };
+      // It may still be on its way into view, or a list has not begun to scroll to it.
+      for (let i = 0; i < 5; i++) {
+        await rests();
+        if (!covered()) break;
+      }
       const style = getComputedStyle(e);
-      const box = e.getBoundingClientRect();
       // A field may show it at its frame.
       const outlined = (part, pseudo) => part && getComputedStyle(part, pseudo).outlineStyle !== 'none' && parseFloat(getComputedStyle(part, pseudo).outlineWidth) > 0;
       const marked = outlined(e) || outlined(e, '::after') || outlined(e.parentElement) || outlined(e.nextElementSibling);
-      const middle = document.elementFromPoint(box.left + box.width / 2, box.top + Math.min(box.height / 2, 20));
       return {
         walk: e.dataset.walk, html: e.outerHTML.slice(0, 120), marked: marked || style.boxShadow.includes('inset'),
-        covered: !middle || !(e.contains(middle) || middle.contains(e) || middle.closest('label')?.contains(e)),
+        covered: covered(),
       };
     });
     // Past the end of the page, and on to its beginning.

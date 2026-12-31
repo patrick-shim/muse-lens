@@ -895,7 +895,7 @@ dependencies = [
 
 [[package]]
 name = "muselens-caption-engine"
-version = "0.0.99"
+version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
@@ -912,7 +912,7 @@ dependencies = [
 
 [[package]]
 name = "muselens-core"
-version = "0.0.99"
+version = "0.1.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -939,7 +939,7 @@ dependencies = [
 
 [[package]]
 name = "muselens-language"
-version = "0.0.99"
+version = "0.1.0"
 dependencies = [
  "serde_json",
 ]

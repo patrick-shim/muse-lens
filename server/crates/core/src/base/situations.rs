@@ -85,6 +85,10 @@ said! {
             "Instagram is refusing requests for now"
             "The server does not know yet when it continues."
             youcan "Please look at the app on the computer that was collecting.";
+        RefusedElsewhere "refused_elsewhere" Warn
+            "Another computer was refused, so this one rests too"
+            "Instagram refused requests of another computer. All computers rest now to protect the account. It continues by itself {when}."
+            youcan "Nothing is wrong with this computer. The limits count for all computers together, so another profile does not change it.";
         Pace "pace" Warn
             "Going slowly to protect the account"
             "It continues by itself {when}.";

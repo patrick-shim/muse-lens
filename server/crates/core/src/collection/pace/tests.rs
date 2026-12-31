@@ -1,5 +1,5 @@
 use super::*;
-use crate::base::hours::Hours;
+use crate::base::hours::{Hours, Window};
 use WaitReason::*;
 
 mod ahead;
@@ -44,6 +44,17 @@ fn act(pace: &mut LoginPace, now: i64) -> Allowance {
 fn reason(allowance: Allowance) -> Option<(WaitReason, Option<i64>)> {
     allowance.wait.map(|wait| (wait.reason, wait.until))
 }
+/// Six hours and nine: two fifths of a day and the rest, long enough for the most posts of any speed.
+fn long_hours() -> Hours {
+    let window = |from: i64, to: i64| Window {
+        from: from * 60,
+        to: to * 60,
+    };
+    Hours {
+        windows: vec![window(6, 12), window(13, 22)],
+        ..Hours::default()
+    }
+}
 /// Actions until the first refusal, a second apart.
 fn burst(pace: &mut LoginPace, start: i64) -> (i64, Allowance) {
     (0..)
@@ -79,8 +90,9 @@ fn values_equal_the_specification() {
     let stages = Speed::ALL.map(Speed::stage);
     assert_eq!(
         stages.map(|stage| stage.posts.map(|(_, most)| most)),
-        [[15, 60, 300], [25, 100, 500], [35, 150, 1_000]]
+        [[40, 110, 300], [60, 170, 500], [100, 250, 1_000]]
     );
+    assert_eq!(POSTS_AT_ONCE, 5);
     assert_eq!(
         stages.map(|stage| (stage.lists_a_day, stage.lists_in_a_row)),
         [(250, 42), (400, 70), (500, 84)]
@@ -100,13 +112,19 @@ fn values_equal_the_specification() {
 }
 #[test]
 fn every_factor_divides_the_limits_rounded_down() {
-    for (factor, most) in [(1, 35), (2, 17), (4, 8), (8, 4)] {
+    for (factor, most, apart) in [(1, 5, 39), (2, 2, 77), (4, 1, 158), (8, 1, 334)] {
         let (done, refused) = burst(&mut at_factor(factor), T);
         assert_eq!(done, most);
         let (why, until) = reason(refused).unwrap();
         assert_eq!(why, Limit);
-        // The first group is over, although its last permit was used late.
-        assert_eq!(until, Some(T + GROUP + PERMIT_SECONDS + 600));
+        assert_eq!(until, Some(T + apart));
+        // An hour that is used up waits until its first group is over, although its last permit was
+        // used late.
+        let mut pace = at_factor(factor);
+        looking::count(&mut pace.actions, T, 100 / factor);
+        let (why, until) = reason(act(&mut pace, T + 1)).unwrap();
+        assert_eq!(why, Limit);
+        assert_eq!(until, Some(T + GROUP + PERMIT_SECONDS + HOUR));
     }
 }
 #[test]
@@ -119,7 +137,7 @@ fn the_wait_for_a_limit_ends_when_the_server_says() {
 }
 #[test]
 fn gentler_doubles_the_factor_for_the_computer_that_asks() {
-    for (factor, shown, most) in [(1, 2, 15), (2, 4, 7), (4, 8, 3), (8, 8, 1)] {
+    for (factor, shown, most) in [(1, 2, 2), (2, 4, 1), (4, 8, 1), (8, 8, 1)] {
         let mut pace = at_factor(factor);
         let mut done = 0;
         loop {
@@ -139,12 +157,12 @@ fn gentler_doubles_the_factor_for_the_computer_that_asks() {
 fn a_speed_changes_the_limits_and_never_a_wait() {
     let at = |speed, factor| at_factor(factor).with(speed, Hours::off(), Counted::new());
     for (speed, factor, shown, most) in [
-        (Speed::Slow, 1, 2, 15),
-        (Speed::Normal, 1, 1, 25),
-        (Speed::Fast, 1, 1, 35),
-        (Speed::Fast, 4, 4, 8),
-        (Speed::Normal, 4, 4, 6),
-        (Speed::Slow, 4, 8, 3),
+        (Speed::Slow, 1, 2, 2),
+        (Speed::Normal, 1, 1, 5),
+        (Speed::Fast, 1, 1, 5),
+        (Speed::Fast, 4, 4, 1),
+        (Speed::Normal, 4, 4, 1),
+        (Speed::Slow, 4, 8, 1),
         (Speed::Slow, 8, 8, 1),
     ] {
         let mut pace = at(speed, factor);
@@ -181,10 +199,11 @@ fn a_speed_changes_the_limits_and_never_a_wait() {
 #[test]
 fn another_speed_holds_from_the_next_question_and_keeps_the_counts() {
     let mut pace = new().with(Speed::Normal, Hours::off(), Counted::new());
-    assert_eq!(burst(&mut pace, T).0, 25);
+    assert_eq!(burst(&mut pace, T).0, 5);
     let lists = pace.lists().clone();
     let mut pace = pace.with(Speed::Fast, Hours::off(), lists.clone());
-    assert_eq!(burst(&mut pace, T + 40).0, 10);
+    // Less apart now.
+    assert_eq!(burst(&mut pace, T + 40).0, 1);
     let mut pace = pace.with(Speed::Slow, Hours::off(), lists);
     assert!(!act(&mut pace, T + 70).granted);
 }
@@ -196,10 +215,10 @@ fn lists_and_pages_have_limits_of_their_own() {
         assert!(list(&mut pace, T + n).granted);
     }
     assert_eq!(reason(list(&mut pace, T + 84)).unwrap().0, Limit);
-    assert_eq!(burst(&mut pace, T + 85).0, 35);
+    assert_eq!(burst(&mut pace, T + 85).0, 5);
     let used = pace.used(T + 120);
     let both = Opened {
-        posts: 35,
+        posts: 5,
         lists: 84,
     };
     assert_eq!((used.last_hour, used.last_24_hours), (both, both));
@@ -259,7 +278,7 @@ fn the_mixed_counts_of_an_earlier_server_are_taken_apart_once() {
     };
     assert_eq!(all(&apart), all(&pace));
     let mut apart = stored(&apart).with(Speed::Fast, Hours::off(), apart.lists().clone());
-    assert!(act(&mut apart, now + 1).granted);
+    assert!(act(&mut apart, now + MINUTE).granted);
     // More posts than counts, or none at all, only decide where the same counts are.
     let every = pace.clone().with_lists_apart(vec![now; 5_000]);
     assert_eq!(every, pace);
@@ -309,7 +328,7 @@ fn fifty_minutes_of_work_and_ten_of_rest_for_all_computers_together() {
 fn what_the_owner_does_is_counted_and_only_the_program_waits() {
     let mut pace = at_factor(1);
     let by_hand = Report {
-        by_hand: 34,
+        by_hand: 4,
         requests: 400,
         ..Report::default()
     };
@@ -330,22 +349,22 @@ fn what_the_owner_does_is_counted_and_only_the_program_waits() {
     let until = act(&mut pace, T + 2).wait.unwrap().until.unwrap();
     assert!(until > T + 24 * HOUR && act(&mut pace, until).granted);
     let day = &pace.days[0];
-    assert_eq!((day.by_hand, day.requests, day.actions), (1_034, 800, 1));
+    assert_eq!((day.by_hand, day.requests, day.actions), (1_004, 800, 1));
 }
 #[test]
 fn a_repeated_question_costs_a_permit_but_its_report_counts_once() {
     let mut pace = at_factor(1);
     let asked = (MAC, Uuid::new_v4());
     let report = Report {
-        by_hand: 5,
+        by_hand: 1,
         requests: 7,
         sign: Some(0),
         progress: None,
     };
-    for _ in 0..2 {
-        assert!(pace.ask(T, asked, Wanted::Action, false, report).granted);
+    for now in [T, T + 2 * MINUTE] {
+        assert!(pace.ask(now, asked, Wanted::Action, false, report).granted);
     }
-    assert_eq!(pace.actions, [(T, 7)]);
+    assert_eq!(pace.actions, [(T, 2), (T + 2 * MINUTE, 1)]);
     assert_eq!((pace.days[0].requests, pace.factor), (7, 2));
 }
 
@@ -353,7 +372,7 @@ fn a_repeated_question_costs_a_permit_but_its_report_counts_once() {
 fn a_new_login_starts_at_the_normal_pace() {
     let mut pace = new();
     assert_eq!((pace.factor, pace.floor), (1, 1));
-    assert_eq!(burst(&mut pace, T).0, 35);
+    assert_eq!(burst(&mut pace, T).0, 5);
 }
 #[test]
 fn a_login_that_started_at_half_the_pace_goes_on_at_the_normal_one() {
@@ -368,7 +387,7 @@ fn a_login_that_started_at_half_the_pace_goes_on_at_the_normal_one() {
     };
     let mut pace = half(2, 0, 0);
     assert_eq!((pace.factor, pace.floor), (1, 1));
-    assert_eq!(burst(&mut pace, T).0, 35);
+    assert_eq!(burst(&mut pace, T).0, 5);
     // What Instagram caused stays: a sign until calm work ends it, and the floor after a 429.
     let mut signed = half(4, 1, 0);
     assert_eq!((signed.factor, signed.floor), (4, 1));
@@ -446,11 +465,11 @@ fn time_without_work_does_not_lower_the_factor() {
 #[test]
 fn a_clock_that_moves_never_shortens_a_wait_or_keeps_one_for_ever() {
     for jump in [1, 45, HOUR, 400 * 24 * HOUR] {
-        let mut pace = at_factor(1);
-        let (_, refused) = burst(&mut pace, T);
-        let left = refused.wait.unwrap().until.unwrap() - T - 35;
+        let mut pace = at_factor(8);
+        let (done, refused) = burst(&mut pace, T);
+        let left = refused.wait.unwrap().until.unwrap() - T - done;
         // The refused question was the last one the server saw.
-        let back = T + 35 - jump;
+        let back = T + done - jump;
         assert_eq!(
             reason(act(&mut pace, back)),
             Some((Limit, Some(back + left)))
@@ -1108,52 +1127,6 @@ fn nothing_begins_outside_of_the_owners_hours() {
     );
 }
 #[test]
-fn the_day_is_set_aside_until_a_time_and_then_counts_what_was_opened() {
-    let free = Hours {
-        free_until: Some(korea(13)),
-        day_free_until: Some(korea(13)),
-        ..Hours::default()
-    };
-    let mut pace = with_hours(free.clone());
-    let mut opened = Vec::new();
-    let mut now = korea(3);
-    while now < korea(13) {
-        let answer = act(&mut pace, now);
-        if answer.granted {
-            opened.push(now);
-        }
-        now = answer.wait.map_or(now + 5, |wait| wait.until.unwrap());
-    }
-    assert!(opened.len() > 1_000);
-    for at in &opened {
-        let hour = opened.iter().filter(|t| (0..HOUR).contains(&(*t - at)));
-        assert!(hour.count() <= 150);
-    }
-    // At 13 o'clock more than 500 were opened. Nothing is, before fewer are in 24 hours.
-    let asked = opened[opened.len() - 1] + 60;
-    assert!(asked < now);
-    let again = act(&mut pace, now).wait.unwrap().until.unwrap();
-    assert_eq!(again, korea(34));
-    assert!(!act(&mut pace, again - 1).granted);
-    assert!(act(&mut pace, again).granted);
-    let day = opened.iter().filter(|t| **t > again - DAY).count();
-    assert!(day < 500, "{day}");
-
-    // A login that was slowed down keeps the limit of the day.
-    let mut pace = with_hours(free);
-    let hand = Report {
-        by_hand: 600,
-        ..Report::default()
-    };
-    ask(&mut pace, korea(1), Wanted::Nothing, hand);
-    assert!(act(&mut pace, korea(3)).granted);
-    let sign = Report {
-        sign: Some(pace.change),
-        ..Report::default()
-    };
-    assert!(!ask(&mut pace, korea(3) + 60, Wanted::Action, sign).granted);
-}
-#[test]
 fn a_wait_after_a_429_ends_in_the_owners_hours() {
     let mut pace = with_hours(Hours::default());
     assert!(act(&mut pace, korea(11)).granted);
@@ -1164,32 +1137,4 @@ fn a_wait_after_a_429_ends_in_the_owners_hours() {
     assert!(act(&mut pace, korea(20)).granted);
     let told = pace.slow_down(korea(20), (MAC, Uuid::new_v4()), 0, None, false);
     assert_eq!(reason(told), Some((SlowDown, Some(korea(34)))));
-}
-#[test]
-fn chosen_profiles_leave_a_fifth_of_every_window_to_the_others() {
-    let mut pace = with_hours(Hours::default());
-    let mut opened = Vec::new();
-    let mut now = korea(10);
-    // 400 of 1,000 posts are for the morning, and all of them until the evening ends.
-    for (end, most) in [(13, 320), (22, 800)] {
-        while now < korea(end) {
-            pace = pace
-                .clone()
-                .with_chosen(pace.of_chosen().clone(), true, now);
-            let answer = act(&mut pace, now);
-            if answer.granted {
-                opened.push(now);
-            }
-            now = answer.wait.map_or(now + 5, |wait| wait.until.unwrap());
-        }
-        assert_eq!((opened.len(), now > korea(end)), (most, true));
-        // Another computer still gets its part of the same window.
-        let limit = |chosen| {
-            let at = korea(end) - MINUTE;
-            let of_chosen = pace.of_chosen().clone();
-            let pace = pace.clone().with_chosen(of_chosen, chosen, at);
-            pace.day_until(false, at)
-        };
-        assert!(limit(true) >= Some(korea(end)) && limit(false).is_none());
-    }
 }

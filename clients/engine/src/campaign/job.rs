@@ -329,6 +329,7 @@ impl Runner {
                 unresolved_count: discovered.unresolved_count,
                 ownership_skipped: &discovered.ownership_skipped,
                 acquisition_skipped: &discovered.acquisition_skipped,
+                finished: &discovered.finished,
             })
             .await?;
         self.complete_browser_work(job, s, lease, &discovered, &posts)

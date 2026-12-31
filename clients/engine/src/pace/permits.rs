@@ -57,6 +57,8 @@ const LOOK_AGAIN: Duration = Duration::from_secs(30);
 const ASK_AGAIN: Duration = Duration::from_secs(60);
 /// Ends of a wait so close together are the same one.
 const SAME_END: Duration = Duration::from_secs(10);
+/// The time between two posts of an hour is no news, also at the slowest pace.
+const BETWEEN_POSTS: u64 = 10 * 60;
 /// So soon a rest between two posts ends when the app wants to be replaced.
 const HEARS_THE_APP: Duration = Duration::from_secs(5);
 /// A permit that is almost over when its answer comes is not used.

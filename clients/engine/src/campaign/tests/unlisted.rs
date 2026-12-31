@@ -284,6 +284,7 @@ async fn go_through(
         unresolved_count: 0,
         ownership_skipped: &[],
         acquisition_skipped: &[],
+        finished: &[],
     };
     runner.pipe.progress(scope).await.unwrap();
     let mut discovered = discovery::Discovery {
@@ -292,6 +293,7 @@ async fn go_through(
         membership_skip_candidates: Vec::new(),
         ownership_skipped: Vec::new(),
         acquisition_skipped: Vec::new(),
+        finished: Vec::new(),
         scope_total: shown.len() as i64,
         shown_total: 0,
         history_terminal: 0,

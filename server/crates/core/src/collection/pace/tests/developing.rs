@@ -30,17 +30,34 @@ fn most_in_an_hour(opened: &[i64]) -> usize {
 }
 
 #[test]
-fn only_the_hour_holds_until_it_ends_by_itself() {
+fn the_hour_holds_until_it_ends_by_itself() {
     let mut pace = on();
-    // No ten minutes and no rest: the whole hour can go at once.
-    assert_eq!(burst(&mut pace.clone(), korea(3)).0, 150);
+    // Nothing apart and no rest: the whole hour can go at once.
+    assert_eq!(burst(&mut pace.clone(), korea(3)).0, 100);
     let opened = all_until(&mut pace, Wanted::Action, korea(3), korea(5));
-    assert!(opened.len() > 250, "{}", opened.len());
-    assert_eq!(most_in_an_hour(&opened), 150);
+    assert!(opened.len() > 180, "{}", opened.len());
+    assert_eq!(most_in_an_hour(&opened), 100);
     // Then the hours and the day count again, with everything that was opened.
     let wait = act(&mut pace, korea(5)).wait.unwrap();
     assert_eq!(pace.limited(&wait, korea(5)), Some(Limited::Day));
     assert!(wait.until.unwrap() > korea(20));
+}
+#[test]
+fn beginning_it_again_does_not_pass_the_three_hours() {
+    let mut pace = on();
+    let mut opened = Vec::new();
+    for hour in [3, 5, 7] {
+        pace.develop(korea(hour)).unwrap();
+        let until = pace.developing();
+        pace = pace.with_developing(until, korea(hour));
+        let more = all_until(&mut pace, Wanted::Action, korea(hour), korea(hour + 2));
+        opened.extend(more);
+    }
+    for at in &opened {
+        let within = opened.iter().filter(|t| (*at..at + 3 * HOUR).contains(*t));
+        assert!(within.count() <= 250);
+    }
+    assert!(opened.len() > 400, "{}", opened.len());
 }
 #[test]
 fn lists_go_on_without_their_rests_but_not_without_end() {
@@ -68,7 +85,7 @@ fn a_429_ends_it_and_it_cannot_begin_during_the_wait() {
     let until = pace.developing();
     let mut pace = pace.with_developing(until, korea(12));
     let left = pace.developing_state().unwrap().posts_an_hour;
-    assert_eq!(left, 150 / FACTOR_AFTER_429);
+    assert_eq!(left, 100 / FACTOR_AFTER_429);
     assert_eq!(burst(&mut pace, korea(12)).0, left);
     pace.stopped = true;
     assert!(pace.develop(korea(12)).is_err());

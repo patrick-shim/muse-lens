@@ -53,6 +53,7 @@ async fn deferred_acquisition_blocks_completion_without_changing_post_limit_or_s
             membership_skip_candidates: Vec::new(),
             ownership_skipped: Vec::new(),
             acquisition_skipped: Vec::new(),
+            finished: Vec::new(),
             reached_end: true,
             scope_total: 3,
             history_terminal: 1,

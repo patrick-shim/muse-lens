@@ -131,6 +131,7 @@
   "Stopped halfway: {profiles}": "받다가 멈춘 프로필 {profiles}개",
   "To collect: {profiles}": "받을 프로필 {profiles}개",
   "Collected: {profiles}": "받은 프로필 {profiles}개",
+  "protecting the account, because another computer was refused": "다른 컴퓨터가 막혀서 계정 보호 중",
   "protecting the account, because Instagram refused requests": "인스타그램이 막아 계정 보호 중",
   "resting, because the limit of the day is used up": "하루 양을 다 받아 앱이 쉬는 중",
   "protecting the account": "계정 보호 중",
