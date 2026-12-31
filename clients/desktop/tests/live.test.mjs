@@ -1175,3 +1175,13 @@ test('the numbers of the captions change with each caption, and the server count
   library.wrote(1);
   assert.deepEqual(numbers(), [0, 4]);
 });
+
+test('what the caption program wrote before this start of the app is not taken from the photos that wait', async () => {
+  const library = new Library(async ({ path }) => (path === '/captions' ? { status: 200, body: { waiting: 235, written_today: 66 } } : { status: 404 }), () => {});
+  await library.look();
+  // The program tells of all its captions only after the server counted.
+  library.wrote(4_000);
+  assert.deepEqual(library.counts, { waiting: 235, written_today: 66 });
+  library.wrote(4_001);
+  assert.deepEqual(library.counts, { waiting: 234, written_today: 67 });
+});

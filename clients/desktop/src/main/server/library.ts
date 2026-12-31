@@ -43,8 +43,8 @@ type PaceCommand = Extract<Command, { type: 'speed' | 'day-limit' | 'count-anew'
 
 export class Library {
   #counts: CaptionCounts | undefined;
-  /** The captions that this computer wrote so far, now and when the server last counted. */
-  #written = 0;
+  /** The captions that this computer wrote so far, now and when the server last counted. Nothing before its program told it. */
+  #written: number | undefined;
   #writtenThen = 0;
   /** Something changed since the server was asked. */
   #news = false;
@@ -73,15 +73,16 @@ export class Library {
   get counts(): CaptionCounts | undefined {
     if (!this.#counts) return undefined;
     const { waiting, written_today } = this.#counts;
-    const since = Math.max(0, this.#written - this.#writtenThen);
+    const since = Math.max(0, (this.#written ?? 0) - this.#writtenThen);
     return { waiting: Math.max(0, waiting - since), written_today: written_today + since };
   }
 
   /** `total` is counted by the program that writes captions. */
   wrote(total: number) {
     if (total === this.#written) return;
-    // It was set up anew, and counts from the start.
-    if (total < this.#written) this.#writtenThen = total;
+    // The app has just started, and the server may have counted without these. Or the program was
+    // set up anew, and counts from the start.
+    if (this.#written === undefined || total < this.#written) this.#writtenThen = total;
     this.#written = total;
     this.#news = true;
   }
@@ -123,7 +124,7 @@ export class Library {
       const counts = body as Partial<CaptionCounts> | undefined;
       if (status === 200 && number(counts?.waiting) && number(counts.written_today)) {
         this.#counts = { waiting: counts.waiting, written_today: counts.written_today };
-        this.#writtenThen = Math.min(written, this.#written);
+        this.#writtenThen = Math.min(written ?? this.#written ?? 0, this.#written ?? 0);
       } else if (status === 404 && this.#counts) this.#counts = undefined;
       else return;
       this.changed();
