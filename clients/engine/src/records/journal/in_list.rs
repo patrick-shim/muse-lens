@@ -1,4 +1,5 @@
-//! Posts that were only found through the list of their profile when no more of it could be read.
+//! Posts that need the list of their profile to be opened, and were not taken: no more of it could be
+//! read, or the page that it led to was refused.
 //! It has a file of its own, as an earlier version reads no journal with more. Losing it costs one
 //! opened page for each post, so nothing depends on it.
 use super::{Journal, MOST_ASKED};
