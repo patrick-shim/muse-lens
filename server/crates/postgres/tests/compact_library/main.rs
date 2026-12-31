@@ -33,7 +33,8 @@ use sqlx::{
 use std::time::Duration;
 use uuid::Uuid;
 
-/// Held by the tests that count the photos of the whole library.
+/// Held by every test: they count the photos of the whole library, and one takes the archive away
+/// for a moment.
 static COUNTED: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 const LEASE: Duration = Duration::from_secs(60);
 
@@ -94,6 +95,7 @@ fn path(folder: &str, name: &str) -> ArchivePath {
 #[tokio::test]
 #[ignore = "Requires explicit disconnected PostgreSQL 18 compact fixture socket"]
 async fn compact_library_rules_through_typed_access() {
+    let _counted = COUNTED.lock().await;
     let pool = fixture().await;
     let (a, a_place) = photo(&pool, 900_001, "a.jpg").await;
     let (b, b_place) = photo(&pool, 900_002, "b.jpg").await;
@@ -710,6 +712,7 @@ async fn a_profile_has_its_clearest_photo_that_the_archive_holds_as_its_face() {
 #[tokio::test]
 #[ignore = "Requires explicit disconnected PostgreSQL 18 compact fixture socket"]
 async fn the_line_of_the_owner_is_kept_while_only_sure_photos_are_saved() {
+    let _counted = COUNTED.lock().await;
     let pool = fixture().await;
     let configurations = ConfigurationRepository::new(pool.clone());
     let base = configurations
