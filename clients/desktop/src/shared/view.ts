@@ -439,7 +439,7 @@ export type CaptionMode = 'auto' | 'own' | 'chosen';
 /** The computer that writes captions now, or is the next one to. */
 export type CaptionUse = {
   /** `none`: no computer can write. The one that should is named then. */
-  state: 'writing' | 'next' | 'resting' | 'checking' | 'no_server' | 'none';
+  state: 'writing' | 'next' | 'resting' | 'checking' | 'no_server' | 'not_started' | 'none';
   tone: 'ok' | 'warn' | 'off';
   text: string;
   computer: string;
@@ -465,8 +465,8 @@ export type CaptionsView = {
   retrying: boolean;
   /** Captions wait, and no computer can write them. */
   stuck: boolean;
-  /** Captions wait, and the program that writes them gets nothing from the server: why. */
-  no_server: false | 'captions_no_server' | 'server_unread';
+  /** Captions wait, and the program that writes them does not start or gets nothing from the server: which it is. */
+  halted: false | 'captions_not_started' | 'captions_no_server' | 'server_unread';
   /** Seconds for one photo above which another computer goes first. */
   limit: number | null;
   /** Nothing can be changed just now. */

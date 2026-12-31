@@ -62,11 +62,15 @@ fn describe(user: &str, program: &str, words: &[&str], every: Duration) -> Strin
 }
 
 impl Beside for TaskScheduler {
-    fn keep(name: &str, program: &Path, words: &[&str], every: Duration) -> io::Result<()> {
+    fn keep(name: &str, program: &Path, words: &[&str], every: Duration) -> io::Result<bool> {
         let task = own(name)?;
         // It answers with success also when the task runs already.
-        if ask(&["/Run", "/TN", &task]).is_ok() || ask(&["/Query", "/TN", &task]).is_ok() {
-            return Ok(());
+        if ask(&["/Run", "/TN", &task]).is_ok() {
+            return Ok(true);
+        }
+        // The owner turned it off.
+        if ask(&["/Query", "/TN", &task]).is_ok() {
+            return Ok(false);
         }
         let command = program.to_str().ok_or(io::ErrorKind::InvalidInput)?;
         let file = program.with_extension("task.xml");
@@ -79,7 +83,7 @@ impl Beside for TaskScheduler {
         let made = ask(&["/Create", "/TN", &task, "/XML", xml]);
         let _ = fs::remove_file(&file);
         made?;
-        ask(&["/Run", "/TN", &task])
+        ask(&["/Run", "/TN", &task]).map(|()| true)
     }
     fn forget(name: &str) -> io::Result<()> {
         let task = own(name)?;
@@ -118,11 +122,11 @@ mod tests {
         fs::copy(Path::new(&root).join(r"System32\rundll32.exe"), &program).unwrap();
         let keep = || TaskScheduler::keep(name, &program, &["--follow"], Duration::from_secs(300));
         let task = own(name).unwrap();
-        keep().unwrap();
-        keep().unwrap();
+        assert!(keep().unwrap());
+        assert!(keep().unwrap());
         assert!(!program.with_extension("task.xml").exists());
         ask(&["/Change", "/TN", &task, "/DISABLE"]).unwrap();
-        keep().unwrap();
+        assert!(!keep().unwrap());
         let said = system("schtasks.exe")
             .stdout(std::process::Stdio::piped())
             .args(["/Query", "/XML", "/TN", &task])

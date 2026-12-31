@@ -196,7 +196,7 @@ impl App<'_> {
             ) + &using(captions)
                 + &say!("Who writes: {mode}\nLimit in seconds: {limit}\nPhotos waiting: {waiting}\nPhotos without a caption: {failed}\n", mode = text(&captions["mode"]), limit = text(&captions["limit"]), waiting = text(&captions["waiting"]), failed = text(&captions["given_up_total"]))
                 + &given_up(captions)
-                + &no_server(captions)
+                + &halted(captions)
                 + &offered(offers)
         });
         Ok(())
@@ -246,12 +246,12 @@ fn first(setup: &Value) -> String {
     )
 }
 
-/// The program that writes captions cannot reach the server.
-fn no_server(captions: &Value) -> String {
-    if captions["no_server"] != true {
+/// Why the program that writes captions gets nowhere, when it does not start or has no server.
+fn halted(captions: &Value) -> String {
+    let Some(why) = captions["halted"].as_str().and_then(Situation::named) else {
         return String::new();
-    }
-    let words = Situation::CaptionsNoServer.words();
+    };
+    let words = why.words();
     let you_can = words.here().unwrap_or_default();
     format!("{}. {} {you_can}\n", words.title, words.doing)
 }

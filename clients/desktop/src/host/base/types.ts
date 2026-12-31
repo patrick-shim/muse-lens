@@ -109,6 +109,8 @@ export type CaptionReport = {
   done: { sha256: string; slot: number; at: number; ms: number; reason: string; text: string }[];
   /** It found no computer that can write. */
   away: boolean;
+  /** The system does not start it, so all else here is from before. */
+  refused?: boolean;
   /** It cannot reach the server, so it has no photos and saves no caption. */
   no_server?: boolean;
   /** It reaches it, and cannot read its answer. */

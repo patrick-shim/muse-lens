@@ -1,6 +1,6 @@
-import { execFile } from 'node:child_process';
 import { release } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
+import { keepCaptions } from '../captions/computers';
 import { captionCommand, CaptionComputers } from '../captions/desk';
 import { CaptionFolder } from '../captions/program';
 import { windowsProgram } from '../base/programs';
@@ -9,10 +9,8 @@ import { captionFiles, files, filesThrough } from './files';
 
 const name = windowsProgram('captions');
 /** The engine has the Task Scheduler start the program, and only that of the installed app. */
-const keep = (root: string, helpers: string) =>
-  void execFile(join(helpers, windowsProgram('engine')), ['caption-home', root, 'keep'], { windowsHide: true }, () => undefined);
 const program = (root: string, helpers: string) =>
-  new CaptionFolder(join(root, 'Captions'), helpers, { ours: name, kept: name }, () => keep(root, helpers));
+  new CaptionFolder(join(root, 'Captions'), helpers, { ours: name, kept: name }, () => keepCaptions(root, join(helpers, windowsProgram('engine'))));
 
 export const windows: HostSystem = {
   name: 'windows',

@@ -66,7 +66,7 @@ test('a renewed program is started, and once more when the system ended it', asy
   writeFileSync(join(helpers, NAMES.ours), 'new');
   writeFileSync(join(folder, 'config.json'), '{}');
   let begun = 0;
-  const captions = new CaptionFolder(folder, helpers, NAMES, () => void begun++, [1, 5]);
+  const captions = new CaptionFolder(folder, helpers, NAMES, () => (begun++, Promise.resolve(true)), [1, 5]);
   // The setup starts the first one itself.
   captions.renew();
   await new Promise((done) => setTimeout(done, 200));
@@ -81,11 +81,34 @@ test('a renewed program is started, and once more when the system ended it', asy
   assert.equal(begun, 2);
 });
 
+test('a program that the system does not start is told until it starts', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'captions-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  writeFileSync(join(folder, 'config.json'), '{}');
+  const told = t.mock.method(console, 'error', () => {});
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  let answer = () => Promise.resolve(false);
+  const captions = new CaptionFolder(folder, folder, NAMES, () => answer());
+  const woken = async () => {
+    captions.wake(false);
+    await new Promise(setImmediate);
+    t.mock.timers.tick(20_000);
+    return captions.report().refused;
+  };
+  assert.equal(captions.report().refused, undefined);
+  assert.equal(await woken(), true);
+  answer = () => Promise.reject(new Error('no engine'));
+  assert.equal(await woken(), true);
+  assert.equal(told.mock.calls.filter(({ arguments: [text] }) => text.startsWith('The system does not start')).length, 1, 'the log hears of it once');
+  answer = () => Promise.resolve(true);
+  assert.equal(await woken(), undefined);
+});
+
 test('photos without a caption are told with their reason and tried again when the owner asks', (t) => {
   const folder = mkdtempSync(join(tmpdir(), 'captions-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   let begun = 0;
-  const captions = new CaptionFolder(folder, folder, NAMES, () => void begun++);
+  const captions = new CaptionFolder(folder, folder, NAMES, () => (begun++, Promise.resolve(true)));
   assert.equal(captions.retry(null), false, 'nothing is set up here');
   assert.equal(begun, 0);
   writeFileSync(join(folder, 'config.json'), '{}');
@@ -186,8 +209,10 @@ test('the report of the caption program shows who writes, how fast, and when nob
   two.automaticCaptions.routing = { order: [], observations: [{ id: 0, reason: 'offline', ms: null }] };
   assert.equal(at({ away: true, now: undefined }).stuck, true);
   // Without the server no computer has anything to write.
-  assert.deepEqual([at({}).no_server, at({ no_server: true }).no_server], [false, 'captions_no_server']);
-  assert.equal(at({ no_server: true, server_unread: true }).no_server, 'server_unread');
+  assert.deepEqual([at({}).halted, at({ no_server: true }).halted], [false, 'captions_no_server']);
+  assert.equal(at({ no_server: true, server_unread: true }).halted, 'server_unread');
+  // A program that does not start told all the rest before.
+  assert.equal(at({ no_server: true, refused: true }).halted, 'captions_not_started');
 });
 
 test('only well formed caption requests of the screen pass', () => {
@@ -301,5 +326,6 @@ test('the computer that writes is told with its model, and why the first one doe
   const none = see({ reasons: ['offline', 'offline', 'timed_out'] });
   assert.deepEqual([none.state, none.computer, none.why], ['none', HERE, `${HERE}: 연결되지 않음`]);
   assert.equal(see({ report: { no_server: true } }).state, 'no_server');
+  assert.deepEqual([see({ report: { refused: true } }).state, see({ report: { refused: true } }).tone], ['not_started', 'warn']);
   assert.equal(captionsView({ automaticCaptions: { slots: [{ provider: 'ollama', origin: 'http://10.0.0.2:11434', model: 'm' }, null, null, null], threshold: null } }).use.state, 'checking');
 });
