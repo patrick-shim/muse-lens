@@ -49,7 +49,7 @@ function read(path: string, maximum = 262144): unknown | null {
   try {
     return parseStrict(new TextDecoder('utf-8', { fatal: true }).decode(bytes), maximum + 1);
   } catch {
-    throw new ClientFault('configuration');
+    throw new ClientFault('protocol');
   }
 }
 function write(path: string, value: unknown, maximum = 262144): void {
