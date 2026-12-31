@@ -236,6 +236,8 @@ export class Updater {
       const first = parsed(said.slice(0, said.indexOf('\n')));
       if (first?.state !== 'fetching') return;
       this.#fetching = first.version;
+      // Its files made room for this one, which may not come.
+      this.#offer = undefined;
       this.#needs.changed();
     });
   }

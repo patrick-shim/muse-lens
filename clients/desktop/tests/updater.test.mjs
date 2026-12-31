@@ -15,10 +15,9 @@ const until = async (probe) => {
 };
 
 /** An app whose engine is a small script. */
-function app(t, { ready = true, stays = false, before = '', ...more } = {}) {
+function app(t, { ready = true, stays = false, before = '', answer = JSON.stringify(ready ? { state: 'ready', build: 161, version: '0.00.12', notes: ['빨라짐'] } : { state: 'none' }), ...more } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'muselens-updater-'));
   const engine = join(home, 'engine');
-  const answer = JSON.stringify(ready ? { state: 'ready', build: 161, version: '0.00.12', notes: ['빨라짐'] } : { state: 'none' });
   writeFileSync(
     engine,
     `${SCRIPT}const { appendFileSync } = require('node:fs');
@@ -30,7 +29,8 @@ note(words.join(' '));
 if (words[0] === 'update-look') {
   const before = ${JSON.stringify(before)};
   if (before) console.log(before);
-  setTimeout(() => console.log(${JSON.stringify(answer)}), before ? 500 : 0);
+  const answer = ${JSON.stringify(answer)};
+  setTimeout(() => (answer === null ? process.exit(1) : console.log(answer)), before ? 500 : 0);
 } else if (${stays}) process.exitCode = 1;
 else {
   console.log('waiting');
@@ -115,6 +115,22 @@ test('a release that needs the owner waits for the click', async (t) => {
   assert.match(a.updater.view().text, /다시 누르시면/);
   a.updater.install();
   await until(() => a.at.quits);
+});
+
+test('a release whose files another one replaced is not installed when that one did not come', async (t) => {
+  for (const [end, stays] of [['{"state":"failed","problem":"server"}', false], [null, false], ['{"state":"ready","build":162,"version":"0.00.13"}', true]]) {
+    const a = app(t, { inUse: true, answer: end, before: '{"state":"fetching","version":"0.00.13"}' });
+    a.updater.answered(ready);
+    a.updater.look();
+    await until(() => a.at.logged.length === 2);
+    assert.equal(a.updater.view().version, stays ? '0.00.13' : undefined);
+    if (stays) continue;
+    a.updater.install();
+    a.at.inUse = false;
+    a.updater.consider();
+    assert.deepEqual(a.calls().filter((c) => c.startsWith('update-install')), []);
+    assert.equal(a.updater.view().state, 'unknown');
+  }
 });
 
 test('a click counts only for the release that was clicked', async (t) => {
