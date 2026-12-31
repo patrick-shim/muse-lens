@@ -1,5 +1,6 @@
 /** What the app still knows of its run and its wait after it was closed. */
 import { join } from 'node:path';
+import { isSituation, type Situation } from '../../../../../ui/src/words/words';
 import type { BrowserHost } from '../browser/browser';
 import type { DesktopState } from '../base/contracts';
 import { savedWait, slowDown, type SavedWait } from '../instagram/pace';
@@ -11,6 +12,22 @@ import { restoredRecoveryPendingMessage } from './words';
 /** Includes the names of the posts that a long run skipped. */
 const maximumBytes = 131_072;
 const delayMs = 1500;
+
+type Run = DesktopState['run'];
+/** Why the work ended that now stands still until its owner does something. */
+type Stopped = { phase: 'needs_attention' | 'failed'; message: string; situation: Situation };
+
+function stoppedOf({ phase, message, situation }: Run): Stopped | null {
+  // What the owner stopped needs no reason.
+  if ((phase !== 'needs_attention' && phase !== 'failed') || !situation || situation === 'paused') return null;
+  return { phase, message, situation };
+}
+function savedStop(value: unknown): Stopped | null {
+  if (value === null || typeof value !== 'object') return null;
+  const { phase, message, situation } = value as Record<string, unknown>;
+  if ((phase !== 'needs_attention' && phase !== 'failed') || typeof message !== 'string' || !isSituation(situation)) return null;
+  return { phase, message, situation };
+}
 
 export class KeptRun {
   private readonly path: string;
@@ -58,6 +75,9 @@ export class KeptRun {
         state.run.message = restoredRecoveryPendingMessage;
       }
       const wait = savedWait(s['wait']);
+      // Nobody has done anything about it since, so it does not look as if the owner had paused.
+      const stopped = recovery && !wait && savedStop(s['stopped']);
+      if (stopped) Object.assign(state.run, stopped);
       // Closed before the first look at a new run, the next look finds its job.
       if (
         wait &&
@@ -97,6 +117,7 @@ export class KeptRun {
           progress: state.run.progress,
           progressCampaignId: state.recovery.current?.campaign_id ?? null,
           phase: state.run.phase,
+          stopped: state.recovery.current && stoppedOf(state.run),
           wait: this.wait.toKeep(),
           slowDown: this.browser.lastSlowDown ?? null,
           refused: state.refused ?? null,

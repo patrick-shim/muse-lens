@@ -30,29 +30,15 @@ pub(super) async fn initialize(
     maximum_bytes: i64,
 ) -> Result<MutationReply<UploadInitResponse>> {
     request.validate()?;
-    let digest = request_digest(job_id, request)?;
-    let mutation = MutationIdentity {
-        agent_id,
-        request_id,
+    let call = Call {
         operation: "upload.initialize",
-        request_sha256: &digest,
+        request_id,
+        digest: request_digest(job_id, request)?,
+        lease: request.lease(job_id, agent_id),
     };
     let descriptor = descriptor(request)?;
     let descriptor_digest = canonical::sha256(&descriptor)?;
-    let mut transaction = match leases::begin_writable(
-        pool,
-        &mutation,
-        ReplayDecoration::Exact,
-        LeaseIdentity {
-            job_id,
-            agent_id,
-            run_id: request.run_id,
-            lease_token: &request.lease_token,
-            fence_generation: request.fence_generation,
-        },
-    )
-    .await?
-    {
+    let mut transaction = match call.begin(pool, ReplayDecoration::Exact).await? {
         Mutation::Fresh(transaction) => transaction,
         Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
     };
@@ -75,7 +61,7 @@ pub(super) async fn initialize(
         AssetKind::Video => declaration.video(&mut transaction).await?,
         AssetKind::Photo => declaration.photo(&mut transaction).await?,
     };
-    idempotency::accept(transaction, &mutation, response).await
+    call.accept(transaction, response).await
 }
 
 fn request_digest(job_id: Uuid, request: &UploadInitRequest) -> Result<Vec<u8>> {
@@ -119,19 +105,13 @@ impl Declaration<'_> {
         self,
         transaction: &mut Transaction<'_, Postgres>,
     ) -> Result<UploadInitResponse> {
-        let changed = sqlx::query(include_str!("../../../sql/compact/uploads/uploads_06.sql"))
+        let done = sqlx::query(include_str!("../../../sql/compact/uploads/uploads_06.sql"))
             .bind(self.request.observed_at.utc().to_rfc3339())
             .bind(self.asset.asset_id)
             .execute(&mut **transaction)
             .await
-            .map_err(database_error)?
-            .rows_affected();
-        if changed != 1 {
-            return Err(Error::refused(
-                Refusal::ChangedMeanwhile,
-                "Upload state changed before its update.",
-            ));
-        }
+            .map_err(database_error)?;
+        one_changed(&done)?;
         Ok(self.answer(UploadInitResponseDisposition::VideoSkipped, None))
     }
 
@@ -399,7 +379,7 @@ impl Declaration<'_> {
                 "Receipt is already bound to another upload.",
             ));
         }
-        let changed = sqlx::query(include_str!("../../../sql/compact/uploads/uploads_12.sql"))
+        let done = sqlx::query(include_str!("../../../sql/compact/uploads/uploads_12.sql"))
             .bind(upload.id)
             .bind(if upload.untouched {
                 "awaiting_upload"
@@ -410,14 +390,8 @@ impl Declaration<'_> {
             .bind(receipt.get::<Uuid, _>("id"))
             .execute(&mut **transaction)
             .await
-            .map_err(database_error)?
-            .rows_affected();
-        if changed != 1 {
-            return Err(Error::refused(
-                Refusal::ChangedMeanwhile,
-                "Upload state changed before its update.",
-            ));
-        }
+            .map_err(database_error)?;
+        one_changed(&done)?;
         Ok(())
     }
 }

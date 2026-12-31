@@ -14,10 +14,10 @@ export class RecoveryView {
   constructor(private readonly state: DesktopState) {}
 
   show(c: Catalog, previous: DesktopState['recovery']['current']): void {
-    if (c.recovery) this.kept(c, c.recovery);
+    if (c.recovery) this.kept(c, c.recovery, previous);
     else this.none(previous, c.saved_runs);
   }
-  private kept(c: Catalog, recovery: NonNullable<Catalog['recovery']>): void {
+  private kept(c: Catalog, recovery: NonNullable<Catalog['recovery']>, previous: DesktopState['recovery']['current']): void {
     const { state } = this;
     const { run } = state;
     state.mode = recovery.profile_username === null ? 'all' : 'one';
@@ -25,7 +25,9 @@ export class RecoveryView {
     const replaces =
       run.phase === 'idle' ||
       (run.phase === 'paused' && run.message === restoredRecoveryPendingMessage) ||
-      this.saidLast(run);
+      this.saidLast(run) ||
+      // Why it stood still when the app was closed says nothing about other work.
+      (run.startedAt === null && !!previous && previous.campaign_id !== recovery.campaign_id);
     this.said = null;
     if (!replaces) return;
     // The server could not be asked about it. That is no end of the work, and it is asked again.

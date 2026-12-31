@@ -1,6 +1,7 @@
 //! What every part here uses: the connection and its certificate, the schema, answers kept for a repeated request, the audit, and the standstill.
 pub(crate) mod audit;
 pub mod bell;
+pub(crate) mod calls;
 pub mod certificate;
 pub mod connection;
 pub mod durability;

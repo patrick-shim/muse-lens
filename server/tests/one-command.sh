@@ -24,6 +24,8 @@ home=$work/home photos=$work/photos seen=$work/seen
 cleanup() {
     [[ -z $systemd ]] || {
         sudo systemctl disable --now muselens-update.timer muselens-update.path muselens-backup.timer
+        # What a timer has started goes on without it, and still writes.
+        sudo systemctl stop muselens-update.service muselens-backup.service
         sudo rm -f /etc/systemd/system/muselens-{update.service,update.timer,update.path,backup.service,backup.timer}
         sudo systemctl daemon-reload
     } >/dev/null 2>&1 || true

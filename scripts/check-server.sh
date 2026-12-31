@@ -18,7 +18,7 @@ mapfile -t database < <(grep -oE '== --[a-z]+' "$library" | cut -c6- | sort -u)
 # A long one with a database for each part of it.
 mapfile -t cuts < <(sed -n 's/^async fn \(of_[a-z_]*\)().*/cuts:\1/p' crates/http/tests/compact_media/cuts.rs)
 ((${#cuts[@]})) || { echo 'The tests in cuts.rs were not found.'; exit 2; }
-all=(tidy format lint tests tables "${database[@]}" rules zips)
+all=(tidy format lint tests tables "${database[@]}" rules commands zips)
 # These mount and change owners.
 as_root=(backup update first)
 [[ $(id -u) == 0 ]] && all+=("${as_root[@]}")
@@ -52,6 +52,8 @@ check() {
     identity) [[ $(bash "$library" --identity) == "$(cat crates/postgres/sql/compact/identity.sha256)" ]] ;;
     before) unprivileged bash "$library" --before ;;
     rules) bash tests/compact-rules.sh ;;
+    # The commands of the owner against the two services.
+    commands) cargo build --locked -p muselens-http -p muselens-cli && bash tests/command-line.sh "$target/debug" ;;
     zips) bash tests/code-zip.sh ;;
     backup) operator && bash tests/compact-backup.sh "$target/debug/muselens-ops" ;;
     update) operator && bash tests/server-update.sh "$target/debug" ;;

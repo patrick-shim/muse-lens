@@ -2,9 +2,9 @@
 use crate::{
     base::{
         audit::{AuditEvent, record},
-        idempotency::Mutation,
+        idempotency::{Mutation, ReplayDecoration},
     },
-    collection::post_requests::PostCall,
+    collection::post_requests::post_call,
     photos::{
         carousel_kind_correction::effective_first_video,
         carousel_reopen_bound::approved_count,
@@ -144,8 +144,8 @@ impl Posts for PostRepository {
     ) -> Result<MutationReply<PostSkipResponse>> {
         request.validate()?;
         let ids = (job_id, agent_id, request_id);
-        let call = PostCall::new("post.skip", ids, shortcode, request)?;
-        let mut tx = match call.begin(&self.pool).await? {
+        let call = post_call("post.skip", ids, shortcode, request)?;
+        let mut tx = match call.begin(&self.pool, ReplayDecoration::Duplicate).await? {
             Mutation::Fresh(transaction) => transaction,
             Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
         };
@@ -213,8 +213,8 @@ impl Posts for PostRepository {
     ) -> Result<MutationReply<PostInspectionResponse>> {
         request.validate()?;
         let ids = (job_id, agent_id, request_id);
-        let call = PostCall::new("post.inspect", ids, shortcode, request)?;
-        let mut transaction = match call.begin(&self.pool).await? {
+        let call = post_call("post.inspect", ids, shortcode, request)?;
+        let mut transaction = match call.begin(&self.pool, ReplayDecoration::Duplicate).await? {
             Mutation::Fresh(transaction) => transaction,
             Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
         };
@@ -359,8 +359,8 @@ impl Posts for PostRepository {
             ));
         }
         let ids = (job_id, agent_id, request_id);
-        let call = PostCall::new("post.defer", ids, shortcode, request)?;
-        let mut transaction = match call.begin(&self.pool).await? {
+        let call = post_call("post.defer", ids, shortcode, request)?;
+        let mut transaction = match call.begin(&self.pool, ReplayDecoration::Duplicate).await? {
             Mutation::Fresh(transaction) => transaction,
             Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
         };

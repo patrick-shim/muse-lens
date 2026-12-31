@@ -28,6 +28,10 @@ async function open(t, address, prepare = async () => {}) {
   return { page, server, state: server.state };
 }
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Until this holds. What then fails says more than a time that is over. */
+const until = async (holds) => {
+  for (const end = Date.now() + 15_000; !(await holds()) && Date.now() < end; ) await wait(50);
+};
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const link = (page, name) => page.getByRole('navigation', { name: '메뉴' }).first().getByRole('link', { name, exact: true });
 const viewer = (page) => page.getByRole('dialog', { name: '사진 크게 보기' });
@@ -57,6 +61,7 @@ test('a list that cannot go on is not asked for without a pause', async (t) => {
     }),
   );
   await viewer(page).getByRole('heading', { name: '사진 정보' }).waitFor();
+  await until(() => asked >= 1);
   await wait(1500);
   assert.ok(asked >= 1 && asked < 4, `asked ${asked} times`);
 });
@@ -171,13 +176,13 @@ test('two settings of the check changed at once are both kept, and a refused one
   await slow(page, '**/archive-check/schedule', 300);
   await time.fill('05:30');
   await page.getByText('6시간', { exact: true }).click();
-  await wait(1500);
+  await until(() => state.nas.facts.schedule.full_at === 330 && state.nas.facts.schedule.every_hours === 6);
   assert.equal(state.nas.facts.schedule.full_at, 330);
   assert.equal(state.nas.facts.schedule.every_hours, 6);
   await page.unroute('**/archive-check/schedule');
   await page.route('**/archive-check/schedule', (route) => route.fulfill({ status: 503, json: { code: 'database_unavailable', message: '', retryable: true } }));
   await time.fill('07:10');
   await time.blur();
-  await wait(800);
+  await until(async () => (await time.inputValue()) === '05:30');
   assert.equal(await time.inputValue(), '05:30');
 });

@@ -64,6 +64,8 @@ test('a change runs what it touches and leaves out the rest', () => {
   has('server/crates/postgres/tests/gallery.rs', ['typed:gallery'], ['typed:chosen', 'cuts']);
   has('server/crates/http/tests/compact_media/cuts.rs', ['cuts'], ['arrivals', 'crowd']);
   has('server/tests/server-update.sh', ['update'], ['cuts', 'backup', 'zips']);
+  has('server/tests/command-line.sh', ['commands'], ['cuts', 'backup', 'zips']);
+  has('server/crates/cli/src/server/watch.rs', ['commands', 'tests:cli'], ['backup', 'zips']);
   has('server/tests/first-install.sh', ['first'], ['cuts', 'backup', 'update']);
   // What all share: the rules in core, the contracts and the structure of the database.
   for (const file of ['server/crates/core/src/lib.rs', 'server/crates/postgres/sql/compact/tables.sql'])

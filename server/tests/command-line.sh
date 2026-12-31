@@ -194,9 +194,12 @@ done
 [[ $(stat -c %a "$MUSELENS_LOGS_DIR") == 700 ]] || fail 'the logs are open to others'
 "$programs/muselens" server --json logs --follow --source cli >"$work/followed" &
 following=$!
-sleep 1
-ends 0 audit
-sleep 1
+# Again and again, because the first one may come before anybody follows.
+for ((attempt = 0; attempt < 60; attempt++)); do
+    ends 0 audit
+    ! grep -q '"command":"server audit"' "$work/followed" || break
+    sleep 0.5
+done
 kill "$following"; wait "$following" || true
 grep -q '"command":"server audit"' "$work/followed" || fail 'following showed nothing new'
 step 'logs tell what happened and nothing private'
@@ -205,7 +208,7 @@ step 'logs tell what happened and nothing private'
 "$programs/muselens" server --json status --watch >"$work/watched" 2>&1 &
 watcher=$!
 services+=("$watcher")
-sleep 2
+for ((attempt = 0; attempt < 120; attempt++)); do [[ ! -s $work/watched ]] || break; sleep 0.5; done
 kill "${services[1]}"; wait "${services[1]}" || true
 sleep 3
 MUSELENS_LISTEN_PORT=18001 "$programs/muselens-profile-manager" >"$work/manager.out" 2>&1 &

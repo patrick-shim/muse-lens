@@ -2,40 +2,34 @@
   "name": "MuseLens",
   "repository": "patrick-shim/muse-lens",
   "branch": "main",
-  "stage": "0.00.91",
+  "stage": "0.00.92",
   "client": {
-    "version": "0.00.91",
-    "build": 245,
+    "version": "0.00.92",
+    "build": 246,
     "contract": {
       "number": 2,
       "accepts_from": 2
     },
     "asks_below": 164,
     "notes": [
-      "하루 한도로 쉰 수집이 계정이 바뀌지 않았는데도 \"다른 계정으로 로그인되어 있음\"이라며 이어지지 않던 문제를 고쳤습니다."
+      "수집이 이용자를 기다리며 멈췄을 때, 앱을 다시 켜거나 업데이트해도 그 까닭을 계속 보여 줍니다. 전에는 일시정지한 것처럼 보였습니다."
     ],
     "notes_en": [
-      "After a rest for the daily limit, collecting no longer stops with \"another account is signed in\" when the account is the same."
+      "When collecting stopped because it needs you, the app still says why after a restart or an update. It used to look as if you had paused it."
     ]
   },
   "server": {
-    "version": "0.00.90",
-    "build": 244,
+    "version": "0.00.92",
+    "build": 246,
     "contract": {
       "number": 2,
       "accepts_from": 2
     },
     "notes": [
-      "서버 화면의 컴퓨터에서 앱을 받는 곳을 바로 알려 줍니다.",
-      "새로 설치한 서버는 하루 300개 한도(중간)로 시작합니다. 쓰던 서버의 한도는 그대로입니다.",
-      "서버 화면의 바뀐 기록에 무엇이 바뀌었는지 모두 나옵니다. 로그아웃, 프로필 찾기, 앞으로 가기에서 어긋나던 것을 고쳤습니다.",
-      "옛 백업을 지우지 못해도 새 백업은 된 것으로 셉니다."
+      "사진을 저장하고 확인하는 코드와 앱의 요청을 받는 코드를 정리했습니다. 쓰는 방법은 그대로입니다."
     ],
     "notes_en": [
-      "Computers on the server screens says where to get the app.",
-      "A new server begins with the medium limit of 300 posts a day. A server that is in use keeps its limit.",
-      "The list of changes on the server screens says what every change was. Signing out, finding a profile and going forward work as they should.",
-      "A new backup counts as made when only an older one could not be removed."
+      "The code that stores and checks photos and that takes the requests of the apps was tidied. Nothing changes in use."
     ]
   },
   "database": {

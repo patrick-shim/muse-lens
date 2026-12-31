@@ -123,10 +123,18 @@ async fn one_port_takes_both_and_names_the_visitor() {
     // Somebody who is inside when the server stops is served to the end.
     let mut late = TcpStream::connect(address).await.unwrap();
     late.write_all(b"G").await.unwrap();
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    // They come in one after another, so once a later one is served this one is inside.
+    let after = TcpStream::connect(address).await.unwrap();
+    let from = after.local_addr().unwrap();
+    assert_eq!(talk(after).await, expected(from));
     stop.send(()).unwrap();
-    tokio::time::sleep(Duration::from_millis(50)).await;
-    assert!(TcpStream::connect(address).await.is_err());
+    let closed = async {
+        while TcpStream::connect(address).await.is_ok() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    let closed = tokio::time::timeout(Duration::from_secs(20), closed).await;
+    closed.expect("nobody comes in any more");
     assert!(!served.is_finished());
     late.write_all(b"ET / HTTP/1.1\r\n").await.unwrap();
     let mut answer = String::new();

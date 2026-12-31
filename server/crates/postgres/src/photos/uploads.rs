@@ -2,8 +2,8 @@
 use crate::{
     base::{
         audit::{AuditEvent, record},
-        idempotency::{self, Mutation, MutationIdentity, ReplayDecoration},
-        leases::{self, LeaseIdentity},
+        calls::{Call, UnderLease},
+        idempotency::{Mutation, ReplayDecoration},
     },
     photos::asset_declaration::declare_asset,
 };
@@ -16,7 +16,10 @@ use muselens_core::{
     services::control::{MutationReply, UploadContentRequest, UploadReservation, Uploads},
 };
 use serde_json::{Value, json};
-use sqlx::{PgConnection, PgPool, Postgres, Row, Transaction, postgres::PgRow};
+use sqlx::{
+    PgConnection, PgPool, Postgres, Row, Transaction,
+    postgres::{PgQueryResult, PgRow},
+};
 use uuid::Uuid;
 
 mod initialize;
@@ -150,19 +153,13 @@ pub(crate) async fn recover_unsubmitted_post(
             continue;
         }
         let receipt_id: Uuid = row.get("receipt_id");
-        let changed = sqlx::query(include_str!("../../sql/compact/uploads/uploads_03.sql"))
+        let done = sqlx::query(include_str!("../../sql/compact/uploads/uploads_03.sql"))
             .bind(run_id)
             .bind(receipt_id)
             .execute(&mut **transaction)
             .await
-            .map_err(crate::database_error)?
-            .rows_affected();
-        if changed != 1 {
-            return Err(Error::refused(
-                Refusal::ChangedMeanwhile,
-                "Upload state changed before its update.",
-            ));
-        }
+            .map_err(crate::database_error)?;
+        one_changed(&done)?;
         if matches!(disposition, UnsubmittedDisposition::Skip) {
             sqlx::query(include_str!("../../sql/compact/uploads/uploads_04.sql"))
                 .bind(upload_id)
@@ -177,6 +174,17 @@ pub(crate) async fn recover_unsubmitted_post(
                 "disposition":if matches!(disposition,UnsubmittedDisposition::Skip){"skip"}else{"resume"}}) }).await?;
     }
     Ok(())
+}
+
+/// What was read before in the same transaction must still be so, or nothing of it stays.
+fn one_changed(done: &PgQueryResult) -> Result<()> {
+    if done.rows_affected() == 1 {
+        return Ok(());
+    }
+    Err(Error::refused(
+        Refusal::ChangedMeanwhile,
+        "Upload state changed before its update.",
+    ))
 }
 
 #[derive(Clone)]
@@ -210,27 +218,8 @@ impl Uploads for UploadRepository {
     }
     async fn reserve_content(&self, request: &UploadContentRequest) -> Result<UploadReservation> {
         validate_content(request)?;
-        let digest = content_digest(request)?;
-        let mutation = MutationIdentity {
-            agent_id: request.agent_id,
-            request_id: request.request_id,
-            operation: "upload.content",
-            request_sha256: &digest,
-        };
-        let mut transaction = match leases::begin_writable(
-            &self.pool,
-            &mutation,
-            ReplayDecoration::Duplicate,
-            LeaseIdentity {
-                job_id: request.job_id,
-                agent_id: request.agent_id,
-                run_id: request.run_id,
-                lease_token: &request.lease_token,
-                fence_generation: request.fence_generation,
-            },
-        )
-        .await?
-        {
+        let call = content_call(request)?;
+        let mut transaction = match call.begin(&self.pool, ReplayDecoration::Duplicate).await? {
             Mutation::Fresh(transaction) => transaction,
             Mutation::Replayed(replay) => return Ok(UploadReservation::Replayed(replay)),
         };
@@ -307,41 +296,29 @@ impl Uploads for UploadRepository {
             && (id != request.request_id
                 || upload
                     .get::<Option<Vec<u8>>, _>("content_request_sha256")
-                    .is_none_or(|old| !verify_constant_time(&old, &digest)))
+                    .is_none_or(|old| !verify_constant_time(&old, &call.digest)))
         {
             return Err(Error::refused(
                 Refusal::UploadClosed,
                 "Upload already has another content request.",
             ));
         }
-        let changed = sqlx::query(include_str!("../../sql/compact/uploads/uploads_15.sql"))
+        let done = sqlx::query(include_str!("../../sql/compact/uploads/uploads_15.sql"))
             .bind(request.run_id)
             .bind(receipt.get::<Uuid, _>("id"))
             .execute(&mut *transaction)
             .await
-            .map_err(crate::database_error)?
-            .rows_affected();
-        if changed != 1 {
-            return Err(Error::refused(
-                Refusal::ChangedMeanwhile,
-                "Upload state changed before its update.",
-            ));
-        }
-        let changed = sqlx::query(include_str!("../../sql/compact/uploads/uploads_16.sql"))
+            .map_err(crate::database_error)?;
+        one_changed(&done)?;
+        let done = sqlx::query(include_str!("../../sql/compact/uploads/uploads_16.sql"))
             .bind(request.request_id)
-            .bind(digest)
+            .bind(&call.digest)
             .bind(&request.client_sha256)
             .bind(request.upload_id)
             .execute(&mut *transaction)
             .await
-            .map_err(crate::database_error)?
-            .rows_affected();
-        if changed != 1 {
-            return Err(Error::refused(
-                Refusal::ChangedMeanwhile,
-                "Upload state changed before its update.",
-            ));
-        }
+            .map_err(crate::database_error)?;
+        one_changed(&done)?;
         let result = UploadReservation::Pending {
             upload_id: request.upload_id,
             staging_object_key: upload.get("staging_object_key"),
@@ -357,29 +334,10 @@ impl Uploads for UploadRepository {
     ) -> Result<MutationReply<UploadContentResponse>> {
         validate_content(request)?;
         identity.validate()?;
-        let digest = content_digest(request)?;
-        let mutation = MutationIdentity {
-            agent_id: request.agent_id,
-            request_id: request.request_id,
-            operation: "upload.content",
-            request_sha256: &digest,
-        };
+        let call = content_call(request)?;
         // A stream can outlive its reservation. Recheck the job/run before locking
         // upload/receipt rows so cancellation, release and expiry fence its commit.
-        let mut transaction = match leases::begin_writable(
-            &self.pool,
-            &mutation,
-            ReplayDecoration::Duplicate,
-            LeaseIdentity {
-                job_id: request.job_id,
-                agent_id: request.agent_id,
-                run_id: request.run_id,
-                lease_token: &request.lease_token,
-                fence_generation: request.fence_generation,
-            },
-        )
-        .await?
-        {
+        let mut transaction = match call.begin(&self.pool, ReplayDecoration::Duplicate).await? {
             Mutation::Fresh(transaction) => transaction,
             Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
         };
@@ -397,7 +355,7 @@ impl Uploads for UploadRepository {
             || upload.get::<Option<Uuid>, _>("content_request_id") != Some(request.request_id)
             || upload
                 .get::<Option<Vec<u8>>, _>("content_request_sha256")
-                .is_none_or(|old| !verify_constant_time(&old, &digest))
+                .is_none_or(|old| !verify_constant_time(&old, &call.digest))
         {
             return Err(Error::refused(
                 Refusal::UploadClosed,
@@ -448,7 +406,7 @@ impl Uploads for UploadRepository {
             .execute(&mut *transaction)
             .await
             .map_err(crate::database_error)?;
-        let changed = sqlx::query(include_str!("../../sql/compact/uploads/uploads_20.sql"))
+        let done = sqlx::query(include_str!("../../sql/compact/uploads/uploads_20.sql"))
             .bind(identity.byte_size as i64)
             .bind(&identity.sha256)
             .bind(&identity.sha512)
@@ -456,15 +414,9 @@ impl Uploads for UploadRepository {
             .bind(request.upload_id)
             .execute(&mut *transaction)
             .await
-            .map_err(crate::database_error)?
-            .rows_affected();
-        if changed != 1 {
-            return Err(Error::refused(
-                Refusal::ChangedMeanwhile,
-                "Upload state changed before its update.",
-            ));
-        }
-        let changed = sqlx::query(include_str!("../../sql/compact/uploads/uploads_21.sql"))
+            .map_err(crate::database_error)?;
+        one_changed(&done)?;
+        let done = sqlx::query(include_str!("../../sql/compact/uploads/uploads_21.sql"))
             .bind(&request.content_type)
             .bind(identity.byte_size as i64)
             .bind(&identity.sha256)
@@ -474,14 +426,8 @@ impl Uploads for UploadRepository {
             .bind(upload.get::<i64, _>("asset_id"))
             .execute(&mut *transaction)
             .await
-            .map_err(crate::database_error)?
-            .rows_affected();
-        if changed != 1 {
-            return Err(Error::refused(
-                Refusal::ChangedMeanwhile,
-                "Upload state changed before its update.",
-            ));
-        }
+            .map_err(crate::database_error)?;
+        one_changed(&done)?;
         sqlx::query(include_str!("../../sql/compact/uploads/uploads_22.sql"))
             .bind(Uuid::new_v4())
             .bind(request.upload_id)
@@ -499,7 +445,7 @@ impl Uploads for UploadRepository {
             blake3: identity.blake3.clone(),
             duplicate: false,
         };
-        idempotency::accept(transaction, &mutation, response).await
+        call.accept(transaction, response).await
     }
 }
 fn mime(value: &str) -> String {
@@ -510,11 +456,18 @@ fn mime(value: &str) -> String {
         .trim()
         .to_ascii_lowercase()
 }
-fn content_digest(request: &UploadContentRequest) -> Result<Vec<u8>> {
-    canonical::request_digest(
-        "upload.content",
+fn content_call(request: &UploadContentRequest) -> Result<Call<'_>> {
+    let operation = "upload.content";
+    let digest = canonical::request_digest(
+        operation,
         &json!({"upload_id":request.upload_id,"job_id":request.job_id,"run_id":request.run_id,"content_length":request.content_length,"content_type":request.content_type,"client_sha256":request.client_sha256}),
-    )
+    )?;
+    Ok(Call {
+        operation,
+        request_id: request.request_id,
+        digest,
+        lease: request.lease(request.job_id, request.agent_id),
+    })
 }
 fn validate_content(request: &UploadContentRequest) -> Result<()> {
     if request.fence_generation <= 0
