@@ -166,7 +166,7 @@ export function captionsView(state: HostState, { report, names = {}, picture, wa
     return src ? { src } : {};
   };
   const noServer = report?.no_server === true && waiting !== 0;
-  const halted = report?.refused && waiting !== 0 ? 'captions_not_started' : noServer && (report.server_unread ? 'server_unread' : 'captions_no_server');
+  const halted = report?.refused && !writing && waiting !== 0 ? 'captions_not_started' : noServer && (report.server_unread ? 'server_unread' : 'captions_no_server');
   const use = captionUse({ computers: computers.filter(({ saved }) => saved), choice, writing: writing?.slot, waiting, halted });
   return {
     ...(use ? { use } : {}),

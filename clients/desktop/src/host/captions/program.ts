@@ -108,8 +108,8 @@ export class CaptionFolder implements CaptionProgram {
   #woke = 0;
   #news = 0;
   #starting = false;
-  /** The system did not start it when it was last asked to. */
-  #refused = false;
+  /** When the system did not start it, unless it did since. */
+  #refused: number | undefined;
 
   constructor(
     readonly folder: string,
@@ -140,8 +140,8 @@ export class CaptionFolder implements CaptionProgram {
     this.#starting = true;
     const ended = (starts: boolean, why?: unknown) => {
       this.#starting = false;
-      if (!starts && !this.#refused) console.error('The system does not start the caption program', why ?? '');
-      this.#refused = !starts;
+      if (!starts && this.#refused === undefined) console.error('The system does not start the caption program', why ?? '');
+      this.#refused = starts ? undefined : Date.now();
     };
     void this.begin().then(ended, (error: unknown) => ended(false, error));
   }
@@ -173,7 +173,8 @@ export class CaptionFolder implements CaptionProgram {
   report(): CaptionReport | undefined {
     const report = this.#recent.read(this.folder);
     const away = this.#away.read(this.folder) === true;
-    const refused = this.#refused ? { refused: true } : {};
+    // It may have been started by somebody else since.
+    const refused = this.#refused !== undefined && !(report && report.at > this.#refused) ? { refused: true } : {};
     const server = existsSync(join(this.folder, NO_SERVER))
       ? { no_server: true, ...(this.#unread.read(this.folder) ? { server_unread: true } : {}) }
       : {};

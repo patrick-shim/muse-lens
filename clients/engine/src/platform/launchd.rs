@@ -82,11 +82,11 @@ impl Launchd {
         let known = said.lines().any(|line| line.trim() == ours);
         known.then(|| Stands::read(&said))
     }
-    /// Starts it, unless it runs already, and tells whether launchd did.
-    fn start(&self, label: &str) -> Stands {
+    /// Starts it, unless it runs already, and tells how it stands then.
+    fn start(&self, label: &str) -> Option<Stands> {
         self.ask(&["kickstart", &Self::job(label)], None);
         sleep(self.moment);
-        self.stands(label).unwrap_or(Stands::Refused)
+        self.stands(label)
     }
     fn load(&self, label: &str) -> io::Result<()> {
         // launchd may still be busy with the end of the one before.
@@ -168,13 +168,17 @@ impl Launchd {
             return Ok(false);
         }
         if self.stands(label).is_some() {
-            if self.start(label) == Stands::Well {
-                return Ok(true);
+            match self.start(label) {
+                Some(Stands::Well) => return Ok(true),
+                Some(Stands::Refused) => {
+                    self.ask(&["bootout", &Self::job(label)], None);
+                }
+                // Without an answer it may well run, so nothing ends it.
+                None => {}
             }
-            self.ask(&["bootout", &Self::job(label)], None);
         }
         self.load(label)?;
-        Ok(self.start(label) == Stands::Well)
+        Ok(self.start(label) == Some(Stands::Well))
     }
 }
 

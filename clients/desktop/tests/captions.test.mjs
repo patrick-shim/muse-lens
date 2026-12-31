@@ -100,6 +100,11 @@ test('a program that the system does not start is told until it starts', async (
   answer = () => Promise.reject(new Error('no engine'));
   assert.equal(await woken(), true);
   assert.equal(told.mock.calls.filter(({ arguments: [text] }) => text.startsWith('The system does not start')).length, 1, 'the log hears of it once');
+  // The system started it by itself since.
+  writeFileSync(join(folder, 'recent.json'), JSON.stringify({ v: 1, at: 2_000_000, written: 1, now: null, done: [] }));
+  assert.equal(captions.report().refused, undefined);
+  rmSync(join(folder, 'recent.json'));
+  assert.equal(captions.report().refused, true);
   answer = () => Promise.resolve(true);
   assert.equal(await woken(), undefined);
 });
@@ -212,7 +217,8 @@ test('the report of the caption program shows who writes, how fast, and when nob
   assert.deepEqual([at({}).halted, at({ no_server: true }).halted], [false, 'captions_no_server']);
   assert.equal(at({ no_server: true, server_unread: true }).halted, 'server_unread');
   // A program that does not start told all the rest before.
-  assert.equal(at({ no_server: true, refused: true }).halted, 'captions_not_started');
+  assert.equal(at({ now: undefined, no_server: true, refused: true }).halted, 'captions_not_started');
+  assert.equal(captionsView(two, { report: { ...report, refused: true }, waiting: 3 }, 2000).halted, false, 'it writes, so it runs');
 });
 
 test('only well formed caption requests of the screen pass', () => {
