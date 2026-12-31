@@ -192,29 +192,51 @@
 
 ## 1.00.01 정리
 
-새 기능 없이 옛 버전 때문에만 남은 코드를 지웁니다. 버그 말고는 동작이 바뀌지 않습니다. 하나씩 따로 합니다.
+새 기능 없이, 옛 버전 때문에만 남은 코드를 지우고 겹친 규칙과 긴 함수를 정리합니다. 버그 말고는 동작이 바뀌지 않습니다.
+자리는 0.00.99에서 확인했습니다. 아래 순서대로 하나씩 PR로 하고, 하나가 병합된 뒤에 다음 것을 시작합니다.
 
-1. 한도의 옛 기록과 사본. 0.00.45 전의 서버는 로그인마다 따로 세었고, 그 서버로 돌아갈 때를 위해 지금도 물을 때마다
+1. 옛 서버를 위한 갈래. 앱은 contract 2, 곧 0.00.65부터의 서버와만 일합니다. 저장된 기록이 바뀌지 않아 먼저 합니다.
+   - 자리: `git grep -nE "server from before|earlier server|older server" clients server/crates/cli ui`
+   - 기준: 그 기능이 0.00.65의 서버에 있었으면 지우고 뒤에 생겼으면 남김
+   - 지움(0.00.65에 이미 있음): 기록을 받지 않는 서버(`logs/sender.ts`의 `old_server`), 컴퓨터 목록이 없는 서버
+     (`server/computers.ts`의 `#behind`), 캡션과 시험 사진의 길이 없는 서버(`captions/caption_server.rs`, `photos/photo_trial.rs`의
+     404), 시간대가 없을 때(0.00.57 전), 만든 때가 없을 때(0.00.25 전), 하루의 수가 없을 때(0.00.45 전)
+   - 남김(뒤에 생김): 컴퓨터의 이름, 끊기, 상태, 시키기(0.00.70, `core/src/base/features.rs`로 확인), 프로필 사진
+     (`photos/faces.ts`), `RunningJob.photos_there`, 개발 모드의 상태
+   - 먼저 볼 것: `server/health.ts`의 404는 이 컴퓨터를 모르는 서버도 뜻하고, `window/server-screens.ts`의 `http:`는 열쇠 없이
+     켠 서버에서도 옴. 옛 버전 말고 다른 까닭이 있으면 설명만 고침
+   - 남길 것: `release.json`의 `asks_below`, 앱의 폴더에 저장된 옛 형식을 읽는 곳
+   - 되돌리기: 앞 버전을 다시 설치함
+2. 한도의 옛 기록과 사본. 0.00.45 전의 서버는 로그인마다 따로 세었고, 그 서버로 돌아갈 때를 위해 지금도 물을 때마다
    사본을 씁니다.
    - 자리: `server/crates/core/src/collection/pace/together.rs`, `pace.rs`의 `with_lists_apart`와 `checked`의 첫 배수 고치기,
      `stages.rs`의 `from_before`와 `for_before`, `server/crates/postgres/src/collection/pace.rs`의 `APART`, `COPY`,
-     `POSTS_OPENED`, `Before`
+     `POSTS_OPENED`, `Before`. `Opened::most`는 하루를 셀 때도 쓰므로 남김
    - 지울 조건: 돌아갈 수 있는 가장 앞의 서버(0.00.70)도 `pace_together`를 읽으므로 이미 됨. 속도의 기록에 `stage`가 있는지,
      `Before`에 남은 로그인이 없는지 먼저 봄
    - 저장된 기록: `library.settings`의 `pace`와 `pace_lists`를 같은 버전에서 지움. 남겨 두면 0.00.70으로 돌아갔을 때 멈춘 사본을
      다른 로그인으로 읽어 옛 쉼을 되살림. `pace_together`와 `speed`는 그대로 둠
    - 되돌리기: 지우기 전에 백업함. 앞 서버는 두 기록이 없으면 다음 물음에서 다시 만듦. 0.00.70에서 이어지는지 시험으로 봄
-2. 옛 서버를 위한 갈래. 앱은 contract 2, 곧 0.00.65부터의 서버와만 일합니다.
-   - 자리: `git grep -nE "server from before|earlier server|older server" clients server/crates/cli ui`. 하나씩, 그 기능이
-     0.00.65의 서버에 있었으면 지우고 뒤에 생겼으면 남김
-   - 시간대가 없을 때(0.00.57 전), 만든 때가 없을 때(0.00.25 전), 하루의 수가 없을 때(0.00.45 전)는 지울 수 있음
-   - 남길 것: `core/src/base/features.rs`에 있는 기능의 확인, `release.json`의 `asks_below`, 앱의 폴더에 저장된 옛 형식을 읽는 곳
-   - 저장된 기록은 바뀌지 않으므로 앞 버전을 다시 설치하면 돌아감
+3. 한도와 개발 모드의 모양. 2번으로 사본이 없어진 뒤에 합니다. 숫자와 순서는 그대로입니다.
+   - 개발 모드인지 묻는 갈래가 다섯 곳에 있음(`pace.rs`의 `rest_at`, `pace/looking.rs`의 네 곳). 지금의 한도를 한 번 정해
+     모두가 그것을 읽게 함
+   - `postgres/src/collection/pace.rs`의 `kept()`가 다섯 값을 묶어 주는 것을 이름 있는 구조로 바꾸고, `change`를 바꾸는 것마다 나눔
+   - 필드가 스물여섯인 `LoginPace`를 센 것, 쉼, 429 뒤의 단계로 나눔. 저장되는 모양은 그대로 두고, 0.00.99가 쓴 기록을 읽는
+     시험을 먼저 만듦
+4. 세 곳에 적힌 규칙. "포스트의 모든 장이 끝까지 갔다"가 `postgres/sql/compact/`의 `discovery/existing_source_post.sql`,
+   `discovery/known_meanwhile.sql`, `reopened/settle.sql`에 똑같이 있습니다. DB에 함수를 만들지 않고, `archive/gallery.rs`의
+   `{HERE}`처럼 한 조각을 끼워 넣습니다.
+5. 긴 함수. 하나에 PR 하나, 옮기기만 하고 고치지 않습니다.
+   - 명령 목록(`cli/src/app/mod.rs`), 요청의 문(`http/src/boundary.rs`), 포스트를 차례로 받는 곳(엔진의 `campaign/posts.rs`),
+     캡션 한 바퀴(`caption_routes/pass.rs`)
+   - 포스트를 여는 다시 시도는 엔진의 `entry.rs`와 `workflow.rs`에 비슷하게 있지만 실패한 뒤가 다르므로 합치지 않음
+
+끝난 것으로 보는 기준: 겹치는 코드와 파일의 크기가 0.00.99보다 늘지 않고(Rust 0.31%, 화면 0.23%, 가장 큰 파일 721줄),
+서버 전체 시험과 0.00.70으로 돌아가는 시험이 통과합니다.
 
 ## 1.00.00 뒤
 
 - 긴 시험: 7시간, 그다음 72시간. 누락 0장, 중복 0장, 사람 손 0번이면 통과. `bash tests/soak/long.sh --hours 7`
-
 - 다른 컴퓨터가 보낸 새 사진도 캡션 프로그램에 바로 알리기. 지금은 자기 앱이 보낸 사진만 `new-photos`로 바로 알고,
   다른 컴퓨터의 것은 목록을 다시 읽을 때 봄(쉬고 있으면 5분까지 늦음). 빠지는 사진은 없음. 1.00.01 뒤에
 - "쉬지 않고 받기"가 켜진 채로 개발 모드를 끄면 명령과 서버 화면이 알려 주기: "08:00까지 쉬지 않고 받기가 켜져 있어
