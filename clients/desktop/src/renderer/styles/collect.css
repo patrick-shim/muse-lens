@@ -61,6 +61,8 @@
 /* The ribbon reaches from edge to edge. */
 .way {
   position: relative;
+  /* A photo comes out of the page below it. */
+  z-index: 1;
   margin: var(--space-14) calc(-1 * var(--space-32)) 0;
 }
 .sui-facts.facts {
