@@ -52,6 +52,8 @@ const moved = () => say('The new address of the server is in use. It is the serv
 /** How often the program that writes captions is looked at. It only reads small files. */
 const LOOK = 1_000;
 const prepares = () => say('The settings are being fetched from the server. It starts as soon as they are here.');
+/** The clocks of the server and of this computer differ, so this much earlier is the same time. */
+const SAME = 5 * 60_000;
 /** No address and no code of a server is longer. */
 const ADDRESS = 512;
 /** With these the owner decides about the work, so nothing planned before holds any more. */
@@ -188,7 +190,7 @@ export class EngineBackend {
       next: () => (this.#inTurn.on ? this.#nextTurn() : undefined),
       changed,
     });
-    this.#library = new Library(askLibrary, () => this.#emit(), () => this.#lookAgain());
+    this.#library = new Library(askLibrary, () => this.#emit(), () => this.#lookAgain(), () => this.#lookAgain(true));
     this.#schedule = new Schedule(askLibrary, () => this.#emit());
     this.#bySchedule = new BySchedule({
       own,
@@ -617,8 +619,14 @@ export class EngineBackend {
   }
 
   /** A wait for a limit or a rest may be over with a faster speed or developer mode. The server decides that anew. */
-  async #lookAgain() {
-    if (!['pace_limit', 'pace_rest'].includes(this.host?.controller.state.run.waitReason ?? '')) return;
+  async #lookAgain(first = false) {
+    const { waitReason = '', retryAt = '' } = this.host?.controller.state.run ?? {};
+    const refused = waitReason === 'pace_slow_down';
+    if (!refused && !['pace_limit', 'pace_rest'].includes(waitReason)) return;
+    // The hours may have made the wait after a refusal longer, and the app may have been closed when
+    // something changed. The time that the server names is never before the end of a refusal.
+    const from = this.#library.speed?.posts_from;
+    if ((refused || first) && from && Date.parse(from) > Date.parse(retryAt) - SAME) return;
     await this.#orders.run({ type: 'cancel-wait' });
     await this.#orders.run({ type: 'resume' });
   }

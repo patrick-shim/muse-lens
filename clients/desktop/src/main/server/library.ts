@@ -67,6 +67,8 @@ export class Library {
     readonly changed: () => void,
     /** The owner chose a faster speed, here or on another computer. */
     readonly faster: () => Promise<void> = async () => {},
+    /** The first answer is here, and there is none to compare it with. */
+    readonly first: () => Promise<void> = async () => {},
   ) {}
 
   /** What the server counted, and what this computer wrote since. */
@@ -157,11 +159,13 @@ export class Library {
     const { status, body } = await this.ask({ method: 'GET', path: '/speed' });
     this.#knows('speed', status);
     if (this.speeding || age !== this.#speedAge) return;
+    const first = !this.speed;
     const faster = status === 200 && this.#takeSpeed(body);
     if (status === 404 && this.speed) this.speed = undefined;
     else if (status !== 200) return;
     this.changed();
     if (faster) await this.faster();
+    else if (first && this.speed) await this.first();
   }
 
   /** Whether a wait for a limit may be over now: a faster speed, other hours, or developer mode. */

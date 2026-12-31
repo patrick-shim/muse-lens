@@ -509,6 +509,7 @@ test('another choice of photos holds from the next work on, and the present one 
 
 test('a faster choice looks again at a wait for a limit, and a slower one leaves it', async () => {
   const offers = [['slow', 140, 200], ['normal', 30, 300], ['fast', 20, 400]].map(([speed, minutes_for_100_posts, posts_a_day]) => ({ speed, minutes_for_100_posts, posts_a_day }));
+  const posts_from = new Date(Date.now() + 20 * 36e5).toISOString();
   let speed = 'normal';
   let refusing = false;
   const backend = new EngineBackend({
@@ -517,11 +518,11 @@ test('a faster choice looks again at a wait for a limit, and a slower one leaves
       if (path !== '/speed') return { status: 404 };
       if (method === 'PUT' && refusing) return { status: 0 };
       if (method === 'PUT') ({ speed } = body);
-      return { status: 200, body: { speed, offers, used: [] } };
+      return { status: 200, body: { speed, offers, used: [], posts_from } };
     },
   });
   const recovery = { current: work('demo_haru', '1'), saved: [], canSave: true };
-  const day = { phase: 'paused', progress, waitReason: 'pace_limit', retryAt: new Date(Date.now() + 20 * 36e5).toISOString() };
+  const day = { phase: 'paused', progress, waitReason: 'pace_limit', retryAt: posts_from };
   let now = state({ run: day, recovery });
   const sent = [];
   backend.host = { setHandsOn() {}, controller: { busy: false, get state() { return now; }, async execute({ type }) {
@@ -551,6 +552,40 @@ test('a faster choice looks again at a wait for a limit, and a slower one leaves
   backend.close();
 });
 
+test('a wait is looked at again when the server would let it go on sooner: after a refusal, and one from before the app was opened', async () => {
+  const hour = (more) => new Date(Date.now() + more * 36e5).toISOString();
+  const recovery = { current: work('demo_haru', '1'), saved: [], canSave: true };
+  const free = { on: true, windows: [], free_until: hour(9) };
+  const cases = [
+    // The hours were set aside. The wait after the refusal goes on, or is over.
+    ['pace_slow_down', hour(8), hour(8), []],
+    ['pace_slow_down', hour(8), undefined, ['stop', 'resume']],
+    ['pace_slow_down', hour(8), hour(3), ['stop', 'resume']],
+    // Changed while the app was closed, so nothing is new in the first answer.
+    ['pace_limit', undefined, undefined, ['stop', 'resume']],
+    ['pace_limit', hour(2), hour(2), ['stop', 'resume']],
+    ['pace_limit', hour(8), hour(8), []],
+    ['pace_slow_down', undefined, undefined, ['stop', 'resume']],
+  ];
+  for (const [waitReason, before, after, expected] of cases) {
+    let [hours, posts_from] = [{ on: true, windows: [] }, before];
+    const askLibrary = async ({ method, path }) => {
+      if (path !== '/speed') return { status: 404 };
+      if (method === 'PUT') [hours, posts_from] = [free, after];
+      return { status: 200, body: { speed: 'normal', offers: [{ speed: 'normal' }], used: [], hours, posts_from } };
+    };
+    const run = { phase: 'paused', progress, waitReason, retryAt: hour(8) };
+    const { backend, sent } = hosted(state({ run, recovery }), { stop: () => state({ run: { phase: 'paused', progress }, recovery }), resume: () => state({ run: { phase: 'working', progress }, recovery }) }, undefined, undefined, { askLibrary });
+    await new Promise((done) => setTimeout(done, 5));
+    if (waitReason === 'pace_slow_down' && before) {
+      assert.deepEqual(sent, []);
+      await backend.command({ type: 'free', until: 'once' });
+    }
+    assert.deepEqual(sent, expected, JSON.stringify([waitReason, before, after]));
+    backend.close();
+  }
+});
+
 test('the hours of rest say when it goes on, and collecting once ends the wait', async () => {
   const offers = [{ speed: 'normal', minutes_for_100_posts: 30, posts_a_day: 500 }];
   const windows = [{ from: 600, to: 780 }, { from: 1020, to: 1320 }];
@@ -566,7 +601,7 @@ test('the hours of rest say when it goes on, and collecting once ends the wait',
         if (body.hours?.windows.length === 1) return { status: 422 };
         hours = body.free ? { on: true, windows, free_until: opens_at } : { ...body.hours, opens_at };
       }
-      return { status: 200, body: { speed: 'normal', offers, hours, used: [] } };
+      return { status: 200, body: { speed: 'normal', offers, hours, used: [], posts_from: opens_at } };
     },
   });
   const recovery = { current: work('demo_haru', '1'), saved: [], canSave: true };
