@@ -260,8 +260,7 @@ pub(super) async fn run(server: &Server, command: Archive, out: &Out) -> Done {
         Archive::Answer { answer, yes } => {
             let question = &facts["question"];
             if question.is_null() {
-                return Err(Failure::new(
-                    Exit::Refused,
+                return Err(Failure::refused(
                     "no_question",
                     say!("No question waits for an answer."),
                 ));

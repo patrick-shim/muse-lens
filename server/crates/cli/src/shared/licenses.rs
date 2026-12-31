@@ -1,6 +1,6 @@
 //! The licenses of what comes with MuseLens. `muselens-notices` writes the file when the
 //! program is built; it lies in the app or in the server image, near this program.
-use crate::outcome::{Done, Exit, Failure, Out};
+use crate::outcome::{Done, Failure, Out};
 use muselens_language::say;
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -35,14 +35,13 @@ fn itself(program: PathBuf) -> PathBuf {
 
 pub(crate) fn run(out: &Out) -> Done {
     let program = std::env::current_exe()
-        .map_err(|error| Failure::new(Exit::Refused, "no_notices", error.to_string()))?;
+        .map_err(|error| Failure::refused("no_notices", error.to_string()))?;
     let found = places(&itself(program)).into_iter().find_map(|file| {
         let text = std::fs::read_to_string(&file).ok()?;
         Some((file, text))
     });
     let Some((file, text)) = found else {
-        return Err(Failure::new(
-            Exit::Refused,
+        return Err(Failure::refused(
             "no_notices",
             say!(
                 "There are no license files beside this program. Run it from the installed app or the server."

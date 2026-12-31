@@ -5,7 +5,7 @@ use super::{
     routes::{self, Route},
 };
 use crate::{
-    outcome::{Done, Exit, Failure, Out},
+    outcome::{Done, Failure, Out},
     shared::show::{self, text},
 };
 use muselens_core::base::situations;
@@ -285,11 +285,7 @@ async fn caption(server: &Server, command: Caption, out: &Out) -> Done {
         }
         Caption::Set { photo, text } => {
             if text.trim().is_empty() {
-                return Err(Failure::new(
-                    Exit::Refused,
-                    "empty_caption",
-                    say!("Write a caption."),
-                ));
+                return Err(Failure::refused("empty_caption", say!("Write a caption.")));
             }
             let body = json!({"shown": shown(photo).await?, "text": text});
             send(routes::GALLERY_CAPTION, photo, body).await?

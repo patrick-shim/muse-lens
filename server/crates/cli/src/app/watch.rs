@@ -11,7 +11,7 @@ use std::{path::Path, time::Duration};
 
 fn posts(run: &Value) -> String {
     match &run["postsTotal"] {
-        Value::Null => run["postsDone"].to_string() + say!(" posts"),
+        Value::Null => say!("{count} post|{count} posts", count = run["postsDone"]),
         total => say!("{done} of {total}", done = run["postsDone"], total),
     }
 }
@@ -252,7 +252,7 @@ pub(super) fn other_computer(computers: &Value, wanted: &str) -> Result<String, 
     let named = |row: &&Value| row["name"] == wanted || row["id"] == wanted;
     let rows = computers.as_array().map_or(&[][..], Vec::as_slice);
     let found: Vec<_> = rows.iter().filter(named).collect();
-    let refused = |code, words: String| Err(Failure::new(Exit::Refused, code, words));
+    let refused = |code, words: String| Err(Failure::refused(code, words));
     match found[..] {
         [one] if one["own"] == true => refused(
             "own_computer",
@@ -617,12 +617,13 @@ mod tests {
     #[test]
     fn what_goes_on_is_told_in_the_words_of_the_window() {
         let told = words(&json!({
-            "run": {"state": "working", "step": "find"},
+            "run": {"state": "working", "step": "find", "postsDone": 1},
             "engine": {"connection": "connected", "photos": {"counts": {"saved": 2, "noPerson": 1}}},
         }));
         for line in [
             "하는 일: 포스트 목록을 훑어보는 중",
             "사진: 사람 없음 1, 저장 2",
+            "포스트: 1개",
             "서버: 연결됨",
         ] {
             assert!(told.contains(line), "{told}");

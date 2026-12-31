@@ -3,7 +3,7 @@
 //! it went through `for_report`, so it holds no password, token, cookie, signed address or photo.
 use super::{channel, watch};
 use crate::{
-    outcome::{Done, Exit, Failure, Out},
+    outcome::{Done, Failure, Out},
     shared::{
         checks::{self, Check},
         logs,
@@ -342,8 +342,7 @@ pub(super) async fn run(folder: &Path, out: &Out) -> Done {
             Ok(())
         }
         // The summary still helps, and a full disk may be the very problem.
-        Err(error) => Err(Failure::new(
-            Exit::Refused,
+        Err(error) => Err(Failure::refused(
             "not_written",
             say!(
                 "{summary}\n\nThe report file could not be written: {why}",

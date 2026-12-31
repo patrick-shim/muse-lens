@@ -1,7 +1,7 @@
 //! The phones that are notified. Only a phone itself can allow it, so none is added here.
 use super::{client::Server, routes};
 use crate::{
-    outcome::{Done, Exit, Failure, Out, agreed},
+    outcome::{Done, Failure, Out, agreed},
     shared::show::{self, text},
 };
 use muselens_language::say;
@@ -93,8 +93,7 @@ fn known<'a>(phones: &'a [Value], wanted: &str) -> Result<&'a Value, Failure> {
         .collect();
     match found[..] {
         [one] => Ok(one),
-        _ => Err(Failure::new(
-            Exit::Refused,
+        _ => Err(Failure::refused(
             "unknown_phone",
             say!(
                 "There is no device {wanted}, or more than one. Choose it by its number when there are several.",

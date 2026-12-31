@@ -27,8 +27,7 @@ impl App<'_> {
         let view = self.view().await?;
         let choice = &view["choice"];
         if choice.is_null() {
-            return Err(Failure::new(
-                Exit::Refused,
+            return Err(Failure::refused(
                 "not_known",
                 say!(
                     "The app does not know yet which photos to save. Try again once it is connected to the server."

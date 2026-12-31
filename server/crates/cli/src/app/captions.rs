@@ -1,7 +1,7 @@
 //! `app captions`: the computers that write captions, and what they could not write.
 use super::App;
 use crate::{
-    outcome::{Done, Exit, Failure},
+    outcome::{Done, Failure},
     shared::show::{self, text},
 };
 use muselens_core::base::situations::Situation;
@@ -87,86 +87,62 @@ pub(super) enum Captions {
 }
 
 impl App<'_> {
-    pub(super) async fn captions(&self, command: Captions) -> Done {
-        match command {
-            Captions::Show => {}
-            Captions::Setup { model } => {
-                let mut command = json!({"type": "caption-setup"});
-                if let Some(model) = model {
-                    command["model"] = json!(model);
-                }
-                self.command(command).await?;
-            }
+    /// What the app is asked to do for it. To show them needs nothing.
+    async fn asked(&self, wish: Captions) -> Result<Option<Value>, Failure> {
+        Ok(Some(match wish {
+            Captions::Show => return Ok(None),
+            Captions::Setup { model: None } => json!({"type": "caption-setup"}),
+            Captions::Setup { model } => json!({"type": "caption-setup", "model": model}),
             Captions::Save {
                 slot,
                 address,
                 model,
-            } => {
-                self.command(
-                    json!({"type": "caption-save", "slot": slot, "address": address,
-                    "model": model}),
-                )
-                .await?;
-            }
-            Captions::Remove { slot } => {
-                self.command(json!({"type": "caption-remove", "slot": slot}))
-                    .await?;
-            }
+            } => json!({"type": "caption-save", "slot": slot, "address": address, "model": model}),
+            Captions::Remove { slot } => json!({"type": "caption-remove", "slot": slot}),
             Captions::Accept { address } => {
                 let view = self.view().await?;
                 // With the model that `show` tells, as another one may come any time.
-                let model = view["engine"]["captionOffers"]
-                    .as_array()
+                let offers = view["engine"]["captionOffers"].as_array();
+                let offer = offers
                     .into_iter()
                     .flatten()
                     .find(|offer| offer["address"] == address.as_str())
-                    .map(|offer| &offer["model"])
                     .ok_or_else(|| {
                         let why =
                             say!("There is no computer with that address. Look at captions show.");
-                        Failure::new(Exit::Refused, "not_found", why)
+                        Failure::refused("not_found", why)
                     })?;
-                self.command(json!({"type": "caption-accept", "address": address, "model": model}))
-                    .await?;
+                json!({"type": "caption-accept", "address": address, "model": offer["model"]})
             }
-            Captions::Decline { address } => {
-                self.command(json!({"type": "caption-decline", "address": address}))
-                    .await?;
-            }
-            Captions::Limit { seconds, .. } => {
-                self.command(json!({"type": "caption-limit", "seconds": seconds}))
-                    .await?;
-            }
+            Captions::Decline { address } => json!({"type": "caption-decline", "address": address}),
+            Captions::Limit { seconds, .. } => json!({"type": "caption-limit", "seconds": seconds}),
             Captions::Choice { mode, order } => {
-                self.command(json!({"type": "caption-choice", "mode": mode, "order": order}))
-                    .await?;
+                json!({"type": "caption-choice", "mode": mode, "order": order})
             }
             Captions::Name { slot, name } => {
                 let view = self.view().await?;
                 let computers = view["engine"]["captions"]["computers"].as_array();
-                let address = computers
+                let computer = computers
                     .into_iter()
                     .flatten()
                     .find(|computer| computer["slot"] == slot && computer["address"] != "")
-                    .map(|computer| &computer["address"])
                     .ok_or_else(|| {
-                        Failure::new(
-                            Exit::Refused,
-                            "not_found",
-                            say!("There is no computer at that place."),
-                        )
+                        Failure::refused("not_found", say!("There is no computer at that place."))
                     })?;
                 let name = name.unwrap_or_default();
-                self.command(json!({"type": "caption-name", "address": address, "name": name}))
-                    .await?;
+                json!({"type": "caption-name", "address": computer["address"], "name": name})
             }
-            Captions::Check => self.command(json!({"type": "caption-check"})).await?,
-            Captions::Refresh => self.command(json!({"type": "caption-refresh"})).await?,
+            Captions::Check => json!({"type": "caption-check"}),
+            Captions::Refresh => json!({"type": "caption-refresh"}),
             Captions::Retry { photos } => {
                 let photos = (!photos.is_empty()).then_some(photos);
-                self.command(json!({"type": "caption-retry", "photos": photos}))
-                    .await?;
+                json!({"type": "caption-retry", "photos": photos})
             }
+        }))
+    }
+    pub(super) async fn captions(&self, wish: Captions) -> Done {
+        if let Some(command) = self.asked(wish).await? {
+            self.command(command).await?;
         }
         let mut view = self.view().await?;
         let known = |view: &Value| {
@@ -195,8 +171,7 @@ impl App<'_> {
             return Ok(());
         }
         if captions.is_null() {
-            return Err(Failure::new(
-                Exit::Refused,
+            return Err(Failure::refused(
                 "not_known",
                 say!(
                     "The app does not know the caption computers yet. Try again once it is connected to the server."

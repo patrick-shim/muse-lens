@@ -67,8 +67,7 @@ pub(super) async fn config(server: &Server, command: Config, out: &Out) -> Done 
             .iter()
             .find(|row| row["revision_no"] == number)
             .ok_or_else(|| {
-                Failure::new(
-                    Exit::Refused,
+                Failure::refused(
                     "unknown_revision",
                     say!("There is no version {number}.", number),
                 )
@@ -265,8 +264,7 @@ pub(super) async fn update(server: &Server, command: Update, out: &Out) -> Done 
     let mut facts = server.to(routes::UPDATE).done().await?;
     if let Update::Agree { yes } = command {
         if facts["next"].is_null() {
-            return Err(Failure::new(
-                Exit::Refused,
+            return Err(Failure::refused(
                 "no_update",
                 say!("No new version is waiting."),
             ));
