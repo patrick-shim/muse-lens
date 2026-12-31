@@ -89,6 +89,17 @@ impl Question {
     }
 }
 
+/// Who began a run.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Begun {
+    /// The owner, just now.
+    Asked,
+    /// The app, after a wait and for the same login.
+    Resumed,
+    /// The app, for example on the day of a set of profiles or after it was opened again.
+    Unasked,
+}
+
 pub struct Pace {
     server: Box<dyn Server>,
     host: Arc<dyn Host>,
@@ -175,10 +186,11 @@ impl Pace {
     }
 
     /// Before the first claim of a run. A run that the app resumed by itself never goes
-    /// on for another login, and never after the last automatic resume.
+    /// on for another login, and only one that the owner asked for goes on after the last
+    /// automatic resume.
     pub(crate) async fn start(
         &self,
-        automatic: bool,
+        begun: Begun,
         has_job: bool,
         cancel: &Cancellation,
     ) -> Result<()> {
@@ -189,7 +201,7 @@ impl Pace {
             // A wait from before 0.00.91. No other login was ever used here.
             None => stored.logins.len() == 1,
         };
-        if automatic && !same {
+        if begun == Begun::Resumed && !same {
             return Err(Error::new(Kind::OtherLogin));
         }
         *locked(&self.began) = Some(login.mark.clone());
@@ -202,7 +214,8 @@ impl Pace {
             )
             .await?;
         let known = stored.logins.entry(login.mark.clone()).or_default();
-        if !automatic && is_stopped(&answer) && known.stopped_shown == Some(answer.round) {
+        if begun == Begun::Asked && is_stopped(&answer) && known.stopped_shown == Some(answer.round)
+        {
             // The owner started this run after the app had said that nothing continues.
             let key = Uuid::new_v4();
             (answer, sent) = self

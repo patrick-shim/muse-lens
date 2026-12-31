@@ -107,11 +107,11 @@ test('a row of posts that the server refuses is left with its profile, too', asy
 
 test('for all profiles an open question is no answer: it is asked again once, told, and the others go on', async () => {
   const { inTurn, did, given, end } = world({ stopped: ['two', 'three'] });
-  await inTurn.begin();
+  await inTurn.begin({ asked: true });
   await end({ phase: 'needs_attention', situation: 'profile_replaced' });
   await end({ phase: 'completed' });
   assert.deepEqual(did, ['choose two', 'collect two', 'choose three', 'collect three', 'choose all', 'collect all']);
-  assert.deepEqual(given, [[{ type: 'collect' }], [{ type: 'collect' }], [{ type: 'collect' }]]);
+  assert.deepEqual(given, [[{ type: 'collect' }, { asked: true }], [{ type: 'collect' }, undefined], [{ type: 'collect' }, undefined]]);
   assert.deepEqual(inTurn.missed, [{ name: 'two', situation: 'profile_replaced' }]);
 });
 

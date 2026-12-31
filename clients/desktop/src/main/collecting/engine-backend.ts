@@ -34,7 +34,7 @@ import { HostList } from './host-list';
 import { InTurn } from './in-turn';
 import { LivePhotos } from './live-photos';
 import { Login } from './login';
-import { chooses, DONE, nothing, Orders } from './orders';
+import { chooses, DONE, nothing, Orders, type OwnersWord } from './orders';
 import { COMMANDS, ELSEWHERE, OtherComputers } from './order-computer';
 import { changesOwnComputer, stands, whyNot } from './own-computer';
 import { OwnersPage } from './owners-page';
@@ -162,7 +162,7 @@ export class EngineBackend {
       state: () => this.host?.controller.state,
       knows: () => this.#orders.knows(),
       choose: (command) => this.#orders.choose(command),
-      run: (command) => this.#orders.run(command),
+      run: (command, word) => this.#orders.run(command, word),
       letsGo: (beginning) => this.#orders.letsGo(beginning),
       changed,
       saved: () => this.#followed.saved(this.host?.controller.state.run),
@@ -195,8 +195,9 @@ export class EngineBackend {
       schedule: this.#schedule,
       turns: this.#inTurn,
       profiles: () => this.#directory.profiles ?? [],
-      idle: () => (this.#stands() ? { unfinished: !this.#inTurn.over && this.view().engine.unfinished !== undefined } : undefined),
-      collect: (names) => this.#said.quietly(() => this.command({ type: 'collect-chosen', names: [...names] })),
+      // What Instagram refused to the end is the owner's to start, so it is only tried again after a day.
+      idle: () => (this.#stands() ? { unfinished: this.host?.controller.state.run.situation === 'gave_up' || (!this.#inTurn.over && this.view().engine.unfinished !== undefined) } : undefined),
+      collect: (names) => this.#said.quietly(() => this.command({ type: 'collect-chosen', names: [...names] }, false)),
     });
     this.#captionWatch = new CaptionWatch({
       photos: this.#photos,
@@ -430,12 +431,13 @@ export class EngineBackend {
     return wholeView(this.#known, { state: this.#state ?? this.host!.controller.state, host: this.host, connected: this.#phase === 'ready', lost: this.#lost });
   }
 
-  async command(command: Command): Promise<CommandAnswer> {
+  /** `byOwner`: they want it just now. The day of a set of profiles begins by itself. */
+  async command(command: Command, byOwner = true): Promise<CommandAnswer> {
     const { type } = command;
     const { paused } = this.#own.state;
     if (type === 'pause') this.#own.change({ paused: true });
     else if (COLLECTS.includes(type)) this.#own.change({ paused: undefined });
-    const answer = type === 'resume' && paused ? await this.#endsPause(command) : await this.#follows(command);
+    const answer = type === 'resume' && paused ? await this.#endsPause(command) : await this.#follows(command, byOwner);
     // Without other work a pause is about the turns that are to come.
     const turns = type === 'pause' && !!this.#schedule.view?.mine.length;
     if (!answer.ok && !turns && (type === 'pause' || COLLECTS.includes(type))) this.#own.change({ paused });
@@ -449,7 +451,8 @@ export class EngineBackend {
     return this.#schedule.view?.mine.length ? DONE : this.#follows(command);
   }
 
-  async #follows(command: Command): Promise<CommandAnswer> {
+  async #follows(command: Command, byOwner = true): Promise<CommandAnswer> {
+    const word: OwnersWord | undefined = byOwner ? { asked: true } : undefined;
     // What another computer has is refused before anything here ends for it.
     const asked = this.#orders.takes(command) && this.#schedule.asks(command, this.#directory.profiles ?? [], (name) => this.#orders.stopped(name));
     const why = typeof asked === 'object' ? await asked : asked;
@@ -533,15 +536,15 @@ export class EngineBackend {
       this.#emit();
       return held;
     }
-    if (command.type === 'collect') return this.#collects(command);
+    if (command.type === 'collect') return this.#collects(command, word);
     if (command.type === 'switch-profile') return this.#orders.switchTo(command.name);
     if (command.type === 'collect-chosen') {
       const free = await this.#orders.makesWay(command);
-      return free.ok ? this.#inTurn.these(command.names) : free;
+      return free.ok ? this.#inTurn.these(command.names, word) : free;
     }
     if (chooses(command)) return this.#orders.choose(command);
     // Only the owner's own press says whose it is, and nothing that goes on by itself comes this way.
-    if (!changesCaptions(command)) return this.#orders.run(command, command.type === 'resume' ? askedAbout(this.view()) : undefined);
+    if (!changesCaptions(command)) return this.#orders.run(command, { asked: true, sameProfile: command.type === 'resume' ? askedAbout(this.view()) : undefined });
     // The computers belong to the archive of the server. The two systems keep something else
     // before there is one, so this asks the connection and not them.
     if (command.type !== 'caption-check' && this.host && !this.host.controller.enrolled) {
@@ -563,8 +566,8 @@ export class EngineBackend {
   }
 
   /** Without waiting for anything first, or a pause right after this would be overlooked. */
-  #collects(command: Command) {
-    return this.#inTurn.begin() ?? this.#orders.run(command);
+  #collects(command: Command, word?: OwnersWord) {
+    return this.#inTurn.begin(word) ?? this.#orders.run(command, word);
   }
 
   /** The first work of a new app begins with the settings of its server, and says so if they take long. */

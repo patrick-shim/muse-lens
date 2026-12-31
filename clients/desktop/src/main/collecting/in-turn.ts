@@ -7,7 +7,7 @@ import type { HostState } from '../../host/base/types';
 import type { Situation } from '../../../../../ui/src/words/words';
 import type { AppView, Command, CommandAnswer, Missed } from '../../shared/view';
 import type { Own } from '../base/own';
-import { BEGINS, DONE, nothing, type Choose } from './orders';
+import { BEGINS, DONE, nothing, type Choose, type OwnersWord } from './orders';
 
 /** What is wrong with one profile only, or may be. The others go on. */
 const PASSED: readonly (Situation | undefined)[] = ['profile_private', 'profile_gone', 'profile_replaced', 'profile_off', 'posts_unread', 'list_unread', 'server_unread', 'server_disagrees'];
@@ -25,7 +25,7 @@ type Parts = {
   /** The list of the stopped work was read from the server. Otherwise the answer why not. */
   knows(): Promise<CommandAnswer | undefined>;
   choose(command: Choose): Promise<CommandAnswer>;
-  run(command: Command): Promise<CommandAnswer>;
+  run(command: Command, word?: OwnersWord): Promise<CommandAnswer>;
   /** Ends the present work, and puts it aside. `beginning`: also what has yet to begin. */
   letsGo(beginning?: boolean): Promise<void>;
   changed(): void;
@@ -209,22 +209,22 @@ export class InTurn {
   }
 
   /** Collects from these, one after the other. Nothing else goes on now. */
-  these(names: readonly string[]): Promise<CommandAnswer> {
+  these(names: readonly string[], word?: OwnersWord): Promise<CommandAnswer> {
     this.#held = false;
     this.#forget();
     this.#parts.own.change({ everybody: undefined, chosen: { names: [...names], left: [...names] } });
     this.#ended = this.#parts.state()?.run.startedAt ?? null;
-    return this.#next();
+    return this.#next(word);
   }
 
   /** Nothing: all of them are one collection, as no work was stopped, or it is not about all. */
-  begin(): Promise<CommandAnswer> | undefined {
+  begin(word?: OwnersWord): Promise<CommandAnswer> | undefined {
     if (this.#between) return Promise.resolve(DONE);
     const state = this.#parts.state();
     if (this.comes.length) {
       if (!state || state.recovery.current || state.run.retryAt !== undefined || isActive(state.run)) return undefined;
       this.#ended = state.run.startedAt;
-      return this.#next();
+      return this.#next(word);
     }
     // One profile is wanted by itself, for example after the app was closed between two of them.
     if (this.on && !state?.recovery.current) this.#off();
@@ -237,7 +237,7 @@ export class InTurn {
     if (!this.#stopped(state, (one) => one !== 'cancelled').length) return undefined;
     this.#parts.own.change({ everybody: true });
     this.#ended = state.run.startedAt;
-    return this.#next();
+    return this.#next(word);
   }
 
   /** Whether the next profile's turn comes after this end. What concerns all of them stops them all. */
@@ -281,7 +281,8 @@ export class InTurn {
     setTimeout(() => decision === this.#decision && void this.#next(), 0);
   }
 
-  async #next(): Promise<CommandAnswer> {
+  /** `word`: only for the first of them, as nobody asks again before each. */
+  async #next(word?: OwnersWord): Promise<CommandAnswer> {
     const { choose, run, knows, state, own, changed } = this.#parts;
     const decision = this.#decision;
     /** The owner wants something else, or nothing for now. */
@@ -311,7 +312,7 @@ export class InTurn {
       // Its work may not have come back. Collecting would then be from another one.
       const { mode, selectedProfile } = state()!;
       taken = name ? mode === 'one' && selectedProfile === name : mode === 'all';
-      if (taken) answer = await run({ type: 'collect' });
+      if (taken) answer = await run({ type: 'collect' }, word);
       else if (name) {
         this.#miss([{ name, situation: 'problem' }]);
         if (chosen) this.#done();

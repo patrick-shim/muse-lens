@@ -37,7 +37,7 @@ use crate::{
         workflow::{self, CheckpointProfile, PostOutcome, Work},
     },
     pace::{
-        permits::Pace,
+        permits::{Begun, Pace},
         settings::{Settings, mutation},
     },
     photos::media,
@@ -213,6 +213,8 @@ pub struct Going {
     pub expected_job: Option<Uuid>,
     /// The owner was asked whose this profile is, and said that it still is the same person.
     pub same_profile: Option<String>,
+    /// The owner asked for this run just now.
+    pub asked: bool,
 }
 pub async fn run(
     path: &Path,
@@ -228,15 +230,16 @@ pub async fn retry(
     path: &Path,
     pipe: Arc<NativePipe>,
     expected: RetryIdentity,
+    asked: bool,
     name: Option<&str>,
     cancel: Cancellation,
 ) -> Result<BTreeMap<String, u64>> {
-    execute(path, pipe, Invocation::Retry(expected), name, cancel).await
+    execute(path, pipe, Invocation::Retry(expected, asked), name, cancel).await
 }
 
 enum Invocation {
     Resume(Going),
-    Retry(RetryIdentity),
+    Retry(RetryIdentity, bool),
 }
 
 async fn execute(
@@ -289,18 +292,23 @@ async fn execute(
         .collect(),
     };
     let allow_queued_profile = matches!(&invocation, Invocation::Resume(_));
-    let (profile, id, expected_job) = match invocation {
+    let (profile, id, expected_job, asked) = match invocation {
         Invocation::Resume(going) => {
             if let (Some(campaign), Some(profile)) = (going.campaign, &going.same_profile) {
                 runner.journal.answer_whose(campaign, profile)?;
             }
-            (going.profile, going.campaign, going.expected_job)
+            (
+                going.profile,
+                going.campaign,
+                going.expected_job,
+                going.asked,
+            )
         }
-        Invocation::Retry(expected) => {
+        Invocation::Retry(expected, asked) => {
             match runner.retry(expected).await {
-                Ok((profile, campaign)) => (Some(profile), Some(campaign), None),
+                Ok((profile, campaign)) => (Some(profile), Some(campaign), None, asked),
                 // The work is not as the app saw it. Going on finds out how it is.
-                Err(error) if error.kind == Kind::RetryRefused => (None, None, None),
+                Err(error) if error.kind == Kind::RetryRefused => (None, None, None, asked),
                 Err(error) => return Err(error),
             }
         }
@@ -320,15 +328,17 @@ async fn execute(
             Err(error) => return Err(error),
         }
     }
+    let begun = match expected_job {
+        Some(_) => Begun::Resumed,
+        None if asked => Begun::Asked,
+        None => Begun::Unasked,
+    };
     let has_job = runner
         .journal
         .state()?
         .campaign
         .is_some_and(|campaign| campaign.job.is_some());
-    runner
-        .pace
-        .start(expected_job.is_some(), has_job, &runner.cancel)
-        .await?;
+    runner.pace.start(begun, has_job, &runner.cancel).await?;
     let bridge = expected_job.is_none()
         && profile.is_none()
         && runner
