@@ -44,6 +44,8 @@ pub(super) struct Page {
     pub(super) keep: Option<f64>,
     /// How much of a usual window one is high in which a scroll goes less far.
     pub(super) window: f64,
+    /// While the next posts are on their way a low sign stands below the list, for one more look.
+    pub(super) sign: Option<bool>,
     /// The number of posts that the profile names.
     pub(super) names: Option<usize>,
     pub(super) stall: Stall,
@@ -68,6 +70,7 @@ impl Page {
             y: 0.0,
             keep: None,
             window: 1.0,
+            sign: None,
             reads: 0,
             moves: 0,
             loads: 0,
@@ -77,7 +80,8 @@ impl Page {
         }
     }
     pub(super) fn height(&self) -> f64 {
-        (HEADER + self.loaded.div_ceil(3) as f64 * TILE).max(VIEWPORT)
+        let sign = if self.sign == Some(true) { 88.0 } else { 0.0 };
+        (HEADER + self.loaded.div_ceil(3) as f64 * TILE + sign).max(VIEWPORT)
     }
     pub(super) fn move_to(&mut self, y: f64) {
         self.y = y.clamp(0.0, self.height() - VIEWPORT);
@@ -90,6 +94,11 @@ impl Page {
         if self.y < self.height() - 2.0 * VIEWPORT {
             return;
         }
+        if self.sign == Some(false) && self.loaded < self.tiles.len() {
+            self.sign = Some(true);
+            return;
+        }
+        self.sign = self.sign.map(|_| false);
         if !stalled {
             self.loaded = (self.loaded + self.per_load).min(self.tiles.len());
         } else if let Some((host, walks)) = &self.failing
