@@ -10,7 +10,7 @@ const FORGOTTEN = 10 * 60_000;
 
 export class ByHand {
   /** `resumes`: work was going on or was to go on by itself, and does so again afterwards. */
-  #now: { resumes: boolean; since: number } | undefined;
+  #now: { resumes: boolean; since: number; /** The wait may be over sooner, and is looked at afterwards. */ looks?: true } | undefined;
 
   get on() {
     return this.#now !== undefined;
@@ -32,6 +32,12 @@ export class ByHand {
   /** Whether the work is to go on once the page is given back. */
   get resumes() {
     return this.#now?.resumes ?? false;
+  }
+  get looks() {
+    return this.#now?.looks ?? false;
+  }
+  looksLater() {
+    if (this.#now) this.#now.looks = true;
   }
   end() {
     this.#now = undefined;

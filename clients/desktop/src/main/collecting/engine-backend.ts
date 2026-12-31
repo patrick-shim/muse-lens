@@ -268,6 +268,7 @@ export class EngineBackend {
       inTurn: this.#inTurn,
       view: () => this.view(),
       collects: (command) => this.#collects(command),
+      looksAgain: () => this.#lookAgain(),
       changed,
     });
     this.#known = {
@@ -627,6 +628,8 @@ export class EngineBackend {
     // something changed. The time that the server names is never before the end of a refusal.
     const from = this.#library.speed?.posts_from;
     if ((refused || first) && from && Date.parse(from) > Date.parse(retryAt) - SAME) return;
+    // Nothing takes the page away from the owner.
+    if (this.#byHand.on) return this.#byHand.looksLater();
     await this.#orders.run({ type: 'cancel-wait' });
     await this.#orders.run({ type: 'resume' });
   }

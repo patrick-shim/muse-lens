@@ -16,6 +16,8 @@ export type PageParts = {
   inTurn: InTurn;
   view: () => AppView;
   collects: (command: Command) => Promise<CommandAnswer>;
+  /** Asks whether a wait is over sooner. */
+  looksAgain: () => Promise<void>;
   changed: () => void;
 };
 
@@ -52,13 +54,15 @@ export class OwnersPage {
 
   /** The page is the app's again. Work that stood still for it goes on, also after a question of Instagram. */
   async giveBack(): Promise<CommandAnswer> {
-    const { orders, view, inTurn, collects, byHand, changed } = this.#parts;
+    const { orders, view, inTurn, collects, looksAgain, byHand, changed } = this.#parts;
     if (orders.beginning) return nothing();
     // The page is kept until the work has it, or its answer would be taken for a second beginning.
     const resumes = this.startsWork(view());
     if (resumes) inTurn.decided({ type: 'resume' });
     const answer = resumes ? await collects({ type: 'resume' }) : DONE;
+    const { looks } = byHand;
     byHand.end();
+    if (looks) void looksAgain();
     changed();
     return answer;
   }
