@@ -145,9 +145,9 @@ export class Schedule {
     this.changed();
   }
 
-  /** Call often. It asks the server when it is time. */
+  /** Call often. It asks the server when it is time, and also after the clock was put back. */
   async look(now = Date.now()) {
-    if (this.#busy || now - this.#asked < EVERY) return;
+    if (this.#busy || Math.abs(now - this.#asked) < EVERY) return;
     this.#asked = now;
     const age = ++this.#age;
     const { status, body } = await this.ask({ method: 'GET', path: '/chosen' });

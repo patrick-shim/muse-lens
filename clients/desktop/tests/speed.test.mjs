@@ -31,6 +31,20 @@ test('only a changed timetable ends a wait early, not a rest that ends as planne
   }
 });
 
+test('a clock that is put back does not keep it from asking', async (t) => {
+  let clock = Date.now();
+  t.mock.method(Date, 'now', () => clock);
+  const asked = [];
+  const library = new Library(async ({ path }) => (asked.push(path), { status: 0 }), () => {});
+  await library.begin();
+  asked.length = 0;
+  clock -= 86_400_000;
+  await library.look();
+  assert.deepEqual(asked, ['/speed', '/photo-choice', '/captions']);
+  await library.look();
+  assert.equal(asked.length, 3);
+});
+
 test('a faster choice on another computer ends the wait of this one, too', async () => {
   let speed = 'normal';
   let faster = 0;

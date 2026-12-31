@@ -107,14 +107,14 @@ export class Library {
     this.#asked = 0;
   }
 
-  /** Call often. It asks the server when it is time. */
+  /** Call often. It asks the server when it is time, and also after the clock was put back. */
   async look(news = false, now = Date.now()) {
     if (news) this.#news = true;
-    if (this.#asking || now - this.#asked < (this.#news ? SOONEST : EVERY)) return;
+    if (this.#asking || Math.abs(now - this.#asked) < (this.#news ? SOONEST : EVERY)) return;
     this.#asked = now;
     this.#news = false;
     const written = this.#written;
-    if (now - this.#speedAt >= SPEED_EVERY) {
+    if (Math.abs(now - this.#speedAt) >= SPEED_EVERY) {
       void this.#readSpeed();
       void this.#readChoice();
     }
