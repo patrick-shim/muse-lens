@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppBar, Button, Notice, Status, applyTheme, type NavItem } from '../../../../ui/src';
+import { developingNote } from '../../../../ui/src/words/pace-words';
 import { UNREAD } from '../../../../ui/src/words/situations';
 import { mainAction, worries } from '../shared/presentation';
 import type { Screen, UnreadFile } from '../shared/view';
@@ -82,6 +83,7 @@ export function App() {
   }, [view]);
   if (!view) return <Starting />;
   const system = platform();
+  const developing = view.speed && developingNote(view.speed);
   const wrong = worries(view.health);
   const items = MENU.map((item) => ({ ...item, keys: keyOf(item.id), ...(wrong && item.id === 'health' ? { waiting: wrong } : {}) }));
   return (
@@ -100,6 +102,13 @@ export function App() {
         </button>
       </AppBar>
       {view.settings.ticker && <MachineTicker view={view} />}
+      {developing && (
+        <div className="said">
+          <Notice tone="warn" icon="clock" title={say('Developer mode')}>
+            {developing}
+          </Notice>
+        </div>
+      )}
       {view.said && (
         <div className="said">
           <Notice

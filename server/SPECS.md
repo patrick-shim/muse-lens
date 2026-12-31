@@ -758,6 +758,24 @@ not a protection: they never allow more than the limits, and nothing in them is 
   post is opened before fewer than the limit remain in the last 24 hours.
 - `muselens app hours` shows and changes them, like the settings of the app.
 
+**Developer mode.** To try things out, the owner may turn it on for two hours, on the settings
+screen of the server or with `muselens server dev-mode on`. It holds for all computers together.
+
+- Set aside: the hours, the limits of ten minutes and of 24 hours, the part that chosen profiles
+  leave to others, the rest after 50 minutes and the rests between rows of lists.
+- Kept: 150 posts and 250 lists in an hour at every speed, both divided by the slow factor, and
+  every wait after a 429. The lists have a limit of their own then, as only their rests held them.
+- A 429 ends it at once. During the wait after one it cannot be turned on (`developing_waits`).
+- It ends two hours after it was last turned on, by the clock of the server, also over a new
+  start of the server or an app. It is kept in the record of the pace, which an earlier server
+  writes without it: after going back to one, it is off. A clock that was set back ends it.
+- Everything is counted as always. If more was opened than a day may have, nothing is opened
+  afterwards before fewer than the limit remain in the last 24 hours.
+- Apps are told the hours and the day as set aside, so an app of before 0.00.98 goes on as well.
+  An app that waits for a limit hears of it within a minute or two; one that is in the middle of
+  a post or a list sits out a rest of at most ten minutes that it has begun. An app from 0.00.98
+  on also ends a rest between two posts early, and shows "Developer mode" on every screen.
+
 | For every speed | | Why |
 |---|---|---|
 | Work without a pause | 50 minutes, then 10 minutes in which the program opens no page, scrolls, changes no slide and fetches no photo. What the open page or the owner does is only counted | Estimate |

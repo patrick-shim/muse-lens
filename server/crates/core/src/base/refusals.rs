@@ -115,6 +115,7 @@ refusals! {
     SetsFull = "sets_full", Conflict "sets_full", LookAgain;
     SetChanged = "set_changed", Conflict "set_changed", LookAgain;
     ComputerThere = "computer_there", Conflict "computer_there", LookAgain;
+    DevelopingWaits = "developing_waits", Conflict "developing_waits", LookAgain;
     ProfileFolderless = "profile_folderless", Conflict "conflict", NeedsOwner;
     ProfilesMissing = "profiles_missing", Conflict "conflict", NeedsOwner;
     SettingsMissing = "settings_missing", Conflict "conflict", NeedsOwner;

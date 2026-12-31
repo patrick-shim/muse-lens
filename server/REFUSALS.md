@@ -75,6 +75,7 @@
 | `order_not_now` | `look_again` | chosen | 그 컴퓨터가 지금 할 수 있다고 알린 일(`takes`)에 없음. 이미 멈췄거나 이미 바뀐 때. 시키지 않고 지금 상태를 다시 보여 줌 |
 | `set_changed` | `look_again` | chosen | 바꾸려는 묶음이 그사이 다른 곳에서 바뀜. 덮어쓰지 않고, 앱은 지금 묶음을 다시 읽어 보여 줌 |
 | `computer_there` | `look_again` | chosen | 가져오거나 지우려는 묶음의 컴퓨터가 방금까지 켜져 있음. 그 컴퓨터에서 바꾸면 됨 |
+| `developing_waits` | `look_again` | 서버 화면 | 요청이 막힌 뒤(429) 쉬는 동안 개발 모드를 켜려 함. 바꾸지 않고 까닭을 보임. 쉬는 시간이 끝나면 켤 수 있음 |
 | `profile_folderless` | `needs_owner` | claim | 프로필에 폴더가 정해지지 않음 |
 | `profiles_missing` | `needs_owner` | claim | 켜 둔 프로필이 하나도 없음 |
 | `settings_missing` | `needs_owner` | claim | 서버의 수집 설정이 아직 없음 |

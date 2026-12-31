@@ -2119,6 +2119,41 @@
         }
       ]
     },
+    "DevelopingChange": {
+      "description": "See [`DevelopingState`].",
+      "oneOf": [
+        {
+          "enum": [
+            "end"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "begin",
+          "description": "For two hours from now. Refused with the code `developing_waits` during a wait after a 429.",
+          "type": "string"
+        }
+      ]
+    },
+    "DevelopingState": {
+      "description": "For a short time only the limit of an hour and the waits after a 429 hold. The next 429 ends it.",
+      "properties": {
+        "posts_an_hour": {
+          "description": "For all computers together. Fewer while Instagram is asked more gently.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "until": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "until",
+        "posts_an_hour"
+      ],
+      "type": "object"
+    },
     "DisconnectComputer": {
       "additionalProperties": false,
       "description": "Disconnects a computer and says what becomes of its sets. Without that they stay. For one that\nis disconnected already it only does the latter.",
@@ -5835,6 +5870,16 @@
             }
           ]
         },
+        "developing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DevelopingChange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "free": {
           "anyOf": [
             {
@@ -5915,6 +5960,17 @@
             }
           ],
           "description": "What fills the limit of a day now. Servers up to build 203 do not tell it, and know no\n[`SpeedChange::count`]."
+        },
+        "developing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DevelopingState"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Only in developer mode. The `hours` are told as set aside then, so that an app of before\ngoes on, too."
         },
         "hours": {
           "$ref": "#/$defs/HoursState"

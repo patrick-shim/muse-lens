@@ -103,6 +103,10 @@ said! {
             "The app on that computer was open until just now"
             "The set stays as it is."
             youcan "Change it on that computer, or close the app there and try again after 10 minutes.";
+        DevelopingWaits "developing_waits" Warn
+            "Developer mode cannot begin now"
+            "Nothing was changed. Instagram refused requests, and the wait after that always holds."
+            youcan "Turn it on again when the wait is over.";
         PhotoUnreadable "photo_unreadable" Warn
             "This photo cannot be shown as a picture"
             "The photo file is safe."

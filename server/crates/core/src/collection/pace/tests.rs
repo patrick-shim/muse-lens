@@ -4,6 +4,7 @@ use WaitReason::*;
 
 mod ahead;
 mod day;
+mod developing;
 mod together;
 mod told;
 

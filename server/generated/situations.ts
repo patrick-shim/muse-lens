@@ -622,6 +622,12 @@ export const REFUSALS: Record<string, Words> & { unknown: Words } = {
     "tone": "bad",
     "youCan": "Check that the computer with the database is on and has free disk space."
   },
+  "developing_waits": {
+    "doing": "Nothing was changed. Instagram refused requests, and the wait after that always holds.",
+    "title": "Developer mode cannot begin now",
+    "tone": "warn",
+    "youCan": "Turn it on again when the wait is over."
+  },
   "engine_silent": {
     "doing": "It does not mean that the server stopped. Your change may not have been saved.",
     "title": "A problem in the app kept it from asking the server",

@@ -36,6 +36,7 @@ export class SettingsDesk {
     if (path.endsWith('/speed')) {
       if (change.speed) this.speed.speed = change.speed;
       if (change.hours) Object.assign(this.speed.hours, change.hours);
+      if (change.developing) this.speed.developing = change.developing === 'begin' ? { until: new Date(Date.now() + 72e5).toISOString(), posts_an_hour: 150 } : undefined;
       if (change.count) this.speed.counted = { posts: 0, lists: 0, most_posts: 500, since: '2026-01-02T03:04:05Z' };
     } else if (path.endsWith('/photo-choice')) this.photos.choice = change.choice;
     else {

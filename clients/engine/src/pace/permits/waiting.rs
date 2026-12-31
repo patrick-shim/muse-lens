@@ -47,8 +47,10 @@ impl Pace {
         };
         if !hold.keeps_job() {
             self.stay_on_the_page(time, cancel).await
-        } else if wants == Wanted::Action && hold.reason == WaitReason::Limit {
-            self.wait_for_the_limit(time, gentler, cancel).await
+        } else if wants == Wanted::Action
+            && matches!(hold.reason, WaitReason::Limit | WaitReason::Rest)
+        {
+            self.wait_or_go_on(hold.reason, time, gentler, cancel).await
         } else if wants == Wanted::Action {
             self.wait_before_a_page(time, cancel).await
         } else {
@@ -89,9 +91,11 @@ impl Pace {
         }
         Ok(())
     }
-    /// The owner may choose another speed meanwhile, which can end a wait for a limit.
-    async fn wait_for_the_limit(
+    /// The owner may choose another speed or developer mode meanwhile, which can end a limit or
+    /// a rest.
+    async fn wait_or_go_on(
         &self,
+        reason: WaitReason,
         seconds: f64,
         gentler: bool,
         cancel: &Cancellation,
@@ -106,10 +110,7 @@ impl Pace {
                 .await?;
             self.no_update(true, cancel).await?;
             let (answer, _) = self.ask(Wanted::Nothing, gentler, cancel).await?;
-            if answer
-                .wait
-                .is_none_or(|wait| wait.reason != WaitReason::Limit)
-            {
+            if answer.wait.is_none_or(|wait| wait.reason != reason) {
                 return Ok(());
             }
         }
