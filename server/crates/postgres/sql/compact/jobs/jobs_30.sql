@@ -17,6 +17,8 @@ FROM (
         CASE WHEN $5::boolean AND states.job_state='acquisition_skipped' THEN states.defer_stage END AS skip_stage,
         CASE WHEN $5::boolean AND states.job_state='acquisition_skipped' THEN states.defer_reason END AS skip_reason,
         CASE WHEN states.job_state = 'ownership_skipped' THEN TRUE END AS ownership_skipped,
+        CASE WHEN states.job_state IN ('accepted','outside_window') AND states.membership_state = 'verified'
+             THEN TRUE END AS finished,
         CASE WHEN $4::boolean AND states.membership_state = 'unresolved'
   AND (jobs.reached_end OR jobs.discovery_closed) AND states.job_state = 'discovered'
   AND states.date_action IS NULL

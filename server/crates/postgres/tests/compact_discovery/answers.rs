@@ -207,6 +207,11 @@ pub(super) async fn known_posts_come_without_a_closed_list(world: &World) {
         defer.await.unwrap();
     }
     profile.post(&claim, id(3), &feed[3].code).await;
+    // A run that goes on counts what is taken before it comes to it.
+    let finished = worklist(world, &claim).await.posts;
+    let finished = finished.iter().filter(|post| post.finished == Some(true));
+    let finished: Vec<_> = finished.map(|post| &post.shortcode).collect();
+    assert_eq!(finished, [&feed[3].code]);
     // The list did not say whose this one is.
     sqlx::query(
         "UPDATE library.job_posts SET membership_state='unresolved' WHERE job_id=$1 AND post_id=$2",

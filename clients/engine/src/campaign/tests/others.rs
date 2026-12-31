@@ -79,14 +79,22 @@ impl Server {
                             .unwrap(),
                         "disposition":"new","frontier_member":false})).collect::<Vec<_>>()})
             }
-            "worklist" => json!({"job_id":self.job.job_id,"run_id":self.job.run_id,
-                "fence_generation":self.job.fence_generation,"scope_total":self.codes.len(),
-                "history_terminal_count":0,"ownership_skipped_count":0,"acquisition_skipped_count":0,"coverage_closed":!self.reads_list,"unresolved_count":0,
-                "next_after_post_id":null,
-                "posts":self.codes.iter().enumerate().map(|(at, code)| json!({"post_id":at + 1,
-                    "shortcode":code,"canonical_url":format!("https://www.instagram.com/p/{code}/"),
-                    "discovery_position":self.codes.len() - at,"membership_state":"verified"}))
-                    .collect::<Vec<_>>()}),
+            "worklist" => {
+                let posts = self.codes.iter().enumerate().map(|(at, code)| {
+                    let mut post = json!({"post_id":at + 1,"shortcode":code,
+                        "canonical_url":format!("https://www.instagram.com/p/{code}/"),
+                        "discovery_position":self.codes.len() - at,"membership_state":"verified"});
+                    if self.sealed.iter().any(|sealed| sealed == code) {
+                        post["finished"] = json!(true);
+                    }
+                    post
+                });
+                json!({"job_id":self.job.job_id,"run_id":self.job.run_id,
+                    "fence_generation":self.job.fence_generation,"scope_total":self.codes.len(),
+                    "history_terminal_count":0,"ownership_skipped_count":0,"acquisition_skipped_count":0,
+                    "coverage_closed":!self.reads_list,"unresolved_count":0,
+                    "next_after_post_id":null,"posts":posts.collect::<Vec<_>>()})
+            }
             "resume" => {
                 let sealed = self.sealed.contains(&self.current);
                 let slides = json!([{"slide_index":1,"kind":"photo","state":"retained",
@@ -282,6 +290,8 @@ struct World {
     root: tempfile::TempDir,
     journal: Arc<Journal>,
     servers: Arc<Vec<Mutex<Server>>>,
+    /// The posts that are done, as the app is told of them.
+    done: Arc<Mutex<Vec<u64>>>,
 }
 impl World {
     /// The list was read and verified by a run of before.
@@ -332,6 +342,7 @@ impl World {
             root,
             journal,
             servers: Arc::new(servers),
+            done: Arc::default(),
         }
     }
     fn server(&self, at: usize) -> MutexGuard<'_, Server> {
@@ -380,12 +391,20 @@ impl World {
         let (engine, host) = std::os::unix::net::UnixStream::pair().unwrap();
         host.set_nonblocking(true).unwrap();
         let output = rustix::io::dup(&engine).unwrap();
+        let told = self.done.clone();
         let app = tokio::spawn(async move {
             let mut reader = BufReader::new(tokio::net::UnixStream::from_std(host).unwrap());
             let (mut line, mut path) = (String::new(), "/".to_owned());
             while reader.read_line(&mut line).await.unwrap() > 0 {
                 let frame: Value = serde_json::from_str(&line).unwrap();
                 line.clear();
+                if frame["type"] == "progress" {
+                    let done = frame["snapshot"]["posts_processed"].as_u64().unwrap();
+                    let mut told = told.lock().unwrap();
+                    if told.last() != Some(&done) {
+                        told.push(done);
+                    }
+                }
                 if frame["type"] == "request" {
                     let reply = json!({"v":1,"type":"response","id":frame["id"],"ok":true,
                         "generation":frame["generation"],"result":page(&frame, &mut path, &lists)});
@@ -619,4 +638,20 @@ async fn a_run_of_all_goes_past_a_profile_that_the_owner_was_already_asked_about
     }
     assert_eq!(world.server(1).sealed, ["PostB"]);
     assert!(world.journal.state().unwrap().campaign.is_none());
+}
+
+/// The posts are opened from the oldest on, and an earlier run took the newest. The count stood
+/// still until as many old ones were taken.
+#[tokio::test]
+async fn a_run_that_goes_on_counts_every_post_that_it_takes() {
+    let world = World::new(&["OldPost", "NextPost", "NewPost", "NewestPost"]);
+    world.server(0).sealed = vec!["NewPost".into(), "NewestPost".into()];
+    let (done, downloads) = world.runs().await;
+    done.unwrap();
+    assert_eq!(downloads, 2);
+    assert_eq!(*world.done.lock().unwrap(), [0, 2, 3, 4]);
+    // They are asked for once more, and stay closed.
+    for earlier in ["NewPost", "NewestPost"] {
+        assert_eq!(world.server(0).asked_of(earlier), ["resume"]);
+    }
 }

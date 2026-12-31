@@ -55,6 +55,8 @@ pub struct Discovery {
     pub membership_skip_candidates: Vec<String>,
     pub ownership_skipped: Vec<String>,
     pub acquisition_skipped: Vec<AcquisitionSkip>,
+    /// Those of the shortcodes with which the job was through when the list was read.
+    pub finished: Vec<String>,
     pub scope_total: i64,
     /// The posts that the profile names, until its list is read.
     pub shown_total: i64,

@@ -44,6 +44,9 @@ here changes a photo, its place, a post or a job of the browser.
   after verified work. Send `scan.restart_checkpoint: true` only on the first
   batch of the first fresh pass when refreshing a retained checkpoint. Without
   a checkpoint, use ordinary discovery. Legacy claims omit the new field.
+- A true-only `finished` in a worklist row marks a verified post with which the job is
+  through, also in an earlier run. An app that goes on counts it at once, and still asks to
+  resume it when it comes to it.
 - Claim capability `open_list_contracts: [1]` enables `open_list_contract: 1` for the
   claimed run and needs `resume_discovery_contracts`. The app also continues a list that it
   had not read to the end: `resume_discovery` then has the state `refresh` with

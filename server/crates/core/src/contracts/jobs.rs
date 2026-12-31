@@ -361,6 +361,10 @@ impl Validate for JobStatusResponse {
 pub struct JobWorklistPost {
     pub canonical_url: String,
     pub discovery_position: i64,
+    /// This job is through with the post, also in an earlier run, so an app counts it before it
+    /// passes it. The app still asks for it once more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finished: Option<bool>,
     pub post_id: i64,
     pub shortcode: String,
     pub membership_state: super::discovery::MembershipState,

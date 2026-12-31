@@ -44,6 +44,7 @@ fn confirmed_membership_skips_update_immediately_and_replay_without_double_count
                     reason: PostDeferRequestReason::PublicationUnavailable,
                 },
             ],
+            finished: &[],
         })
         .unwrap();
     for index in 0..28 {
@@ -105,6 +106,7 @@ fn acquisition_skip_totals_complete_large_profiles_and_preserve_pending_guards()
             unresolved_count: 0,
             ownership_skipped: &[],
             acquisition_skipped: &skips,
+            finished: &[],
         })
         .unwrap();
     progress
@@ -136,6 +138,7 @@ fn finite_scope_open_coverage_never_reports_completion() {
             unresolved_count: 0,
             ownership_skipped: &[],
             acquisition_skipped: &[],
+            finished: &[],
         })
         .unwrap();
     progress
@@ -157,6 +160,7 @@ fn finite_scope_open_coverage_never_reports_completion() {
             unresolved_count: 0,
             ownership_skipped: &[],
             acquisition_skipped: &[],
+            finished: &[],
         })
         .unwrap();
     progress
@@ -186,6 +190,7 @@ fn history_scope_and_deferred_outcomes_cannot_fabricate_completion() {
             unresolved_count: 0,
             ownership_skipped: &[],
             acquisition_skipped: &[],
+            finished: &[],
         })
         .unwrap();
     progress
@@ -274,6 +279,7 @@ fn server_counts_are_authoritative_and_pending_is_never_saved() {
             unresolved_count: 0,
             ownership_skipped: &[],
             acquisition_skipped: &[],
+            finished: &[],
         })
         .unwrap();
     progress
@@ -344,4 +350,36 @@ fn strict_snapshot_refuses_coercion_unknown_fields_and_impossible_counts() {
         let snapshot: Snapshot = serde_json::from_value(malformed).unwrap();
         assert!(snapshot.validate().is_err());
     }
+}
+
+#[test]
+fn what_an_earlier_run_took_counts_before_it_is_passed_once_more() {
+    let earlier = ["New1".to_owned(), "New2".to_owned()];
+    let scope = |finished| Update::Scope {
+        total: 5,
+        history: 1,
+        coverage_closed: true,
+        unresolved_count: 0,
+        ownership_skipped: &[],
+        acquisition_skipped: &[],
+        finished,
+    };
+    let post = |shortcode, deferred| Update::Post {
+        shortcode,
+        deferred,
+    };
+    let mut progress = Progress::new("fixture_profile", None).unwrap();
+    progress.update(scope(&earlier)).unwrap();
+    assert_eq!(progress.snapshot().posts(), Some((3, 5)));
+    // The oldest is opened first.
+    progress.update(post("Old2", false)).unwrap();
+    assert_eq!(progress.snapshot().posts(), Some((4, 5)));
+    // The list is read once more, and then they are passed.
+    progress.update(scope(&earlier)).unwrap();
+    progress.update(post("New2", false)).unwrap();
+    assert_eq!(progress.snapshot().posts(), Some((4, 5)));
+    // One of them lost a photo since, and could not be opened again.
+    progress.update(post("New1", true)).unwrap();
+    assert_eq!(progress.snapshot().posts(), Some((3, 5)));
+    assert_eq!(progress.snapshot().posts_deferred, 1);
 }
