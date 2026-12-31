@@ -36,6 +36,7 @@ export type Situation =
   | 'sign_in'
   | 'other_login'
   | 'check_screen'
+  | 'page_language'
   | 'restricted'
   | 'gave_up'
   | 'rate_limit_stopped'
@@ -339,6 +340,12 @@ export const SITUATIONS: Record<Situation, Words> = {
     "title": "The Instagram page keeps stopping",
     "tone": "bad",
     "youCan": "Open the app again and press Continue to go on where it stopped."
+  },
+  "page_language": {
+    "doing": "In it, photos of a post could be missed. So the app stopped, and everything collected is safe.",
+    "title": "Instagram is in a language that the app cannot read",
+    "tone": "bad",
+    "youCan": "Set the language of the Instagram page to English or Korean, then press Continue."
   },
   "paused": {
     "doing": "Everything collected is safe.",
@@ -1497,6 +1504,7 @@ export const TOLD_AFTER: Partial<Record<Situation, number>> = {
   "other_login": 0,
   "page_changed": 0,
   "page_ended": 0,
+  "page_language": 0,
   "posts_unread": 0,
   "problem": 0,
   "profile_gone": 0,

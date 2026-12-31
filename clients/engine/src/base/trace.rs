@@ -282,7 +282,7 @@ pub fn kind(kind: crate::base::error::Kind) -> &'static str {
         Kind::Download => "download",
         Kind::Validation => "validation",
         Kind::Login | Kind::OtherLogin => "login",
-        Kind::Restriction => "restriction",
+        Kind::Restriction | Kind::PageLanguage => "restriction",
         Kind::RateLimited => "rate_limited",
         _ => "unknown",
     }

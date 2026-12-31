@@ -52,6 +52,7 @@ impl Error {
             | Kind::Authentication
             | Kind::Login
             | Kind::OtherLogin
+            | Kind::PageLanguage
             | Kind::Restriction
             | Kind::ServerTooOld
             | Kind::ProfilePrivate

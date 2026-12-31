@@ -68,7 +68,7 @@ for (const situation of ['problem', undefined, 'posts_unread', 'list_unread', 's
 
 test('what only a person can solve is told at once and left alone', async (t) => {
   const { sent, ends, run, pass, close } = collection(t);
-  for (const situation of ['sign_in', 'check_screen', 'restricted', 'page_changed', 'rate_limit_stopped', 'gave_up', 'profile_private', 'taken_over']) {
+  for (const situation of ['sign_in', 'check_screen', 'page_language', 'restricted', 'page_changed', 'rate_limit_stopped', 'gave_up', 'profile_private', 'taken_over']) {
     ends(situation);
     assert.deepEqual([run().state, run().situation], ['needs_you', situation]);
     await pass(2 * 60 * MINUTE);

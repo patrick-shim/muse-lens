@@ -204,7 +204,8 @@ fn answer(servers: &[Mutex<Server>], asked: &Observation) -> Reply {
 }
 
 /// Instagram. The posts of somebody else have a name that begins with `Other`, and the photo of a
-/// post that begins with `Broken` is answered with 503. A profile that
+/// post that begins with `Broken` is answered with 503. One that begins with `Foreign` is shown in
+/// another language. A profile that
 /// shows its list shows its posts as its own, whoever has the name now.
 fn page(request: &Value, path: &mut String, lists: &[(String, Vec<&str>)]) -> String {
     let args = &request["args"];
@@ -243,8 +244,13 @@ fn page(request: &Value, path: &mut String, lists: &[(String, Vec<&str>)]) -> St
             "by_hand":0,"slow_down":null})
         .to_string(),
         "evaluate" if script == *scripts::STATUS => {
+            let (state, reason) = if code.starts_with("Foreign") {
+                ("language", "page_language")
+            } else {
+                ("ok", "")
+            };
             json!({"ready":"complete","origin":"https://www.instagram.com","path":path,
-                "state":"ok","reason":"","asksAlone":false,"hasMain":true,"hasArticle":true,
+                "state":state,"reason":reason,"asksAlone":false,"hasMain":true,"hasArticle":true,
                 "visibility":"hidden","bodyPresent":true,"bodyChildCount":3,"bodyNodeCount":3,
                 "scriptCount":2,"styleSheetCount":1,"resourceCount":4,"htmlLength":1_000_000})
             .to_string()
@@ -484,6 +490,22 @@ async fn a_photo_that_its_server_cannot_give_leaves_only_its_post_for_later() {
     assert_eq!(server.sealed, ["FirstPost", "SecondPost"]);
     assert_eq!(server.asked_of("BrokenPost").last(), Some(&"defer"));
     assert_eq!(server.reasons, ["deferred_acquisition_errors"]);
+}
+
+/// In another language the button to the next slide is not known, and every photo looks like the last.
+#[tokio::test]
+async fn a_post_in_a_language_that_is_not_read_stops_the_run_for_the_owner() {
+    let world = World::new(&["FirstPost", "ForeignPost", "SecondPost"]);
+    let (done, downloads) = world.runs().await;
+    let error = done.unwrap_err();
+    assert_eq!(error.kind, Kind::PageLanguage, "{error}");
+    assert_eq!(downloads, 1);
+    let server = world.server(0);
+    assert_eq!(server.sealed, ["FirstPost"]);
+    assert_eq!(server.asked_of("ForeignPost"), ["resume"]);
+    assert!(server.asked_of("SecondPost").is_empty());
+    // A word that every server knows. It costs the job no attempt.
+    assert_eq!(server.reasons, ["operator_requested"]);
 }
 
 #[tokio::test]

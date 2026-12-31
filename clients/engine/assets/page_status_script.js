@@ -109,6 +109,11 @@
     state = 'rate_limited';
     reason = rateLimitedResponse ? 'rate_limit_response' : rateLimited ? 'rate_limit_notice' : 'rate_limit_unclear';
   }
+  // The notices above and the button to the next slide are known by their English and Korean words.
+  // In another language a carousel would look like one photo. A page without a language says nothing.
+  else if (origin && !/^(?:en|ko)?(?:[-_]|$)/i.test((document.documentElement?.lang || '').trim())) {
+    state = 'language'; reason = 'page_language';
+  }
   return JSON.stringify({
     ready: document.readyState,
     origin,

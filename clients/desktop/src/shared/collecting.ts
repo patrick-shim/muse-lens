@@ -236,7 +236,7 @@ export type ScreenNotice = {
   action?: { label: string; does: Command | 'captions' | 'profiles' | 'settings' };
 };
 /** The owner may look at Instagram for the cause, which the app cannot tell or not settle. */
-const LOOK: readonly Run['situation'][] = ['other_login', 'restricted', 'profile_replaced', 'profile_private', 'profile_gone', 'page_changed', 'list_unread', 'posts_unread', 'gave_up', 'rate_limit_stopped', 'problem'];
+const LOOK: readonly Run['situation'][] = ['other_login', 'page_language', 'restricted', 'profile_replaced', 'profile_private', 'profile_gone', 'page_changed', 'list_unread', 'posts_unread', 'gave_up', 'rate_limit_stopped', 'problem'];
 const byHand = () => ({ label: say('Open the Instagram page yourself'), does: { type: 'open-instagram' } }) as const;
 /** Where the owner finds what they have to change. */
 const WHERE = inEachLanguage<Partial<Record<NonNullable<Run['situation']>, NonNullable<ScreenNotice['action']>>>>(() => ({
