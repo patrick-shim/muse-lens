@@ -805,8 +805,9 @@ with that later.
   A run that is ended meanwhile goes on with the posts that the server has, and then with the
   list. Such a list with 144 or more known posts begins only when it can get to 36 new ones: the
   server tells, to an app that wants nothing, from which times on how many lists may be read
-  without a wait of over an hour. Otherwise the job waits for the first time that is enough, or
-  for the best one, and uses up nothing until then.
+  without a wait of over an hour. Otherwise the job waits for the first time that is enough. When
+  none is, it begins at the first that gets three quarters as far as the best one, so that
+  others who read a little every day do not put it off for ever. Until then it uses up nothing.
 - **Only what is needed.** Open no post that is covered. Never reload a page to learn what
   is already known. Do not start again at the top when progress is saved.
 - **One after another.** One profile at a time on each computer, and never two computers on

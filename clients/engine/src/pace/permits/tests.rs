@@ -7,6 +7,8 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
+mod lists_ahead;
+
 pub(crate) const LOGIN: &str = "17841400000000001";
 const START: i64 = 1_800_000_000;
 
@@ -1136,49 +1138,4 @@ async fn a_notice_without_a_reason_is_a_refusal_only_when_it_comes_again() {
     assert!(!pace.rest_once(&cancel()).await.unwrap());
     // The server hears of neither. Whoever asked tells it when it is one.
     assert!(fixture.rules().slow_downs.is_empty());
-}
-
-/// Lists of the day are used up but for about 25, and the first are free again some hours later.
-async fn mostly_used(fixture: &Fixture, pace: &Pace) {
-    let question = (Uuid::nil(), Uuid::new_v4());
-    (fixture.rules().pace).slow_down(START, question, 0, None, false);
-    tokio::time::advance(Duration::from_secs(9 * 3_600)).await;
-    let scroll = async || {
-        tokio::time::advance(Duration::from_secs(35)).await;
-        pace.permit(Wanted::List, false, &cancel()).await.unwrap();
-    };
-    for _ in 0..60 {
-        scroll().await;
-    }
-    tokio::time::advance(Duration::from_secs(8 * 3_600)).await;
-    for _ in 0..40 {
-        scroll().await;
-    }
-}
-#[tokio::test(start_paused = true)]
-async fn a_long_list_begins_only_when_it_gets_to_something_new() {
-    let fixture = Fixture::new();
-    let pace = fixture.open();
-    mostly_used(&fixture, &pace).await;
-    let granted = fixture.rules().granted;
-    pace.list_fits(20, false, &cancel()).await.unwrap();
-    // It would be cut off, so none of the lists that are left is used for it.
-    let error = pace.list_fits(60, false, &cancel()).await.unwrap_err();
-    let hold = error.hold().unwrap();
-    assert_eq!(hold.reason, WaitReason::Limit);
-    assert!(hold.seconds.unwrap() > 6 * 3_600);
-    assert_eq!(fixture.rules().granted, granted);
-    tokio::time::advance(Duration::from_secs(hold.seconds.unwrap() + 1)).await;
-    pace.list_fits(60, false, &cancel()).await.unwrap();
-    // More than a day ever has: the best time is taken, and it does begin.
-    tokio::time::advance(Duration::from_secs(30 * 3_600)).await;
-    pace.list_fits(400, false, &cancel()).await.unwrap();
-}
-#[tokio::test(start_paused = true)]
-async fn a_server_that_does_not_tell_how_far_a_list_gets_is_not_waited_for() {
-    let fixture = Fixture::new();
-    fixture.rules().before_lists_ahead = true;
-    let pace = fixture.open();
-    mostly_used(&fixture, &pace).await;
-    pace.list_fits(400, false, &cancel()).await.unwrap();
 }

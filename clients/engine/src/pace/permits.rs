@@ -499,11 +499,13 @@ impl Pace {
         }
     }
 }
-/// The first time that is enough, or else the one that comes closest.
+/// The first time that is enough. When none is, the first that gets nearly as far as the best one:
+/// other computers use some lists every day, so the best one may always be tomorrow.
 fn when_it_fits(ahead: &[ListsAhead], loads: i64) -> Option<ListsAhead> {
     let enough = ahead.iter().find(|time| time.lists >= loads);
-    let most = ahead.iter().rev().max_by_key(|time| time.lists);
-    enough.or(most).copied()
+    let most = ahead.iter().map(|time| time.lists).max()?;
+    let nearly = ahead.iter().find(|time| 4 * time.lists >= 3 * most);
+    enough.or(nearly).copied()
 }
 /// When the question went out, on both clocks.
 type Sent = (Instant, DateTime<Utc>);
