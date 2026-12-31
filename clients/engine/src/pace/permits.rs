@@ -34,10 +34,7 @@ use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
     path::PathBuf,
-    sync::{
-        Arc, Mutex, MutexGuard,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{Arc, Mutex, MutexGuard},
     time::Duration,
 };
 use uuid::Uuid;
@@ -61,9 +58,6 @@ const LEAST_PERMIT: Duration = Duration::from_secs(2);
 /// Halfway down a list the page is kept through every limit of an hour. The job would
 /// start at the top of the list again, and a long one would then never come to its end.
 const KEEP_LIST_WAIT: u64 = 3_700;
-/// The same while the list has shown nothing new yet. Longer than the time between two windows of a
-/// day, and shorter than a night.
-const HOLD_LIST_WAIT: u64 = 6 * 3_600;
 /// The rest after a page that asked to try again later without a reason, in seconds, and how long
 /// a second one then counts as a refusal.
 const UNCLEAR_REST: u64 = 10 * 60;
@@ -87,8 +81,6 @@ pub struct Pace {
     /// The login that this run began with. Another one goes on only when the owner says so.
     began: Mutex<Option<String>>,
     live: Mutex<Live>,
-    /// The list that is read has shown nothing new yet.
-    holds_list: AtomicBool,
     /// When a page last asked to try again later without a reason.
     unclear: Mutex<Option<Instant>>,
     /// Without the time between two actions.
@@ -124,7 +116,6 @@ impl Pace {
                 factor: 1,
                 rest: None,
             }),
-            holds_list: AtomicBool::new(false),
             unclear: Mutex::new(None),
             #[cfg(all(test, unix))]
             hurried: false,
@@ -229,10 +220,6 @@ impl Pace {
         }
     }
 
-    /// Whether the list that is read now waits longer for its limit than others, with its page.
-    pub(crate) fn hold_list(&self, holds: bool) {
-        self.holds_list.store(holds, Ordering::Relaxed);
-    }
     /// One page or one scroll for more of a list, to start before the returned time. A list
     /// waits for a limit of up to an hour with its page and job.
     pub(crate) async fn permit(

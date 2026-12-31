@@ -205,6 +205,8 @@ pub(super) struct Server {
     pub(super) closed: bool,
     pub(super) reached_end: bool,
     pub(super) heartbeats: usize,
+    /// How often its work was asked for.
+    pub(super) asked: usize,
 }
 impl Server {
     pub(super) fn knowing(tiles: &[Tile]) -> Self {
@@ -292,7 +294,8 @@ impl Server {
                 "scan_state":if self.closed {"closed"} else {"accepting"}}),
         )
     }
-    pub(super) fn worklist(&self, job: &ClaimResponse, after: i64) -> HttpReply {
+    pub(super) fn worklist(&mut self, job: &ClaimResponse, after: i64) -> HttpReply {
+        self.asked += usize::from(after == 0);
         let done = |code: &String| self.covered.contains(code) && !self.skipped.contains(code);
         let mut work: Vec<_> = self
             .seen

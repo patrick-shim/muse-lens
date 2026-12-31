@@ -193,6 +193,17 @@ async fn a_long_list_is_left_for_its_posts_several_times_and_ends_only_at_its_en
     assert_eq!(work.shortcodes.len(), 1_000);
 }
 #[tokio::test]
+async fn the_server_is_not_asked_at_each_scroll_about_posts_that_need_no_opening() {
+    let world = long_list(1_000);
+    world.server().skipped = codes_of(0..150).into_iter().collect();
+    let work = world.scan().await.unwrap();
+    // The ones to be opened among the first 324.
+    assert_eq!(*world.left.lock().unwrap(), [174]);
+    // After 36, 108 and 324 posts, and at the end.
+    assert_eq!(world.server().asked, 4);
+    assert_eq!(work.shortcodes.len(), 850);
+}
+#[tokio::test]
 async fn a_list_that_an_earlier_run_left_goes_on_behind_what_it_found() {
     for seen in [40, 150, 500] {
         let mut world = long_list(1_000);

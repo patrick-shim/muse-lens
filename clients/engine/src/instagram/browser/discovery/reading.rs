@@ -222,12 +222,7 @@ async fn read_list(
     for number in 1..=reading.passes() {
         lease.check().await?;
         let mut pass = Pass::open(&reading, browser, number, begun.take()).await?;
-        let read = pass.read(browser, goes_on).await;
-        // No other list waits as long.
-        if let Some(pace) = browser.settings.action_pacing.pace() {
-            pace.hold_list(false);
-        }
-        if let Some(posts) = read? {
+        if let Some(posts) = pass.read(browser, goes_on).await? {
             return Ok((posts, Some(pass.left())));
         }
         reached_end = pass.reached_end;

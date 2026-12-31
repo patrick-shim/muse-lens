@@ -343,10 +343,12 @@ impl<'a> Pass<'a> {
         // Older posts of an earlier job may be open too. They wait for the list.
         work.shortcodes
             .retain(|code| self.observed.by_code.contains_key(code));
-        // Without new ones the page is not left.
-        if !(self.opened.as_ref())
-            .is_some_and(|opened| work.shortcodes.iter().any(|code| !opened.contains(code)))
-        {
+        let Some(opened) = &mut self.opened else {
+            return Ok(None);
+        };
+        // Without new ones the page is not left, and the server is not asked about these again.
+        if work.shortcodes.iter().all(|code| opened.contains(code)) {
+            opened.extend(self.observed.by_code.keys().cloned());
             return Ok(None);
         }
         work.shown_total = shown as i64;
@@ -433,15 +435,6 @@ impl<'a> Pass<'a> {
     }
 
     async fn go_down(&mut self, browser: &mut Browser) -> Result<()> {
-        // Its next look would begin at the top again. When nothing new was found there is nothing
-        // else to do meanwhile, and the list would be cut off at the same place every day.
-        let gained = self
-            .opened
-            .as_ref()
-            .is_none_or(|opened| self.unopened(opened) > 0);
-        if let Some(pace) = browser.settings.action_pacing.pace() {
-            pace.hold_list(!gained);
-        }
         let (head, scan_limit) = (self.reading.is_head(), self.reading.settings.scan_limit);
         let observed = &mut self.observed;
         self.grid = browser

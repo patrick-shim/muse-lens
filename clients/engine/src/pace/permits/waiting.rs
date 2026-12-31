@@ -23,15 +23,11 @@ impl Pace {
         cancel: &Cancellation,
     ) -> Result<()> {
         let hold = held(answer, sent).ok_or_else(|| Error::new(Kind::Protocol))?;
-        // Only for the scrolls of that list: whatever is asked next says it anew.
-        let most = if self.holds_list.load(Ordering::Relaxed) {
-            HOLD_LIST_WAIT
-        } else {
-            KEEP_LIST_WAIT
-        };
         let keeps_page = wants == Wanted::List
             && hold.reason == WaitReason::Limit
-            && hold.seconds.is_some_and(|seconds| seconds <= most);
+            && hold
+                .seconds
+                .is_some_and(|seconds| seconds <= KEEP_LIST_WAIT);
         if !hold.keeps_job() && !keeps_page {
             let mut stored = self.stored.lock().await;
             let login = locked(&self.current)

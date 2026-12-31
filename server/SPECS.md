@@ -800,11 +800,10 @@ with that later.
   before its posts are saved. The app leaves it when it found at least 36 new posts that are two
   thirds of what it saw, so after about 36, 108, 324 and 972 posts, or 300 new ones once a look
   took half of a day's lists. It saves these and begins again at the top. Near the end it goes
-  on. While there are 36 or more posts to open, no list is read, also when no more posts may be opened. Leaving
-  a list closes nothing: only its end does, so no post below is taken for known. A run that is
-  ended meanwhile goes on with the posts that the server has, and then with the list. When a list
-  meets the limit of the day before it showed anything new, the app stays on its page for up to
-  six hours, because the next look would be cut off at the same place.
+  on. While there are 36 or more posts to open, no list is read, also when no more posts may be
+  opened. Leaving a list closes nothing: only its end does, so no post below is taken for known.
+  A run that is ended meanwhile goes on with the posts that the server has, and then with the
+  list.
 - **Only what is needed.** Open no post that is covered. Never reload a page to learn what
   is already known. Do not start again at the top when progress is saved.
 - **One after another.** One profile at a time on each computer, and never two computers on
