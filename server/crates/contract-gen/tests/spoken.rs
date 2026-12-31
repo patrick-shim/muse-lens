@@ -4,11 +4,18 @@ use muselens_core::{CLIENT_CONTRACT, SERVER_CONTRACT};
 use serde_json::{Value, json};
 
 /// Every difference that an earlier app or server can live with, and why. The rest fails.
-const AGREED: &[(&str, &str)] = &[(
-    "PaceAskRequest.long_list: new",
-    "An app sends it only to a server whose last answer had `keeps_long_lists`, which none up to \
-     0.00.95 has.",
-)];
+const AGREED: &[(&str, &str)] = &[
+    (
+        "PaceAskRequest.long_list: new",
+        "An app sends it only to a server whose last answer had `keeps_long_lists`, which none up to \
+         0.00.95 has.",
+    ),
+    (
+        "SpeedChange.slowdown: new",
+        "No app sends it, only `muselens server speed --lift-slowdown`. A server of before refuses \
+         it and changes nothing.",
+    ),
+];
 
 /// What was spoken when this number was new.
 fn then(number: u32) -> Result<Spoken, String> {

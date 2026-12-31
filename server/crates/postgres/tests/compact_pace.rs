@@ -2,7 +2,7 @@
 use muselens_core::{
     base::hours::{Hours, Window},
     collection::pace::Speed,
-    contracts::web::{CountChange, FreeChange, HoursChange, SpeedChange},
+    contracts::web::{CountChange, FreeChange, HoursChange, SlowdownChange, SpeedChange},
     services::web_views::LibraryOverview,
 };
 use muselens_core::{
@@ -428,6 +428,29 @@ async fn computers_share_one_pace() {
     let all = ahead(mac, Some(80)).await;
     assert_eq!(ahead(pc, None).await, all - 80);
     assert_eq!(ahead(mac, None).await, all);
+    forget(&owner).await;
+    // The owner takes back what a 429 left. The copies of the logins do not bring it back.
+    // What holds for a login is shown once it opened something.
+    let post = ask("71000000011", "action");
+    assert!(pace.ask(mac, Uuid::new_v4(), &post).await.unwrap().granted);
+    let answer = pace
+        .slow_down(mac, Uuid::new_v4(), &slow_down("71000000011", 0))
+        .await
+        .unwrap();
+    waits_for(&answer, WaitReason::SlowDown, 28_800);
+    assert!(library.speed().await.unwrap().lowered.unwrap().refused);
+    let lift = SpeedChange {
+        slowdown: Some(SlowdownChange::Lift),
+        ..SpeedChange::default()
+    };
+    for _ in 0..2 {
+        let now = library.change_speed(&lift, "fixture").await.unwrap();
+        assert_eq!(now.lowered, None);
+        let question = ask("71000000012", "nothing");
+        let answer = pace.ask(pc, Uuid::new_v4(), &question).await.unwrap();
+        waits_for(&answer, WaitReason::SlowDown, 28_800);
+        assert_eq!(answer.factor, 1);
+    }
     forget(&owner).await;
     apart(&pool, &pace, computers).await;
     forget(&owner).await;

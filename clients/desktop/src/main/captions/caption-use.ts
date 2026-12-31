@@ -1,6 +1,6 @@
 // Which computer writes the captions now, or is next, and why it is not the one its owner wants
 // first. Pure.
-import type { CaptionComputer, CaptionMode, CaptionUse } from '../../shared/view';
+import type { CaptionComputer, CaptionMode, CaptionsView, CaptionUse } from '../../shared/view';
 import { inEachLanguage } from '../../../../../ui/src/words/language';
 import { say } from '../../shared/words/say';
 
@@ -12,7 +12,7 @@ type Facts = {
   writing: number | undefined;
   /** Photos that wait. Not known before the server told it. */
   waiting: number | undefined;
-  noServer: boolean;
+  halted: CaptionsView['halted'];
 };
 
 const STATES = inEachLanguage((): Record<CaptionUse['state'], Pick<CaptionUse, 'tone' | 'text'>> => ({
@@ -21,10 +21,11 @@ const STATES = inEachLanguage((): Record<CaptionUse['state'], Pick<CaptionUse, '
   resting: { tone: 'off', text: say('Resting, no photos are waiting') },
   checking: { tone: 'off', text: say('Checking the connection') },
   no_server: { tone: 'warn', text: say('Photos could not be fetched from the server') },
+  not_started: { tone: 'warn', text: say('The caption program does not start') },
   none: { tone: 'warn', text: say('No computer can be used now') },
 }));
 
-export function captionUse({ computers, choice, writing, waiting, noServer }: Facts): CaptionUse | undefined {
+export function captionUse({ computers, choice, writing, waiting, halted }: Facts): CaptionUse | undefined {
   // By itself the program asks the computer of the app first.
   const wanted = choice.mode === 'chosen' ? computers.find(({ slot }) => slot === choice.order[0]) : (computers.find(({ own }) => own) ?? computers[0]);
   const busy = computers.find(({ slot }) => slot === writing);
@@ -33,8 +34,8 @@ export function captionUse({ computers, choice, writing, waiting, noServer }: Fa
   if (!used) return undefined;
   const state = busy
     ? 'writing'
-    : noServer
-      ? 'no_server'
+    : halted
+      ? halted === 'captions_not_started' ? 'not_started' : 'no_server'
       : ready
         ? waiting === 0 ? 'resting' : 'next'
         : computers.some((one) => one.state === 'unknown') ? 'checking' : 'none';

@@ -411,6 +411,21 @@ impl LoginPace {
         allowance
     }
 
+    /// The owner wants the full limits again before calm work has brought them back. No wait gets
+    /// shorter, nothing counted is lost, and the next 429 slows down as the first one did.
+    pub fn lift_slowdown(&mut self) -> bool {
+        let slowed = self.factor > 1 || self.floor > 1;
+        if slowed {
+            self.factor = 1;
+            self.floor = 1;
+            self.calm_days = 0;
+            self.calm_day_started_at = None;
+            // A computer that saw signs before this one does not slow down for them again.
+            self.changed();
+        }
+        slowed
+    }
+
     /// Computers whose last question ended in a wait that is not over.
     pub fn waiting(&self, now: i64) -> impl Iterator<Item = (Uuid, Wait)> + '_ {
         self.asked(now)

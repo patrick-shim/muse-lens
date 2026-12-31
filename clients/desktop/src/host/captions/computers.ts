@@ -258,10 +258,11 @@ export async function captionHome(root: string, engine: string, { ollama_address
   return { ...(uuid(archive) ? { archive } : {}), ...(trouble === 'files_unreadable' ? { trouble } : {}), ollama: ollama === true, address, models: order.map((m) => m.name) };
 }
 
-/** The system starts the program from now on. False for the folder of a test. */
-export async function keepCaptions(root: string, engine: string): Promise<void> {
-  const { why } = await askEngine(engine, [root, 'keep']);
+/** The system starts the program now, unless it runs already, and from now on. False when it does not start. */
+export async function keepCaptions(root: string, engine: string): Promise<boolean> {
+  const { why, starts } = await askEngine(engine, [root, 'keep']);
   if (typeof why === 'string') throw new Error(`The caption program is not kept running: ${why}`);
+  return starts !== false;
 }
 
 export function readAutomatic(place: CaptionPlace): AutoCaptionState | undefined {

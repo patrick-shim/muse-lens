@@ -107,14 +107,17 @@ export class CaptionFolder implements CaptionProgram {
   readonly #unread = new Kept(NO_SERVER, (away) => record(away) && away['reason'] === UNREAD);
   #woke = 0;
   #news = 0;
+  #starting = false;
+  /** When the system did not start it, unless it did since. */
+  #refused: number | undefined;
 
   constructor(
     readonly folder: string,
     readonly helpers: string,
     /** What the program is called beside the app, and in its folder. */
     readonly names: { ours: string; kept: string },
-    /** Has the system start the program, unless it runs already. */
-    readonly begin: () => void,
+    /** Has the system start the program, unless it runs already, and tells whether it does. */
+    readonly begin: () => Promise<boolean>,
     readonly starts: readonly number[] = AFTER_RENEWAL,
   ) {}
 
@@ -132,6 +135,17 @@ export class CaptionFolder implements CaptionProgram {
     replace(next, path);
   }
 
+  #start() {
+    if (this.#starting) return;
+    this.#starting = true;
+    const ended = (starts: boolean, why?: unknown) => {
+      this.#starting = false;
+      if (!starts && this.#refused === undefined) console.error('The system does not start the caption program', why ?? '');
+      this.#refused = starts ? undefined : Date.now();
+    };
+    void this.begin().then(ended, (error: unknown) => ended(false, error));
+  }
+
   /** The program of this version takes the place of an earlier one, and learns where the app is. */
   renew() {
     const ours = join(this.helpers, this.names.ours);
@@ -145,7 +159,7 @@ export class CaptionFolder implements CaptionProgram {
         makeRoom(installed);
         this.#write(kept, bytes, 0o700);
         // The first one is started by whoever sets it up.
-        if (replaced) for (const after of this.starts) setTimeout(() => this.begin(), after).unref();
+        if (replaced) for (const after of this.starts) setTimeout(() => this.#start(), after).unref();
       }
       const contents = dirname(this.helpers);
       const known = join(this.folder, 'app-contents');
@@ -159,12 +173,14 @@ export class CaptionFolder implements CaptionProgram {
   report(): CaptionReport | undefined {
     const report = this.#recent.read(this.folder);
     const away = this.#away.read(this.folder) === true;
+    // It may have been started by somebody else since.
+    const refused = this.#refused !== undefined && !(report && report.at > this.#refused) ? { refused: true } : {};
     const server = existsSync(join(this.folder, NO_SERVER))
       ? { no_server: true, ...(this.#unread.read(this.folder) ? { server_unread: true } : {}) }
       : {};
-    if (report) return { ...report, ...server, away, ...(existsSync(join(this.folder, RETRY)) ? { retrying: true } : {}) };
+    if (report) return { ...report, ...server, ...refused, away, ...(existsSync(join(this.folder, RETRY)) ? { retrying: true } : {}) };
     // Before the first photo there is only the report of its state.
-    return this.#ready ? { at: 0, written: 0, done: [], ...server, away } : undefined;
+    return this.#ready ? { at: 0, written: 0, done: [], ...server, ...refused, away } : undefined;
   }
 
   retry(photos: number[] | null) {
@@ -190,6 +206,6 @@ export class CaptionFolder implements CaptionProgram {
     }
     if (now - this.#woke < AGAIN) return;
     this.#woke = now;
-    this.begin();
+    this.#start();
   }
 }

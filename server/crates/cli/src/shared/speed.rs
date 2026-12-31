@@ -49,6 +49,16 @@ pub(crate) fn agreed_anew(yes: Consent, speed: &Value) -> Done {
         json!({"counted": speed["counted"]}),
     )
 }
+/// Nor does it get faster by one.
+pub(crate) fn agreed_full(yes: Consent, speed: &Value) -> Done {
+    agreed(
+        yes,
+        say!(
+            "This takes back the lower limits that are left from an earlier refusal. Instagram may refuse requests again soon, and then nothing is collected for 8 hours or longer. What was counted stays, and so does a wait that has begun."
+        ),
+        json!({"lowered": speed["lowered"]}),
+    )
+}
 pub(crate) fn told(speed: &Value) -> String {
     let offers = speed["offers"].as_array().into_iter().flatten();
     let mut lines: Vec<_> = offers

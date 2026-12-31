@@ -38,6 +38,7 @@ const APART: &str = "WITH logins AS (SELECT p.id,p.name,p.document,l.document AS
 const COPY: &str = "WITH pace AS (INSERT INTO library.settings(category,name,revision_no,schema_version,document,created_by,created_at,active)
   SELECT 'pace',name,1,1,$2,'pace',clock_timestamp(),true FROM (SELECT $1::text AS name
    UNION SELECT name FROM library.settings WHERE category='pace' AND active) logins
+   WHERE name IS NOT NULL
   ON CONFLICT(category,name,revision_no) DO UPDATE SET document=EXCLUDED.document RETURNING name)
  INSERT INTO library.settings(category,name,revision_no,schema_version,document,created_by,created_at,active)
  SELECT 'pace_lists',name,1,1,$3,'pace',clock_timestamp(),true FROM pace
@@ -99,12 +100,7 @@ impl PaceRepository {
     ) -> Result<PaceAnswer> {
         let name = derive_login_name(&self.key, login);
         let mut transaction = self.pool.begin().await.map_err(crate::database_error)?;
-        for sql in ["SET LOCAL lock_timeout='5s'", LOCK] {
-            sqlx::query(sql)
-                .execute(&mut *transaction)
-                .await
-                .map_err(crate::database_error)?;
-        }
+        begin_question(&mut transaction).await?;
         let now = clock(&mut *transaction).await?;
         let speed = speed(&mut *transaction).await?;
         let hours = hours(&mut *transaction).await?;
@@ -137,28 +133,41 @@ impl PaceRepository {
         if let Some((gentler, lists)) = ahead {
             answer = answer.with_lists_ahead(pace.tell_ahead(now, agent_id, gentler, lists));
         }
-        let lists = written(pace.lists())?;
-        sqlx::query(COPY)
-            .bind(&name)
-            .bind(written(&pace)?)
-            .bind(lists)
-            .execute(&mut *transaction)
-            .await
-            .map_err(crate::database_error)?;
         kept.lists = pace.lists().clone();
         kept.chosen = pace.of_chosen().clone();
         kept.long_lists = pace.long_lists().clone();
         kept.pace = pace;
-        sqlx::query(SAVE)
-            .bind(written(&kept)?)
-            .execute(&mut *transaction)
-            .await
-            .map_err(crate::database_error)?;
+        save(&mut transaction, Some(&name), &kept).await?;
         transaction.commit().await.map_err(crate::database_error)?;
         Ok(answer)
     }
 }
 
+async fn begin_question(db: &mut PgConnection) -> Result<()> {
+    for sql in ["SET LOCAL lock_timeout='5s'", LOCK] {
+        sqlx::query(sql)
+            .execute(&mut *db)
+            .await
+            .map_err(crate::database_error)?;
+    }
+    Ok(())
+}
+/// The record of all and the copy of each login, with the one that asked if it is new.
+async fn save(db: &mut PgConnection, login: Option<&str>, kept: &Kept) -> Result<()> {
+    sqlx::query(COPY)
+        .bind(login)
+        .bind(written(&kept.pace)?)
+        .bind(written(&kept.lists)?)
+        .execute(&mut *db)
+        .await
+        .map_err(crate::database_error)?;
+    sqlx::query(SAVE)
+        .bind(written(kept)?)
+        .execute(&mut *db)
+        .await
+        .map_err(crate::database_error)?;
+    Ok(())
+}
 /// What is stored under the lock.
 #[derive(Serialize, Deserialize)]
 struct Kept {
@@ -350,6 +359,25 @@ pub(crate) async fn count_anew(pool: &PgPool, actor: &str) -> Result<()> {
         event = "count_anew",
         stage = "speed",
         "The owner let the posts of a day be counted anew"
+    );
+    Ok(())
+}
+/// Take back what a 429 left of the limits. The copies of each login are written too, or they
+/// would count as what an earlier server did, and slow down everything again.
+pub(crate) async fn lift_slowdown(pool: &PgPool) -> Result<()> {
+    let mut transaction = pool.begin().await.map_err(crate::database_error)?;
+    begin_question(&mut transaction).await?;
+    let now = clock(&mut *transaction).await?;
+    let mut kept = kept(&mut transaction, now).await?;
+    if !kept.pace.lift_slowdown() {
+        return Ok(());
+    }
+    save(&mut transaction, None, &kept).await?;
+    transaction.commit().await.map_err(crate::database_error)?;
+    tracing::info!(
+        event = "slowdown_lifted",
+        stage = "speed",
+        "The owner took back the lower limits of an earlier refusal"
     );
     Ok(())
 }

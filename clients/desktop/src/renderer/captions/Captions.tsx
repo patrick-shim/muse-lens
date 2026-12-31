@@ -169,12 +169,12 @@ function Ready({ captions, offers, place, open, setOpen }: { captions: CaptionsV
         </Button>
       </PageHead>
       <Offered offers={offers} locked={captions.locked} />
-      {captions.no_server && (
-        <Notice tone="warn" icon="server" title={situation(captions.no_server).title}>
-          {`${situation(captions.no_server).doing} ${situation(captions.no_server).youCan ?? ''}`}
+      {captions.halted && (
+        <Notice tone="warn" icon={captions.halted === 'captions_not_started' ? 'triangle-alert' : 'server'} title={situation(captions.halted).title}>
+          {`${situation(captions.halted).doing} ${situation(captions.halted).youCan ?? ''}`}
         </Notice>
       )}
-      {captions.stuck && !captions.no_server && (
+      {captions.stuck && !captions.halted && (
         <Notice tone="warn" title={say('No computer can write captions now')}>
           {say('Check that the computers are on. Once one is reached again, the captions that are left are written by themselves.')}
         </Notice>

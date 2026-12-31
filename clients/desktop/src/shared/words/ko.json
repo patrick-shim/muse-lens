@@ -665,6 +665,7 @@
   "Waiting for the next photo": "다음 사진을 기다림",
   "Resting, no photos are waiting": "쉬는 중, 기다리는 사진 없음",
   "Checking the connection": "연결을 확인하는 중",
+  "The caption program does not start": "캡션 프로그램이 켜지지 않음",
   "Photos could not be fetched from the server": "서버에서 사진을 가져오지 못함",
   "No computer can be used now": "지금 쓸 수 있는 컴퓨터가 없음",
   "Up to three computers can write captions. Remove one from the list and try again.": "캡션 컴퓨터는 세 대까지 쓸 수 있습니다. 하나를 목록에서 뺀 뒤 다시 해 주세요.",

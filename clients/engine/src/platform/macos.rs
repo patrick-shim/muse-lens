@@ -49,7 +49,7 @@ impl Platform for MacOs {
 }
 
 impl Beside for Launchd {
-    fn keep(name: &str, program: &Path, words: &[&str], every: Duration) -> std::io::Result<()> {
+    fn keep(name: &str, program: &Path, words: &[&str], every: Duration) -> std::io::Result<bool> {
         Self::this()
             .ok_or(std::io::ErrorKind::NotFound)?
             .set_up(name, program, words, every)

@@ -91,6 +91,7 @@ const ENDS: Record<Situation, Away | 'owner' | 'limit' | 'none'> = {
   scheduled: 'none',
   no_caption_computer: 'none',
   captions_no_server: 'none',
+  captions_not_started: 'none',
   captions_no_ollama: 'none',
   captions_no_model: 'none',
   captions_setup_failed: 'none',
