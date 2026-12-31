@@ -72,9 +72,11 @@ impl ProgressRepository {
     }
 }
 
-/// Receipts of one job that still count: a skipped post no longer does.
+/// Receipts of one job that still count: a skipped post no longer does. A photo that no computer
+/// sent was on the NAS already.
 const JOB_PHOTOS: &str = "SELECT
- count(*) FILTER (WHERE r.state='retained') AS saved,
+ count(*) FILTER (WHERE r.state='retained' AND r.upload_id IS NOT NULL) AS saved,
+ count(*) FILTER (WHERE r.state='retained' AND r.upload_id IS NULL) AS there,
  count(*) FILTER (WHERE r.state='filtered') AS without_person,
  count(*) FILTER (WHERE r.state IN ('deferred_error','quarantined')) AS failed,
  count(*) FILTER (WHERE r.state NOT IN ('retained','filtered','deferred_error','quarantined')
@@ -135,6 +137,7 @@ pub(crate) async fn running(
                 post: step(&runs, "post"),
                 posts: step(&runs, "total"),
                 photos_saved: count(row, "saved")?,
+                photos_there: Some(count(row, "there")?),
                 photos_left: count(row, "pending")?,
                 photos_without_person: count(row, "without_person")?,
                 photos_failed: count(row, "failed")?,

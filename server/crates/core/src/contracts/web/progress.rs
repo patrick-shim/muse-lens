@@ -21,7 +21,11 @@ pub struct RunningJob {
     pub post: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub posts: Option<u32>,
+    /// Photos that a computer sent, as the app counts them. One that was there already is none.
     pub photos_saved: u64,
+    /// Photos that were on the NAS already. Absent from a server that counted them as saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photos_there: Option<u64>,
     /// Photos already found that are not finished. More can still be found.
     pub photos_left: u64,
     pub photos_without_person: u64,

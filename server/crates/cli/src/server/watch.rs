@@ -56,6 +56,7 @@ fn words(progress: &Value) -> String {
                 (say!("Began"), &|row| text(&row["started_at"])),
                 (say!("Posts"), &posts),
                 (say!("Saved"), &|row| text(&row["photos_saved"])),
+                (say!("There already"), &|row| text(&row["photos_there"])),
                 (say!("Left"), &|row| text(&row["photos_left"])),
                 (say!("Nobody on it"), &|row| {
                     text(&row["photos_without_person"])

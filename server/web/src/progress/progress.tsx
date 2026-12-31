@@ -132,6 +132,7 @@ function Running({ job, computer, now }: { job: RunningJob; computer?: Computer;
       )}
       <div className="web-counts">
         <Stat value={count(job.photos_saved)} label={say('Saved')} />
+        {job.photos_there != null && <Stat value={count(job.photos_there)} label={say('There already')} />}
         <Stat value={count(job.photos_left)} label={say('Left')} />
         <Stat value={count(job.photos_without_person)} label={say('No person')} />
         <Stat value={count(job.photos_failed)} label={say('Failed')} />

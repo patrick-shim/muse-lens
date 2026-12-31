@@ -1477,7 +1477,10 @@ export interface RunningJob {
   photos_failed: number;
   /** Photos already found that are not finished. More can still be found. */
   photos_left: number;
+  /** Photos that a computer sent, as the app counts them. One that was there already is none. */
   photos_saved: number;
+  /** Photos that were on the NAS already. Absent from a server that counted them as saved. */
+  photos_there?: number | null;
   photos_without_person: number;
   /** The posts that are done and how many there are, when the app said so. */
   post?: number | null;
