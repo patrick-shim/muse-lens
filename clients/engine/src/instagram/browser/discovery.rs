@@ -27,7 +27,10 @@ use batches::*;
 use ending::*;
 use muselens_core::base::situations::News;
 use muselens_core::{
-    collection::coverage::{ENOUGH_TO_KNOW, LoadedPost, NextStep, Pin, ScanMode, next_step},
+    collection::{
+        coverage::{ENOUGH_TO_KNOW, LoadedPost, NextStep, Pin, ScanMode, next_step},
+        pace::LISTS_A_DAY,
+    },
     contracts::{
         discovery::{DiscoveryResponse, MembershipState},
         jobs::{ClaimResponse, EventBatchResponse, JobWorklistResponse, ResumeDiscoveryMode},
@@ -42,6 +45,7 @@ use uuid::Uuid;
 use worklist::*;
 
 pub use closing::close;
+pub use pass::{FIRST_POSTS, loads};
 pub use reading::{Begun, discover, goes_on};
 pub use worklist::{checkpoint, known, recheck_finalized_checkpoint, reread_after_skips};
 

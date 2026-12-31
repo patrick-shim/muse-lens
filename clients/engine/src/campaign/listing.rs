@@ -37,31 +37,24 @@ impl Unlisted {
     }
 }
 
-/// So many posts one counted scroll of a list shows.
-const POSTS_A_LOAD: i64 = 12;
-
 pub(super) fn is_limit(error: &Error) -> bool {
     error.kind == Kind::PaceWait
         && error
             .hold()
             .is_some_and(|hold| hold.reason == WaitReason::Limit)
 }
-/// Whether a list that was cut off is read again while no more posts may be opened. It begins at
-/// its top each time. One that already took half a day's loads until where it was cut off would
-/// mostly use up those of every day and be cut off again, so its known posts come first.
-pub(super) fn is_read_meanwhile(known: i64, factor: f64) -> bool {
-    2.0 * loads(known, factor) <= LISTS_A_DAY as f64
-}
-/// What it costs to see so many posts of a list.
-fn loads(posts: i64, factor: f64) -> f64 {
-    (posts / POSTS_A_LOAD) as f64 * factor
+/// Whether more of the list is read while no more posts may be opened. It begins at its top each
+/// time, so not while there are still posts to open.
+pub(super) fn is_read_meanwhile(discovered: &Discovery, looked: &Looked) -> bool {
+    let known = discovered.shortcodes.iter();
+    let left = known.filter(|code| !looked.posts.contains_key(*code) && !looked.unlisted.has(code));
+    left.count() < discovery::FIRST_POSTS
 }
 /// Whether an update may end the reading of a list, which begins at its top again after it. What
 /// was read is paid twice then, so that has to be the shorter part, and little of a day.
 fn may_be_left(seen: usize, shown: Option<u64>, factor: f64) -> bool {
-    let seen = seen as u64;
-    shown.is_some_and(|shown| 2 * seen <= shown)
-        && loads(seen as i64, factor) <= (LISTS_A_DAY / 10) as f64
+    shown.is_some_and(|shown| 2 * seen as u64 <= shown)
+        && discovery::loads(seen, factor) <= (LISTS_A_DAY / 10) as f64
 }
 /// The rest of the list since then, or that of the posts when it is over sooner.
 fn sooner(list: Error, since: Instant, posts: Option<Error>) -> Error {
@@ -151,15 +144,6 @@ mod tests {
             reason: WaitReason::Limit,
             seconds: Some(seconds),
         })
-    }
-    #[test]
-    fn a_list_is_read_meanwhile_only_when_it_can_come_to_its_end() {
-        assert!(is_read_meanwhile(0, 8.0));
-        assert!(is_read_meanwhile(1_112, 1.0));
-        // After a 429 a day has the loads for about 1,500 posts.
-        assert!(is_read_meanwhile(750, 4.0));
-        assert!(!is_read_meanwhile(800, 4.0));
-        assert!(!is_read_meanwhile(4_000, 1.0));
     }
     #[test]
     fn a_list_is_left_for_an_update_only_in_its_first_half() {

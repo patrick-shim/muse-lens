@@ -622,6 +622,39 @@ async fn a_scroll_waits_for_a_long_rest_and_keeps_the_job() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_list_without_anything_new_yet_waits_some_hours_for_its_limit() {
+    let mut before = 0;
+    for holds in [false, true] {
+        let fixture = Fixture::new();
+        fixture.rules().slow_down_lists();
+        let pace = fixture.open();
+        let scroll = async || {
+            tokio::time::advance(Duration::from_secs(2)).await;
+            pace.permit(Wanted::List, false, &cancel()).await
+        };
+        scroll().await.unwrap();
+        // The first one of the day is free again some hours after the last one.
+        tokio::time::advance(Duration::from_secs(18 * 3_600)).await;
+        pace.hold_list(holds);
+        let mut refused = None;
+        while refused.is_none() && (!holds || fixture.rules().granted <= before) {
+            if let Err(error) = scroll().await {
+                refused = error.hold();
+                break;
+            }
+        }
+        if holds {
+            assert!(refused.is_none());
+        } else {
+            let seconds = refused.unwrap().seconds.unwrap();
+            assert!((KEEP_LIST_WAIT..HOLD_LIST_WAIT).contains(&seconds));
+            before = fixture.rules().granted;
+            assert!(before >= 125);
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn the_owner_ends_a_long_wait_down_the_list_at_once() {
     let fixture = Fixture::new();
     fixture.rules().slow_down_lists();

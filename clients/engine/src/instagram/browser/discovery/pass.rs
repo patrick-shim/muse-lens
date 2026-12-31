@@ -3,13 +3,30 @@ use super::*;
 
 /// How often one pass may read a page again that changed while a stop was confirmed.
 pub(super) const MAX_UNSETTLED_READS: usize = 3;
-/// The newest posts of a new profile are saved first, and then its whole list is read. Only
-/// in a list so long that the few loads this costs again are nothing beside the rest.
-pub(super) const FIRST_POSTS: usize = 36;
+/// A long list of a new profile is not read to its end first: what was found is saved in between,
+/// at least so many posts. The page is left for them, and the list begins at its top again.
+pub const FIRST_POSTS: usize = 36;
 /// So many posts without one of before are asked about as soon as the list is cut off. Its next look
-/// begins at the top, and might never get further.
+/// begins at the top, and might never get further. So many new ones are also enough to leave a list
+/// that took half of a day's loads.
 const MANY: usize = 300;
 pub(super) const LONG_LIST: u64 = 4 * FIRST_POSTS as u64;
+
+/// Whether a list of `shown` posts is left for so many new ones among those that were seen. Each
+/// time it is read about three times as far as before, so what is read again stays little beside
+/// the rest. One that takes half of the loads of a day leaves the others to the other lists. Near
+/// its end it is not left any more.
+fn is_enough(new: usize, seen: usize, shown: u64, factor: f64) -> bool {
+    let much = new >= FIRST_POSTS && 3 * new >= 2 * seen;
+    let long = new >= MANY && 2.0 * loads(seen, factor) >= LISTS_A_DAY as f64;
+    let left = shown.saturating_sub(seen as u64);
+    shown > LONG_LIST && (much || long) && 4 * left > seen as u64
+}
+/// The loads that so many posts of a list cost, as a part of [`LISTS_A_DAY`].
+pub fn loads(posts: usize, factor: f64) -> f64 {
+    (posts / POSTS_A_LOAD) as f64 * factor
+}
+const POSTS_A_LOAD: usize = 12;
 
 /// What a pass does after a look at the page.
 pub(super) enum Next {
@@ -29,7 +46,9 @@ pub(super) struct Pass<'a> {
     /// So many of the observed posts were looked at.
     taken_in: usize,
     sequence: i64,
-    first_posts: bool,
+    /// The posts that need not be opened any more, or were left to be opened, when the list may be
+    /// left for its posts.
+    opened: Option<HashSet<String>>,
     pub(super) grid: Grid,
     pub(super) step: usize,
     /// Looks at the bottom of the page that showed nothing new.
@@ -64,12 +83,20 @@ impl<'a> Pass<'a> {
             open_again(browser).await?;
         }
         let reload = reading.full.then(Uuid::new_v4);
-        let first_posts = begun.is_none() && reading.may_leave_for_first_posts();
         let Begun {
             observed,
             reported,
             sequence,
+            opened,
         } = begun.unwrap_or_default();
+        let opened = reading.may_be_left_for_posts().then(|| {
+            let done = reading.covered.iter().copied().map(str::to_owned);
+            opened
+                .into_iter()
+                .chain(reading.found.iter().cloned())
+                .chain(done)
+                .collect()
+        });
         let mut grid = browser.grid().await?;
         if grid.scroll > 1.0 {
             // Posts above the first read would never be seen.
@@ -87,7 +114,7 @@ impl<'a> Pass<'a> {
             observed,
             reported,
             sequence,
-            first_posts,
+            opened,
             connected_at: grid.scroll,
             grid,
             step: 0,
@@ -105,7 +132,7 @@ impl<'a> Pass<'a> {
     }
 
     /// Goes down the list until it ends or shows enough known posts. The answer holds the
-    /// first posts of a new profile when they are to be saved before the rest is read.
+    /// posts of a new profile that are to be saved before the rest is read.
     pub(super) async fn read(
         &mut self,
         browser: &mut Browser,
@@ -123,7 +150,7 @@ impl<'a> Pass<'a> {
                 continue;
             }
             let grew = self.take_in(browser).await?;
-            if let Some(work) = self.leave_for_first_posts(browser).await? {
+            if let Some(work) = self.leave_for_posts(browser).await? {
                 return Ok(Some(work));
             }
             self.idle = if !grew && self.grid.bottom {
@@ -286,29 +313,40 @@ impl<'a> Pass<'a> {
         }
     }
 
-    /// The first posts of a new profile, once, when its list is long.
-    async fn leave_for_first_posts(&mut self, browser: &Browser) -> Result<Option<Discovery>> {
-        if !self.first_posts || self.observed.posts.len() < FIRST_POSTS {
+    /// The posts found so far that were not opened yet.
+    fn unopened(&self, opened: &HashSet<String>) -> usize {
+        let posts = self.observed.posts.iter();
+        posts
+            .filter(|post| !opened.contains(&post.shortcode))
+            .count()
+    }
+
+    /// The posts of a new profile that were found since the list was left last, when they are
+    /// enough. Nothing is closed by it: only the end of the list does that.
+    async fn leave_for_posts(&mut self, browser: &Browser) -> Result<Option<Discovery>> {
+        let Some(opened) = &self.opened else {
+            return Ok(None);
+        };
+        let Some(shown) = browser.known_profile_post_count() else {
+            return Ok(None);
+        };
+        let factor = browser.settings.action_pacing.factor();
+        let (new, seen) = (self.unopened(opened), self.observed.posts.len());
+        if !is_enough(new, seen, shown, factor) {
             return Ok(None);
         }
         // They are told to the server only once it is known whose they are.
         if self.may_be_anothers() {
             return Ok(None);
         }
-        let Some(shown) = browser.known_profile_post_count() else {
-            return Ok(None);
-        };
-        self.first_posts = false;
-        if shown <= LONG_LIST {
-            return Ok(None);
-        }
         let mut work = self.reading.worklist(false, false, Vec::new()).await?;
         // Older posts of an earlier job may be open too. They wait for the list.
         work.shortcodes
             .retain(|code| self.observed.by_code.contains_key(code));
-        work.shortcodes.truncate(FIRST_POSTS);
         // Without new ones the page is not left.
-        if work.shortcodes.is_empty() {
+        if !(self.opened.as_ref())
+            .is_some_and(|opened| work.shortcodes.iter().any(|code| !opened.contains(code)))
+        {
             return Ok(None);
         }
         work.shown_total = shown as i64;
@@ -316,17 +354,18 @@ impl<'a> Pass<'a> {
         browser
             .pipe
             .event(
-                "The newest posts of this new profile come first. Then its whole list is read.",
+                "The posts that were found so far come first. Then more of the list is read.",
                 false,
             )
             .await?;
         Ok(Some(work))
     }
 
-    /// To go on with this list after the first posts.
+    /// To go on with this list after its posts so far.
     pub(super) fn left(mut self) -> Begun {
         self.observed.not_again = self.observed.by_code.keys().cloned().collect();
         Begun {
+            opened: self.observed.not_again.iter().cloned().collect(),
             observed: self.observed,
             reported: self.reported,
             sequence: self.sequence,
@@ -394,6 +433,15 @@ impl<'a> Pass<'a> {
     }
 
     async fn go_down(&mut self, browser: &mut Browser) -> Result<()> {
+        // Its next look would begin at the top again. When nothing new was found there is nothing
+        // else to do meanwhile, and the list would be cut off at the same place every day.
+        let gained = self
+            .opened
+            .as_ref()
+            .is_none_or(|opened| self.unopened(opened) > 0);
+        if let Some(pace) = browser.settings.action_pacing.pace() {
+            pace.hold_list(!gained);
+        }
         let (head, scan_limit) = (self.reading.is_head(), self.reading.settings.scan_limit);
         let observed = &mut self.observed;
         self.grid = browser
@@ -515,5 +563,34 @@ pub(super) async fn return_to(browser: &mut Browser, grid: &Grid, scroll: f64) -
             browser.grid().await
         }
         result => result,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How far a list is read each time until its end, and the most loads of one time.
+    fn times(posts: usize, factor: f64) -> (Vec<usize>, usize) {
+        let (mut times, mut opened, mut loads) = (Vec::new(), 0, 0);
+        while opened < posts {
+            let seen = (opened..=posts)
+                .step_by(POSTS_A_LOAD)
+                .find(|seen| is_enough(seen - opened, *seen, posts as u64, factor))
+                .unwrap_or(posts);
+            loads += seen / POSTS_A_LOAD;
+            times.push(seen);
+            opened = seen;
+        }
+        (times, loads)
+    }
+    #[test]
+    fn a_long_list_is_read_in_few_parts() {
+        assert_eq!(times(935, 4.0), (vec![36, 108, 324, 935], 116));
+        assert_eq!(times(2_000, 1.0), (vec![36, 108, 324, 972, 2_000], 286));
+        // After a 429 a day has 125 loads and as many posts.
+        let (parts, loads) = times(2_000, 4.0);
+        assert_eq!(parts, [36, 108, 324, 756, 1_056, 1_356, 2_000]);
+        assert!(loads / 16 < 125 / 2, "{loads}");
     }
 }
