@@ -10,8 +10,10 @@ use std::{sync::Arc, time::Duration};
 
 /// The list of a profile is read in one go: this many scrolls, then one short rest.
 const SCROLLS_IN_A_ROW: u32 = 5;
-/// Scrolls through posts that the page has already, before the next one counts in any case.
-pub(crate) const FREE_SCROLLS: u32 = 2;
+/// Scrolls through posts that the page has already, before the next one counts in any case: so far
+/// down, which is a little more than a group of posts is high, or so many of them.
+pub(crate) const FREE_WAY: f64 = 1_400.0;
+pub(crate) const FREE_SCROLLS: u32 = 8;
 /// Milliseconds before the next post, and before the next slide of the open one, at every pace.
 /// The owner chose them. How many posts are opened is held by the limits, which a slowed pace
 /// divides.
@@ -121,7 +123,7 @@ impl ActionPacing {
     /// The time before an action, and the only one: nothing else waits between two posts or two
     /// photos. The photo of a slide follows at once. A slowed pace waits longer in the lists, and
     /// its limits hold how much is opened.
-    fn sample(&self, action: Action) -> Duration {
+    pub(crate) fn sample(&self, action: Action) -> Duration {
         let between = |milliseconds| self.between(milliseconds);
         match action {
             Action::Navigation => between(BEFORE_A_POST),

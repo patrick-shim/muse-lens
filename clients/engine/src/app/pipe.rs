@@ -86,6 +86,18 @@ impl NativePipe {
             None,
         ))
     }
+    /// With a log beside it, as the app gives one.
+    #[cfg(all(test, unix))]
+    pub fn from_descriptors_with_log(
+        input: std::os::fd::OwnedFd,
+        output: std::os::fd::OwnedFd,
+        log: std::os::fd::OwnedFd,
+    ) -> Result<Arc<Self>> {
+        Ok(Self::over(
+            transport::Transport::descriptors(input, output)?,
+            crate::base::trace::TraceSink::from_descriptor(log),
+        ))
+    }
     fn over(io: transport::Transport, trace: Option<crate::base::trace::TraceSink>) -> Arc<Self> {
         Arc::new(Self {
             trace,

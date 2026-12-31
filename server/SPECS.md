@@ -777,8 +777,10 @@ with that later.
 
   What was fetched is checked and saved at once, and its caption is written beside that. At the
   end of the loaded posts the app never scrolls on: it waits there until the next ones came, or for
-  1 to 10 seconds. Every scroll asks the server first, so none follows a 429. While the slow factor
-  is above 1, which includes the slow speed, every scroll counts.
+  1 to 10 seconds. Every scroll asks the server first, so none follows a 429. At every pace
+  a scroll counts as a list when the page grew since the last one that counted, when it stands at the
+  end of the loaded posts, and otherwise after 1,400 pixels or eight scrolls. So a profile of 900 posts counts as
+  about 80, and not as 200, which a day after a 429 does not have.
 - **Slow factor.** The server keeps one factor for each login, from 1 to 8. It
   multiplies the rest between two rows of lists and the pause after something failed, and
   divides the limits and the rows, rounded down. The waits between posts, photos and scrolls do
@@ -794,6 +796,14 @@ with that later.
     Otherwise halved, down to the floor, after 1 hour of work without such a sign.
   - The floor is halved after 7 days with work and without a sign.
   - A `Retry-After` from the platform only ever makes a wait longer.
+- **Long lists.** The list of a new profile with more than 144 posts is not read to its end
+  before its posts are saved. The app leaves it when it found at least 36 new posts that are two
+  thirds of what it saw, so after about 36, 108, 324 and 972 posts, or 300 new ones once a look
+  took half of a day's lists. It saves these and begins again at the top. Near the end it goes
+  on. While there are 36 or more posts to open, no list is read, also when no more posts may be
+  opened. Leaving a list closes nothing: only its end does, so no post below is taken for known.
+  A run that is ended meanwhile goes on with the posts that the server has, and then with the
+  list.
 - **Only what is needed.** Open no post that is covered. Never reload a page to learn what
   is already known. Do not start again at the top when progress is saved.
 - **One after another.** One profile at a time on each computer, and never two computers on

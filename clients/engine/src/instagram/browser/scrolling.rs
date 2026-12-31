@@ -94,16 +94,15 @@ impl Browser {
     ) -> Result<Grid> {
         let script = scripts::scroll(&self.settings.profile)?;
         let pacing = self.settings.action_pacing.clone();
-        if !pacing.reads_in_one_go() {
-            self.list_scrolls = 0;
-            return self
-                .scroll_script(before, &script, GridMotion::Discovery, observe)
-                .await;
-        }
-        let poll = self.settings.poll.min(LIST_POLL);
+        let in_one_go = pacing.reads_in_one_go();
+        let poll = if in_one_go {
+            self.settings.poll.min(LIST_POLL)
+        } else {
+            self.settings.poll
+        };
         let grown;
         let mut before = before;
-        if before.bottom {
+        if before.bottom && in_one_go {
             let usual = pacing.time_for_more();
             if !usual.is_zero()
                 && let Some(more) = self.more_of_the_list(before, usual, poll).await?
@@ -115,30 +114,40 @@ impl Browser {
             self.list_scrolls = 0;
         }
         // Posts come in groups that are higher than one scroll, and only a group costs
-        // Instagram a request. A longer list or its end makes the next scroll count.
-        let (height, free) = self.list_counted;
-        let action =
-            if before.bottom || (before.height - height).abs() > 1.0 || free >= FREE_SCROLLS {
-                Action::Scroll
-            } else {
-                Action::LoadedPosts
-            };
-        let rest = pacing.list_rest(self.list_scrolls);
+        // Instagram a request. A longer list or its end makes the next scroll count, and so does a
+        // way that is longer than any group. How far one scroll goes depends on the window.
+        let (height, scroll, free) = self.list_counted;
+        let action = if before.bottom
+            || (before.height - height).abs() > 1.0
+            || (before.scroll - scroll).abs() > FREE_WAY
+            || free >= FREE_SCROLLS
+        {
+            Action::Scroll
+        } else {
+            Action::LoadedPosts
+        };
+        let rest = if in_one_go {
+            pacing.list_rest(self.list_scrolls)
+        } else {
+            pacing.sample(action)
+        };
         let paced = async {
             pacing.announce_for(Some(&self.pipe), action, rest).await?;
             self.pause_for(action, rest).await
         }
         .await
         .map_err(|error| error.at_local_operation(LocalOperation::ProfileGrid))?;
-        self.list_scrolls = if rest.is_zero() {
+        self.list_scrolls = if !in_one_go {
+            0
+        } else if rest.is_zero() {
             self.list_scrolls + 1
         } else {
             1
         };
         self.list_counted = if action == Action::Scroll {
-            (before.height, 0)
+            (before.height, before.scroll, 0)
         } else {
-            (height, free + 1)
+            (height, scroll, free + 1)
         };
         let time = (paced, poll);
         self.scroll_after(

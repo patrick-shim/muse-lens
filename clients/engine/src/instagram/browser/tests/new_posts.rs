@@ -173,6 +173,61 @@ async fn the_first_posts_of_a_new_profile_come_before_its_whole_list() {
     assert_eq!(world.server().seen.len(), 401);
     assert_eq!(work.shortcodes.len(), 401);
 }
+/// A list that takes more than one time, and what is known before it ends.
+fn long_list(posts: usize) -> World {
+    let mut page = Page::new(tiles("Post", posts), 12);
+    page.keep = Some(3.0 * VIEWPORT);
+    let mut world = World::new(page, Server::default());
+    world.ready = false;
+    world
+}
+#[tokio::test]
+async fn a_long_list_is_left_for_its_posts_several_times_and_ends_only_at_its_end() {
+    let world = long_list(1_000);
+    let work = world.scan().await.unwrap();
+    // While it was left, the server knew of no end: the world looks each time.
+    let left = world.left.lock().unwrap().clone();
+    assert_eq!(left, [36, 108, 324]);
+    assert!(work.reached_end && work.passes.len() == 1);
+    assert!(!work.passes[0].coverage_incomplete);
+    assert_eq!(work.shortcodes.len(), 1_000);
+}
+#[tokio::test]
+async fn the_server_is_not_asked_at_each_scroll_about_posts_that_need_no_opening() {
+    let world = long_list(1_000);
+    world.server().skipped = codes_of(0..150).into_iter().collect();
+    let work = world.scan().await.unwrap();
+    // The ones to be opened among the first 324.
+    assert_eq!(*world.left.lock().unwrap(), [174]);
+    // After 36, 108 and 324 posts, and at the end.
+    assert_eq!(world.server().asked, 4);
+    assert_eq!(work.shortcodes.len(), 850);
+}
+#[tokio::test]
+async fn a_list_that_an_earlier_run_left_goes_on_behind_what_it_found() {
+    for seen in [40, 150, 500] {
+        let mut world = long_list(1_000);
+        world.update_at = Some(seen);
+        assert_eq!(world.scan().await.err().unwrap().kind, Kind::AppUpdate);
+        let known = world.server().seen.len();
+        assert!(!world.server().closed && !world.server().reached_end);
+        (world.update_at, world.resumed) = (None, true);
+        // New ones came on top meanwhile.
+        world.page().tiles.insert(0, tile("Newer"));
+        world.page().names = Some(1_001);
+        let work = world.scan().await.unwrap();
+        // The page is not left for what the earlier run had found.
+        let left = world.left.lock().unwrap().clone();
+        assert_eq!(left.is_empty(), seen == 500, "{left:?}");
+        assert!(
+            left.iter().all(|left| *left >= known + 36),
+            "{known} {left:?}"
+        );
+        assert!(work.reached_end);
+        assert_eq!(world.server().seen.len(), 1_001);
+        assert_eq!(work.shortcodes.len(), 1_001);
+    }
+}
 fn codes_of(posts: std::ops::Range<usize>) -> Vec<String> {
     posts.map(|n| format!("Post{n}")).collect()
 }

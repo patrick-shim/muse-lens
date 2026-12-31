@@ -83,21 +83,29 @@ async fn the_list_is_read_in_one_go_with_short_rests() {
 }
 
 #[tokio::test]
-async fn every_group_of_posts_costs_one_permit() {
-    let fixture = crate::pace::permits::tests::Fixture::new();
-    let page = Arc::new(Mutex::new(Page::new(tiles("Post", 240), 12)));
-    let pacing = crate::pace::pacing::ActionPacing::shared(fixture.hurried(), false);
-    let (_driver, mut browser) = browser_on(&page, pacing).await;
-    let mut grid = browser.grid().await.unwrap();
-    while !grid.bottom || grid.observations.len() < 240 {
-        grid = browser.scroll_discovery(&grid, |_| {}).await.unwrap();
+async fn every_group_of_posts_costs_one_permit_at_every_pace() {
+    // A page in a low window scrolls less far, and asks for as much.
+    for (slowed, window) in [(false, 1.0), (true, 1.0), (false, 0.42), (true, 0.42)] {
+        let fixture = crate::pace::permits::tests::Fixture::new();
+        if slowed {
+            fixture.rules().slow_down_lists();
+        }
+        let mut page = Page::new(tiles("Post", 204), 12);
+        page.window = window;
+        let page = Arc::new(Mutex::new(page));
+        let pacing = crate::pace::pacing::ActionPacing::shared(fixture.hurried(), false);
+        let (_driver, mut browser) = browser_on(&page, pacing).await;
+        let mut grid = browser.grid().await.unwrap();
+        while !grid.bottom || grid.observations.len() < 204 {
+            grid = browser.scroll_discovery(&grid, |_| {}).await.unwrap();
+        }
+        let (permits, scrolls) = (fixture.rules().granted, page.lock().unwrap().moves);
+        // The first twelve posts came with the page, and sixteen groups were loaded.
+        assert!((16..=19).contains(&permits), "{permits} for {scrolls}");
+        assert!(scrolls > permits);
+        browser.close().await.unwrap();
+        crate::pace::permits::tests::unpaced();
     }
-    let (permits, scrolls) = (fixture.rules().granted, page.lock().unwrap().moves);
-    // The first twelve posts came with the page.
-    assert!((19..=22).contains(&permits), "{permits} for {scrolls}");
-    assert!(scrolls > permits);
-    browser.close().await.unwrap();
-    crate::pace::permits::tests::unpaced();
 }
 
 #[tokio::test]

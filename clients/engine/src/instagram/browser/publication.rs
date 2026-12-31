@@ -227,7 +227,7 @@ impl Browser {
             let expected = address::post(shortcode);
             let mut deadline = ReadinessDeadline::new(self.settings.media, self.budget_pauses());
             let mut reentered = false;
-            let mut last_loading_reason = None;
+            let mut last_loading = (None, None);
             let mut waiting_for_collaborators = false;
             let mut collaborator_association: Option<PostAssociation> = None;
             loop {
@@ -336,19 +336,24 @@ impl Browser {
                         .await?;
                         return Ok(published);
                     }
-                } else if v["kind"] == "loading" {
-                    let reason = match v["reason"].as_str() {
-                        Some("missing_post_owner") => Some("missing_post_owner"),
-                        Some("association_invalid") => Some("association_invalid"),
-                        Some("owner_conflict") => Some("owner_conflict"),
-                        _ => None,
-                    };
-                    if let Some(reason) = reason
-                        && last_loading_reason != Some(reason)
-                    {
-                        self.trace_publication(shortcode, "observe", reason, "unknown");
+                    let conflict = (Some("conflicting_publication_timestamp"), None);
+                    if last_loading != conflict {
+                        self.trace_publication(
+                            shortcode,
+                            "observe",
+                            "conflicting_publication_timestamp",
+                            "unknown",
+                        );
                     }
-                    last_loading_reason = reason;
+                    last_loading = conflict;
+                } else if v["kind"] == "loading" {
+                    let loading = publication_loading(&v);
+                    if last_loading != loading {
+                        for reason in [loading.0, loading.1].into_iter().flatten() {
+                            self.trace_publication(shortcode, "observe", reason, "unknown");
+                        }
+                    }
+                    last_loading = loading;
                 } else {
                     return Err(Error::new(Kind::Protocol));
                 }

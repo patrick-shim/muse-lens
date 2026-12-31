@@ -895,7 +895,7 @@ dependencies = [
 
 [[package]]
 name = "muselens-caption-engine"
-version = "0.0.93"
+version = "0.0.94"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
