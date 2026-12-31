@@ -137,7 +137,7 @@ async fn a_connected_app_reads_and_chooses_the_speed() {
     assert_eq!(offers.len(), 3);
     assert_eq!(
         offers[1],
-        &json!({"speed":"normal","minutes_for_100_posts":60,"posts_a_day":500})
+        &json!({"speed":"normal","minutes_for_100_posts":105,"posts_a_day":500})
     );
     // Nothing but the three, so also no way around a wait.
     for wrong in [
