@@ -5,7 +5,7 @@ export function dayFull(speed: Omit<NonNullable<AppView['speed']>, 'busy'> | und
   // Then only the limit of an hour can make the posts wait.
   if (speed?.developing) return undefined;
   const most = speed?.lowered?.posts_a_day ?? speed?.offers?.find((one) => one.speed === speed.speed)?.posts_a_day;
-  const opened = speed?.used?.length === 1 ? speed.used[0]!.last_24_hours.posts : undefined;
+  const opened = speed?.used?.length === 1 ? (speed.counted?.posts ?? speed.used[0]!.last_24_hours.posts) : undefined;
   if (most === undefined || opened === undefined || opened < most || !(Date.parse(speed?.posts_from ?? '') > now)) return undefined;
   // The owner may set the day aside, but not what is left of it after a refusal.
   return speed?.hours?.day_free_until && !speed.lowered ? undefined : { opened, most };
