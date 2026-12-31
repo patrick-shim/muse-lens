@@ -105,8 +105,8 @@ function refused({ refusal, situation, pause }: Run, now: number) {
   return (pause?.situation ?? situation) === 'too_many_requests' ? say('This computer has no record of what Instagram answered.') : '';
 }
 
-/** One line of what goes on: `now` is the main one, `resting` the same during a rest, and `refused` is small. */
-export type Line = { as: 'text' | 'now' | 'resting' | 'refused'; words: string };
+/** One line of what goes on: `now` is the main one, `resting` the same during a rest, `next` stands beside it, and `refused` is what Instagram answered. */
+export type Line = { as: 'text' | 'now' | 'resting' | 'next' | 'refused'; words: string };
 const lines = (...all: [Line['as'], string | false | undefined][]): Line[] => all.flatMap(([as, words]) => (words ? [{ as, words }] : []));
 
 const MISSED = inEachLanguage<Partial<Record<Situation, string>>>(() => ({
@@ -156,7 +156,7 @@ function lead(view: AppView, now: number, pause: Pause | undefined, choice: Choi
       pause ? ['resting', goesOn(pause.situation, pause.until, now)] : ['now', run.restsUntil !== undefined && run.restsUntil > now && run.step !== 'stop' ? say('Checking how much of the rest is left') : DOING[run.step ?? 'prepare'].words],
       ['refused', pause && refused(run, now)],
       ['text', chosen],
-      ['text', !pause && run.next !== undefined && run.next - now >= 1000 && say('Next action in {time}', { time: lasting((run.next - now) / 1000) })],
+      ['next', !pause && run.next !== undefined && run.next - now >= 1000 && say('Next action in {time}', { time: lasting((run.next - now) / 1000) })],
     );
   if (run.state === 'waiting' && run.until !== undefined)
     // The clock below it says the rest.

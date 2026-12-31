@@ -386,3 +386,39 @@ test('no more than ten profiles can be chosen, and one that is taken back makes 
   await rows.nth(0).click();
   assert.equal(await rows.nth(10).isDisabled(), false);
 });
+
+// The owner saw the whole screen jump up and down with every line that came and went at its top.
+test('nothing moves while the words at the top of the collection change', async (t) => {
+  const view = all.working;
+  const { run, engine } = view;
+  const next = Date.now() + 3e5;
+  const pause = (situation) => ({ ...view, run: { ...run, pause: { situation, from: next - 6e5, until: next } } });
+  const names = ['demo_jiwoo', 'demo_sora', 'demo_haru'];
+  const states = {
+    next: { ...view, run: { ...run, next } },
+    list: { ...view, run: { ...run, step: 'find', postsTotal: undefined, found: 240, next } },
+    pause: pause('pace'),
+    refused: pause('too_many_requests'),
+    silent: { ...view, engine: { ...engine, facts: { ...engine.facts, heard: next - 6e5 } } },
+    chosen: { ...view, run: { ...run, next }, engine: { ...engine, chosen: { at: 1, all: 3, over: false, names, left: names, missed: [] } } },
+    all: { ...view, engine: { ...engine, inTurn: 2 } },
+    stop: { ...view, run: { ...run, step: 'stop' } },
+  };
+  const news = { ...view, engine: { ...engine, forgetful: true } };
+  const page = await open(t, view);
+  for (const [width, height] of [[1728, 1080], [1440, 860], [1280, 800], [1103, 738], [720, 600]]) {
+    await page.setViewportSize({ width, height });
+    const places = async (shown, ...parts) => {
+      await page.evaluate((next) => window.show(next), shown);
+      await page.waitForTimeout(60);
+      return page.evaluate((parts) => parts.map((part) => [part, document.querySelector(part).getBoundingClientRect().top]), parts);
+    };
+    const above = ['.collect > .sui-progress', '.sui-flow'];
+    const everything = [...above, '.below', '.strip'];
+    const before = await places(view, ...everything);
+    for (const [name, state] of Object.entries(states)) assert.deepEqual(await places(state, ...everything), before, `${name} at ${width}`);
+    // News takes its room below the ribbon.
+    assert.deepEqual(await places(news, ...above), before.slice(0, above.length), `news at ${width}`);
+    assert.equal(await page.locator('.way ~ .sui-notice').count(), 1);
+  }
+});
