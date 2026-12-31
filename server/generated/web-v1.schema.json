@@ -6365,7 +6365,7 @@
       "properties": {
         "busiest_hour": {
           "$ref": "#/$defs/Opened",
-          "description": "The hour with the most of both in the last 30 days."
+          "description": "The most posts and the most lists of any hour in the last 30 days, each for itself."
         },
         "last_24_hours": {
           "$ref": "#/$defs/Opened"

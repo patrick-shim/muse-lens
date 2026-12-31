@@ -56,10 +56,7 @@ fn days(base: &[Day], others: &[LoginPace]) -> Vec<Day> {
         {
             *sum += (*now - *before).max(0);
         }
-        let all = |hour: &Opened| hour.posts + hour.lists;
-        if all(&day.busiest_hour) > all(&sum.busiest_hour) {
-            sum.busiest_hour = day.busiest_hour;
-        }
+        sum.busiest_hour = sum.busiest_hour.most(day.busiest_hour);
     }
     sums.into_values().collect()
 }
