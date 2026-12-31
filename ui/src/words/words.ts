@@ -59,12 +59,12 @@ export function waiting(reason: WaitReason, when?: Date, now?: Date): Words & { 
 }
 
 /**
- * A guess for a server that does not say which limit it is. The limits of ten minutes and of
- * an hour end sooner, so a longer wait is for the day. A short one may be the end of it.
+ * A guess for a server that does not say which limit it is. The limits of an hour and of three
+ * end sooner, so a longer wait is for the day. A short one may be the end of it.
  */
-const HOURLY = 3_700_000;
+const HOURS = 10_900_000;
 export const paceLimit = (when?: Date, now = new Date()): Situation =>
-  when && when.getTime() - now.getTime() > HOURLY ? 'pace_day' : PACE_WAITS.limit;
+  when && when.getTime() - now.getTime() > HOURS ? 'pace_day' : PACE_WAITS.limit;
 
 const LIMITS: Record<Limited, Situation> = { day: 'pace_day', day_lowered: 'pace_day_lowered', hours: 'hours' };
 

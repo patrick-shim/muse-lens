@@ -143,7 +143,7 @@ fn the_owner_takes_back_what_a_429_left() {
     );
     assert_eq!(pace.lowered(), None);
     let mut pace = stored(&pace).with(Speed::Normal, Hours::off(), Counted::new());
-    assert_eq!(burst(&mut pace, until).0, 25);
+    assert_eq!(burst(&mut pace, until).0, 5);
     // The next one slows down like the first one.
     let round = pace.round();
     slow_down(&mut pace, until + HOUR, round);

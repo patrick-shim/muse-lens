@@ -1,6 +1,6 @@
 use super::*;
 use muselens_core::base::situations::News;
-use muselens_core::collection::pace::{LoginPace, Report, Speed};
+use muselens_core::collection::pace::{LoginPace, POSTS_AT_ONCE, Report, Speed};
 use std::{
     collections::VecDeque,
     os::unix::fs::PermissionsExt,
@@ -434,8 +434,11 @@ async fn each_permit_is_one_question_with_what_happened_since_the_last_one() {
     let session = locked(&fixture.host.facts).session;
     assert_eq!(pace.failed_requests().await.unwrap(), Some((session, 2)));
     permits(&pace, 1).await;
+    let pause = Duration::from_secs(5 * 60);
+    tokio::time::advance(pause).await;
     locked(&fixture.host.facts).requests = 55;
     permits(&pace, 1).await;
+    tokio::time::advance(pause).await;
     // Another opened app counts from the start again.
     {
         let mut facts = locked(&fixture.host.facts);
@@ -535,12 +538,11 @@ async fn another_speed_ends_a_wait_for_a_limit() {
         let hours = muselens_core::base::hours::Hours::off();
         rules.pace = rules.pace.clone().with(speed, hours, Default::default());
     };
+    // Slowed, the posts are over three minutes apart.
+    fixture.rules().slow_down_lists();
     choose(Speed::Normal);
     let pace = fixture.open();
-    for _ in 0..Speed::Normal.stage().posts[0].1 {
-        permits(&pace, 1).await;
-        tokio::time::advance(Duration::from_secs(4)).await;
-    }
+    permits(&pace, 1).await;
     let started = Instant::now();
     let faster = async {
         tokio::time::sleep(Duration::from_secs(100)).await;
@@ -548,7 +550,7 @@ async fn another_speed_ends_a_wait_for_a_limit() {
     };
     tokio::join!(permits(&pace, 1), faster);
     let waited = started.elapsed().as_secs();
-    assert!((100..=140).contains(&waited), "{waited}");
+    assert!((150..=190).contains(&waited), "{waited}");
 }
 
 #[tokio::test(start_paused = true)]
@@ -572,15 +574,14 @@ async fn a_stop_ends_a_wait_and_a_repeated_question() {
 async fn a_short_limit_keeps_the_job_and_a_long_one_gives_it_back() {
     let fixture = Fixture::new();
     let pace = fixture.open();
-    // All 35 for ten minutes.
-    for _ in 0..35 {
-        permits(&pace, 1).await;
-        tokio::time::advance(Duration::from_secs(4)).await;
-    }
+    // All that may follow each other at once.
+    permits(&pace, POSTS_AT_ONCE as usize).await;
     let started = Instant::now();
     permits(&pace, 1).await;
-    assert!((500..=540).contains(&started.elapsed().as_secs()));
-    assert!(locked(&fixture.host.told)[0].starts_with("Shared pace: enough"));
+    assert!((30..=45).contains(&started.elapsed().as_secs()));
+    // That happens at every post, so it is shown and not told as news.
+    assert_eq!(locked(&fixture.host.rested).len(), 1);
+    assert!(locked(&fixture.host.told).is_empty());
     // Another computer uses up the rest of the hour.
     let other = fixture.server.another();
     let started = locked(&fixture.server.rules).started;
@@ -718,6 +719,7 @@ async fn an_update_or_a_429_ends_a_long_wait_down_the_list() {
 async fn an_update_ends_a_rest_before_the_next_post() {
     for (server, most) in [(false, 6), (true, 36)] {
         let fixture = Fixture::new();
+        fixture.rules().slow_down_lists();
         let pace = fixture.open();
         let (host, rules) = (fixture.host.clone(), fixture.server.rules.clone());
         let began = Arc::new(Mutex::new(None));
@@ -761,6 +763,7 @@ async fn an_update_ends_a_rest_before_the_next_post() {
 #[tokio::test(start_paused = true)]
 async fn developer_mode_ends_a_rest_before_the_next_post() {
     let fixture = Fixture::new();
+    fixture.rules().slow_down_lists();
     let pace = fixture.open();
     let rules = fixture.server.rules.clone();
     let began = Arc::new(Mutex::new(None));
@@ -830,6 +833,7 @@ async fn slow_pages_and_errors_make_the_next_question_a_sign() {
     for _ in 0..10 {
         pace.page_answered(Some(Duration::from_secs(9))).await;
     }
+    tokio::time::advance(Duration::from_secs(5 * 60)).await;
     permits(&pace, 2).await;
     let asks = |fixture: &Fixture| -> Vec<bool> {
         fixture

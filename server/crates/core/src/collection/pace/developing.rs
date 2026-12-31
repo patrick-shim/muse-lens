@@ -1,15 +1,15 @@
 //! Developer mode. For a short time the owner tries things out without the waits that spread the
-//! work over a day. What keeps the account from being refused stays: the limit of an hour, the
-//! slow factor and every wait after a 429. The first 429 ends it. Everything is counted as always,
+//! work over a day. What keeps the account from being refused stays: the limits of an hour and of
+//! three, the slow factor and every wait after a 429. The first 429 ends it. Everything is counted as always,
 //! so a day that was filled meanwhile is full afterwards.
 use super::*;
 use crate::{base::refusals::Refusal, contracts::web::DevelopingState};
 
 /// It ends by itself after this long, by the clock of the server.
 pub const DEVELOPING: i64 = 2 * 3_600;
-/// In an hour, for all computers together and whatever speed is chosen. After every hour above 200
-/// posts a 429 came.
-const POSTS_AN_HOUR: i64 = 150;
+/// In an hour and in three, for all computers together and whatever speed is chosen. The owner can
+/// begin it again and again, so the three hours are what ends a long run.
+const POSTS: [(i64, i64); 2] = [(3_600, 100), (10_800, 250)];
 /// About what the rows and rests of [`Speed::Fast`] leave of an hour. Without them nothing else
 /// would hold back the lists of several computers.
 const LISTS_AN_HOUR: i64 = 250;
@@ -51,8 +51,8 @@ impl LoginPace {
     pub(super) fn develops(&self, now: i64) -> bool {
         self.developing.is_some_and(|until| until > now)
     }
-    pub(super) fn posts_while_developing(&self) -> [(i64, i64); 1] {
-        [(3_600, (POSTS_AN_HOUR / self.factor).max(1))]
+    pub(super) fn posts_while_developing(&self) -> [(i64, i64); 2] {
+        POSTS.map(|(span, most)| (span, (most / self.factor).max(1)))
     }
     pub(super) fn lists_while_developing(&self) -> [(i64, i64); 1] {
         [(3_600, (LISTS_AN_HOUR / self.factor).max(1))]

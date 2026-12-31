@@ -190,7 +190,7 @@ async fn computers_share_one_pace() {
         }
     }
     let answers = questions.join_all().await;
-    let (_, limit) = Speed::Fast.stage().posts[0];
+    let limit = muselens_core::collection::pace::POSTS_AT_ONCE;
     let granted: Vec<_> = answers.iter().filter(|a| a.granted).collect();
     assert_eq!(granted.len() as i64, limit);
     for answer in granted {
@@ -198,7 +198,7 @@ async fn computers_share_one_pace() {
         assert!(answer.rest_in_seconds.unwrap() <= 50 * 60);
     }
     for answer in answers.iter().filter(|a| !a.granted) {
-        waits_for(answer, WaitReason::Limit, 640);
+        waits_for(answer, WaitReason::Limit, 49);
         PaceAnswer::decode(serde_json::to_value(answer).unwrap()).unwrap();
     }
     let stored = records(&pool).await;
@@ -211,7 +211,7 @@ async fn computers_share_one_pace() {
         .ask(computers[0], Uuid::new_v4(), &ask(shared, "nothing"))
         .await
         .unwrap();
-    waits_for(&answer, WaitReason::Limit, 640);
+    waits_for(&answer, WaitReason::Limit, 49);
 
     // Both computers met the same 429. It counts once, and all wait, whatever
     // login they have.
@@ -322,15 +322,15 @@ async fn computers_share_one_pace() {
     for _ in 0..2 {
         assert_eq!(speed(Speed::Fast).await.speed, Speed::Fast);
     }
-    for _ in 0..34 {
+    for _ in 0..4 {
         let answer = pace.ask(computer, Uuid::new_v4(), &page).await.unwrap();
         assert_eq!((answer.granted, answer.factor), (true, 1));
     }
     let now = speed(Speed::Normal).await;
     let answer = pace.ask(computer, Uuid::new_v4(), &page).await.unwrap();
-    waits_for(&answer, WaitReason::Limit, 640);
+    waits_for(&answer, WaitReason::Limit, 69);
     let used = now.used.last().unwrap();
-    assert_eq!((used.last_hour.posts, used.last_hour.lists), (35, 84));
+    assert_eq!((used.last_hour.posts, used.last_hour.lists), (5, 84));
     assert_eq!(used.busiest_hour, used.last_24_hours);
 
     // What was chosen with an earlier server keeps its 500 posts, and that one finds the
@@ -360,12 +360,9 @@ async fn computers_share_one_pace() {
         assert_eq!(stored(json!({"speed":before})).await, now);
     }
     assert_eq!(speed(Speed::Fast).await.speed, Speed::Fast);
-    // The day begins anew. The ten minutes and what was opened stay.
+    // The day begins anew. What was opened stays.
     let counted = library.speed().await.unwrap().counted.unwrap();
-    assert_eq!(
-        (counted.posts, counted.lists, counted.since),
-        (35, 84, None)
-    );
+    assert_eq!((counted.posts, counted.lists, counted.since), (5, 84, None));
     // Its group of ten seconds counts, so that nothing slips through.
     tokio::time::sleep(std::time::Duration::from_secs(11)).await;
     let anew = SpeedChange {
@@ -376,9 +373,9 @@ async fn computers_share_one_pace() {
     let counted = now.counted.unwrap();
     assert_eq!((counted.posts, counted.lists), (0, 0));
     assert!(counted.since.is_some());
-    assert_eq!(now.used[0].last_24_hours.posts, 35);
+    assert_eq!(now.used[0].last_24_hours.posts, 5);
     let answer = pace.ask(computer, Uuid::new_v4(), &page).await.unwrap();
-    waits_for(&answer, WaitReason::Limit, 640);
+    waits_for(&answer, WaitReason::Limit, 49);
     sqlx::query("DELETE FROM library.settings WHERE category='speed' AND name='counted'")
         .execute(&owner)
         .await
@@ -503,13 +500,12 @@ async fn apart(pool: &PgPool, pace: &PaceRepository, [mac, pc, _]: [Uuid; 3]) {
             .unwrap();
     let used = |posts: i64, at: i64| {
         let mut one = LoginPace::new(at).with(Speed::Fast, Hours::off(), Default::default());
-        for _ in 0..posts {
-            let question = (mac, Uuid::new_v4());
-            assert!(
-                one.ask(at, question, Wanted::Action, false, Report::default())
-                    .granted
-            );
-        }
+        let opened = Report {
+            by_hand: posts,
+            ..Report::default()
+        };
+        let question = (mac, Uuid::new_v4());
+        one.ask(at, question, Wanted::Nothing, false, opened);
         one
     };
     let refused = |mut one: LoginPace, at| {

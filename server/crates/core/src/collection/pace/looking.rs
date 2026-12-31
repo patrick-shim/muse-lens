@@ -55,6 +55,7 @@ impl LoginPace {
                 let limits = self.post_limits(gentler);
                 limited_until(self.actions.iter(), &limits[..2], now)
                     .max(self.day_until(gentler, now))
+                    .max(self.even_until(gentler, now))
             }
         };
         let limit = limit.map(|until| Wait {
@@ -105,6 +106,27 @@ impl LoginPace {
             change: self.change,
             round: self.round,
         }
+    }
+    /// When the next post is due, if not now. After a pause a few may follow each other at once.
+    /// What the owner opened by hand delays it no longer than that.
+    /// A group tells its posts apart by [`GROUP`] seconds only, so the last may be that much later.
+    fn even_until(&self, gentler: bool, now: i64) -> Option<i64> {
+        let (at_once, apart) = self.evenly(gentler);
+        let whole = at_once * apart;
+        let taken = self.actions.iter().fold(i64::MIN, |taken, (at, count)| {
+            (taken.max(*at) + count * apart).min(at + GROUP + whole)
+        });
+        Some(taken.saturating_sub(whole - apart)).filter(|until| *until > now)
+    }
+    /// So many posts at once, and then seconds from one to the next. The posts of three hours are
+    /// spread over the work in them, so that no limit is reached that ends the work for longer than
+    /// the rest after it.
+    pub(super) fn evenly(&self, gentler: bool) -> (i64, i64) {
+        let [(_, hour), (_, three), _] = self.post_limits(gentler);
+        let at_once = (POSTS_AT_ONCE / self.factor_for(gentler)).max(1);
+        let one_by_one = (hour.min(three / 3) - at_once).max(1);
+        let apart = WORK / one_by_one + i64::from(WORK % one_by_one > 0);
+        (at_once, apart.min(KEEP_JOB_WAIT))
     }
     /// When the posts of a day allow one more, if not now.
     pub(super) fn day_until(&self, gentler: bool, now: i64) -> Option<i64> {
@@ -167,8 +189,8 @@ impl LoginPace {
         }
     }
     /// What a [`WaitReason::Limit`] stands for, as long as it lasts: how much of it is left
-    /// does not tell. It is the one that the posts wait for longest. None for the limits of
-    /// ten minutes and an hour, and for the lists.
+    /// does not tell. It is the one that the posts wait for longest. None for the limits of an
+    /// hour and of three, and for the lists.
     pub fn limited(&self, wait: &Wait, now: i64) -> Option<Limited> {
         let until = wait.until.filter(|_| wait.reason == WaitReason::Limit)?;
         let day = self.day_until(self.speed == Speed::Slow, now);

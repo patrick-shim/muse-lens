@@ -719,13 +719,17 @@ from the next action on, also while one collects.
 
 | Limit for one login | Slow | Normal | Fast | Why |
 |---|---|---|---|---|
-| Posts in 10 minutes | 15 | 25 | 35 | Estimate, from the time that 100 posts may take |
-| Posts in an hour | 60 | 100 | 150 | Known from use: more than 200 posts in an hour are followed by a 429 |
-| Posts in 24 hours | 300 | 500 | 1,000 | The owner chose them. A 429 came mostly after 320 to 1,138 posts in 24 hours, and the best days without one had 508, 506, 426 and 397. So the hour and the ten minutes do not follow the day. All three days fit into eight hours of collecting |
+| Posts in an hour | 40 | 60 | 100 | Known from use: more than 200 posts in an hour are followed by a 429, and up to 151 were not enough to avoid one |
+| Posts in three hours | 110 | 170 | 250 | Two refusals with a known pace came after 425 and 402 posts in three hours. The most without one are 317. Only two cases, so an estimate |
+| Time between two posts | 89 seconds | 59 seconds | 39 seconds | The posts of three hours, spread over the work in them, so that they never end in a long wait |
+| Posts in 24 hours | 300 | 500 | 1,000 | The owner chose them. A 429 came mostly after 320 to 1,138 posts in 24 hours, and the best days without one had 508, 506, 426 and 397. Eight hours of collecting give about 280, 440 and 650 |
 | Lists in a row, then a rest without one | 42, 10 minutes | 70, 5 minutes | 84, 5 minutes | The owner chose 5 minutes after 1,000 posts. One list shows about 12, an estimate. Slow and fast follow from it |
 | Lists in 24 hours | 250 | 400 | 500 | Estimate. They do not follow the posts: one list shows about 12 of them |
-| About how long 100 posts take | 140 minutes | 60 minutes | 30 minutes | Simulation with 12 seconds for a post. Correct it with real runs |
+| About how long 100 posts take | 165 minutes | 105 minutes | 70 minutes | A third of the limit of three hours |
 
+- Posts come evenly, so that an hour is not used up in its first minutes and then waited out. After
+  a pause, and after posts with many photos, up to five may follow each other at once, or
+  what the slow factor leaves of the five. All computers together share this time between two posts.
 - A list that comes before the rest is over still belongs to the row before it. Posts do
   not count in it, and may be opened during this rest.
 - Slow is a slow factor of at least 2, so its lists wait longer too. The table shows its
@@ -758,7 +762,7 @@ not a protection: they never allow more than the limits, and nothing in them is 
 - They can be set aside until a time within two weeks, or once until they begin the next
   time. Then the division does not count either. Every limit stays.
 - The owner may also leave the posts of 24 hours unlimited until a time within one day
-  (`muselens app speed --no-day-limit-until`). The limits of ten minutes and an hour, the
+  (`muselens app speed --no-day-limit-until`). The limits of an hour and of three, the
   rests, the limits of lists and every wait after 429 stay, and a login that is slowed down
   keeps the limit of the day. It ends by itself. What was opened meanwhile counts then: no
   post is opened before fewer than the limit remain in the last 24 hours.
@@ -767,9 +771,10 @@ not a protection: they never allow more than the limits, and nothing in them is 
 **Developer mode.** To try things out, the owner may turn it on for two hours, on the settings
 screen of the server or with `muselens server dev-mode on`. It holds for all computers together.
 
-- Set aside: the hours, the limits of ten minutes and of 24 hours, the part that chosen profiles
+- Set aside: the hours, the time between two posts, the limit of 24 hours, the part that chosen profiles
   leave to others, the rest after 50 minutes and the rests between rows of lists.
-- Kept: 150 posts and 250 lists in an hour at every speed, both divided by the slow factor, and
+- Kept: 100 posts in an hour, 250 posts in three, also when it is turned on again, and 250 lists
+  in an hour at every speed, all divided by the slow factor, and
   every wait after a 429. The lists have a limit of their own then, as only their rests held them.
 - A 429 ends it at once. During the wait after one it cannot be turned on (`developing_waits`).
 - It ends two hours after it was last turned on, by the clock of the server, also over a new
@@ -1537,7 +1542,7 @@ Every value has one definition in `core`. Change one only with a test that shows
 | Wait after 429 | 8, 16, 24 hours, three resumes. The setting `limit_rest_hours` can only make them longer |
 | Lists | 200 rows at most |
 | Writer retry | 2 seconds, doubling to 60 seconds |
-| Shared pace | Normal: 25 posts in 10 minutes, 100 in an hour, 500 in 24 hours unless the owner set the day aside. 70 lists in a row, then 5 minutes without one, and 400 lists in 24 hours. Slow and fast as in the table of the shared pace. Divided by the slow factor and rounded down. 10 minutes of rest after 50 minutes. Factor 1 to 8, at least 4 after a 429 |
+| Shared pace | Normal: 60 posts in an hour, spread evenly, 170 in three hours, 500 in 24 hours unless the owner set the day aside. 70 lists in a row, then 5 minutes without one, and 400 lists in 24 hours. Slow and fast as in the table of the shared pace. Divided by the slow factor and rounded down. 10 minutes of rest after 50 minutes. Factor 1 to 8, at least 4 after a 429 |
 | After sleep | Noticed when the wall clock ran 30 seconds further than the other clock. Server asked after 2 seconds, doubling to 60 seconds, without an end |
 
 An operation of the archive writer is one `processing_tasks` row of kind `move`. Its
