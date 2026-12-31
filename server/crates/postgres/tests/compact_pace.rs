@@ -432,6 +432,10 @@ async fn computers_share_one_pace() {
     assert_eq!(ahead(mac, None).await, all);
     forget(&owner).await;
     // The owner takes back what a 429 left. The copies of the logins do not bring it back.
+    // Only a login that asked for something in the last day is among those of the owner's page.
+    let list = ask("71000000011", "list");
+    let answer = pace.ask(mac, Uuid::new_v4(), &list).await.unwrap();
+    assert!(answer.granted);
     let answer = pace
         .slow_down(mac, Uuid::new_v4(), &slow_down("71000000011", 0))
         .await

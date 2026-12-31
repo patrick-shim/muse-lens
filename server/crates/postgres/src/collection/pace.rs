@@ -407,24 +407,28 @@ pub(crate) async fn lift_slowdown(pool: &PgPool) -> Result<()> {
     Ok(())
 }
 /// Begin or end developer mode, for all computers from their next question on.
-pub(crate) async fn develop(pool: &PgPool, change: DevelopingChange, actor: &str) -> Result<()> {
+pub(crate) async fn develop(pool: &PgPool, change: DevelopingChange) -> Result<()> {
     let mut transaction = pool.begin().await.map_err(crate::database_error)?;
     begin_question(&mut transaction).await?;
     let now = clock(&mut *transaction).await?;
     let mut kept = kept(&mut transaction, now).await?;
-    match change {
-        DevelopingChange::Begin => kept.pace.develop(now)?,
+    let event = match change {
+        DevelopingChange::Begin => {
+            kept.pace.develop(now)?;
+            "developing_begun"
+        }
         DevelopingChange::End if kept.developing.is_none() => return Ok(()),
-        DevelopingChange::End => kept.pace.end_developing(),
-    }
+        DevelopingChange::End => {
+            kept.pace.end_developing();
+            "developing_ended_by_hand"
+        }
+    };
     kept.developing = kept.pace.developing();
     save(&mut transaction, None, &kept).await?;
     transaction.commit().await.map_err(crate::database_error)?;
     tracing::info!(
-        event = "developing_chosen",
-        on = kept.developing.is_some(),
+        event,
         stage = "speed",
-        actor,
         "The owner turned developer mode on or off"
     );
     Ok(())

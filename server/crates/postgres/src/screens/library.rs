@@ -168,7 +168,7 @@ impl LibraryOverview for LibraryRepository {
     async fn change_speed(&self, change: &SpeedChange, actor: &str) -> Result<SpeedState> {
         // First, as this alone may be refused, and then nothing is changed.
         if let Some(developing) = change.developing {
-            pace::develop(&self.pool, developing, actor).await?;
+            pace::develop(&self.pool, developing).await?;
         }
         // Two computers may change different parts of the hours at the same moment.
         let mut transaction = self.pool.begin().await.map_err(crate::database_error)?;
