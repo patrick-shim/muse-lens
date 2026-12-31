@@ -196,6 +196,7 @@ impl Harness {
             profiles: Arc::new(ProfileRepository::new(pool.clone())),
         });
         let library = web_v1::library_router(web_v1::AppLibrary {
+            faces: web_v1::FacesDrawn::default(),
             agents: state.agents.clone(),
             library: Arc::new(LibraryRepository::new(pool.clone())),
             captions: Arc::new(CaptionRepository::new(pool.clone())),

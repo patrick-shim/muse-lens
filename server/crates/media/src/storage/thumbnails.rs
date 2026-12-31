@@ -41,23 +41,39 @@ impl Size {
     }
     /// Never larger than the photo.
     fn fit(self, width: u32, height: u32) -> (u32, u32) {
-        let (short, long) = (width.min(height).max(1), width.max(height).max(1));
         let scale = match self {
-            Self::Small => {
-                (400.0 / f64::from(short)).min(f64::from(LONGEST_SMALL) / f64::from(long))
-            }
-            Self::Large => 1600.0 / f64::from(long),
-        }
-        .min(1.0);
-        let scaled = |side: u32| ((f64::from(side) * scale).round() as u32).max(1);
-        (scaled(width), scaled(height))
+            Self::Small => short(width, height, 400, LONGEST_SMALL),
+            Self::Large => 1600.0 / f64::from(width.max(height).max(1)),
+        };
+        scaled(width, height, scale)
     }
+}
+/// The scale that makes the shorter side `side`, and the longer one no more than `longest`.
+fn short(width: u32, height: u32, side: u32, longest: u32) -> f64 {
+    let (short, long) = (width.min(height).max(1), width.max(height).max(1));
+    (f64::from(side) / f64::from(short)).min(f64::from(longest) / f64::from(long))
+}
+fn scaled(width: u32, height: u32, scale: f64) -> (u32, u32) {
+    let side = |side: u32| ((f64::from(side) * scale.min(1.0)).round() as u32).max(1);
+    (side(width), side(height))
 }
 
 /// A JPEG of the photo in this size, upright and without anything but its pixels.
 pub fn smaller(payload: &[u8], size: Size) -> Result<Vec<u8>> {
+    drawn(payload, |width, height| size.fit(width, height))
+}
+
+/// Stands for a profile in a circle of up to 60 points, also on a screen with two or three pixels
+/// to a point. So small that all of them together go to a computer in a moment.
+pub fn face(payload: &[u8]) -> Result<Vec<u8>> {
+    drawn(payload, |width, height| {
+        scaled(width, height, short(width, height, 180, 540))
+    })
+}
+
+fn drawn(payload: &[u8], fit: impl Fn(u32, u32) -> (u32, u32)) -> Result<Vec<u8>> {
     let picture = picture::upright(payload)?;
-    let (width, height) = size.fit(picture.width(), picture.height());
+    let (width, height) = fit(picture.width(), picture.height());
     let picture = if (width, height) == (picture.width(), picture.height()) {
         picture
     } else {
@@ -213,6 +229,8 @@ mod tests {
         assert_eq!(made(&photo(300, 200), Size::Small), (300, 200));
         assert_eq!(made(&photo(4000, 500), Size::Small), (1600, 200));
         assert!(smaller(b"\xff\xd8broken", Size::Small).is_err());
+        assert_eq!(measured(&face(&photo(1440, 1800)).unwrap()), (180, 225));
+        assert_eq!(measured(&face(&photo(100, 90)).unwrap()), (100, 90));
     }
 
     #[test]

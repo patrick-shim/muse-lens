@@ -725,6 +725,38 @@ export type EventKind = "profile" | "progress";
 /** How often the turn of a set comes. */
 export type Every = "week" | "two_weeks" | "month";
 
+export interface Face {
+  /** Its number on this server. */
+  photo: number;
+  /** What it is, wherever it lies. An app keeps its picture by this. */
+  sha256: string;
+  username: string;
+}
+
+export interface FacePicture {
+  /** In Base64. */
+  jpeg: string;
+  photo: number;
+}
+
+/** Those that can be shown, in the order in which they were asked for. */
+export interface FacePictures {
+  pictures: FacePicture[];
+}
+
+/**
+ * `GET /api/v1/faces`: the photo that stands for each profile, the same on every computer. A
+ * profile without a photo in the archive is not among them.
+ */
+export interface Faces {
+  faces: Face[];
+}
+
+/** `POST /api/v1/faces/pictures`: small pictures of these photos, at most [`FACES_AT_ONCE`]. */
+export interface FacesWanted {
+  photos: number[];
+}
+
 export interface FileChange {
   /** Where a moved file was. */
   from?: string | null;

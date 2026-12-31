@@ -113,6 +113,7 @@ const COMMANDS: &[&str] = &[
     "photo-trial stop",
     "dropped",
     "dropped --profile fixture",
+    "faces",
     "auto-resume",
     "auto-resume on",
     "notify off",
@@ -229,6 +230,12 @@ async fn answer(request: Value, state: &str, stream: &mut (impl AsyncWriteExt + 
                 "profile":"fixture","folder":"Fixture","done":3,"total":350,
                 "ordered":{"order":"pause","state":if state == "cut" {"refused"} else {"done"},"words":"없는 일입니다."}});
             say(json!({"ok":true,"computers":[own, other]})).await;
+        }
+        "faces" => {
+            let face = |profile: &str, from: Option<&str>| json!({"profile":profile,"folder":"Fixture","from":from});
+            say(json!({"ok":true,"told":state != "old","faces":[
+                face("fixture", Some("server")), face("other", Some("computer")), face("third", None)]}))
+            .await;
         }
         "dropped" => {
             let photo = |profile: &str, score: f64| {
@@ -621,6 +628,25 @@ async fn a_setting_without_a_value_tells_how_it_is() {
     let (_, told) = app.run(true, "auto-minimize").await;
     assert_eq!(told.trim(), r#"{"minutes":3}"#);
     assert!(app.commands().is_empty(), "to look changes nothing");
+}
+
+#[tokio::test]
+async fn each_profile_says_where_its_picture_is_from() {
+    let (exit, text) = App::new("done").run(false, "faces").await;
+    assert_eq!(exit, Exit::Ok);
+    let [_, server, own, none] = text.lines().collect::<Vec<_>>()[..] else {
+        panic!("{text}")
+    };
+    assert!(server.contains("fixture (Fixture)") && server.contains("서버"));
+    assert!(own.contains("other") && own.contains("이 컴퓨터"));
+    assert!(none.contains("third") && none.contains("첫 글자"));
+    let (_, late) = App::new("old").run(false, "faces").await;
+    assert!(
+        late.contains("서버가 지금 사진을 주지 않았습니다"),
+        "{late}"
+    );
+    let (_, plain) = App::new("done").run(true, "faces").await;
+    assert!(plain.contains(r#""from":"server""#) && plain.contains(r#""told":true"#));
 }
 
 #[tokio::test]

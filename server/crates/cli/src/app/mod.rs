@@ -447,6 +447,7 @@ pub async fn run(arguments: AppArguments, out: &Out) -> Done {
             now(folder, "computers", "computers", watch::computers, out).await
         }
         Command::Computers { order: Some(wish) } => app.order(wish).await,
+        Command::Faces => faces(folder, out).await,
         Command::Health => {
             let view = app.view().await?;
             out.tell(&view["health"], || watch::health(&view["health"]));
@@ -516,6 +517,16 @@ async fn now(
 ) -> Done {
     let found = channel::ask(folder, json!({"ask": ask})).await?[answer].take();
     out.tell(&json!({answer: found}), || words(&found));
+    Ok(())
+}
+
+/// Where the pictures of the profiles are from.
+async fn faces(folder: &Path, out: &Out) -> Done {
+    let mut found = channel::ask(folder, json!({"ask": "faces"})).await?;
+    let (told, faces) = (found["told"].take(), found["faces"].take());
+    out.tell(&json!({"told": told, "faces": faces}), || {
+        watch::faces(&told, &faces)
+    });
     Ok(())
 }
 

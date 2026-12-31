@@ -94,7 +94,7 @@ await build({
     'captions/captions',
     'collecting/by-schedule', 'collecting/engine-backend', 'collecting/engine-view', 'collecting/in-turn', 'collecting/login-watch', 'collecting/no-network', 'collecting/outage', 'collecting/refusal', 'collecting/refusals', 'collecting/schedule', 'collecting/sign-in',
     'logs/log',
-    'photos/collections', 'photos/dropped', 'photos/judged', 'photos/photo-trial', 'photos/photos', 'photos/pictures',
+    'photos/collections', 'photos/dropped', 'photos/face-files', 'photos/faces', 'photos/judged', 'photos/photo-trial', 'photos/photos', 'photos/pictures',
     'requests/commands', 'requests/control', 'requests/requests',
     'server/app-settings', 'server/day-full', 'server/directory', 'server/health', 'server/library', 'server/versions',
     'upkeep/data-copy', 'upkeep/second-start', 'upkeep/start-refused',

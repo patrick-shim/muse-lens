@@ -2262,6 +2262,92 @@
       ],
       "type": "string"
     },
+    "Face": {
+      "properties": {
+        "photo": {
+          "description": "Its number on this server.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "sha256": {
+          "description": "What it is, wherever it lies. An app keeps its picture by this.",
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "username",
+        "photo",
+        "sha256"
+      ],
+      "type": "object"
+    },
+    "FacePicture": {
+      "properties": {
+        "jpeg": {
+          "description": "In Base64.",
+          "type": "string"
+        },
+        "photo": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "photo",
+        "jpeg"
+      ],
+      "type": "object"
+    },
+    "FacePictures": {
+      "description": "Those that can be shown, in the order in which they were asked for.",
+      "properties": {
+        "pictures": {
+          "items": {
+            "$ref": "#/$defs/FacePicture"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "pictures"
+      ],
+      "type": "object"
+    },
+    "Faces": {
+      "description": "`GET /api/v1/faces`: the photo that stands for each profile, the same on every computer. A\nprofile without a photo in the archive is not among them.",
+      "properties": {
+        "faces": {
+          "items": {
+            "$ref": "#/$defs/Face"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "faces"
+      ],
+      "type": "object"
+    },
+    "FacesWanted": {
+      "additionalProperties": false,
+      "description": "`POST /api/v1/faces/pictures`: small pictures of these photos, at most [`FACES_AT_ONCE`].",
+      "properties": {
+        "photos": {
+          "items": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "photos"
+      ],
+      "type": "object"
+    },
     "FileChange": {
       "properties": {
         "from": {

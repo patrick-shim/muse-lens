@@ -619,6 +619,94 @@ async fn apps_are_handed_kept_photos_only() {
     assert!(!sample(3000).await.contains(&photo));
 }
 
+/// Every computer shows the same photo for a profile, and it stays while new ones come in.
+#[tokio::test]
+#[ignore = "Requires explicit disconnected PostgreSQL 18 compact fixture socket"]
+async fn a_profile_has_its_clearest_photo_that_the_archive_holds_as_its_face() {
+    let _counted = COUNTED.lock().await;
+    let pool = fixture().await;
+    let library = LibraryRepository::new(pool.clone());
+    let archive: Uuid = sqlx::query_scalar(
+        "SELECT archive_uuid FROM library.storage_roots WHERE location_key='compact_fixture'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let post: i64 = sqlx::query_scalar(
+        "WITH owner AS (INSERT INTO library.profiles(username,enabled,settings_updated_at,created_at,updated_at)
+           VALUES('face.account',true,clock_timestamp(),'x','x') RETURNING id)
+         INSERT INTO library.posts(profile_id,shortcode,canonical_url,discovery_order,source,status,carousel_complete,
+           force_rescan,attempts,discovered_at,last_seen_at,updated_at)
+         SELECT id,'Face_1','x',1,'x','completed',true,false,1,'x','x','x' FROM owner RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let mut slide = 0;
+    let mut add = async |number: i64, clear: Option<f64>, status: &str| {
+        slide += 1;
+        let (photo, place) = photo(&pool, number, &format!("{number}.jpg")).await;
+        sqlx::query(
+            "UPDATE library.photo_locations SET verified_at='x',observed_byte_size=$2 WHERE id=$1",
+        )
+        .bind(place)
+        .bind(number)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO library.post_photos(post_id,slide_index,stable_key,kind,status,force_reprocess,attempts,
+               discovered_at,updated_at,file_id,detection_confidence) VALUES($1,$2,$2::text,'photo',$3,false,1,'x','x',$4,$5)",
+        )
+        .bind(post)
+        .bind(slide)
+        .bind(status)
+        .bind(photo)
+        .bind(clear)
+        .execute(&pool)
+        .await
+        .unwrap();
+        (photo, place)
+    };
+    let face = async || {
+        let faces = library.faces(archive).await.unwrap().faces;
+        let mut mine = faces
+            .into_iter()
+            .filter(|one| one.username == "face.account");
+        let face = mine.next();
+        assert_eq!(mine.next(), None);
+        face
+    };
+    assert_eq!(face().await, None);
+    // Of an older photo nobody knows how clear it is. It is better than none.
+    let (unknown, _) = add(890_001, None, "saved").await;
+    assert_eq!(face().await.unwrap().photo, unknown);
+    let (first, first_place) = add(890_002, Some(0.9), "saved").await;
+    let found = face().await.unwrap();
+    assert_eq!(found.photo, first);
+    let kept = library.kept_photo(archive, first).await.unwrap().unwrap();
+    assert_eq!(found.sha256, kept.identity.sha256);
+    add(890_003, Some(0.9), "saved").await;
+    add(890_004, Some(0.5), "saved").await;
+    add(890_005, Some(0.99), "filtered").await;
+    assert_eq!(face().await.unwrap().photo, first);
+    let (clearer, _) = add(890_006, Some(0.95), "saved").await;
+    assert_eq!(face().await.unwrap().photo, clearer);
+    // Once it is gone the next one takes its place.
+    for (place, photo) in [(None, clearer), (Some(first_place), first)] {
+        sqlx::query("UPDATE library.photo_locations SET absent_at=clock_timestamp() WHERE file_id=$1 AND coalesce($2,id)=id")
+            .bind(photo)
+            .bind(place)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_ne!(face().await.unwrap().photo, photo);
+    }
+    let away = library.faces(Uuid::new_v4()).await.unwrap_err();
+    assert_eq!(away.kind, ErrorKind::Unavailable);
+    pool.close().await;
+}
+
 #[tokio::test]
 #[ignore = "Requires explicit disconnected PostgreSQL 18 compact fixture socket"]
 async fn the_line_of_the_owner_is_kept_while_only_sure_photos_are_saved() {

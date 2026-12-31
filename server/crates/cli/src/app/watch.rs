@@ -273,6 +273,39 @@ pub(super) fn other_computer(computers: &Value, wanted: &str) -> Result<String, 
     }
 }
 
+/// Where the picture of each profile is from, and whether the server told all of its own.
+pub(super) fn faces(told: &Value, faces: &Value) -> String {
+    let from = |row: &Value| {
+        match row["from"].as_str() {
+            Some("server") => say!("The server"),
+            Some(_) => say!("This computer"),
+            None => say!("None, its first letter is shown"),
+        }
+        .to_owned()
+    };
+    let list = show::table(
+        &[(say!("Profile"), &profile), (say!("Picture from"), &from)],
+        faces.as_array().map_or(&[], Vec::as_slice),
+    );
+    if told == true {
+        return list;
+    }
+    let late = say!(
+        "The server did not give its pictures just now. It does not answer, or it is of an earlier version."
+    );
+    format!("{list}\n{late}")
+}
+
+/// Its name, with that of its folder when that is another.
+fn profile(row: &Value) -> String {
+    match (&row["folder"], &row["profile"]) {
+        (Value::String(folder), Value::String(name)) if folder != name => {
+            format!("{} ({})", show::clean(name), show::clean(folder))
+        }
+        (_, name) => text(name),
+    }
+}
+
 /// Each computer as the row on the collect screen shows it, in its words.
 pub(super) fn computers(computers: &Value) -> String {
     let name = |row: &Value| {
@@ -282,12 +315,6 @@ pub(super) fn computers(computers: &Value) -> String {
             ""
         };
         text(&row["name"]) + own
-    };
-    let profile = |row: &Value| match (&row["folder"], &row["profile"]) {
-        (Value::String(folder), Value::String(name)) if folder != name => {
-            format!("{} ({})", show::clean(name), show::clean(folder))
-        }
-        (_, name) => text(name),
     };
     let posts = |row: &Value| match (&row["done"], &row["total"]) {
         (_, Value::Null) => "-".to_owned(),

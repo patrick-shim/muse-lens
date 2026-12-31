@@ -17,6 +17,7 @@ import { Review } from '../photos/review';
 import { AppSettings, type AppSettingValues } from '../server/app-settings';
 import { Computers } from '../server/computers';
 import { Directory } from '../server/directory';
+import { Faces } from '../photos/faces';
 import { Health } from '../server/health';
 import { Library } from '../server/library';
 import { Telling } from '../server/telling';
@@ -93,6 +94,7 @@ export class EngineBackend {
   readonly #bySchedule: BySchedule;
   readonly #health: Health;
   readonly #computers: Computers;
+  readonly #faces: Faces;
   readonly #telling: Telling;
   readonly #others: OtherComputers;
   readonly #seen: () => boolean;
@@ -120,7 +122,7 @@ export class EngineBackend {
   /** Until when the last seen wait for a limit goes. */
   #limited: string | undefined;
 
-  constructor({ updater, ask = async () => ({ status: 0 }), askLibrary = async () => ({ status: 0 }), askVersion = async () => ({ status: 0 }), pictures, judged, dropped, trial, settings = new AppSettings(), own = new Own(), collections = new Collections(), network = () => true, seen = () => true, room = async () => true, report = async () => false, openServer = async () => undefined, ordered = (command) => this.command(command), logs, renewed = false }: Parts = {}) {
+  constructor({ updater, ask = async () => ({ status: 0 }), askLibrary = async () => ({ status: 0 }), askVersion = async () => ({ status: 0 }), pictures, faces, judged, dropped, trial, settings = new AppSettings(), own = new Own(), collections = new Collections(), network = () => true, seen = () => true, room = async () => true, report = async () => false, openServer = async () => undefined, ordered = (command) => this.command(command), logs, renewed = false }: Parts = {}) {
     this.#updater = updater;
     this.#versions = new ServerVersions(askVersion, () => {
       this.#updater?.server(this.#versions.now.serverBuild);
@@ -217,6 +219,7 @@ export class EngineBackend {
       this.#others.follow();
       this.#emit();
     });
+    this.#faces = new Faces(faces, askLibrary, changed);
     const can = (feature: Feature) => this.#versions.now.can?.includes(feature) ?? false;
     this.#others = new OtherComputers({
       ask: askLibrary,
@@ -289,6 +292,7 @@ export class EngineBackend {
       captions: this.#captions,
       network,
       pictures,
+      faces: this.#faces,
       judged,
       dropped,
       trial,
@@ -330,6 +334,7 @@ export class EngineBackend {
       void this.#schedule.begin();
       this.#health.again();
       this.#computers.again();
+      this.#faces.again();
       this.#telling.again();
       this.#own.change({ left: undefined });
       this.#versions.begin();
@@ -375,6 +380,7 @@ export class EngineBackend {
       this.#captions.follow();
       void this.#library.look();
       void this.#bySchedule.look();
+      if (this.#seen()) this.#faces.look();
       // Another computer or the administrator may have changed the settings.
       if (this.#versions.look()) void this.#settings.sync();
     }
@@ -385,6 +391,15 @@ export class EngineBackend {
   async computers() {
     if (this.host?.controller.enrolled) await this.#computers.now();
     return this.view().computers;
+  }
+
+  /** Where the picture of each profile is from, after the server was asked for new ones. */
+  async faces() {
+    const told = this.#phase === 'ready' && (await this.#faces.now());
+    if (!this.#directory.profiles) await this.#directory.read();
+    const [server, own] = [this.#faces.over(), this.#pictures?.faces() ?? {}];
+    const from = (name: string) => (server[name] ? 'server' : own[name] ? 'computer' : null);
+    return { told, faces: (this.#directory.profiles ?? []).map(({ username, folder }) => ({ profile: username, folder, from: from(username) })) };
   }
 
   /** Something the owner should know, shown inside the window. */
