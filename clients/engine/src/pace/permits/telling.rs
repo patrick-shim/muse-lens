@@ -74,7 +74,7 @@ impl Pace {
             Some(round) => round,
             None => {
                 let (answer, _) = self
-                    .report(stored, login, Wanted::Nothing, false, cancel)
+                    .report(stored, login, Question::of(Wanted::Nothing, false), cancel)
                     .await?;
                 answer.round
             }
@@ -114,8 +114,7 @@ impl Pace {
         &self,
         stored: &mut Stored,
         login: &Current,
-        wants: Wanted,
-        gentler: bool,
+        question: Question,
         cancel: &Cancellation,
     ) -> Result<(PaceAnswer, Sent)> {
         let known = stored.logins.entry(login.mark.clone()).or_default();
@@ -123,12 +122,13 @@ impl Pace {
         let requests = known.requests.min(MOST_REQUESTS);
         let request = PaceAskRequest {
             login: login.number.clone(),
-            wants,
-            gentler,
+            wants: question.wants,
+            gentler: question.gentler,
             by_hand: by_hand as i64,
             requests: requests as i64,
             sign_since_change: known.sign,
             progress_since_round: known.progress.then_some(known.round),
+            long_list: question.long_list,
         };
         let key = Uuid::new_v4();
         let (answer, sent) = self

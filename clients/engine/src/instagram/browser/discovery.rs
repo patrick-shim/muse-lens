@@ -72,5 +72,7 @@ pub(crate) struct PassClosure {
     pub(crate) coverage_incomplete: bool,
 }
 
+#[cfg(test)]
+mod several;
 #[cfg(all(test, unix))]
 mod tests;

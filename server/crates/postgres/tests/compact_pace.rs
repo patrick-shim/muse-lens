@@ -415,6 +415,20 @@ async fn computers_share_one_pace() {
     // The suites after this one use the same database at any time of the day.
     assert!(!hours(false, vec![window]).await.hours.on);
     forget(&owner).await;
+    // What a long list still needs is kept for the next question of another computer.
+    let ahead = async |computer, long_list: Option<i64>| {
+        let question = PaceAskRequest {
+            long_list,
+            ..ask("71000000010", "nothing")
+        };
+        let answer = pace.ask(computer, Uuid::new_v4(), &question).await.unwrap();
+        answer.lists_ahead.unwrap()[0].lists
+    };
+    let [mac, pc, _] = computers;
+    let all = ahead(mac, Some(80)).await;
+    assert_eq!(ahead(pc, None).await, all - 80);
+    assert_eq!(ahead(mac, None).await, all);
+    forget(&owner).await;
     apart(&pool, &pace, computers).await;
     forget(&owner).await;
     pool.close().await;

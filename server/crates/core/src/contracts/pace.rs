@@ -105,6 +105,10 @@ pub struct PaceAskRequest {
     /// Real progress was made since this `round`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress_since_round: Option<i64>,
+    /// Only with nothing wanted: a long list is about to begin, and after so many lists it shows
+    /// something new. Only for a server that answered with `keeps_long_lists`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub long_list: Option<i64>,
 }
 impl Validate for PaceAskRequest {
     const NAME: &'static str = "PaceAskRequest";
@@ -170,6 +174,9 @@ pub struct PaceAnswer {
     /// Only for an app that wanted nothing: when a list may be read, and how far it gets then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lists_ahead: Option<Vec<ListsAhead>>,
+    /// With `lists_ahead`: a question may have a `long_list`. The server of 0.00.95 refuses it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keeps_long_lists: Option<bool>,
 }
 /// From then on so many lists may be read, one after the other, without a wait of over an hour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
