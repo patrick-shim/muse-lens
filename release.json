@@ -15,13 +15,19 @@
       "사진이 화면의 페이지에서 나와 끊기지 않고 단계를 따라 흐릅니다.",
       "이어서 받는 수집의 포스트 수가 처음부터 바르게 올라갑니다.",
       "다른 컴퓨터가 막혀 함께 쉬는 때에는 그렇다고 알려 줍니다.",
-      "포스트 사이의 짧은 쉼은 화면에만 보이고 기록에는 남기지 않습니다."
+      "포스트 사이의 짧은 쉼은 화면에만 보이고 기록에는 남기지 않습니다.",
+      "사진 한 장을 받지 못하면 그 포스트만 나중으로 미루고 나머지를 이어서 받습니다.",
+      "인스타그램이 세 번 거절해 멈춘 수집은 직접 누를 때만 다시 시작합니다.",
+      "전체 코드를 점검하며 찾은 작은 버그들을 고쳤습니다."
     ],
     "notes_en": [
       "Photos come out of the page and float through the stages without a halt.",
       "Work that goes on counts its posts correctly from the start.",
       "When this computer rests because another one was refused, it says so.",
-      "The short wait between two posts is shown on the screen and no longer fills the history."
+      "The short wait between two posts is shown on the screen and no longer fills the history.",
+      "When one photo cannot be downloaded, only its post is left for later and the rest goes on.",
+      "Collecting that stopped after three refusals starts again only when you press it.",
+      "Small bugs found in a check of the whole code are fixed."
     ]
   },
   "server": {
@@ -34,12 +40,14 @@
     "notes": [
       "3시간 한도가 생기고 포스트를 고르게 받습니다. 보통은 한 시간 60개, 3시간 170개, 하루 500개입니다.",
       "이어서 받는 앱에 이미 끝난 포스트를 알려, 포스트 수가 멈춰 보이지 않습니다.",
-      "한 컴퓨터가 막혀 모두 쉬는 동안에는 하루 한도가 아니라 그것을 까닭으로 보여 줍니다."
+      "한 컴퓨터가 막혀 모두 쉬는 동안에는 하루 한도가 아니라 그것을 까닭으로 보여 줍니다.",
+      "저장하지 못한 사진을 다시 받고, 다 받은 포스트를 다시 열지 않습니다."
     ],
     "notes_en": [
       "There is a limit of three hours, and posts come evenly. Normal is 60 in an hour, 170 in three and 500 in a day.",
       "An app that goes on is told which posts are finished, so the count no longer seems to stand still.",
-      "While all computers rest because one was refused, that is shown as the reason, not the limit of the day."
+      "While all computers rest because one was refused, that is shown as the reason, not the limit of the day.",
+      "Photos that could not be stored are tried again, and posts that are complete are not opened again."
     ]
   },
   "database": {
