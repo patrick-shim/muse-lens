@@ -113,6 +113,7 @@ const COMMANDS: &[&str] = &[
     "photo-trial stop",
     "dropped",
     "dropped --profile fixture",
+    "faces",
     "auto-resume",
     "auto-resume on",
     "notify off",
@@ -162,9 +163,9 @@ fn view(state: &str) -> Value {
             "refusal":{"at":1_700_000_000_000_i64,"source":"page","said":"Please wait"}},
             "schedule":{"most":5,"now":"2026-01-31T04:00:00Z","busy":false,"others":[{"set":2,"computer":"old","name":"Old","removed":false,"silent":true,"away":true,"every":"week","profiles":[],"due_at":"2026-01-30T15:00:00Z","due":false,"late":false}],"sets":3,"own":{"set":1,"computer":"x","name":"Mac","removed":false,
                 "every":"two_weeks","profiles":[{"id":7,"username":"fixture","left":true}],"due_at":"2026-01-30T15:00:00Z","due":true,"late":false}},
-            "speed":{"speed":"normal","busy":false,"lowered":{"posts_a_day":75,"refused":true},"posts_from":"2026-01-31T04:00:00Z","hours":{"on":true,"windows":[{"from":600,"to":780}],"opens_at":"2026-01-31T04:00:00Z"},"used":[{"last_hour":{"posts":1,"lists":2},
+            "speed":{"speed":"normal","busy":false,"lowered":{"posts_a_day":125,"refused":true},"posts_from":"2026-01-31T04:00:00Z","hours":{"on":true,"windows":[{"from":600,"to":780}],"opens_at":"2026-01-31T04:00:00Z"},"used":[{"last_hour":{"posts":1,"lists":2},
                 "last_24_hours":{"posts":3,"lists":4},"busiest_hour":{"posts":5,"lists":6}}],
-                "offers":[{"speed":"normal","minutes_for_100_posts":30,"posts_a_day":300}]},
+                "offers":[{"speed":"normal","minutes_for_100_posts":60,"posts_a_day":500}]},
         "logs":{"on":true,"state":"sent","level":"info","keep_mb":20,"waiting_bytes":0,"lost":0},
         "settings":{"autoResume":true,"autoMinimize":3,"theme":"dark","language":"ko"},
         "trial":{"state":"ended"},"choice":{"choice":"any_trace","judged":{"all":3,"any_trace":2,"person":1}},
@@ -229,6 +230,12 @@ async fn answer(request: Value, state: &str, stream: &mut (impl AsyncWriteExt + 
                 "profile":"fixture","folder":"Fixture","done":3,"total":350,
                 "ordered":{"order":"pause","state":if state == "cut" {"refused"} else {"done"},"words":"없는 일입니다."}});
             say(json!({"ok":true,"computers":[own, other]})).await;
+        }
+        "faces" => {
+            let face = |profile: &str, from: Option<&str>| json!({"profile":profile,"folder":"Fixture","from":from});
+            say(json!({"ok":true,"told":state != "old","faces":[
+                face("fixture", Some("server")), face("other", Some("computer")), face("third", None)]}))
+            .await;
         }
         "dropped" => {
             let photo = |profile: &str, score: f64| {
@@ -621,6 +628,25 @@ async fn a_setting_without_a_value_tells_how_it_is() {
     let (_, told) = app.run(true, "auto-minimize").await;
     assert_eq!(told.trim(), r#"{"minutes":3}"#);
     assert!(app.commands().is_empty(), "to look changes nothing");
+}
+
+#[tokio::test]
+async fn each_profile_says_where_its_picture_is_from() {
+    let (exit, text) = App::new("done").run(false, "faces").await;
+    assert_eq!(exit, Exit::Ok);
+    let [_, server, own, none] = text.lines().collect::<Vec<_>>()[..] else {
+        panic!("{text}")
+    };
+    assert!(server.contains("fixture (Fixture)") && server.contains("서버"));
+    assert!(own.contains("other") && own.contains("이 컴퓨터"));
+    assert!(none.contains("third") && none.contains("첫 글자"));
+    let (_, late) = App::new("old").run(false, "faces").await;
+    assert!(
+        late.contains("서버가 지금 사진을 주지 않았습니다"),
+        "{late}"
+    );
+    let (_, plain) = App::new("done").run(true, "faces").await;
+    assert!(plain.contains(r#""from":"server""#) && plain.contains(r#""told":true"#));
 }
 
 #[tokio::test]

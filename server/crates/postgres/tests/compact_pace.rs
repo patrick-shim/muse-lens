@@ -1,6 +1,6 @@
 //! The shared pace on the disconnected compact fixture, with invented logins only.
 use muselens_core::{
-    base::hours::Window,
+    base::hours::{Hours, Window},
     collection::pace::Speed,
     contracts::web::{CountChange, FreeChange, HoursChange, SpeedChange},
     services::web_views::LibraryOverview,
@@ -163,7 +163,15 @@ async fn computers_share_one_pace() {
         };
         library.change_speed(&change, "fixture").await.unwrap()
     };
-    let first = library.speed().await.unwrap().hours;
+    let first = library.speed().await.unwrap();
+    // The owner chose nothing yet.
+    assert_eq!(first.speed, Speed::Normal);
+    let fast = SpeedChange {
+        speed: Some(Speed::Fast),
+        ..SpeedChange::default()
+    };
+    library.change_speed(&fast, "fixture").await.unwrap();
+    let first = first.hours;
     assert!(!first.on && first.windows.len() == 2);
     assert_eq!(hours(false, first.windows).await.hours.opens_at, None);
 
@@ -341,10 +349,10 @@ async fn computers_share_one_pace() {
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(here, json!({"stage":"normal","speed":"slow"}));
+    assert_eq!(here, json!({"stage":"normal","speed":"normal"}));
     for (before, now) in [
-        ("normal", Speed::Fast),
-        ("fast", Speed::Fast),
+        ("normal", Speed::Normal),
+        ("fast", Speed::Normal),
         ("slow", Speed::Slow),
     ] {
         assert_eq!(stored(json!({"speed":before})).await, now);
@@ -420,7 +428,7 @@ async fn apart(pool: &PgPool, pace: &PaceRepository, [mac, pc, _]: [Uuid; 3]) {
             .await
             .unwrap();
     let used = |posts: i64, at: i64| {
-        let mut one = LoginPace::new(at);
+        let mut one = LoginPace::new(at).with(Speed::Fast, Hours::off(), Default::default());
         for _ in 0..posts {
             let question = (mac, Uuid::new_v4());
             assert!(

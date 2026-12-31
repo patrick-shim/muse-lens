@@ -70,12 +70,14 @@ export async function startServer({ folder, name, image, port, profiles, muselen
       // It works without its key too, and nothing else here would tell that nothing is encrypted.
       if (await server.told('server_key_unusable')) throw new Error('the server has no key to encrypt with');
     },
-    /** The rules that a new server begins with, put into use as its owner does. */
+    /** The rules that a new server begins with, put into use as its owner does, and the speed with the
+     *  highest limits, so that a scenario waits only for what it is about. */
     async rules() {
       const file = join(folder, 'rules.json');
       writeFileSync(file, JSON.stringify(await server.ask('config', 'show')));
       const { revision_no } = await server.ask('config', 'create', file, '--note', 'soak');
       await server.ask('config', 'activate', String(revision_no));
+      await server.ask('speed', 'fast');
     },
     /** Ends it in the middle of everything, as a power cut does, and starts it again after `seconds`. */
     async kill() { server.wasCut = true; await docker('kill', container); },
@@ -168,6 +170,11 @@ export async function startServer({ folder, name, image, port, profiles, muselen
       await docker('exec', name, 'psql', '-XqAt', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'muselens_db', '-c',
         `UPDATE library.settings SET document=(SELECT jsonb_object_agg(key, value || jsonb_build_object('due', extract(epoch FROM clock_timestamp())::bigint)) FROM jsonb_each(document))
            WHERE category='chosen' AND name='plans' AND active`);
+    },
+    /** The posts that a day may have at the owner's speed. */
+    async aDay() {
+      const { offers, speed } = await server.ask('speed');
+      return offers.find((offer) => offer.speed === speed).posts_a_day;
     },
     /** As if the owner's login had opened so many posts just now or so many hours ago, also right
      *  after hours that passed at once. Only while the app is closed. */

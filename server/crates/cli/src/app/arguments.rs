@@ -232,6 +232,9 @@ pub(super) enum Command {
         #[command(subcommand)]
         order: Option<Order>,
     },
+    /// Where the picture of each profile is from: the server, which gives every computer the
+    /// same, or this computer. It fetches new ones from the server first
+    Faces,
     /// How the server, the database, the NAS, the backup and the captions are, and problems
     /// to know about
     Health,

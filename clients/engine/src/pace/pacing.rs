@@ -220,6 +220,14 @@ impl ActionPacing {
             Ok(Permit(None))
         }
     }
+    /// Before a list is read whose first so many loads show nothing new.
+    pub(crate) async fn list_fits(&self, loads: i64, cancel: &Cancellation) -> Result<()> {
+        let Some(shared) = &self.shared else {
+            return Ok(());
+        };
+        let fits = shared.pace.list_fits(loads, shared.gentler, cancel).await;
+        fits.map_err(|error| error.of_lists())
+    }
     /// Slides and photos may go on without a question.
     pub(crate) fn at_work(&self) -> bool {
         self.pace().is_none_or(|pace| pace.at_work())

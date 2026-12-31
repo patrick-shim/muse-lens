@@ -717,7 +717,7 @@
         "canonical_readiness",
         "native_media_unavailable",
         "missing_post_owner",
-        "header_owner_missing",
+        "author_row_not_read", "author_row_two_names", "author_row_name_and_count", "author_row_sponsored", "author_row_several_names", "author_row_tall", "author_row_pictures", "author_row_place", "author_row_other_form", "permalink_of_profile", "permalink_of_another", "header_owner_missing",
         "association_missing",
         "association_not_ready",
         "missing_publication_timestamp",

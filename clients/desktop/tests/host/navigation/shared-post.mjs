@@ -450,6 +450,12 @@ export async function sharedPost(world, shared) {
     }
     if (positive) {
       assert.equal((await mediaFacts(null, 'loading_fixture')).kind, 'loading', name);
+      // The second author opened directly: refused, and the log can tell what the row looks like.
+      const direct = JSON.parse(await invoke('evaluate', {
+        script: `InstagramProbe.transportWorklistMedia(${JSON.stringify(shortcode)},'loading_fixture')`,
+      }));
+      assert.equal(direct.diagnostic.reason, 'split_owner_row', name);
+      assert.deepEqual(direct.diagnostic.shape, ['permalink_of_another', 'author_row_two_names'], name);
       assert.equal(
         (await mediaFacts({ ...association, published_at_utc: '2025-01-01T00:00:00.000Z' }))
           .kind,

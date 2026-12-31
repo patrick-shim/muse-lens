@@ -55,6 +55,7 @@ muselens app logs --follow             # once they arrive in the central log: wa
 muselens app logs --job JOB            # one job, with the number that the server has for it
 source <(muselens completions zsh)     # Tab writes the rest of a command; also bash, fish, powershell
 muselens app computers                 # what each connected computer collects, and how far it is
+muselens app faces                     # where the picture of each profile is from: the server, this computer or nowhere
 muselens app machine                   # what the ticker below the menu tells of this computer
 muselens app photo-trial start --count 500 --wait   # judges saved photos on this computer
 muselens app photo-trial show --from 0.2            # what that line would save
@@ -130,6 +131,7 @@ packagers lie in `clients/{mac,windows}` (`DesktopClient/scripts/package.mjs`,
 | `src/main/base/machine.ts` | How busy the computer is, for the ticker below the menu: the engine measures (`machine`), only while the window shows |
 | `src/main/server/directory.ts` | The profiles of the server: held list, changes through the engine (`--profile-request`) |
 | `src/main/server/computers.ts`, `src/shared/computers.ts` | What each connected computer collects, for the row on the collect screen: asked every 20 seconds while the window shows, and by `muselens app computers`. A server from before this has no answer, and the screen is as it was |
+| `src/main/photos/faces.ts`, `src/main/photos/face-files.ts` | The picture in the circle of each profile. The server chooses the photo, so every computer shows the same one: asked every hour while the window shows, and by `muselens app faces`. Each picture is fetched once and kept in `profile-faces`. A profile that the server has no photo of, or a server from before this, leaves the photo of this computer, and else the first letter |
 | `src/main/window/presence.ts` | Whether the window is open: only the owner opens it, and it is minimized after a time without use. What the app and its pages do is no use |
 | `src/main/window/server-screens.ts` | The screens of the server in a window of their own: only with the key that the server vouched for just before, without anything of the app, and leading nowhere else. A server from before this, or one that went back to such a version, opens in the browser |
 | `src/main/main.ts` | The app from its first line on, step by step. The steps are in `src/main/startup/` |

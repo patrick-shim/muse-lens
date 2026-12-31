@@ -43,9 +43,7 @@ export async function run({ site, app, another, server, accounts, tell }) {
   await Promise.all(both.map((each) => each.quit()));
   publish();
   await server.restedFor(25);
-  const { offers, speed } = await server.ask('speed');
-  const most = offers.find((offer) => offer.speed === speed).posts_a_day;
-  await server.opened(most - LEFT, 2);
+  await server.opened((await server.aDay()) - LEFT, 2);
   await server.chosenDayComes();
   const asked = site.asked.length;
   await app.start();

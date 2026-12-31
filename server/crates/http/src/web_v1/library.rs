@@ -2,7 +2,11 @@
 //! and which photos are saved. It comes in with the key of its computer. An app never opens
 //! the archive itself: a photo of it goes out here, after the server has checked its bytes.
 //! The computers that write captions get their work here too.
-use super::{ApiError, ApiResult, profiles::body};
+use super::{
+    ApiError, ApiResult,
+    faces::{self, FacesDrawn},
+    profiles::body,
+};
 use crate::{api::authenticated, base::updates::Updates};
 use axum::{
     Json, Router,
@@ -44,6 +48,9 @@ pub struct Originals {
     turns: Arc<Semaphore>,
 }
 impl Originals {
+    pub(super) fn archive(&self) -> Uuid {
+        self.files.archive_uuid
+    }
     pub fn new(files: FilesystemArchive) -> Self {
         Self {
             files: Arc::new(files),
@@ -98,11 +105,16 @@ pub struct AppLibrary {
     pub updates: Updates,
     /// `None`: this process has no archive.
     pub originals: Option<Originals>,
+    pub faces: FacesDrawn,
 }
 
 impl AppLibrary {
     /// The number of the computer that asks.
-    async fn computer(&self, headers: &HeaderMap, mode: AuthenticationMode) -> ApiResult<Uuid> {
+    pub(super) async fn computer(
+        &self,
+        headers: &HeaderMap,
+        mode: AuthenticationMode,
+    ) -> ApiResult<Uuid> {
         let agent = authenticated(self.agents.as_ref(), headers, None, mode).await?;
         Ok(agent.id)
     }
@@ -114,7 +126,7 @@ impl AppLibrary {
             .then_some(())
             .ok_or_else(|| Error::unavailable("The server is about to be updated."))
     }
-    fn originals(&self) -> muselens_core::Result<&Originals> {
+    pub(super) fn originals(&self) -> muselens_core::Result<&Originals> {
         self.originals
             .as_ref()
             .ok_or_else(|| Error::unavailable("This server has no photo archive."))
@@ -134,6 +146,8 @@ pub fn library_router(state: AppLibrary) -> Router {
         .route("/api/v1/speed", get(speed).put(change_speed))
         .route("/api/v1/photos/sample", get(sample))
         .route("/api/v1/photos/{id}/file", get(file))
+        .route("/api/v1/faces", get(faces::list))
+        .route("/api/v1/faces/pictures", post(faces::pictures))
         .with_state(state)
 }
 
@@ -189,7 +203,7 @@ async fn waiting(
     let computer = app.computer(&headers, AuthenticationMode::ReadOnly).await?;
     let Query(query) = query.map_err(|_| Error::invalid("The page of photos is not known."))?;
     app.admits_captions().await?;
-    let archive = app.originals()?.files.archive_uuid;
+    let archive = app.originals()?.archive();
     let photos = app
         .captions
         .waiting(computer, archive, query.before)
@@ -307,7 +321,7 @@ async fn sample(
         .map(|query| query.count)
         .filter(|count| (1..=LARGEST_SAMPLE).contains(count))
         .ok_or_else(|| Error::invalid("The number of photos is out of range."))?;
-    let archive = app.originals()?.files.archive_uuid;
+    let archive = app.originals()?.archive();
     Ok(Json(app.library.photo_sample(archive, count).await?))
 }
 
@@ -322,7 +336,7 @@ async fn file(
     let originals = app.originals()?;
     let photo = app
         .library
-        .kept_photo(originals.files.archive_uuid, id)
+        .kept_photo(originals.archive(), id)
         .await?
         .ok_or_else(missing)?;
     let sha256 = photo.identity.sha256.clone();

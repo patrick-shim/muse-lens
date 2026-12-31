@@ -532,3 +532,59 @@ async fn a_post_that_shows_its_author_a_little_later_is_not_looked_for_in_the_li
         }
     }
 }
+
+#[tokio::test]
+async fn the_log_tells_what_the_row_of_an_unproven_author_looks_like() {
+    for (shape, known) in [
+        (
+            json!(["permalink_of_another", "author_row_two_names"]),
+            true,
+        ),
+        (json!(["PrivateName"]), false),
+        (json!("author_row_tall"), false),
+    ] {
+        let words = shape.clone();
+        let driver = Driver::new(move |request| {
+            if request["op"] == "navigate" {
+                let on_post = request["args"]["url"].as_str().unwrap().contains("/p/");
+                return Some(if on_post {
+                    Reply::text("started")
+                } else {
+                    Reply::timeout()
+                });
+            }
+            let script = request["args"]["script"].as_str().unwrap_or("");
+            if script == *scripts::STATUS {
+                return Some(Reply::json(status("/p/Target/")));
+            }
+            if script == scripts::worklist_media(PROFILE, "Target").unwrap() {
+                return Some(Reply::json(
+                    json!({"kind":"loading","reason":"native_media_unavailable",
+                        "diagnostic":{"stage":"active_scope","reason":"split_owner_row","shape":words}}),
+                ));
+            }
+            (request["op"] == "evaluate").then(Reply::timeout)
+        });
+        let mut browser = Browser::begin(driver.pipe.clone(), settings(), Cancellation::default())
+            .await
+            .unwrap();
+        let error = browser
+            .open_worklist_post(workflow::WorklistPost::fixture("Target", PROFILE))
+            .await
+            .unwrap_err();
+        // Words that nobody fixed are refused before they can reach the log.
+        assert_eq!(error.kind == Kind::Protocol, !known, "{shape}");
+        if known {
+            for word in shape.as_array().unwrap() {
+                assert!(driver.warned(word.as_str().unwrap()).await, "{word}");
+            }
+        }
+    }
+    for word in AUTHOR_ROW_SHAPES {
+        assert_eq!(crate::base::trace::reason(word), *word);
+        assert!(
+            crate::base::host_files::BROWSER_PROBE.contains(&format!("\"{word}\"")),
+            "{word}"
+        );
+    }
+}

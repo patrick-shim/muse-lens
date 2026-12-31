@@ -244,3 +244,39 @@ pub const LOWEST_LINE: f64 = 0.01;
 pub struct PhotoSample {
     pub photos: Vec<i64>,
 }
+
+/// `GET /api/v1/faces`: the photo that stands for each profile, the same on every computer. A
+/// profile without a photo in the archive is not among them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Faces {
+    pub faces: Vec<Face>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Face {
+    pub username: String,
+    /// Its number on this server.
+    pub photo: i64,
+    /// What it is, wherever it lies. An app keeps its picture by this.
+    pub sha256: String,
+}
+
+/// More pictures are asked for one after the other, so that no answer takes long.
+pub const FACES_AT_ONCE: usize = 8;
+
+/// `POST /api/v1/faces/pictures`: small pictures of these photos, at most [`FACES_AT_ONCE`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FacesWanted {
+    pub photos: Vec<i64>,
+}
+/// Those that can be shown, in the order in which they were asked for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FacePictures {
+    pub pictures: Vec<FacePicture>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FacePicture {
+    pub photo: i64,
+    /// In Base64.
+    pub jpeg: String,
+}

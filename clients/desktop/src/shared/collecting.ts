@@ -253,7 +253,7 @@ function notices(view: AppView, now: number): ScreenNotice[] {
   const { run, engine, mismatch } = view;
   const why = run.situation && situation(run.situation, run.until === undefined ? undefined : new Date(run.until));
   const trouble = situation(engine.trouble ?? 'server_lost');
-  const away = engine.connection === 'problem' || engine.connection === 'unread';
+  const away = engine.connection === 'problem' || engine.connection === 'unread' || (engine.connection === 'checking' && !!engine.trouble);
   const { doing, title: unserved } = situation(engine.captions?.no_server || 'captions_no_server');
   const left = engine.photos.uncaptioned ?? 0;
   // Told before the work is refused. What only the settings lack is told there.

@@ -24,7 +24,7 @@ export async function run({ site, app, server, account, tell }) {
   const opens = (minute() + 180) % 1440;
   const limits = {
     hours: [() => app.ask(['hours', '--on', '--windows', opens < 1380 ? `${clock(opens)}-${clock(opens + 60)}` : '10:00-11:00']), () => app.ask(['hours', '--off'])],
-    pace_day: [() => server.opened(500), () => server.restedFor(25)],
+    pace_day: [async () => server.opened(await server.aDay()), () => server.restedFor(25)],
     too_many_requests: [() => void (site.tooMany = true), async () => { site.tooMany = false; await server.restedFor(25, true); }],
   };
   const failed = [];

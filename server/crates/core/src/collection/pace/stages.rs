@@ -4,9 +4,9 @@ use crate::contracts::pace::{Lowered, Speed};
 
 /// Seconds, and how much may be done in them.
 pub type Limits = [(i64, i64); 3];
-/// What one of the speeds allows, as the owner chose the days: 100, 300 and 500 posts. In the
+/// What one of the speeds allows, as the owner chose the days: 300, 500 and 1,000 posts. In the
 /// records of real runs a 429 came mostly after 320 to 1,138 posts in 24 hours, and after every
-/// hour above 200. The best day without one had 508.
+/// hour above 200. So the ten minutes and the hour do not follow the day.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Stage {
     pub posts: Limits,
@@ -21,19 +21,19 @@ pub struct Stage {
     pub minutes_for_100_posts: u32,
 }
 const SLOW: Stage = Stage {
-    posts: [(600, 15), (3_600, 60), (86_400, 100)],
+    posts: [(600, 15), (3_600, 60), (86_400, 300)],
     lists_a_day: 250,
     lists_in_a_row: 42,
     minutes_for_100_posts: 140,
 };
 const NORMAL: Stage = Stage {
-    posts: [(600, 25), (3_600, 100), (86_400, 300)],
+    posts: [(600, 25), (3_600, 100), (86_400, 500)],
     lists_a_day: 400,
     lists_in_a_row: 70,
     minutes_for_100_posts: 60,
 };
 const FAST: Stage = Stage {
-    posts: [(600, 35), (3_600, 150), (86_400, 500)],
+    posts: [(600, 35), (3_600, 150), (86_400, 1_000)],
     lists_a_day: LISTS_A_DAY,
     lists_in_a_row: 84,
     minutes_for_100_posts: 30,
@@ -62,14 +62,14 @@ impl Speed {
     pub const fn from_before(self) -> Self {
         match self {
             Self::Slow => Self::Slow,
-            Self::Normal | Self::Fast => Self::Fast,
+            Self::Normal | Self::Fast => Self::Normal,
         }
     }
     /// The name under which such a server allows the nearest to this one.
     pub const fn for_before(self) -> Self {
         match self {
-            Self::Slow | Self::Normal => Self::Slow,
-            Self::Fast => Self::Normal,
+            Self::Slow => Self::Slow,
+            Self::Normal | Self::Fast => Self::Normal,
         }
     }
 }

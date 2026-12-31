@@ -48,7 +48,7 @@ fn a_day_that_two_filled_is_full() {
         count(&mut pace.actions, T - 5 * HOUR, posts);
         pace
     };
-    let mut one = joined(None, vec![half(60), half(64)]);
+    let mut one = joined(None, vec![half(120), half(129)]);
     assert!(act(&mut one, T).granted);
     let answer = act(&mut one, T + MINUTE);
     assert_eq!(answer.wait.unwrap().reason, Limit);

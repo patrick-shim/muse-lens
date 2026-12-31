@@ -1,6 +1,6 @@
 //! What the app shows and changes on the server itself: its profiles, how many captions are
 //! missing, which photos are saved, how fast is collected, the settings of this computer, its name
-//! and that it is connected, which profiles it collects from by itself, which version answers and where its screens open. The lines of its log go the same way. One request in, the answer of the server out. The key of
+//! and that it is connected, which profiles it collects from by itself, the pictures of the profiles, which version answers and where its screens open. The lines of its log go the same way. One request in, the answer of the server out. The key of
 //! this computer never leaves the engine, and nothing but these routes can be asked.
 use crate::{
     app::bootstrap,
@@ -26,6 +26,8 @@ const CHOSEN: &str = "/api/v1/chosen";
 const PASSED: &str = "/api/v1/chosen/passed";
 const LEFT: &str = "/api/v1/chosen/left";
 const PICKED: &str = "/api/v1/chosen/now";
+const FACES: &str = "/api/v1/faces";
+const PICTURES: &str = "/api/v1/faces/pictures";
 /// No route: where the screens of the server open, and the key that has to answer there.
 const SCREENS: &str = "screens";
 const STEPS: [&str; 5] = ["pause", "resume", "archive", "restore", "priority"];
@@ -54,7 +56,7 @@ fn allowed(method: &str, path: &str, has_body: bool) -> Option<Method> {
     match (method, path, has_body) {
         (
             "GET",
-            PROBE | HEALTH | COMPUTERS | CAPTIONS | CHOICE | SPEED | SETTINGS | CHOSEN,
+            PROBE | HEALTH | COMPUTERS | CAPTIONS | CHOICE | SPEED | SETTINGS | CHOSEN | FACES,
             false,
         ) => {
             return Some(Method::GET);
@@ -62,7 +64,7 @@ fn allowed(method: &str, path: &str, has_body: bool) -> Option<Method> {
         ("PUT", CHOICE | SPEED | SETTINGS | CHOSEN | PICKED | OWN_NAME | STATE, true) => {
             return Some(Method::PUT);
         }
-        ("POST", LOGS | PASSED | LEFT | LEAVE, true) => return Some(Method::POST),
+        ("POST", LOGS | PASSED | LEFT | LEAVE | PICTURES, true) => return Some(Method::POST),
         ("POST", _, true) if orders(path) => return Some(Method::POST),
         _ => {}
     }

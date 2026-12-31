@@ -217,6 +217,18 @@ async fn read_list(
         json!({"operation":"discover","mode":reading.noted_mode()}),
         None,
     );
+    if reading.may_be_left_for_posts() {
+        let known = (begun.as_ref()).map_or(reading.found.len() + reading.covered.len(), |begun| {
+            begun.opened.len()
+        });
+        if known >= LONG_LIST as usize {
+            let more = known + FIRST_POSTS;
+            let pacing = browser.settings.action_pacing.clone();
+            pacing
+                .list_fits(loads(more, 1.0) as i64 + 1, &browser.cancellation)
+                .await?;
+        }
+    }
     let mut reached_end = false;
     let mut passes = Vec::new();
     for number in 1..=reading.passes() {

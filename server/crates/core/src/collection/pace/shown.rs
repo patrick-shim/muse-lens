@@ -2,7 +2,7 @@
 use super::*;
 use crate::contracts::{
     Timestamp,
-    pace::{PaceAnswer, PaceWait},
+    pace::{ListsAhead, PaceAnswer, PaceWait},
     web::{self, HoursState, SpeedOffer, SpeedState},
 };
 use chrono::DateTime;
@@ -27,7 +27,18 @@ impl PaceAnswer {
             factor: allowance.factor,
             change: allowance.change,
             round: allowance.round,
+            lists_ahead: None,
         }
+    }
+    /// For an app that asks before it begins a long list.
+    pub fn with_lists_ahead(mut self, pace: &LoginPace, gentler: bool, now: i64) -> Self {
+        let times = pace.lists_ahead(now, gentler).into_iter();
+        let times = times.map(|(from, lists)| ListsAhead {
+            in_seconds: from - now,
+            lists,
+        });
+        self.lists_ahead = Some(times.collect());
+        self
     }
 }
 impl SpeedState {

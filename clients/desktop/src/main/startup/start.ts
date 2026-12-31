@@ -104,7 +104,7 @@ async function showWindow(window: AppWindow, startMinimized: boolean, times: Sta
 /** The engine with its page of Instagram. */
 async function openEngine({ running, folder: { data, log, central }, trouble }: Start, { own, settings, collections, resources, photos }: Kept, window: AppWindow) {
   const { host } = window;
-  const { pictures, judged, dropped, trial } = photos;
+  const { pictures, faces, judged, dropped, trial } = photos;
   const engine = new EngineBackend({
     updater: running.updater,
     renewed: restarted,
@@ -112,6 +112,7 @@ async function openEngine({ running, folder: { data, log, central }, trouble }: 
     askLibrary: askThrough(ENGINE, running.enrolled, SERVER),
     askVersion: () => askThrough(ENGINE, running.enrolled, '')(VERSION),
     pictures,
+    faces,
     judged,
     dropped,
     trial,
@@ -186,6 +187,7 @@ async function openControl({ running, folder, trouble }: Start, engine: EngineBa
     dropped: () => engine.review.droppedInFiles(),
     machine: () => window.machineOnce(),
     computers: () => engine.computers(),
+    faces: () => engine.faces(),
     subscribe: (listener) => engine.subscribe(listener),
     open: running.open,
     window: () => window.state,

@@ -8,8 +8,8 @@ use crate::{
 use muselens_core::{
     Error, Result,
     contracts::web::{
-        CaptionCounts, ComputersNow, CountChange, HoursState, PhotoChoice, PhotoChoiceChange,
-        PhotoChoiceState, PhotoSample, SpeedChange, SpeedState,
+        CaptionCounts, ComputersNow, CountChange, Face, Faces, HoursState, PhotoChoice,
+        PhotoChoiceChange, PhotoChoiceState, PhotoSample, SpeedChange, SpeedState,
     },
     photos::media::ByteIdentity,
     services::{
@@ -29,6 +29,18 @@ const KEPT: &str = "library.photos m
  AND i.state IN ('retained','conflicting') AND i.absent_at IS NULL AND i.deleted_at IS NULL
  AND i.verified_at IS NOT NULL AND i.observed_byte_size=m.byte_size
  AND m.byte_size<=20971520 AND m.hash_completeness='complete_triple_hash'";
+
+/// Of each profile the photo that shows a person the most clearly, and of equal ones the first. So
+/// it stays the same while new photos come in, unless one is better. The photos are looked up in
+/// the archive in that order, until one is there.
+const FACES: &str = "SELECT p.username::text AS username,best.id,best.sha256::text AS sha256
+ FROM library.profiles p CROSS JOIN LATERAL (
+  SELECT kept.id,kept.sha256 FROM (SELECT s.file_id FROM library.posts t JOIN library.post_photos s ON s.post_id=t.id
+    WHERE t.profile_id=p.id AND s.file_id IS NOT NULL AND s.status<>'filtered'
+    ORDER BY s.detection_confidence DESC NULLS LAST,s.file_id OFFSET 0) shown
+  CROSS JOIN LATERAL (SELECT m.id,m.sha256 FROM {KEPT} AND m.id=shown.file_id LIMIT 1) kept
+  LIMIT 1) best
+ WHERE p.settings_updated_at IS NOT NULL AND p.deleted_at IS NULL ORDER BY p.id";
 
 #[derive(Clone)]
 pub struct LibraryRepository {
@@ -227,5 +239,21 @@ impl LibraryOverview for LibraryRepository {
                 .collect::<std::result::Result<_, sqlx::Error>>()
                 .map_err(bad)?,
         }))
+    }
+    async fn faces(&self, archive: Uuid) -> Result<Faces> {
+        archive_is_there(&self.pool, archive).await?;
+        let rows: Vec<(String, i64, String)> = sqlx::query_as(&FACES.replace("{KEPT}", KEPT))
+            .bind(archive)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(crate::database_error)?;
+        let face = |(username, photo, sha256)| Face {
+            username,
+            photo,
+            sha256,
+        };
+        Ok(Faces {
+            faces: rows.into_iter().map(face).collect(),
+        })
     }
 }

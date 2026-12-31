@@ -12,6 +12,7 @@ async fn a_connected_app_reads_captions_and_chooses_photos_with_its_own_key() {
         health: fake.clone(),
         updates: Updates::default(),
         originals: None,
+        faces: FacesDrawn::default(),
     });
     let (captions, choice) = ("/api/v1/captions", "/api/v1/photo-choice");
     let any = r#"{"choice":"any_trace"}"#;
@@ -67,6 +68,7 @@ async fn a_connected_app_sees_what_every_computer_does() {
         health: fake.clone(),
         updates: Updates::default(),
         originals: None,
+        faces: FacesDrawn::default(),
     });
     let path = "/api/v1/computers";
     assert_eq!(from_app(&router, "GET", path, false, "").await.0, 401);
@@ -94,6 +96,7 @@ async fn a_connected_app_learns_how_the_server_does_and_that_its_database_is_awa
         health: fake.clone(),
         updates: Updates::default(),
         originals: None,
+        faces: FacesDrawn::default(),
     });
     let path = "/api/v1/health";
     assert_eq!(from_app(&router, "GET", path, false, "").await.0, 401);
@@ -123,17 +126,18 @@ async fn a_connected_app_reads_and_chooses_the_speed() {
         health: fake.clone(),
         updates: Updates::default(),
         originals: None,
+        faces: FacesDrawn::default(),
     });
     let (path, slow) = ("/api/v1/speed", r#"{"speed":"slow"}"#);
     assert_eq!(from_app(&router, "GET", path, false, "").await.0, 401);
     assert_eq!(from_app(&router, "PUT", path, false, slow).await.0, 401);
     let (status, answer) = from_app(&router, "GET", path, true, "").await;
-    assert_eq!((status, &answer["speed"]), (200, &json!("fast")));
+    assert_eq!((status, &answer["speed"]), (200, &json!("normal")));
     let offers: Vec<_> = answer["offers"].as_array().unwrap().iter().collect();
     assert_eq!(offers.len(), 3);
     assert_eq!(
         offers[1],
-        &json!({"speed":"normal","minutes_for_100_posts":60,"posts_a_day":300})
+        &json!({"speed":"normal","minutes_for_100_posts":60,"posts_a_day":500})
     );
     // Nothing but the three, so also no way around a wait.
     for wrong in [
@@ -199,6 +203,7 @@ async fn a_connected_app_gets_photos_from_the_server_and_never_a_path() {
             health: fake,
             updates: Updates::default(),
             originals,
+            faces: FacesDrawn::default(),
         })
     };
     let with_archive = router(Some(Originals::new(FilesystemArchive {
@@ -279,6 +284,7 @@ async fn a_connected_app_claims_a_photo_and_says_what_became_of_it() {
         health: fake.clone(),
         updates: Updates::default(),
         originals: None,
+        faces: FacesDrawn::default(),
     });
     let (claim, finish) = (
         "/api/v1/photos/7/caption/claim",

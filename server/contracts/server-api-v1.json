@@ -4636,6 +4636,28 @@
       "round": {
         "type": "integer",
         "minimum": 0
+      },
+      "lists_ahead": {
+        "type": "array",
+        "maxItems": 8,
+        "items": {
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "in_seconds": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "lists": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "in_seconds",
+            "lists"
+          ]
+        }
       }
     },
     "required": [

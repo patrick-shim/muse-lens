@@ -32,7 +32,7 @@ export async function run({ site, app, server, account }) {
       // On a busy computer it would write over the posts that are opened below.
       await passing;
       await sleep(5_000);
-      await server.opened(500);
+      await server.opened(await server.aDay());
       await app.start();
       await app.run(['collect', account]);
       await until('the whole list', 600, async () => (await look()).whole);
