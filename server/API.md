@@ -138,7 +138,7 @@ here changes a photo, its place, a post or a job of the browser.
   new one. The server logs it as `request_id`, and the app beside what failed. API failures are JSON objects of the form
   `{"code":"bounded_machine_code","message":"bounded safe message"}`. A
   `401` response includes `WWW-Authenticate: Bearer`.
-- The compact server gives work only to apps that share the pace of their Instagram login:
+- The compact server gives work only to apps that share the pace of their platform login:
   claim capability `pace_contracts: [1]`. See [Shared pace](#shared-pace).
 - Before the compact server gives out a job, it compares the folder of its profile on the
   NAS with the database. Until this check is done, a claim returns 409 `claim_processing`;
@@ -167,9 +167,9 @@ here changes a photo, its place, a post or a job of the browser.
 ## Shared pace
 
 All computers share one set of limits, one rest and one wait after a 429, whichever account
-of the owner each of them is signed in with: Instagram may see that they belong together. Up
+of the owner each of them is signed in with: the platform may see that they belong together. Up
 to build 203 each account had its own. The server decides with the clock of its database. The limits are at
-the top of `crates/core/src/collection/pace.rs`. This only reduces the load on Instagram. It never
+the top of `crates/core/src/collection/pace.rs`. This only reduces the load on the platform. It never
 imitates a person, changes the login or passes a check screen.
 
 - `login` is the number of the signed-in account, never its name. The server stores only
@@ -185,7 +185,7 @@ imitates a person, changes the login or passes a check screen.
   `seconds` only the owner ends the wait. The server never answers these routes with `429`.
 - Start the action within `use_within_seconds`, measured from sending the question.
   Otherwise ask for a new permit. An unused permit is lost, not given back.
-- `rest_in_seconds` after sending the question the program stops everything on Instagram,
+- `rest_in_seconds` after sending the question the program stops everything on the platform,
   photos too, until another question was granted.
 - Without an answer there is no permit. Repeat the question with the same
   `Idempotency-Key`: it may cost a second permit, but its report counts once.
@@ -205,7 +205,7 @@ imitates a person, changes the login or passes a check screen.
   wait makes it last at least eight more hours and uses up no resume. `progress` and `progress_since_round` say
   that a post was finished since then, which starts the 8, 16 and 24 hours again.
 - After the fourth 429 without progress `wait.reason` is `stopped`. `go-on` needs the
-  owner's own choice and does not shorten a wait that Instagram asked for.
+  owner's own choice and does not shorten a wait that the platform asked for.
 - Setting the server's clock back moves all waits with it. A clock set forward cannot be
   told from time that passed, so it ends waits early.
 
@@ -370,8 +370,8 @@ All routes except enrollment, `/api/v1/connections` and `/api/v1/server-key` req
 | `GET` | `/api/v1/updates/{build}/{file}` | No | A package of that release, or its rest with `Range: bytes=N-`. |
 | `POST` | `/api/v1/idempotency/reconcile` | No | Look up the committed result for an operation, request UUID, and request digest. |
 | `POST` | `/api/v1/logs` | No | Hand over up to 1,000 log lines, at most 256 KB together and 7 KB each. The answer says how many were `accepted` and `refused`; a wrong line is refused alone. The server writes them to its own log, with numbers for the names of profiles and posts, and keeps none in the database. `429` and `503` say with `Retry-After` when to come again. A line without an answer may be sent twice and has the same `line_id` then. |
-| `POST` | `/api/v1/pace/ask` | Report only | Ask for one action on Instagram. |
-| `POST` | `/api/v1/pace/slow-down` | Yes | Report that Instagram answered with 429. |
+| `POST` | `/api/v1/pace/ask` | Report only | Ask for one action on the platform. |
+| `POST` | `/api/v1/pace/slow-down` | Yes | Report that the platform answered with 429. |
 | `POST` | `/api/v1/pace/go-on` | Yes | The owner goes on after the last automatic resume. |
 | `POST` | `/api/v1/jobs/claim` | Yes | Claim eligible work, or return `204` when none is available. |
 | `POST` | `/api/v1/jobs/{job_id}/discoveries` | Yes | Submit an ordered profile-grid discovery batch. |

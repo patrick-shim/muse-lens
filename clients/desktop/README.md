@@ -4,9 +4,9 @@ One Electron app for macOS and Windows with the screens of `ui`.
 
 `node scripts/build.mjs [--platform mac|windows]` builds the screens, the native host of that
 system and the shared engine around them. It keeps the data folder of the earlier app, so the
-connection, the Instagram login and recovery stay.
+connection, the login to the social platform and recovery stay.
 
-`src/host/` is the host: the Instagram page, the engine and the files they share. It is one
+`src/host/` is the host: the page of the platform, the engine and the files they share. It is one
 program for both systems. What macOS and Windows do in their own way is named in
 `src/host/base/system.ts` (private files, how a program is started and ended, the caption computers)
 and answered in `src/host/mac/` and `src/host/windows/`. A new difference goes there, never as a
@@ -97,7 +97,7 @@ packagers lie in `clients/{mac,windows}` (`DesktopClient/scripts/package.mjs`,
   checks this with the real packages in `desktop.yml`.
 - To use a change on your own Mac before it is published: `scripts/try-mac.sh`, and `scripts/try-mac.sh back`.
 - Without GitHub: `scripts/release-mac.sh` and `scripts/release-windows.ps1` test and package on a
-  person's own computer. They leave the installed app, its data and Instagram alone.
+  person's own computer. They leave the installed app, its data and the platform alone.
   `release-windows.ps1 -Mode update` tries the whole update of an installed app in Windows Sandbox,
   with the script that `desktop.yml` runs too (`clients/windows/Scripts/Test-Update.ps1`).
 - The version, the build and what is new (`notes`) come from `client` in `release.json`, for the

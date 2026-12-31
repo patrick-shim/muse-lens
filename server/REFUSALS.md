@@ -121,10 +121,10 @@
 | 까닭 | 할 일 | 요청 | 조건과 생기는 길 |
 |---|---|---|---|
 | `post_unlisted` | `leave_out` | resume, inspect, seal, defer, assets | 이번에 읽은 목록에 없는 포스트. 목록을 다시 읽는 사이 지워짐 |
-| `post_closed` | `leave_out` | inspect, resume, seal, defer, skip, assets | 이 작업에서 이미 끝났거나 받을 것이 아닌 포스트. 앞선 답을 잃었을 때. inspect와 resume에서는 하려던 답이 약속한 모양이 아닐 때도 이 포스트만 뺌. 옛 앱은 이 거절이 여러 포스트에서 잇달아 오면 인스타그램 화면이 바뀌었다고 잘못 알리고 멈춰서, 사용자가 계속을 눌러야 다시 함 |
+| `post_closed` | `leave_out` | inspect, resume, seal, defer, skip, assets | 이 작업에서 이미 끝났거나 받을 것이 아닌 포스트. 앞선 답을 잃었을 때. inspect와 resume에서는 하려던 답이 약속한 모양이 아닐 때도 이 포스트만 뺌. 옛 앱은 이 거절이 여러 포스트에서 잇달아 오면 플랫폼 화면이 바뀌었다고 잘못 알리고 멈춰서, 사용자가 계속을 눌러야 다시 함 |
 | `post_skipped` | `leave_out` | analysis | 이미 건너뛴 포스트의 사진 |
 | `post_settling` | `leave_out` | skip | 받은 사진을 서버가 아직 저장하는 중 |
-| `post_date_differs` | `leave_out` | inspect | 인스타그램이 보여 준 날짜가 전에 적은 것과 다름. 달력의 시간대를 바꾼 뒤에도 |
+| `post_date_differs` | `leave_out` | inspect | 플랫폼이 보여 준 날짜가 전에 적은 것과 다름. 달력의 시간대를 바꾼 뒤에도 |
 | `slides_differ` | `leave_out` | assets, uploads, seal, resume | 올린 사람이 묶음 포스트의 장을 바꾸거나 빼서 전에 적은 것과 다름 |
 | `slides_too_many` | `leave_out` | seal | 묶음 포스트의 장이 설정보다 많음 |
 | `slides_unfinished` | `leave_out` | assets, seal | 포스트의 어떤 장이 아직 확인되지 않았거나 저장되지 않음 |
@@ -138,7 +138,7 @@
 | `photo_invalid_number` | `leave_out` | analysis | 사진의 번호가 잘못됨 |
 | `photo_too_large` | `leave_out` | assets, analysis | 사진이 정한 크기나 화소보다 큼 |
 | `photo_kind_refused` | `leave_out` | assets | 받지 않는 그림 형식 |
-| `photo_bytes_differ` | `leave_out` | assets, uploads, content | 인스타그램이 같은 사진의 다른 파일을 줌. 멈췄다 이어 받을 때 |
+| `photo_bytes_differ` | `leave_out` | assets, uploads, content | 플랫폼이 같은 사진의 다른 파일을 줌. 멈췄다 이어 받을 때 |
 | `photo_settling` | `leave_out` | assets, uploads, resume | 올리던 중에 끊긴 사진을 서버가 아직 정리하는 중 |
 | `photo_set_aside` | `leave_out` | analysis, uploads | 서버가 전에 이상하다고 따로 둔 사진 |
 | `report_differs` | `leave_out` | analysis | 판독 결과가 정한 판독기나 사진과 맞지 않음 |

@@ -2,7 +2,7 @@
 
 *[한국어](ko/README.md)*
 
-This app gets the photos of Instagram accounts that allowed you to, and collects them in the storage
+This app gets the photos of accounts on a well-known social platform that allowed you to, and collects them in the storage
 at your home. If you are new here, follow the parts in order. At the end your first photos are saved.
 
 1. [Install the server](server.md): a Linux computer at home that is always on. You do this once.
@@ -25,7 +25,7 @@ at your home. If you are new here, follow the parts in order. At the end your fi
 | Photo folder | A shared folder of a NAS that is connected to the server, or a disk of the server |
 | Mac | Apple silicon (M1 or later) with macOS 14 or later |
 | Windows | Windows 10 (2004) or later, or Windows 11, on Intel, AMD or ARM |
-| Account | An Instagram account of yours that can see the photos |
+| Account | An account of yours on that platform that can see the photos |
 
 Installing the server in Docker Desktop, or in the Docker of a NAS, has not been tried.
 

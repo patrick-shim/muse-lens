@@ -1,6 +1,6 @@
 # App icon sources
 
-[master-instagram.png](master-instagram.png) is the approved 1254×1254 gradient
+[master-gradient.png](master-gradient.png) is the approved 1254×1254 gradient
 artwork. [master.png](master.png) is the retained 1254×1254 reference artwork.
 They are design sources, not additional application builds.
 

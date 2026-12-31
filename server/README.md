@@ -2,7 +2,7 @@
 
 Rust server of the suite. It owns profiles, configuration, job scheduling,
 deduplication, PostgreSQL metadata and the verified NAS archive. It does not browse
-Instagram or judge photos; the apps do that.
+the social platform or judge photos; the apps do that.
 
 | Boundary | Crate |
 |---|---|
