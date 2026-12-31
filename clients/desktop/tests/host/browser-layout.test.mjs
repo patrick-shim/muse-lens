@@ -447,6 +447,40 @@ test('the owner sees the page of the work without its menu and its scroll bar', 
   browser.dispose();
 });
 
+test('what the owner scrolls away or covers in the app takes nothing from the page of the work', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const seen = [];
+  const { window, browser } = fixture({}, (jpeg) => jpeg && seen.push(jpeg));
+  // A small window: the place of the page is lower than a post with its buttons.
+  const place = { x: 10, y: 300, width: 469, height: 200, visible: true, whole: 200 };
+  browser.setViewport(place);
+  browser.beginInvocation();
+  await browser.handle({ v: 1, type: 'request', id: 1, generation: 1, op: 'begin', args: { profile: 'fixture_owner' }, timeout: 1 }, new AbortController().signal);
+  await ready();
+  browser.setHandsOn(false);
+  const { sizes } = browser.contents.window;
+  assert.deepEqual(sizes.at(-1), [1025, 720]);
+  const changes = sizes.length;
+  // Scrolled up, under the card of the new version, and cut by the window.
+  for (const part of [{ y: 60, height: 120 }, { y: 180, height: 1 }, { y: 600, height: 40 }]) {
+    browser.setViewport({ ...place, ...part });
+    assert.equal(sizes.length, changes);
+  }
+  window.bounds = { ...window.bounds, height: 620 };
+  browser.layout();
+  assert.equal(sizes.length, changes);
+  // The picture is the upper part of the page, as much as the whole place shows.
+  const image = { getSize: () => ({ width: 2050, height: 1440 }), crop: (part) => ({ resize: ({ width }) => ({ toJPEG: () => ({ ...part, drawn: width }) }) }) };
+  browser.contents.emit('paint', {}, {}, image);
+  t.mock.timers.tick(1000);
+  assert.deepEqual(seen.pop(), { x: 144, y: 0, width: 1876, height: 800, drawn: 938 });
+  // A larger place does change it.
+  browser.setViewport({ ...place, y: 60, height: 500, whole: 500 });
+  assert.deepEqual(sizes.at(-1), [1025, 1000]);
+  assert.throws(() => browser.setViewport({ ...place, whole: 0 }), (error) => error.code === 'protocol');
+  browser.dispose();
+});
+
 test('nothing is cut at the right where the scroll bar lies over the page', async () => {
   bar.takes = 0;
   const { browser } = fixture();

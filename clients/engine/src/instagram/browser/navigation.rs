@@ -194,7 +194,7 @@ impl Browser {
         self.reload_document(url).await?;
         self.remaining_dwell(dwell_end).await
     }
-    async fn reload_document(&mut self, url: &str) -> Result<()> {
+    pub(super) async fn reload_document(&mut self, url: &str) -> Result<()> {
         let result = async {
             let expected = canonical_url(url, false)?;
             self.guarded_reload(&expected).await?;

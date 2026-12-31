@@ -6,7 +6,7 @@ import { say } from '../../shared/words/say';
  * The place of the real Instagram page. While the owner uses the page, it is a separate view
  * that the program draws above this element, so its position is reported whenever it changes,
  * and it is cut at the top bar, and at the card that hangs from it. While the app works in the
- * page it is drawn elsewhere, and this shows pictures of it at the same place.
+ * page it is drawn elsewhere, and this shows pictures of it that scroll like everything else.
  */
 export function BrowserSlot() {
   const slot = useRef<HTMLDivElement>(null);
