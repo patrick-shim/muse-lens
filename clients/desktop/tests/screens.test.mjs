@@ -422,3 +422,48 @@ test('nothing moves while the words at the top of the collection change', async 
     assert.equal(await page.locator('.way ~ .sui-notice').count(), 1);
   }
 });
+
+// The owner saw the photos stop and start again with every piece of news.
+test('a photo comes out of the page and floats through the stages without a halt', async (t) => {
+  const view = structuredClone(all.working);
+  view.engine.photos.flow = [];
+  const page = await open(t, view, { width: 1728, height: 1080 });
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const slot = await page.locator('.browser-slot').boundingBox();
+  const { places, wait } = await page.evaluate(async (base) => {
+    const src = document.querySelector('.finished img').src;
+    const tell = (photo) => window.show({ ...base, engine: { ...base.engine, photos: { ...base.engine.photos, flow: photo ? [{ id: 'one', src, ...photo }] : [] } } });
+    const places = [];
+    let watching = true;
+    const look = () => {
+      const card = document.querySelector('[data-photo="one"]');
+      const box = card?.getBoundingClientRect();
+      if (box) places.push([performance.now(), box.x + box.width / 2, box.y + box.height / 2]);
+      if (watching) requestAnimationFrame(look);
+    };
+    look();
+    const sleep = (time) => new Promise((done) => setTimeout(done, time));
+    for (const [photo, time] of [[{ stage: 'download', src: undefined }, 200], [{ stage: 'person' }, 700], [{ stage: 'compare' }, 900], [{ stage: 'compare', dropped: true }, 300]]) {
+      tell(photo);
+      await sleep(time);
+    }
+    const wait = document.querySelector('[data-photo="one"]').style.getPropertyValue('--wait');
+    watching = false;
+    // Taken away, it leaves nothing behind.
+    tell();
+    await sleep(500);
+    return { places, wait };
+  }, view);
+  const [, x, y] = places[0];
+  assert.ok(x > slot.x && x < slot.x + slot.width && y > slot.y && y < slot.y + slot.height, 'it begins on the page');
+  // Nothing jumps, even where a slow computer drew few pictures.
+  for (let i = 1; i < places.length; i++) {
+    const [before, now] = [places[i - 1], places[i]];
+    const speed = (Math.hypot(now[1] - before[1], now[2] - before[2]) / Math.max(16, now[0] - before[0])) * 1000;
+    assert.ok(speed < 1200, `${speed} pixels per second after ${now[0] - places[0][0]}`);
+  }
+  assert.ok(parseFloat(wait) > 0, 'it falls when it has come there');
+  assert.equal(await page.locator('.sui-flow-photo:not([data-ahead])').count(), 0);
+  assert.deepEqual(errors, []);
+});

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { count } from '../words/format';
 import { Icon, type IconName } from '../base/icons';
 import { say } from '../words/say';
+import { useFlowMotion, type Traveller, type Work } from './flow-motion';
 
 export type Stage = {
   id: string;
@@ -11,6 +12,8 @@ export type Stage = {
   count?: number | undefined;
   /** Photos that wait for this stage. */
   left?: number | undefined;
+  /** What is seen of the work on a photo that comes to it. */
+  work?: Work | undefined;
 };
 
 export type FlowPhoto = {
@@ -42,14 +45,19 @@ const SIZES = {
 const PILE = [-1, 6, -9];
 /** Photos that wait between two stages lie on each other, the newest on top. */
 const STACK = [0, -7, 6, -12];
+/** So many may be on their way to where they burst. */
+const BURSTING = 6;
 /** A photo that is left out breaks into this many pieces, in rows and columns. */
 const PIECES = 3;
+/** The speed of the stream, in pixels per second. */
+const SPEED = 580;
 /** The ribbon ends under it. */
 const END = 1520;
 
 /**
- * The way of photos from Instagram to the end. A photo moves along the ribbon when its stage
- * changes, and nothing moves that did not happen. Behind the ribbon it is a list of the same
+ * The way of photos from Instagram to the end. A photo floats along the ribbon to where it is by
+ * now, and nothing is shown that did not happen: it may be a little behind, never ahead. The counts
+ * are always those of now. `origin` is where new photos come from on the screen. Behind the ribbon it is a list of the same
  * counts, which is what a narrow place shows. `photos` are newest first. `low` is for a page
  * with less room. A photo that is left out falls from the ribbon and bursts; its number stays.
  */
@@ -61,6 +69,7 @@ export function Pipeline({
   running,
   active,
   size = 'tall',
+  origin,
 }: {
   stages: readonly Stage[];
   photos?: readonly FlowPhoto[];
@@ -71,9 +80,10 @@ export function Pipeline({
   /** The stage where something happens right now. */
   active?: string | undefined;
   size?: keyof typeof SIZES;
+  origin?: (() => DOMRect | undefined) | undefined;
 }) {
-  const gradient = useId();
   const place = useRef<HTMLDivElement>(null);
+  const ghosts = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(WIDE);
   useEffect(() => {
     const element = place.current;
@@ -83,7 +93,7 @@ export function Pipeline({
     return () => watch.disconnect();
   }, []);
   // What was there already does not come in, fall or burst again when the screen is opened.
-  const [before] = useState(() => new Map(photos.map((photo) => [photo.id, photo.dropped === true])));
+  const [before] = useState(() => new Map(photos.filter((photo) => arrived(photo, stages)).map((photo) => [photo.id, photo.dropped === true])));
   const { height, middle, wave, card, tallCard, label, drop, fall } = SIZES[size];
   const scale = width / WIDE;
   /** Cards keep their size in a narrow place, so what stands beside a stage keeps its distance. */
@@ -95,6 +105,7 @@ export function Pipeline({
   const points: [number, number][] = [];
   for (let x = -40; x <= END; x += 10) points.push([x * scale, y(x * scale)]);
   const ribbon = points.map((point) => point.join()).join(' ');
+  const lean = (x: number) => Math.cos(x / scale / 250) * 6;
   /** The middle of a card lies on the ribbon. */
   const at = (x: number) => `${(x - card / 2).toFixed(1)}px ${(y(x) - tallCard / 2).toFixed(1)}px`;
   const last = stages.length - 1;
@@ -106,29 +117,41 @@ export function Pipeline({
     const nth = seen.get(key) ?? 0;
     seen.set(key, nth + 1);
     const gate = gates[index]!;
-    if (photo.dropped) return { x: gate, nth, shown: nth < 2 };
+    if (photo.dropped) return { x: gate, nth, shown: nth < BURSTING };
     if (photo.passed && index === last) return { x: Math.min(gate + 15 * scale, width - card * 0.9), nth, shown: nth < PILE.length };
     // The pile is wider than a card, so whoever waits for it stands further back.
     const room = card * 0.74 * beside;
     if (!photo.passed) return { x: gate - (index === last ? card * 1.25 : card * 0.74) * beside, nth, shown: nth === 0 };
     return { x: gate + room + nth * card * 0.13 * beside, nth, shown: nth < STACK.length };
   };
+  const cards = photos.flatMap((photo) => {
+    const index = stages.findIndex((stage) => stage.id === photo.stage);
+    // It burst before this screen was opened, or is still being fetched.
+    if (index < 0 || !arrived(photo, stages) || (photo.dropped && before.get(photo.id))) return [];
+    const pile = photo.passed === true && index === last;
+    const stack = photo.passed === true && !pile;
+    const { x, nth, shown } = stand(photo, index);
+    return [{ photo, index, x, nth, shown, pile, stack, turn: pile ? (PILE[nth] ?? 0) : stack ? (STACK[nth] ?? 0) : photo.dropped ? 0 : undefined }];
+  });
+  const travellers: Traveller[] = cards.map(({ photo, x, turn, index }) => ({ id: photo.id, x, turn, stage: index, dropped: photo.dropped === true, old: before.has(photo.id) }));
+  const joins = gates[0]! - card * 0.74 * beside;
+  useFlowMotion(place, ghosts, { width, height, gates: gates.map((x, i) => ({ x, work: stages[i]!.work })), joins, card: { width: card, height: tallCard }, y, lean, most: SPEED * beside }, travellers, () => {
+    const from = origin?.();
+    const here = place.current!.getBoundingClientRect();
+    return from
+      ? { at: { x: from.x + from.width / 2 - here.x, y: from.y + from.height / 2 - here.y }, size: Math.min(2.6, Math.max(1, (from.height * 0.8) / tallCard)) }
+      : { at: { x: joins + 34, y: height + card * 0.2 }, size: 0.55 };
+  });
+  /** Photos that wait behind a stage for the next one. The one that is worked on there does not wait. */
+  const queues = stages.flatMap((stage, index) => {
+    const left = (stages[index + 1]?.left ?? 0) - (writing ? 1 : 0);
+    const top = left > 1 && cards.find(({ stack, nth, index: at }) => stack && nth === 0 && at === index);
+    return top ? [{ id: stage.id, x: top.x, left }] : [];
+  });
   return (
     <div className="sui-pipeline" data-running={running ? '' : undefined} data-size={size}>
       <div className="sui-flow" style={{ height }} ref={place}>
-        <svg className="sui-ribbon" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
-          <defs>
-            <linearGradient id={gradient} gradientUnits="userSpaceOnUse" x2={width}>
-              <stop style={{ stopColor: 'var(--live-1)' }} />
-              <stop offset="0.38" style={{ stopColor: 'var(--live-2)' }} />
-              <stop offset="0.7" style={{ stopColor: 'var(--live-3)' }} />
-              <stop offset="1" style={{ stopColor: 'var(--live-4)' }} />
-            </linearGradient>
-          </defs>
-          <polyline className="sui-ribbon-band" points={ribbon} stroke={`url(#${gradient})`} />
-          <polyline className="sui-ribbon-dash" points={ribbon} transform={`translate(0 ${size === 'low' ? -23 : -31})`} />
-          <polyline className="sui-ribbon-dash" points={ribbon} transform={`translate(0 ${size === 'low' ? 23 : 31})`} />
-        </svg>
+        <Ribbon width={width} height={height} points={ribbon} edge={size === 'low' ? 23 : 31} />
         {Array.from({ length: Math.min(2, ahead) }, (_, i) => {
           const x = gates[0]! - card * (0.74 + 1.3 * (i + 1)) * beside;
           return (
@@ -137,21 +160,14 @@ export function Pipeline({
               className="sui-flow-photo"
               data-ahead=""
               aria-hidden="true"
-              style={{ translate: at(x), rotate: `${Math.cos(x / scale / 250) * 6}deg` }}
+              style={{ translate: at(x), rotate: `${lean(x)}deg` }}
             >
               <Icon name="images" />
             </div>
           );
         })}
-        {photos.map((photo) => {
-          const index = stages.findIndex((stage) => stage.id === photo.stage);
-          // It burst before this screen was opened.
-          if (index < 0 || (photo.dropped && before.get(photo.id))) return null;
-          const { x, nth, shown } = stand(photo, index);
-          const pile = photo.passed && index === last;
-          const stack = photo.passed && !pile;
+        {cards.map(({ photo, index, x, nth, shown, pile, stack, turn }) => {
           const out = photo.dropped ? drops.find((entry) => entry.stage === photo.stage) : undefined;
-          const waiting = stack && nth === 0 ? (stages[index + 1]?.left ?? 0) - (writing ? 1 : 0) : 0;
           return (
             <div
               key={photo.id}
@@ -159,41 +175,42 @@ export function Pipeline({
               aria-hidden="true"
               data-dropped={photo.dropped ? (out?.known ? 'known' : '') : undefined}
               data-pile={pile ? '' : undefined}
-              data-new={before.has(photo.id) ? undefined : ''}
+              data-photo={photo.id}
               data-hidden={shown ? undefined : ''}
               style={{
                 translate: at(x),
                 '--aside': `${card * 0.48}px`,
                 '--fall': `${fall}px`,
                 '--sink': `${card * 0.23}px`,
-                '--rise': `${height - middle + card * 0.2}px`,
-                rotate: `${photo.dropped ? 0 : pile ? (PILE[nth] ?? 0) : stack ? (STACK[nth] ?? 0) : Math.cos(x / scale / 250) * 6}deg`,
+                rotate: `${turn ?? lean(x)}deg`,
                 zIndex: photo.dropped ? 1 : pile ? 6 - nth : stack ? 5 - nth : 6,
               } as CSSProperties}
             >
-              {photo.src ? <img src={photo.src} alt="" /> : <Icon name={stages[index]!.icon} />}
-              {waiting > 1 && <em>{count(waiting)}</em>}
-              {photo.dropped && <Burst src={photo.src} />}
-              {out && <strong>{out.why}</strong>}
-              {photo.writing && (
-                <span>
-                  <i />
-                  <i />
-                </span>
-              )}
+              <Card photo={photo} icon={stages[index]!.icon} fresh={!before.has(photo.id)} pile={pile} why={out?.why} />
             </div>
           );
         })}
+        <div ref={ghosts} />
+        {queues.map(({ id, x, left }) => (
+          <em key={id} className="sui-flow-waiting" aria-hidden="true" style={{ translate: `${x + card / 2}px ${y(x) - tallCard / 2}px` }}>
+            {count(left)}
+          </em>
+        ))}
         {stages.map((stage, index) => (
           <span
             key={stage.id}
             className="sui-gate"
+            data-gate={stage.id}
             aria-hidden="true"
             hidden={index === last}
-            data-active={stage.id === active ? '' : undefined}
+            // The others are lit by the photo that comes to them.
+            data-active={index === 0 && stage.id === active ? '' : undefined}
             style={{ left: gates[index], top: y(gates[index]!) }}
           >
             <Icon name={stage.icon} />
+            <i className="sui-gate-lit">
+              <Icon name={stage.icon} />
+            </i>
           </span>
         ))}
         <ol className="sui-stages">
@@ -234,6 +251,56 @@ export function Pipeline({
     </div>
   );
 }
+
+function Ribbon({ width, height, points, edge }: { width: number; height: number; points: string; edge: number }) {
+  const gradient = useId();
+  return (
+    <svg className="sui-ribbon" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id={gradient} gradientUnits="userSpaceOnUse" x2={width}>
+          <stop style={{ stopColor: 'var(--live-1)' }} />
+          <stop offset="0.38" style={{ stopColor: 'var(--live-2)' }} />
+          <stop offset="0.7" style={{ stopColor: 'var(--live-3)' }} />
+          <stop offset="1" style={{ stopColor: 'var(--live-4)' }} />
+        </linearGradient>
+      </defs>
+      <polyline className="sui-ribbon-band" points={points} stroke={`url(#${gradient})`} />
+      <polyline className="sui-ribbon-dash" points={points} transform={`translate(0 ${-edge})`} />
+      <polyline className="sui-ribbon-dash" points={points} transform={`translate(0 ${edge})`} />
+    </svg>
+  );
+}
+
+/** What is on a card: the photo, and what is seen of the work on it. */
+function Card({ photo, icon, fresh, pile, why }: { photo: FlowPhoto; icon: IconName; fresh: boolean; pile: boolean; why: string | undefined }) {
+  return (
+    <>
+      {!pile && photo.src && fresh && <i className="sui-flow-match" style={{ backgroundImage: `url("${photo.src}")` }} />}
+      {photo.src ? <img src={photo.src} alt="" /> : <Icon name={icon} />}
+      {(fresh || !pile) && (
+        <>
+          <i className="sui-flow-scan">
+            <i />
+          </i>
+          <i className="sui-flow-mark">
+            <Icon name="check" />
+          </i>
+        </>
+      )}
+      {photo.dropped && <Burst src={photo.src} />}
+      {why && <strong>{why}</strong>}
+      {photo.writing && (
+        <span>
+          <i />
+          <i />
+        </span>
+      )}
+    </>
+  );
+}
+
+/** Whether there is a photo. One that is still being fetched is only seen at the first stage. */
+const arrived = ({ src, stage }: FlowPhoto, stages: readonly Stage[]) => src !== undefined || stage !== stages[0]?.id;
 
 /** The pieces of a photo, each flying the way it lay from the middle. */
 function Burst({ src }: { src?: string | undefined }) {
