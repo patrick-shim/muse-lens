@@ -8,7 +8,22 @@
     width: 42%;
   }
 }
+/* The facts need two lines here before long, and one more of them moves nothing. */
+@media (max-width: 1240px) {
+  .collect[data-way='low'] .facts {
+    align-content: start;
+    min-height: 48px;
+  }
+}
 @media (max-width: 1000px) {
+  /* The second row says more than fits in one. */
+  .doing > span + span {
+    height: 2lh;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
   .collect {
     padding: var(--space-16) var(--space-16) var(--space-16);
   }
@@ -53,11 +68,15 @@
     margin-top: var(--space-12);
   }
 }
-/* The clock of a long rest takes its room from the photos below, so the profiles stay in sight. */
-.resting ~ .below:not([data-wide]) {
+/* The clock of a long rest, or news under the ribbon, takes its room from the photos below, so the profiles stay in sight. */
+.resting ~ .below:not([data-wide]),
+.way ~ .sui-notice ~ .below:not([data-wide]) {
   flex-basis: 322px;
 }
-.resting ~ .below .photo-way em {
+.way ~ .sui-notice ~ .below:not([data-wide]) {
+  margin-top: var(--space-12);
+}
+:is(.resting, .way ~ .sui-notice) ~ .below .photo-way em {
   display: none;
 }
 /* Collecting in the smallest windows: what only repeats the ribbon above leaves its room to the rest. */

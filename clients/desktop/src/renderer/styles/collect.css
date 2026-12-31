@@ -23,21 +23,26 @@
 .collect > .sui-notice {
   margin-top: var(--space-14);
 }
+/* Two rows that are always there, so what goes on may change its words and nothing below moves. */
 .doing {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-12);
+  display: block;
   font-variant-numeric: tabular-nums;
+}
+.doing > span {
+  display: block;
+  height: 1lh;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doing > span > :not(:last-child) {
+  margin-right: var(--space-12);
 }
 .doing b {
   color: var(--on-select);
 }
 .doing b[data-resting] {
   color: var(--text);
-}
-.doing .refused {
-  flex-basis: 100%;
-  font-size: var(--size-12);
 }
 .everyone {
   display: grid;

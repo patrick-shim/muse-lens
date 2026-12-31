@@ -40,7 +40,10 @@ export function Collect({ view, go }: { view: AppView; go: Go }) {
   const now = useNow(1000, run.state === 'working' || run.until !== undefined);
   const { who, everyone, face, nothing, signIn, pause, way, writing, title, lead, notices, canStop, canSkip, rest, bar, ribbon, facts, page, pageDoing } = collecting(view, now);
   const main = mainAction(view);
-  const roomy = useRoomy() && notices.length === 0 && !rest;
+  // While it goes on, news stands below the ribbon: what is looked at above it stays where it is.
+  const under = !!way && !rest && run.state !== 'needs_you';
+  const roomy = useRoomy() && !rest && (under || notices.length === 0);
+  const told = notices.map((notice) => <Told key={notice.key} notice={notice} go={go} />);
   const computers = besideEachOther(view.computers);
   const toProfiles = () => go('new-profile');
 
@@ -81,9 +84,7 @@ export function Collect({ view, go }: { view: AppView; go: Go }) {
 
       {way && <ProgressBar {...bar} />}
       {rest && <Resting rest={rest} />}
-      {notices.map((notice) => (
-        <Told key={notice.key} notice={notice} go={go} />
-      ))}
+      {!under && told}
       {nothing && ['needs_code', 'connected'].includes(engine.connection) && <FirstSteps view={view} go={go} />}
       {nothing && engine.connection === 'checking' && (
         <Empty icon="server" title={say('Connecting to the server')}>
@@ -97,6 +98,7 @@ export function Collect({ view, go }: { view: AppView; go: Go }) {
           <Pipeline size={roomy ? 'tall' : 'low'} {...ribbon} photos={photos.flow} />
         </div>
       )}
+      {under && told}
 
       {!nothing && (
         <div className="below" data-wide={signIn || !way ? '' : undefined}>
@@ -135,23 +137,29 @@ export function Collect({ view, go }: { view: AppView; go: Go }) {
   );
 }
 
-/** The lines under the title while something goes on or stands still. */
+/**
+ * What goes on, and under it what is known besides. Both keep their rows whatever they say, or
+ * everything below them would move up and down with each step. What is cut is in the title.
+ */
 function Doing({ lines }: { lines: readonly Line[] }) {
+  const main = lines.filter(({ as }) => as === 'now' || as === 'resting' || as === 'next');
+  // Why it was refused counts more than how far it is.
+  const more = [...lines.filter(({ as }) => as === 'refused'), ...lines.filter(({ as }) => as === 'text')];
   return (
     <span className="doing">
-      {lines.map(({ as, words }, index) =>
-        as === 'text' ? (
-          <span key={index}>{words}</span>
-        ) : as === 'refused' ? (
-          <small key={index} className="refused">
-            {words}
-          </small>
-        ) : (
-          <b key={index} data-resting={as === 'resting' ? '' : undefined}>
-            {words}
-          </b>
-        ),
-      )}
+      {[main, more].map((row, index) => (
+        <span key={index} title={row.map(({ words }) => words).join(' ')}>
+          {row.map(({ as, words }) =>
+            as === 'now' || as === 'resting' ? (
+              <b key={words} data-resting={as === 'resting' ? '' : undefined}>
+                {words}
+              </b>
+            ) : (
+              <span key={words}>{words}</span>
+            ),
+          )}
+        </span>
+      ))}
     </span>
   );
 }
