@@ -67,12 +67,12 @@ function Row({ job, busy, onEnd }: { job: JobListItem; busy: boolean; onEnd: (jo
         <span className="sui-small sui-muted">{[about(job), held, say('Made {when}', { when: ago(new Date(job.created_at)) })].filter(Boolean).join(' ')}</span>
       </div>
       <span className="web-does">
-      <Tag {...(state.tone && { tone: state.tone })}>{state.label}</Tag>
-      {job.can_cancel && (
-        <Button tone="quiet" disabled={busy} onClick={() => onEnd([job])} aria-label={say('End the collection of {name}', { name: name ?? '' })}>
-          {waits(job) ? say('Take out') : say('End')}
-        </Button>
-      )}
+        <Tag {...(state.tone && { tone: state.tone })}>{state.label}</Tag>
+        {job.can_cancel && (
+          <Button tone="quiet" disabled={busy} onClick={() => onEnd([job])} aria-label={say('End the collection of {name}', { name: name ?? '' })}>
+            {waits(job) ? say('Take out') : say('End')}
+          </Button>
+        )}
       </span>
     </li>
   );

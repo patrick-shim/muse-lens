@@ -226,13 +226,34 @@ fn remove_leftover(directory: &Directory, database: &str, name: &str) -> Result<
     Ok(())
 }
 
-/// Keeps `count` sets of the kind of the new one. Returns how many of them were left in place because they
-/// could not be proven whole.
-pub(super) fn retain_newest(
+/// Keeps the newest sets. The new one is no less a backup when an older one could not be removed: the
+/// next run tries that again.
+pub(super) fn thin_out(
     directory: &Directory,
     verified: &VerifiedBackup,
     count: usize,
 ) -> Result<usize> {
+    let done = retain_newest(directory, verified, count);
+    unless_damaged(directory, verified, done)
+}
+
+/// What came of removing older sets fails the backup only when the new set itself is not whole.
+fn unless_damaged(
+    directory: &Directory,
+    verified: &VerifiedBackup,
+    done: Result<usize>,
+) -> Result<usize> {
+    let Err(error) = done else { return done };
+    let name = verified.path.file_name().and_then(|name| name.to_str());
+    let name = name.ok_or_else(|| Error::invalid("The verified backup filename is invalid."))?;
+    VerifiedSet::inspect(directory, name, &verified.manifest)?;
+    tracing::warn!(event="backup_sets_not_removed",stage="backup",detail=%error,"Older sets could not be removed and stay until the next backup");
+    Ok(0)
+}
+
+/// Keeps `count` sets of the kind of the new one. Returns how many of them were left in place because they
+/// could not be proven whole.
+fn retain_newest(directory: &Directory, verified: &VerifiedBackup, count: usize) -> Result<usize> {
     Plan::prepare(directory, verified, count)?.remove_superseded(directory)
 }
 

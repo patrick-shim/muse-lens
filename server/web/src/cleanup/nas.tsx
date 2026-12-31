@@ -303,41 +303,41 @@ export function NasCheck() {
   return (
     <div className="cln-nas">
       <div>
-      {failed}
-      <Refused problem={refused} />
-      {check.question && <Question question={check.question} busy={busy} send={send} />}
-      <Panel
-        title={running ? KINDS[running.kind] : say('Check now')}
-        action={running ? <Status>{say('Running')}</Status> : undefined}
-      >
-        {running ? (
-          <Running running={running} />
-        ) : (
-          <div className="cln-check">
-            <p>
-              {check.last
-                ? say('Press it after you have tidied photos on the NAS yourself.')
-                : say('It was never checked. A preview shows first what would change.')}
-            </p>
-            <div className="cln-actions">
-              <Button tone="primary" icon="refresh-cw" disabled={busy} onClick={() => run('quick')}>
-                {say('Check now')}
-              </Button>
-              <Button disabled={busy} onClick={() => run('preview')}>
-                {say('Preview')}
-              </Button>
-              <Button tone="quiet" disabled={busy} onClick={() => run('full')}>
-                {say('Read every photo again')}
-              </Button>
+        {failed}
+        <Refused problem={refused} />
+        {check.question && <Question question={check.question} busy={busy} send={send} />}
+        <Panel
+          title={running ? KINDS[running.kind] : say('Check now')}
+          action={running ? <Status>{say('Running')}</Status> : undefined}
+        >
+          {running ? (
+            <Running running={running} />
+          ) : (
+            <div className="cln-check">
+              <p>
+                {check.last
+                  ? say('Press it after you have tidied photos on the NAS yourself.')
+                  : say('It was never checked. A preview shows first what would change.')}
+              </p>
+              <div className="cln-actions">
+                <Button tone="primary" icon="refresh-cw" disabled={busy} onClick={() => run('quick')}>
+                  {say('Check now')}
+                </Button>
+                <Button disabled={busy} onClick={() => run('preview')}>
+                  {say('Preview')}
+                </Button>
+                <Button tone="quiet" disabled={busy} onClick={() => run('full')}>
+                  {say('Read every photo again')}
+                </Button>
+              </div>
+              <p className="sui-small sui-muted">
+                {say('Reading every photo again finds damaged ones too. With many photos it takes hours and is done in parts.')}
+              </p>
             </div>
-            <p className="sui-small sui-muted">
-              {say('Reading every photo again finds damaged ones too. With many photos it takes hours and is done in parts.')}
-            </p>
-          </div>
-        )}
-      </Panel>
-      {check.preview && <Ended run={check.preview} />}
-      {check.last && <Ended run={check.last} />}
+          )}
+        </Panel>
+        {check.preview && <Ended run={check.preview} />}
+        {check.last && <Ended run={check.last} />}
       </div>
       <Schedule check={check} plan={plan} />
     </div>

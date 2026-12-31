@@ -54,7 +54,8 @@ prepare --yes > "$work/cut.log" &
 cut=$!
 for ((i = 0; i < 600; i++)); do [[ ! -e $home/settings/operator.env ]] || break; sleep 0.1; done
 sleep 1
-pkill -KILL -u $uid muselens-ops || true
+# Only the one of this test: the check of the backup runs beside it, with the same account.
+pkill -KILL -u $uid -f "^$work/bin/muselens-ops " || true
 wait $cut || true
 made=$(cat "$home/settings/postgres_runtime_dsn")
 said=$(prepare --yes) || fail "$said"

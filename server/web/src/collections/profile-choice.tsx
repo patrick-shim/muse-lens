@@ -1,13 +1,13 @@
 // Narrows a list to one profile. There may be thousands, so they are looked for by name.
 import { useState } from 'react';
 import { Button, Dialog, IconButton, TextField, profileLabel } from 'muselens-ui';
-import { useFoundProfiles } from '../frame/hooks';
+import { useFoundProfiles, wordsOf } from '../frame/hooks';
 import { say } from '../words/say';
 
 export function ProfileChoice({ chosen, onPick }: { chosen: string | undefined; onPick: (profile: string | undefined) => void }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
-  const found = useFoundProfiles(text.trim().replace(/^@/, '').toLowerCase());
+  const found = useFoundProfiles(wordsOf(text));
   const pick = (name: string) => {
     setOpen(false);
     setText('');

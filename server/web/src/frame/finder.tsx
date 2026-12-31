@@ -4,7 +4,7 @@ import { Icon, TextField, profileLabel, type IconName } from 'muselens-ui';
 import { Link } from '../base/link';
 import { address, go } from '../base/place';
 import { say } from '../words/say';
-import { useFoundProfiles } from './hooks';
+import { plain, useFoundProfiles, wordsOf } from './hooks';
 import { isOpen, leadsTo, NAMES, SCREENS, viewsOf, type ScreenName } from './screens';
 
 type Place = { href: string; label: string; under?: string; icon: IconName; words?: string | undefined };
@@ -25,12 +25,11 @@ function places(atHome: boolean): Place[] {
     ];
   });
 }
-const plain = (text: string) => text.normalize('NFC').toLowerCase();
 
 export function Finder({ atHome, onDone }: { atHome: boolean; onDone: () => void }) {
   const [text, setText] = useState('');
   const [at, setAt] = useState(0);
-  const wanted = plain(text.trim().replace(/^@/, ''));
+  const wanted = wordsOf(text);
   const profiles = useFoundProfiles(wanted);
   const shown: Place[] = [
     // Without a word it is the menu: the screens alone.

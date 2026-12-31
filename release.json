@@ -27,11 +27,15 @@
     },
     "notes": [
       "서버 화면의 컴퓨터에서 앱을 받는 곳을 바로 알려 줍니다.",
-      "새로 설치한 서버는 하루 300개 한도(중간)로 시작합니다. 쓰던 서버의 한도는 그대로입니다."
+      "새로 설치한 서버는 하루 300개 한도(중간)로 시작합니다. 쓰던 서버의 한도는 그대로입니다.",
+      "서버 화면의 바뀐 기록에 무엇이 바뀌었는지 모두 나옵니다. 로그아웃, 프로필 찾기, 앞으로 가기에서 어긋나던 것을 고쳤습니다.",
+      "옛 백업을 지우지 못해도 새 백업은 된 것으로 셉니다."
     ],
     "notes_en": [
       "Computers on the server screens says where to get the app.",
-      "A new server begins with the medium limit of 300 posts a day. A server that is in use keeps its limit."
+      "A new server begins with the medium limit of 300 posts a day. A server that is in use keeps its limit.",
+      "The list of changes on the server screens says what every change was. Signing out, finding a profile and going forward work as they should.",
+      "A new backup counts as made when only an older one could not be removed."
     ]
   },
   "database": {

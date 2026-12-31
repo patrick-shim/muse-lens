@@ -275,6 +275,10 @@ pub(crate) async fn speed(from: impl PgExecutor<'_>) -> Result<Speed> {
         .or_else(|| named("speed").map(Speed::from_before))
         .unwrap_or_default())
 }
+/// For a new server. One whose owner chose nothing keeps what [`Speed::default`] says.
+pub async fn begin_with(pool: &PgPool, speed: Speed, actor: &str) -> Result<()> {
+    save_speed(pool, speed, actor).await
+}
 pub(crate) async fn save_speed(pool: &PgPool, speed: Speed, actor: &str) -> Result<()> {
     sqlx::query(SAVE_SPEED)
         .bind(serde_json::json!({ "stage": speed, "speed": speed.for_before() }))

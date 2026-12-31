@@ -8,7 +8,7 @@ const EVERY = 60_000;
 
 /** What a side speaks, and the oldest of the other side that it still understands: `VERSIONS.md`. */
 export type Contract = { number: number; accepts_from: number };
-/** A program from before the number was told. */
+/** One that does not tell its number is older than any that this app works with. */
 const FIRST: Contract = { number: 1, accepts_from: 1 };
 const counts = (value: unknown): value is number => Number.isInteger(value) && (value as number) > 0;
 function told(value: unknown): Contract {
@@ -32,7 +32,7 @@ function versionsOf({ status, body }: ProfileAnswer): Versions | undefined {
   const at = typeof made === 'string' ? Date.parse(made) : NaN;
   return {
     contract: told(contract),
-    // 0.00.65 does not tell it, and can do none of them.
+    // One that does not tell it can do none of them.
     can: Array.isArray(can) ? can.filter((one): one is Feature => typeof one === 'string') : [],
     ...(typeof version === 'string' && /^\d{1,4}(\.\d{1,4}){2}$/.test(version) ? { serverVersion: version } : {}),
     ...(small(build) ? { serverBuild: build } : {}),
