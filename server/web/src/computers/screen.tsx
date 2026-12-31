@@ -6,6 +6,7 @@ import {
   ButtonLink,
   Dialog,
   Icon,
+  NEWEST_RELEASE,
   ORDERS,
   STAND_TONES,
   Notice,
@@ -182,18 +183,27 @@ function Installers({ all }: { all: readonly Installer[] }) {
   );
 }
 
+function NewestRelease() {
+  return (
+    <span className="cmp-apps">
+      <ButtonLink icon="external-link" href={NEWEST_RELEASE} target="_blank" rel="noreferrer">
+        {say('Get the app from GitHub')}
+      </ButtonLink>
+    </span>
+  );
+}
+
 function HowTo({ address, installers, first }: Pick<Computers, 'address' | 'installers'> & { first: boolean }) {
   return (
     <Panel title={first ? say('Connect the first computer') : say('Connect another computer')}>
       <ol className="cmp-steps">
-        {installers.length > 0 && (
-          <li>
-            <span>
-              {say('If the computer has no app yet, open this page on it, download the app and install it.')}
-              <Installers all={installers} />
-            </span>
-          </li>
-        )}
+        <li>
+          <span>
+            {say('If the computer has no app yet, open this page on it, download the app and install it.')}
+            {/* A server has the installers only after its first update. */}
+            {installers.length > 0 ? <Installers all={installers} /> : <NewestRelease />}
+          </span>
+        </li>
         <li>
           <span>{say('Open the MuseLens app on the Mac or PC.')}</span>
         </li>
@@ -227,30 +237,30 @@ export function ComputersScreen({ now }: { now: ComputersNow }) {
         {facts?.waiting.map((one) => <Asking key={one.request} one={one} all={facts.computers} busy={busy} send={send} />)}
         {facts && (
           <div className="web-halves">
-          <Panel title={say('Connected computers')} action={connected.length > 0 && <Status tone="ok">{say('{count} connected', { count: connected.length })}</Status>}>
-            {connected.length ? (
-              <ul className="web-list" aria-label={say('Connected computers')}>
-                {connected.map((one) => (
-                  <Row key={one.id} one={one} busy={busy} onOrder={(order) => void send(`${one.id}/order`, { order })} onName={() => setNaming(one)} onDisconnect={() => setLeaving(one)} />
-                ))}
-              </ul>
-            ) : (
-              <p className="cmp-none">
-                <Icon name="monitor" /> {say('No computer is connected yet. Follow the steps.')}
-              </p>
-            )}
-            {before.length > 0 && (
-              <details className="cln-changes">
-                <summary>{say('{count} disconnected computer|{count} disconnected computers', { count: before.length })}</summary>
-                <ul className="web-list" aria-label={say('Computers that were disconnected')}>
-                  {before.map((one) => (
-                    <Row key={one.id} one={one} {...(one.sets ? { onSets: () => setLeaving(one) } : {})} />
+            <Panel title={say('Connected computers')} action={connected.length > 0 && <Status tone="ok">{say('{count} connected', { count: connected.length })}</Status>}>
+              {connected.length ? (
+                <ul className="web-list" aria-label={say('Connected computers')}>
+                  {connected.map((one) => (
+                    <Row key={one.id} one={one} busy={busy} onOrder={(order) => void send(`${one.id}/order`, { order })} onName={() => setNaming(one)} onDisconnect={() => setLeaving(one)} />
                   ))}
                 </ul>
-              </details>
-            )}
-          </Panel>
-          <HowTo address={facts.address} installers={facts.installers ?? []} first={!connected.length} />
+              ) : (
+                <p className="cmp-none">
+                  <Icon name="monitor" /> {say('No computer is connected yet. Follow the steps.')}
+                </p>
+              )}
+              {before.length > 0 && (
+                <details className="cln-changes">
+                  <summary>{say('{count} disconnected computer|{count} disconnected computers', { count: before.length })}</summary>
+                  <ul className="web-list" aria-label={say('Computers that were disconnected')}>
+                    {before.map((one) => (
+                      <Row key={one.id} one={one} {...(one.sets ? { onSets: () => setLeaving(one) } : {})} />
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </Panel>
+            <HowTo address={facts.address} installers={facts.installers ?? []} first={!connected.length} />
           </div>
         )}
       </div>

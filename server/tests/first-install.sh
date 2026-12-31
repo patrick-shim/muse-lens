@@ -54,7 +54,8 @@ prepare --yes > "$work/cut.log" &
 cut=$!
 for ((i = 0; i < 600; i++)); do [[ ! -e $home/settings/operator.env ]] || break; sleep 0.1; done
 sleep 1
-pkill -KILL -u $uid muselens-ops || true
+# Only the one of this test: the check of the backup runs beside it, with the same account.
+pkill -KILL -u $uid -f "^$work/bin/muselens-ops " || true
 wait $cut || true
 made=$(cat "$home/settings/postgres_runtime_dsn")
 said=$(prepare --yes) || fail "$said"
@@ -125,6 +126,7 @@ said=$(operator restore --backup "$dump" --yes) || fail "$said"
 rmdir "$home/current"
 
 [[ $(sql "SELECT document->>'value' FROM library.settings WHERE category='app' AND name='all/language' AND active") == en ]] || fail 'a new server speaks English'
+[[ $(sql "SELECT document->>'stage' FROM library.settings WHERE category='speed' AND name='collection' AND active") == normal ]] || fail 'a new server begins with the medium limit'
 
 echo '== another home gets neither this database nor its container'
 said=$(ops prepare --home "$work/other" --photos "$work/photos" --address "$address" --port $port --time-zone UTC --yes) && fail 'a second server took the database'

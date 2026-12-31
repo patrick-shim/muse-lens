@@ -293,6 +293,21 @@ fn a_planned_file_replaced_before_removal_refuses_before_any_unlink() {
 }
 
 #[test]
+fn an_old_set_that_stays_does_not_spoil_the_new_one() {
+    let (_temporary, directory) = directory();
+    let sets = full(&directory);
+    let stuck = || {
+        Err(Error::unavailable(
+            "A superseded backup could not be removed.",
+        ))
+    };
+    assert_eq!(unless_damaged(&directory, &sets[0], stuck()).unwrap(), 0);
+    assert_eq!(unless_damaged(&directory, &sets[0], Ok(2)).unwrap(), 2);
+    std::fs::write(&sets[0].path, b"damaged").unwrap();
+    assert!(unless_damaged(&directory, &sets[0], stuck()).is_err());
+}
+
+#[test]
 fn only_the_remains_of_interrupted_runs_are_removed() {
     let (_temporary, directory) = directory();
     let kept = seed(&directory, 0);

@@ -43,8 +43,10 @@ function openKept({ running, folder }: Start) {
     unread.push({ name: `${what}_${instead}`, at: Date.now(), ...(aside ? { aside } : {}) });
   const own = new Own(earlier, unreadable('work'));
   running.own = own;
+  // Read before this start writes to the first of them, or a new app would look like one from before.
+  const before = settingsBefore(earlier, join(folder.data, 'preferences.json'));
   own.opened();
-  const settings = new AppSettings(kept(SETTINGS), askThrough(ENGINE, running.enrolled, SERVER), () => settingsBefore(earlier, join(folder.data, 'preferences.json')), unreadable('settings'));
+  const settings = new AppSettings(kept(SETTINGS), askThrough(ENGINE, running.enrolled, SERVER), () => before, unreadable('settings'));
   folder.central.settings = () => settings.values;
   const collections = new Collections(kept('collections.json'), unreadable('counts'));
   own.unreadable(unread);
@@ -70,6 +72,7 @@ function openWindow({ running, folder: { log } }: Start, { own, settings, photos
   return new AppWindow(host, {
     minutes: () => settings.values.auto_minimize,
     engine: () => running.engine,
+    met: () => settings.met,
     log,
     notify: (title, body) => running.notices.notify(title, body),
     askScreens: () => askThrough(ENGINE, running.enrolled, '')(SCREENS),
@@ -210,7 +213,8 @@ export async function start(given: Start) {
 
   // The window comes first, so nothing that is slow or asks for something leaves the owner
   // without one.
-  const { page } = await showWindow(window, settings.values.start_minimized, times);
+  // Before its first server there are only the first steps, and the owner needs the window for them.
+  const { page } = await showWindow(window, settings.values.start_minimized && settings.met, times);
   window.measure(ENGINE, app.getPath('userData'), (error) => trouble.keep(error, 'machine_unavailable'));
   const { engine, lookSignedIn } = await openEngine(given, keeps, window);
   const requests = new Requests(engine, log);

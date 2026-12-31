@@ -15,7 +15,7 @@ const KINDS: Readonly<Record<Kind, { label: string; icon: IconName }>> = inEachL
   session: { label: say('Sign-ins'), icon: 'lock' },
 }));
 /** The records have names of their own for what belongs together. */
-const SAME: Readonly<Record<string, Kind>> = { campaign: 'job', password: 'session', server_archive: 'configuration' };
+const SAME: Readonly<Record<string, Kind>> = { campaign: 'job', post: 'job', asset: 'job', password: 'session', server_archive: 'configuration' };
 const ACTIONS: Readonly<Record<string, string>> = inEachLanguage(() => ({
   'profile.create': say('Added'),
   'profile.reregister': say('Added again'),
@@ -33,6 +33,23 @@ const ACTIONS: Readonly<Record<string, string>> = inEachLanguage(() => ({
   'job.cancel_request': say('A collection was ended'),
   'job.cancel': say('A collection was taken out of the line'),
   'job.take_over': say('Taken over by another computer'),
+  'job.claim': say('A computer took the collection'),
+  'job.complete': say('The computer finished its part'),
+  'job.fail': say('The computer could not finish it'),
+  'job.release': say('The computer gave it back'),
+  'job.discovery_restart': say('The list of posts is read from the beginning again'),
+  'job.processing_upgrade': say('It continues with the newer rules for photos'),
+  'job.select_queued_profile': say('Taken from another line into this one'),
+  'job.skip_unavailable_profile': say('Left out, because the profile is off or was removed'),
+  'job.leave_chosen_profile': say('Left to the computer that collects it regularly'),
+  'job.take_late_profile': say('Taken over, because its computer is late'),
+  'post.acquisition_skip': say('A post was left out after several tries'),
+  'post.ownership_skip': say('A post of somebody else was left out'),
+  'asset.lost_photo_taken_again': say('A photo that was missing is taken again'),
+  'asset.unsent_bytes_replaced': say('A photo came anew before it was sent'),
+  'asset.unsubmitted_upload_adopted': say('A photo of an interrupted attempt was used'),
+  'asset.unsubmitted_upload_initialized': say('A photo of an interrupted attempt is sent now'),
+  'asset.unsubmitted_upload_recovered': say('A photo of an interrupted attempt was put right'),
   'campaign.create': say('A collection was started'),
   'campaign.skip_unfinished_profiles': say('Profiles that were still in line were left out'),
   'agent.accept': say('Connected'),
@@ -46,6 +63,9 @@ const ACTIONS: Readonly<Record<string, string>> = inEachLanguage(() => ({
   'configuration.activate': say('Another version of the rules is in use'),
   'configuration.save_sure': say('Only photos with a person are saved'),
   'configuration.save_uncertain': say('Photos with any trace of a person are saved'),
+  'archive_check.answer': say('The question about the NAS check was answered'),
+  'archive_check.run': say('A check of the NAS was asked for'),
+  'archive_check.schedule': say('The times of the NAS check changed'),
   'server_archive.register': say('A place for photos was registered'),
   'password.change': say('The password was changed'),
   'session.login': say('Signed in'),
@@ -96,7 +116,7 @@ export function ChangesView({ now }: { now: Date }) {
                 <Icon name={KINDS[kindOf(event)].icon} />
                 <div>
                   <b>{event.target_name || KINDS[kindOf(event)].label}</b>
-                  <span className="sui-small sui-muted">{ACTIONS[event.action] ?? say('Put in order by the app')}</span>
+                  <span className="sui-small sui-muted">{ACTIONS[event.action] ?? say('Another change')}</span>
                 </div>
                 <span className="sui-small sui-muted">{say('{time}, {who}', { time: clock(event.created_at), who: event.actor_name || event.actor_id })}</span>
               </li>

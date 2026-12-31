@@ -140,7 +140,7 @@ ops --verify "$newest" >/dev/null || fail 'the locked backup was not verified'
 echo '== a key that is gone or broken is told, and what is open stays readable'
 kept=$work/private/recovery-keys.json
 mv "$kept" "$work/private/away"
-open=$(made 2> "$work/error") || fail 'a backup without the key'
+open=$(made 2> "$work/error") || { cat "$work/error"; fail 'a backup without the key'; }
 grep -q 'NOT locked' "$work/error" || { cat "$work/error"; fail 'nobody is told that the new backup is not locked'; }
 [[ $(head -c 5 "$open") == PGDMP ]] || fail 'the backup without a key'
 if ops --verify "$newest" >/dev/null 2>&1; then fail 'a locked backup was verified without its key'; fi

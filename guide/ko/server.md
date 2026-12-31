@@ -6,8 +6,8 @@ Docker와 사진 폴더가 준비되어 있으면 명령 하나로 끝납니다.
 
 ## 준비하기
 
-1. **Docker 설치.** [Docker의 안내](https://docs.docker.com/engine/install/)대로 Docker Engine과 Compose
-   플러그인을 설치합니다. 그다음 지금 쓰는 계정이 Docker를 쓸 수 있게 하고, 로그아웃했다가 다시 로그인합니다.
+1. **Docker 설치.** [Docker의 안내](https://docs.docker.com/engine/install/)에서 내 Linux를 고르고 **Install using the
+   apt repository**에 적힌 대로 합니다. Docker Engine과 Compose 플러그인이 함께 설치됩니다. 그다음 지금 쓰는 계정이 Docker를 쓸 수 있게 하고, 로그아웃했다가 다시 로그인합니다.
 
    ```sh
    sudo usermod -aG docker "$USER"
@@ -32,14 +32,28 @@ Docker와 사진 폴더가 준비되어 있으면 명령 하나로 끝납니다.
      ```
 
    - NAS에 둘 때: `sudo apt install cifs-utils`를 한 번 하고, 컴퓨터를 다시 켜도 저절로 연결되게 `/etc/fstab`에 적습니다. SMB 공유의 예입니다.
-     주소, 공유 이름, `1000`(`id -u`가 답하는 수)을 맞게 바꾸고, NAS의 계정과 비밀번호는 `root`만 읽는
-     `/etc/nas-login`에 `username=…`과 `password=…` 두 줄로 둡니다.
+     먼저 NAS의 계정과 비밀번호를 `root`만 읽는 파일에 `username=…`과 `password=…` 두 줄로 적습니다.
+
+     ```sh
+     sudo install -m 600 /dev/null /etc/nas-login
+     sudo nano /etc/nas-login
+     ```
+
+     그다음 `sudo nano /etc/fstab`으로 열어 맨 끝에 아래 줄을 더합니다. 주소, 공유 이름, `1000`(`id -u`가 답하는 수)을
+     맞게 바꾸세요.
 
      ```text
      //192.168.0.20/photos /mnt/photos cifs credentials=/etc/nas-login,uid=1000,gid=1000,_netdev,nofail 0 0
      ```
 
-     `sudo mkdir -p /mnt/photos && sudo mount /mnt/photos`로 연결합니다.
+     이제 연결합니다. 마지막 명령이 NAS의 줄을 답하면 됩니다.
+
+     ```sh
+     sudo mkdir -p /mnt/photos
+     sudo systemctl daemon-reload
+     sudo mount /mnt/photos
+     findmnt /mnt/photos
+     ```
 
    이미 사진이 들어 있는 폴더도 됩니다. 있던 사진은 바꾸지 않습니다.
 
@@ -47,15 +61,17 @@ Docker와 사진 폴더가 준비되어 있으면 명령 하나로 끝납니다.
 
 ## 설치하기
 
-아래 한 줄이면 됩니다. 사진 폴더가 다르면 `/mnt/photos`만 바꾸세요.
+아래 한 줄이면 됩니다. 사진 폴더가 다르면 `/mnt/photos`만 바꾸세요. 줄 끝의 `--language ko`는 서버와 연결한 앱을
+한국어로 나오게 합니다. 빼면 영어로 나옵니다.
 
 ```sh
-curl -fsSL https://github.com/patrick-shim/muse-lens/releases/latest/download/install-server.sh | bash -s -- --photos /mnt/photos
+curl -fsSL https://github.com/patrick-shim/muse-lens/releases/latest/download/install-server.sh | bash -s -- --photos /mnt/photos --language ko
 ```
 
 1. **무엇을 할지 먼저 말하고 묻습니다.** 주소, 사진 폴더, 시간대가 맞으면 `y`를 누르고 Enter를 누릅니다. 그 전에는
    받은 파일 말고는 아무것도 바뀌지 않습니다. 다르면 `n`으로 멈추고, 줄 끝에 옵션을 붙여 다시 합니다.
-   예: `--address 192.168.0.10`, `--time-zone Asia/Seoul`. 8081 포트를 이미 쓰고 있으면 `--port 8090`.
+   예: `--address 192.168.0.10`, `--time-zone Asia/Seoul`. 시간대를 꼭 보세요. 새로 설치한 Linux 서버는 `Etc/UTC`일 때가
+   많고, 서버가 하루를 이 시간대로 셉니다. 8081 포트를 이미 쓰고 있으면 `--port 8090`.
 2. **서버를 설치하고 켭니다.** 업데이트와 매일의 백업도 저절로 돌게 등록합니다. 이때 이 컴퓨터의 `sudo`
    비밀번호를 물을 수 있습니다.
 3. **백업의 복구 열쇠를 보여 줍니다.** 백업에는 서버의 비밀번호도 들어가므로 이 열쇠로 잠급니다.
@@ -76,6 +92,7 @@ curl -fsSL https://github.com/patrick-shim/muse-lens/releases/latest/download/in
 
 2. Mac이나 PC의 브라우저로 설치가 끝날 때 나온 주소를 엽니다. 예: `http://192.168.0.10:8081`
 3. 로그인한 뒤 **설정 → 비밀번호**에서 내 비밀번호로 바꾸고 비밀번호 관리 앱에 저장합니다.
+   14자 이상이어야 합니다. 바꾸면 모든 브라우저에서 다시 로그인합니다.
 
 ## 백업 잠그기
 

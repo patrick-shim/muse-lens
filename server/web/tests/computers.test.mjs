@@ -39,15 +39,21 @@ test('the first computer is explained, and connected by its number', async (t) =
   assert.deepEqual(asked(), [['accept', undefined]]);
 });
 
-test('a new computer gets the app from here, when the server has one', async (t) => {
+test('a new computer gets the app from here, or from GitHub until the server has one', async (t) => {
   const { page, state } = await open(t);
   const app = page.getByRole('link', { name: 'Windows용 앱 0.00.51 (150.0MB)' });
   await page.getByRole('heading', { name: '컴퓨터 더 연결하기' }).waitFor();
   assert.equal(await app.count(), 0);
+  const newest = page.getByRole('link', { name: 'GitHub에서 앱 받기' });
+  assert.match(await newest.getAttribute('href'), /^https:\/\/github\.com\/.+\/releases\/latest$/);
   const file = 'MuseLens-Windows-Setup.exe';
   state.computers.facts.installers = [{ os_name: 'windows', version: '0.00.51', file, bytes: 150_000_000 }];
   await app.waitFor();
   assert.equal(await app.getAttribute('href'), `/web/v1/computers/installers/${file}`);
+  assert.equal(await newest.count(), 0);
+  // Its words are longer than the smallest phone is wide.
+  await page.setViewportSize({ width: 320, height: 700 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 });
 
 test('a computer that asks is told of on every screen at home, and never outside', async (t) => {

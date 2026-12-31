@@ -7,8 +7,8 @@ computer that will be the server.
 
 ## Before you begin
 
-1. **Install Docker.** Follow [Docker's instructions](https://docs.docker.com/engine/install/) for Docker Engine and the
-   Compose plugin. Then let your account use Docker, sign out and sign in again.
+1. **Install Docker.** On [Docker's page](https://docs.docker.com/engine/install/) choose the Linux that you have, and do what
+   it says at **Install using the apt repository**. That installs Docker Engine and the Compose plugin. Then let your account use Docker, sign out and sign in again.
 
    ```sh
    sudo usermod -aG docker "$USER"
@@ -33,15 +33,29 @@ computer that will be the server.
      ```
 
    - On a NAS: run `sudo apt install cifs-utils` once, and add the folder to `/etc/fstab` so that it is connected again after a
-     restart. This is an example for an SMB share. Change the address, the name of the share and `1000` (what `id -u` answers).
-     Keep the account and the password of the NAS in `/etc/nas-login`, which only `root` may read, as two lines:
-     `username=…` and `password=…`.
+     restart. This is an example for an SMB share. First write the account and the password of the NAS into a file that only
+     `root` may read, as two lines: `username=…` and `password=…`.
+
+     ```sh
+     sudo install -m 600 /dev/null /etc/nas-login
+     sudo nano /etc/nas-login
+     ```
+
+     Then open `/etc/fstab` with `sudo nano /etc/fstab` and add this line at its end. Change the address, the name of the share
+     and `1000` (what `id -u` answers).
 
      ```text
      //192.168.0.20/photos /mnt/photos cifs credentials=/etc/nas-login,uid=1000,gid=1000,_netdev,nofail 0 0
      ```
 
-     Connect it with `sudo mkdir -p /mnt/photos && sudo mount /mnt/photos`.
+     Connect it. The last command has to answer with the line of your NAS.
+
+     ```sh
+     sudo mkdir -p /mnt/photos
+     sudo systemctl daemon-reload
+     sudo mount /mnt/photos
+     findmnt /mnt/photos
+     ```
 
    The folder may have photos in it already. They are not changed.
 
@@ -57,8 +71,8 @@ curl -fsSL https://github.com/patrick-shim/muse-lens/releases/latest/download/in
 
 1. **It first tells you what it will do, and asks.** If the address, the photo folder and the time zone are right, type `y`
    and press Enter. Until then nothing changes, apart from the files that were fetched. If something is wrong, stop with `n`
-   and add options at the end of the line, for example `--address 192.168.0.10` or `--time-zone Europe/Berlin`. If port 8081
-   is taken, add `--port 8090`. For a server in Korean, add `--language ko`.
+   and add options at the end of the line, for example `--address 192.168.0.10` or `--time-zone Europe/Berlin`. Look at the
+   time zone: a new Linux server is often set to `Etc/UTC`, and the server counts its days in it. If port 8081 is taken, add `--port 8090`. For a server in Korean, add `--language ko`.
 2. **It installs the server and starts it.** It also registers the updates and the daily backup, so that they run by
    themselves. For that it may ask for the `sudo` password of this computer.
 3. **It shows the recovery key of the backups.** Backups also hold the passwords of the server, so they are locked with this
@@ -80,7 +94,8 @@ overwrite what is there.
    ```
 
 2. In a browser on your Mac or PC, open the address that you saw at the end of the installation, for example `http://192.168.0.10:8081`.
-3. Sign in, change the password at **Settings → Password** and save it in your password manager.
+3. Sign in, change the password at **Settings → Password** and save it in your password manager. It needs 14 characters or
+   more. Every browser then has to sign in again.
 
 ## Lock the backups
 

@@ -202,7 +202,8 @@ pub const PRODUCT_NAME: &str = "${name}";
 pub const PRODUCT_REPOSITORY: &str = "${repository}";
 `);
 expect('ui/src/base/product.ts',
-  "// Generated from release.json by scripts/release.mjs.\nexport const PRODUCT_NAME = '"+name+"';\n");
+  "// Generated from release.json by scripts/release.mjs.\nexport const PRODUCT_NAME = '"+name+"';\n"+
+  "/** Where a person gets the newest release. */\nexport const NEWEST_RELEASE = 'https://github.com/"+repository+"/releases/latest';\n");
 // The crates in `server` have its version, also where the client is built with them.
 const CLIENT_CRATES = ['muselens-caption-engine', 'muselens-client-engine'];
 function cargo(dir, part, packages) {

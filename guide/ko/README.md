@@ -20,7 +20,7 @@
 
 | | 필요한 것 |
 |---|---|
-| 서버 | 64비트 Intel이나 AMD(x86-64) 컴퓨터. **Ubuntu 22.04나 Debian 12, 또는 그 뒤의 버전**. Docker Engine과 Docker Compose 2.24 이상 |
+| 서버 | 64비트 Intel이나 AMD(x86-64) 컴퓨터. **Ubuntu 22.04나 Debian 12, 또는 그 뒤의 버전**. Docker Engine과 Docker Compose 2.24 이상. 작은 컴퓨터면 됩니다(프로세서 코어 2개, 메모리 4GB, 디스크 30GB로 해 봤습니다) |
 | 사진 폴더 | 서버에 연결한 NAS 공유 폴더나 서버의 디스크 |
 | Mac | Apple Silicon(M1 이후), macOS 14 이상 |
 | Windows | Windows 10(2004) 이상이나 Windows 11. Intel, AMD, ARM 모두 됩니다 |
@@ -33,5 +33,5 @@ Docker Desktop이나 NAS 안의 Docker에 서버를 설치하는 것은 시험�
 ## 언어
 
 새로 설치하면 영어로 나옵니다. 앱의 **Settings → Language**에서 **한국어**를 고르거나, 서버의 설정(**Settings → Apps**)에서 모든 컴퓨터와 서버 화면을 한
-번에 바꿉니다. 서버를 처음부터 한국어로 설치하려면 설치하는 줄의 끝에 `--language ko`를 붙입니다. 영어가 기본이 되기 전부터 쓰던 앱과
+번에 바꿉니다. 이 안내서의 설치하는 줄에는 `--language ko`가 있어 서버는 처음부터 한국어이고, 앱은 서버에 연결하면 한국어로 바뀝니다. 영어가 기본이 되기 전부터 쓰던 앱과
 서버는 그대로 한국어입니다.

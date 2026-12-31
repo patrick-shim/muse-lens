@@ -177,7 +177,9 @@ test('a lost answer does not bring back what was changed since', async () => {
 test('a change while an answer is on its way is not overwritten by it', async () => {
   const server = new Server();
   const settings = new AppSettings(undefined, server.ask);
+  assert.equal(settings.met, false);
   await settings.connected();
+  assert.equal(settings.met, true);
   settings.change('theme', 'dark');
   server.slow = async () => {
     server.slow = undefined;
@@ -363,8 +365,7 @@ test('the language is known before the settings are read, and a damaged file sta
 });
 
 test('a new app speaks English, and one from before there was a choice keeps its Korean', (t) => {
-  const run = (kept, earlier) => {
-    const at = folder(t);
+  const run = (kept, earlier, at = folder(t)) => {
     if (kept) writeFileSync(join(at, 'settings.json'), JSON.stringify({ settings: kept }));
     if (earlier) writeFileSync(join(at, 'preferences.json'), JSON.stringify(earlier));
     const { MUSELENS_LANGUAGE: _, ...env } = process.env;
@@ -381,4 +382,8 @@ test('a new app speaks English, and one from before there was a choice keeps its
   assert.equal(run({ language: { value: 'en', own: false } }), 'en');
   assert.equal(run({ language: { value: 'ko', own: false } }), 'ko');
   assert.equal(run(undefined, { theme: 'dark' }), 'ko');
+  // What a new app wrote at its first start does not make it an old one at the next.
+  const at = folder(t);
+  assert.equal(run(undefined, undefined, at), 'en');
+  assert.equal(run(undefined, { extensiveTracing: false }, at), 'en');
 });

@@ -39,6 +39,8 @@ fn what_is_written_is_what_the_programs_read() {
         let mode = entry.unwrap().metadata().unwrap().permissions().mode();
         assert_eq!(mode & 0o077, 0);
     }
+    let password = fs::read_to_string(folder.join("admin_password")).unwrap();
+    assert!(password.ends_with('\n') && password.trim().len() >= 14);
     let own = folder.join(postgres::FOR_IT);
     assert!(own.join("server.key").is_file() && !own.join("password").exists());
     if rustix::process::geteuid().is_root() {

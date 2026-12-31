@@ -1,7 +1,8 @@
 // Starts the built app as one that is connected, with a small script as its engine. It checks
 // that the window is there before the app is ready, and that the app itself, with everything
 // it hands to the updater, lets a newer version replace it: when its owner clicks, and by
-// itself when nobody is there. And when that one did not work, the version before says so. Nothing opens Instagram. `node tests/starting.mjs`
+// itself when nobody is there. And when that one did not work, the version before says so. A new
+// app shows its window and speaks English until it is connected. Nothing opens Instagram. `node tests/starting.mjs`
 import '../../../ui/tests/korean.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -136,5 +137,31 @@ esac
   assert.equal(errors.length, how === 'returned' ? 0 : 1);
   assert.doesNotMatch(said, /ERR_INVALID_ARG_TYPE|is not a function/);
   console.log(`starting: ${how} ok`);
+  await rm(home, { recursive: true, force: true });
+}
+
+{
+  const home = await mkdtemp(join(process.env.MUSELENS_TEST_BASE ?? homedir(), '.muselens-test-'));
+  const data = join(home, 'data');
+  const helpers = join(home, 'helpers');
+  await mkdir(helpers);
+  await writeFile(join(helpers, 'muselens-engine'), `#!/bin/sh\n[ "$1" = app-folder ] && echo '{"data":"${data}","refused":null}'\n`, { mode: 0o700 });
+  const { MUSELENS_LANGUAGE: _, ...env } = process.env;
+  // As the owner opens it, and once more before it was connected.
+  for (const start of ['first', 'second']) {
+    const app = await launch({
+      args: [...(process.platform === 'linux' ? ['--no-sandbox'] : []), root],
+      env: { ...env, MUSELENS_DATA: data, MUSELENS_HELPERS: helpers, MUSELENS_RESOURCES: join(root, '..', 'shared', 'Resources') },
+    });
+    try {
+      const page = await app.firstWindow();
+      await page.getByRole('button', { name: 'Settings', exact: true }).waitFor();
+    } finally {
+      await app.close().catch(() => {});
+    }
+    const away = jsonl(join(data, 'Operations', 'logs', 'app.jsonl')).filter(({ code, why }) => code === 'window_put_away' && why === 'command');
+    assert.equal(away.length, 0, 'a new app hid its window');
+    console.log(`starting: ${start} start of a new app ok`);
+  }
   await rm(home, { recursive: true, force: true });
 }

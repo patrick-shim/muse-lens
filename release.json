@@ -2,34 +2,40 @@
   "name": "MuseLens",
   "repository": "patrick-shim/muse-lens",
   "branch": "main",
-  "stage": "0.00.82",
+  "stage": "0.00.90",
   "client": {
-    "version": "0.00.82",
-    "build": 243,
+    "version": "0.00.90",
+    "build": 244,
     "contract": {
       "number": 2,
       "accepts_from": 2
     },
     "asks_below": 164,
     "notes": [
-      "Windows에서 새 터미널에 `muselens`만 쳐도 명령이 실행됩니다. 이미 설치한 앱도 이 버전으로 업데이트되면 됩니다. Mac은 처음 한 번 연결해야 하고, 방법은 안내서 `guide/ko/app.md`에 있습니다."
+      "새로 설치한 앱이 영어로 나오고, 서버에 연결할 때까지 창이 보입니다."
     ],
     "notes_en": [
-      "On Windows a new terminal finds `muselens`, also for an app that was installed before and is updated to this version. A Mac needs one link once, which the guide `guide/app.md` tells."
+      "A newly installed app speaks English and shows its window until it is connected."
     ]
   },
   "server": {
-    "version": "0.00.82",
-    "build": 243,
+    "version": "0.00.90",
+    "build": 244,
     "contract": {
       "number": 2,
       "accepts_from": 2
     },
     "notes": [
-      "앱과 같은 번호로 맞춘 버전입니다. 서버가 하는 일은 그대로입니다."
+      "서버 화면의 컴퓨터에서 앱을 받는 곳을 바로 알려 줍니다.",
+      "새로 설치한 서버는 하루 300개 한도(중간)로 시작합니다. 쓰던 서버의 한도는 그대로입니다.",
+      "서버 화면의 바뀐 기록에 무엇이 바뀌었는지 모두 나옵니다. 로그아웃, 프로필 찾기, 앞으로 가기에서 어긋나던 것을 고쳤습니다.",
+      "옛 백업을 지우지 못해도 새 백업은 된 것으로 셉니다."
     ],
     "notes_en": [
-      "This version keeps the server at the number of the app. What the server does stays the same."
+      "Computers on the server screens says where to get the app.",
+      "A new server begins with the medium limit of 300 posts a day. A server that is in use keeps its limit.",
+      "The list of changes on the server screens says what every change was. Signing out, finding a profile and going forward work as they should.",
+      "A new backup counts as made when only an older one could not be removed."
     ]
   },
   "database": {
