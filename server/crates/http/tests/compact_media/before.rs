@@ -1148,6 +1148,7 @@ async fn the_nas_is_checked_before_a_collection() {
     no_post_is_opened_without_end(&mut nas).await;
     left::a_new_post_does_not_hold_up_its_job(&mut nas).await;
     a_missing_photo_is_tried_again(&mut nas).await;
+    lost::a_photo_that_could_not_be_stored_is_tried_again(&mut nas).await;
     a_taken_post_is_finished(&mut nas).await;
     a_post_that_always_fails_is_left_alone(&mut nas).await;
     // The next one invents posts in the jobs before it.
