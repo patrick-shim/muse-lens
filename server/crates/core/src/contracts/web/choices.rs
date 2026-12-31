@@ -85,6 +85,17 @@ pub struct SpeedState {
     /// [`SpeedChange::count`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub counted: Option<Counted>,
+    /// Only in developer mode. The `hours` are told as set aside then, so that an app of before
+    /// goes on, too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub developing: Option<DevelopingState>,
+}
+/// For a short time only the limit of an hour and the waits after a 429 hold. The next 429 ends it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DevelopingState {
+    pub until: Timestamp,
+    /// For all computers together. Fewer while Instagram is asked more gently.
+    pub posts_an_hour: i64,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Counted {
@@ -147,6 +158,10 @@ pub struct SpeedChange {
     pub day: Option<DayChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub count: Option<CountChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slowdown: Option<SlowdownChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub developing: Option<DevelopingChange>,
 }
 /// `POST /web/v1/speed`, as the administrator asks it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -162,6 +177,22 @@ pub struct ChangeSpeed {
 pub enum CountChange {
     /// Begin at nothing now.
     Anew,
+}
+/// The lower limits that are left from an earlier 429. A wait after one stays, and the next 429
+/// lowers them again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SlowdownChange {
+    /// The full limits of the chosen speed hold again.
+    Lift,
+}
+/// See [`DevelopingState`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DevelopingChange {
+    /// For two hours from now. Refused with the code `developing_waits` during a wait after a 429.
+    Begin,
+    End,
 }
 /// Leave the posts of 24 hours unlimited for a time.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

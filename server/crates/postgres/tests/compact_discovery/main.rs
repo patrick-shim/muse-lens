@@ -244,6 +244,7 @@ database_tests! {
     interrupted: an_interrupted_scan_covers_nothing,
     open_list: a_list_without_an_end_gives_its_posts,
     skipped: a_skipped_post_is_covered,
+    undated: a_finished_post_without_a_date_stays_closed,
     cutoff: a_post_after_the_cutoff_is_collected_next,
     post_limit: a_post_limit_leaves_no_gap,
     limited_twice: a_limited_job_scans_twice,

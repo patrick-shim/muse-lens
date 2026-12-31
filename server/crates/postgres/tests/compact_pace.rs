@@ -2,7 +2,9 @@
 use muselens_core::{
     base::hours::{Hours, Window},
     collection::pace::Speed,
-    contracts::web::{CountChange, FreeChange, HoursChange, SpeedChange},
+    contracts::web::{
+        CountChange, DevelopingChange, FreeChange, HoursChange, SlowdownChange, SpeedChange,
+    },
     services::web_views::LibraryOverview,
 };
 use muselens_core::{
@@ -428,6 +430,64 @@ async fn computers_share_one_pace() {
     let all = ahead(mac, Some(80)).await;
     assert_eq!(ahead(pc, None).await, all - 80);
     assert_eq!(ahead(mac, None).await, all);
+    forget(&owner).await;
+    // The owner takes back what a 429 left. The copies of the logins do not bring it back.
+    // What holds for a login is shown once it opened something.
+    let post = ask("71000000011", "action");
+    assert!(pace.ask(mac, Uuid::new_v4(), &post).await.unwrap().granted);
+    let answer = pace
+        .slow_down(mac, Uuid::new_v4(), &slow_down("71000000011", 0))
+        .await
+        .unwrap();
+    waits_for(&answer, WaitReason::SlowDown, 28_800);
+    assert!(library.speed().await.unwrap().lowered.unwrap().refused);
+    let lift = SpeedChange {
+        slowdown: Some(SlowdownChange::Lift),
+        ..SpeedChange::default()
+    };
+    for _ in 0..2 {
+        let now = library.change_speed(&lift, "fixture").await.unwrap();
+        assert_eq!(now.lowered, None);
+        let question = ask("71000000012", "nothing");
+        let answer = pace.ask(pc, Uuid::new_v4(), &question).await.unwrap();
+        waits_for(&answer, WaitReason::SlowDown, 28_800);
+        assert_eq!(answer.factor, 1);
+    }
+    forget(&owner).await;
+    // Developer mode is kept with the pace. The hours are told as set aside, a new start of the
+    // server finds it, and the next 429 ends it for every computer.
+    let develop = async |to| {
+        let change = SpeedChange {
+            developing: Some(to),
+            ..SpeedChange::default()
+        };
+        library.change_speed(&change, "fixture").await
+    };
+    assert!(hours(true, vec![window]).await.hours.opens_at.is_some());
+    let on = develop(DevelopingChange::Begin).await.unwrap();
+    let until = on.developing.unwrap().until;
+    assert_eq!(on.hours.free_until, Some(until.clone()));
+    assert_eq!(on.hours.day_free_until, Some(until.clone()));
+    assert_eq!(on.hours.opens_at, None);
+    let page = ask("71000000010", "action");
+    for _ in 0..40 {
+        let answer = pace.ask(mac, Uuid::new_v4(), &page).await.unwrap();
+        assert!(answer.granted);
+    }
+    let again = LibraryRepository::new(pool.clone()).speed().await.unwrap();
+    assert_eq!(again.developing.unwrap().until, until);
+    let off = develop(DevelopingChange::End).await.unwrap();
+    assert_eq!((off.developing, off.hours.free_until), (None, None));
+    let answer = pace.ask(mac, Uuid::new_v4(), &page).await.unwrap();
+    assert_eq!(answer.wait.unwrap().reason, WaitReason::Limit);
+    develop(DevelopingChange::Begin).await.unwrap();
+    pace.slow_down(pc, Uuid::new_v4(), &slow_down("71000000010", 0))
+        .await
+        .unwrap();
+    assert_eq!(library.speed().await.unwrap().developing, None);
+    let refused = develop(DevelopingChange::Begin).await.unwrap_err();
+    assert_eq!(refused.code, "developing_waits");
+    assert!(!hours(false, vec![window]).await.hours.on);
     forget(&owner).await;
     apart(&pool, &pace, computers).await;
     forget(&owner).await;

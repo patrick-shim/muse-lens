@@ -10,7 +10,10 @@ use muselens_core::{
     collection::pace::{
         Allowance, Counted, Limited, LoginPace, Logins, LongLists, Report, Speed, Wait, Wanted,
     },
-    contracts::pace::{PaceAnswer, PaceAskRequest, PaceGoOnRequest, PaceSlowDownRequest},
+    contracts::{
+        pace::{PaceAnswer, PaceAskRequest, PaceGoOnRequest, PaceSlowDownRequest},
+        web::DevelopingChange,
+    },
     services::control,
 };
 use serde::{Deserialize, Serialize};
@@ -38,6 +41,7 @@ const APART: &str = "WITH logins AS (SELECT p.id,p.name,p.document,l.document AS
 const COPY: &str = "WITH pace AS (INSERT INTO library.settings(category,name,revision_no,schema_version,document,created_by,created_at,active)
   SELECT 'pace',name,1,1,$2,'pace',clock_timestamp(),true FROM (SELECT $1::text AS name
    UNION SELECT name FROM library.settings WHERE category='pace' AND active) logins
+   WHERE name IS NOT NULL
   ON CONFLICT(category,name,revision_no) DO UPDATE SET document=EXCLUDED.document RETURNING name)
  INSERT INTO library.settings(category,name,revision_no,schema_version,document,created_by,created_at,active)
  SELECT 'pace_lists',name,1,1,$3,'pace',clock_timestamp(),true FROM pace
@@ -99,12 +103,7 @@ impl PaceRepository {
     ) -> Result<PaceAnswer> {
         let name = derive_login_name(&self.key, login);
         let mut transaction = self.pool.begin().await.map_err(crate::database_error)?;
-        for sql in ["SET LOCAL lock_timeout='5s'", LOCK] {
-            sqlx::query(sql)
-                .execute(&mut *transaction)
-                .await
-                .map_err(crate::database_error)?;
-        }
+        begin_question(&mut transaction).await?;
         let now = clock(&mut *transaction).await?;
         let speed = speed(&mut *transaction).await?;
         let hours = hours(&mut *transaction).await?;
@@ -128,7 +127,8 @@ impl PaceRepository {
             .with(speed, hours, kept.lists)
             .with_chosen(kept.chosen, asks_for_chosen, now)
             .counted_from(counted)
-            .with_long_lists(kept.long_lists);
+            .with_long_lists(kept.long_lists)
+            .with_developing(kept.developing, now);
         let allowance = decide(&mut pace, now, &mut before);
         if let Some(before) = before {
             kept.rounds.insert(name.clone(), before);
@@ -137,28 +137,50 @@ impl PaceRepository {
         if let Some((gentler, lists)) = ahead {
             answer = answer.with_lists_ahead(pace.tell_ahead(now, agent_id, gentler, lists));
         }
-        let lists = written(pace.lists())?;
-        sqlx::query(COPY)
-            .bind(&name)
-            .bind(written(&pace)?)
-            .bind(lists)
-            .execute(&mut *transaction)
-            .await
-            .map_err(crate::database_error)?;
         kept.lists = pace.lists().clone();
         kept.chosen = pace.of_chosen().clone();
         kept.long_lists = pace.long_lists().clone();
+        let ended = kept.developing.is_some() && pace.developing().is_none();
+        kept.developing = pace.developing();
         kept.pace = pace;
-        sqlx::query(SAVE)
-            .bind(written(&kept)?)
-            .execute(&mut *transaction)
-            .await
-            .map_err(crate::database_error)?;
+        save(&mut transaction, Some(&name), &kept).await?;
         transaction.commit().await.map_err(crate::database_error)?;
+        if ended {
+            tracing::info!(
+                event = "developing_ended",
+                stage = "speed",
+                "Developer mode is over, as its time ended or Instagram refused a request"
+            );
+        }
         Ok(answer)
     }
 }
 
+async fn begin_question(db: &mut PgConnection) -> Result<()> {
+    for sql in ["SET LOCAL lock_timeout='5s'", LOCK] {
+        sqlx::query(sql)
+            .execute(&mut *db)
+            .await
+            .map_err(crate::database_error)?;
+    }
+    Ok(())
+}
+/// The record of all and the copy of each login, with the one that asked if it is new.
+async fn save(db: &mut PgConnection, login: Option<&str>, kept: &Kept) -> Result<()> {
+    sqlx::query(COPY)
+        .bind(login)
+        .bind(written(&kept.pace)?)
+        .bind(written(&kept.lists)?)
+        .execute(&mut *db)
+        .await
+        .map_err(crate::database_error)?;
+    sqlx::query(SAVE)
+        .bind(written(kept)?)
+        .execute(&mut *db)
+        .await
+        .map_err(crate::database_error)?;
+    Ok(())
+}
 /// What is stored under the lock.
 #[derive(Serialize, Deserialize)]
 struct Kept {
@@ -170,6 +192,9 @@ struct Kept {
     /// An earlier server leaves them out, and then nobody hears of them for a while.
     #[serde(default)]
     long_lists: LongLists,
+    /// Until when the owner develops. An earlier server leaves it out, and then it is over.
+    #[serde(default)]
+    developing: Option<i64>,
     /// Of each login whose round was a lower one when it was joined with the others.
     #[serde(default)]
     rounds: BTreeMap<String, Before>,
@@ -223,12 +248,13 @@ async fn kept(db: &mut PgConnection, now: i64) -> Result<Kept> {
         });
     }
     let joined = others.len();
-    let (base, chosen, long_lists, mut rounds) = match kept {
+    let (base, chosen, long_lists, developing, mut rounds) = match kept {
         Some(Kept {
             pace,
             lists,
             chosen,
             long_lists,
+            developing,
             rounds,
             ..
         }) => {
@@ -237,10 +263,17 @@ async fn kept(db: &mut PgConnection, now: i64) -> Result<Kept> {
                 Some(pace.with(Speed::default(), Hours::off(), lists)),
                 chosen,
                 long_lists,
+                developing,
                 rounds,
             )
         }
-        None => (None, Counted::new(), LongLists::new(), BTreeMap::new()),
+        None => (
+            None,
+            Counted::new(),
+            LongLists::new(),
+            None,
+            BTreeMap::new(),
+        ),
     };
     let pace = LoginPace::together(base, others, now).unwrap_or_else(|| LoginPace::new(now));
     for (name, own) in own.into_iter().filter(|(_, own)| *own < pace.round()) {
@@ -256,6 +289,7 @@ async fn kept(db: &mut PgConnection, now: i64) -> Result<Kept> {
         pace,
         chosen,
         long_lists,
+        developing,
         rounds,
         joined,
     })
@@ -353,6 +387,52 @@ pub(crate) async fn count_anew(pool: &PgPool, actor: &str) -> Result<()> {
     );
     Ok(())
 }
+/// Take back what a 429 left of the limits. The copies of each login are written too, or they
+/// would count as what an earlier server did, and slow down everything again.
+pub(crate) async fn lift_slowdown(pool: &PgPool) -> Result<()> {
+    let mut transaction = pool.begin().await.map_err(crate::database_error)?;
+    begin_question(&mut transaction).await?;
+    let now = clock(&mut *transaction).await?;
+    let mut kept = kept(&mut transaction, now).await?;
+    if !kept.pace.lift_slowdown() {
+        return Ok(());
+    }
+    save(&mut transaction, None, &kept).await?;
+    transaction.commit().await.map_err(crate::database_error)?;
+    tracing::info!(
+        event = "slowdown_lifted",
+        stage = "speed",
+        "The owner took back the lower limits of an earlier refusal"
+    );
+    Ok(())
+}
+/// Begin or end developer mode, for all computers from their next question on.
+pub(crate) async fn develop(pool: &PgPool, change: DevelopingChange) -> Result<()> {
+    let mut transaction = pool.begin().await.map_err(crate::database_error)?;
+    begin_question(&mut transaction).await?;
+    let now = clock(&mut *transaction).await?;
+    let mut kept = kept(&mut transaction, now).await?;
+    let event = match change {
+        DevelopingChange::Begin => {
+            kept.pace.develop(now)?;
+            "developing_begun"
+        }
+        DevelopingChange::End if kept.developing.is_none() => return Ok(()),
+        DevelopingChange::End => {
+            kept.pace.end_developing();
+            "developing_ended_by_hand"
+        }
+    };
+    kept.developing = kept.pace.developing();
+    save(&mut transaction, None, &kept).await?;
+    transaction.commit().await.map_err(crate::database_error)?;
+    tracing::info!(
+        event,
+        stage = "speed",
+        "The owner turned developer mode on or off"
+    );
+    Ok(())
+}
 /// Seconds of the database's clock.
 pub(crate) async fn clock(from: impl PgExecutor<'_>) -> Result<i64> {
     sqlx::query_scalar(NOW)
@@ -389,6 +469,7 @@ pub(crate) async fn logins(
     let pace = kept.map(|kept| {
         let pace = kept.pace.with(speed, hours, kept.lists);
         pace.counted_from(counted)
+            .with_developing(kept.developing, now)
     });
     Ok(Logins::new(pace, now))
 }

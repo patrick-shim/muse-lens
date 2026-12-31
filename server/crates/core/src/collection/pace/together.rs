@@ -123,6 +123,7 @@ impl LoginPace {
             of_chosen: Counted::new(),
             for_chosen: false,
             long_lists: LongLists::new(),
+            developing: None,
             version: VERSION,
             seen_at: any.seen_at,
             actions: opened.actions,

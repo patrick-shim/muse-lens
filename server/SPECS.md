@@ -659,6 +659,12 @@ lacks the paced waits and the post skip agreement).
   stop. A covered post with unfinished work, also one opened again, stays on its job's work list and is retried
   from there without scrolling to it. When that job was cancelled, the next job of the
   profile takes the unfinished posts over.
+- A finished post is not opened to learn its publication date, which the old apps did not
+  keep. Nothing of it may be left: each slide is saved, has no person or is a video. It is opened
+  when a photo of it is missing on the NAS, and gives the date then, for the file name.
+- A post that only the list of the profile leads to waits when no more of the list may be
+  read. The app remembers it, so that also a later run opens the other posts first. While the
+  wait lasts, a run opens one such post at most, and only after the others.
 - Being saved is not enough. An interrupted scan saves the newest posts and leaves a gap
   below them. Its posts become covered only when that scan closes.
 - App and server use this one function. It replaces the comparison with at most 36 posts
@@ -758,6 +764,24 @@ not a protection: they never allow more than the limits, and nothing in them is 
   post is opened before fewer than the limit remain in the last 24 hours.
 - `muselens app hours` shows and changes them, like the settings of the app.
 
+**Developer mode.** To try things out, the owner may turn it on for two hours, on the settings
+screen of the server or with `muselens server dev-mode on`. It holds for all computers together.
+
+- Set aside: the hours, the limits of ten minutes and of 24 hours, the part that chosen profiles
+  leave to others, the rest after 50 minutes and the rests between rows of lists.
+- Kept: 150 posts and 250 lists in an hour at every speed, both divided by the slow factor, and
+  every wait after a 429. The lists have a limit of their own then, as only their rests held them.
+- A 429 ends it at once. During the wait after one it cannot be turned on (`developing_waits`).
+- It ends two hours after it was last turned on, by the clock of the server, also over a new
+  start of the server or an app. It is kept in the record of the pace, which an earlier server
+  writes without it: after going back to one, it is off. A clock that was set back ends it.
+- Everything is counted as always. If more was opened than a day may have, nothing is opened
+  afterwards before fewer than the limit remain in the last 24 hours.
+- Apps are told the hours and the day as set aside, so an app of before 0.00.98 goes on as well.
+  An app that waits for a limit hears of it within a minute or two; one that is in the middle of
+  a post or a list sits out a rest of at most ten minutes that it has begun. An app from 0.00.98
+  on also ends a rest between two posts early, and shows "Developer mode" on every screen.
+
 | For every speed | | Why |
 |---|---|---|
 | Work without a pause | 50 minutes, then 10 minutes in which the program opens no page, scrolls, changes no slide and fetches no photo. What the open page or the owner does is only counted | Estimate |
@@ -799,6 +823,11 @@ with that later.
     lost network, not a sign.
     Otherwise halved, down to the floor, after 1 hour of work without such a sign.
   - The floor is halved after 7 days with work and without a sign.
+  - The owner may take back what is left of an earlier 429 at once
+    (`muselens server speed --lift-slowdown`): the factor and its floor become 1. A wait that has
+    begun and everything counted stay, and the next 429 slows down as always. An app that waits
+    for a limit hears of it only with a faster speed, so choose a slower one two minutes before
+    and the wanted one together with it.
   - A `Retry-After` from the platform only ever makes a wait longer.
 - **Long lists.** The list of a new profile with more than 144 posts is not read to its end
   before its posts are saved. The app leaves it when it found at least 36 new posts that are two

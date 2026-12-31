@@ -213,6 +213,11 @@ said! {
             "Only the captions wait, and photos are still collected. The remaining captions continue by themselves once the server is reached again."
             youcan "If this continues while the server is on, open System Settings on the Mac, then Privacy & Security, Local Network, and turn on MuseLens and muselens-captions."
             windows "If this continues while the server is on, check that this PC is on the same network as the server and that no security program blocks MuseLens or muselens-captions.";
+        CaptionsNotStarted "captions_not_started" Warn
+            "The caption program does not start"
+            "Only the captions wait, and photos are still collected. The app keeps trying to start it."
+            youcan "If this continues, open System Settings on the Mac, then General, Login Items & Extensions, and turn on MuseLens and muselens-captions."
+            windows "If this continues, open the Task Scheduler and turn on the task of MuseLens.";
         CaptionsNoOllama "captions_no_ollama" Warn
             "Ollama, which writes the captions, was not found"
             "Only the captions wait, and photos are still collected."

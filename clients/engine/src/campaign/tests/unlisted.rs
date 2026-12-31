@@ -76,20 +76,32 @@ async fn page(native: std::os::unix::net::UnixStream, lost: bool) -> Vec<String>
 
 #[tokio::test]
 async fn a_post_that_needs_the_list_does_not_hold_up_the_others() {
-    others_go_on(false).await;
+    others_go_on(false, &["Linked", "Unavailable"]).await;
+}
+
+/// It was the first one that each new run opened, and each time for nothing.
+#[tokio::test]
+async fn a_post_that_an_earlier_run_left_comes_after_the_new_ones() {
+    others_go_on(false, &["Linked", "Linked2", "Unavailable"]).await;
 }
 
 /// The page that shows nothing may only have come after one that broke down.
 #[tokio::test]
 async fn a_post_without_photos_is_not_passed_over_after_a_page_broke_down() {
-    others_go_on(true).await;
+    others_go_on(true, &["Linked", "Unavailable"]).await;
 }
 
-async fn others_go_on(lost: bool) {
+async fn others_go_on(lost: bool, shown: &[&str]) {
+    // With a third post an earlier run has met the limit already, with both that need the list.
+    let again = shown.len() > 2;
     let root = private_fixture();
     let job = job(Uuid::new_v4());
     let journal =
         Arc::new(Journal::open(root.path().canonicalize().unwrap().join("journal.json")).unwrap());
+    if again {
+        journal.keep_only_in_list("Linked").unwrap();
+        journal.keep_only_in_list("Linked2").unwrap();
+    }
     let models = runtime().readiness.model_manifest;
     journal
         .begin(job.campaign_id, Some(PROFILE.into()), &models)
@@ -105,29 +117,33 @@ async fn others_go_on(lost: bool) {
             "expected_assets":null,"terminal_for_job":false,"slides":[]}),
         )
     };
-    let peer = Peer::start(
-        vec![
-            Reply::Json(
-                200,
-                json!({"cancel_requested":false,"lease_expires_at":job.lease_expires_at}),
-            ),
-            work(1, "Linked"),
-            work(2, "Unavailable"),
-            Reply::Json(
-                200,
-                json!({"post_id":2,"shortcode":"Unavailable",
-                    "state":if lost { "deferred_error" } else { "acquisition_skipped" }}),
-            ),
-            Reply::Json(
-                200,
-                json!({"job_id":job.job_id,"campaign_id":job.campaign_id,"state":"running",
-                "browser_sealed":false,"terminal":false,
-                "processing":{"succeeded":0,"filtered":0,"pending":0,"failed":0,"total":0}}),
-            ),
-        ],
-        Uuid::new_v4(),
-    )
-    .await;
+    let lease = Reply::Json(
+        200,
+        json!({"cancel_requested":false,"lease_expires_at":job.lease_expires_at}),
+    );
+    let unavailable = [
+        work(2, "Unavailable"),
+        Reply::Json(
+            200,
+            json!({"post_id":2,"shortcode":"Unavailable",
+                "state":if lost { "deferred_error" } else { "acquisition_skipped" }}),
+        ),
+        Reply::Json(
+            200,
+            json!({"job_id":job.job_id,"campaign_id":job.campaign_id,"state":"running",
+            "browser_sealed":false,"terminal":false,
+            "processing":{"succeeded":0,"filtered":0,"pending":0,"failed":0,"total":0}}),
+        ),
+    ];
+    let mut replies = vec![lease];
+    if again {
+        replies.extend(unavailable);
+        replies.push(work(1, "Linked"));
+    } else {
+        replies.push(work(1, "Linked"));
+        replies.extend(unavailable);
+    }
+    let peer = Peer::start(replies, Uuid::new_v4()).await;
     let mut lease = Lease::start(
         peer.client.clone(),
         job.clone(),
@@ -158,7 +174,7 @@ async fn others_go_on(lost: bool) {
     runner.pace = pace;
     runner.pipe.begin_progress(PROFILE, None).await.unwrap();
     let scope = Update::Scope {
-        total: 2,
+        total: shown.len() as i64,
         history: 0,
         coverage_closed: true,
         unresolved_count: 0,
@@ -167,12 +183,12 @@ async fn others_go_on(lost: bool) {
     };
     runner.pipe.progress(scope).await.unwrap();
     let mut discovered = discovery::Discovery {
-        shortcodes: vec!["Linked".into(), "Unavailable".into()],
+        shortcodes: shown.iter().map(|&code| code.into()).collect(),
         ownership_skip_candidates: Vec::new(),
         membership_skip_candidates: Vec::new(),
         ownership_skipped: Vec::new(),
         acquisition_skipped: Vec::new(),
-        scope_total: 2,
+        scope_total: shown.len() as i64,
         shown_total: 0,
         history_terminal: 0,
         coverage_closed: true,
@@ -205,16 +221,19 @@ async fn others_go_on(lost: bool) {
     assert_eq!(looked.row.failed, u32::from(lost));
     let later = looked.posts.values().filter(|post| post.deferred).count();
     assert_eq!((looked.posts.len(), later), (lost as usize, lost as usize));
-    assert!(looked.unlisted.has("Linked"));
+    let left = shown.iter().filter(|code| looked.unlisted.has(code));
+    assert_eq!(left.count(), shown.len() - 1);
+    assert!(runner.journal.only_in_list().contains("Linked"));
     browser.close().await.unwrap();
     lease.stop().await.unwrap();
-    assert_eq!(
-        native.await.unwrap(),
-        [
-            "https://www.instagram.com/p/Linked/",
-            "https://www.instagram.com/p/Unavailable/"
-        ]
-    );
+    let mut opened = [
+        "https://www.instagram.com/p/Linked/",
+        "https://www.instagram.com/p/Unavailable/",
+    ];
+    if again {
+        opened.reverse();
+    }
+    assert_eq!(native.await.unwrap(), opened);
     // Nothing was written down about the post that waits.
     let asked = peer.finish().await;
     let told = |route| asked.iter().filter(|a| a.path.ends_with(route)).count();

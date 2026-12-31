@@ -184,8 +184,9 @@ pub trait Gauges {
 /// Keeps a program of ours running for this user, also while the app is closed.
 pub trait Beside {
     /// Starts it now, when the user signs in, and so often after it has ended. What the system
-    /// knows by this name already stays as it is, and so does what the owner turned off.
-    fn keep(name: &str, program: &Path, words: &[&str], every: Duration) -> std::io::Result<()>;
+    /// knows by this name already stays as it is, and so does what the owner turned off. False
+    /// when it does not start.
+    fn keep(name: &str, program: &Path, words: &[&str], every: Duration) -> std::io::Result<bool>;
     /// Ends it, and the system no longer knows it. For the end of the app on systems with a
     /// program that removes it.
     fn forget(_name: &str) -> std::io::Result<()> {
@@ -195,7 +196,7 @@ pub trait Beside {
 /// A system without an installed app.
 pub struct Nobody;
 impl Beside for Nobody {
-    fn keep(_: &str, _: &Path, _: &[&str], _: Duration) -> std::io::Result<()> {
+    fn keep(_: &str, _: &Path, _: &[&str], _: Duration) -> std::io::Result<bool> {
         Err(std::io::ErrorKind::Unsupported.into())
     }
 }

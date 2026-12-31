@@ -26,6 +26,10 @@ pub(super) struct Speed {
     /// Keep the daily limit again after it was lifted for a while
     #[arg(long)]
     day_limit: bool,
+    /// Take back the lower limits that are left from an earlier refusal. A wait after one stays,
+    /// and the next refusal lowers the limits again
+    #[arg(long)]
+    lift_slowdown: bool,
     #[command(flatten)]
     yes: Consent,
 }
@@ -37,6 +41,10 @@ pub(super) async fn run(server: &Server, asked: Speed, out: &Out) -> Done {
         speed::agreed_anew(asked.yes, &facts)?;
         change.insert("count".into(), json!("anew"));
     }
+    if asked.lift_slowdown {
+        speed::agreed_full(asked.yes, &facts)?;
+        change.insert("slowdown".into(), json!("lift"));
+    }
     if asked.day_limit {
         change.insert("day".into(), json!("end"));
     }
@@ -47,6 +55,35 @@ pub(super) async fn run(server: &Server, asked: Speed, out: &Out) -> Done {
         facts = changed(server, routes::SPEED_CHANGE, json!(change)).await?;
     }
     out.tell(&facts, || speed::told(&facts));
+    Ok(())
+}
+
+#[derive(clap::Args)]
+pub(super) struct DevMode {
+    /// Turn it on for 2 hours from now, or off
+    #[arg(value_parser = ["on", "off"])]
+    mode: Option<String>,
+    #[command(flatten)]
+    yes: Consent,
+}
+
+pub(super) async fn dev_mode(server: &Server, asked: DevMode, out: &Out) -> Done {
+    let on = asked.mode.as_deref() == Some("on");
+    if on {
+        speed::agreed_developing(asked.yes)?;
+    }
+    let facts = match asked.mode {
+        None => server.to(routes::SPEED).done().await?,
+        Some(_) => {
+            let change = json!({"developing": if on { "begin" } else { "end" }});
+            changed(server, routes::SPEED_CHANGE, change).await?
+        }
+    };
+    // Null while it is off.
+    let answer = json!({"developing": facts["developing"]});
+    out.tell(&answer, || {
+        speed::developing(&facts).unwrap_or_else(|| say!("Developer mode is off.").into())
+    });
     Ok(())
 }
 

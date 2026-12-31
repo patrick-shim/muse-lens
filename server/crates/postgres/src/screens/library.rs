@@ -9,7 +9,7 @@ use muselens_core::{
     Error, Result,
     contracts::web::{
         CaptionCounts, ComputersNow, CountChange, Face, Faces, HoursState, PhotoChoice,
-        PhotoChoiceChange, PhotoChoiceState, PhotoSample, SpeedChange, SpeedState,
+        PhotoChoiceChange, PhotoChoiceState, PhotoSample, SlowdownChange, SpeedChange, SpeedState,
     },
     photos::media::ByteIdentity,
     services::{
@@ -160,10 +160,16 @@ impl LibraryOverview for LibraryRepository {
         let speed = pace::speed(&mut *db).await?;
         let hours = pace::hours(&mut *db).await?;
         let logins = pace::logins(&mut db, speed, hours.clone(), now).await?;
+        let until = logins.developing.as_ref();
+        let hours = hours.while_developing(until.map(|state| state.until.utc().timestamp()));
         Ok(SpeedState::new(speed, HoursState::new(hours, now), logins))
     }
 
     async fn change_speed(&self, change: &SpeedChange, actor: &str) -> Result<SpeedState> {
+        // First, as this alone may be refused, and then nothing is changed.
+        if let Some(developing) = change.developing {
+            pace::develop(&self.pool, developing).await?;
+        }
         // Two computers may change different parts of the hours at the same moment.
         let mut transaction = self.pool.begin().await.map_err(crate::database_error)?;
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('muselens.hours',0))")
@@ -177,6 +183,10 @@ impl LibraryOverview for LibraryRepository {
             pace::save_hours(&mut *transaction, &hours, actor).await?;
         }
         transaction.commit().await.map_err(crate::database_error)?;
+        // Before the speed, as the apps look again when they see a faster one.
+        if change.slowdown == Some(SlowdownChange::Lift) {
+            pace::lift_slowdown(&self.pool).await?;
+        }
         if let Some(speed) = change.speed
             && pace::speed(&self.pool).await? != speed
         {

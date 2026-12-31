@@ -165,7 +165,8 @@ export function captionsView(state: HostState, { report, names = {}, picture, wa
     return src ? { src } : {};
   };
   const noServer = report?.no_server === true && waiting !== 0;
-  const use = captionUse({ computers: computers.filter(({ saved }) => saved), choice, writing: writing?.slot, waiting, noServer });
+  const halted = report?.refused && !writing && waiting !== 0 ? 'captions_not_started' : noServer && (report.server_unread ? 'server_unread' : 'captions_no_server');
+  const use = captionUse({ computers: computers.filter(({ saved }) => saved), choice, writing: writing?.slot, waiting, halted });
   return {
     ...(use ? { use } : {}),
     computers,
@@ -179,7 +180,7 @@ export function captionsView(state: HostState, { report, names = {}, picture, wa
     retrying: report?.retrying === true,
     // The program wrote its report when it last ran, and a computer may have come back since.
     stuck: report?.away === true && !writing && waiting !== 0 && !computers.some((computer) => computer.state === 'ready'),
-    no_server: noServer && (report.server_unread ? 'server_unread' : 'captions_no_server'),
+    halted,
     limit: settings.threshold,
     locked: false,
   };

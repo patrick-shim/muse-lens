@@ -50,6 +50,7 @@ export type Situation =
   | 'scheduled'
   | 'no_caption_computer'
   | 'captions_no_server'
+  | 'captions_not_started'
   | 'captions_no_ollama'
   | 'captions_no_model'
   | 'captions_setup_failed'
@@ -123,6 +124,13 @@ export const SITUATIONS: Record<Situation, Words> = {
     "title": "The caption program cannot reach the server",
     "tone": "warn",
     "youCan": "If this continues while the server is on, open System Settings on the Mac, then Privacy & Security, Local Network, and turn on MuseLens and muselens-captions."
+  },
+  "captions_not_started": {
+    "doing": "Only the captions wait, and photos are still collected. The app keeps trying to start it.",
+    "onWindows": "If this continues, open the Task Scheduler and turn on the task of MuseLens.",
+    "title": "The caption program does not start",
+    "tone": "warn",
+    "youCan": "If this continues, open System Settings on the Mac, then General, Login Items & Extensions, and turn on MuseLens and muselens-captions."
   },
   "captions_setup_failed": {
     "doing": "Nothing was changed. Photos are still collected.",
@@ -621,6 +629,12 @@ export const REFUSALS: Record<string, Words> & { unknown: Words } = {
     "title": "The server cannot reach the database",
     "tone": "bad",
     "youCan": "Check that the computer with the database is on and has free disk space."
+  },
+  "developing_waits": {
+    "doing": "Nothing was changed. Instagram refused requests, and the wait after that always holds.",
+    "title": "Developer mode cannot begin now",
+    "tone": "warn",
+    "youCan": "Turn it on again when the wait is over."
   },
   "engine_silent": {
     "doing": "It does not mean that the server stopped. Your change may not have been saved.",

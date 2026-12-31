@@ -254,7 +254,7 @@ function notices(view: AppView, now: number): ScreenNotice[] {
   const why = run.situation && situation(run.situation, run.until === undefined ? undefined : new Date(run.until));
   const trouble = situation(engine.trouble ?? 'server_lost');
   const away = engine.connection === 'problem' || engine.connection === 'unread' || (engine.connection === 'checking' && !!engine.trouble);
-  const { doing, title: unserved } = situation(engine.captions?.no_server || 'captions_no_server');
+  const { doing, title: unserved } = situation(engine.captions?.halted || 'captions_no_server');
   const left = engine.photos.uncaptioned ?? 0;
   // Told before the work is refused. What only the settings lack is told there.
   const apart = mismatch && mismatch !== 'server_behind' && run.situation !== mismatch ? situation(mismatch) : undefined;
@@ -268,11 +268,11 @@ function notices(view: AppView, now: number): ScreenNotice[] {
       action: { label: say('Check again'), does: { type: 'check-connection' } },
     },
     apart && { key: 'versions', tone: apart.tone, icon: 'triangle-alert', title: apart.title, words: `${apart.doing} ${apart.youCan ?? ''}` },
-    engine.captions?.no_server && !away && run.state !== 'needs_you' && { key: 'captions-server', tone: 'warn', icon: 'server', title: unserved, words: doing, action: toCaptions() },
+    engine.captions?.halted && !away && run.state !== 'needs_you' && { key: 'captions-halted', tone: 'warn', icon: engine.captions.halted === 'captions_not_started' ? 'triangle-alert' : 'server', title: unserved, words: doing, action: toCaptions() },
     // Told where a profile is chosen, before the work is begun.
     run.begins && !away && !engine.switching && { key: 'begins', tone: 'ok', icon: 'clock', title: say('If you start now, photos do not come right away'), words: beginNote(run, now) },
     engine.captions?.stuck &&
-      !engine.captions.no_server &&
+      !engine.captions.halted &&
       run.state !== 'needs_you' &&
       left > 0 && {
         key: 'captions',

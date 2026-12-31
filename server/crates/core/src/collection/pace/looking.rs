@@ -39,7 +39,7 @@ impl LoginPace {
         let factor = self.factor_for(gentler);
         let rest = self
             .work_started_at
-            .filter(|start| start + WORK <= now)
+            .filter(|start| start + WORK <= now && !self.develops(now))
             .map(|start| Wait {
                 reason: WaitReason::Rest,
                 until: Some(start + WORK + REST),
@@ -48,6 +48,9 @@ impl LoginPace {
         let limit = match wanted {
             Wanted::Photos => None,
             Wanted::List => self.next_list(gentler, now),
+            Wanted::Action | Wanted::Nothing if self.develops(now) => {
+                limited_until(self.actions.iter(), &self.posts_while_developing(), now)
+            }
             Wanted::Action | Wanted::Nothing => {
                 let limits = self.post_limits(gentler);
                 limited_until(self.actions.iter(), &limits[..2], now)
@@ -107,7 +110,7 @@ impl LoginPace {
     pub(super) fn day_until(&self, gentler: bool, now: i64) -> Option<i64> {
         // The owner may set the day aside for some hours. A login that Instagram slowed
         // down keeps it.
-        if self.factor == 1 && !self.hours.day_counts(now) {
+        if self.develops(now) || self.factor == 1 && !self.hours.day_counts(now) {
             return None;
         }
         let limits = self.post_limits(gentler);
@@ -225,6 +228,9 @@ impl LoginPace {
     /// the factor rose. After the clock was set back, a group may start before the rest ended
     /// and hold only what came after it.
     fn next_list(&self, gentler: bool, now: i64) -> Option<i64> {
+        if self.develops(now) {
+            return limited_until(self.lists.iter(), &self.lists_while_developing(), now);
+        }
         let factor = self.factor_for(gentler);
         let stage = self.stage(gentler);
         let in_a_row = stage.lists_in_a_row / self.factor;

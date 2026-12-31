@@ -148,10 +148,11 @@ async fn ask(request: reqwest::RequestBuilder) -> Option<Value> {
 fn installed(folder: &Path) -> bool {
     app_folder::installed().is_some_and(|ours| ours == folder)
 }
-/// The system starts the program now and from now on. False for the folder of a test.
-pub fn keep(folder: &Path) -> io::Result<bool> {
+/// The system starts the program now and from now on, and this tells whether it does. Nothing
+/// for the folder of a test.
+pub fn keep(folder: &Path) -> io::Result<Option<bool>> {
     if !installed(folder) {
-        return Ok(false);
+        return Ok(None);
     }
     let program = folder
         .join("Captions")
@@ -160,8 +161,7 @@ pub fn keep(folder: &Path) -> io::Result<bool> {
     if !program.is_file() {
         return Err(io::ErrorKind::NotFound.into());
     }
-    <Current as Platform>::Beside::keep(CAPTIONS, &program, &["--follow"], EVERY)?;
-    Ok(true)
+    <Current as Platform>::Beside::keep(CAPTIONS, &program, &["--follow"], EVERY).map(Some)
 }
 /// The app is removed from this computer. Its folder stays.
 pub fn forget(folder: &Path) -> io::Result<bool> {
@@ -245,7 +245,7 @@ mod tests {
 
     #[test]
     fn the_system_never_hears_of_a_folder_of_a_test() {
-        assert!(!keep(&std::env::temp_dir()).unwrap());
+        assert_eq!(keep(&std::env::temp_dir()).unwrap(), None);
         assert!(!forget(&std::env::temp_dir()).unwrap());
     }
 }

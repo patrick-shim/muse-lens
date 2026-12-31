@@ -5,6 +5,7 @@
 //!
 //! This only ever reduces the load. Nothing here imitates a person or hides the program.
 mod ahead;
+mod developing;
 mod logins;
 mod looking;
 mod page_loads;
@@ -24,6 +25,7 @@ use uuid::Uuid;
 
 pub use crate::contracts::pace::{Limited, Lowered, Opened, Speed, Used, WaitReason, Wanted};
 pub use ahead::*;
+pub use developing::*;
 pub use logins::*;
 use looking::*;
 pub use page_loads::*;
@@ -143,6 +145,9 @@ pub struct LoginPace {
     /// The computers that are at a long list. Stored apart for the same reason as the lists.
     #[serde(skip)]
     long_lists: LongLists,
+    /// Until then the owner develops. Stored apart, and an earlier server forgets it.
+    #[serde(skip)]
+    developing: Option<i64>,
     work_started_at: Option<i64>,
     last_action_at: Option<i64>,
     factor: i64,
@@ -180,6 +185,7 @@ impl LoginPace {
             of_chosen: Counted::new(),
             for_chosen: false,
             long_lists: LongLists::new(),
+            developing: None,
             work_started_at: None,
             last_action_at: None,
             factor: 1,
@@ -338,7 +344,11 @@ impl LoginPace {
             }
             self.resumed = true;
             allowance = Allowance {
-                rest_at: self.work_started_at.map(|start| start + WORK),
+                // The apps hold on to the time that they heard last, so there always is one.
+                rest_at: match self.develops(now) {
+                    true => Some(now + WORK),
+                    false => self.work_started_at.map(|start| start + WORK),
+                },
                 factor: self.factor_for(gentler),
                 change: self.change,
                 ..allowance
@@ -361,6 +371,7 @@ impl LoginPace {
         progress: bool,
     ) -> Allowance {
         self.move_to(now);
+        self.end_developing();
         let asked = retry_after.map(|seconds| now + seconds.clamp(0, LONGEST_RETRY_AFTER));
         // A higher round than the server's comes from before a lost record. It is new too.
         let new = round >= self.round;
@@ -409,6 +420,21 @@ impl LoginPace {
         let allowance = self.look(now, Wanted::Nothing, false);
         self.remember(now, computer, question, allowance.wait);
         allowance
+    }
+
+    /// The owner wants the full limits again before calm work has brought them back. No wait gets
+    /// shorter, nothing counted is lost, and the next 429 slows down as the first one did.
+    pub fn lift_slowdown(&mut self) -> bool {
+        let slowed = self.factor > 1 || self.floor > 1;
+        if slowed {
+            self.factor = 1;
+            self.floor = 1;
+            self.calm_days = 0;
+            self.calm_day_started_at = None;
+            // A computer that saw signs before this one does not slow down for them again.
+            self.changed();
+        }
+        slowed
     }
 
     /// Computers whose last question ended in a wait that is not over.

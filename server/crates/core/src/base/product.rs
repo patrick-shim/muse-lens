@@ -1,10 +1,10 @@
 // Generated from release.json by scripts/release.mjs. What the numbers mean: VERSIONS.md
 use crate::base::contract::Contract;
 
-pub const CLIENT_VERSION: &str = "0.00.96";
-pub const CLIENT_BUILD: i64 = 250;
-pub const SERVER_VERSION: &str = "0.00.96";
-pub const SERVER_BUILD: i64 = 250;
+pub const CLIENT_VERSION: &str = "0.00.98";
+pub const CLIENT_BUILD: i64 = 252;
+pub const SERVER_VERSION: &str = "0.00.98";
+pub const SERVER_BUILD: i64 = 252;
 /// The number of the schema in `sql/compact`.
 pub const DATABASE_VERSION: i64 = 6;
 /// What each side speaks, and the oldest of the other side that it still understands.

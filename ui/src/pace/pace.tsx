@@ -6,7 +6,7 @@ import { Button, IconButton, Segmented, Select, Switch, TimeField } from '../par
 import { count } from '../words/format';
 import { Dialog, SettingRow } from '../parts/layout';
 import { say } from '../words/say';
-import { SPEEDS, countedNote, hoursNote, writtenTime, speedNote, zoneName, type Pace } from '../words/pace-words';
+import { SPEEDS, countedNote, developingNote, hoursNote, writtenTime, speedNote, zoneName, type Pace } from '../words/pace-words';
 
 type Change = (change: SpeedChange) => void;
 type Window = HoursState['windows'][number];
@@ -22,12 +22,12 @@ function Time({ label, value, from, to, onChange }: { label: string; value: numb
 }
 
 /** In which hours of the day is collected. */
-function Hours({ hours, busy, onChange }: { hours: HoursState; busy: boolean; onChange: Change }) {
+function Hours({ hours, developing, busy, onChange }: { hours: HoursState; /** It sets them aside by itself. */ developing: boolean; busy: boolean; onChange: Change }) {
   const [draft, setDraft] = useState<Window[]>();
   const [until, setUntil] = useState('');
   const change = (at: number, next: Partial<Window>) => setDraft(draft?.map((w, i) => (i === at ? { ...w, ...next } : w)));
   const last = draft?.at(-1)?.to ?? 0;
-  const free = hours.free_until !== undefined;
+  const free = hours.free_until !== undefined && !developing;
   return (
     <>
       <SettingRow title={say('Collecting hours')} note={hoursNote(hours)}>
@@ -123,6 +123,40 @@ function Counted({ counted, busy, onChange }: { counted: NonNullable<Pace['count
   );
 }
 
+/** Only on the pages of the server, for whoever tries something out. Asked once more, as it is the owner's own account. */
+export function DeveloperMode({ pace, busy, onChange }: { pace: Pace; busy: boolean; onChange: Change }) {
+  const [asked, setAsked] = useState(false);
+  const on = developingNote(pace);
+  return (
+    <SettingRow title={say('Developer mode')} note={on ?? say('To try things out: 2 hours without collecting hours, daily limit and rests. Then it turns off by itself.')}>
+      <Switch label={say('Developer mode')} checked={on !== undefined} disabled={busy} onChange={(next) => (next ? setAsked(true) : onChange({ developing: 'end' }))} />
+      <Dialog
+        open={asked}
+        title={say('Turn on developer mode for 2 hours?')}
+        onClose={() => setAsked(false)}
+        footer={
+          <>
+            <Button onClick={() => setAsked(false)}>{say('Leave it off')}</Button>
+            <Button
+              tone="primary"
+              disabled={busy}
+              onClick={() => {
+                onChange({ developing: 'begin' });
+                setAsked(false);
+              }}
+            >
+              {say('Turn on')}
+            </Button>
+          </>
+        }
+      >
+        <p>{say('All computers collect without collecting hours, daily limit and rests. Instagram refuses requests more easily then, and after that nothing is collected for 8 hours or longer.')}</p>
+        <p className="sui-muted">{say('The hourly limit stays, and refused requests end it at once. Everything is counted, so a day that is full afterwards waits as always.')}</p>
+      </Dialog>
+    </SettingRow>
+  );
+}
+
 export function PaceSettings({ pace, busy, onChange }: { pace: Pace; busy: boolean; onChange: Change }) {
   const options = SPEEDS.map(({ value, label }) => {
     const offer = pace.offers.find(({ speed }) => speed === value);
@@ -132,14 +166,14 @@ export function PaceSettings({ pace, busy, onChange }: { pace: Pace; busy: boole
     <>
       <SettingRow title={say('Daily limit')} note={speedNote(pace)}>
         <Segmented label={say('Daily limit')} value={pace.speed} onChange={(speed) => onChange({ speed })} options={options} />
-        {pace.hours?.day_free_until && (
+        {pace.hours?.day_free_until && !pace.developing && (
           <Button disabled={busy} onClick={() => onChange({ day: 'end' })}>
             {say('Keep the daily limit again')}
           </Button>
         )}
       </SettingRow>
       {pace.counted && <Counted counted={pace.counted} busy={busy} onChange={onChange} />}
-      {pace.hours && <Hours hours={pace.hours} busy={busy} onChange={onChange} />}
+      {pace.hours && <Hours hours={pace.hours} developing={!!pace.developing} busy={busy} onChange={onChange} />}
     </>
   );
 }

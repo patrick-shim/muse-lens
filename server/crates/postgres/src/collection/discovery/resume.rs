@@ -203,6 +203,18 @@ pub(crate) async fn reclaim_checkpoint(
     }
     crate::collection::reopened_posts::rest(transaction, reclaim.job_id, reclaim.run_id).await?;
     reactivate_older_deferrals(transaction, reclaim.job_id, reclaim.run_id).await?;
+    let known = sqlx::query(include_str!(
+        "../../../sql/compact/discovery/known_meanwhile.sql"
+    ))
+    .bind(reclaim.job_id)
+    .bind(reclaim.cutoff)
+    .execute(&mut **transaction)
+    .await
+    .map_err(database_error)?
+    .rows_affected();
+    if known > 0 {
+        tracing::info!(event="posts_known_meanwhile",trace_id=%reclaim.job_id,posts=known,stage="discovery","Finished posts of the list are not opened again");
+    }
     Ok(Some(ResumeDiscovery {
         mode,
         reached_end,

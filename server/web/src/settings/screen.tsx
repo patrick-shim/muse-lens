@@ -1,7 +1,7 @@
 // Everything that can be set, in groups. The list says in a few words how each is set now, so
 // that one sees it without opening it. Within a group the usual choices come first.
 import type { ReactNode } from 'react';
-import { Icon, PHOTO_CHOICES, Page, PageHead, PaceSettings, Panel, Segmented, SettingRow, Skeleton, count } from 'muselens-ui';
+import { Icon, PHOTO_CHOICES, Page, DeveloperMode, PageHead, PaceSettings, Panel, Segmented, SettingRow, Skeleton, count } from 'muselens-ui';
 import type { PhotoChoice } from '../../../generated/web-v1';
 import { useArchiveCheck } from '../cleanup/check';
 import { Schedule } from '../cleanup/nas';
@@ -68,6 +68,7 @@ function Collecting({ speed, photos, apps }: All) {
         <Panel title={say('How much and when')}>
           <p className="sui-muted">{say('Counts for all computers together, to protect your account.')}</p>
           <PaceSettings pace={speed.facts} busy={speed.busy} onChange={speed.change} />
+          <DeveloperMode pace={speed.facts} busy={speed.busy} onChange={speed.change} />
         </Panel>
       )}
       {photos.facts && (
