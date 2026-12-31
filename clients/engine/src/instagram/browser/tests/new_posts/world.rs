@@ -42,6 +42,8 @@ pub(super) struct Page {
     pub(super) y: f64,
     /// How far around the window the page keeps posts. None keeps all of them.
     pub(super) keep: Option<f64>,
+    /// How much of a usual window one is high in which a scroll goes less far.
+    pub(super) window: f64,
     /// The number of posts that the profile names.
     pub(super) names: Option<usize>,
     pub(super) stall: Stall,
@@ -65,6 +67,7 @@ impl Page {
             per_load,
             y: 0.0,
             keep: None,
+            window: 1.0,
             reads: 0,
             moves: 0,
             loads: 0,
@@ -165,7 +168,7 @@ impl Page {
                 return Some(Reply::text("bottom"));
             }
             self.moves += 1;
-            self.move_to(self.y + VIEWPORT * 0.85);
+            self.move_to(self.y + VIEWPORT * 0.85 * self.window);
             Some(Reply::text("scrolled"))
         } else if script == scripts::search(PROFILE, "up").unwrap() {
             if matches!(self.stall, Stall::UntilMovedUp(_)) {

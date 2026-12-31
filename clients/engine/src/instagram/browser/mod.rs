@@ -24,7 +24,7 @@ use crate::{
         strict_json,
     },
     pace::{
-        pacing::{Action, FREE_SCROLLS, LIST_POLL, Permit},
+        pacing::{Action, FREE_SCROLLS, FREE_WAY, LIST_POLL, Permit},
         settings::{self, Settings},
     },
     waiting::cancellation::Cancellation,
@@ -69,8 +69,9 @@ pub struct Browser {
     pacing_nanoseconds: AtomicU64,
     /// Scrolls down the list since its last rest.
     list_scrolls: u32,
-    /// The height of the list at its last counted scroll, and the scrolls since then.
-    list_counted: (f64, u32),
+    /// The height of the list and the place in it at its last counted scroll, and the scrolls
+    /// since then.
+    list_counted: (f64, f64, u32),
     permit: Mutex<Option<(Action, Permit)>>,
     load: Mutex<Option<Load>>,
     retained_document_available: AtomicBool,
@@ -101,7 +102,7 @@ impl Browser {
             asked: AtomicBool::new(false),
             pacing_nanoseconds: AtomicU64::new(0),
             list_scrolls: 0,
-            list_counted: (0.0, 0),
+            list_counted: (0.0, 0.0, 0),
             permit: Mutex::new(None),
             load: Mutex::new(None),
             retained_document_available: AtomicBool::new(true),

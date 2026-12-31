@@ -37,10 +37,8 @@ impl Unlisted {
     }
 }
 
-/// So many posts one counted scroll of a list shows. At a slowed pace every scroll counts, and
-/// not only those that load more posts.
+/// So many posts one counted scroll of a list shows.
 const POSTS_A_LOAD: i64 = 12;
-const POSTS_A_SCROLL: i64 = 4;
 
 pub(super) fn is_limit(error: &Error) -> bool {
     error.kind == Kind::PaceWait
@@ -56,12 +54,7 @@ pub(super) fn is_read_meanwhile(known: i64, factor: f64) -> bool {
 }
 /// What it costs to see so many posts of a list.
 fn loads(posts: i64, factor: f64) -> f64 {
-    let shown = if factor > 1.0 {
-        POSTS_A_SCROLL
-    } else {
-        POSTS_A_LOAD
-    };
-    (posts / shown) as f64 * factor
+    (posts / POSTS_A_LOAD) as f64 * factor
 }
 /// Whether an update may end the reading of a list, which begins at its top again after it. What
 /// was read is paid twice then, so that has to be the shorter part, and little of a day.
@@ -163,9 +156,9 @@ mod tests {
     fn a_list_is_read_meanwhile_only_when_it_can_come_to_its_end() {
         assert!(is_read_meanwhile(0, 8.0));
         assert!(is_read_meanwhile(1_112, 1.0));
-        // After a 429 a day has the scrolls for about 500 posts.
-        assert!(is_read_meanwhile(250, 4.0));
-        assert!(!is_read_meanwhile(300, 4.0));
+        // After a 429 a day has the loads for about 1,500 posts.
+        assert!(is_read_meanwhile(750, 4.0));
+        assert!(!is_read_meanwhile(800, 4.0));
         assert!(!is_read_meanwhile(4_000, 1.0));
     }
     #[test]
@@ -176,7 +169,8 @@ mod tests {
         assert!(may_be_left(600, Some(4_000), 1.0));
         // Too much of a day would be read twice.
         assert!(!may_be_left(700, Some(4_000), 1.0));
-        assert!(!may_be_left(84, Some(922), 4.0));
+        assert!(may_be_left(84, Some(922), 4.0));
+        assert!(!may_be_left(160, Some(922), 4.0));
     }
     #[test]
     fn the_run_goes_on_with_what_may_be_done_first() {
