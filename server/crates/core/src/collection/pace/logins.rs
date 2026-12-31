@@ -13,6 +13,8 @@ pub struct Logins {
     pub lowered: Option<Lowered>,
     /// When the next post may be opened. Only for a single login, as it differs between them.
     pub posts_from: Option<i64>,
+    /// The end of the wait after a 429, while it lasts.
+    pub refused_until: Option<i64>,
     pub counted: Counting,
     pub developing: Option<DevelopingState>,
 }
@@ -30,6 +32,8 @@ impl Logins {
         let logins: Vec<_> = logins.into_iter().collect();
         let counted = logins.first().map(|pace| pace.counting(now));
         let developing = logins.first().and_then(LoginPace::developing_state);
+        let refused = logins.iter().filter_map(|pace| pace.refused_until(now));
+        let refused_until = refused.max();
         let logins = logins.into_iter().filter_map(|pace| {
             let used = pace.used(now);
             (used.last_24_hours != Opened::default()).then_some((used, pace))
@@ -37,6 +41,7 @@ impl Logins {
         let (used, paces): (Vec<_>, Vec<_>) = logins.unzip();
         Self {
             used,
+            refused_until,
             counted: counted.unwrap_or_default(),
             developing,
             lowered: paces

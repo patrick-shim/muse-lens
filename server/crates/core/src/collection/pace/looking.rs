@@ -183,6 +183,21 @@ impl LoginPace {
         let opens = self.hours.opens(now);
         (opens > now && opens >= until).then_some(Limited::Hours)
     }
+    /// The end of the wait after a 429, while it lasts.
+    pub fn refused_until(&self, now: i64) -> Option<i64> {
+        self.wait_until.filter(|until| *until > now)
+    }
+    /// What the owner is told of a wait. A limit may last longer than the wait after a 429, but
+    /// until that is over the refusal is the reason.
+    pub fn told(&self, wait: Wait, now: i64) -> (Wait, Option<Limited>) {
+        let limit = self.limited(&wait, now);
+        let hidden = wait.reason == WaitReason::Limit && limit != Some(Limited::Hours);
+        if hidden && self.refused_until(now).is_some() {
+            let reason = WaitReason::SlowDown;
+            return (Wait { reason, ..wait }, None);
+        }
+        (wait, limit)
+    }
     /// The end of the open window, when what the day allows until then was opened since
     /// midnight. What an earlier window left is there for the later ones.
     fn share_used(&self, opened: &Counted, a_day: i64, now: i64) -> Option<i64> {
