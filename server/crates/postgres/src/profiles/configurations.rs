@@ -1,5 +1,5 @@
 //! Immutable validated configuration revisions and explicit audited activation.
-mod statements;
+pub(crate) mod statements;
 use crate::base::audit::{AuditEvent, record};
 use muselens_core::services::control::ConfigurationRevision;
 use muselens_core::{Error, Result, base::canonical, setup::configuration::ValidatedConfiguration};
@@ -106,9 +106,8 @@ pub(crate) async fn fits_active(
     Ok(())
 }
 /// Profile administration takes this lock before locking any settings row.
-pub(crate) const LOCK_PROFILES: &str = "LOCK TABLE library.profiles IN SHARE ROW EXCLUSIVE MODE";
 async fn lock_table(tx: &mut Transaction<'_, Postgres>) -> Result<()> {
-    sqlx::query(LOCK_PROFILES)
+    sqlx::query(statements::LOCK_PROFILES)
         .execute(&mut **tx)
         .await
         .map_err(crate::database_error)?;
