@@ -99,7 +99,7 @@ export function scenes({ viewFromState, showLists, showRefusal, PhotoFeed }) {
     shown.speed = {
       speed: 'normal', busy: false, used: [],
       hours: { on: true, windows: [{ from: 600, to: 780 }, { from: 1020, to: 1320 }] },
-      offers: [['slow', 140, 300], ['normal', 30, 500], ['fast', 20, 500]].map(([speed, minutes_for_100_posts, posts_a_day]) => ({ speed, minutes_for_100_posts, posts_a_day })),
+      offers: [['slow', 140, 300], ['normal', 60, 500], ['fast', 30, 1000]].map(([speed, minutes_for_100_posts, posts_a_day]) => ({ speed, minutes_for_100_posts, posts_a_day })),
     };
     shown.choice = {
       choice: 'any_trace', busy: false, line: { now: 0.291, person: 0.4 }, judged: { all: 100, any_trace: 86, person: 79 },

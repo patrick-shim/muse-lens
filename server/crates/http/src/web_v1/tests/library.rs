@@ -132,12 +132,12 @@ async fn a_connected_app_reads_and_chooses_the_speed() {
     assert_eq!(from_app(&router, "GET", path, false, "").await.0, 401);
     assert_eq!(from_app(&router, "PUT", path, false, slow).await.0, 401);
     let (status, answer) = from_app(&router, "GET", path, true, "").await;
-    assert_eq!((status, &answer["speed"]), (200, &json!("fast")));
+    assert_eq!((status, &answer["speed"]), (200, &json!("normal")));
     let offers: Vec<_> = answer["offers"].as_array().unwrap().iter().collect();
     assert_eq!(offers.len(), 3);
     assert_eq!(
         offers[1],
-        &json!({"speed":"normal","minutes_for_100_posts":60,"posts_a_day":300})
+        &json!({"speed":"normal","minutes_for_100_posts":60,"posts_a_day":500})
     );
     // Nothing but the three, so also no way around a wait.
     for wrong in [

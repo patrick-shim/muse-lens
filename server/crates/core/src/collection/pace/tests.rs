@@ -2,6 +2,7 @@ use super::*;
 use crate::base::hours::Hours;
 use WaitReason::*;
 
+mod ahead;
 mod day;
 mod together;
 mod told;
@@ -23,7 +24,7 @@ impl Rng {
     }
 }
 fn new() -> LoginPace {
-    LoginPace::new(T)
+    LoginPace::new(T).with(Speed::Fast, Hours::off(), Counted::new())
 }
 /// A login that never had a sign, for example.
 fn at_factor(factor: i64) -> LoginPace {
@@ -64,10 +65,12 @@ fn work(pace: &mut LoginPace, start: i64, seconds: i64) -> i64 {
 }
 fn stored(pace: &LoginPace) -> LoginPace {
     let text = serde_json::to_string(pace).unwrap();
-    serde_json::from_str::<LoginPace>(&text)
-        .unwrap()
-        .checked()
-        .unwrap()
+    let read = serde_json::from_str::<LoginPace>(&text).unwrap();
+    // The speed is no part of the record. The server reads it from the owner's choice.
+    LoginPace {
+        speed: pace.speed,
+        ..read.checked().unwrap()
+    }
 }
 
 #[test]
@@ -75,13 +78,13 @@ fn values_equal_the_specification() {
     let stages = Speed::ALL.map(Speed::stage);
     assert_eq!(
         stages.map(|stage| stage.posts.map(|(_, most)| most)),
-        [[15, 60, 100], [25, 100, 300], [35, 150, 500]]
+        [[15, 60, 300], [25, 100, 500], [35, 150, 1_000]]
     );
     assert_eq!(
         stages.map(|stage| (stage.lists_a_day, stage.lists_in_a_row)),
         [(250, 42), (400, 70), (500, 84)]
     );
-    assert_eq!(Speed::default(), Speed::Fast);
+    assert_eq!(Speed::default(), Speed::Normal);
     assert_eq!((LIST_REST, LISTS_A_DAY), (5 * MINUTE, 500));
     assert_eq!(SLOW_FACTOR, 2);
     assert_eq!((WORK, REST), (50 * MINUTE, 10 * MINUTE));
@@ -153,7 +156,7 @@ fn a_speed_changes_the_limits_and_never_a_wait() {
     // After a 429 every speed begins with a quarter of its day.
     assert_eq!(
         Speed::ALL.map(|speed| at(speed, 4).post_limits(false)[2].1),
-        [25, 75, 125]
+        [75, 125, 250]
     );
     // No speed allows more than the next one, however slow the pace is.
     for factor in 1..=8 {
@@ -213,11 +216,11 @@ fn lists_and_pages_have_limits_of_their_own() {
 }
 #[test]
 fn the_mixed_counts_of_an_earlier_server_are_taken_apart_once() {
-    // Sixteen hours with 34 of both each, as an app with an earlier server counted them.
+    // Sixteen hours with 64 of both each, as an app with an earlier server counted them.
     let mut pace = new();
     for hour in 0..16 {
-        for n in 0..34 {
-            count(&mut pace.actions, T + hour * HOUR + n * 60, 1);
+        for n in 0..64 {
+            count(&mut pace.actions, T + hour * HOUR + n * 50, 1);
         }
     }
     let now = T + 16 * HOUR;
@@ -227,7 +230,7 @@ fn the_mixed_counts_of_an_earlier_server_are_taken_apart_once() {
     };
     ask(&mut pace, now, Wanted::Nothing, by_hand);
     let mixed = pace.used(now).last_24_hours;
-    assert!(mixed.lists == 0 && mixed.posts > 500);
+    assert!(mixed.lists == 0 && mixed.posts > 1_000);
     assert!(!act(&mut pace.clone(), now + 1).granted);
     // Five posts in each hour, told a little after they were opened. One time is from before
     // the record, and one post is known twice.
@@ -1166,8 +1169,8 @@ fn chosen_profiles_leave_a_fifth_of_every_window_to_the_others() {
     let mut pace = with_hours(Hours::default());
     let mut opened = Vec::new();
     let mut now = korea(10);
-    // 200 of 500 posts are for the morning, and all of them until the evening ends.
-    for (end, most) in [(13, 160), (22, 400)] {
+    // 400 of 1,000 posts are for the morning, and all of them until the evening ends.
+    for (end, most) in [(13, 320), (22, 800)] {
         while now < korea(end) {
             pace = pace
                 .clone()

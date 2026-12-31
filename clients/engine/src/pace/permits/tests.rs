@@ -7,6 +7,8 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
+mod lists_ahead;
+
 pub(crate) const LOGIN: &str = "17841400000000001";
 const START: i64 = 1_800_000_000;
 
@@ -28,6 +30,8 @@ pub(crate) struct Rules {
     pub later: i64,
     /// The server waits to be replaced.
     pub updates: bool,
+    /// A server up to 0.00.94, which does not tell how far a list gets.
+    pub before_lists_ahead: bool,
 }
 #[derive(Clone)]
 pub(crate) struct FakeServer {
@@ -39,7 +43,11 @@ impl FakeServer {
         Self {
             rules: Arc::new(Mutex::new(Rules {
                 started: Instant::now(),
-                pace: LoginPace::new(START),
+                pace: LoginPace::new(START).with(
+                    Speed::Fast,
+                    muselens_core::base::hours::Hours::off(),
+                    Default::default(),
+                ),
                 asked: Vec::new(),
                 slow_downs: Vec::new(),
                 go_ons: 0,
@@ -49,6 +57,7 @@ impl FakeServer {
                 permits: VecDeque::new(),
                 later: 0,
                 updates: false,
+                before_lists_ahead: false,
             })),
             computer: Uuid::new_v4(),
         }
@@ -101,6 +110,9 @@ impl Server for FakeServer {
                 },
             );
             let mut answer = PaceAnswer::new(allowance, request.wants, now);
+            if request.wants == Wanted::Nothing && !rules.before_lists_ahead {
+                answer = answer.with_lists_ahead(&rules.pace, request.gentler, now);
+            }
             if matches!(request.wants, Wanted::Action | Wanted::List) && answer.granted {
                 rules.granted += 1;
                 if let Some(seconds) = rules.permits.pop_front() {

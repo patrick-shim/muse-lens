@@ -1,5 +1,6 @@
 //! How a day is shared between the owner's hours, and counted anew.
 use super::*;
+use crate::base::hours::Window;
 
 /// Opens what it may, and tells how many those were and when the next one is due.
 fn opened(pace: &mut LoginPace, from: i64, to: i64) -> (i64, i64) {
@@ -17,9 +18,9 @@ fn at(speed: Speed) -> LoginPace {
 #[test]
 fn the_morning_gets_two_fifths_of_the_day_and_the_evening_the_rest() {
     for (speed, morning, day) in [
-        (Speed::Slow, 40, 100),
-        (Speed::Normal, 120, 300),
-        (Speed::Fast, 200, 500),
+        (Speed::Slow, 120, 300),
+        (Speed::Normal, 200, 500),
+        (Speed::Fast, 400, 1_000),
     ] {
         let mut pace = at(speed);
         let done = opened(&mut pace, korea(10), korea(13));
@@ -30,6 +31,32 @@ fn the_morning_gets_two_fifths_of_the_day_and_the_evening_the_rest() {
     }
 }
 #[test]
+fn the_highest_day_fits_into_eight_hours_without_a_faster_hour() {
+    let window = |from: i64, to: i64| Window {
+        from: from * 60,
+        to: to * 60,
+    };
+    let windows = vec![window(8, 10), window(13, 15), window(18, 22)];
+    for (speed, day) in [
+        (Speed::Slow, 300),
+        (Speed::Normal, 500),
+        (Speed::Fast, 1_000),
+    ] {
+        let hours = Hours {
+            windows: windows.clone(),
+            ..Hours::default()
+        };
+        let mut pace = LoginPace::new(korea(0)).with(speed, hours, Counted::new());
+        let mut done = 0;
+        for (from, to) in [(8, 10), (13, 15), (18, 22)] {
+            done += opened(&mut pace, korea(from), korea(to)).0;
+        }
+        assert_eq!(done, day, "{speed:?}");
+        let used = pace.used(korea(22));
+        assert!(used.busiest_hour.posts <= speed.stage().posts[1].1);
+    }
+}
+#[test]
 fn what_the_morning_left_is_there_in_the_evening() {
     for (began, morning) in [(12, 100), (17, 0)] {
         let mut pace = at(Speed::Normal);
@@ -37,7 +64,7 @@ fn what_the_morning_left_is_there_in_the_evening() {
         assert_eq!(done.0, morning);
         assert_eq!(
             opened(&mut pace, korea(17), korea(22)).0,
-            300 - morning,
+            500 - morning,
             "{began}"
         );
     }
@@ -45,19 +72,19 @@ fn what_the_morning_left_is_there_in_the_evening() {
 #[test]
 fn a_day_that_is_counted_anew_keeps_the_hour_and_the_wait() {
     let mut pace = LoginPace::new(korea(0)).with(Speed::Slow, Hours::off(), Counted::new());
-    let (done, next) = opened(&mut pace, korea(0), korea(3));
-    assert_eq!(done, 100);
+    let (done, next) = opened(&mut pace, korea(0), korea(6));
+    assert_eq!(done, 300);
     assert_eq!(next, korea(24) + GROUP + PERMIT_SECONDS);
     // Everything of the day is there again, and nothing of the hour.
-    let now = korea(3);
+    let now = korea(6);
     let counted = pace.counting(now);
-    assert_eq!((counted.opened.posts, counted.posts), (100, 100));
+    assert_eq!((counted.opened.posts, counted.posts), (300, 300));
     let lists = pace.lists().clone();
     let full = pace.used(now).last_hour.posts;
     let mut pace = pace.counted_from(Some(now));
     assert_eq!(pace.counting(now).opened, Opened::default());
     assert_eq!(pace.counting(now).from, Some(now));
-    assert_eq!(pace.used(now).last_24_hours.posts, 100);
+    assert_eq!(pace.used(now).last_24_hours.posts, 300);
     let mut hour = 0;
     while act(&mut pace, now).granted {
         hour += 1;
@@ -71,20 +98,20 @@ fn a_day_that_is_counted_anew_keeps_the_hour_and_the_wait() {
         reason(act(&mut pace, now + 2)),
         Some((SlowDown, Some(now + 1 + 8 * HOUR)))
     );
-    assert_eq!(pace.lowered().map(|lowered| lowered.posts_a_day), Some(25));
+    assert_eq!(pace.lowered().map(|lowered| lowered.posts_a_day), Some(75));
     // A moment that has not come yet, after the clock was set back, changes nothing.
     let mut late = pace.counted_from(Some(now + HOUR));
     late.move_to(now + 3);
-    assert!(late.counting(now + 3).opened.posts >= 100);
+    assert!(late.counting(now + 3).opened.posts >= 300);
 }
 #[test]
 fn a_record_with_the_choice_of_before_keeps_its_five_hundred() {
     assert_eq!(
         Speed::ALL.map(Speed::from_before),
-        [Speed::Slow, Speed::Fast, Speed::Fast]
+        [Speed::Slow, Speed::Normal, Speed::Normal]
     );
     assert_eq!(
         Speed::ALL.map(Speed::for_before),
-        [Speed::Slow, Speed::Slow, Speed::Normal]
+        [Speed::Slow, Speed::Normal, Speed::Normal]
     );
 }

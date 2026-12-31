@@ -735,6 +735,13 @@ fn pace_questions_name_an_account_by_number_and_answers_are_complete() {
     let answer = serde_json::to_value(answer).unwrap();
     assert!(PaceAnswer::decode(answer.clone()).is_ok(), "{answer}");
     assert_eq!(answer["wait"]["seconds"], 8 * 3_600);
+    assert!(answer.get("lists_ahead").is_none());
+    let now = 1_800_000_000;
+    let allowance = pace.ask(now, computer, Wanted::Nothing, false, Report::default());
+    let answer = PaceAnswer::new(allowance, Wanted::Nothing, now);
+    let answer = serde_json::to_value(answer.with_lists_ahead(&pace, false, now)).unwrap();
+    assert!(PaceAnswer::decode(answer.clone()).is_ok(), "{answer}");
+    assert_eq!(answer["lists_ahead"][0]["in_seconds"], 8 * 3_600);
 }
 #[test]
 fn an_answer_may_say_more_than_the_app_knows_and_a_request_may_not() {
