@@ -14,6 +14,7 @@ ON CONFLICT (job_id, post_id)
         job_state = CASE
             WHEN EXCLUDED.job_state = 'history_terminal'
                 AND job_posts.job_state = 'discovered'
+                AND job_posts.discovery_disposition <> 'missing_photo'
                 THEN 'history_terminal'
             WHEN EXCLUDED.job_state = 'ownership_skipped'
                 AND job_posts.job_state = 'discovered'

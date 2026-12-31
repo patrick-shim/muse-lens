@@ -371,3 +371,64 @@ pub(super) async fn a_requested_full_pass_is_repeated_until_one_closes(world: &W
     world.activate(false).await;
     assert_eq!(profile.next().await.0, "ready");
 }
+
+/// A finished post is not opened to learn its date, which many of 2026 do not have: neither when a
+/// list shows it, nor when a job has it on its list already. One that is not whole is opened, and so
+/// is one that lost a photo.
+pub(super) async fn a_finished_post_without_a_date_stays_closed(world: &World) {
+    let mut profile = world.profile("undated").await;
+    let feed = posts("Undated", 40);
+    let finish = async |codes: &[String]| {
+        sqlx::query("INSERT INTO library.post_photos(post_id,slide_index,stable_key,kind,status,force_reprocess,attempts,discovered_at,updated_at)
+             SELECT id,1,'video','video','skipped_video',false,0,'x','x' FROM library.posts WHERE shortcode=ANY($1) ON CONFLICT DO NOTHING")
+            .bind(codes).execute(&world.pool).await.unwrap();
+        sqlx::query("UPDATE library.posts SET status='complete',carousel_complete=true,expected_assets=1,completed_at='2026-10-13T02:00:00+00:00',published_at_utc=NULL,publication_calendar_date=NULL WHERE shortcode=ANY($1)")
+            .bind(codes).execute(&world.pool).await.unwrap();
+    };
+    let of = |range: std::ops::Range<usize>| -> Vec<String> {
+        feed[range].iter().map(|post| post.code.clone()).collect()
+    };
+    let campaign = Uuid::new_v4();
+    profile
+        .run_on(campaign, 12, Until::Loading, || feed.clone())
+        .await;
+    // The first ones are on the list of the job already. The others come to it finished.
+    sqlx::query("INSERT INTO library.posts SELECT (jsonb_populate_record(p,jsonb_build_object('id',nextval(pg_get_serial_sequence('library.posts','id')),'shortcode',code,'canonical_url','https://www.instagram.com/p/'||code||'/'))).* FROM library.posts p, unnest($2::text[]) code WHERE p.shortcode=$1")
+        .bind(&feed[0].code).bind(of(30..36)).execute(&world.pool).await.unwrap();
+    finish(&of(0..10)).await;
+    finish(&of(30..36)).await;
+    // Of these a slide is missing, and a photo is to be taken again.
+    sqlx::query("UPDATE library.posts SET expected_assets=2 WHERE shortcode=$1")
+        .bind(&feed[3].code)
+        .execute(&world.pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE library.job_posts SET discovery_disposition='missing_photo' WHERE post_id=(SELECT id FROM library.posts WHERE shortcode=$1)")
+        .bind(&feed[4].code).execute(&world.pool).await.unwrap();
+    let claim = profile.claim(campaign).await;
+    let undecided: Vec<String> = sqlx::query_scalar("SELECT p.shortcode FROM library.job_posts t JOIN library.posts p ON p.id=t.post_id WHERE t.job_id=$1 AND t.job_state='discovered' AND p.status='complete' ORDER BY 1")
+        .bind(claim.job_id).fetch_all(&world.pool).await.unwrap();
+    assert_eq!(undecided, [feed[3].code.clone(), feed[4].code.clone()]);
+    profile.release(&claim).await;
+    // So that the post can be read again as a whole.
+    sqlx::query("UPDATE library.posts SET expected_assets=NULL,carousel_complete=false WHERE shortcode=ANY($1)")
+        .bind([feed[3].code.clone(), feed[4].code.clone()].as_slice()).execute(&world.pool).await.unwrap();
+    let run = profile
+        .run_on(campaign, 12, Until::Done, || feed.clone())
+        .await;
+    assert_eq!(run.claim.job_id, claim.job_id);
+    let mut opened = codes(&feed);
+    for code in [&of(0..3)[..], &of(5..10), &of(30..36)].concat() {
+        opened.remove(&code);
+    }
+    assert_eq!(profile.handled, opened);
+    assert_eq!(profile.next().await, ("ready".into(), codes(&feed)));
+    // Two readings of the whole list agree about them too.
+    profile.handled.clear();
+    finish(&of(0..40)).await;
+    world.activate(true).await;
+    let run = profile.run(&feed).await;
+    world.activate(false).await;
+    assert_eq!((run.mode, run.loaded), ("full_rescan", 40));
+    assert!(profile.handled.is_empty());
+}
