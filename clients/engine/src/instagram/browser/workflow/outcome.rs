@@ -62,6 +62,10 @@ pub fn recoverable(error: &Error) -> Option<(&'static str, &'static str)> {
         // Its membership was verified in the list, so the server takes no other word about that.
         Kind::Validation if error.is_other_post() => Some(("navigation", "navigation_failed")),
         Kind::Download => Some(("download", "download_failed")),
+        // Photos come from Instagram and not from the server. This one may be there again later.
+        Kind::Transport | Kind::Service if error.is_photo_download() => {
+            Some(("download", "download_failed"))
+        }
         // Only this post waits. When the server refuses every photo, the run still stops soon.
         _ if error.is_refused_photo() => Some(("download", "download_failed")),
         _ if error.is_refused_post() => Some(("publication", "publication_unavailable")),
@@ -108,6 +112,16 @@ mod tests {
             assert!(permanent_skip(&Error::new(kind)).is_some());
             let lost = Error::new(kind).with_page_lost();
             assert!(permanent_skip(&lost).is_none() && recoverable(&lost).is_some());
+        }
+    }
+
+    #[test]
+    fn a_photo_that_is_away_is_no_server_that_is_away() {
+        for kind in [Kind::Transport, Kind::Service] {
+            let photo = Error::new(kind).at_local_operation(LocalOperation::PhotoDownload);
+            assert_eq!(recoverable(&photo), Some(("download", "download_failed")));
+            assert!(permanent_skip(&photo).is_none());
+            assert!(recoverable(&Error::new(kind)).is_none());
         }
     }
 

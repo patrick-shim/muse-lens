@@ -203,7 +203,8 @@ fn answer(servers: &[Mutex<Server>], asked: &Observation) -> Reply {
     }
 }
 
-/// Instagram. The posts of somebody else have a name that begins with `Other`. A profile that
+/// Instagram. The posts of somebody else have a name that begins with `Other`, and the photo of a
+/// post that begins with `Broken` is answered with 503. A profile that
 /// shows its list shows its posts as its own, whoever has the name now.
 fn page(request: &Value, path: &mut String, lists: &[(String, Vec<&str>)]) -> String {
     let args = &request["args"];
@@ -252,9 +253,13 @@ fn page(request: &Value, path: &mut String, lists: &[(String, Vec<&str>)]) -> St
             if is(scripts::worklist_media(profile, code)) || is(scripts::media(profile, code)) =>
         {
             json!({"kind":"photo","owners":[owner],"next":false,"nextCount":0,
-                "signature":json!({"v":2,"kind":"photo","strong":["/fixture-1"],"fallback":[]})
-                    .to_string(),
-                "url":"https://fixture.cdninstagram.com/photo"})
+            "signature":json!({"v":2,"kind":"photo","strong":["/fixture-1"],"fallback":[]})
+                .to_string(),
+            "url":if code.starts_with("Broken") {
+                "https://fixture.cdninstagram.com/broken"
+            } else {
+                "https://fixture.cdninstagram.com/photo"
+            }})
             .to_string()
         }
         "evaluate" if is(scripts::grid(profile)) => {
@@ -376,9 +381,17 @@ impl World {
                 *served.lock().unwrap() += 1;
                 let mut reader = BufReader::new(stream);
                 let mut line = String::new();
+                reader.read_line(&mut line).await.unwrap();
+                let broken = line.contains("/broken");
                 while line != "\r\n" {
                     line.clear();
                     reader.read_line(&mut line).await.unwrap();
+                }
+                if broken {
+                    let none =
+                        "HTTP/1.1 503 Busy\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                    reader.get_mut().write_all(none.as_bytes()).await.unwrap();
+                    continue;
                 }
                 let head = format!(
                     "HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
@@ -458,6 +471,18 @@ async fn a_verified_post_that_opens_as_another_accounts_is_passed_over_alone() {
     }
     // Not even its date was told.
     assert_eq!(server.asked_of("OtherPost"), ["resume", "defer"]);
+    assert_eq!(server.reasons, ["deferred_acquisition_errors"]);
+}
+
+#[tokio::test]
+async fn a_photo_that_its_server_cannot_give_leaves_only_its_post_for_later() {
+    let world = World::new(&["BrokenPost", "FirstPost", "SecondPost"]);
+    let (done, _) = world.runs().await;
+    let error = done.unwrap_err();
+    assert_eq!(error.kind, Kind::IncompleteWork, "{error}");
+    let server = world.server(0);
+    assert_eq!(server.sealed, ["FirstPost", "SecondPost"]);
+    assert_eq!(server.asked_of("BrokenPost").last(), Some(&"defer"));
     assert_eq!(server.reasons, ["deferred_acquisition_errors"]);
 }
 
