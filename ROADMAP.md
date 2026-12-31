@@ -190,6 +190,27 @@
 - Mac과 Windows에서 설치, 업데이트, 되돌리기가 됨
 - SPECS의 "Acceptance of the whole" 통과
 
+## 1.00.01 정리
+
+새 기능 없이 옛 버전 때문에만 남은 코드를 지웁니다. 버그 말고는 동작이 바뀌지 않습니다. 하나씩 따로 합니다.
+
+1. 한도의 옛 기록과 사본. 0.00.45 전의 서버는 로그인마다 따로 세었고, 그 서버로 돌아갈 때를 위해 지금도 물을 때마다
+   사본을 씁니다.
+   - 자리: `server/crates/core/src/collection/pace/together.rs`, `pace.rs`의 `with_lists_apart`와 `checked`의 첫 배수 고치기,
+     `stages.rs`의 `from_before`와 `for_before`, `server/crates/postgres/src/collection/pace.rs`의 `APART`, `COPY`,
+     `POSTS_OPENED`, `Before`
+   - 지울 조건: 돌아갈 수 있는 가장 앞의 서버(0.00.70)도 `pace_together`를 읽으므로 이미 됨. 속도의 기록에 `stage`가 있는지,
+     `Before`에 남은 로그인이 없는지 먼저 봄
+   - 저장된 기록: `library.settings`의 `pace`와 `pace_lists`를 같은 버전에서 지움. 남겨 두면 0.00.70으로 돌아갔을 때 멈춘 사본을
+     다른 로그인으로 읽어 옛 쉼을 되살림. `pace_together`와 `speed`는 그대로 둠
+   - 되돌리기: 지우기 전에 백업함. 앞 서버는 두 기록이 없으면 다음 물음에서 다시 만듦. 0.00.70에서 이어지는지 시험으로 봄
+2. 옛 서버를 위한 갈래. 앱은 contract 2, 곧 0.00.65부터의 서버와만 일합니다.
+   - 자리: `git grep -nE "server from before|earlier server|older server" clients server/crates/cli ui`. 하나씩, 그 기능이
+     0.00.65의 서버에 있었으면 지우고 뒤에 생겼으면 남김
+   - 시간대가 없을 때(0.00.57 전), 만든 때가 없을 때(0.00.25 전), 하루의 수가 없을 때(0.00.45 전)는 지울 수 있음
+   - 남길 것: `core/src/base/features.rs`에 있는 기능의 확인, `release.json`의 `asks_below`, 앱의 폴더에 저장된 옛 형식을 읽는 곳
+   - 저장된 기록은 바뀌지 않으므로 앞 버전을 다시 설치하면 돌아감
+
 ## 1.00.00 뒤
 
 - 긴 시험: 7시간, 그다음 72시간. 누락 0장, 중복 0장, 사람 손 0번이면 통과. `bash tests/soak/long.sh --hours 7`
