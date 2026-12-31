@@ -495,7 +495,11 @@ impl Browser {
             facts,
             None,
         );
-        if let Some(reason) = v["diagnostic"]["reason"].as_str() {
+        let shape = v["diagnostic"]["shape"].as_array().into_iter().flatten();
+        for reason in std::iter::once(&v["diagnostic"]["reason"])
+            .chain(shape)
+            .filter_map(Value::as_str)
+        {
             self.pipe.trace(
                 "carousel",
                 "observe",

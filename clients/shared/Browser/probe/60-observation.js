@@ -36,6 +36,20 @@
         return reasons.get(reason) || "unclassified";
     }
 
+    // What the row with the author looks like when it proves nobody: fixed names, and no name or
+    // text of the page. First whose post its own link says it is, then the form of the row.
+    function authorRowShape(route, owner) {
+        const seen = {};
+        activePost(route, seen, null, null, false, owner);
+        const forms = seen.scopeSplitRowForms, mask = seen.scopeSplitRowMask;
+        if (!Number.isInteger(forms) || !Number.isInteger(mask)) return ["author_row_not_read"];
+        const form = forms & 4 ? "author_row_two_names" : forms & 2 ? "author_row_name_and_count" :
+            forms & 8 ? "author_row_sponsored" : seen.scopeSplitProfileTargets > 1 ? "author_row_several_names" :
+                mask & 8 ? "author_row_tall" : seen.scopeSplitRowMedia !== 1 ? "author_row_pictures" :
+                    mask & 119 ? "author_row_place" : "author_row_other_form";
+        return [forms & 16 ? "permalink_of_profile" : "permalink_of_another", form];
+    }
+
     function transportObservation(expectedShortcode, expectedOwner, allowCoauthors = false, association = null, diagnostics = false,
         { proof = false, worklistPreflight = false } = {}) {
         function unavailable(stage, active = null) {
@@ -53,6 +67,9 @@
                 }
                 if (typeof viewport === "number" && Number.isFinite(viewport) && viewport >= 0) {
                     diagnostic.viewportHeight = Math.round(Math.min(1e9, viewport));
+                }
+                if (worklistPreflight && diagnostic.reason === "split_owner_row") {
+                    diagnostic.shape = authorRowShape(route, expectedOwner);
                 }
                 value.diagnostic = diagnostic;
             } catch (_) {

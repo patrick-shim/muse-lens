@@ -315,6 +315,20 @@ pub(super) fn publication_loading(value: &Value) -> (Option<&'static str>, Optio
     let detail = known("detail", DETAILS).or_else(|| known("detail", MEDIA_FAILURE_REASONS));
     (reason, detail)
 }
+/// What the row with the author looks like when it proves nobody.
+pub(super) const AUTHOR_ROW_SHAPES: &[&str] = &[
+    "author_row_not_read",
+    "author_row_two_names",
+    "author_row_name_and_count",
+    "author_row_sponsored",
+    "author_row_several_names",
+    "author_row_tall",
+    "author_row_pictures",
+    "author_row_place",
+    "author_row_other_form",
+    "permalink_of_profile",
+    "permalink_of_another",
+];
 /// Independent entry uses these refusals to admit either preparation or a
 /// profile fallback, so malformed optional diagnostics cannot be ignored here.
 pub(super) fn validate_independent_refusal(value: &Value) -> Result<()> {
@@ -353,8 +367,24 @@ pub(super) fn validate_independent_refusal(value: &Value) -> Result<()> {
         || diagnostic.keys().any(|key| {
             !matches!(
                 key.as_str(),
-                "stage" | "reason" | "scope" | "mediaCount" | "scrollY" | "viewportHeight"
+                "stage"
+                    | "reason"
+                    | "scope"
+                    | "mediaCount"
+                    | "scrollY"
+                    | "viewportHeight"
+                    | "shape"
             )
+        })
+        || diagnostic.get("shape").is_some_and(|v| {
+            v.as_array().is_none_or(|words| {
+                words.len() > 2
+                    || words.iter().any(|word| {
+                        !word
+                            .as_str()
+                            .is_some_and(|word| AUTHOR_ROW_SHAPES.contains(&word))
+                    })
+            })
         })
         || diagnostic
             .get("scope")
