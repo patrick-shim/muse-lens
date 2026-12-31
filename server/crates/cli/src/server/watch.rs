@@ -5,7 +5,10 @@ use crate::{
     shared::show::{self, text},
 };
 use futures_util::StreamExt;
-use muselens_core::base::situations;
+use muselens_core::{
+    base::situations::{self, Situation},
+    contracts::pace::Limited,
+};
 use muselens_language::say;
 use serde_json::Value;
 use std::time::Duration;
@@ -31,6 +34,14 @@ pub(super) struct Watch {
 
 pub(super) fn rests(row: &Value) -> String {
     let reason = &row["waiting"]["reason"];
+    if let Ok(limit) = serde_json::from_value(row["waiting"]["limit"].clone()) {
+        let situation = match limit {
+            Limited::Day => Situation::PaceDay,
+            Limited::DayLowered => Situation::PaceDayLowered,
+            Limited::Hours => Situation::Hours,
+        };
+        return situation.words().title.to_owned();
+    }
     serde_json::from_value(reason.clone()).map_or_else(
         |_| text(reason),
         |reason| situations::pace_wait(reason).words().title.to_owned(),
@@ -231,5 +242,13 @@ mod tests {
         assert!(said.contains("DB 인증서 만료"), "{said}");
         assert!(said.contains("겹친 사진 7장"), "{said}");
         assert!(said.contains("잠깐 쉬는 시간입니다"), "{said}");
+        // Which limit it is, as the screens say it.
+        for (limit, words) in [
+            ("hours", "지금은 쉬는 시간입니다"),
+            ("day", "하루에 받을 양을 다 받아 앱이 쉬는 중입니다"),
+        ] {
+            let row = json!({"waiting": {"reason": "limit", "limit": limit}});
+            assert_eq!(super::rests(&row), words);
+        }
     }
 }
