@@ -29,8 +29,8 @@ const row = (page, words) => page.locator('.sui-setting', { hasText: words });
 
 test('the limit of a day, the hours and the photos are chosen for all computers', async (t) => {
   const { page, asked } = await open(t);
-  await pick(page, '하루 한도', '중간 300');
-  await page.getByText('하루 최대 300개입니다').waitFor();
+  await pick(page, '하루 한도', '중간 500');
+  await page.getByText('하루 최대 500개입니다').waitFor();
   await page.getByRole('switch', { name: '정한 시간에만 받기' }).click();
   await page.getByText('시간과 상관없이 받습니다').waitFor();
   await pick(page, '받을 사진', '조금이라도 보이면 모두');
@@ -108,9 +108,9 @@ test('a setting holds for all computers, for one of them, and for all again', as
 test('what is refused is told, and the page shows what still holds', async (t) => {
   const { page, desk } = await open(t);
   desk.refuses = 'conflict';
-  await pick(page, '하루 한도', '보수 100');
+  await pick(page, '하루 한도', '보수 300');
   await page.locator('.sui-notice').waitFor();
-  await page.getByRole('radio', { name: '공격적 500', checked: true }).waitFor();
+  await page.getByRole('radio', { name: '공격적 1,000', checked: true }).waitFor();
 });
 
 test('the password changes with the one before and leads to signing in', async (t) => {

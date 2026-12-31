@@ -1634,7 +1634,7 @@ export interface SkippedRetry {
  * How fast the owner wants to collect, for all computers. None of them passes a wait after
  * a 429, the rests or the slow factor.
  */
-export type Speed = "slow" | "normal" | "fast";
+export type Speed = "slow" | "fast" | "normal";
 
 /**
  * `PUT /api/v1/speed`. It holds for every computer from its next step on Instagram. What is

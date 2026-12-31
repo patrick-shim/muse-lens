@@ -207,7 +207,7 @@ fn answer(method: &str, route: &str, query: &str, headers: &HeaderMap) -> Respon
         (_, "/web/v1/speed") => ok(json!({"speed":"fast","used":[],
             "counted":{"posts":3,"lists":2,"most_posts":200,"since":"2026-01-02T03:04:05Z"},
             "hours":{"on":true,"windows":[{"from":600,"to":780}]},
-            "offers":[{"speed":"fast","minutes_for_100_posts":30,"posts_a_day":500}]})),
+            "offers":[{"speed":"fast","minutes_for_100_posts":30,"posts_a_day":1000}]})),
         (_, "/web/v1/photo-choice") => {
             ok(json!({"choice":"person","any_trace_from":0.291,"person_from":0.4}))
         }

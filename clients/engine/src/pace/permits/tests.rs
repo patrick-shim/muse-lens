@@ -43,7 +43,11 @@ impl FakeServer {
         Self {
             rules: Arc::new(Mutex::new(Rules {
                 started: Instant::now(),
-                pace: LoginPace::new(START),
+                pace: LoginPace::new(START).with(
+                    Speed::Fast,
+                    muselens_core::base::hours::Hours::off(),
+                    Default::default(),
+                ),
                 asked: Vec::new(),
                 slow_downs: Vec::new(),
                 go_ons: 0,

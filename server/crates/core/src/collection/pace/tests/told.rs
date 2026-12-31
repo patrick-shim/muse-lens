@@ -59,7 +59,7 @@ fn a_full_day_stays_the_reason_until_its_last_minute() {
         (wait.until.unwrap() - now, pace.limited(&wait, now))
     };
     let mut pace = new();
-    count_posts(&mut pace, T, 500);
+    count_posts(&mut pace, T, 1_000);
     let (left, limit) = told(&mut pace, T + HOUR);
     assert!(left > 22 * HOUR);
     assert_eq!(limit, Some(Limited::Day));
@@ -72,7 +72,7 @@ fn a_full_day_stays_the_reason_until_its_last_minute() {
 
     // After a refusal fewer are left, and that is told.
     let mut pace = at_factor(FACTOR_AFTER_429);
-    count_posts(&mut pace, T, 500 / FACTOR_AFTER_429);
+    count_posts(&mut pace, T, 1_000 / FACTOR_AFTER_429);
     let (left, _) = told(&mut pace, T + HOUR);
     let soon = told(&mut pace, T + HOUR + left - 40 * 60);
     assert_eq!(soon, (40 * 60, Some(Limited::DayLowered)));
@@ -104,6 +104,6 @@ fn a_shorter_limit_is_not_told_as_the_day() {
         day_free_until: Some(korea(23)),
         ..Hours::default()
     });
-    count_posts(&mut pace, korea(11), 500);
+    count_posts(&mut pace, korea(11), 1_000);
     assert_eq!(limit(&mut pace, korea(11) + 60), None);
 }

@@ -51,9 +51,9 @@ pub enum Limited {
 #[serde(rename_all = "snake_case")]
 pub enum Speed {
     Slow,
-    Normal,
-    /// Up to build 203 this was called the normal one, and there was nothing faster for a day.
+    /// What an owner has who chose nothing.
     #[default]
+    Normal,
     Fast,
 }
 

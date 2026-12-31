@@ -11,7 +11,7 @@ export class SettingsDesk {
   password = 'the-password-now';
   speed = {
     speed: 'fast',
-    offers: [['slow', 140, 100], ['normal', 60, 300], ['fast', 30, 500]].map(([speed, minutes_for_100_posts, posts_a_day]) => ({ speed, minutes_for_100_posts, posts_a_day })),
+    offers: [['slow', 140, 300], ['normal', 60, 500], ['fast', 30, 1000]].map(([speed, minutes_for_100_posts, posts_a_day]) => ({ speed, minutes_for_100_posts, posts_a_day })),
     hours: { on: true, windows: [{ from: 600, to: 780 }, { from: 1020, to: 1320 }] },
     used: [],
     counted: { posts: 182, lists: 14, most_posts: 260 },

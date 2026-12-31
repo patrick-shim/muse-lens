@@ -5704,13 +5704,13 @@
         {
           "enum": [
             "slow",
-            "normal"
+            "fast"
           ],
           "type": "string"
         },
         {
-          "const": "fast",
-          "description": "Up to build 203 this was called the normal one, and there was nothing faster for a day.",
+          "const": "normal",
+          "description": "What an owner has who chose nothing.",
           "type": "string"
         }
       ]

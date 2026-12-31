@@ -713,19 +713,21 @@ from the next action on, also while one collects.
 
 | Limit for one login | Slow | Normal | Fast | Why |
 |---|---|---|---|---|
-| Posts in 10 minutes | 15 | 35 | 50 | Estimate, from the time that 100 posts may take |
-| Posts in an hour | 60 | 150 | 150 | Known from use: more than 200 posts in an hour are followed by a 429 |
-| Posts in 24 hours | 300 | 500 | 500 | The owner chose 500. A 429 came mostly after 320 to 1,138 posts in 24 hours. The best days without one had 508, 506, 426 and 397 |
-| Lists in a row, then a rest without one | 42, 10 minutes | 84, 5 minutes | 125, 5 minutes | The owner chose 5 minutes after 1,000 posts. One list shows about 12, an estimate. Slow and fast follow from it |
-| Lists in 24 hours | 250 | 500 | 500 | Estimate |
-| About how long 100 posts take | 140 minutes | 30 minutes | 20 minutes | Simulation with 12 seconds for a post. Correct it with real runs |
+| Posts in 10 minutes | 15 | 25 | 35 | Estimate, from the time that 100 posts may take |
+| Posts in an hour | 60 | 100 | 150 | Known from use: more than 200 posts in an hour are followed by a 429 |
+| Posts in 24 hours | 300 | 500 | 1,000 | The owner chose them. A 429 came mostly after 320 to 1,138 posts in 24 hours, and the best days without one had 508, 506, 426 and 397. So the hour and the ten minutes do not follow the day. All three days fit into eight hours of collecting |
+| Lists in a row, then a rest without one | 42, 10 minutes | 70, 5 minutes | 84, 5 minutes | The owner chose 5 minutes after 1,000 posts. One list shows about 12, an estimate. Slow and fast follow from it |
+| Lists in 24 hours | 250 | 400 | 500 | Estimate. They do not follow the posts: one list shows about 12 of them |
+| About how long 100 posts take | 140 minutes | 60 minutes | 30 minutes | Simulation with 12 seconds for a post. Correct it with real runs |
 
 - A list that comes before the rest is over still belongs to the row before it. Posts do
   not count in it, and may be opened during this rest.
 - Slow is a slow factor of at least 2, so its lists wait longer too. The table shows its
   limits after the division.
-- Fast has its higher limits only while the slow factor is 1. The screen says that the platform
-  is more likely to ask for a break.
+- Normal holds where the owner chose nothing, and a new server begins with it. An update never
+  changes the choice, only what it allows.
+- The slow factor divides every speed alike. The program says that the platform is more likely to
+  refuse requests with fast.
 - No speed changes a wait after a 429, the slow factor, the rest or that one profile is
   collected at a time.
 - The server keeps the posts and lists of each day and of the busiest hour for 30 days, to
@@ -745,7 +747,7 @@ not a protection: they never allow more than the limits, and nothing in them is 
   also after sleep or a restart. A wait of any reason that ends outside of them ends when
   they begin the next time.
 - Each window may use as much of the posts of 24 hours as its length is of all windows, so
-  the first one leaves enough for the others: 188 and 313 of 500 in the example. The limit of
+  the first one leaves enough for the others: 200 and 300 of 500 in the example. The limit of
   24 hours holds beside it.
 - They can be set aside until a time within two weeks, or once until they begin the next
   time. Then the division does not count either. Every limit stays.
@@ -1500,7 +1502,7 @@ Every value has one definition in `core`. Change one only with a test that shows
 | Wait after 429 | 8, 16, 24 hours, three resumes. The setting `limit_rest_hours` can only make them longer |
 | Lists | 200 rows at most |
 | Writer retry | 2 seconds, doubling to 60 seconds |
-| Shared pace | Normal: 35 posts in 10 minutes, 150 in an hour, 500 in 24 hours unless the owner set the day aside. 84 lists in a row, then 5 minutes without one, and 500 lists in 24 hours. Slow and fast as in the table of the shared pace. Divided by the slow factor and rounded down. 10 minutes of rest after 50 minutes. Factor 1 to 8, at least 4 after a 429 |
+| Shared pace | Normal: 25 posts in 10 minutes, 100 in an hour, 500 in 24 hours unless the owner set the day aside. 70 lists in a row, then 5 minutes without one, and 400 lists in 24 hours. Slow and fast as in the table of the shared pace. Divided by the slow factor and rounded down. 10 minutes of rest after 50 minutes. Factor 1 to 8, at least 4 after a 429 |
 | After sleep | Noticed when the wall clock ran 30 seconds further than the other clock. Server asked after 2 seconds, doubling to 60 seconds, without an end |
 
 An operation of the archive writer is one `processing_tasks` row of kind `move`. Its

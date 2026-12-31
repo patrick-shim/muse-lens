@@ -16,7 +16,7 @@ async fn the_owner_changes_the_speed_and_begins_a_day_anew() {
     };
     assert_eq!(send(&router, "GET", path, nobody, "").await.0, 401);
     let (status, facts) = send(&router, "GET", path, Sent::default(), "").await;
-    assert_eq!((status, &facts["speed"]), (200, &json!("fast")));
+    assert_eq!((status, &facts["speed"]), (200, &json!("normal")));
     assert_eq!(facts["counted"]["posts"], 0);
     let ask = async |sent, body: Value| send(&router, "POST", path, sent, &body.to_string()).await;
     let good = json!({"request_id":REQUEST,"change":{"speed":"slow","count":"anew"}});

@@ -6,7 +6,6 @@ import { sleep, until } from '../world/waiting.mjs';
 export const title = 'the posts of a day are used up: another profile gets only its list, and the owner is told when the photos come';
 
 const HOUR = 3_600_000;
-const A_DAY = 500;
 /** Minutes since midnight in Korea, where the hours are read. */
 const minute = () => (Math.floor(Date.now() / 60_000) + 9 * 60) % 1440;
 const clock = (at) => `${Math.floor(at / 60)}:${String(at % 60).padStart(2, '0')}`;
@@ -16,7 +15,8 @@ export async function run({ site, app, server, account, other, look = async () =
   site.open(other, [['person'], ['person']]);
   await app.collectUntil(account, 1);
   await app.ask(['stop']);
-  await server.opened(A_DAY);
+  const aDay = await server.aDay();
+  await server.opened(aDay);
   const knows = async (what, right) => {
     let run;
     return until(what, 150, async () => { ({ run } = await app.status()); return right(run) && run; })
@@ -26,7 +26,7 @@ export async function run({ site, app, server, account, other, look = async () =
   // Told where the profile is chosen, before a start.
   await app.ask(['choose', other]);
   const before = await knows('the word before a start', ({ begins, day }) => begins && day);
-  assert.ok(before.day.opened >= A_DAY && before.day.most === A_DAY, JSON.stringify(before));
+  assert.ok(before.day.opened >= aDay && before.day.most === aDay, JSON.stringify(before));
   assert.ok(before.begins.postsFrom > Date.now() + 23 * HOUR && before.begins.listsFrom === undefined, JSON.stringify(before));
   await look('choosing');
 
@@ -37,12 +37,12 @@ export async function run({ site, app, server, account, other, look = async () =
   try {
     await app.ask(['collect', other]);
     const rests = await knows('the rest', ({ state, situation }) => state === 'waiting' && situation === 'pace_day');
-    assert.ok(rests.day.opened >= A_DAY && rests.lists.postsFrom > rests.until && rests.refusal === undefined, JSON.stringify(rests));
+    assert.ok(rests.day.opened >= aDay && rests.lists.postsFrom > rests.until && rests.refusal === undefined, JSON.stringify(rests));
     await look('resting');
     // Without the hours nothing would come of it either.
     const { code, answers } = await app.run(['hours', '--once']);
     assert.equal(code, 1, JSON.stringify(answers));
-    assert.match(answers.at(-1).error.message, /하루 양 500개를 다 썼습니다/);
+    assert.match(answers.at(-1).error.message.replaceAll(',', ''), new RegExp(`하루 양 ${aDay}개를 다 썼습니다`));
     await sleep(3_000);
     assert.equal((await app.status()).run.state, 'waiting');
   } finally {

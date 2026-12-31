@@ -266,7 +266,7 @@ fn read_lists(document: Option<Value>) -> Result<Counted> {
         },
     )
 }
-/// The owner's choice, or the one that allows 500 posts in a day.
+/// The owner's choice, or [`Speed::default`].
 pub(crate) async fn speed(from: impl PgExecutor<'_>) -> Result<Speed> {
     let stored: Option<Value> = sqlx::query_scalar(SPEED)
         .fetch_optional(from)
