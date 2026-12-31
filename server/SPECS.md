@@ -799,6 +799,11 @@ with that later.
     lost network, not a sign.
     Otherwise halved, down to the floor, after 1 hour of work without such a sign.
   - The floor is halved after 7 days with work and without a sign.
+  - The owner may take back what is left of an earlier 429 at once
+    (`muselens server speed --lift-slowdown`): the factor and its floor become 1. A wait that has
+    begun and everything counted stay, and the next 429 slows down as always. An app that waits
+    for a limit hears of it only with a faster speed, so choose a slower one two minutes before
+    and the wanted one together with it.
   - A `Retry-After` from the platform only ever makes a wait longer.
 - **Long lists.** The list of a new profile with more than 144 posts is not read to its end
   before its posts are saved. The app leaves it when it found at least 36 new posts that are two

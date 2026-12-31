@@ -412,6 +412,7 @@ const COMMANDS: &[&str] = &[
     "speed",
     "speed slow",
     "speed --count-anew --day-limit --yes",
+    "speed normal --lift-slowdown --yes",
     "hours",
     "hours --windows 10-13,17:30-22 --keep",
     "hours --off --free-until 2026-01-31T13:00",

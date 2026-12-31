@@ -26,6 +26,10 @@ pub(super) struct Speed {
     /// Keep the daily limit again after it was lifted for a while
     #[arg(long)]
     day_limit: bool,
+    /// Take back the lower limits that are left from an earlier refusal. A wait after one stays,
+    /// and the next refusal lowers the limits again
+    #[arg(long)]
+    lift_slowdown: bool,
     #[command(flatten)]
     yes: Consent,
 }
@@ -36,6 +40,10 @@ pub(super) async fn run(server: &Server, asked: Speed, out: &Out) -> Done {
     if asked.count_anew {
         speed::agreed_anew(asked.yes, &facts)?;
         change.insert("count".into(), json!("anew"));
+    }
+    if asked.lift_slowdown {
+        speed::agreed_full(asked.yes, &facts)?;
+        change.insert("slowdown".into(), json!("lift"));
     }
     if asked.day_limit {
         change.insert("day".into(), json!("end"));

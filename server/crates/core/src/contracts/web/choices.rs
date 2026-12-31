@@ -147,6 +147,8 @@ pub struct SpeedChange {
     pub day: Option<DayChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub count: Option<CountChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slowdown: Option<SlowdownChange>,
 }
 /// `POST /web/v1/speed`, as the administrator asks it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -162,6 +164,14 @@ pub struct ChangeSpeed {
 pub enum CountChange {
     /// Begin at nothing now.
     Anew,
+}
+/// The lower limits that are left from an earlier 429. A wait after one stays, and the next 429
+/// lowers them again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SlowdownChange {
+    /// The full limits of the chosen speed hold again.
+    Lift,
 }
 /// Leave the posts of 24 hours unlimited for a time.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

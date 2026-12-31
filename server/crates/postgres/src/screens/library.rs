@@ -9,7 +9,7 @@ use muselens_core::{
     Error, Result,
     contracts::web::{
         CaptionCounts, ComputersNow, CountChange, Face, Faces, HoursState, PhotoChoice,
-        PhotoChoiceChange, PhotoChoiceState, PhotoSample, SpeedChange, SpeedState,
+        PhotoChoiceChange, PhotoChoiceState, PhotoSample, SlowdownChange, SpeedChange, SpeedState,
     },
     photos::media::ByteIdentity,
     services::{
@@ -177,6 +177,10 @@ impl LibraryOverview for LibraryRepository {
             pace::save_hours(&mut *transaction, &hours, actor).await?;
         }
         transaction.commit().await.map_err(crate::database_error)?;
+        // Before the speed, as the apps look again when they see a faster one.
+        if change.slowdown == Some(SlowdownChange::Lift) {
+            pace::lift_slowdown(&self.pool, actor).await?;
+        }
         if let Some(speed) = change.speed
             && pace::speed(&self.pool).await? != speed
         {

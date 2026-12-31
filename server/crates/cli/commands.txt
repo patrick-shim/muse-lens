@@ -171,7 +171,7 @@ muselens server profiles retry --post= --since= --slide= --smaller-than= <name>!
 muselens server profiles settings --order= --overrides= --weight= <name>!
 muselens server profiles skipped <name>!
 muselens server report
-muselens server speed --count-anew --day-limit --yes <speed>=slow|normal|fast
+muselens server speed --count-anew --day-limit --lift-slowdown --yes <speed>=slow|normal|fast
 muselens server status --timeout= --until-idle --watch
 muselens server storage
 muselens server storage register --clear-scanner --disabled --location=! --scanner-prefix= --scanner-source= --uuid=!
