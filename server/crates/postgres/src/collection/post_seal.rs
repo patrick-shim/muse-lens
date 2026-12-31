@@ -4,7 +4,8 @@ use crate::{
     base::idempotency::{Mutation, ReplayDecoration},
     collection::post_requests::post_call,
     photos::{
-        carousel_kind_correction::effective_first_video, carousel_reopen_bound::approved_count,
+        asset_declaration::still_open, carousel_kind_correction::effective_first_video,
+        carousel_reopen_bound::approved_count,
     },
 };
 use muselens_core::{
@@ -47,14 +48,7 @@ pub(crate) async fn seal(
             "Post is not a verified member of this run's discovery.",
         )
     })?;
-    if context.get::<Option<String>, _>("date_action").as_deref() != Some("process")
-        || !["actionable", "accepted"].contains(&context.get::<String, _>("job_state").as_str())
-    {
-        return Err(Error::refused(
-            Refusal::PostClosed,
-            "Post is not process-eligible for this job.",
-        ));
-    }
+    still_open(&context)?;
     let config: serde_json::Value = context.get("resolved_config");
     let absent = request.absent.as_deref().unwrap_or_default();
     let count = i32::try_from(request.records())

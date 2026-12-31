@@ -31,12 +31,7 @@ pub(super) fn checksum_file(path: &Path, mut file: std::fs::File) -> Result<Stri
         .metadata()
         .map_err(|_| Error::unavailable("The backup binding could not be reinspected."))?;
     if size != before.len()
-        || before.dev() != after.dev()
-        || before.ino() != after.ino()
-        || before.mtime() != after.mtime()
-        || before.mtime_nsec() != after.mtime_nsec()
-        || before.ctime() != after.ctime()
-        || before.ctime_nsec() != after.ctime_nsec()
+        || !unchanged(&before, &after)
         || before.dev() != binding.dev()
         || before.ino() != binding.ino()
     {

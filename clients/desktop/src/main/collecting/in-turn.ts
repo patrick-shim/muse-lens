@@ -7,7 +7,7 @@ import type { HostState } from '../../host/base/types';
 import type { Situation } from '../../../../../ui/src/words/words';
 import type { AppView, Command, CommandAnswer, Missed } from '../../shared/view';
 import type { Own } from '../base/own';
-import { DONE, nothing, type Choose } from './orders';
+import { BEGINS, DONE, nothing, type Choose } from './orders';
 
 /** What is wrong with one profile only, or may be. The others go on. */
 const PASSED: readonly (Situation | undefined)[] = ['profile_private', 'profile_gone', 'profile_replaced', 'profile_off', 'posts_unread', 'list_unread', 'server_unread', 'server_disagrees'];
@@ -18,7 +18,6 @@ const ENDS: readonly Command['type'][] = ['stop', 'select-profile', 'switch-prof
 /** Such work goes on, or begins again. The server keeps the other, and the owner is told of it. */
 const GOES: readonly string[] = ['resumable', 'retryable_failed'];
 const HOLDS: readonly Command['type'][] = ['pause', 'cancel-wait'];
-const BEGINS: readonly Command['type'][] = ['collect', 'resume', 'retry'];
 
 type Parts = {
   own: Own;

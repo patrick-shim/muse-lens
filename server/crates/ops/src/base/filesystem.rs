@@ -11,6 +11,23 @@ use muselens_core::{Error, Result};
 use rustix::fs::{AtFlags, Mode, OFlags};
 use uuid::Uuid;
 
+/// Nobody wrote to the file between two looks at it, and it is no other one.
+pub fn unchanged(before: &Metadata, after: &Metadata) -> bool {
+    let look = |file: &Metadata| {
+        (
+            (file.dev(), file.ino(), file.len()),
+            (file.mtime(), file.mtime_nsec()),
+            (file.ctime(), file.ctime_nsec()),
+        )
+    };
+    look(before) == look(after)
+}
+/// Nor does it belong to somebody else, or stand under another name too.
+pub fn untouched(before: &Metadata, after: &Metadata) -> bool {
+    let look = |file: &Metadata| (file.uid(), file.gid(), file.mode(), file.nlink());
+    unchanged(before, after) && look(before) == look(after)
+}
+
 pub struct Directory {
     path: PathBuf,
     file: File,
@@ -450,17 +467,7 @@ impl PublishedFile {
         )
         .map_err(|_| Error::conflict("A published private file binding disappeared."))?;
         let expected = &self.metadata;
-        if expected.dev() != retained.dev()
-            || expected.ino() != retained.ino()
-            || expected.len() != retained.len()
-            || expected.uid() != retained.uid()
-            || expected.gid() != retained.gid()
-            || expected.mode() != retained.mode()
-            || expected.nlink() != retained.nlink()
-            || expected.mtime() != retained.mtime()
-            || expected.mtime_nsec() != retained.mtime_nsec()
-            || expected.ctime() != retained.ctime()
-            || expected.ctime_nsec() != retained.ctime_nsec()
+        if !untouched(expected, &retained)
             || binding.st_dev != expected.dev() as rustix::fs::Dev
             || binding.st_ino != expected.ino()
             || expected.uid() != rustix::process::geteuid().as_raw()
@@ -535,12 +542,7 @@ pub fn read_private(path: &Path, maximum: u64) -> Result<Vec<u8>> {
     let binding = rustix::fs::statat(&directory.file, name, AtFlags::SYMLINK_NOFOLLOW)
         .map_err(|_| Error::unavailable("A protected file binding disappeared."))?;
     if result.len() as u64 != before.len()
-        || before.dev() != after.dev()
-        || before.ino() != after.ino()
-        || before.mtime() != after.mtime()
-        || before.mtime_nsec() != after.mtime_nsec()
-        || before.ctime() != after.ctime()
-        || before.ctime_nsec() != after.ctime_nsec()
+        || !unchanged(&before, &after)
         || binding.st_dev != before.dev() as rustix::fs::Dev
         || binding.st_ino != before.ino()
     {
@@ -603,12 +605,7 @@ pub fn read_trusted(path: &Path, maximum: u64) -> Result<Vec<u8>> {
     let after = file
         .metadata()
         .map_err(|_| Error::unavailable("A trusted file could not be reinspected."))?;
-    if result.len() as u64 != before.len()
-        || before.mtime() != after.mtime()
-        || before.mtime_nsec() != after.mtime_nsec()
-        || before.ctime() != after.ctime()
-        || before.ctime_nsec() != after.ctime_nsec()
-    {
+    if result.len() as u64 != before.len() || !unchanged(&before, &after) {
         return Err(Error::conflict("A trusted file changed during inspection."));
     }
     Ok(result)

@@ -1,6 +1,7 @@
 // What the engine tells about each photo while it works, kept for the screen: the photos on
 // their way, the one looked at now, and how many of this run went where. Pure.
 import { ticks } from '../../host/base/ticks';
+import { LONGEST_CAPTION } from '../../host/captions/program';
 import type { CaptionReport } from '../../host/base/types';
 import { freshCollection, type Collection, type Finished, type Saved } from './collections';
 import { KEPT } from './pictures';
@@ -59,8 +60,6 @@ const FINISHED = 10;
 const SHOWN_WAITING = 2;
 /** Saved photos whose caption is waited for. */
 const WAITING = 3_000;
-/** One caption never takes longer. After that the program was broken off in the middle. */
-const LONGEST = 330_000;
 
 export class PhotoFeed {
   #flow: PhotoNews[] = [];
@@ -188,7 +187,7 @@ export class PhotoFeed {
     }
     if (changed) this.#collection.waiting = [...at.values()];
     const { now: writing } = report ?? {};
-    const saved = writing && now - writing.since < LONGEST ? at.get(writing.sha256) : undefined;
+    const saved = writing && now - writing.since < LONGEST_CAPTION ? at.get(writing.sha256) : undefined;
     this.#writing = saved && writing && { ...saved, text: writing.text, slot: writing.slot, at: writing.since };
     return changed;
   }

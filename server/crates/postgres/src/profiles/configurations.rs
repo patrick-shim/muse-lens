@@ -1,6 +1,9 @@
 //! Immutable validated configuration revisions and explicit audited activation.
 mod statements;
-use crate::base::audit::{AuditEvent, record};
+use crate::{
+    base::audit::{AuditEvent, record},
+    profiles::directory,
+};
 use muselens_core::services::control::ConfigurationRevision;
 use muselens_core::{Error, Result, base::canonical, setup::configuration::ValidatedConfiguration};
 use serde_json::{Value, json};
@@ -107,7 +110,7 @@ pub(crate) async fn fits_active(
 }
 /// Profile administration takes this lock before locking any settings row.
 async fn lock_table(tx: &mut Transaction<'_, Postgres>) -> Result<()> {
-    sqlx::query(statements::LOCK)
+    sqlx::query(directory::statements::LOCK)
         .execute(&mut **tx)
         .await
         .map_err(crate::database_error)?;

@@ -1,6 +1,6 @@
 //! The files of a backup folder, held open, so that what was checked is what is copied or removed.
 use super::MAX_BACKUP_BYTES;
-use crate::base::filesystem::Directory;
+use crate::base::filesystem::{Directory, untouched};
 use muselens_core::{Error, Result};
 use rustix::fs::{AtFlags, Dir, Mode, OFlags};
 use std::{
@@ -66,18 +66,7 @@ impl BoundFile {
             Error::unavailable("A retained backup descriptor cannot be reinspected.")
         })?;
         for observed in [after, &retained] {
-            if before.dev() != observed.dev()
-                || before.ino() != observed.ino()
-                || before.len() != observed.len()
-                || before.uid() != observed.uid()
-                || before.gid() != observed.gid()
-                || before.mode() != observed.mode()
-                || before.nlink() != observed.nlink()
-                || before.mtime() != observed.mtime()
-                || before.mtime_nsec() != observed.mtime_nsec()
-                || before.ctime() != observed.ctime()
-                || before.ctime_nsec() != observed.ctime_nsec()
-            {
+            if !untouched(before, observed) {
                 return Err(Error::conflict(
                     "A backup retention entry changed after validation.",
                 ));

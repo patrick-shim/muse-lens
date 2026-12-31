@@ -5,6 +5,7 @@ import { unwritten } from '../../../../../ui/src/words/words';
 import { unchosen } from '../../host/base/chosen';
 import type { CaptionHome } from '../../host/base/contracts';
 import type { CaptionReport, HostState } from '../../host/base/types';
+import { LONGEST_CAPTION } from '../../host/captions/program';
 import { captionUse } from './caption-use';
 import type { CaptionComputer, CaptionMode, CaptionSetup, CaptionsView, Command } from '../../shared/view';
 import { say } from '../../shared/words/say';
@@ -49,8 +50,6 @@ const reasons = (model: string): Record<string, string> => ({
 
 /** The computer answers, also when another one is taken first. */
 const GOOD = new Set(['ready', 'slow_local', 'slow_only']);
-/** A caption that takes longer was broken off in the middle. */
-export const LONGEST = 330_000;
 /** The speed is told from this many of the last captions. */
 const LAST = 10;
 const SHOWN = 6;
@@ -107,7 +106,7 @@ export function captionsView(state: HostState, { report, names = {}, picture, wa
       : { slot, address: '', model: '', saved: false };
   });
   const choice = settings.choice ?? { mode: 'auto' as const, order: [] };
-  const writing = report?.now && now - report.now.since < LONGEST ? report.now : undefined;
+  const writing = report?.now && now - report.now.since < LONGEST_CAPTION ? report.now : undefined;
   const written = report?.done.filter((entry) => entry.reason === '') ?? [];
   const computers = entries.map((entry): CaptionComputer => {
       const host = hostOf(entry.address);
