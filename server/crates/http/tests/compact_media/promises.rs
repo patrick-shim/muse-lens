@@ -246,6 +246,16 @@ pub async fn every_broken_promise_is_found(h: &Harness) {
         ),
     ];
     h.keeps_its_promises("before anything is broken").await;
+    // Mostly the next job of a profile waits already, and that hides nothing.
+    sqlx::query(
+        "INSERT INTO library.jobs SELECT (jsonb_populate_record(j,jsonb_build_object('id',gen_random_uuid(),
+          'state','queued','campaign_id',NULL,'campaign_position',NULL,'started_at',NULL,'finished_at',NULL,
+          'current_run_id',NULL,'scan_id',NULL,'browser_sealed_at',NULL))).*
+         FROM library.jobs j WHERE state='succeeded' LIMIT 1",
+    )
+    .execute(&h.pool)
+    .await
+    .unwrap();
     // An old server called a job successful that had set a post aside, and a later one finished it.
     sqlx::query(set_aside).execute(&h.pool).await.unwrap();
     h.keeps_its_promises("a post was finished later").await;
