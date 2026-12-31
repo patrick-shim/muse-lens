@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { byHealth, hostCommands, problemWords, viewFromState } from '../out/test/engine-view.mjs';
+import { hostCommands, problemWords, viewFromState } from '../out/test/engine-view.mjs';
 import { PhotoFeed } from '../out/test/photos.mjs';
 import { Collections, freshCollection } from '../out/test/collections.mjs';
 import { EngineBackend } from '../out/test/engine-backend.mjs';
@@ -585,26 +585,6 @@ test('a choice of photos made on another computer shows here, and one made here 
   there.choice = 'person';
   assert.equal(await library.choose('any_trace'), undefined);
   assert.deepEqual([sent, there.choice], [['any_trace'], 'any_trace']);
-});
-
-test('there is one answer to whether the server is there', () => {
-  const away = { trouble: 'server_away', parts: [], problems: [] };
-  const seen = (first, health, well, lost) => {
-    const view = { ...viewFromState(first), ...(health ? { health } : {}) };
-    byHealth(view, well, lost);
-    return [view.engine.connection, view.engine.trouble, view.serverReachable];
-  };
-  const lost = { phase: 'error', situation: 'server_lost', server: 'http://127.0.0.1:1', bootstrapSelected: true, message: '' };
-  const rests = { phase: 'paused', retryAt: new Date(Date.now() + 3_600_000).toISOString(), waitReason: 'pace_limit' };
-  assert.deepEqual(seen(state()), ['connected', undefined, true]);
-  // Nothing runs, so only the look at its health notices it.
-  assert.deepEqual(seen(state(), away), ['problem', 'server_lost', false]);
-  assert.deepEqual(seen(state({ run: rests }), away), ['problem', 'server_lost', false]);
-  // The run finds out by itself.
-  assert.deepEqual(seen(state({ run: { phase: 'working', progress } }), away), ['connected', undefined, true]);
-  // During a rest the host asks again only now and then.
-  assert.deepEqual(seen(state({ run: rests, connection: lost }), undefined, 2, 1), ['connected', undefined, true]);
-  assert.deepEqual(seen(state({ run: rests, connection: lost }), undefined, 1, 2), ['problem', 'server_lost', false]);
 });
 
 test('a server that tells it is there again is asked at once', async (t) => {

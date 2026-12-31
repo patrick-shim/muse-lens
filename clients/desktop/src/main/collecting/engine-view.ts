@@ -229,7 +229,10 @@ function engine(state: HostState, live: Live, what: AppView['run'], lines: AppVi
   const setup = captionSetup(state);
   const current = state.recovery.current;
   const phase = state.connection.phase;
-  const gone = left && phase === 'error' && state.connection.situation === 'connection_refused';
+  const refused = left && state.connection.situation === 'connection_refused';
+  const gone = refused && phase === 'error';
+  // Another try is no news. Until the server has answered, what was wrong still is.
+  const troubled = ['error', 'checking'].includes(phase) && !refused;
   const told = facts(state, live);
   return {
     ...(captions ? { captions } : {}),
@@ -257,7 +260,7 @@ function engine(state: HostState, live: Live, what: AppView['run'], lines: AppVi
         ? { unfinished: { canResume: true, canRetry: false, aside: true } }
         : {}),
     joining,
-    ...(phase === 'error' && state.connection.situation && !gone ? { trouble: state.connection.situation } : {}),
+    ...(troubled && state.connection.situation ? { trouble: state.connection.situation } : {}),
     instagram:
       what.situation === 'sign_in' || what.situation === 'check_screen'
         ? 'needed'
