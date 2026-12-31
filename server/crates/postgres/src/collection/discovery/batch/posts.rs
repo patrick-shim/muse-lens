@@ -44,8 +44,11 @@ impl Batch<'_> {
         let disposition = if verified
             && !already_skipped
             && previous_status.as_deref() == Some("complete")
-            && publication.is_some_and(|instant| instant <= self.cutoff)
-        {
+            // Without a date it is finished too, when nothing of it is left to take.
+            && publication.map_or_else(
+                || previous.as_ref().is_some_and(|row| row.get("whole")),
+                |instant| instant <= self.cutoff,
+            ) {
             AcceptedPostDisposition::KnownTerminal
         } else if previous.is_none() {
             AcceptedPostDisposition::New
@@ -131,9 +134,9 @@ impl Batch<'_> {
         .execute(&mut **transaction)
         .await
         .map_err(database_error)?;
-        if disposition == AcceptedPostDisposition::KnownTerminal {
-            let instant = publication
-                .ok_or_else(|| Error::broken("Historical publication is unavailable."))?;
+        if disposition == AcceptedPostDisposition::KnownTerminal
+            && let Some(instant) = publication
+        {
             sqlx::query(include_str!(
                 "../../../../sql/compact/discovery/discovery_20.sql"
             ))

@@ -1,6 +1,7 @@
 //! Schema-three metadata journal. Every mutation key precedes its network exchange.
 mod bindings;
 mod file;
+mod in_list;
 mod lock;
 mod retry;
 use crate::{
