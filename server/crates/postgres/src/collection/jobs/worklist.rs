@@ -1,6 +1,6 @@
 //! How far a job is, and which of its posts are left to open.
 use super::JobRepository;
-use crate::base::leases::{self, LeaseIdentity};
+use crate::base::{calls::UnderLease, leases};
 use chrono::{DateTime, Utc};
 use muselens_core::{
     Error, Result,
@@ -75,18 +75,7 @@ pub(super) async fn job_worklist(
         .begin()
         .await
         .map_err(crate::database_error)?;
-    leases::lock(
-        &mut transaction,
-        LeaseIdentity {
-            job_id,
-            agent_id,
-            run_id: request.run_id,
-            lease_token: &request.lease_token,
-            fence_generation: request.fence_generation,
-        },
-        &[],
-    )
-    .await?;
+    leases::lock(&mut transaction, request.lease(job_id, agent_id), &[]).await?;
     let session = sqlx::query(include_str!("../../../sql/compact/jobs/jobs_26.sql"))
         .bind(job_id)
         .fetch_optional(&mut *transaction)

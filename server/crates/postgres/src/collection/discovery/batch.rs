@@ -4,7 +4,7 @@ mod pass;
 mod posts;
 use super::{frontier::trusted_head_boundary, restore_retained_scan};
 use crate::{
-    base::leases::{self, LeaseIdentity},
+    base::{calls::UnderLease, leases},
     collection::covered_posts::ProfileCoverage,
     database_error,
 };
@@ -87,18 +87,7 @@ impl<'a> Batch<'a> {
                 "Fresh discovery requires explicit membership state.",
             ));
         }
-        leases::lock_writable(
-            transaction,
-            LeaseIdentity {
-                job_id,
-                agent_id,
-                run_id: request.run_id,
-                lease_token: &request.lease_token,
-                fence_generation: request.fence_generation,
-            },
-            &[],
-        )
-        .await?;
+        leases::lock_writable(transaction, request.lease(job_id, agent_id), &[]).await?;
         let context = sqlx::query(include_str!(
             "../../../sql/compact/discovery/discovery_4.sql"
         ))

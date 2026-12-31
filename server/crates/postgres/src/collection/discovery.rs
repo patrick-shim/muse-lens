@@ -1,12 +1,13 @@
 //! Durable discovery generations, independent scan passes and trusted frontier proof.
-use crate::base::idempotency::{self, Mutation, MutationIdentity, ReplayDecoration};
+use crate::base::{
+    calls::job_call,
+    idempotency::{Mutation, ReplayDecoration},
+};
 use muselens_core::{
-    Error, Result,
-    base::canonical,
+    Result,
     contracts::{Validate, discovery::*},
     services::control::{Discovery, MutationReply},
 };
-use serde_json::json;
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
@@ -64,21 +65,11 @@ impl Discovery for DiscoveryRepository {
     ) -> Result<MutationReply<DiscoveryResponse>> {
         request.validate()?;
         let sequence = Sequence::of(request)?;
-        let mut document = serde_json::to_value(request)
-            .map_err(|_| Error::invalid("Discovery request cannot be encoded."))?;
-        document["job_id"] = json!(job_id);
-        let digest = canonical::request_digest("job.discoveries", &document)?;
-        let mutation = MutationIdentity {
-            agent_id,
-            request_id,
-            operation: "job.discoveries",
-            request_sha256: &digest,
+        let call = job_call("job.discoveries", (job_id, agent_id, request_id), request)?;
+        let mut transaction = match call.open(&self.pool, ReplayDecoration::Duplicate).await? {
+            Mutation::Fresh(transaction) => transaction,
+            Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
         };
-        let mut transaction =
-            match idempotency::begin(&self.pool, &mutation, ReplayDecoration::Duplicate).await? {
-                Mutation::Fresh(transaction) => transaction,
-                Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
-            };
         let batch = Batch::admit(&mut transaction, job_id, agent_id, request, sequence).await?;
         let (scan_id, retained) = batch.scan(&mut transaction).await?;
         batch.enter_pass(&mut transaction, scan_id).await?;
@@ -104,6 +95,6 @@ impl Discovery for DiscoveryRepository {
             scan_state,
             duplicate: false,
         };
-        idempotency::accept(transaction, &mutation, response).await
+        call.accept(transaction, response).await
     }
 }

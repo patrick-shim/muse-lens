@@ -45,8 +45,8 @@ pub(super) async fn resume(
 ) -> Result<MutationReply<PostResumeResponse>> {
     request.validate()?;
     let ids = (job_id, agent_id, request_id);
-    let call = PostCall::new("post.resume", ids, shortcode, request)?;
-    let mut transaction = match call.begin(pool).await? {
+    let call = post_call("post.resume", ids, shortcode, request)?;
+    let mut transaction = match call.begin(pool, ReplayDecoration::Duplicate).await? {
         Mutation::Fresh(transaction) => transaction,
         Mutation::Replayed(replay) => return Ok(MutationReply::Replayed(replay)),
     };
