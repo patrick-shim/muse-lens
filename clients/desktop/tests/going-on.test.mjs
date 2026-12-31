@@ -60,7 +60,7 @@ test('work that goes on shows how far it was while its list is read again, also 
   };
   assert.deepEqual(seen({ ...reads, scope_total: null }), [151, 212, 212, undefined]);
   assert.deepEqual(seen(reads), [151, 212, 212, 61]);
-  // A server of before 1.00.00 does not tell which posts are finished: the count goes on after they are passed.
+  // A server up to 0.00.99 does not tell which posts are finished: the count goes on after they are passed.
   const posts = { phase: 'posts', scope_total: 214, discovered: 214, history_terminal: 20 };
   assert.deepEqual(seen({ ...posts, posts_processed: 0 }), [151, 214, 214, 63]);
   assert.deepEqual(seen({ ...posts, posts_processed: 131 }), [151, 214, 214, 63]);
