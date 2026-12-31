@@ -659,6 +659,12 @@ lacks the paced waits and the post skip agreement).
   stop. A covered post with unfinished work, also one opened again, stays on its job's work list and is retried
   from there without scrolling to it. When that job was cancelled, the next job of the
   profile takes the unfinished posts over.
+- A finished post is not opened to learn its publication date, which the old apps did not
+  keep. Nothing of it may be left: each slide is saved, has no person or is a video. It is opened
+  when a photo of it is missing on the NAS, and gives the date then, for the file name.
+- A post that only the list of the profile leads to waits when no more of the list may be
+  read. The app remembers it, so that also a later run opens the other posts first. While the
+  wait lasts, a run opens one such post at most, and only after the others.
 - Being saved is not enough. An interrupted scan saves the newest posts and leaves a gap
   below them. Its posts become covered only when that scan closes.
 - App and server use this one function. It replaces the comparison with at most 36 posts

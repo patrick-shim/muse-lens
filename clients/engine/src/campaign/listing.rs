@@ -35,6 +35,11 @@ impl Unlisted {
         let (rest, since) = self.rest.as_ref()?;
         Some(sooner(rest.clone(), *since, None))
     }
+    /// The wait for the list goes on, so a post that is only found there is opened for nothing.
+    pub(super) fn waits(&self) -> Option<Error> {
+        self.rest()
+            .filter(|rest| rest.hold().is_some_and(|hold| hold.seconds != Some(0)))
+    }
 }
 
 pub(super) fn is_limit(error: &Error) -> bool {
