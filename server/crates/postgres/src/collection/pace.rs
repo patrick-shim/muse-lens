@@ -389,7 +389,7 @@ pub(crate) async fn count_anew(pool: &PgPool, actor: &str) -> Result<()> {
 }
 /// Take back what a 429 left of the limits. The copies of each login are written too, or they
 /// would count as what an earlier server did, and slow down everything again.
-pub(crate) async fn lift_slowdown(pool: &PgPool, actor: &str) -> Result<()> {
+pub(crate) async fn lift_slowdown(pool: &PgPool) -> Result<()> {
     let mut transaction = pool.begin().await.map_err(crate::database_error)?;
     begin_question(&mut transaction).await?;
     let now = clock(&mut *transaction).await?;
@@ -402,7 +402,6 @@ pub(crate) async fn lift_slowdown(pool: &PgPool, actor: &str) -> Result<()> {
     tracing::info!(
         event = "slowdown_lifted",
         stage = "speed",
-        actor,
         "The owner took back the lower limits of an earlier refusal"
     );
     Ok(())
