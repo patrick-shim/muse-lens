@@ -32,6 +32,8 @@ pub(crate) struct Rules {
     pub updates: bool,
     /// A server up to 0.00.94, which does not tell how far a list gets.
     pub before_lists_ahead: bool,
+    /// As the server of 0.00.95, which refuses a question with a long list.
+    before_long_lists: bool,
 }
 #[derive(Clone)]
 pub(crate) struct FakeServer {
@@ -58,6 +60,7 @@ impl FakeServer {
                 later: 0,
                 updates: false,
                 before_lists_ahead: false,
+                before_long_lists: false,
             })),
             computer: Uuid::new_v4(),
         }
@@ -111,7 +114,13 @@ impl Server for FakeServer {
             );
             let mut answer = PaceAnswer::new(allowance, request.wants, now);
             if request.wants == Wanted::Nothing && !rules.before_lists_ahead {
-                answer = answer.with_lists_ahead(&rules.pace, request.gentler, now);
+                let (gentler, lists) = (request.gentler, request.long_list);
+                answer =
+                    answer.with_lists_ahead(rules.pace.tell_ahead(now, computer, gentler, lists));
+                if rules.before_long_lists {
+                    assert_eq!(lists, None);
+                    answer.keeps_long_lists = None;
+                }
             }
             if matches!(request.wants, Wanted::Action | Wanted::List) && answer.granted {
                 rules.granted += 1;

@@ -8,7 +8,7 @@ use muselens_core::{
     Error, ErrorKind, Result,
     base::{hours::Hours, security::derive_login_name},
     collection::pace::{
-        Allowance, Counted, Limited, LoginPace, Logins, Report, Speed, Wait, Wanted,
+        Allowance, Counted, Limited, LoginPace, Logins, LongLists, Report, Speed, Wait, Wanted,
     },
     contracts::pace::{PaceAnswer, PaceAskRequest, PaceGoOnRequest, PaceSlowDownRequest},
     services::control,
@@ -87,14 +87,14 @@ impl PaceRepository {
         Ok(Self { pool, key })
     }
     /// `decide` gets what this login may still say about a round from before it was joined with
-    /// the others, and takes it when that was said. With `lists_ahead` the answer tells how far a
-    /// list gets, for an app that is set to be gentler or not.
+    /// the others, and takes it when that was said. With `ahead` the answer tells how far a list
+    /// gets, for an app that is set to be gentler or not and may be about to begin a long one.
     async fn change(
         &self,
         login: &str,
         agent_id: Uuid,
         wanted: Wanted,
-        lists_ahead: Option<bool>,
+        ahead: Option<(bool, Option<i64>)>,
         decide: impl FnOnce(&mut LoginPace, i64, &mut Option<Before>) -> Allowance,
     ) -> Result<PaceAnswer> {
         let name = derive_login_name(&self.key, login);
@@ -127,14 +127,15 @@ impl PaceRepository {
             .pace
             .with(speed, hours, kept.lists)
             .with_chosen(kept.chosen, asks_for_chosen, now)
-            .counted_from(counted);
+            .counted_from(counted)
+            .with_long_lists(kept.long_lists);
         let allowance = decide(&mut pace, now, &mut before);
         if let Some(before) = before {
             kept.rounds.insert(name.clone(), before);
         }
         let mut answer = PaceAnswer::new(allowance, wanted, now);
-        if let Some(gentler) = lists_ahead {
-            answer = answer.with_lists_ahead(&pace, gentler, now);
+        if let Some((gentler, lists)) = ahead {
+            answer = answer.with_lists_ahead(pace.tell_ahead(now, agent_id, gentler, lists));
         }
         let lists = written(pace.lists())?;
         sqlx::query(COPY)
@@ -146,6 +147,7 @@ impl PaceRepository {
             .map_err(crate::database_error)?;
         kept.lists = pace.lists().clone();
         kept.chosen = pace.of_chosen().clone();
+        kept.long_lists = pace.long_lists().clone();
         kept.pace = pace;
         sqlx::query(SAVE)
             .bind(written(&kept)?)
@@ -165,6 +167,9 @@ struct Kept {
     /// The posts of `pace` that were opened for chosen profiles.
     #[serde(default)]
     chosen: Counted,
+    /// An earlier server leaves them out, and then nobody hears of them for a while.
+    #[serde(default)]
+    long_lists: LongLists,
     /// Of each login whose round was a lower one when it was joined with the others.
     #[serde(default)]
     rounds: BTreeMap<String, Before>,
@@ -218,11 +223,12 @@ async fn kept(db: &mut PgConnection, now: i64) -> Result<Kept> {
         });
     }
     let joined = others.len();
-    let (base, chosen, mut rounds) = match kept {
+    let (base, chosen, long_lists, mut rounds) = match kept {
         Some(Kept {
             pace,
             lists,
             chosen,
+            long_lists,
             rounds,
             ..
         }) => {
@@ -230,10 +236,11 @@ async fn kept(db: &mut PgConnection, now: i64) -> Result<Kept> {
             (
                 Some(pace.with(Speed::default(), Hours::off(), lists)),
                 chosen,
+                long_lists,
                 rounds,
             )
         }
-        None => (None, Counted::new(), BTreeMap::new()),
+        None => (None, Counted::new(), LongLists::new(), BTreeMap::new()),
     };
     let pace = LoginPace::together(base, others, now).unwrap_or_else(|| LoginPace::new(now));
     for (name, own) in own.into_iter().filter(|(_, own)| *own < pace.round()) {
@@ -248,6 +255,7 @@ async fn kept(db: &mut PgConnection, now: i64) -> Result<Kept> {
         lists: pace.lists().clone(),
         pace,
         chosen,
+        long_lists,
         rounds,
         joined,
     })
@@ -400,7 +408,8 @@ impl control::Pace for PaceRepository {
             progress: request.progress_since_round,
         };
         let asked = (agent_id, request_id);
-        let ahead = (request.wants == Wanted::Nothing).then_some(request.gentler);
+        let ahead =
+            (request.wants == Wanted::Nothing).then_some((request.gentler, request.long_list));
         self.change(
             &request.login,
             agent_id,

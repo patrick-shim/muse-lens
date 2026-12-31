@@ -805,11 +805,15 @@ with that later.
   on. While there are 36 or more posts to open, no list is read, also when no more posts may be
   opened. Leaving a list closes nothing: only its end does, so no post below is taken for known.
   A run that is ended meanwhile goes on with the posts that the server has, and then with the
-  list. Such a list with 144 or more known posts begins only when it can get to 36 new ones: the
+  list. Such a list with 36 or more known posts begins only when it can get to 36 new ones: the
   server tells, to an app that wants nothing, from which times on how many lists may be read
   without a wait of over an hour. Otherwise the job waits for the first time that is enough. When
   none is, it begins at the first that gets three quarters as far as the best one, so that
   others who read a little every day do not put it off for ever. Until then it uses up nothing.
+  When it begins, the app says how many lists it needs. Until it got there, left the list, waits
+  for over an hour or said nothing for ten minutes, the other computers are told their times
+  without these lists, so that two long lists do not cut each other off. This is no limit: no
+  list is refused for it, and an app or a server up to 0.00.95 does without.
 - **Only what is needed.** Open no post that is covered. Never reload a page to learn what
   is already known. Do not start again at the top when progress is saved.
 - **One after another.** One profile at a time on each computer, and never two computers on

@@ -23,6 +23,7 @@ use std::collections::{BTreeMap, VecDeque};
 use uuid::Uuid;
 
 pub use crate::contracts::pace::{Limited, Lowered, Opened, Speed, Used, WaitReason, Wanted};
+pub use ahead::*;
 pub use logins::*;
 use looking::*;
 pub use page_loads::*;
@@ -139,6 +140,9 @@ pub struct LoginPace {
     of_chosen: Counted,
     #[serde(skip)]
     for_chosen: bool,
+    /// The computers that are at a long list. Stored apart for the same reason as the lists.
+    #[serde(skip)]
+    long_lists: LongLists,
     work_started_at: Option<i64>,
     last_action_at: Option<i64>,
     factor: i64,
@@ -175,6 +179,7 @@ impl LoginPace {
             counted_from: None,
             of_chosen: Counted::new(),
             for_chosen: false,
+            long_lists: LongLists::new(),
             work_started_at: None,
             last_action_at: None,
             factor: 1,
@@ -340,6 +345,7 @@ impl LoginPace {
             };
         }
         let wait = allowance.wait;
+        self.read_on(now, computer, wanted, wait);
         self.remember(now, computer, question, wait);
         allowance
     }

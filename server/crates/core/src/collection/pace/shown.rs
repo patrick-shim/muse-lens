@@ -28,16 +28,13 @@ impl PaceAnswer {
             change: allowance.change,
             round: allowance.round,
             lists_ahead: None,
+            keeps_long_lists: None,
         }
     }
     /// For an app that asks before it begins a long list.
-    pub fn with_lists_ahead(mut self, pace: &LoginPace, gentler: bool, now: i64) -> Self {
-        let times = pace.lists_ahead(now, gentler).into_iter();
-        let times = times.map(|(from, lists)| ListsAhead {
-            in_seconds: from - now,
-            lists,
-        });
-        self.lists_ahead = Some(times.collect());
+    pub fn with_lists_ahead(mut self, ahead: Vec<ListsAhead>) -> Self {
+        self.lists_ahead = Some(ahead);
+        self.keeps_long_lists = Some(true);
         self
     }
 }
