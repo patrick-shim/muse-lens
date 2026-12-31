@@ -33,6 +33,24 @@ fn longest_wait(readiness: Option<&str>) -> f64 {
     }
 }
 
+/// Seconds until the next claim. An update takes minutes, because the server first lets the
+/// other computers end their posts, so it is not asked as often as for a place.
+fn until_the_next_claim(updating: bool, busy: f64) -> f64 {
+    match 300.0 - busy {
+        _ if updating => 15.0,
+        left if left > 0.0 => left.min(5.0),
+        _ => 30.0,
+    }
+}
+#[cfg(test)]
+#[test]
+fn a_server_that_is_updated_is_asked_less_often_than_for_a_place() {
+    assert_eq!(until_the_next_claim(true, 0.0), 15.0);
+    assert_eq!(until_the_next_claim(false, 0.0), 5.0);
+    assert_eq!(until_the_next_claim(false, 298.0), 2.0);
+    assert_eq!(until_the_next_claim(false, 300.0), 30.0);
+}
+
 impl Runner {
     pub(super) async fn campaign(
         &mut self,
@@ -369,10 +387,9 @@ impl Runner {
             turns.shown = Some(reason);
             self.pipe.event(error.message(), false).await?;
         }
-        let left: f64 = 300.0 - turns.busy;
-        let delay = if left > 0.0 { left.min(5.0) } else { 30.0 };
+        let delay = until_the_next_claim(turns.updating, turns.busy);
         turns.busy += delay;
-        if turns.busy % 15.0 == 0.0 {
+        if !turns.updating && turns.busy % 15.0 == 0.0 {
             self.pipe.event(error.message(), false).await?;
         }
         if turns.expected_job.is_none() {

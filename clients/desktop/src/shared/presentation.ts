@@ -83,7 +83,7 @@ export function sentence(view: AppView, now = new Date()): string {
       if (run.pause) return say('Resting, continues {when}', { when: atTime(new Date(run.pause.until), now) });
       return `${who} ${run.postsTotal === undefined ? say('looking for posts') : say('posts {done}/{all}', { done: count(run.postsDone), all: count(run.postsTotal) })}`.trim();
     case 'paused':
-      return say('It is paused');
+      return run.closed ? say('It stopped when the app was closed') : say('It is paused');
     case 'waiting':
       return when ? say('Goes on {when}', { when: atTime(when, now) }) : say('Waiting for now');
     case 'needs_you':

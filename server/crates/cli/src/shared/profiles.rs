@@ -1,7 +1,7 @@
 //! Finding and changing profiles. The server's administration and the app offer the same
 //! requests through different doors, so there is one set of commands.
 use crate::{
-    outcome::{Done, Exit, Failure, Out},
+    outcome::{Done, Failure, Out},
     shared::show::{self, text},
 };
 use muselens_core::{
@@ -261,8 +261,7 @@ async fn named(door: &impl Door, name: &str) -> Result<Value, Failure> {
             return Ok(profile);
         }
     }
-    Err(Failure::new(
-        Exit::Refused,
+    Err(Failure::refused(
         "unknown_profile",
         say!("There is no profile @{name}.", name),
     ))

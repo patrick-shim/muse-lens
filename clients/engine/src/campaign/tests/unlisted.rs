@@ -149,7 +149,6 @@ async fn others_go_on(lost: bool) {
     let mut settings = Settings::fixture();
     settings.media = 0.005;
     settings.poll = 0.001;
-    settings.post_delay = 0.001;
     settings.action_pacing = crate::pace::pacing::ActionPacing::shared(pace.clone(), false);
     let mut browser = Browser::begin(pipe.clone(), settings.clone(), lease.browser_cancellation())
         .await

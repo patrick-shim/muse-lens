@@ -52,8 +52,7 @@ impl App<'_> {
         let view = self.view().await?;
         let speed = &view["speed"];
         if speed.is_null() {
-            return Err(Failure::new(
-                Exit::Refused,
+            return Err(Failure::refused(
                 "not_known",
                 say!(
                     "The app does not know the daily limit yet. Try again once it is connected to the server."
@@ -96,8 +95,7 @@ impl App<'_> {
         let view = self.view().await?;
         let hours = &view["speed"]["hours"];
         if hours.is_null() {
-            return Err(Failure::new(
-                Exit::Refused,
+            return Err(Failure::refused(
                 "not_known",
                 say!(
                     "The collecting hours are not known yet. Check that it is connected to the server."

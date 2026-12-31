@@ -333,7 +333,6 @@ impl Browser {
                 .await?;
                 continue;
             }
-            let dwell_end = self.dwell_deadline(self.settings.navigation_delay);
             match self
                 .expect("navigate", json!({"url":expected}), "started")
                 .await
@@ -379,7 +378,6 @@ impl Browser {
             // Canonical-post `started` now acknowledges the host's fresh
             // exact document barrier. No second request is needed to reset
             // retained carousel state; readiness and ownership remain reads.
-            self.remaining_dwell(dwell_end).await?;
             break;
         }
         Ok(())

@@ -4,6 +4,7 @@
 mod caption_routes;
 use caption_routes::{
     Computers, Router,
+    arrivals::Arrivals,
     book::Book,
     desk::{self, ServerDesk},
     history::History,
@@ -158,10 +159,10 @@ async fn check_model(client: &reqwest::Client, c: &Config) -> Result<()> {
     }
     Ok(())
 }
-/// Passes begin at least so far apart. While the app collects, every new photo would begin one.
-const APART: Duration = Duration::from_secs(20);
+/// After an error the next pass waits longer.
+const AFTER_AN_ERROR: Duration = Duration::from_secs(20);
 
-/// True when the app has saved new photos meanwhile. They are the first of the next pass.
+/// True when new photos came meanwhile. They are the first of the next pass.
 async fn run() -> Result<bool> {
     let began = Instant::now();
     let limit = match std::env::args().nth(1).as_deref() {
@@ -248,6 +249,7 @@ async fn run() -> Result<bool> {
     let line = server.photo_choice().await?.any_trace_from;
     let desk = ServerDesk::open(server, archive).await?;
     report::server(&dir, None);
+    let arrivals = Arrivals::since(began, news, desk.on_this_page());
     let gate = PersonGate::new(&dir, line)?;
     let done = Pass {
         desk,
@@ -256,7 +258,7 @@ async fn run() -> Result<bool> {
         history: &history,
         told: &mut told,
         clock: &|| chrono::Utc::now().timestamp(),
-        stop: &|| began.elapsed() >= APART && report::news(&dir) != news,
+        stop: &|| arrivals.told(&dir),
         limit,
     }
     .run()
@@ -265,8 +267,7 @@ async fn run() -> Result<bool> {
     if limit == 1 {
         return Ok(false);
     }
-    tokio::time::sleep(APART.saturating_sub(began.elapsed())).await;
-    Ok(report::news(&dir) != news)
+    Ok(arrivals.wait(&dir, &CaptionServer::enrolled(&b)?).await)
 }
 /// The key of a caption service.
 fn caption_key(account: &str) -> Result<String> {
@@ -303,7 +304,7 @@ async fn work() -> std::process::ExitCode {
                 eprintln!("Caption pass interrupted: {error}");
                 // The app starts it again at once, but not while it still runs.
                 if std::env::args().nth(1).as_deref() == Some("--follow") {
-                    tokio::time::sleep(APART.saturating_sub(began.elapsed())).await;
+                    tokio::time::sleep(AFTER_AN_ERROR.saturating_sub(began.elapsed())).await;
                     if dir.as_deref().and_then(report::news) != news {
                         continue;
                     }

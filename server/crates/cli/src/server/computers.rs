@@ -96,8 +96,7 @@ fn known<'a>(
         .filter(|row| row["name"] == wanted || row["id"] == wanted)
         .collect();
     let [known] = known[..] else {
-        return Err(Failure::new(
-            Exit::Refused,
+        return Err(Failure::refused(
             "unknown_computer",
             say!("There is no computer {wanted}, or more than one.", wanted),
         ));
@@ -112,8 +111,7 @@ fn asking<'a>(facts: &'a Value, digits: &str) -> Result<&'a Value, Failure> {
         .filter(|row| row["digits"] == digits.as_str())
         .collect();
     let [waiting] = waiting[..] else {
-        return Err(Failure::new(
-            Exit::Refused,
+        return Err(Failure::refused(
             "unknown_request",
             say!("No computer waits with these digits. If the digits differ, do not accept it."),
         ));
@@ -213,8 +211,7 @@ pub(super) async fn run(server: &Server, command: Computers, out: &Out) -> Done 
                 .iter()
                 .find(|row| row["os_name"] == system.as_str());
             let Some(offered) = offered else {
-                return Err(Failure::new(
-                    Exit::Refused,
+                return Err(Failure::refused(
                     "no_installer",
                     say!(
                         "The server has no installer for this system. It comes once the server has received a published version."

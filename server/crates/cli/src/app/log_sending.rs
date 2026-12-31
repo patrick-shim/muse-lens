@@ -1,6 +1,6 @@
 //! `log-sending`: what of this computer goes into the log of the server.
 use super::{App, Switch};
-use crate::outcome::{Done, Exit, Failure};
+use crate::outcome::{Done, Failure};
 use muselens_language::say;
 use serde_json::{Value, json};
 
@@ -26,8 +26,7 @@ pub(super) async fn log_sending(
     }
     let logs = app.view().await?["logs"].take();
     if logs.is_null() {
-        return Err(Failure::new(
-            Exit::Refused,
+        return Err(Failure::refused(
             "not_known",
             say!("The app is still starting, or its version does not send logs to the server."),
         ));

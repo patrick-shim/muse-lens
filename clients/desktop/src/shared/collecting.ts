@@ -75,7 +75,7 @@ function title({ run, engine }: AppView, who: string) {
     case 'waiting':
       return run.until === undefined ? say('{who}: waiting', { who }) : say('{who}: resting for a while', { who });
     case 'paused':
-      return say('{who}: paused', { who });
+      return run.closed ? say('{who}: stopped halfway', { who }) : say('{who}: paused', { who });
     case 'needs_you':
       return say('{who}: needs you', { who });
     case 'done':
@@ -289,6 +289,15 @@ function notices(view: AppView, now: number): ScreenNotice[] {
       title: say('The progress could not be noted on this computer'),
       words: say('The collected photos are safe. Check that there is free disk space.'),
     },
+    run.closed &&
+      !view.settings.autoResume && {
+        key: 'closed',
+        tone: 'warn',
+        icon: 'clock',
+        title: say('It stopped because the app was closed'),
+        words: say('This computer is set not to continue by itself after a start. Press Continue to go on now.'),
+        action: { label: say('Continue by itself from now on'), does: { type: 'auto-resume', on: true } },
+      },
     why &&
       run.state !== 'paused' &&
       !resting(run) &&

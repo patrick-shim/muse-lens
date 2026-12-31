@@ -1,7 +1,7 @@
 //! Collection jobs: see them and end them.
 use super::{client::Server, routes};
 use crate::{
-    outcome::{Done, Exit, Failure, Out, agreed},
+    outcome::{Done, Failure, Out, agreed},
     shared::show::{self, text},
 };
 use muselens_language::say;
@@ -176,9 +176,7 @@ pub(super) async fn run(server: &Server, command: Jobs, out: &Out) -> Done {
                             .find(|job| id(job) == wanted)
                             .cloned()
                             .ok_or_else(|| {
-                                Failure::new(
-                                    Exit::Refused,
-                                    "unknown_job",
+                                Failure::refused("unknown_job",
                                     say!("{wanted} is not among the collections that have not ended.", wanted),
                                 )
                             })
@@ -197,9 +195,7 @@ fn blocked(job: &Value) -> bool {
 async fn cancel(server: &Server, jobs: &[Value], yes: Consent, out: &Out) -> Done {
     let stuck: Vec<_> = jobs.iter().filter(|job| blocked(job)).cloned().collect();
     if !stuck.is_empty() {
-        return Err(Failure::new(
-            Exit::Refused,
-            "jobs_blocked",
+        return Err(Failure::refused("jobs_blocked",
             say!("Some collections cannot be ended yet, because photos are still being saved or checked."),
         )
         .with(json!({"jobs": stuck})));
@@ -245,8 +241,7 @@ async fn cancel(server: &Server, jobs: &[Value], yes: Consent, out: &Out) -> Don
             .send()
             .await?;
         if reply.status == 409 {
-            return Err(Failure::new(
-                Exit::Refused,
+            return Err(Failure::refused(
                 "jobs_changed",
                 say!(
                     "The collections changed meanwhile, so none was ended. Look again with jobs list."

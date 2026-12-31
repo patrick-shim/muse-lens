@@ -3,7 +3,7 @@
 //! it went through `for_report`, so it holds no password, token, cookie, signed address or photo.
 use super::{channel, watch};
 use crate::{
-    outcome::{Done, Exit, Failure, Out},
+    outcome::{Done, Failure, Out},
     shared::{
         checks::{self, Check},
         logs,
@@ -187,7 +187,7 @@ fn captions(view: &Value) -> Check {
 /// What is done now, or why nothing is and until when.
 fn work(view: &Value) -> Check {
     let run = &view["run"];
-    let mut words = watch::state(&run["state"]).to_owned();
+    let mut words = watch::state(run).to_owned();
     if let Some(why) = show::situation(&run["situation"]) {
         let _ = write!(words, ". {why}");
     }
@@ -342,8 +342,7 @@ pub(super) async fn run(folder: &Path, out: &Out) -> Done {
             Ok(())
         }
         // The summary still helps, and a full disk may be the very problem.
-        Err(error) => Err(Failure::new(
-            Exit::Refused,
+        Err(error) => Err(Failure::refused(
             "not_written",
             say!(
                 "{summary}\n\nThe report file could not be written: {why}",

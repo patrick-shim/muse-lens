@@ -131,8 +131,7 @@ fn other<'a>(schedule: &'a Value, named: &str) -> std::result::Result<&'a str, F
         .filter_map(|one| one["computer"].as_str())
         .collect();
     let [computer] = ids.into_iter().collect::<Vec<_>>()[..] else {
-        return Err(Failure::new(
-            Exit::Refused,
+        return Err(Failure::refused(
             "unknown_computer",
             say!(
                 "There is no other computer {named} with a set, or more than one.",
@@ -141,6 +140,65 @@ fn other<'a>(schedule: &'a Value, named: &str) -> std::result::Result<&'a str, F
         ));
     };
     Ok(computer)
+}
+
+/// The set as it is wanted, with what it was. What is not named stays as it is.
+fn changed(before: &Value, change: ScheduleChange) -> std::result::Result<Value, Failure> {
+    let of = change
+        .of
+        .as_deref()
+        .map(|of| other(before, of))
+        .transpose()?;
+    let own = match change.set {
+        Some(set) => {
+            let sets = if of.is_some() { "others" } else { "mine" };
+            let mut sets = before[sets].as_array().into_iter().flatten();
+            let meant =
+                |one: &&Value| one["set"] == set && of.is_none_or(|of| one["computer"] == of);
+            sets.find(meant).unwrap_or(&Value::Null)
+        }
+        None => &before["own"],
+    };
+    if of.is_some() && own.is_null() {
+        return Err(Failure::refused(
+            "not_known",
+            say!("That computer has no such set."),
+        ));
+    }
+    let every = match &change.every {
+        Some(wanted) => EVERY.iter().find(|(word, _, _)| word == wanted),
+        None => EVERY.iter().find(|(_, every, _)| own["every"] == *every),
+    };
+    let every = every.unwrap_or(&EVERY[1]).1;
+    let names = if change.none || !change.profiles.is_empty() {
+        json!(change.profiles)
+    } else {
+        let kept = own["profiles"].as_array().into_iter().flatten();
+        kept.map(|one| one["username"].clone()).collect()
+    };
+    if !change.none && names.as_array().is_none_or(Vec::is_empty) {
+        return Err(Failure::refused(
+            "not_known",
+            say!("This set has no profiles yet. Also write the names of the profiles to collect."),
+        ));
+    }
+    let mut command = json!({"type": "schedule", "names": names, "every": every});
+    if let Some(set) = change.set {
+        command["set"] = json!(set);
+    }
+    if change.take {
+        command["take"] = names;
+    }
+    if let Some(of) = of {
+        command["computer"] = json!(of);
+    }
+    // One that was changed elsewhere since is not covered.
+    if !own.is_null() {
+        let had = own["profiles"].as_array().into_iter().flatten();
+        let had: Vec<_> = had.map(|one| &one["username"]).collect();
+        command["was"] = json!({"names": had, "every": own["every"]});
+    }
+    Ok(command)
 }
 
 impl App<'_> {
@@ -153,72 +211,11 @@ impl App<'_> {
             return self.once(command).await;
         }
         if change.none || change.every.is_some() || !change.profiles.is_empty() {
-            let before = known().await?;
-            let of = change
-                .of
-                .as_deref()
-                .map(|of| other(&before, of))
-                .transpose()?;
-            let own = match change.set {
-                Some(set) => {
-                    let sets = if of.is_some() { "others" } else { "mine" };
-                    let mut sets = before[sets].as_array().into_iter().flatten();
-                    let meant = |one: &&Value| {
-                        one["set"] == set && of.is_none_or(|of| one["computer"] == of)
-                    };
-                    sets.find(meant).unwrap_or(&Value::Null)
-                }
-                None => &before["own"],
-            };
-            if of.is_some() && own.is_null() {
-                return Err(Failure::new(
-                    Exit::Refused,
-                    "not_known",
-                    say!("That computer has no such set."),
-                ));
-            }
-            let every = match &change.every {
-                Some(wanted) => EVERY.iter().find(|(word, _, _)| word == wanted),
-                None => EVERY.iter().find(|(_, every, _)| own["every"] == *every),
-            };
-            let every = every.unwrap_or(&EVERY[1]).1;
-            let names = if change.none || !change.profiles.is_empty() {
-                json!(change.profiles)
-            } else {
-                let kept = own["profiles"].as_array().into_iter().flatten();
-                kept.map(|one| one["username"].clone()).collect()
-            };
-            if !change.none && names.as_array().is_none_or(Vec::is_empty) {
-                return Err(Failure::new(
-                    Exit::Refused,
-                    "not_known",
-                    say!(
-                        "This set has no profiles yet. Also write the names of the profiles to collect."
-                    ),
-                ));
-            }
-            let mut command = json!({"type": "schedule", "names": names, "every": every});
-            if let Some(set) = change.set {
-                command["set"] = json!(set);
-            }
-            if change.take {
-                command["take"] = names;
-            }
-            if let Some(of) = of {
-                command["computer"] = json!(of);
-            }
-            // One that was changed elsewhere since is not covered.
-            if !own.is_null() {
-                let had = own["profiles"].as_array().into_iter().flatten();
-                let had: Vec<_> = had.map(|one| &one["username"]).collect();
-                command["was"] = json!({"names": had, "every": own["every"]});
-            }
-            return self.once(command).await;
+            return self.once(changed(&known().await?, change)?).await;
         }
         let schedule = known().await?;
         if schedule.is_null() {
-            return Err(Failure::new(
-                Exit::Refused,
+            return Err(Failure::refused(
                 "not_known",
                 say!(
                     "The app does not know the profiles for its intervals yet. Try again once it is connected to the server."

@@ -2,8 +2,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AppSettings } from '../out/test/app-settings.mjs';
+import { collecting } from '../out/test/collecting.mjs';
+import { ownState } from '../out/test/computers.mjs';
 import { EngineBackend } from '../out/test/engine-backend.mjs';
 import { Own } from '../out/test/own.mjs';
+import { sentence } from '../out/test/presentation.mjs';
 import { progress, state } from './fixtures/host-state.mjs';
 
 const work = (name, id) => ({ profile_username: name, campaign_id: id, job_id: `j${id}`, disposition: 'resumable' });
@@ -57,6 +60,42 @@ test('after the computer began again unfinished work goes on without any setting
   const off = new AppSettings();
   off.change('auto_resume', false);
   assert.deepEqual((await begunAgain(t, { working: true }, { recovery: stood, settings: off })).sent, []);
+});
+
+test('with the setting off, work that nobody paused is not called paused, and the owner can turn the setting on', () => {
+  const at = Date.now();
+  const settings = new AppSettings();
+  settings.change('auto_resume', false);
+  const own = new Own();
+  own.change({ working: true });
+  const stands = state({ mode: 'one', selectedProfile: 'demo_haru', recovery: stood, run: { phase: 'paused', progress } });
+  const { backend } = hosted(stands, {}, own, settings);
+  const now = () => collecting(backend.view(), at);
+  assert.equal(backend.view().run.closed, true);
+  assert.match(now().title, /받다가 멈춤/);
+  assert.doesNotMatch(now().title + sentence(backend.view()) + ownState(backend.view()).words, /일시정지/);
+  assert.deepEqual(now().notices.find(({ key }) => key === 'closed')?.action.does, { type: 'auto-resume', on: true });
+  assert.deepEqual(ownState(backend.view()).takes, ['resume']);
+  settings.change('auto_resume', true);
+  assert.equal(now().notices.some(({ key }) => key === 'closed'), false);
+  backend.close();
+
+  // The owner paused it, so that is what it is.
+  const paused = hosted(stands, {}, new Own(), settings).backend;
+  assert.equal(paused.view().run.closed, undefined);
+  assert.match(sentence(paused.view()), /일시정지/);
+  paused.close();
+});
+
+test('work that the app was closed in is paused once its owner says so', async () => {
+  const settings = new AppSettings();
+  settings.change('auto_resume', false);
+  const own = new Own();
+  own.change({ working: true });
+  const { backend } = hosted(state({ mode: 'one', selectedProfile: 'demo_haru', recovery: stood, run: { phase: 'paused', progress } }), {}, own, settings);
+  await backend.command({ type: 'pause' });
+  assert.equal(backend.view().run.closed, undefined);
+  backend.close();
 });
 
 test('the computer went down between two profiles: the next has its turn, unless the owner had paused', async (t) => {

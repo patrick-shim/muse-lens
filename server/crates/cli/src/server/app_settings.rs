@@ -1,7 +1,7 @@
 //! The settings of the apps, for all computers and for one of them.
 use super::{client::Server, routes};
 use crate::{
-    outcome::{Done, Exit, Failure, Out},
+    outcome::{Done, Failure, Out},
     shared::show::{self, text},
 };
 use muselens_core::computers::app_settings::{APP_SETTINGS, AppSetting, Kind};
@@ -58,7 +58,7 @@ pub(super) enum AppSettings {
 }
 
 fn refused(code: &'static str, why: String) -> Failure {
-    Failure::new(Exit::Refused, code, why)
+    Failure::refused(code, why)
 }
 
 fn known(name: &str) -> Result<&'static AppSetting, Failure> {

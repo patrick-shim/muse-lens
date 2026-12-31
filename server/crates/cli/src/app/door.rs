@@ -50,7 +50,7 @@ impl Door for App<'_> {
                         .as_str()
                         .unwrap_or(say!("The server did not accept it.")),
                 };
-                Err(Failure::new(Exit::Refused, code, message).with(json!({"answer": answer})))
+                Err(Failure::refused(code, message).with(json!({"answer": answer})))
             }
         }
     }

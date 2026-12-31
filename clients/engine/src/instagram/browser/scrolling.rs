@@ -104,7 +104,7 @@ impl Browser {
         let grown;
         let mut before = before;
         if before.bottom {
-            let usual = pacing.long_sample();
+            let usual = pacing.time_for_more();
             if !usual.is_zero()
                 && let Some(more) = self.more_of_the_list(before, usual, poll).await?
             {

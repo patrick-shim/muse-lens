@@ -151,9 +151,7 @@ pub(super) async fn start(
         let said = why.words();
         let can = said.here().unwrap_or_default();
         let message = format!("{}. {} {can}", said.title, said.doing);
-        return Err(
-            Failure::new(Exit::Refused, why.name(), message).with(json!({"folder": folder}))
-        );
+        return Err(Failure::refused(why.name(), message).with(json!({"folder": folder})));
     }
     let mut words = options.more;
     if !options.window {

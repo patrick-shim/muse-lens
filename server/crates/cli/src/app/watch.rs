@@ -11,13 +11,19 @@ use std::{path::Path, time::Duration};
 
 fn posts(run: &Value) -> String {
     match &run["postsTotal"] {
-        Value::Null => run["postsDone"].to_string() + say!(" posts"),
+        Value::Null => say!("{count} post|{count} posts", count = run["postsDone"]),
         total => say!("{done} of {total}", done = run["postsDone"], total),
     }
 }
 
-pub(super) fn state(name: &Value) -> &str {
-    match name.as_str().unwrap_or_default() {
+/// Work that stands only because the app was closed in the middle of it. Nobody paused it.
+fn closed(run: &Value) -> bool {
+    run["closed"] == true
+}
+
+pub(super) fn state(run: &Value) -> &str {
+    match run["state"].as_str().unwrap_or_default() {
+        "paused" if closed(run) => say!("Stopped halfway"),
         "idle" => say!("Resting"),
         "working" => say!("Collecting"),
         "paused" => say!("Paused"),
@@ -252,7 +258,7 @@ pub(super) fn other_computer(computers: &Value, wanted: &str) -> Result<String, 
     let named = |row: &&Value| row["name"] == wanted || row["id"] == wanted;
     let rows = computers.as_array().map_or(&[][..], Vec::as_slice);
     let found: Vec<_> = rows.iter().filter(named).collect();
-    let refused = |code, words: String| Err(Failure::new(Exit::Refused, code, words));
+    let refused = |code, words: String| Err(Failure::refused(code, words));
     match found[..] {
         [one] if one["own"] == true => refused(
             "own_computer",
@@ -366,7 +372,7 @@ pub(super) fn unread(view: &Value) -> Vec<String> {
 pub(super) fn words(view: &Value) -> String {
     let run = &view["run"];
     let engine = &view["engine"];
-    let mut lines = vec![say!("State: {state}", state = state(&run["state"]))];
+    let mut lines = vec![say!("State: {state}", state = state(run))];
     let mut add = |name: &str, value: String| {
         if value != "-" {
             lines.push(format!("{name}: {value}"));
@@ -374,6 +380,15 @@ pub(super) fn words(view: &Value) -> String {
     };
     if let Some(why) = show::situation(&run["situation"]) {
         add(say!("Reason"), why);
+    }
+    if closed(run) {
+        add(say!("Reason"), say!("The app was closed").into());
+        if view["settings"]["autoResume"] == false {
+            add(
+                say!("Continue by itself after a start"),
+                say!("Off. To turn it on: muselens app auto-resume on").into(),
+            );
+        }
     }
     if let Some(site) = run["elsewhere"]["site"].as_str() {
         add(
@@ -581,6 +596,11 @@ fn collected(view: &Value, asked: bool) -> Option<Done> {
             say!("It stopped before it began.").into(),
         ),
         Some("idle" | "done") => Some(Ok(())),
+        Some("paused") if closed(run) => stands(
+            Exit::Refused,
+            "paused",
+            say!("It stopped when the app was closed.").into(),
+        ),
         Some("paused") => stands(Exit::Refused, "paused", say!("It is paused.").into()),
         Some("needs_you") => {
             let why = show::situation(&run["situation"])
@@ -615,14 +635,28 @@ mod tests {
     }
 
     #[test]
+    fn work_that_the_app_was_closed_in_is_not_called_paused() {
+        let mut view =
+            json!({"run": {"state": "paused", "closed": true}, "settings": {"autoResume": false}});
+        let told = words(&view);
+        assert!(told.starts_with("상태: 받다가 멈춤\n이유: "), "{told}");
+        assert!(told.contains("muselens app auto-resume on"), "{told}");
+        view["settings"]["autoResume"] = json!(true);
+        assert!(!words(&view).contains("auto-resume"));
+        view["run"] = json!({"state": "paused"});
+        assert!(words(&view).starts_with("상태: 일시정지\n"));
+    }
+
+    #[test]
     fn what_goes_on_is_told_in_the_words_of_the_window() {
         let told = words(&json!({
-            "run": {"state": "working", "step": "find"},
+            "run": {"state": "working", "step": "find", "postsDone": 1},
             "engine": {"connection": "connected", "photos": {"counts": {"saved": 2, "noPerson": 1}}},
         }));
         for line in [
             "하는 일: 포스트 목록을 훑어보는 중",
             "사진: 사람 없음 1, 저장 2",
+            "포스트: 1개",
             "서버: 연결됨",
         ] {
             assert!(told.contains(line), "{told}");

@@ -66,8 +66,7 @@ pub(crate) async fn answered(
             );
             Ok(())
         }
-        Some("refused") => Err(Failure::new(
-            Exit::Refused,
+        Some("refused") => Err(Failure::refused(
             "order_refused",
             match ordered["words"].as_str() {
                 Some(_) => say!(

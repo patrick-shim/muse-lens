@@ -153,8 +153,7 @@ impl Reply {
         let message = self.facts["message"].as_str();
         match (self.status, self.location.as_deref()) {
             (200..300, _) => Ok(self.facts),
-            (401, _) | (303, Some("/login")) => Err(Failure::new(
-                Exit::Refused,
+            (401, _) | (303, Some("/login")) => Err(Failure::refused(
                 "signed_out",
                 say!("You are signed out. Run it again."),
             )),
@@ -436,13 +435,11 @@ impl Server {
             .await?;
         let Some(session) = reply.cookie(SESSION_COOKIE) else {
             return Err(match (reply.status, &reply.retry_after) {
-                (401, _) => Failure::new(
-                    Exit::Refused,
+                (401, _) => Failure::refused(
                     "invalid_credentials",
                     say!("The name or the password of the administrator is wrong."),
                 ),
-                (429, seconds) => Failure::new(
-                    Exit::Refused,
+                (429, seconds) => Failure::refused(
                     "too_many_attempts",
                     say!("Too many failed sign-ins. Try again in a while."),
                 )
