@@ -77,10 +77,16 @@ export function useCaption({ photo, editing, onEditing, onChanged, readAgain }: 
   }, []);
   useEffect(() => {
     if (!editing) return;
-    setText(drafts.get(photo.id) ?? current?.text ?? '');
+    const draft = drafts.get(photo.id);
+    if (draft === undefined) drafts.began(photo.id, current?.id ?? null);
+    setText(draft ?? current?.text ?? '');
     area.current?.focus();
     // The text of the owner stays, also when another caption counts by now.
   }, [editing, photo.id]);
+  useEffect(() => {
+    // After a refusal the owner has seen what counts now.
+    if (editing && !busy && drafts.since(photo.id) === undefined) drafts.began(photo.id, current?.id ?? null);
+  });
 
   const send = async (method: 'PUT' | 'POST', step: string, content: Record<string, unknown>) => {
     if (busy) return false;
@@ -93,7 +99,10 @@ export function useCaption({ photo, editing, onEditing, onChanged, readAgain }: 
       if (!isProblem(error)) throw error;
       setProblem(error);
       // What counts now is shown beside what the owner wrote.
-      if (error.code === 'caption_changed') await readAgain();
+      if (error.code === 'caption_changed') {
+        await readAgain();
+        drafts.began(photo.id, undefined);
+      }
       return false;
     } finally {
       setBusy(false);
@@ -102,7 +111,7 @@ export function useCaption({ photo, editing, onEditing, onChanged, readAgain }: 
   const shown = { shown: current?.id ?? null };
   const choose = (caption: PhotoCaption) => send('PUT', '/current', { ...shown, caption: caption.id });
   const save = async () => {
-    if (!(await send('PUT', '', { ...shown, text: text.trim() }))) return;
+    if (!(await send('PUT', '', { shown: drafts.since(photo.id) ?? null, text: text.trim() }))) return;
     drafts.delete(photo.id);
     // Another photo may be open by now, and its text is not done.
     if (shownNow.current) onEditing(false);
