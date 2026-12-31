@@ -117,6 +117,7 @@ muselens server database initialize --host=! --migration-password-file=! --port=
 muselens server database save --host=! --port= --runtime-password-file= --yes
 muselens server database show
 muselens server database verify
+muselens server dev-mode --yes <mode>=on|off
 muselens server duplicates
 muselens server duplicates dismiss <photos>!
 muselens server duplicates keep-all <photo>!

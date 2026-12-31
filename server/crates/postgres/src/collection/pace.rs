@@ -10,7 +10,10 @@ use muselens_core::{
     collection::pace::{
         Allowance, Counted, Limited, LoginPace, Logins, LongLists, Report, Speed, Wait, Wanted,
     },
-    contracts::pace::{PaceAnswer, PaceAskRequest, PaceGoOnRequest, PaceSlowDownRequest},
+    contracts::{
+        pace::{PaceAnswer, PaceAskRequest, PaceGoOnRequest, PaceSlowDownRequest},
+        web::DevelopingChange,
+    },
     services::control,
 };
 use serde::{Deserialize, Serialize};
@@ -124,7 +127,8 @@ impl PaceRepository {
             .with(speed, hours, kept.lists)
             .with_chosen(kept.chosen, asks_for_chosen, now)
             .counted_from(counted)
-            .with_long_lists(kept.long_lists);
+            .with_long_lists(kept.long_lists)
+            .with_developing(kept.developing, now);
         let allowance = decide(&mut pace, now, &mut before);
         if let Some(before) = before {
             kept.rounds.insert(name.clone(), before);
@@ -136,9 +140,18 @@ impl PaceRepository {
         kept.lists = pace.lists().clone();
         kept.chosen = pace.of_chosen().clone();
         kept.long_lists = pace.long_lists().clone();
+        let ended = kept.developing.is_some() && pace.developing().is_none();
+        kept.developing = pace.developing();
         kept.pace = pace;
         save(&mut transaction, Some(&name), &kept).await?;
         transaction.commit().await.map_err(crate::database_error)?;
+        if ended {
+            tracing::info!(
+                event = "developing_ended",
+                stage = "speed",
+                "Developer mode is over, as its time ended or Instagram refused a request"
+            );
+        }
         Ok(answer)
     }
 }
@@ -179,6 +192,9 @@ struct Kept {
     /// An earlier server leaves them out, and then nobody hears of them for a while.
     #[serde(default)]
     long_lists: LongLists,
+    /// Until when the owner develops. An earlier server leaves it out, and then it is over.
+    #[serde(default)]
+    developing: Option<i64>,
     /// Of each login whose round was a lower one when it was joined with the others.
     #[serde(default)]
     rounds: BTreeMap<String, Before>,
@@ -232,12 +248,13 @@ async fn kept(db: &mut PgConnection, now: i64) -> Result<Kept> {
         });
     }
     let joined = others.len();
-    let (base, chosen, long_lists, mut rounds) = match kept {
+    let (base, chosen, long_lists, developing, mut rounds) = match kept {
         Some(Kept {
             pace,
             lists,
             chosen,
             long_lists,
+            developing,
             rounds,
             ..
         }) => {
@@ -246,10 +263,17 @@ async fn kept(db: &mut PgConnection, now: i64) -> Result<Kept> {
                 Some(pace.with(Speed::default(), Hours::off(), lists)),
                 chosen,
                 long_lists,
+                developing,
                 rounds,
             )
         }
-        None => (None, Counted::new(), LongLists::new(), BTreeMap::new()),
+        None => (
+            None,
+            Counted::new(),
+            LongLists::new(),
+            None,
+            BTreeMap::new(),
+        ),
     };
     let pace = LoginPace::together(base, others, now).unwrap_or_else(|| LoginPace::new(now));
     for (name, own) in own.into_iter().filter(|(_, own)| *own < pace.round()) {
@@ -265,6 +289,7 @@ async fn kept(db: &mut PgConnection, now: i64) -> Result<Kept> {
         pace,
         chosen,
         long_lists,
+        developing,
         rounds,
         joined,
     })
@@ -381,6 +406,33 @@ pub(crate) async fn lift_slowdown(pool: &PgPool) -> Result<()> {
     );
     Ok(())
 }
+/// Begin or end developer mode, for all computers from their next question on.
+pub(crate) async fn develop(pool: &PgPool, change: DevelopingChange) -> Result<()> {
+    let mut transaction = pool.begin().await.map_err(crate::database_error)?;
+    begin_question(&mut transaction).await?;
+    let now = clock(&mut *transaction).await?;
+    let mut kept = kept(&mut transaction, now).await?;
+    let event = match change {
+        DevelopingChange::Begin => {
+            kept.pace.develop(now)?;
+            "developing_begun"
+        }
+        DevelopingChange::End if kept.developing.is_none() => return Ok(()),
+        DevelopingChange::End => {
+            kept.pace.end_developing();
+            "developing_ended_by_hand"
+        }
+    };
+    kept.developing = kept.pace.developing();
+    save(&mut transaction, None, &kept).await?;
+    transaction.commit().await.map_err(crate::database_error)?;
+    tracing::info!(
+        event,
+        stage = "speed",
+        "The owner turned developer mode on or off"
+    );
+    Ok(())
+}
 /// Seconds of the database's clock.
 pub(crate) async fn clock(from: impl PgExecutor<'_>) -> Result<i64> {
     sqlx::query_scalar(NOW)
@@ -417,6 +469,7 @@ pub(crate) async fn logins(
     let pace = kept.map(|kept| {
         let pace = kept.pace.with(speed, hours, kept.lists);
         pace.counted_from(counted)
+            .with_developing(kept.developing, now)
     });
     Ok(Logins::new(pace, now))
 }

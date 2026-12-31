@@ -72,6 +72,10 @@ enum Command {
     /// The level of the daily limit (careful, medium, aggressive) and what was counted today.
     /// It holds for all computers together
     Speed(speed::Speed),
+    /// Developer mode: for 2 hours only the limit of an hour and the waiting after a refusal
+    /// hold. No collecting hours, no daily limit and no rests, for all computers together. The
+    /// next refusal ends it
+    DevMode(speed::DevMode),
     /// Collecting hours, in the time zone of the server. They hold for all computers
     Hours(HoursChange),
     /// Photos to save: any_trace when any trace of a person shows, person only when a person
@@ -196,6 +200,7 @@ async fn signed_in(server: &Server, command: Command, out: &Out) -> Done {
         Command::Computers(command) => computers::run(server, command, out).await,
         Command::AppSettings(command) => app_settings::run(server, command, out).await,
         Command::Speed(command) => speed::run(server, command, out).await,
+        Command::DevMode(command) => speed::dev_mode(server, command, out).await,
         Command::Hours(command) => speed::hours(server, command, out).await,
         Command::PhotoChoice(command) => speed::photo_choice(server, command, out).await,
         Command::Storage(command) => setup::storage(server, command, out).await,

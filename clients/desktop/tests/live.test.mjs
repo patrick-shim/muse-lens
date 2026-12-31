@@ -21,7 +21,7 @@ import { Own } from '../out/test/own.mjs';
 import { Pictures } from '../out/test/pictures.mjs';
 import { SIGN_IN } from '../out/test/host/instagram/instagram.mjs';
 import { SignIn } from '../out/test/sign-in.mjs';
-import { hoursNote, writtenTime, mainAction, speedNote, workChoice } from '../out/test/presentation.mjs';
+import { developingNote, hoursNote, writtenTime, mainAction, speedNote, workChoice } from '../out/test/presentation.mjs';
 import { parseCommand } from '../out/test/commands.mjs';
 import { progress, state } from './fixtures/host-state.mjs';
 
@@ -524,6 +524,9 @@ test('the hours of rest say when it goes on, and collecting once ends the wait',
   assert.deepEqual(asked.at(-1), { day: 'end' });
   assert.equal(parseCommand({ type: 'day-limit', until: 'once' }), undefined);
   assert.match(speedNote({ speed: 'normal', offers, hours: { on: true, windows, day_free_until: '2026-01-31T04:00:00Z' } }), /1월 31일 13:00까지는 하루 한도가 없고 그 뒤에는 하루 최대 500개입니다/);
+  const developing = { until: '2026-01-31T04:00:00Z', posts_an_hour: 150 };
+  assert.match(developingNote({ developing }, Date.parse('2026-01-31T03:59:59Z')), /1월 31일 13:00까지 켜져 있습니다.*한 시간에 최대 150개/);
+  assert.equal(developingNote({ developing }, Date.parse(developing.until)), undefined);
   await backend.command({ type: 'free', until });
   assert.deepEqual(asked.at(-1), { free: { until: '2026-01-31T04:00:00.000Z' } });
   for (const wrong of [{ on: true, windows: [] }, { on: true, windows: [{ from: 1, to: 2, x: 3 }] }, { on: 1, windows }]) assert.equal(parseCommand({ type: 'hours', ...wrong }), undefined);

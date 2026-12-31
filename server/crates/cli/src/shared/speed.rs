@@ -59,6 +59,25 @@ pub(crate) fn agreed_full(yes: Consent, speed: &Value) -> Done {
         json!({"lowered": speed["lowered"]}),
     )
 }
+/// The account is the owner's own.
+pub(crate) fn agreed_developing(yes: Consent) -> Done {
+    agreed(
+        yes,
+        say!(
+            "For 2 hours it collects without collecting hours, daily limit and rests. Instagram refuses requests more easily then, and after that nothing is collected for 8 hours or longer. The limit of an hour stays, and everything is counted: a day that is full afterwards waits as always."
+        ),
+        json!({}),
+    )
+}
+/// Nothing while it is off.
+pub(crate) fn developing(speed: &Value) -> Option<String> {
+    let until = shown(&speed["developing"]["until"])?;
+    Some(say!(
+        "Developer mode is on until {until}: no collecting hours, daily limit or rests, and at most {posts} posts an hour for all computers together. A refusal by Instagram ends it.",
+        until,
+        posts = speed["developing"]["posts_an_hour"]
+    ))
+}
 pub(crate) fn told(speed: &Value) -> String {
     let offers = speed["offers"].as_array().into_iter().flatten();
     let mut lines: Vec<_> = offers
@@ -106,7 +125,9 @@ pub(crate) fn told(speed: &Value) -> String {
     if let Some(from) = shown(&speed["posts_from"]) {
         lines.push(say!("The next post is opened from {from} on.", from));
     }
-    if let Some(until) = shown(&speed["hours"]["day_free_until"]) {
+    if let Some(developing) = developing(speed) {
+        lines.push(developing);
+    } else if let Some(until) = shown(&speed["hours"]["day_free_until"]) {
         lines.push(say!("There is no daily limit until {until}. After a refusal or a slowdown the daily limit still holds.", until));
     }
     lines.join("\n")

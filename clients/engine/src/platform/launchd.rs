@@ -261,6 +261,9 @@ esac
         let running = REFUSES.replace("not running", "running");
         assert!(Stands::read(&running) == Stands::Well);
         assert!(Stands::read(REFUSES) == Stands::Refused);
+        // As macOS says it while it waits to try once more.
+        let waits = REFUSES.replace("not running", "spawn scheduled");
+        assert!(Stands::read(&waits) == Stands::Refused);
         assert!(Stands::read(WELL) == Stands::Well);
         assert!(Stands::read("\tlast exit code = (never exited)\n") == Stands::Well);
     }

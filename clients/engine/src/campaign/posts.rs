@@ -15,12 +15,16 @@ impl Runner {
             row,
             unlisted,
         } = looked;
-        let remaining = discovered
+        let mut remaining = discovered
             .shortcodes
             .iter()
             .filter(|shortcode| !posts.contains_key(*shortcode) && !unlisted.has(shortcode))
             .cloned()
             .collect::<Vec<_>>();
+        // What an earlier run had to leave would be the first of each new one again. The new posts
+        // come before.
+        let only_in_list = self.journal.only_in_list();
+        remaining.sort_by_key(|shortcode| only_in_list.contains(shortcode));
         let job = work.job;
         let s = work.settings;
         let lease = work.lease;
@@ -29,6 +33,12 @@ impl Runner {
         for (index, shortcode) in remaining.iter().enumerate() {
             // Between two posts nothing is half done.
             self.make_way.check(&self.api, &self.pipe).await?;
+            if only_in_list.contains(shortcode)
+                && let Some(rest) = unlisted.waits()
+            {
+                unlisted.leave(shortcode, rest);
+                continue;
+            }
             // The server shows the same count as the app.
             let (post, total) = self
                 .pipe
@@ -89,6 +99,7 @@ impl Runner {
                     // Only this post has to be looked for in the list. The others have addresses.
                     if error.is_list_limit() {
                         unlisted.leave(shortcode, error);
+                        self.journal.keep_only_in_list(shortcode)?;
                         self.pipe.trace(
                             "navigation",
                             "decision",

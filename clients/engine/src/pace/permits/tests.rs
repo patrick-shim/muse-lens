@@ -759,6 +759,28 @@ async fn an_update_ends_a_rest_before_the_next_post() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn developer_mode_ends_a_rest_before_the_next_post() {
+    let fixture = Fixture::new();
+    let pace = fixture.open();
+    let rules = fixture.server.rules.clone();
+    let began = Arc::new(Mutex::new(None));
+    let begins = began.clone();
+    *locked(&fixture.host.on_rest) = Some(Box::new(move |seconds| {
+        if seconds > 60 && locked(&begins).is_none() {
+            *locked(&begins) = Some(Instant::now());
+            let mut rules = locked(&rules);
+            let now = START + rules.started.elapsed().as_secs() as i64;
+            rules.pace.develop(now).unwrap();
+        }
+    }));
+    while locked(&began).is_none() {
+        tokio::time::advance(Duration::from_secs(4)).await;
+        permits(&pace, 1).await;
+    }
+    assert!(locked(&began).unwrap().elapsed() <= Duration::from_secs(62));
+}
+
+#[tokio::test(start_paused = true)]
 async fn nothing_happens_during_the_rest_after_fifty_minutes() {
     let fixture = Fixture::new();
     let pace = fixture.open();

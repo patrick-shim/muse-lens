@@ -52,6 +52,7 @@ impl SpeedState {
             hours,
             used: logins.used,
             lowered: logins.lowered,
+            developing: logins.developing,
             posts_from: logins.posts_from.and_then(time),
             counted: Some(web::Counted {
                 posts: logins.counted.opened.posts,

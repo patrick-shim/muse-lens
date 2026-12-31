@@ -613,9 +613,9 @@ export class EngineBackend {
     return this.#health.behind || this.#settings.behind || this.#library.behind || this.#schedule.behind;
   }
 
-  /** A wait for a limit may be over with a faster speed. The server decides that anew. */
+  /** A wait for a limit or a rest may be over with a faster speed or developer mode. The server decides that anew. */
   async #lookAgain() {
-    if (this.host?.controller.state.run.waitReason !== 'pace_limit') return;
+    if (!['pace_limit', 'pace_rest'].includes(this.host?.controller.state.run.waitReason ?? '')) return;
     await this.#orders.run({ type: 'cancel-wait' });
     await this.#orders.run({ type: 'resume' });
   }

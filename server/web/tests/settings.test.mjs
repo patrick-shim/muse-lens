@@ -76,6 +76,26 @@ test('the day is counted anew only after a second word', async (t) => {
   assert.deepEqual(asked(), [['speed', { change: { count: 'anew' } }]]);
 });
 
+test('developer mode begins only after a second word, tells what still holds, and is turned off by one press', async (t) => {
+  const { page, desk, asked } = await open(t);
+  const mode = page.getByRole('switch', { name: '개발 모드' });
+  await mode.click();
+  await page.getByRole('button', { name: '켜지 않기' }).click();
+  assert.deepEqual(asked(), []);
+  // Instagram refused requests a while ago.
+  desk.refuses = 'developing_waits';
+  await mode.click();
+  await page.getByRole('button', { name: '켜기', exact: true }).click();
+  await page.getByText('지금은 개발 모드를 켤 수 없습니다').waitFor();
+  desk.refuses = undefined;
+  await mode.click();
+  await page.getByRole('button', { name: '켜기', exact: true }).click();
+  await page.getByText('한 시간에 최대 150개').waitFor();
+  await mode.click();
+  await page.getByText('시험할 때 씁니다').waitFor();
+  assert.deepEqual(asked().slice(-2), [['speed', { change: { developing: 'begin' } }], ['speed', { change: { developing: 'end' } }]]);
+});
+
 test('a setting holds for all computers, for one of them, and for all again', async (t) => {
   const { page, asked } = await open(t, 'apps');
   const computer = '00000000-0000-4000-8000-000000000002';

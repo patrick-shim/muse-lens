@@ -163,17 +163,19 @@ export class Library {
     if (faster) await this.faster();
   }
 
-  /** Whether a wait for a limit may be over now: a faster speed, or other hours. */
+  /** Whether a wait for a limit may be over now: a faster speed, other hours, or developer mode. */
   #takeSpeed(body: unknown) {
     const state = body as Partial<SpeedState> | undefined;
     if (!Array.isArray(state?.offers) || !Array.isArray(state.used) || !state.offers.some(({ speed }) => speed === state.speed)) return false;
-    const before = this.speed?.speed;
-    const hours = this.speed?.hours;
-    const counted = this.speed?.counted;
+    const known = this.speed;
+    const before = known?.speed;
+    const hours = known?.hours;
+    const counted = known?.counted;
     this.speed = state as SpeedState;
     const order = SPEEDS.map(({ value }) => value);
     const anew = this.speed.counted?.since;
     if (counted && anew && anew !== counted.since) return true;
+    if (known && this.speed.developing && this.speed.developing.until !== known.developing?.until) return true;
     return (!!hours && sooner(hours, this.speed.hours)) || (!!before && order.indexOf(this.speed.speed) > order.indexOf(before));
   }
 
