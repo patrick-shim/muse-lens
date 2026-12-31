@@ -35,11 +35,15 @@ pub(super) fn free_at(group: i64, span: i64) -> i64 {
 }
 
 impl LoginPace {
+    /// Whether work is followed by a rest.
+    pub(super) fn rests(&self, now: i64) -> bool {
+        self.factor > 1 && !self.develops(now)
+    }
     pub(super) fn look(&self, now: i64, wanted: Wanted, gentler: bool) -> Allowance {
         let factor = self.factor_for(gentler);
         let rest = self
             .work_started_at
-            .filter(|start| start + WORK <= now && !self.develops(now))
+            .filter(|start| start + WORK <= now && self.rests(now))
             .map(|start| Wait {
                 reason: WaitReason::Rest,
                 until: Some(start + WORK + REST),

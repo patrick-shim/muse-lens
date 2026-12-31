@@ -5,6 +5,7 @@ use WaitReason::*;
 mod ahead;
 mod day;
 mod developing;
+mod resting;
 mod together;
 mod told;
 
@@ -171,7 +172,7 @@ fn a_speed_changes_the_limits_and_never_a_wait() {
     let gentler = at(Speed::Slow, 1).ask(T, asked, Wanted::Nothing, true, Report::default());
     assert_eq!(gentler.factor, 2);
     for speed in Speed::ALL {
-        let mut pace = at(speed, 1);
+        let mut pace = at(speed, 2);
         act(&mut pace, T);
         assert_eq!(reason(act(&mut pace, T + WORK)).unwrap().0, Rest);
         let refused = pace.slow_down(T + WORK, asked, 0, None, false);
@@ -279,31 +280,6 @@ fn photos_and_reports_cost_no_permit_but_photos_rest_too() {
     assert_eq!(nothing.wait.unwrap().reason, Limit);
     let resting = ask(&mut pace, T + WORK, Wanted::Photos, Report::default());
     assert_eq!(reason(resting), Some((Rest, Some(T + WORK + REST))));
-}
-#[test]
-fn fifty_minutes_of_work_and_ten_of_rest_for_all_computers_together() {
-    let mut pace = at_factor(1);
-    assert_eq!(act(&mut pace, T).rest_at, Some(T + 50 * MINUTE));
-    let late = T + 50 * MINUTE - 1;
-    let pc = |pace: &mut LoginPace, now| {
-        let asked = (PC, Uuid::new_v4());
-        pace.ask(now, asked, Wanted::Action, false, Report::default())
-    };
-    // A computer that starts late rests with the other one.
-    assert_eq!(pc(&mut pace, late).rest_at, Some(T + 50 * MINUTE));
-    for now in [late + 1, T + 60 * MINUTE - 1] {
-        assert_eq!(
-            reason(pc(&mut pace, now)),
-            Some((Rest, Some(T + 60 * MINUTE)))
-        );
-        assert!(!act(&mut pace, now).granted);
-    }
-    let again = act(&mut pace, T + 60 * MINUTE);
-    assert_eq!(again.rest_at, Some(T + 110 * MINUTE));
-    // Photos alone are work as well.
-    let mut pace = at_factor(1);
-    ask(&mut pace, T, Wanted::Photos, Report::default());
-    assert_eq!(reason(act(&mut pace, T + WORK)).unwrap().0, Rest);
 }
 #[test]
 fn what_the_owner_does_is_counted_and_only_the_program_waits() {
@@ -711,6 +687,7 @@ fn simulate(jobs: &[Vec<i64>], mut pace: LoginPace, seed: u64, rough: bool) -> i
         left: i64,
         rest_at: i64,
     }
+    let rests = pace.rests(T);
     let mut rng = Rng(seed);
     let mut computers: Vec<_> = (0..jobs.len())
         .map(|n| Computer {
@@ -792,7 +769,7 @@ fn simulate(jobs: &[Vec<i64>], mut pace: LoginPace, seed: u64, rough: bool) -> i
             );
         }
     }
-    // No fifty minutes of work without ten minutes in which nothing happened.
+    // A slowed login: no fifty minutes of work without ten minutes in which nothing happened.
     busy.extend(actions.iter().map(|(at, _)| (*at, *at)));
     busy.sort_unstable();
     let (mut started, mut end) = busy[0];
@@ -802,7 +779,11 @@ fn simulate(jobs: &[Vec<i64>], mut pace: LoginPace, seed: u64, rough: bool) -> i
         }
         end = end.max(to);
         // With a clock set back, work may last longer by the time since the last question.
-        assert!(rough || end - started <= WORK, "{}", end - started);
+        assert!(
+            rough || !rests || end - started <= WORK,
+            "{}",
+            end - started
+        );
     }
     end - T
 }
@@ -1088,6 +1069,7 @@ fn nothing_begins_outside_of_the_owners_hours() {
     assert!(at(&mut pace, korea(13) - 1, Wanted::Action).granted);
     assert!(at(&mut pace, korea(13) + 60, Wanted::Photos).granted);
     // A rest within it ends as always, not at the next hours.
+    pace.factor = 2;
     let rest = at(&mut pace, korea(13) - 1 + WORK, Wanted::Photos);
     assert_eq!(
         reason(rest),

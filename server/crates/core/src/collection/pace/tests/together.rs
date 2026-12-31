@@ -108,7 +108,7 @@ fn the_slower_one_says_how_long_it_stays_slow() {
     };
     let busy = LoginPace {
         work_started_at: Some(T - 50 * MINUTE),
-        ..new()
+        ..at_factor(2)
     };
     let mut one = joined(None, vec![old, busy]);
     assert_eq!(

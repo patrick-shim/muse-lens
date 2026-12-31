@@ -784,7 +784,7 @@ screen of the server or with `muselens server dev-mode on`. It holds for all com
 
 | For every speed | | Why |
 |---|---|---|
-| Work without a pause | 50 minutes, then 10 minutes in which the program opens no page, scrolls, changes no slide and fetches no photo. What the open page or the owner does is only counted | Estimate |
+| Work without a pause, while the slow factor is above 1 | 50 minutes, then 10 minutes in which the program opens no page, scrolls, changes no slide and fetches no photo. What the open page or the owner does is only counted. There is no such rest at factor 1: the limits of ten minutes, an hour and a day hold the work there | Estimate |
 
 For comparison, the public tool instaloader allows itself 200 requests of one kind in 11
 minutes. One of our actions can cause several requests, so the values above are lower.
@@ -812,7 +812,7 @@ with that later.
 - **Slow factor.** The server keeps one factor for each login, from 1 to 8. It
   multiplies the rest between two rows of lists and the pause after something failed, and
   divides the limits and the rows, rounded down. The waits between posts, photos and scrolls do
-  not grow with it. It does not change the 50 and 10 minutes or the wait after a 429. It starts at 1,
+  not grow with it. It does not change the wait after a 429. Above 1, the program rests 10 minutes after 50 of work. It starts at 1,
   also for a login the server sees for the first time. It has a floor below which it does
   not fall: 1 normally, 4 after a 429. The slow speed and the older setting Gentler of an app
   double the result once, still at most 8.
@@ -1537,7 +1537,7 @@ Every value has one definition in `core`. Change one only with a test that shows
 | Wait after 429 | 8, 16, 24 hours, three resumes. The setting `limit_rest_hours` can only make them longer |
 | Lists | 200 rows at most |
 | Writer retry | 2 seconds, doubling to 60 seconds |
-| Shared pace | Normal: 25 posts in 10 minutes, 100 in an hour, 500 in 24 hours unless the owner set the day aside. 70 lists in a row, then 5 minutes without one, and 400 lists in 24 hours. Slow and fast as in the table of the shared pace. Divided by the slow factor and rounded down. 10 minutes of rest after 50 minutes. Factor 1 to 8, at least 4 after a 429 |
+| Shared pace | Normal: 25 posts in 10 minutes, 100 in an hour, 500 in 24 hours unless the owner set the day aside. 70 lists in a row, then 5 minutes without one, and 400 lists in 24 hours. Slow and fast as in the table of the shared pace. Divided by the slow factor and rounded down. 10 minutes of rest after 50 minutes while the factor is above 1. Factor 1 to 8, at least 4 after a 429 |
 | After sleep | Noticed when the wall clock ran 30 seconds further than the other clock. Server asked after 2 seconds, doubling to 60 seconds, without an end |
 
 An operation of the archive writer is one `processing_tasks` row of kind `move`. Its
