@@ -11,8 +11,12 @@
       "accepts_from": 2
     },
     "asks_below": 164,
-    "notes": [],
-    "notes_en": []
+    "notes": [
+      "새로 설치한 앱이 영어로 나오고, 서버에 연결할 때까지 창이 보입니다."
+    ],
+    "notes_en": [
+      "A newly installed app speaks English and shows its window until it is connected."
+    ]
   },
   "server": {
     "version": "0.00.90",
@@ -21,8 +25,14 @@
       "number": 2,
       "accepts_from": 2
     },
-    "notes": [],
-    "notes_en": []
+    "notes": [
+      "서버 화면의 컴퓨터에서 앱을 받는 곳을 바로 알려 줍니다.",
+      "새로 설치한 서버는 하루 300개 한도(중간)로 시작합니다. 쓰던 서버의 한도는 그대로입니다."
+    ],
+    "notes_en": [
+      "Computers on the server screens says where to get the app.",
+      "A new server begins with the medium limit of 300 posts a day. A server that is in use keeps its limit."
+    ]
   },
   "database": {
     "version": 6,

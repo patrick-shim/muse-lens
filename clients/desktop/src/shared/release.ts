@@ -6,6 +6,10 @@ export const PRODUCT_NAME = 'MuseLens';
 export const CLIENT_CONTRACT = { number: 2, accepts_from: 2 };
 /** What is new in this version, in Korean and in English. */
 export const CLIENT_NOTES = {
-  "notes": [],
-  "notes_en": []
+  "notes": [
+    "새로 설치한 앱이 영어로 나오고, 서버에 연결할 때까지 창이 보입니다."
+  ],
+  "notes_en": [
+    "A newly installed app speaks English and shows its window until it is connected."
+  ]
 };

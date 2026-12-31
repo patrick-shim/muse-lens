@@ -51,6 +51,9 @@ test('a new computer gets the app from here, or from GitHub until the server has
   await app.waitFor();
   assert.equal(await app.getAttribute('href'), `/web/v1/computers/installers/${file}`);
   assert.equal(await newest.count(), 0);
+  // Its words are longer than the smallest phone is wide.
+  await page.setViewportSize({ width: 320, height: 700 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 });
 
 test('a computer that asks is told of on every screen at home, and never outside', async (t) => {

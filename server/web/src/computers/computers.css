@@ -83,3 +83,7 @@
   gap: var(--space-8);
   margin-top: var(--space-8);
 }
+/* Their words may be longer than a phone is wide. */
+.cmp-apps > a {
+  white-space: normal;
+}
