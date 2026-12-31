@@ -14,11 +14,20 @@ use std::sync::{Mutex, MutexGuard};
 const PROFILE: &str = "fixture_profile";
 const UPLOAD: Uuid = Uuid::from_u128(5);
 
+/// How far a run of before came with the list.
+fn listed(state: &str) -> muselens_core::contracts::jobs::ResumeDiscovery {
+    serde_json::from_value(json!({"mode":"bootstrap","state":state,"reached_end":true,
+        "passes":[]}))
+    .unwrap()
+}
+
 /// What a server knows of one profile: posts of which each has one photo.
 struct Server {
     job: ClaimResponse,
     /// The page of the profile shows its posts. Else the list was closed by a run of before.
     reads_list: bool,
+    /// The list of this job came to its end.
+    closed: bool,
     /// This is answered in a way that no app can read, and without any effect.
     garbled: Option<&'static str>,
     /// In the order in which the app opens them, from the oldest on.
@@ -60,6 +69,9 @@ impl Server {
             }
             "claim" => {
                 self.state = "running";
+                if self.closed && self.job.resume_discovery.is_some() {
+                    self.job.resume_discovery = Some(listed("closed"));
+                }
                 json!(self.job)
             }
             "status" => {
@@ -73,20 +85,35 @@ impl Server {
                 self.asks.push((what.to_owned(), String::new()));
                 let posts = body["posts"].as_array().unwrap();
                 let last = body["scan"]["final_batch"] == true;
+                self.closed |= last;
                 json!({"scan_state":if last { "closed" } else { "accepting" },
                     "accepted":posts.iter().map(|post| json!({"shortcode":post["shortcode"],
                         "post_id":1 + self.codes.iter().position(|code| post["shortcode"] == *code)
                             .unwrap(),
                         "disposition":"new","frontier_member":false})).collect::<Vec<_>>()})
             }
-            "worklist" => json!({"job_id":self.job.job_id,"run_id":self.job.run_id,
-                "fence_generation":self.job.fence_generation,"scope_total":self.codes.len(),
-                "history_terminal_count":0,"ownership_skipped_count":0,"acquisition_skipped_count":0,"coverage_closed":!self.reads_list,"unresolved_count":0,
-                "next_after_post_id":null,
-                "posts":self.codes.iter().enumerate().map(|(at, code)| json!({"post_id":at + 1,
-                    "shortcode":code,"canonical_url":format!("https://www.instagram.com/p/{code}/"),
-                    "discovery_position":self.codes.len() - at,"membership_state":"verified"}))
-                    .collect::<Vec<_>>()}),
+            // What the list adds is only known when it was read.
+            "worklist" => {
+                let shown = if self.closed || self.job.resume_discovery.is_none() {
+                    &self.codes[..]
+                } else {
+                    &self.codes[..1]
+                };
+                let posts = shown.iter().enumerate().map(|(at, code)| {
+                    let mut post = json!({"post_id":at + 1,"shortcode":code,
+                        "canonical_url":format!("https://www.instagram.com/p/{code}/"),
+                        "discovery_position":shown.len() - at,"membership_state":"verified"});
+                    if self.sealed.iter().any(|sealed| sealed == code) {
+                        post["finished"] = json!(true);
+                    }
+                    post
+                });
+                json!({"job_id":self.job.job_id,"run_id":self.job.run_id,
+                    "fence_generation":self.job.fence_generation,"scope_total":shown.len(),
+                    "history_terminal_count":0,"ownership_skipped_count":0,"acquisition_skipped_count":0,
+                    "coverage_closed":self.closed,"unresolved_count":0,
+                    "next_after_post_id":null,"posts":posts.collect::<Vec<_>>()})
+            }
             "resume" => {
                 let sealed = self.sealed.contains(&self.current);
                 let slides = json!([{"slide_index":1,"kind":"photo","state":"retained",
@@ -195,7 +222,9 @@ fn answer(servers: &[Mutex<Server>], asked: &Observation) -> Reply {
     }
 }
 
-/// Instagram. The posts of somebody else have a name that begins with `Other`. A profile that
+/// Instagram. The posts of somebody else have a name that begins with `Other`, and the photo of a
+/// post that begins with `Broken` is answered with 503. One that begins with `Foreign` is shown in
+/// another language, and `Unclear` asks to try again later until the page is a new one. A profile that
 /// shows its list shows its posts as its own, whoever has the name now.
 fn page(request: &Value, path: &mut String, lists: &[(String, Vec<&str>)]) -> String {
     let args = &request["args"];
@@ -219,6 +248,7 @@ fn page(request: &Value, path: &mut String, lists: &[(String, Vec<&str>)]) -> St
     match request["op"].as_str().unwrap() {
         "begin" => "ready".into(),
         "close" => "closed".into(),
+        "replace" => "replaced".into(),
         "navigate" | "reload" => {
             crate::pace::permits::tests::spend();
             let url = args["url"].as_str().unwrap();
@@ -234,8 +264,15 @@ fn page(request: &Value, path: &mut String, lists: &[(String, Vec<&str>)]) -> St
             "by_hand":0,"slow_down":null})
         .to_string(),
         "evaluate" if script == *scripts::STATUS => {
+            let (state, reason) = if code.starts_with("Foreign") {
+                ("language", "page_language")
+            } else if code.starts_with("Unclear") && request["generation"] == 1 {
+                ("rate_limited", "rate_limit_unclear")
+            } else {
+                ("ok", "")
+            };
             json!({"ready":"complete","origin":"https://www.instagram.com","path":path,
-                "state":"ok","reason":"","asksAlone":false,"hasMain":true,"hasArticle":true,
+                "state":state,"reason":reason,"asksAlone":false,"hasMain":true,"hasArticle":true,
                 "visibility":"hidden","bodyPresent":true,"bodyChildCount":3,"bodyNodeCount":3,
                 "scriptCount":2,"styleSheetCount":1,"resourceCount":4,"htmlLength":1_000_000})
             .to_string()
@@ -244,9 +281,13 @@ fn page(request: &Value, path: &mut String, lists: &[(String, Vec<&str>)]) -> St
             if is(scripts::worklist_media(profile, code)) || is(scripts::media(profile, code)) =>
         {
             json!({"kind":"photo","owners":[owner],"next":false,"nextCount":0,
-                "signature":json!({"v":2,"kind":"photo","strong":["/fixture-1"],"fallback":[]})
-                    .to_string(),
-                "url":"https://fixture.cdninstagram.com/photo"})
+            "signature":json!({"v":2,"kind":"photo","strong":["/fixture-1"],"fallback":[]})
+                .to_string(),
+            "url":if code.starts_with("Broken") {
+                "https://fixture.cdninstagram.com/broken"
+            } else {
+                "https://fixture.cdninstagram.com/photo"
+            }})
             .to_string()
         }
         "evaluate" if is(scripts::grid(profile)) => {
@@ -282,6 +323,8 @@ struct World {
     root: tempfile::TempDir,
     journal: Arc<Journal>,
     servers: Arc<Vec<Mutex<Server>>>,
+    /// The posts that are done, as the app is told of them.
+    done: Arc<Mutex<Vec<u64>>>,
 }
 impl World {
     /// The list was read and verified by a run of before.
@@ -309,14 +352,12 @@ impl World {
                 // Enough to see that none of them is there any more.
                 job.covered_posts = Some(["BeforeA", "BeforeB", "BeforeC"].map(Into::into).into());
             } else {
-                job.resume_discovery = serde_json::from_value(
-                    json!({"mode":"bootstrap","state":"closed","reached_end":true,"passes":[]}),
-                )
-                .unwrap();
+                job.resume_discovery = Some(listed("closed"));
             }
             Mutex::new(Server {
                 job,
                 reads_list,
+                closed: !reads_list,
                 garbled: None,
                 codes: codes.to_vec(),
                 sealed: Vec::new(),
@@ -332,6 +373,7 @@ impl World {
             root,
             journal,
             servers: Arc::new(servers),
+            done: Arc::default(),
         }
     }
     fn server(&self, at: usize) -> MutexGuard<'_, Server> {
@@ -365,9 +407,17 @@ impl World {
                 *served.lock().unwrap() += 1;
                 let mut reader = BufReader::new(stream);
                 let mut line = String::new();
+                reader.read_line(&mut line).await.unwrap();
+                let broken = line.contains("/broken");
                 while line != "\r\n" {
                     line.clear();
                     reader.read_line(&mut line).await.unwrap();
+                }
+                if broken {
+                    let none =
+                        "HTTP/1.1 503 Busy\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                    reader.get_mut().write_all(none.as_bytes()).await.unwrap();
+                    continue;
                 }
                 let head = format!(
                     "HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
@@ -380,12 +430,20 @@ impl World {
         let (engine, host) = std::os::unix::net::UnixStream::pair().unwrap();
         host.set_nonblocking(true).unwrap();
         let output = rustix::io::dup(&engine).unwrap();
+        let told = self.done.clone();
         let app = tokio::spawn(async move {
             let mut reader = BufReader::new(tokio::net::UnixStream::from_std(host).unwrap());
             let (mut line, mut path) = (String::new(), "/".to_owned());
             while reader.read_line(&mut line).await.unwrap() > 0 {
                 let frame: Value = serde_json::from_str(&line).unwrap();
                 line.clear();
+                if frame["type"] == "progress" {
+                    let done = frame["snapshot"]["posts_processed"].as_u64().unwrap();
+                    let mut told = told.lock().unwrap();
+                    if told.last() != Some(&done) {
+                        told.push(done);
+                    }
+                }
                 if frame["type"] == "request" {
                     let reply = json!({"v":1,"type":"response","id":frame["id"],"ok":true,
                         "generation":frame["generation"],"result":page(&frame, &mut path, &lists)});
@@ -440,6 +498,57 @@ async fn a_verified_post_that_opens_as_another_accounts_is_passed_over_alone() {
     // Not even its date was told.
     assert_eq!(server.asked_of("OtherPost"), ["resume", "defer"]);
     assert_eq!(server.reasons, ["deferred_acquisition_errors"]);
+}
+
+#[tokio::test]
+async fn a_photo_that_its_server_cannot_give_leaves_only_its_post_for_later() {
+    let world = World::new(&["BrokenPost", "FirstPost", "SecondPost"]);
+    let (done, _) = world.runs().await;
+    let error = done.unwrap_err();
+    assert_eq!(error.kind, Kind::IncompleteWork, "{error}");
+    let server = world.server(0);
+    assert_eq!(server.sealed, ["FirstPost", "SecondPost"]);
+    assert_eq!(server.asked_of("BrokenPost").last(), Some(&"defer"));
+    assert_eq!(server.reasons, ["deferred_acquisition_errors"]);
+}
+
+/// In another language the button to the next slide is not known, and every photo looks like the last.
+#[tokio::test]
+async fn a_post_in_a_language_that_is_not_read_stops_the_run_for_the_owner() {
+    let world = World::new(&["FirstPost", "ForeignPost", "SecondPost"]);
+    let (done, downloads) = world.runs().await;
+    let error = done.unwrap_err();
+    assert_eq!(error.kind, Kind::PageLanguage, "{error}");
+    assert_eq!(downloads, 1);
+    let server = world.server(0);
+    assert_eq!(server.sealed, ["FirstPost"]);
+    assert_eq!(server.asked_of("ForeignPost"), ["resume"]);
+    assert!(server.asked_of("SecondPost").is_empty());
+    // A word that every server knows. It costs the job no attempt.
+    assert_eq!(server.reasons, ["operator_requested"]);
+}
+
+/// The list came to its end in this very run, which the job from before does not know.
+#[tokio::test]
+async fn a_notice_without_a_reason_after_the_list_was_read_does_not_end_the_job() {
+    let world = World::with(
+        Some(PROFILE),
+        &[(PROFILE, true, &["FirstPost", "UnclearPost"])],
+    );
+    {
+        let mut server = world.server(0);
+        // A look for new posts closes the list as soon as it meets a known one.
+        server.job.head_sync.bootstrap_status = serde_json::from_value(json!("ready")).unwrap();
+        server.job.covered_posts = Some(vec!["FirstPost".into()]);
+        server.job.resume_discovery = Some(listed("refresh"));
+    }
+    let (done, downloads) = world.runs().await;
+    done.unwrap();
+    assert_eq!(downloads, 2);
+    let server = world.server(0);
+    assert!(server.closed);
+    assert_eq!(server.sealed, ["FirstPost", "UnclearPost"]);
+    assert_eq!(server.reasons, ["posts_unfinished"]);
 }
 
 #[tokio::test]
@@ -619,4 +728,20 @@ async fn a_run_of_all_goes_past_a_profile_that_the_owner_was_already_asked_about
     }
     assert_eq!(world.server(1).sealed, ["PostB"]);
     assert!(world.journal.state().unwrap().campaign.is_none());
+}
+
+/// The posts are opened from the oldest on, and an earlier run took the newest. The count stood
+/// still until as many old ones were taken.
+#[tokio::test]
+async fn a_run_that_goes_on_counts_every_post_that_it_takes() {
+    let world = World::new(&["OldPost", "NextPost", "NewPost", "NewestPost"]);
+    world.server(0).sealed = vec!["NewPost".into(), "NewestPost".into()];
+    let (done, downloads) = world.runs().await;
+    done.unwrap();
+    assert_eq!(downloads, 2);
+    assert_eq!(*world.done.lock().unwrap(), [0, 2, 3, 4]);
+    // They are asked for once more, and stay closed.
+    for earlier in ["NewPost", "NewestPost"] {
+        assert_eq!(world.server(0).asked_of(earlier), ["resume"]);
+    }
 }

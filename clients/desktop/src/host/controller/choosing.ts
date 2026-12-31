@@ -16,7 +16,7 @@ export interface ChoosingParts {
 export class Choosing {
   constructor(private readonly parts: ChoosingParts) {}
 
-  retry(campaignId: string, jobId: string): void {
+  retry(campaignId: string, jobId: string, asked?: true): void {
     const { state, launch } = this.parts;
     if (state.connection.phase !== 'ready') throw new ClientFault('configuration');
     const r = state.recovery.current;
@@ -28,7 +28,7 @@ export class Choosing {
       r.profile_username === null
     )
       throw new ClientFault('configuration');
-    launch('retry', { expectedCampaignId: r.campaign_id, expectedJobId: jobId });
+    launch('retry', { expectedCampaignId: r.campaign_id, expectedJobId: jobId, ...(asked && { asked }) });
   }
 
   saveCurrent(): void {

@@ -85,6 +85,10 @@ said! {
             "Instagram is refusing requests for now"
             "The server does not know yet when it continues."
             youcan "Please look at the app on the computer that was collecting.";
+        RefusedElsewhere "refused_elsewhere" Warn
+            "Another computer was refused, so this one rests too"
+            "Instagram refused requests of another computer. All computers rest now to protect the account. It continues by itself {when}."
+            youcan "Nothing is wrong with this computer. The limits count for all computers together, so another profile does not change it.";
         Pace "pace" Warn
             "Going slowly to protect the account"
             "It continues by itself {when}.";
@@ -158,6 +162,10 @@ said! {
             "Instagram asks you to confirm something"
             "Collecting stands still until that is done."
             youcan "Please confirm it yourself on the Instagram page in the app.";
+        PageLanguage "page_language" Bad
+            "Instagram is in a language that the app cannot read"
+            "In it, photos of a post could be missed. So the app stopped, and everything collected is safe."
+            youcan "Set the language of the Instagram page to English or Korean, then press Continue.";
         Restricted "restricted" Bad
             "Instagram restricted the use of the account"
             "Collecting stopped and does not start again by itself."

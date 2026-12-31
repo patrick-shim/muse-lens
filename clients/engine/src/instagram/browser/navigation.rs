@@ -52,7 +52,7 @@ pub(super) fn validate_status(v: &Value) -> Result<()> {
         Some("loading" | "interactive" | "complete")
     ) || !matches!(
         v["state"].as_str(),
-        Some("ok" | "login" | "challenge" | "rate_limited")
+        Some("ok" | "login" | "challenge" | "rate_limited" | "language")
     ) || !matches!(
         v["visibility"].as_str(),
         Some("visible" | "hidden" | "prerender" | "unloaded" | "unknown")

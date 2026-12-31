@@ -429,7 +429,7 @@ export class Controller {
   private connected(): void {
     if (this.state.connection.phase !== 'ready') throw new ClientFault('configuration');
   }
-  private start(resume: boolean, automatic?: Cooldown, sameProfile?: string): void {
+  private start(resume: boolean, automatic?: Cooldown, word: Pick<RunOptions, 'asked' | 'sameProfile'> = {}): void {
     this.available();
     this.connected();
     const current = this.state.recovery.current;
@@ -447,7 +447,7 @@ export class Controller {
           this.waiting.release(automatic);
           throw error;
         }
-      } else this.launch('run', sameProfile ? { ...options, sameProfile } : options);
+      } else this.launch('run', { ...options, ...word });
     } else {
       if (current) throw new ClientFault('configuration');
       const options: RunOptions = {};
@@ -456,7 +456,7 @@ export class Controller {
           throw new ClientFault('configuration');
         options.profile = this.state.selectedProfile;
       }
-      this.launch('run', options);
+      this.launch('run', { ...options, ...word });
     }
   }
   /** `confirmed` when the owner agreed to it before, never from what a page sent. */
@@ -490,13 +490,13 @@ export class Controller {
           this.check();
           break;
         case 'start':
-          this.start(false);
+          this.start(false, undefined, c.asked && { asked: c.asked });
           break;
         case 'resume':
-          this.start(true, undefined, c.sameProfile);
+          this.start(true, undefined, { ...(c.asked && { asked: c.asked }), ...(c.sameProfile && { sameProfile: c.sameProfile }) });
           break;
         case 'retry':
-          this.choosing.retry(c.campaignId, c.jobId);
+          this.choosing.retry(c.campaignId, c.jobId, c.asked);
           break;
         case 'save-current':
           this.choosing.saveCurrent();

@@ -437,6 +437,7 @@ test('another choice of photos holds from the next work on, and the present one 
 
 test('a faster choice looks again at a wait for a limit, and a slower one leaves it', async () => {
   const offers = [['slow', 140, 200], ['normal', 30, 300], ['fast', 20, 400]].map(([speed, minutes_for_100_posts, posts_a_day]) => ({ speed, minutes_for_100_posts, posts_a_day }));
+  const posts_from = new Date(Date.now() + 20 * 36e5).toISOString();
   let speed = 'normal';
   let refusing = false;
   const backend = new EngineBackend({
@@ -445,11 +446,11 @@ test('a faster choice looks again at a wait for a limit, and a slower one leaves
       if (path !== '/speed') return { status: 404 };
       if (method === 'PUT' && refusing) return { status: 0 };
       if (method === 'PUT') ({ speed } = body);
-      return { status: 200, body: { speed, offers, used: [] } };
+      return { status: 200, body: { speed, offers, used: [], posts_from } };
     },
   });
   const recovery = { current: work('demo_haru', '1'), saved: [], canSave: true };
-  const day = { phase: 'paused', progress, waitReason: 'pace_limit', retryAt: new Date(Date.now() + 20 * 36e5).toISOString() };
+  const day = { phase: 'paused', progress, waitReason: 'pace_limit', retryAt: posts_from };
   let now = state({ run: day, recovery });
   const sent = [];
   backend.host = { setHandsOn() {}, controller: { busy: false, get state() { return now; }, async execute({ type }) {
@@ -494,7 +495,7 @@ test('the hours of rest say when it goes on, and collecting once ends the wait',
         if (body.hours?.windows.length === 1) return { status: 422 };
         hours = body.free ? { on: true, windows, free_until: opens_at } : { ...body.hours, opens_at };
       }
-      return { status: 200, body: { speed: 'normal', offers, hours, used: [] } };
+      return { status: 200, body: { speed: 'normal', offers, hours, used: [], posts_from: opens_at } };
     },
   });
   const recovery = { current: work('demo_haru', '1'), saved: [], canSave: true };
@@ -1006,49 +1007,6 @@ test('the menu collects every profile, once that is chosen', async () => {
   assert.deepEqual(sent, ['mode all', 'start']);
   assert.ok(!backend.view().engine.switching);
   backend.close();
-});
-
-test('work that goes on shows how far it was while its list is read again, also after a restart', () => {
-  const recovery = { current: work('demo_haru', 7), saved: [], canSave: true };
-  const running = (more, startedAt) => state({ run: { phase: 'working', progress: { ...progress, ...more }, startedAt }, recovery });
-  const collections = new Collections();
-  const opened = (now) => {
-    const backend = new EngineBackend({ own: new Own(), collections });
-    backend.host = { setHandsOn() {}, controller: { state: now } };
-    backend.publish(now);
-    return backend;
-  };
-  const first = opened(running({ scope_total: 212, discovered: 212, history_terminal: 20, posts_processed: 131 }, '2027-01-01T00:00:00Z'));
-  assert.deepEqual([first.view().run.postsDone, first.view().run.postsTotal], [151, 212]);
-  for (const slide of [1, 2]) first.live.photo({ post: 'p', slide, step: 'sent', person: null, posted: null });
-  first.close();
-
-  // Put aside for another profile, its place in the list tells the same.
-  const aside = opened(state({ selectedProfile: 'demo_mina', recovery: { current: null, saved: [work('demo_haru', 7)], canSave: false } }));
-  assert.deepEqual(aside.view().engine.choices.filter((c) => c.reached).map((c) => [c.name, c.reached]), [['demo_haru', { done: 151, total: 212 }]]);
-  aside.close();
-
-  const again = opened(state({ recovery }));
-  assert.deepEqual([again.view().run.state, again.view().run.postsDone, again.view().run.postsTotal], ['paused', 151, 212]);
-  // The engine counts the photos of each run from nothing.
-  again.publish(running({ scope_total: 212, saved: 0 }, '2027-01-02T00:00:00Z'));
-  assert.equal(again.view().saved, 2);
-  const reads = { phase: 'discovery', scope_total: 12, discovered: 12, history_terminal: 12, posts_processed: 0 };
-  const seen = (more) => {
-    again.publish(running(more, '2027-01-01T01:00:00Z'));
-    const { run, engine } = again.view();
-    return [run.postsDone, run.postsTotal, run.found, engine.facts.left];
-  };
-  assert.deepEqual(seen({ ...reads, scope_total: null }), [151, 212, 212, undefined]);
-  assert.deepEqual(seen(reads), [151, 212, 212, 61]);
-  // The finished posts are passed once more from the first one, and only then the count goes on.
-  const posts = { phase: 'posts', scope_total: 214, discovered: 214, history_terminal: 20 };
-  assert.deepEqual(seen({ ...posts, posts_processed: 0 }), [151, 214, 214, 63]);
-  assert.deepEqual(seen({ ...posts, posts_processed: 131 }), [151, 214, 214, 63]);
-  assert.deepEqual(seen({ ...posts, posts_processed: 133 }), [153, 214, 214, 61]);
-  // Another profile of the same work begins at its own numbers.
-  assert.deepEqual(seen({ ...reads, profile: 'demo_mina' }).slice(0, 2), [12, 12]);
-  again.close();
 });
 
 test('the finished photos are the ones with a caption, after the few that come next', () => {

@@ -126,6 +126,7 @@ async fn finite_scope_finalization_preserves_independent_passes_and_unresolved_g
             membership_skip_candidates: Vec::new(),
             ownership_skipped: Vec::new(),
             acquisition_skipped: Vec::new(),
+            finished: Vec::new(),
             reached_end: true,
             scope_total: 1,
             shown_total: 0,

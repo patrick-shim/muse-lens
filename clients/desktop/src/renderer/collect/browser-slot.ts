@@ -3,6 +3,13 @@ import { useEffect, type RefObject } from 'react';
 import type { Viewport } from '../../shared/view';
 import { bridge } from '../parts/bridge';
 
+/** Where the photo of a post lies on that page: at its left. Nothing while the page is not in sight. */
+export function photoOnPage(): DOMRect | undefined {
+  const page = document.querySelector('.browser-slot')?.getBoundingClientRect();
+  if (!page || page.width < 80 || page.height < 60 || page.y + page.height / 2 > window.innerHeight) return undefined;
+  return new DOMRect(page.x + page.width * 0.08, page.y + page.height * 0.1, page.width * 0.5, page.height * 0.8);
+}
+
 /** Reports the place of `slot`, and draws the pictures of the page on `picture`. */
 export function useBrowserSlot(slot: RefObject<HTMLElement | null>, picture: RefObject<HTMLCanvasElement | null>) {
   useEffect(() => {

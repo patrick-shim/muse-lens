@@ -183,3 +183,20 @@ async fn a_list_that_gave_way_to_a_check_says_so() {
     let mut browser = browser(&driver).await;
     assert_eq!(browser.grid().await.err().unwrap().kind, Kind::Restriction);
 }
+
+#[tokio::test]
+async fn a_page_in_a_language_that_is_not_read_ends_the_requests_at_once() {
+    let driver = Driver::new(|request| {
+        (request["args"]["script"] == *scripts::STATUS).then(|| {
+            let mut page = status("/fixture_profile/");
+            page["state"] = json!("language");
+            page["reason"] = json!("page_language");
+            Reply::json(page)
+        })
+    });
+    let mut browser = browser(&driver).await;
+    let error = browser.navigate(PROFILE_URL).await.unwrap_err();
+    assert_eq!(error.kind, Kind::PageLanguage);
+    assert_eq!(error.situation(), Situation::PageLanguage);
+    assert_eq!(driver.count_op("navigate"), 1);
+}

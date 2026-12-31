@@ -5,6 +5,8 @@
 -- * A finished post with a filtered photo that the owner chose by hand.
 -- * A finished post with a photo that the owner wants larger, until a try took what there was.
 -- * A post that a run skipped and none finished since.
+-- A photo that came and could not be stored leaves its slide of a finished post at 'processing' or
+-- 'error'. It is missing as before, once its upload has come to its end.
 -- A try counts from the last loss, or from when the owner asked again. A job that takes over
 -- a skip keeps the time of it, so that is no new try. $2: the reasons that may pass, $3: those
 -- of a post that is not of this profile. The remaining one says that the list does not show the
@@ -32,20 +34,22 @@ WITH dates AS (
     SELECT asset_id FROM wishes WHERE instead_of IS NULL
 ), larger AS (
     SELECT a.id FROM wishes
-    JOIN library.post_photos a ON a.id = wishes.asset_id AND a.status = 'saved' AND a.file_id = wishes.instead_of
+    JOIN library.post_photos a ON a.id = wishes.asset_id AND a.status <> 'filtered' AND a.file_id = wishes.instead_of
     JOIN library.photo_presence here ON here.file_id = a.file_id AND here.present
 ), open AS (
     SELECT a.post_id,
            coalesce(array_agg(DISTINCT a.file_id ORDER BY a.file_id) FILTER (WHERE p.file_id IS NOT NULL), '{}') AS photos,
-           count(DISTINCT a.id) FILTER (WHERE a.status = 'filtered') AS chosen,
+           count(DISTINCT a.id) FILTER (WHERE a.status = 'filtered' OR a.file_id IS NULL) AS chosen,
            count(DISTINCT a.id) FILTER (WHERE a.id IN (SELECT id FROM larger)) AS larger,
            max(coalesce(p.removed_at, '-infinity')) AS since, NULL::text AS skipped
     FROM library.posts
     JOIN library.post_photos a ON a.post_id = posts.id AND a.kind = 'photo'
-    LEFT JOIN library.photo_presence p ON a.status = 'saved' AND p.file_id = a.file_id AND p.shown_file_id IS NULL
-    WHERE (p.file_id IS NOT NULL OR (a.status = 'filtered' AND a.id IN (SELECT asset_id FROM choices))
+    LEFT JOIN library.photo_presence p ON a.status <> 'filtered' AND p.file_id = a.file_id AND p.shown_file_id IS NULL
+    WHERE (p.file_id IS NOT NULL OR ((a.status = 'filtered' OR a.file_id IS NULL) AND a.id IN (SELECT asset_id FROM choices))
         OR a.id IN (SELECT id FROM larger))
       AND posts.profile_id = $1 AND posts.status = 'complete' AND posts.skip_reason IS NULL
+      AND (a.status IN ('saved', 'filtered') OR NOT EXISTS (SELECT FROM library.processing_tasks u
+          WHERE u.kind = 'upload' AND u.asset_id = a.id AND u.state IN ('staged', 'processing', 'publishing')))
       AND NOT EXISTS (SELECT FROM library.events e WHERE e.event_type = 'corrected_slide' AND e.asset_id = a.id)
     GROUP BY a.post_id
     UNION ALL

@@ -129,7 +129,7 @@ fn again(payload: &[u8]) -> Vec<u8> {
 type Hook = Box<dyn FnOnce() + Send>;
 /// The real archive. Something happens just before the next file is written, or the next
 /// file is written and its transaction then fails once.
-struct Disturbed {
+pub(super) struct Disturbed {
     files: FilesystemArchive,
     before_write: Mutex<Option<Hook>>,
     /// Something happens just before the next photo is looked for or written.
@@ -145,14 +145,14 @@ struct Disturbed {
     asked: AtomicBool,
     full: AtomicBool,
     /// It is there, and yet this photo cannot be written.
-    broken: AtomicBool,
+    pub(super) broken: AtomicBool,
     /// It looks well and lets nobody write, as after a change of the rights on the NAS.
     refuses: AtomicBool,
     /// The database is busy whenever a photo is looked for or written.
     busy: AtomicBool,
 }
 impl Disturbed {
-    fn new(files: FilesystemArchive) -> Arc<Self> {
+    pub(super) fn new(files: FilesystemArchive) -> Arc<Self> {
         Arc::new(Self {
             files,
             before_write: Mutex::default(),

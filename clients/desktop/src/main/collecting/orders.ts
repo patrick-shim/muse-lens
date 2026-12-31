@@ -38,6 +38,13 @@ export const DONE: CommandAnswer = { ok: true };
 /** The request fits nothing that can be done now. The screen does not offer it then. */
 export const nothing = (): CommandAnswer => ({ ok: false, code: 'nothing_to_do', message: say('There is nothing like that to do now.') });
 
+/** The owner asked for the work just now. `sameProfile`: they were asked whose this profile is, and go on with it. */
+export type OwnersWord = { asked: true; sameProfile?: string | undefined };
+function saidBy(request: { type?: string } | undefined, { asked, sameProfile }: OwnersWord) {
+  if (request?.type === 'resume') return { ...request, asked, ...(sameProfile ? { sameProfile } : {}) };
+  return request?.type === 'start' || request?.type === 'retry' ? { ...request, asked } : request;
+}
+
 type Parts = {
   host(): Host | undefined;
   /** Another request, as if the owner had made it. */
@@ -268,19 +275,19 @@ export class Orders {
     return controller.state.connection.phase === 'ready';
   }
 
-  /** `sameProfile`: the owner was asked whose this profile is, and goes on with it. */
-  async run(command: Command, sameProfile?: string): Promise<CommandAnswer> {
+  /** `word`: the owner's, and nothing without it that begins by itself. */
+  async run(command: Command, word?: OwnersWord): Promise<CommandAnswer> {
     if (!BEGINS.includes(command.type)) return this.#run(command);
     const decision = this.#decision;
     this.#beginning++;
     try {
-      return await this.#run(command, () => decision === this.#decision, sameProfile);
+      return await this.#run(command, () => decision === this.#decision, word);
     } finally {
       this.#beginning--;
     }
   }
   /** `holds` is whether the owner still wants it. */
-  async #run(command: Command, holds = () => true, sameProfile?: string): Promise<CommandAnswer> {
+  async #run(command: Command, holds = () => true, word?: OwnersWord): Promise<CommandAnswer> {
     const controller = this.#parts.host()?.controller;
     if (controller && [...BEGINS, 'check-connection', 'enroll', 'switch-account'].includes(command.type)) {
       // Nothing cuts a rest short except the owner's cancelling it.
@@ -316,7 +323,7 @@ export class Orders {
       if (chooses(command) || (!changesCaptions(command) && (index > 0 || typeof entry === 'function'))) await this.settled();
       if (!holds()) return nothing();
       const wanted = typeof entry === 'function' ? entry(controller.state) : entry;
-      const request = wanted?.type === 'resume' && sameProfile ? { ...wanted, sameProfile } : wanted;
+      const request = word ? saidBy(wanted, word) : wanted;
       // There is nothing left to put aside.
       if (!request && command.type === 'stop') {
         this.#putsAside = controller.busy;

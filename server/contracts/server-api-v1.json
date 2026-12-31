@@ -1778,6 +1778,11 @@
         "title": "Discovery Position",
         "type": "integer"
       },
+      "finished": {
+        "const": true,
+        "title": "Finished",
+        "type": "boolean"
+      },
       "membership_state": {
         "enum": [
           "verified",
@@ -1909,6 +1914,11 @@
             "minimum": 0,
             "title": "Discovery Position",
             "type": "integer"
+          },
+          "finished": {
+            "const": true,
+            "title": "Finished",
+            "type": "boolean"
           },
           "membership_state": {
             "enum": [

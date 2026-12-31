@@ -72,7 +72,9 @@ impl Browser {
                 && v["ready"] != "loading"
                 && status_route(&v).is_some();
             match v["state"].as_str() {
-                Some("ok") if self.asked.load(Ordering::Relaxed) && somewhere_else(&v) => {
+                Some("ok" | "language")
+                    if self.asked.load(Ordering::Relaxed) && somewhere_else(&v) =>
+                {
                     // A page may still be on its way somewhere.
                     if std::mem::replace(&mut elsewhere, true) {
                         return Err(self.review_asked("other_page").await);
@@ -80,6 +82,9 @@ impl Browser {
                     self.wait(self.settings.poll).await?;
                 }
                 Some("ok") => return Ok(v),
+                // What stood there before anything was opened may be in any language.
+                Some("language") if !self.asked.load(Ordering::Relaxed) => return Ok(v),
+                Some("language") => return Err(Error::new(Kind::PageLanguage)),
                 Some("login") => return Err(Error::new(Kind::Login)),
                 Some("rate_limited") if retained_response => {
                     // This is only pre-entry navigation permission. It grants
@@ -103,7 +108,7 @@ impl Browser {
             Err(error)
                 if matches!(
                     error.kind,
-                    Kind::Restriction | Kind::Login | Kind::RateLimited
+                    Kind::Restriction | Kind::Login | Kind::RateLimited | Kind::PageLanguage
                 ) =>
             {
                 error

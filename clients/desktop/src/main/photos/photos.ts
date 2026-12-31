@@ -248,6 +248,9 @@ export class PhotoFeed {
     const written = this.#writing ?? (this.#written[0] && this.#written[0].at >= this.#seen ? this.#written[0] : undefined);
     const ended = this.#writing ? [this.#writing, ...this.#written] : this.#written;
     const captioned = new Set(ended.map((photo) => photo.id));
+    // Its caption was written before the last few. It must not go back to those that wait for one.
+    const waits = new Set(collection.waiting.map((photo) => photo.sha256));
+    const through = (sha256: string) => this.#captions && !waits.has(sha256);
     const posts = collection.pace.posts + (this.#pace?.posts ?? 0);
     const took = collection.pace.ms + (this.#pace ? now - this.#pace.at : 0);
     const shown = (photo: Written) => {
@@ -269,7 +272,7 @@ export class PhotoFeed {
         flow: [
           ...ended.map((photo) => ({ ...shown(photo), stage: 'caption' as const, ...(photo === this.#writing ? { writing: true } : { passed: true }) })),
           ...this.#flow
-            .filter(({ id }) => !captioned.has(id))
+            .filter(({ id, sha256 }) => !captioned.has(id) && !(sha256 && through(sha256)))
             .map(({ id, step, picture }) => ({
               id,
               stage: STAGE[step],

@@ -31,6 +31,7 @@ const ENDS: Record<Situation, Away | 'owner' | 'limit' | 'none'> = {
   sign_in: 'owner',
   other_login: 'owner',
   check_screen: 'owner',
+  page_language: 'owner',
   restricted: 'owner',
   profile_private: 'owner',
   profile_gone: 'owner',
@@ -64,6 +65,7 @@ const ENDS: Record<Situation, Away | 'owner' | 'limit' | 'none'> = {
 
   too_many_requests: 'limit',
   too_many_requests_open: 'limit',
+  refused_elsewhere: 'limit',
   gave_up: 'limit',
   rate_limit_stopped: 'limit',
   pace: 'limit',

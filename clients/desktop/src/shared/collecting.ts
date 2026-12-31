@@ -34,10 +34,10 @@ export const RESULT = inEachLanguage<Record<PhotoStep, { words: string; icon: Ic
 }));
 
 /** What a photo goes through, in this order. */
-const WAY = inEachLanguage<readonly { stage: PhotoStage; label: string; short: string; icon: IconName }[]>(() => [
+const WAY = inEachLanguage<readonly { stage: PhotoStage; label: string; short: string; icon: IconName; work?: 'scan' | 'match' }[]>(() => [
   { stage: 'download', label: say('Download'), short: say('Get'), icon: 'save' },
-  { stage: 'person', label: say('People check'), short: say('People'), icon: 'scan-face' },
-  { stage: 'compare', label: say('Duplicate check'), short: say('Duplicates'), icon: 'copy-check' },
+  { stage: 'person', label: say('People check'), short: say('People'), icon: 'scan-face', work: 'scan' },
+  { stage: 'compare', label: say('Duplicate check'), short: say('Duplicates'), icon: 'copy-check', work: 'match' },
   { stage: 'nas', label: say('Save'), short: say('Save'), icon: 'hard-drive' },
   { stage: 'caption', label: say('Write caption'), short: say('Caption'), icon: 'sparkles' },
 ]);
@@ -193,7 +193,7 @@ function ribbon({ run, engine: { photos } }: AppView, pause: Pause | undefined) 
     running: (run.state === 'working' && !pause && run.step !== 'stop') || writing,
     active: run.state === 'working' && !pause ? DOING[run.step ?? 'prepare'].stage : undefined,
     ahead: run.state === 'working' ? Math.max(0, (run.postsTotal ?? run.found ?? 0) - run.postsDone) : 0,
-    stages: wayOf(photos).map(({ stage, label, icon }) => ({ id: stage, label, icon, count: through[stage], ...(stage === 'caption' ? { left: photos.uncaptioned } : {}) })),
+    stages: wayOf(photos).map(({ stage, label, icon, work }) => ({ id: stage, label, icon, work, count: through[stage], ...(stage === 'caption' ? { left: photos.uncaptioned } : {}) })),
     drops: [
       { label: say('Photos without people'), count: counts.noPerson, detail: say('Not saved'), stage: 'person', why: say('No people') },
       { label: say('Photos you have already'), count: counts.kept, detail: say('Not saved again'), stage: 'compare', why: say('There already'), known: true },
@@ -236,7 +236,7 @@ export type ScreenNotice = {
   action?: { label: string; does: Command | 'captions' | 'profiles' | 'settings' };
 };
 /** The owner may look at Instagram for the cause, which the app cannot tell or not settle. */
-const LOOK: readonly Run['situation'][] = ['other_login', 'restricted', 'profile_replaced', 'profile_private', 'profile_gone', 'page_changed', 'list_unread', 'posts_unread', 'gave_up', 'rate_limit_stopped', 'problem'];
+const LOOK: readonly Run['situation'][] = ['other_login', 'page_language', 'restricted', 'profile_replaced', 'profile_private', 'profile_gone', 'page_changed', 'list_unread', 'posts_unread', 'gave_up', 'rate_limit_stopped', 'problem'];
 const byHand = () => ({ label: say('Open the Instagram page yourself'), does: { type: 'open-instagram' } }) as const;
 /** Where the owner finds what they have to change. */
 const WHERE = inEachLanguage<Partial<Record<NonNullable<Run['situation']>, NonNullable<ScreenNotice['action']>>>>(() => ({

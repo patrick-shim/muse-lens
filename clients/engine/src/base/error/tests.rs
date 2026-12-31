@@ -24,6 +24,7 @@ fn why_a_run_stands_still_has_a_name() {
     for (error, situation) in [
         (Error::new(Kind::Login), Situation::SignIn),
         (Error::new(Kind::OtherLogin), Situation::OtherLogin),
+        (Error::new(Kind::PageLanguage), Situation::PageLanguage),
         (Error::new(Kind::Restriction), Situation::CheckScreen),
         (Error::new(Kind::Stopped), Situation::Paused),
         (Error::person_check_unavailable(), Situation::DetectorBroken),

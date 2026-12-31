@@ -3,7 +3,7 @@
 import type { ComputerNow, ComputerOrder, ComputerSaid, ComputerStands, ComputerWork, SaidWork, WaitReason } from '../../../../server/generated/web-v1';
 import { WAITS } from '../../../../ui/src/words/situations';
 import { otherName, plainName } from '../../../../ui/src/words/computer-names';
-import { dayAndTime, shortDate, until } from '../../../../ui/src/words/format';
+import { date, dayAndTime, shortDate, until } from '../../../../ui/src/words/format';
 import { isOrder, orderWaits } from '../../../../ui/src/words/orders';
 import { mainAction } from './presentation';
 import type { AppView, ComputerView, Run } from './view';
@@ -21,9 +21,11 @@ const resting = (end: number | undefined, now: number): Standing => ({
 
 /** `오늘 08:12`, `어제 23:40`, `1월 3일 07:20`. */
 function lastSeen(at: number, now: number) {
-  const when = new Date(at);
-  const day = shortDate(when, new Date(now));
-  return /^\D/.test(day) ? `${day} ${dayAndTime(when).split(' ').at(-1)}` : dayAndTime(when);
+  const [when, today] = [new Date(at), new Date(now)];
+  const time = dayAndTime(when).split(' ').at(-1);
+  const days = [0, 1].map((back) => date(new Date(today.getFullYear(), today.getMonth(), today.getDate() - back)));
+  if (days.includes(date(when))) return `${shortDate(when, today)} ${time}`;
+  return when.getFullYear() === today.getFullYear() ? dayAndTime(when) : `${date(when)} ${time}`;
 }
 
 /** How work stands that the server knows and that does not go on. One from a newer server only stands still. */

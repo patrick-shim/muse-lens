@@ -14,6 +14,7 @@ export { PHOTO_CHOICES };
 /** Why a wait with a known end waits, in brackets behind that time. */
 const RESTS = inEachLanguage<Partial<Record<Situation, string>>>(() => ({
   too_many_requests: say('protecting the account, because Instagram refused requests'),
+  refused_elsewhere: say('protecting the account, because another computer was refused'),
   pace_day_lowered: say('resting, because the limit of the day is used up'),
   pace: say('protecting the account'),
   pace_day: say('resting, because the limit of the day is used up'),

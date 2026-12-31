@@ -1,7 +1,8 @@
 // A small file of JSON that the app keeps for itself. The app starts whatever became of it:
 // a file that cannot be read is put aside, and the one before it is taken instead.
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { basename, dirname } from 'node:path';
+import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { putAside } from '../../host/base/put-aside';
 
 export type Fields = Record<string, unknown>;
 export const isFields = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -124,23 +125,5 @@ function write(path: string, value: unknown): unknown {
     return null;
   } catch (error) {
     return error;
-  }
-}
-
-const MOST_BROKEN = 9;
-
-/**
- * Never over one from before: it may hold what somebody still needs. Only on a disk that breaks
- * them again and again the last one is replaced. Gives back its name.
- */
-function putAside(file: string): string | undefined {
-  let to = `${file}.broken`;
-  for (let number = 2; existsSync(to) && number <= MOST_BROKEN; number += 1) to = `${file}.broken-${number}`;
-  try {
-    renameSync(file, to);
-    return basename(to);
-  } catch (error) {
-    console.error('Not moved', error);
-    return undefined;
   }
 }

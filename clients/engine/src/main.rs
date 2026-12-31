@@ -234,6 +234,7 @@ async fn execute(
                     campaign: args.campaign,
                     expected_job: args.expected_job,
                     same_profile: args.same_profile,
+                    asked: args.asked,
                 },
                 config.agent_name.as_deref(),
                 cancel,
@@ -253,6 +254,7 @@ async fn execute(
                         .expected_job
                         .ok_or_else(|| Error::new(Kind::Protocol))?,
                 },
+                args.asked,
                 config.agent_name.as_deref(),
                 cancel,
             )

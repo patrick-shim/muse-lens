@@ -42,7 +42,7 @@ test('work that is taken up by itself says nothing about whose it is, and the qu
   // The button of the screen, and `muselens app resume`, are the answer.
   assert.equal((await backend.command({ type: 'resume' })).ok, true);
   await settle();
-  assert.deepEqual(runs().slice(1), [{ ...work, sameProfile: job.profile_username }]);
+  assert.deepEqual(runs().slice(1), [{ ...work, asked: true, sameProfile: job.profile_username }]);
 });
 
 test('no other way to go on answers the question', async (t) => {
@@ -51,7 +51,7 @@ test('no other way to go on answers the question', async (t) => {
   await settle();
   await backend.collectAll();
   await settle();
-  assert.deepEqual(runs(), [work, work, work]);
+  assert.deepEqual(runs(), [work, { ...work, asked: true }, { ...work, asked: true }]);
   assert.equal(backend.view().run.situation, 'profile_replaced');
 });
 
@@ -71,23 +71,24 @@ test('in a run over all the answer names the profile that was asked about', asyn
   backend.publish(controller.state);
   await backend.command({ type: 'resume' });
   await settle();
-  assert.deepEqual(runs(), [{ campaignId: job.campaign_id }, { campaignId: job.campaign_id, sameProfile: 'sample.one' }]);
+  assert.deepEqual(runs(), [{ campaignId: job.campaign_id }, { campaignId: job.campaign_id, asked: true, sameProfile: 'sample.one' }]);
 });
 
 test('the word reaches the engine, and what goes on by itself cannot have it', async () => {
   const world = await fixture({ current: recovery, runResults: [{ fixtureEnds: 'profile_replaced' }, null] });
   try {
     await world.refresh();
-    for (const request of [{ type: 'resume' }, { type: 'resume', sameProfile: 'alpha_profile' }]) {
+    for (const request of [{ type: 'resume' }, { type: 'resume', asked: true, sameProfile: 'alpha_profile' }]) {
       assert.equal((await world.controller.execute(request)).ok, true);
       await settled(world.controller);
     }
     const [first, second] = await world.runArguments();
-    assert.equal(first.includes('--same-profile'), false);
-    assert.deepEqual(second.slice(-2), ['--same-profile', 'alpha_profile']);
+    assert.deepEqual(['--same-profile', '--asked-by'].filter((word) => first.includes(word)), []);
+    assert.deepEqual(second.slice(-4), ['--same-profile', 'alpha_profile', '--asked-by', 'owner']);
   } finally {
     await world.close();
   }
   for (const sameProfile of [undefined, 7, 'Not A Name']) assert.throws(() => parseCommand({ type: 'resume', sameProfile }));
   assert.throws(() => parseCommand({ type: 'start', sameProfile: 'alpha_profile' }));
+  for (const type of ['start', 'resume']) assert.throws(() => parseCommand({ type, asked: false }));
 });

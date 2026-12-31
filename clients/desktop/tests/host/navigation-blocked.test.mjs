@@ -14,6 +14,10 @@ function httpRateLimit({ result }) {
     focused: false,
     focusEvents: 0,
   });
+  const { 'fr fr': french, 'zh-Hant fr': other, ...unclear } = result.languages;
+  assert.deepEqual([french, other], ['language', 'language']);
+  assert.deepEqual([...new Set(Object.values(unclear))], ['ok']);
+  assert.equal(Object.keys(unclear).length, 10);
   assert.equal(result.deniedRequests, 0);
 }
 function networkRateLimit({ loopbackRequests, result }) {

@@ -102,6 +102,16 @@
       }
     }
   } catch (_) {}
+  // Only when the page names another language and its own buttons bear it out. When either is
+  // unclear, as on a page that is still being drawn, it says nothing.
+  function inAnotherLanguage() {
+    const named = (document.documentElement?.lang || '').trim();
+    if (!/^[a-z]{2,3}(?:[-_]|$)/i.test(named) || /^(?:en|ko)(?:[-_]|$)/i.test(named)) return false;
+    const labels = Array.from(document.querySelectorAll('svg[aria-label], button[aria-label], [role="button"][aria-label]'))
+      .filter(visible).map(el => (el.getAttribute('aria-label') || '').trim()).filter(Boolean);
+    return labels.length >= 3 &&
+      !labels.some(label => /[가-힣]|^(?:search|settings|notifications|new post|next|go back|close|like|comment|save|share|more options)$/i.test(label));
+  }
   let state = 'ok', reason = '';
   if (login || loginWall) { state = 'login'; reason = login ? 'login' : 'login_notice'; }
   else if (challengePath || verification) { state = 'challenge'; reason = challengePath ? 'challenge_path' : 'verification_notice'; }
@@ -109,6 +119,9 @@
     state = 'rate_limited';
     reason = rateLimitedResponse ? 'rate_limit_response' : rateLimited ? 'rate_limit_notice' : 'rate_limit_unclear';
   }
+  // The notices above and the button to the next slide are known by their English and Korean words.
+  // In another language a carousel would look like one photo.
+  else if (origin && inAnotherLanguage()) { state = 'language'; reason = 'page_language'; }
   return JSON.stringify({
     ready: document.readyState,
     origin,

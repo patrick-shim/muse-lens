@@ -3,6 +3,13 @@ import type { Command } from '../base/contracts';
 import { ClientFault, exact, object, safeText, username, uuid } from '../base/protocol';
 import type { HostSystem } from '../base/system';
 
+/** The owner's word that they want it just now. */
+function asked(c: Record<string, unknown>): string[] {
+  if (!('asked' in c)) return [];
+  if (c['asked'] !== true) throw new ClientFault('protocol');
+  return ['asked'];
+}
+
 export function command(value: unknown, captions: HostSystem['captionCommand']): Command {
   const c = object(value),
     type = c['type'];
@@ -11,7 +18,6 @@ export function command(value: unknown, captions: HostSystem['captionCommand']):
     [
       'refresh-profiles',
       'check-connection',
-      'start',
       'stop',
       'stop-enroll',
       'save-current',
@@ -20,16 +26,17 @@ export function command(value: unknown, captions: HostSystem['captionCommand']):
   )
     exact(c, ['type']);
   else if (type === 'resume') {
-    exact(c, 'sameProfile' in c ? ['type', 'sameProfile'] : ['type']);
+    exact(c, ['type', ...asked(c), ...('sameProfile' in c ? ['sameProfile'] : [])]);
     if ('sameProfile' in c && !username(c['sameProfile'])) throw new ClientFault('configuration');
-  } else if (type === 'select-profile') {
+  } else if (type === 'start') exact(c, ['type', ...asked(c)]);
+  else if (type === 'select-profile') {
     exact(c, ['type', 'username']);
     if (!username(c['username'])) throw new ClientFault('configuration');
   } else if (type === 'set-mode') {
     exact(c, ['type', 'mode']);
     if (c['mode'] !== 'one' && c['mode'] !== 'all') throw new ClientFault('protocol');
   } else if (type === 'retry') {
-    exact(c, ['type', 'campaignId', 'jobId']);
+    exact(c, ['type', ...asked(c), 'campaignId', 'jobId']);
     if (!uuid(c['campaignId']) || !uuid(c['jobId'])) throw new ClientFault('protocol');
   } else if (type === 'restore') {
     exact(c, ['type', 'campaignId']);

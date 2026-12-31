@@ -129,7 +129,10 @@ test('another version is no change, and everything beside its number is one', ()
     const left = plainly(file, text);
     if (left !== text) met += 1;
     const packed = (version) => version.split('.').map(Number).join('.');
-    const own = file.endsWith('lock.json') ? left.slice(0, left.indexOf('"node_modules/')) : left;
+    // A package of somebody else may have the same number.
+    const own = file.endsWith('lock.json') ? left.slice(0, left.indexOf('"node_modules/'))
+      : file.endsWith('Cargo.lock') ? left.split('[[package]]').filter((one) => one.includes('name = "muselens-')).join('') : left;
+    assert.ok(own, file);
     for (const { version } of [client, served]) for (const one of [version, `"${packed(version)}"`]) assert.ok(!own.includes(one), `${file}: ${one}`);
     // What stands around the numbers stays, and so does the version of a package of somebody else.
     if (file.endsWith('Cargo.lock')) assert.match(left, /name = "serde"\nversion = "\d/);

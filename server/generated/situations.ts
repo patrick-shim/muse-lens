@@ -16,6 +16,7 @@ export type Words = {
 export type Situation =
   | 'too_many_requests'
   | 'too_many_requests_open'
+  | 'refused_elsewhere'
   | 'pace'
   | 'pace_day'
   | 'pace_day_lowered'
@@ -35,6 +36,7 @@ export type Situation =
   | 'sign_in'
   | 'other_login'
   | 'check_screen'
+  | 'page_language'
   | 'restricted'
   | 'gave_up'
   | 'rate_limit_stopped'
@@ -339,6 +341,12 @@ export const SITUATIONS: Record<Situation, Words> = {
     "tone": "bad",
     "youCan": "Open the app again and press Continue to go on where it stopped."
   },
+  "page_language": {
+    "doing": "In it, photos of a post could be missed. So the app stopped, and everything collected is safe.",
+    "title": "Instagram is in a language that the app cannot read",
+    "tone": "bad",
+    "youCan": "Set the language of the Instagram page to English or Korean, then press Continue."
+  },
   "paused": {
     "doing": "Everything collected is safe.",
     "title": "Collecting is paused",
@@ -386,6 +394,12 @@ export const SITUATIONS: Record<Situation, Words> = {
     "title": "Instagram is refusing requests for now",
     "tone": "bad",
     "youCan": "Leave it for a few hours, then press Continue."
+  },
+  "refused_elsewhere": {
+    "doing": "Instagram refused requests of another computer. All computers rest now to protect the account. It continues by itself {when}.",
+    "title": "Another computer was refused, so this one rests too",
+    "tone": "warn",
+    "youCan": "Nothing is wrong with this computer. The limits count for all computers together, so another profile does not change it."
   },
   "rest": {
     "doing": "It continues by itself {when}.",
@@ -1490,6 +1504,7 @@ export const TOLD_AFTER: Partial<Record<Situation, number>> = {
   "other_login": 0,
   "page_changed": 0,
   "page_ended": 0,
+  "page_language": 0,
   "posts_unread": 0,
   "problem": 0,
   "profile_gone": 0,

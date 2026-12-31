@@ -310,7 +310,7 @@ test('motion shows work, stops with the work and with reduced motion', async (t)
   const animations = (page) => page.evaluate(() => document.getAnimations().length);
   const page = await open(t, 'collect');
   assert.ok((await animations(page)) > 0);
-  const photo = page.locator('.sui-flow-photo').first();
+  const photo = page.locator('.sui-flow-photo[data-photo]').first();
   const before = (await photo.boundingBox()).x;
   await page.locator('#step').click();
   await page.waitForTimeout(700);

@@ -42,10 +42,13 @@ fn evening() -> LoginPace {
     let mut pace = LoginPace::new(korea(-40));
     let told = pace.slow_down(korea(-40), (id, Uuid::new_v4()), 0, None, false);
     assert!(!told.granted && korea(-40) + 8 * HOUR < korea(8));
-    for post in 0..75 {
-        // Hours apart from each other, as the limit of an hour wants it.
-        let at = korea([8, 10, 13][post / 25]) + (post % 25) as i64 * 2 * MINUTE;
-        assert!(ask(&mut pace, at, id, Wanted::Action).granted);
+    for hour in [8, 10, 13] {
+        let opened = Report {
+            by_hand: 25,
+            ..Report::default()
+        };
+        let question = (id, Uuid::new_v4());
+        pace.ask(korea(hour), question, Wanted::Nothing, false, opened);
     }
     let mut lists = Counted::new();
     for (from, many) in [(-6, 22), (8, 40), (13, 60)] {
@@ -64,6 +67,13 @@ fn evening() -> LoginPace {
     pace.with(Speed::Normal, hours, lists)
 }
 impl Computer {
+    /// All that wait for the next post ask in the same second. Whose question comes first is
+    /// chance.
+    fn chance(&self) -> u64 {
+        let mixed =
+            (self.at as u64 ^ (self.id.as_u128() as u64) << 40).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        (mixed ^ mixed >> 32).wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 32
+    }
     fn goes_on(&mut self, pace: &mut LoginPace) {
         let now = self.at;
         match self.doing {
@@ -136,7 +146,9 @@ fn three_computers_all_get_on_with_what_a_429_leaves_of_a_day() {
                 doing: Doing::Begins,
             })
             .collect();
-        while let Some(next) = computers.iter_mut().min_by_key(|one| one.at)
+        while let Some(next) = computers
+            .iter_mut()
+            .min_by_key(|one| (one.at, one.chance()))
             && next.at < korea(18) + 5 * DAY
         {
             next.goes_on(&mut pace);
@@ -144,9 +156,9 @@ fn three_computers_all_get_on_with_what_a_429_leaves_of_a_day() {
         let done: Vec<_> = (computers.iter().zip(profiles))
             .map(|(one, (before, _))| one.opened - before)
             .collect();
-        // A day has 125 posts for all of them. The first evening has only a part of its lists, and
-        // three lists of 700 known posts need more than a day's lists for one look at each.
-        assert!(done.iter().sum::<usize>() >= 7 * 125 / 2, "{done:?}");
+        // A day has 125 posts for all of them, of which its eight hours allow about 118. The first
+        // evening has only a part of its lists, and three lists of 700 known posts need more than a day's lists for one look at each.
+        assert!(done.iter().sum::<usize>() >= 7 * 118 / 2, "{done:?}");
         assert!(done.iter().all(|posts| *posts >= 72), "{done:?}");
     }
 }

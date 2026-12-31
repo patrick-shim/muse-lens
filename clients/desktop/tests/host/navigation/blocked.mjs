@@ -366,6 +366,17 @@ export async function httpRateLimit(world) {
     empty: true,
     timing: { count: 1, status: 200, numeric: true, routeMatches: true },
   });
+  result.stage = 'language-of-the-page';
+  // It takes the name of another language and buttons in it. A page where either is unclear is as before.
+  const words = { ko: ['홈', '검색', '좋아요'], en: ['Home', 'Search', 'Like'], fr: ['Accueil', 'Rechercher', 'J’aime'], none: [], few: ['Accueil'] };
+  result.languages = {};
+  for (const [lang, shown] of [['', 'fr'], ['en', 'en'], ['en-GB', 'fr'], ['KO', 'ko'], ['ko-KR', 'fr'], ['fr', 'fr'], ['zh-Hant', 'fr'], ['fr', 'ko'], ['de', 'en'], ['fr', 'none'], ['fr', 'few'], ['?', 'fr']]) {
+    const buttons = words[shown].map((word) => `<button aria-label="${word}" style="width:9px;height:9px"></button>`).join('');
+    const script = `document.documentElement.lang=${JSON.stringify(lang)};document.body.innerHTML=${JSON.stringify(buttons)};'set'`;
+    assert.equal(await invoke('evaluate', { script }), 'set');
+    result.languages[`${lang} ${shown}`] = (await observe(post)).state;
+  }
+  assert.equal(await invoke('evaluate', { script: "document.documentElement.lang='';document.body.innerHTML='';'set'" }), 'set');
   result.stage = 'empty-http429-status';
   assert.equal(await invoke('navigate', { url: nextPost }), 'started');
   await until(

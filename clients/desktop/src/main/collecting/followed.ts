@@ -70,8 +70,9 @@ export class Followed {
     if (running && run.progress && this.now) {
       const reached = reachedNow(run.progress, this.now.reached);
       this.now.reached = reached;
-      // The speed counts only the posts beyond the ones that were done before.
-      this.#photos.posts(Math.max(0, reached.done - run.progress.history_terminal));
+      // The speed counts only the posts beyond the ones that were done before. How many these are
+      // is known with the list.
+      if (run.progress.scope_total !== null) this.#photos.posts(Math.max(0, reached.done - run.progress.history_terminal));
       this.touched();
     }
     if (running !== (this.counting !== undefined)) this.count(running);

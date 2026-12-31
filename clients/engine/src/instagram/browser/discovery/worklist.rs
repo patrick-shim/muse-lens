@@ -81,12 +81,15 @@ pub(super) async fn read_worklist(
             || page.history_terminal_count > page.scope_total
             || page.unresolved_count < 0
             || page.unresolved_count > page.scope_total - page.history_terminal_count
-            || page.coverage_closed != coverage_closed
             || (page.coverage_closed && page.unresolved_count != 0)
             || page.ownership_skipped_count.is_none()
             || page.acquisition_skipped_count.is_none()
         {
             return Err(Error::new(Kind::Protocol));
+        }
+        // A list that this very run read to its end is not as the claim said. A new claim knows it.
+        if page.coverage_closed != coverage_closed {
+            return Err(Error::new(Kind::Protocol).at_operation("job.worklist"));
         }
         let current = (
             page.scope_total,
@@ -174,6 +177,7 @@ pub(super) async fn read_worklist(
     let mut membership_skip_candidates = Vec::new();
     let mut ownership_skipped = Vec::new();
     let mut acquisition_skipped = Vec::new();
+    let mut finished = Vec::new();
     for post in posts {
         if post.acquisition_skipped == Some(true) {
             let skipped = AcquisitionSkip {
@@ -186,6 +190,9 @@ pub(super) async fn read_worklist(
         } else if post.ownership_skipped == Some(true) {
             ownership_skipped.push(post.shortcode);
         } else if post.membership_state == MembershipState::Verified {
+            if post.finished == Some(true) {
+                finished.push(post.shortcode.clone());
+            }
             shortcodes.push(post.shortcode);
         } else if reached_end {
             membership_skip_candidates.push(post.shortcode);
@@ -200,6 +207,7 @@ pub(super) async fn read_worklist(
         membership_skip_candidates,
         ownership_skipped,
         acquisition_skipped,
+        finished,
         scope_total,
         shown_total: 0,
         history_terminal,
@@ -217,6 +225,7 @@ pub(super) async fn publish_worklist(work: &Discovery, pipe: &NativePipe) -> Res
         unresolved_count: work.unresolved_count,
         ownership_skipped: &work.ownership_skipped,
         acquisition_skipped: &work.acquisition_skipped,
+        finished: &work.finished,
     })
     .await?;
     pipe.trace("discovery","end","info",json!({}),json!({"phase":"response","scope_total":work.scope_total,"history_terminal":work.history_terminal,"reached_end":work.reached_end,"coverage_closed":work.coverage_closed,"unresolved_count":work.unresolved_count,"outcome":if work.coverage_closed {"accepted"} else {"incomplete"}}),None);

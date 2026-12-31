@@ -53,6 +53,12 @@ const MOST_LOADS: i64 = 10_000;
 const REPORT_PATIENCE: Duration = Duration::from_secs(45);
 /// How often a long wait or one for a limit looks for a reason to end early.
 const LOOK_AGAIN: Duration = Duration::from_secs(30);
+/// How often a long wait down a list asks for the list again, as it may end early.
+const ASK_AGAIN: Duration = Duration::from_secs(60);
+/// Ends of a wait so close together are the same one.
+const SAME_END: Duration = Duration::from_secs(10);
+/// The time between two posts of an hour is no news, also at the slowest pace.
+const BETWEEN_POSTS: u64 = 10 * 60;
 /// So soon a rest between two posts ends when the app wants to be replaced.
 const HEARS_THE_APP: Duration = Duration::from_secs(5);
 /// A permit that is almost over when its answer comes is not used.
@@ -89,6 +95,17 @@ impl Question {
     }
 }
 
+/// Who began a run.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Begun {
+    /// The owner, just now.
+    Asked,
+    /// The app, after a wait and for the same login.
+    Resumed,
+    /// The app, for example on the day of a set of profiles or after it was opened again.
+    Unasked,
+}
+
 pub struct Pace {
     server: Box<dyn Server>,
     host: Arc<dyn Host>,
@@ -100,6 +117,8 @@ pub struct Pace {
     /// The login that this run began with. Another one goes on only when the owner says so.
     began: Mutex<Option<String>>,
     live: Mutex<Live>,
+    /// The end of the wait that the owner was told last.
+    told: Mutex<Option<(WaitReason, Instant)>>,
     /// When a page last asked to try again later without a reason.
     unclear: Mutex<Option<Instant>>,
     /// Without the time between two actions.
@@ -135,6 +154,7 @@ impl Pace {
                 factor: 1,
                 rest: None,
             }),
+            told: Mutex::new(None),
             unclear: Mutex::new(None),
             #[cfg(all(test, unix))]
             hurried: false,
@@ -175,10 +195,11 @@ impl Pace {
     }
 
     /// Before the first claim of a run. A run that the app resumed by itself never goes
-    /// on for another login, and never after the last automatic resume.
+    /// on for another login, and only one that the owner asked for goes on after the last
+    /// automatic resume.
     pub(crate) async fn start(
         &self,
-        automatic: bool,
+        begun: Begun,
         has_job: bool,
         cancel: &Cancellation,
     ) -> Result<()> {
@@ -189,7 +210,7 @@ impl Pace {
             // A wait from before 0.00.91. No other login was ever used here.
             None => stored.logins.len() == 1,
         };
-        if automatic && !same {
+        if begun == Begun::Resumed && !same {
             return Err(Error::new(Kind::OtherLogin));
         }
         *locked(&self.began) = Some(login.mark.clone());
@@ -202,7 +223,8 @@ impl Pace {
             )
             .await?;
         let known = stored.logins.entry(login.mark.clone()).or_default();
-        if !automatic && is_stopped(&answer) && known.stopped_shown == Some(answer.round) {
+        if begun == Begun::Asked && is_stopped(&answer) && known.stopped_shown == Some(answer.round)
+        {
             // The owner started this run after the app had said that nothing continues.
             let key = Uuid::new_v4();
             (answer, sent) = self
@@ -261,6 +283,7 @@ impl Pace {
         loop {
             let (answer, sent) = self.ask(wants, gentler, cancel).await?;
             if answer.granted {
+                *locked(&self.told) = None;
                 let until = answer
                     .use_within_seconds
                     .map(|seconds| Until::since(sent, seconds))

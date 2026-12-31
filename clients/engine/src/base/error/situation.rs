@@ -84,6 +84,7 @@ impl Error {
             Kind::ProfileReplaced => Situation::ProfileReplaced,
             Kind::Login => Situation::SignIn,
             Kind::OtherLogin => Situation::OtherLogin,
+            Kind::PageLanguage => Situation::PageLanguage,
             Kind::Restriction => Situation::CheckScreen,
             Kind::RateLimited => Situation::RateLimitStopped,
             Kind::ServerUpdate | Kind::AppUpdate => Situation::Updating,

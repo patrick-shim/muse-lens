@@ -551,9 +551,6 @@ pub async fn waiting_computers(pool: &PgPool) -> Result<Vec<(Uuid, (Wait, Option
     let pace = kept.pace.with(speed, hours, Counted::new());
     Ok(pace
         .asked(now)
-        .filter_map(|(computer, _, wait)| {
-            let wait = wait?;
-            Some((computer, (wait, pace.limited(&wait, now))))
-        })
+        .filter_map(|(computer, _, wait)| Some((computer, pace.told(wait?, now))))
         .collect())
 }

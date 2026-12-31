@@ -9,6 +9,9 @@ const DAY = 86_400_000;
 const FELT = 8 * DAY;
 const BLOCKED: readonly Run['situation'][] = ['too_many_requests', 'pace_day_lowered', 'rate_limit_stopped', 'gave_up'];
 
+/** What a wait may be told as while the account is refused, though that is the reason. */
+const HIDES: readonly Run['situation'][] = ['too_many_requests', 'pace', 'pace_day', 'pace_day_lowered'];
+
 const SOON = 5 * 60_000;
 
 type Shown = Pick<AppView, 'run' | 'speed'>;
@@ -64,6 +67,9 @@ export function showRefusal({ run, speed }: Shown, refused: HostState['refused']
   // refusal of this computer its limits are lower for sure.
   const felt = speed?.lowered?.refused || (refused?.source === 'page' && age < DAY);
   if (run.situation === 'pace_day' && felt) run.situation = 'pace_day_lowered';
+  // One refusal makes all computers wait. Only the refused one knows what it was answered.
+  if (run.state === 'waiting' && Date.parse(speed?.refused_until ?? '') > now && HIDES.includes(run.situation))
+    run.situation = refused && (age < DAY || (refused.retryAfterAt ?? 0) > now) ? 'too_many_requests' : 'refused_elsewhere';
   // The hours of rest do not hide that Instagram also refused.
   if (!refused || age > FELT || !(BLOCKED.includes(run.situation) || (run.situation === 'hours' && felt) || run.pause?.situation === 'too_many_requests')) return;
   const { at, source, said, retryAfterAt } = refused;

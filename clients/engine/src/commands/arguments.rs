@@ -14,6 +14,8 @@ pub(crate) struct Arguments {
     pub(crate) expected_campaign: Option<Uuid>,
     pub(crate) expected_job: Option<Uuid>,
     pub(crate) same_profile: Option<String>,
+    /// The owner asked for this run just now.
+    pub(crate) asked: bool,
 }
 pub(crate) fn arguments() -> Result<Arguments> {
     parse_arguments(std::env::args().skip(1))
@@ -43,6 +45,7 @@ pub(crate) fn parse_arguments(mut input: impl Iterator<Item = String>) -> Result
         expected_campaign: None,
         expected_job: None,
         same_profile: None,
+        asked: false,
     };
     while let Some(key) = input.next() {
         let value = input.next().ok_or_else(|| Error::new(Kind::Protocol))?;
@@ -65,6 +68,7 @@ pub(crate) fn parse_arguments(mut input: impl Iterator<Item = String>) -> Result
             "--expected-job-id" if a.expected_job.is_none() => {
                 a.expected_job = Some(retry_id(&value)?);
             }
+            "--asked-by" if value == "owner" && !a.asked => a.asked = true,
             _ => return Err(Error::new(Kind::Protocol)),
         }
     }
@@ -77,6 +81,7 @@ pub(crate) fn parse_arguments(mut input: impl Iterator<Item = String>) -> Result
                 || a.expected_job.is_some() && a.campaign.is_none_or(|id| id.is_nil()))
         // It is the owner's word about work that was stopped, so nothing that goes on by itself has it.
         || a.same_profile.is_some() && (!run || a.campaign.is_none() || a.expected_job.is_some())
+        || a.asked && a.mode != "retry" && (!run || a.expected_job.is_some())
         || a.mode == "retry" && (a.expected_campaign.is_none() || a.expected_job.is_none())
         || movement && a.expected_campaign.is_none()
         || !movement
@@ -237,6 +242,13 @@ mod tests {
         assert!(parse(&[&valid[..3], &word].concat()).is_err());
         assert!(parse(&[&["profiles"], &valid[1..3], &word].concat()).is_err());
         assert!(parse(&[&valid[..5], &["--same-profile", "Not A Name"]].concat()).is_err());
+        // Without that word nobody asked for it.
+        let asked = ["--asked-by", "owner"];
+        assert!(!parse(&valid[..5]).unwrap().asked);
+        assert!(parse(&[&valid[..5], &asked].concat()).unwrap().asked);
+        assert!(parse(&[&valid[..], &asked].concat()).is_err());
+        assert!(parse(&[&["profiles"], &valid[1..3], &asked].concat()).is_err());
+        assert!(parse(&[&valid[..5], &["--asked-by", "app"]].concat()).is_err());
     }
     #[test]
     fn moving_a_run_requires_exact_campaign_and_optional_exact_job_without_run_overrides() {

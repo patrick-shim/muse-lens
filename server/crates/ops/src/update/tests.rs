@@ -635,6 +635,32 @@ async fn a_failed_backup_is_not_repeated_in_every_pass() {
     assert_eq!(world.log(), ["load 161"]);
 }
 
+#[tokio::test]
+async fn a_trouble_before_the_replacement_is_over_once_that_step_worked() {
+    for (database, broken, problem) in [
+        (OLD, "backup", UpdateProblem::BackupFailed),
+        (OLD, "load 161", UpdateProblem::NotFitting),
+        (NEW, "load 161", UpdateProblem::NotFitting),
+    ] {
+        let world = World::new();
+        world.publish(161, database);
+        world.shelf().prepare().unwrap();
+        world.shelf().agree(161).unwrap();
+        world.breaks(&[broken]);
+        assert_eq!(world.pass().await.problem, Some(problem), "{broken}");
+        let mut memory = world.memory();
+        if let Some(prepared) = &mut memory.prepared {
+            prepared.at -= chrono::Duration::hours(BACKUP_AGAIN_HOURS);
+        }
+        memory.save(&world.home.path().join("updates")).unwrap();
+        world.breaks(&[]);
+        world.machine().busy = true;
+        let status = world.pass().await;
+        assert_eq!(status.state, UpdateState::WaitingForWork, "{broken}");
+        assert_eq!(status.problem, None, "{database} {broken}");
+    }
+}
+
 /// The machine lost power at any point of the replacement.
 #[tokio::test]
 async fn a_cut_off_replacement_is_put_right() {

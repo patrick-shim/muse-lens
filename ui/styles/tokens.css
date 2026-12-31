@@ -184,19 +184,14 @@
   --sweep: 1.4s;
   --scan-time: 1.5s;
   --turning: 1.6s;
-  /* A photo on its way. It bursts once it has fallen, and why comes when it is gone. */
-  --travel: 1.5s;
+  /* A photo that has arrived. It bursts once it has fallen, and why comes when it is gone. */
   --settle: 0.7s;
-  --lean: 0.9s;
-  --rise-time: 0.95s;
-  --fall-times: 0.9s, 0.55s, 0.55s, 0.5s, 0.3s;
-  --fall-delays: 0s, 0.5s, 0.5s, 0.5s, 0.5s;
+  --fall-time: 0.55s;
   --burst: 1.55s;
-  --burst-wait: 1.05s;
+  --burst-wait: 0.55s;
   --why-time: 2.1s;
-  --why-wait: 1.95s;
+  --why-wait: 1.45s;
   --ring-time: 0.7s;
-  --ease-travel: cubic-bezier(0.45, 0.1, 0.3, 1);
   --ease-fall: cubic-bezier(0.5, 0, 0.8, 0.6);
   --ease-burst: cubic-bezier(0.1, 0.75, 0.35, 1);
 }

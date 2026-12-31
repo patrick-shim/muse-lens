@@ -47,6 +47,7 @@ async fn finite_scope_open_coverage_cannot_seal_even_after_verified_work() {
         membership_skip_candidates: Vec::new(),
         ownership_skipped: Vec::new(),
         acquisition_skipped: Vec::new(),
+        finished: Vec::new(),
         reached_end: true,
         scope_total: 1,
         shown_total: 0,
@@ -545,6 +546,7 @@ async fn membership_ignores_visit_missing_registered_members_and_close_all_433_w
             unresolved_count: 28,
             ownership_skipped: &[],
             acquisition_skipped: &earlier,
+            finished: &[],
         })
         .await
         .unwrap();
@@ -554,6 +556,7 @@ async fn membership_ignores_visit_missing_registered_members_and_close_all_433_w
         membership_skip_candidates: codes.clone(),
         ownership_skipped: Vec::new(),
         acquisition_skipped: earlier.to_vec(),
+        finished: Vec::new(),
         scope_total: 433,
         shown_total: 0,
         history_terminal: 0,
@@ -624,6 +627,7 @@ async fn membership_ignores_visit_missing_registered_members_and_close_all_433_w
             unresolved_count: 0,
             ownership_skipped: &[],
             acquisition_skipped: &discovered.acquisition_skipped,
+            finished: &[],
         })
         .await
         .unwrap();
@@ -890,6 +894,7 @@ async fn acquisition_skips_continue_past_six_media_failures_and_close_the_origin
             unresolved_count: 0,
             ownership_skipped: &[],
             acquisition_skipped: &[],
+            finished: &[],
         })
         .await
         .unwrap();
@@ -899,6 +904,7 @@ async fn acquisition_skips_continue_past_six_media_failures_and_close_the_origin
         membership_skip_candidates: Vec::new(),
         ownership_skipped: Vec::new(),
         acquisition_skipped: Vec::new(),
+        finished: Vec::new(),
         scope_total: 6,
         shown_total: 0,
         history_terminal: 0,

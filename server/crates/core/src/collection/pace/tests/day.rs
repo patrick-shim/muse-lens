@@ -1,6 +1,5 @@
 //! How a day is shared between the owner's hours, and counted anew.
 use super::*;
-use crate::base::hours::Window;
 
 /// Opens what it may, and tells how many those were and when the next one is due.
 fn opened(pace: &mut LoginPace, from: i64, to: i64) -> (i64, i64) {
@@ -13,7 +12,7 @@ fn opened(pace: &mut LoginPace, from: i64, to: i64) -> (i64, i64) {
     (opened, now)
 }
 fn at(speed: Speed) -> LoginPace {
-    LoginPace::new(korea(0)).with(speed, Hours::default(), Counted::new())
+    LoginPace::new(korea(0)).with(speed, long_hours(), Counted::new())
 }
 #[test]
 fn the_morning_gets_two_fifths_of_the_day_and_the_evening_the_rest() {
@@ -23,25 +22,21 @@ fn the_morning_gets_two_fifths_of_the_day_and_the_evening_the_rest() {
         (Speed::Fast, 400, 1_000),
     ] {
         let mut pace = at(speed);
-        let done = opened(&mut pace, korea(10), korea(13));
-        assert_eq!(done, (morning, korea(17)), "{speed:?}");
-        let (evening, next) = opened(&mut pace, korea(17), korea(22));
+        let done = opened(&mut pace, korea(6), korea(12));
+        assert_eq!(done, (morning, korea(13)), "{speed:?}");
+        let (evening, next) = opened(&mut pace, korea(13), korea(22));
         assert_eq!(evening, day - morning, "{speed:?}");
-        assert_eq!(next, korea(34) + GROUP + PERMIT_SECONDS);
+        assert_eq!(next, korea(30) + GROUP + PERMIT_SECONDS);
     }
 }
 #[test]
-fn the_highest_day_fits_into_eight_hours_without_a_faster_hour() {
+fn eight_hours_give_what_the_specs_tell() {
     let window = |from: i64, to: i64| Window {
         from: from * 60,
         to: to * 60,
     };
     let windows = vec![window(8, 10), window(13, 15), window(18, 22)];
-    for (speed, day) in [
-        (Speed::Slow, 300),
-        (Speed::Normal, 500),
-        (Speed::Fast, 1_000),
-    ] {
+    for (speed, day) in [(Speed::Slow, 280), (Speed::Normal, 440), (Speed::Fast, 648)] {
         let hours = Hours {
             windows: windows.clone(),
             ..Hours::default()
@@ -53,18 +48,53 @@ fn the_highest_day_fits_into_eight_hours_without_a_faster_hour() {
         }
         assert_eq!(done, day, "{speed:?}");
         let used = pace.used(korea(22));
-        assert!(used.busiest_hour.posts <= speed.stage().posts[1].1);
+        assert!(used.busiest_hour.posts <= speed.stage().posts[0].1);
+    }
+}
+/// Neither all at once nor with a long wait after it.
+#[test]
+fn the_posts_of_hours_come_evenly() {
+    for (speed, factor, apart) in [
+        (Speed::Normal, 1, 59),
+        (Speed::Fast, 1, 39),
+        (Speed::Normal, 4, 231),
+    ] {
+        let mut pace = at_factor(factor).with(speed, Hours::off(), Counted::new());
+        let (mut opened, mut now) = (Vec::new(), T);
+        while now < T + WORK {
+            let answer = act(&mut pace, now);
+            if answer.granted {
+                opened.push(now);
+            }
+            now = answer.wait.map_or(now + 5, |wait| wait.until.unwrap());
+        }
+        let hour = speed.stage().posts[1].1 / factor / 3;
+        assert!(
+            (hour - 2..=hour).contains(&(opened.len() as i64)),
+            "{speed:?} {factor}: {}",
+            opened.len()
+        );
+        for pair in opened.windows(2) {
+            assert!(
+                pair[1] - pair[0] <= apart + GROUP,
+                "{speed:?} {factor}: {pair:?}"
+            );
+        }
+        // Posts with many photos take longer than their part. What they left is there after them.
+        let later = T + 6 * HOUR;
+        let at_once = (POSTS_AT_ONCE / factor).max(1);
+        assert_eq!(burst(&mut pace, later).0, at_once);
     }
 }
 #[test]
 fn what_the_morning_left_is_there_in_the_evening() {
-    for (began, morning) in [(12, 100), (17, 0)] {
-        let mut pace = at(Speed::Normal);
-        let done = opened(&mut pace, korea(began), korea(13));
+    for (began, morning) in [(11, 35), (13, 0)] {
+        let mut pace = at(Speed::Slow);
+        let done = opened(&mut pace, korea(began), korea(12));
         assert_eq!(done.0, morning);
         assert_eq!(
-            opened(&mut pace, korea(17), korea(22)).0,
-            500 - morning,
+            opened(&mut pace, korea(13), korea(22)).0,
+            300 - morning,
             "{began}"
         );
     }
@@ -72,11 +102,11 @@ fn what_the_morning_left_is_there_in_the_evening() {
 #[test]
 fn a_day_that_is_counted_anew_keeps_the_hour_and_the_wait() {
     let mut pace = LoginPace::new(korea(0)).with(Speed::Slow, Hours::off(), Counted::new());
-    let (done, next) = opened(&mut pace, korea(0), korea(6));
+    let (done, next) = opened(&mut pace, korea(0), korea(9));
     assert_eq!(done, 300);
     assert_eq!(next, korea(24) + GROUP + PERMIT_SECONDS);
     // Everything of the day is there again, and nothing of the hour.
-    let now = korea(6);
+    let now = korea(9);
     let counted = pace.counting(now);
     assert_eq!((counted.opened.posts, counted.posts), (300, 300));
     let lists = pace.lists().clone();
@@ -89,7 +119,7 @@ fn a_day_that_is_counted_anew_keeps_the_hour_and_the_wait() {
     while act(&mut pace, now).granted {
         hour += 1;
     }
-    assert!(hour <= 60 - full && hour <= 15, "{hour} beside {full}");
+    assert!(hour <= 40 - full && hour <= 2, "{hour} beside {full}");
     // The wait after a 429 and the lowered limit stay.
     let mut pace = pace.with(Speed::Slow, Hours::off(), lists);
     pace.slow_down(now + 1, (MAC, Uuid::new_v4()), 0, None, false);
@@ -136,4 +166,79 @@ fn the_most_posts_of_an_hour_are_never_fewer_than_those_of_the_last() {
         };
     }
     assert_eq!(pace.used(after + 60).busiest_hour, used.busiest_hour);
+}
+#[test]
+fn the_day_is_set_aside_until_a_time_and_then_counts_what_was_opened() {
+    let free = Hours {
+        free_until: Some(korea(13)),
+        day_free_until: Some(korea(13)),
+        ..Hours::default()
+    };
+    let mut pace = with_hours(free.clone());
+    pace.speed = Speed::Normal;
+    let mut opened = Vec::new();
+    let mut now = korea(3);
+    while now < korea(13) {
+        let answer = act(&mut pace, now);
+        if answer.granted {
+            opened.push(now);
+        }
+        now = answer.wait.map_or(now + 5, |wait| wait.until.unwrap());
+    }
+    assert!(opened.len() > 500);
+    for at in &opened {
+        let within = |span| opened.iter().filter(move |t| (*at..at + span).contains(*t));
+        assert!(within(HOUR).count() <= 60 && within(3 * HOUR).count() <= 170);
+    }
+    // At 13 o'clock more than 500 were opened. Nothing is, before fewer are in 24 hours.
+    let asked = opened[opened.len() - 1] + 60;
+    assert!(asked < now);
+    let again = act(&mut pace, now).wait.unwrap().until.unwrap();
+    assert_eq!(again, korea(34));
+    assert!(!act(&mut pace, again - 1).granted);
+    assert!(act(&mut pace, again).granted);
+    let day = opened.iter().filter(|t| **t > again - DAY).count();
+    assert!(day < 500, "{day}");
+
+    // A login that was slowed down keeps the limit of the day.
+    let mut pace = with_hours(free);
+    let hand = Report {
+        by_hand: 600,
+        ..Report::default()
+    };
+    ask(&mut pace, korea(-1), Wanted::Nothing, hand);
+    assert!(act(&mut pace, korea(3)).granted);
+    let sign = Report {
+        sign: Some(pace.change),
+        ..Report::default()
+    };
+    assert!(!ask(&mut pace, korea(3) + 60, Wanted::Action, sign).granted);
+}
+#[test]
+fn chosen_profiles_leave_a_fifth_of_every_window_to_the_others() {
+    let mut pace = with_hours(long_hours());
+    let mut opened = Vec::new();
+    let mut now = korea(6);
+    // 400 of 1,000 posts are for the morning, and all of them until the evening ends.
+    for (end, most) in [(12, 320), (22, 800)] {
+        while now < korea(end) {
+            pace = pace
+                .clone()
+                .with_chosen(pace.of_chosen().clone(), true, now);
+            let answer = act(&mut pace, now);
+            if answer.granted {
+                opened.push(now);
+            }
+            now = answer.wait.map_or(now + 5, |wait| wait.until.unwrap());
+        }
+        assert_eq!((opened.len(), now > korea(end)), (most, true));
+        // Another computer still gets its part of the same window.
+        let limit = |chosen| {
+            let at = korea(end) - MINUTE;
+            let of_chosen = pace.of_chosen().clone();
+            let pace = pace.clone().with_chosen(of_chosen, chosen, at);
+            pace.day_until(false, at)
+        };
+        assert!(limit(true) >= Some(korea(end)) && limit(false).is_none());
+    }
 }

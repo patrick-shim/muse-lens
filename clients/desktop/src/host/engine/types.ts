@@ -70,6 +70,8 @@ export interface RunOptions {
   expectedJobId?: string;
   /** The owner's word that this profile still is of the same person. */
   sameProfile?: string;
+  /** The owner asked for this run just now. */
+  asked?: true;
   enrollmentCode?: string;
   agentName?: string;
 }

@@ -150,6 +150,26 @@ test('a caption is written by hand, and never over one that changed meanwhile', 
   await tiles(page).getByText('mine', { exact: true }).waitFor();
 });
 
+test('what a computer wrote while the owner typed is not replaced unseen', async (t) => {
+  const { page, gallery } = await open(t, '?view=today&photo=347');
+  await button(page, '다시 쓰기').click();
+  await page.getByText('새 캡션을 기다립니다').waitFor();
+  await button(page, '직접 수정').click();
+  const area = page.getByRole('textbox', { name: '새로 쓰는 캡션' });
+  await area.fill('mine');
+  const photo = gallery.photos.find((one) => one.id === 347);
+  photo.captions.unshift(gallery.write('of a computer', 'model'));
+  photo.request = undefined;
+  // The page finds it by itself.
+  await page.waitForFunction(() => document.querySelector('.gal-caption').textContent === 'of a computer');
+  await button(page, '저장').click();
+  await page.getByText('그사이 캡션이 바뀌었습니다').waitFor();
+  assert.equal(await area.inputValue(), 'mine');
+  await button(page, '저장').click();
+  await area.waitFor({ state: 'detached' });
+  assert.equal(await caption(page).innerText(), 'mine');
+});
+
 test('a new caption is asked for, called off, taken, and an earlier one brought back', async (t) => {
   const { page, gallery } = await open(t, '?view=today&photo=348');
   await button(page, '지금 캡션 유지').click();
@@ -184,6 +204,23 @@ test('new photos are told and wait until the owner wants to see them', async (t)
   }
   assert.equal(await tiles(page).count(), 40);
   await button(page, '새 사진 1장 보기').click();
+  await page.locator('#photo-350').waitFor();
+  assert.equal(await page.getByText('새 사진 1장 보기').count(), 0);
+});
+
+test('new photos are not offered any more once a list shows them', async (t) => {
+  const { page, server, gallery } = await open(t, '?view=today', DESKTOP);
+  await title(page, '오늘, 40장');
+  await page.clock.install();
+  gallery.photos.unshift({ ...gallery.photos[0], id: 350 });
+  server.state.progress.today.photos_saved += 1;
+  server.push({ kind: 'progress', id: 'job-0' });
+  for (let i = 0; i < 12; i++) {
+    await page.clock.runFor(4_000);
+    await page.waitForTimeout(50);
+  }
+  await button(page, '새 사진 1장 보기').waitFor();
+  await page.getByRole('link', { name: '전체', exact: true }).or(button(page, '전체')).first().click();
   await page.locator('#photo-350').waitFor();
   assert.equal(await page.getByText('새 사진 1장 보기').count(), 0);
 });
