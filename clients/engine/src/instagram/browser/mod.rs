@@ -24,7 +24,7 @@ use crate::{
         strict_json,
     },
     pace::{
-        pacing::{Action, FREE_SCROLLS, FREE_WAY, LIST_POLL, Permit},
+        pacing::{Action, FREE_SCROLLS, FREE_WAY, LIST_POLL, LOADING_SIGN, Permit},
         settings::{self, Settings},
     },
     waiting::cancellation::Cancellation,

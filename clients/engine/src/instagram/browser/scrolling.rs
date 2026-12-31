@@ -113,19 +113,7 @@ impl Browser {
             }
             self.list_scrolls = 0;
         }
-        // Posts come in groups that are higher than one scroll, and only a group costs
-        // Instagram a request. A longer list or its end makes the next scroll count, and so does a
-        // way that is longer than any group. How far one scroll goes depends on the window.
-        let (height, scroll, free) = self.list_counted;
-        let action = if before.bottom
-            || (before.height - height).abs() > 1.0
-            || (before.scroll - scroll).abs() > FREE_WAY
-            || free >= FREE_SCROLLS
-        {
-            Action::Scroll
-        } else {
-            Action::LoadedPosts
-        };
+        let action = self.scroll_from(before);
         let rest = if in_one_go {
             pacing.list_rest(self.list_scrolls)
         } else {
@@ -144,11 +132,7 @@ impl Browser {
         } else {
             1
         };
-        self.list_counted = if action == Action::Scroll {
-            (before.height, before.scroll, 0)
-        } else {
-            (height, scroll, free + 1)
-        };
+        self.count_scroll(action, before);
         let time = (paced, poll);
         self.scroll_after(
             time,
@@ -159,6 +143,33 @@ impl Browser {
             observe,
         )
         .await
+    }
+    /// Posts come in groups that are higher than one scroll, and only a group costs Instagram a
+    /// request. A longer list or its end makes the next scroll count, and so does a way that is
+    /// longer than any group. How far one scroll goes depends on the window. While a group is on
+    /// its way, a sign that is lower than any post stands below the list. That is the same request.
+    fn scroll_from(&self, before: &Grid) -> Action {
+        let (height, scroll, free) = self.list_counted;
+        if before.bottom
+            || (before.height - height).abs() > LOADING_SIGN
+            || (before.scroll - scroll).abs() > FREE_WAY
+            || free >= FREE_SCROLLS
+        {
+            Action::Scroll
+        } else {
+            Action::LoadedPosts
+        }
+    }
+    pub(super) fn last_scroll_counted(&self) -> bool {
+        self.list_counted.2 == 0
+    }
+    fn count_scroll(&mut self, action: Action, before: &Grid) {
+        let (height, scroll, free) = self.list_counted;
+        self.list_counted = if action == Action::Scroll {
+            (before.height, before.scroll, 0)
+        } else {
+            (height, scroll, free + 1)
+        };
     }
     /// The page ends here, but its next posts may still be on their way. Another scroll
     /// would not bring them sooner, so look for them during the usual time.
@@ -206,12 +217,19 @@ impl Browser {
         motion: GridMotion,
         observe: impl FnMut(&Grid),
     ) -> Result<Grid> {
-        let paced = self
-            .action_pause(Action::Scroll)
-            .await
-            .map_err(|error| error.at_local_operation(LocalOperation::ProfileGrid))?;
+        // Through posts that the page has already it waits as long, and uses up no list.
+        let action = self.scroll_from(before);
+        let pacing = self.settings.action_pacing.clone();
+        let rest = pacing.sample(Action::Scroll);
+        let paced = async {
+            pacing.announce_for(Some(&self.pipe), action, rest).await?;
+            self.pause_for(action, rest).await
+        }
+        .await
+        .map_err(|error| error.at_local_operation(LocalOperation::ProfileGrid))?;
+        self.count_scroll(action, before);
         let time = (paced, self.settings.poll);
-        self.scroll_after(time, Action::Scroll, before, script, motion, observe)
+        self.scroll_after(time, action, before, script, motion, observe)
             .await
     }
     /// The scroll itself, after the time before it.

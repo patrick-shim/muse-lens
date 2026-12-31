@@ -718,6 +718,7 @@
         "native_media_unavailable",
         "missing_post_owner",
         "author_row_not_read", "author_row_two_names", "author_row_name_and_count", "author_row_sponsored", "author_row_several_names", "author_row_tall", "author_row_pictures", "author_row_place", "author_row_other_form", "permalink_of_profile", "permalink_of_another", "header_owner_missing",
+        "author_pair_header", "author_pair_place", "author_pair_more_names", "author_pair_picture_links", "author_pair_other_links", "author_pair_names", "author_pair_row", "author_pair_pictures", "author_pair_publication", "author_pair_changed",
         "association_missing",
         "association_not_ready",
         "missing_publication_timestamp",

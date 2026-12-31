@@ -128,6 +128,7 @@ function summary({ result }) {
     { variant: 'already_expired', stage: 'preclose_deadline' },
   ]);
   assert.equal(result.summaryOpenWindow.length, 5);
+  assert(result.namedPair > 10);
 }
 
 test(

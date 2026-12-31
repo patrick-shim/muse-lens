@@ -22,12 +22,10 @@ use chrono::{DateTime, Utc};
 use futures_util::future::BoxFuture;
 use muselens_core::base::situations::News;
 use muselens_core::{
-    collection::pace::{PageLoads, WaitReason, Wanted},
+    collection::pace::{PageLoads, WaitReason, Wanted, when_it_fits},
     contracts::{
         Validate,
-        pace::{
-            ListsAhead, PaceAnswer, PaceAskRequest, PaceGoOnRequest, PaceSlowDownRequest, PaceWait,
-        },
+        pace::{PaceAnswer, PaceAskRequest, PaceGoOnRequest, PaceSlowDownRequest, PaceWait},
     },
 };
 use reqwest::Method;
@@ -49,6 +47,8 @@ use waiting::*;
 
 /// How long a question is repeated when the server gives no answer.
 const PATIENCE: Duration = Duration::from_secs(5 * 60);
+/// More than a list ever needs.
+const MOST_LOADS: i64 = 10_000;
 /// The job's lease goes on during this report, but the browser stands on the refused page.
 const REPORT_PATIENCE: Duration = Duration::from_secs(45);
 /// How often a long wait or one for a limit looks for a reason to end early.
@@ -71,6 +71,24 @@ const MOST_BY_HAND: u64 = 1_000;
 const MOST_REQUESTS: u64 = 1_000_000;
 const LONGEST_RETRY_AFTER: u64 = 7 * 86_400;
 const MOST_STORED: usize = 4 * 1024 * 1024;
+
+/// What an app asks the server.
+#[derive(Clone, Copy)]
+struct Question {
+    wants: Wanted,
+    gentler: bool,
+    /// It is about to begin a list that shows something new after so many loads.
+    long_list: Option<i64>,
+}
+impl Question {
+    const fn of(wants: Wanted, gentler: bool) -> Self {
+        Self {
+            wants,
+            gentler,
+            long_list: None,
+        }
+    }
+}
 
 pub struct Pace {
     server: Box<dyn Server>,
@@ -177,7 +195,12 @@ impl Pace {
         }
         *locked(&self.began) = Some(login.mark.clone());
         let (mut answer, mut sent) = self
-            .question(&mut stored, &login, Wanted::Nothing, false, cancel)
+            .question(
+                &mut stored,
+                &login,
+                Question::of(Wanted::Nothing, false),
+                cancel,
+            )
             .await?;
         let known = stored.logins.entry(login.mark.clone()).or_default();
         if !automatic && is_stopped(&answer) && known.stopped_shown == Some(answer.round) {
@@ -215,7 +238,12 @@ impl Pace {
     pub async fn refresh(&self, cancel: &Cancellation) -> Result<()> {
         let mut stored = self.stored.lock().await;
         let login = self.observe(&mut stored).await?;
-        let work = self.question(&mut stored, &login, Wanted::Nothing, false, cancel);
+        let work = self.question(
+            &mut stored,
+            &login,
+            Question::of(Wanted::Nothing, false),
+            cancel,
+        );
         match tokio::time::timeout(Duration::from_secs(10), work).await {
             Ok(result) => result.map(|_| ()),
             Err(_) => Err(Error::new(Kind::Transport)),
@@ -261,23 +289,29 @@ impl Pace {
                 .await?;
         }
     }
-    /// Before a list is read of which so many loads show nothing new. When it would be cut off
-    /// before that, it waits for a time from which it gets that far, or for the best one. A server
-    /// up to 0.00.94 does not know.
+    /// Before a list is read that shows something new only after so many loads. When it would be cut
+    /// off before that, it waits for a time from which it gets that far, or for the best one. Then
+    /// the server hears that it begins, and tells the other computers that these loads are taken. A
+    /// server up to 0.00.94 knows none of it, and one of 0.00.95 does not keep them.
     pub(crate) async fn list_fits(
         &self,
         loads: i64,
         gentler: bool,
         cancel: &Cancellation,
     ) -> Result<()> {
+        let mut asked = Question::of(Wanted::Nothing, gentler);
         loop {
-            let (mut answer, sent) = self.ask(Wanted::Nothing, gentler, cancel).await?;
+            let (mut answer, sent) = self.ask_that(asked, cancel).await?;
             let ahead = answer.lists_ahead.take().unwrap_or_default();
             let Some(time) = when_it_fits(&ahead, loads) else {
                 return Ok(());
             };
             if time.in_seconds == 0 {
-                return Ok(());
+                if asked.long_list.is_some() || answer.keeps_long_lists != Some(true) {
+                    return Ok(());
+                }
+                asked.long_list = Some(loads.clamp(1, MOST_LOADS));
+                continue;
             }
             answer.wait = Some(PaceWait {
                 reason: WaitReason::Limit,
@@ -397,13 +431,15 @@ impl Pace {
         gentler: bool,
         cancel: &Cancellation,
     ) -> Result<(PaceAnswer, Sent)> {
+        self.ask_that(Question::of(wants, gentler), cancel).await
+    }
+    async fn ask_that(&self, asked: Question, cancel: &Cancellation) -> Result<(PaceAnswer, Sent)> {
         let mut stored = self.stored.lock().await;
         let login = self.observe(&mut stored).await?;
         if (locked(&self.began).as_ref()).is_some_and(|began| *began != login.mark) {
             return Err(Error::new(Kind::OtherLogin));
         }
-        self.question(&mut stored, &login, wants, gentler, cancel)
-            .await
+        self.question(&mut stored, &login, asked, cancel).await
     }
     /// Take over what the app counted since the last look.
     async fn observe(&self, stored: &mut Stored) -> Result<Current> {
@@ -446,12 +482,11 @@ impl Pace {
         &self,
         stored: &mut Stored,
         login: &Current,
-        wants: Wanted,
-        gentler: bool,
+        asked: Question,
         cancel: &Cancellation,
     ) -> Result<(PaceAnswer, Sent)> {
         let limited = self.deliver(stored, login, cancel).await?.is_some();
-        let (answer, sent) = self.report(stored, login, wants, gentler, cancel).await?;
+        let (answer, sent) = self.report(stored, login, asked, cancel).await?;
         Ok(match limited {
             true => (after_slow_down(answer), sent),
             false => (answer, sent),
@@ -498,14 +533,6 @@ impl Pace {
             }
         }
     }
-}
-/// The first time that is enough. When none is, the first that gets nearly as far as the best one:
-/// other computers use some lists every day, so the best one may always be tomorrow.
-fn when_it_fits(ahead: &[ListsAhead], loads: i64) -> Option<ListsAhead> {
-    let enough = ahead.iter().find(|time| time.lists >= loads);
-    let most = ahead.iter().map(|time| time.lists).max()?;
-    let nearly = ahead.iter().find(|time| 4 * time.lists >= 3 * most);
-    enough.or(nearly).copied()
 }
 /// When the question went out, on both clocks.
 type Sent = (Instant, DateTime<Utc>);

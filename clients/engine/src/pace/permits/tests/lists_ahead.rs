@@ -74,22 +74,22 @@ async fn a_list_that_no_day_is_enough_for_is_not_put_off_for_ever() {
     other(5).await;
     pace.list_fits(400, false, &cancel()).await.unwrap();
 }
-#[test]
-fn the_time_for_a_list_is_the_first_that_is_enough_or_nearly_the_best() {
-    let ahead = |lists: &[i64]| -> Vec<_> {
-        let times = lists.iter().zip(0..);
-        times
-            .map(|(lists, in_seconds)| ListsAhead {
-                in_seconds,
-                lists: *lists,
-            })
-            .collect()
-    };
-    let at = |lists: &[i64], loads| when_it_fits(&ahead(lists), loads).map(|time| time.in_seconds);
-    assert_eq!(at(&[], 10), None);
-    assert_eq!(at(&[40, 110, 125], 100), Some(1));
-    // It would show nothing new now, and tomorrow it does.
-    assert_eq!(at(&[95, 125], 100), Some(1));
-    assert_eq!(at(&[120, 125], 130), Some(0));
-    assert_eq!(at(&[60, 95, 125], 130), Some(1));
+
+#[tokio::test(start_paused = true)]
+async fn a_server_that_keeps_long_lists_hears_how_long_it_is() {
+    for before in [false, true] {
+        let fixture = Fixture::new();
+        fixture.rules().before_long_lists = before;
+        let pace = fixture.open();
+        pace.list_fits(20, false, &cancel()).await.unwrap();
+        let told: Vec<_> = (fixture.rules().asked.iter())
+            .map(|(_, question)| question.long_list)
+            .collect();
+        let expected = if before {
+            vec![None]
+        } else {
+            vec![None, Some(20)]
+        };
+        assert_eq!(told, expected);
+    }
 }

@@ -85,13 +85,21 @@ async fn the_list_is_read_in_one_go_with_short_rests() {
 #[tokio::test]
 async fn every_group_of_posts_costs_one_permit_at_every_pace() {
     // A page in a low window scrolls less far, and asks for as much.
-    for (slowed, window) in [(false, 1.0), (true, 1.0), (false, 0.42), (true, 0.42)] {
+    for (slowed, window, sign) in [
+        (false, 1.0, false),
+        (true, 1.0, false),
+        (false, 0.42, false),
+        (true, 0.42, false),
+        (false, 0.42, true),
+        (true, 0.42, true),
+    ] {
         let fixture = crate::pace::permits::tests::Fixture::new();
         if slowed {
             fixture.rules().slow_down_lists();
         }
         let mut page = Page::new(tiles("Post", 204), 12);
         page.window = window;
+        page.sign = sign.then_some(false);
         let page = Arc::new(Mutex::new(page));
         let pacing = crate::pace::pacing::ActionPacing::shared(fixture.hurried(), false);
         let (_driver, mut browser) = browser_on(&page, pacing).await;
@@ -103,6 +111,20 @@ async fn every_group_of_posts_costs_one_permit_at_every_pace() {
         // The first twelve posts came with the page, and sixteen groups were loaded.
         assert!((16..=19).contains(&permits), "{permits} for {scrolls}");
         assert!(scrolls > permits);
+        // The way back up shows nothing that the page did not have, as when a post is looked for.
+        if slowed && sign {
+            let up = scripts::search(PROFILE, "up").unwrap();
+            let height = grid.scroll;
+            while grid.scroll > 1.0 {
+                let motion = GridMotion::Search;
+                grid = (browser.scroll_script(&grid, &up, motion, |_| {}).await).unwrap();
+            }
+            let again = fixture.rules().granted - permits;
+            assert!(
+                again as f64 <= height / 1_400.0 + 1.0,
+                "{again} for {height}"
+            );
+        }
         browser.close().await.unwrap();
         crate::pace::permits::tests::unpaced();
     }

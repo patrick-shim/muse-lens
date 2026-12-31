@@ -4,7 +4,7 @@
         if (!route || route.shortcode !== shortcode || route.owner || !canonicalOrigin(route.url)) {
             return JSON.stringify({kind:"wrong_page"});
         }
-        const loading = reason => JSON.stringify({kind:"loading", reason});
+        const loading = (reason, detail) => JSON.stringify({kind:"loading", reason, detail});
         // The fixed name of what is missing goes along, and nothing of what the page says.
         const noOwner = detail => JSON.stringify({kind:"loading", reason:"missing_post_owner", detail});
         const wrongOwner = () => JSON.stringify({kind:"wrong_owner"});
@@ -14,7 +14,7 @@
             const profileLink = allowCoauthors === true;
             const active = activePost(route, null, profileLink ? owner : null, association, false, owner);
             if (active.reason === "The shared-post association is invalid.") return loading("association_invalid");
-            if (active.reason === "The post header has conflicting owner evidence.") return loading("owner_conflict");
+            if (active.reason === "The post header has conflicting owner evidence.") return loading("owner_conflict", active.step);
             if (!active.scope || active.reason) return noOwner(refusalName(active.reason));
             if (!active.owner) return noOwner("header_owner_missing");
             if (active.owner !== owner) {

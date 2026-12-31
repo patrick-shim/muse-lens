@@ -10,13 +10,13 @@ pub const FIRST_POSTS: usize = 36;
 /// begins at the top, and might never get further. So many new ones are also enough to leave a list
 /// that took half of a day's loads.
 const MANY: usize = 300;
-pub(super) const LONG_LIST: u64 = 4 * FIRST_POSTS as u64;
+const LONG_LIST: u64 = 4 * FIRST_POSTS as u64;
 
 /// Whether a list of `shown` posts is left for so many new ones among those that were seen. Each
 /// time it is read about three times as far as before, so what is read again stays little beside
 /// the rest. One that takes half of the loads of a day leaves the others to the other lists. Near
 /// its end it is not left any more.
-fn is_enough(new: usize, seen: usize, shown: u64, factor: f64) -> bool {
+pub(super) fn is_enough(new: usize, seen: usize, shown: u64, factor: f64) -> bool {
     let much = new >= FIRST_POSTS && 3 * new >= 2 * seen;
     let long = new >= MANY && 2.0 * loads(seen, factor) >= LISTS_A_DAY as f64;
     let left = shown.saturating_sub(seen as u64);
@@ -26,7 +26,11 @@ fn is_enough(new: usize, seen: usize, shown: u64, factor: f64) -> bool {
 pub fn loads(posts: usize, factor: f64) -> f64 {
     (posts / POSTS_A_LOAD) as f64 * factor
 }
-const POSTS_A_LOAD: usize = 12;
+/// The loads until a list shows enough behind so many known posts. Its first one opens the page.
+pub(super) fn loads_to_new_posts(known: usize) -> i64 {
+    loads(known + FIRST_POSTS, 1.0) as i64 + 1
+}
+pub(super) const POSTS_A_LOAD: usize = 12;
 
 /// What a pass does after a look at the page.
 pub(super) enum Next {

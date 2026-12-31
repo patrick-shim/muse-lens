@@ -221,11 +221,10 @@ async fn read_list(
         let known = (begun.as_ref()).map_or(reading.found.len() + reading.covered.len(), |begun| {
             begun.opened.len()
         });
-        if known >= LONG_LIST as usize {
-            let more = known + FIRST_POSTS;
+        if known >= FIRST_POSTS {
             let pacing = browser.settings.action_pacing.clone();
             pacing
-                .list_fits(loads(more, 1.0) as i64 + 1, &browser.cancellation)
+                .list_fits(loads_to_new_posts(known), &browser.cancellation)
                 .await?;
         }
     }
