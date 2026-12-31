@@ -35,7 +35,7 @@ Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Syste
 Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer' | Select SmartScreenEnabled | Out-String | Write-Host
 Look desktop
 $d = "$HOME\Downloads"; mkdir $d -Force | Out-Null; $f = "$d\MuseLens-Windows-Setup.exe"
-curl.exe -fsSL -o $f https://github.com/patrick-shim/muse-lens/releases/latest/download/MuseLens-Windows-Setup.exe
+Copy-Item (Get-ChildItem "$HOME\packages" -Recurse -Filter *Setup*.exe | select -First 1).FullName $f; (Get-Item $f).VersionInfo | Out-String | Write-Host
 Set-Content -Path $f -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3`r`nHostUrl=https://github.com/"   # as a browser marks it
 if ((Get-CimInstance Win32_OperatingSystem).Caption -match '11') { 1..4 | % { Click 867 657; Start-Sleep 4 }; Look after-privacy 10 }
 Get-Process wsl -ErrorAction 0 | Stop-Process -Force -ErrorAction 0
@@ -45,22 +45,16 @@ Read-App; Press 'Install'; Look installing 5; Look installed 30; Read-App; Get-P
 Get-ChildItem "$env:LOCALAPPDATA\Programs", "$env:LOCALAPPDATA" -ErrorAction 0 | ? Name -match 'Muse' | Out-String | Write-Host
 Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction 0 | Select DisplayName, DisplayVersion, InstallLocation | Out-String | Write-Host
 Get-Process | ? ProcessName -match 'muse|scrapper' | Select ProcessName, Path | Out-String | Write-Host
-Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter Muse* | Out-String | Write-Host
-Start-Process "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\MuseLens.lnk"; Look opened-by-owner 8
-if (Test-Path "$HOME\trial\server.qcow2") {
-  for ($i = 0; $i -lt 60; $i++) { if (Get-Content "$HOME\server.log" | sls 'SERVER AWAKE') { break }; Start-Sleep 10 }
-  Get-Content "$HOME\server.log" -Tail 25 | Write-Host
-  Press '(Connect|연결하기)$'; Look connect; Read-App
-  [Windows.Forms.SendKeys]::SendWait('http://192.168.0.10:8081'); Look typed; Press '(Ask to connect|연결 요청)$'; Look asked 6; Read-App
-  Push-Location "$HOME\trial"; Copy-Item "$PSScriptRoot\app-accept.mjs" .; node app-accept.mjs http://192.168.0.10:8081 a-new-password-1 accept; Pop-Location
-  Look connected 5; Raise; Look connected-raised 3; Read-App; Press '(Add a profile|프로필 추가)$'; Look add-profile; Read-App
-  [Windows.Forms.SendKeys]::SendWait('instagram{TAB}'); Look named 2; Press '(Add|추가|Next|Save)$'; Look added 8; Read-App
-  Raise; Press '(Collection|수집)$'; Look collection; Press '(Get new photos|새 사진 받기)$'; Look login 40; Read-App; Look login-later 60; Read-App; Press 'Open it yourself'; Look login-own 25; Read-App
-}
-$p = [Environment]::GetEnvironmentVariable('Path','User'); Write-Host "user path: $p"
-Start-Process powershell -ArgumentList '-NoExit','-Command','muselens app status'; Look command 12
-$m = "$env:LOCALAPPDATA\Programs\MuseLens\resources\helpers\muselens.exe"; & $m --language en app status | Out-String | Write-Host; & $m --language en app log 2>&1 | select -Last 40 | Out-String | Write-Host
-Get-ChildItem "$env:LOCALAPPDATA\MuseLens\Operations\logs" | Out-String | Write-Host
-Get-ChildItem "$env:LOCALAPPDATA\MuseLens\Operations\logs\*.jsonl" | % { Write-Host "== $_"; Get-Content $_ -Tail 40 | % { $_.Substring(0, [Math]::Min(400, $_.Length)) } | Write-Host }
-curl.exe -sSI -m 20 https://www.instagram.com/accounts/login/ | select -First 5 | Write-Host
+for ($i = 0; $i -lt 60; $i++) { if (Get-Content "$HOME\server.log" | sls 'SERVER AWAKE') { break }; Start-Sleep 10 }
+Get-Content "$HOME\server.log" -Tail 3 | Write-Host
+Press 'Connect$'; Look connect; [Windows.Forms.SendKeys]::SendWait('http://192.168.0.10:8081'); Press 'Ask to connect$'; Look asked 6; Read-App
+Get-Process SystemPropertiesAdvanced, rundll32 -ErrorAction 0 | Stop-Process -Force -ErrorAction 0; Look asked-3-minutes-later 170; Read-App
+Push-Location "$HOME\trial"; Copy-Item "$PSScriptRoot\app-accept.mjs" .; node app-accept.mjs http://192.168.0.10:8081 a-new-password-1 accept; Pop-Location
+Look connected 8; Read-App
+Get-Process MuseLens | ? MainWindowHandle -ne 0 | Stop-Process -Force; Start-Sleep 8
+Start-Process "$env:LOCALAPPDATA\Programs\MuseLens\MuseLens.exe"; Look second-start 15
+Raise; Look clicked-again 5; Read-App
+$m = "$env:LOCALAPPDATA\Programs\MuseLens\resources\helpers\muselens.exe"; & $m app status | Out-String | Write-Host
+$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User'); muselens --version | Write-Host
+Get-Content "$env:LOCALAPPDATA\MuseLens\Operations\logs\app.jsonl" | % { $_.Substring(0, [Math]::Min(300, $_.Length)) } | Write-Host
 exit 0

@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   mac:
-    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-26] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-15] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -22,10 +22,10 @@ jobs:
           mkdir -p ~/trial; cd ~/trial
           run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=trial-server&per_page=1" --jq '.artifacts[0].workflow_run.id')
           gh run download "$run" -R "$GITHUB_REPOSITORY" -n trial-server -D . ; ls -la
-        env: { GH_TOKEN: '${{ github.token }}' }
+          gh run download 52868117360 -R "$GITHUB_REPOSITORY" -p "$PACKAGE" -D ~/packages; ls -R ~/packages | head -40
+        env: { PACKAGE: 'MuseLens-mac-*', GH_TOKEN: '${{ github.token }}' }
       - run: bash trial/app-mac.sh
   windows:
-    if: false
     strategy: { fail-fast: false, matrix: { os: [windows-2025] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -38,10 +38,11 @@ jobs:
           mkdir -p ~/trial; cd ~/trial
           run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=trial-server&per_page=1" --jq '.artifacts[0].workflow_run.id')
           gh run download "$run" -R "$GITHUB_REPOSITORY" -n trial-server -D . ; ls -la
+          gh run download 52868117360 -R "$GITHUB_REPOSITORY" -p "$PACKAGE" -D ~/packages; ls -R ~/packages | head -40
           choco install qemu -y --no-progress | tail -3
           (npm init -y && npm i playwright) >/dev/null 2>&1
           nohup bash "$GITHUB_WORKSPACE/trial/app-server.sh" ~/trial > ~/server.log 2>&1 &
           sleep 2
-        env: { GH_TOKEN: '${{ github.token }}', RUNNER_TRACKING_ID: '' }
+        env: { PACKAGE: 'Windows-Setup-*', GH_TOKEN: '${{ github.token }}', RUNNER_TRACKING_ID: '' }
       - shell: pwsh
         run: ./trial/app-windows.ps1
