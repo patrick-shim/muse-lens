@@ -94,6 +94,7 @@ test('a day is full only by the numbers of the one login, while the server says 
   assert.deepEqual(dayFull(normal, now), { opened: 500, most: 500 });
   assert.equal(dayFull({ ...normal, hours: { day_free_until: time(5) } }, now), undefined);
   assert.deepEqual(dayFull({ ...full, hours: { day_free_until: time(5) } }, now), { opened: 125, most: 125 });
+  assert.equal(dayFull({ ...full, developing: { until: time(2), posts_an_hour: 37 } }, now), undefined);
 });
 
 test('before a start it is told from when the photos come', () => {

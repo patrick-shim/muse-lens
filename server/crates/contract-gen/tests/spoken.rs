@@ -15,6 +15,10 @@ const AGREED: &[(&str, &str)] = &[
         "No app sends it, only `muselens server speed --lift-slowdown`. A server of before refuses \
          it and changes nothing.",
     ),
+    (
+        "SpeedChange.developing: new",
+        "No app sends it, only the screen and the command of the server itself.",
+    ),
 ];
 
 /// What was spoken when this number was new.

@@ -60,3 +60,16 @@ test('a day that is counted anew ends a wait for it', async () => {
   assert.deepEqual(sent, [{ count: 'anew' }]);
   assert.equal(looked, 1);
 });
+
+test('developer mode ends a wait when it begins, and not when it goes on or ends', async () => {
+  let looked = 0;
+  // Its hours were set aside for longer before, so only the mode itself tells.
+  const state = { speed: 'fast', offers: [{ speed: 'fast' }], used: [], hours: { on: true, windows: [], free_until: '2099-01-02T03:04:05Z', day_free_until: '2099-01-02T03:04:05Z' } };
+  const library = new Library(async () => ({ status: 200, body: structuredClone(state) }), () => {}, async () => void looked++);
+  await library.begin();
+  for (const [developing, times] of [[{ until: '2098-01-01T02:00:00Z', posts_an_hour: 150 }, 1], [{ until: '2098-01-01T02:00:00Z', posts_an_hour: 37 }, 1], [undefined, 1], [{ until: '2098-01-01T05:00:00Z', posts_an_hour: 150 }, 2]]) {
+    state.developing = developing;
+    await library.begin();
+    assert.equal(looked, times);
+  }
+});

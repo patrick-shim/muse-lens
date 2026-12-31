@@ -58,6 +58,35 @@ pub(super) async fn run(server: &Server, asked: Speed, out: &Out) -> Done {
     Ok(())
 }
 
+#[derive(clap::Args)]
+pub(super) struct DevMode {
+    /// Turn it on for 2 hours from now, or off
+    #[arg(value_parser = ["on", "off"])]
+    mode: Option<String>,
+    #[command(flatten)]
+    yes: Consent,
+}
+
+pub(super) async fn dev_mode(server: &Server, asked: DevMode, out: &Out) -> Done {
+    let on = asked.mode.as_deref() == Some("on");
+    if on {
+        speed::agreed_developing(asked.yes)?;
+    }
+    let facts = match asked.mode {
+        None => server.to(routes::SPEED).done().await?,
+        Some(_) => {
+            let change = json!({"developing": if on { "begin" } else { "end" }});
+            changed(server, routes::SPEED_CHANGE, change).await?
+        }
+    };
+    // Null while it is off.
+    let answer = json!({"developing": facts["developing"]});
+    out.tell(&answer, || {
+        speed::developing(&facts).unwrap_or_else(|| say!("Developer mode is off.").into())
+    });
+    Ok(())
+}
+
 async fn changed(server: &Server, to: routes::Route, change: Value) -> Result<Value, Failure> {
     let body = json!({"request_id": Uuid::new_v4(), "change": change});
     server.to(to).json(body).done().await

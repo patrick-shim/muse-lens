@@ -6,7 +6,7 @@ import { inEachLanguage } from './language';
 import { say } from './say';
 
 /** What an earlier server does not tell is left out. */
-export type Pace = Pick<SpeedState, 'speed' | 'lowered' | 'counted'> & { offers: readonly SpeedState['offers'][number][]; hours?: HoursState };
+export type Pace = Pick<SpeedState, 'speed' | 'lowered' | 'counted' | 'developing'> & { offers: readonly SpeedState['offers'][number][]; hours?: HoursState };
 
 /** How many posts a day, from the most careful one on. */
 export const SPEEDS = inEachLanguage(
@@ -19,9 +19,10 @@ export const SPEEDS = inEachLanguage(
 );
 const spell = (minutes: number) => [minutes >= 60 ? say('{hours} hr', { hours: Math.floor(minutes / 60) }) : '', minutes % 60 ? say('{minutes} min', { minutes: minutes % 60 }) : ''].filter(Boolean).join(' ');
 /** What the chosen speed means. The numbers are the server's. */
-export function speedNote({ speed, offers, hours, lowered }: Pace): string {
+export function speedNote({ speed, offers, hours, lowered, developing }: Pace): string {
   const offer = offers.find((o) => o.speed === speed);
-  const free = hours?.day_free_until;
+  // Developer mode tells of itself.
+  const free = developing ? undefined : hours?.day_free_until;
   const told: string[] = [];
   if (offer) {
     const most = count(offer.posts_a_day);
@@ -42,6 +43,14 @@ export function speedNote({ speed, offers, hours, lowered }: Pace): string {
   }
   if (speed === 'fast') told.push(say('Instagram is more likely to refuse requests for a while.'));
   return told.join(' ');
+}
+/** Until when developer mode goes on, and what still holds. Nothing while it is off or over. */
+export function developingNote({ developing }: Pick<Pace, 'developing'>, now = Date.now()): string | undefined {
+  if (!developing || !(Date.parse(developing.until) > now)) return undefined;
+  return say('On until {until}: no collecting hours, daily limit or rests. At most {most} posts an hour for all computers together, and refused requests end it.', {
+    until: dayAndTime(new Date(developing.until)),
+    most: count(developing.posts_an_hour),
+  });
 }
 /** What fills the limit of a day now. */
 export function countedNote({ posts, lists, most_posts, since }: NonNullable<Pace['counted']>): string {

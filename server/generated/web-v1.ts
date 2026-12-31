@@ -667,6 +667,16 @@ export interface Counted {
 /** Leave the posts of 24 hours unlimited for a time. */
 export type DayChange = { until: string } | "end";
 
+/** See [`DevelopingState`]. */
+export type DevelopingChange = "end" | "begin";
+
+/** For a short time only the limit of an hour and the waits after a 429 hold. The next 429 ends it. */
+export interface DevelopingState {
+  /** For all computers together. Fewer while Instagram is asked more gently. */
+  posts_an_hour: number;
+  until: string;
+}
+
 /**
  * Disconnects a computer and says what becomes of its sets. Without that they stay. For one that
  * is disconnected already it only does the latter.
@@ -1681,6 +1691,7 @@ export type Speed = "slow" | "fast" | "normal";
 export interface SpeedChange {
   count?: CountChange | null;
   day?: DayChange | null;
+  developing?: DevelopingChange | null;
   free?: FreeChange | null;
   hours?: HoursChange | null;
   slowdown?: SlowdownChange | null;
@@ -1702,6 +1713,11 @@ export interface SpeedState {
    * [`SpeedChange::count`].
    */
   counted?: Counted | null;
+  /**
+   * Only in developer mode. The `hours` are told as set aside then, so that an app of before
+   * goes on, too.
+   */
+  developing?: DevelopingState | null;
   hours: HoursState;
   /** Only while the limits are lower than the chosen speed has them. */
   lowered?: Lowered | null;

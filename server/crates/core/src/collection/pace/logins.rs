@@ -1,6 +1,9 @@
 //! The logins that were used in the last day, as the owner sees them.
 use super::LoginPace;
-use crate::contracts::pace::{Lowered, Opened, Used};
+use crate::contracts::{
+    pace::{Lowered, Opened, Used},
+    web::DevelopingState,
+};
 
 /// The logins that were used in the last day, as the owner sees them.
 #[derive(Debug, Clone, Default)]
@@ -11,6 +14,7 @@ pub struct Logins {
     /// When the next post may be opened. Only for a single login, as it differs between them.
     pub posts_from: Option<i64>,
     pub counted: Counting,
+    pub developing: Option<DevelopingState>,
 }
 /// What fills the limits of a day.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -25,6 +29,7 @@ impl Logins {
     pub fn new(logins: impl IntoIterator<Item = LoginPace>, now: i64) -> Self {
         let logins: Vec<_> = logins.into_iter().collect();
         let counted = logins.first().map(|pace| pace.counting(now));
+        let developing = logins.first().and_then(LoginPace::developing_state);
         let logins = logins.into_iter().filter_map(|pace| {
             let used = pace.used(now);
             (used.last_24_hours != Opened::default()).then_some((used, pace))
@@ -33,6 +38,7 @@ impl Logins {
         Self {
             used,
             counted: counted.unwrap_or_default(),
+            developing,
             lowered: paces
                 .iter()
                 .filter_map(LoginPace::lowered)
