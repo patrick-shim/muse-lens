@@ -14,11 +14,20 @@ use std::sync::{Mutex, MutexGuard};
 const PROFILE: &str = "fixture_profile";
 const UPLOAD: Uuid = Uuid::from_u128(5);
 
+/// How far a run of before came with the list.
+fn listed(state: &str) -> muselens_core::contracts::jobs::ResumeDiscovery {
+    serde_json::from_value(json!({"mode":"bootstrap","state":state,"reached_end":true,
+        "passes":[]}))
+    .unwrap()
+}
+
 /// What a server knows of one profile: posts of which each has one photo.
 struct Server {
     job: ClaimResponse,
     /// The page of the profile shows its posts. Else the list was closed by a run of before.
     reads_list: bool,
+    /// The list of this job came to its end.
+    closed: bool,
     /// This is answered in a way that no app can read, and without any effect.
     garbled: Option<&'static str>,
     /// In the order in which the app opens them, from the oldest on.
@@ -60,6 +69,9 @@ impl Server {
             }
             "claim" => {
                 self.state = "running";
+                if self.closed && self.job.resume_discovery.is_some() {
+                    self.job.resume_discovery = Some(listed("closed"));
+                }
                 json!(self.job)
             }
             "status" => {
@@ -73,26 +85,33 @@ impl Server {
                 self.asks.push((what.to_owned(), String::new()));
                 let posts = body["posts"].as_array().unwrap();
                 let last = body["scan"]["final_batch"] == true;
+                self.closed |= last;
                 json!({"scan_state":if last { "closed" } else { "accepting" },
                     "accepted":posts.iter().map(|post| json!({"shortcode":post["shortcode"],
                         "post_id":1 + self.codes.iter().position(|code| post["shortcode"] == *code)
                             .unwrap(),
                         "disposition":"new","frontier_member":false})).collect::<Vec<_>>()})
             }
+            // What the list adds is only known when it was read.
             "worklist" => {
-                let posts = self.codes.iter().enumerate().map(|(at, code)| {
+                let shown = if self.closed || self.job.resume_discovery.is_none() {
+                    &self.codes[..]
+                } else {
+                    &self.codes[..1]
+                };
+                let posts = shown.iter().enumerate().map(|(at, code)| {
                     let mut post = json!({"post_id":at + 1,"shortcode":code,
                         "canonical_url":format!("https://www.instagram.com/p/{code}/"),
-                        "discovery_position":self.codes.len() - at,"membership_state":"verified"});
+                        "discovery_position":shown.len() - at,"membership_state":"verified"});
                     if self.sealed.iter().any(|sealed| sealed == code) {
                         post["finished"] = json!(true);
                     }
                     post
                 });
                 json!({"job_id":self.job.job_id,"run_id":self.job.run_id,
-                    "fence_generation":self.job.fence_generation,"scope_total":self.codes.len(),
+                    "fence_generation":self.job.fence_generation,"scope_total":shown.len(),
                     "history_terminal_count":0,"ownership_skipped_count":0,"acquisition_skipped_count":0,
-                    "coverage_closed":!self.reads_list,"unresolved_count":0,
+                    "coverage_closed":self.closed,"unresolved_count":0,
                     "next_after_post_id":null,"posts":posts.collect::<Vec<_>>()})
             }
             "resume" => {
@@ -205,7 +224,7 @@ fn answer(servers: &[Mutex<Server>], asked: &Observation) -> Reply {
 
 /// Instagram. The posts of somebody else have a name that begins with `Other`, and the photo of a
 /// post that begins with `Broken` is answered with 503. One that begins with `Foreign` is shown in
-/// another language. A profile that
+/// another language, and `Unclear` asks to try again later until the page is a new one. A profile that
 /// shows its list shows its posts as its own, whoever has the name now.
 fn page(request: &Value, path: &mut String, lists: &[(String, Vec<&str>)]) -> String {
     let args = &request["args"];
@@ -229,6 +248,7 @@ fn page(request: &Value, path: &mut String, lists: &[(String, Vec<&str>)]) -> St
     match request["op"].as_str().unwrap() {
         "begin" => "ready".into(),
         "close" => "closed".into(),
+        "replace" => "replaced".into(),
         "navigate" | "reload" => {
             crate::pace::permits::tests::spend();
             let url = args["url"].as_str().unwrap();
@@ -246,6 +266,8 @@ fn page(request: &Value, path: &mut String, lists: &[(String, Vec<&str>)]) -> St
         "evaluate" if script == *scripts::STATUS => {
             let (state, reason) = if code.starts_with("Foreign") {
                 ("language", "page_language")
+            } else if code.starts_with("Unclear") && request["generation"] == 1 {
+                ("rate_limited", "rate_limit_unclear")
             } else {
                 ("ok", "")
             };
@@ -330,14 +352,12 @@ impl World {
                 // Enough to see that none of them is there any more.
                 job.covered_posts = Some(["BeforeA", "BeforeB", "BeforeC"].map(Into::into).into());
             } else {
-                job.resume_discovery = serde_json::from_value(
-                    json!({"mode":"bootstrap","state":"closed","reached_end":true,"passes":[]}),
-                )
-                .unwrap();
+                job.resume_discovery = Some(listed("closed"));
             }
             Mutex::new(Server {
                 job,
                 reads_list,
+                closed: !reads_list,
                 garbled: None,
                 codes: codes.to_vec(),
                 sealed: Vec::new(),
@@ -506,6 +526,29 @@ async fn a_post_in_a_language_that_is_not_read_stops_the_run_for_the_owner() {
     assert!(server.asked_of("SecondPost").is_empty());
     // A word that every server knows. It costs the job no attempt.
     assert_eq!(server.reasons, ["operator_requested"]);
+}
+
+/// The list came to its end in this very run, which the job from before does not know.
+#[tokio::test]
+async fn a_notice_without_a_reason_after_the_list_was_read_does_not_end_the_job() {
+    let world = World::with(
+        Some(PROFILE),
+        &[(PROFILE, true, &["FirstPost", "UnclearPost"])],
+    );
+    {
+        let mut server = world.server(0);
+        // A look for new posts closes the list as soon as it meets a known one.
+        server.job.head_sync.bootstrap_status = serde_json::from_value(json!("ready")).unwrap();
+        server.job.covered_posts = Some(vec!["FirstPost".into()]);
+        server.job.resume_discovery = Some(listed("refresh"));
+    }
+    let (done, downloads) = world.runs().await;
+    done.unwrap();
+    assert_eq!(downloads, 2);
+    let server = world.server(0);
+    assert!(server.closed);
+    assert_eq!(server.sealed, ["FirstPost", "UnclearPost"]);
+    assert_eq!(server.reasons, ["posts_unfinished"]);
 }
 
 #[tokio::test]

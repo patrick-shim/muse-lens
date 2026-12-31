@@ -81,12 +81,15 @@ pub(super) async fn read_worklist(
             || page.history_terminal_count > page.scope_total
             || page.unresolved_count < 0
             || page.unresolved_count > page.scope_total - page.history_terminal_count
-            || page.coverage_closed != coverage_closed
             || (page.coverage_closed && page.unresolved_count != 0)
             || page.ownership_skipped_count.is_none()
             || page.acquisition_skipped_count.is_none()
         {
             return Err(Error::new(Kind::Protocol));
+        }
+        // A list that this very run read to its end is not as the claim said. A new claim knows it.
+        if page.coverage_closed != coverage_closed {
+            return Err(Error::new(Kind::Protocol).at_operation("job.worklist"));
         }
         let current = (
             page.scope_total,
