@@ -16,6 +16,7 @@
   "worker/queue/retained_staging_keys.sql": { "reads": ["processing_tasks"], "why": "only for files that were left in the staging folder" },
   "archive/part_facts.rs read": { "reads": ["captions"], "why": "takes the end of an index, at most twice a minute while somebody looks" },
   "screens/library.rs photo_sample": { "reads": ["photo_locations"], "why": "only when the owner looks at a sample of the photos" },
+  "screens/library.rs FACES": { "reads": ["post_photos"], "why": "0.8 s for 330,000 photos of 600 profiles, by index then, once an hour for each computer whose window is looked at" },
   "collection/pace.rs POSTS_OPENED": { "reads": ["job_posts"], "why": "once for a login that a server up to 0.00.14 used last" },
   "discovery/known_posts.sql": { "reads": ["posts"], "why": "once before a profile is collected whose list never closed. With 12,000 posts it reads only those of that one" },
   "collection/reopened_posts.rs choose": { "reads": ["job_posts", "posts"], "why": "once before a profile is collected. With 600 profiles it reads only the runs of that one, and a day of all runs" },
