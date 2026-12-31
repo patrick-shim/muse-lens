@@ -2,35 +2,27 @@
   "name": "MuseLens",
   "repository": "patrick-shim/muse-lens",
   "branch": "main",
-  "stage": "0.00.92",
+  "stage": "0.00.93",
   "client": {
-    "version": "0.00.92",
-    "build": 246,
+    "version": "0.00.93",
+    "build": 247,
     "contract": {
       "number": 2,
       "accepts_from": 2
     },
     "asks_below": 164,
-    "notes": [
-      "수집이 이용자를 기다리며 멈췄을 때, 앱을 다시 켜거나 업데이트해도 그 까닭을 계속 보여 줍니다. 전에는 일시정지한 것처럼 보였습니다."
-    ],
-    "notes_en": [
-      "When collecting stopped because it needs you, the app still says why after a restart or an update. It used to look as if you had paused it."
-    ]
+    "notes": [],
+    "notes_en": []
   },
   "server": {
-    "version": "0.00.92",
-    "build": 246,
+    "version": "0.00.93",
+    "build": 247,
     "contract": {
       "number": 2,
       "accepts_from": 2
     },
-    "notes": [
-      "사진을 저장하고 확인하는 코드와 앱의 요청을 받는 코드를 정리했습니다. 쓰는 방법은 그대로입니다."
-    ],
-    "notes_en": [
-      "The code that stores and checks photos and that takes the requests of the apps was tidied. Nothing changes in use."
-    ]
+    "notes": [],
+    "notes_en": []
   },
   "database": {
     "version": 6,
