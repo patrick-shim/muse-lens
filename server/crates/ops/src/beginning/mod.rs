@@ -18,7 +18,11 @@ use crate::{
 use muselens_core::{
     Error, Result,
     computers::app_settings::{AppSettingsStore, LANGUAGE},
-    services::control::{ArchiveRegistration, Archives, Configurations},
+    contracts::{pace::Speed, web::SpeedChange},
+    services::{
+        control::{ArchiveRegistration, Archives, Configurations},
+        web_views::LibraryOverview,
+    },
     setup::configuration::{ValidatedConfiguration, default_configuration},
 };
 use muselens_language::spoken;
@@ -31,6 +35,7 @@ use muselens_postgres::{
     },
     computers::app_settings::AppSettingsRepository,
     profiles::configurations::ConfigurationRepository,
+    screens::library::LibraryRepository,
 };
 use serde::Serialize;
 use std::{
@@ -264,6 +269,14 @@ impl Beginning {
             let configurations = ConfigurationRepository::new(pool.clone());
             let known = configurations.list_config_revisions().await?;
             if !known.iter().any(|one| one.active) {
+                // The highest limit is for owners who know what their login can take.
+                let medium = SpeedChange {
+                    speed: Some(Speed::Normal),
+                    ..Default::default()
+                };
+                LibraryRepository::new(pool.clone())
+                    .change_speed(&medium, ACTOR)
+                    .await?;
                 let first = configurations
                     .create_config_revision(&defaults(&self.0.time_zone)?, ACTOR, None)
                     .await?;

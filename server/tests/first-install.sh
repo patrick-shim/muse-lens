@@ -125,6 +125,7 @@ said=$(operator restore --backup "$dump" --yes) || fail "$said"
 rmdir "$home/current"
 
 [[ $(sql "SELECT document->>'value' FROM library.settings WHERE category='app' AND name='all/language' AND active") == en ]] || fail 'a new server speaks English'
+[[ $(sql "SELECT document->>'stage' FROM library.settings WHERE category='speed' AND name='collection' AND active") == normal ]] || fail 'a new server begins with the medium limit'
 
 echo '== another home gets neither this database nor its container'
 said=$(ops prepare --home "$work/other" --photos "$work/photos" --address "$address" --port $port --time-zone UTC --yes) && fail 'a second server took the database'
