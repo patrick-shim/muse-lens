@@ -59,7 +59,7 @@ function byItself(run: Run, now: number): Standing | undefined {
     case 'waiting':
       return run.until === undefined ? { state: 'resting', words: say('Waiting') } : resting(run.until, now);
     case 'paused':
-      return { state: 'stopped', words: say('Paused') };
+      return run.closed ? stopped() : { state: 'stopped', words: say('Paused') };
     case 'needs_you':
       return { state: 'needs_you', words: run.situation === 'sign_in' ? say('Sign in needed') : say('Needs you') };
     default:
