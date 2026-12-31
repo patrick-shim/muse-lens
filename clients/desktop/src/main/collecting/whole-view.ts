@@ -169,7 +169,8 @@ function showLibrary(view: AppView, { mode }: HostState, { library, judged, foll
 /** What comes next, how long it waits and why. The later ones read what the earlier ones wrote. */
 function showWork(view: AppView, state: HostState, { inTurn, goingOn, rest }: Known) {
   inTurn.tells(view);
-  const { triesAt } = goingOn;
+  const { triesAt, closed } = goingOn;
+  if (view.run.state === 'paused' && closed) view.run.closed = true;
   if (view.run.state === 'waiting' && triesAt !== undefined) view.run.triesAt = triesAt;
   showHours(view, state);
   showLists(view, state);

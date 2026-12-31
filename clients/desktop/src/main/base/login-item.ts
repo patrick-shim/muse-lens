@@ -16,7 +16,7 @@ type Needs = {
   app: Pick<App, 'getLoginItemSettings' | 'setLoginItemSettings'>;
   platform: NodeJS.Platform;
   own: Pick<Own, 'state' | 'change'>;
-  log(level: 'INFO' | 'WARN', fields: { code: string; on: boolean; status?: string }): void;
+  log(level: 'INFO' | 'WARN', fields: { code: string; on: boolean; lost?: true; status?: string }): void;
   tell(words: string): void;
 };
 
@@ -33,15 +33,27 @@ export class LoginItem {
    * system was told. What the owner changed in the system since then stays. */
   wants(on: boolean) {
     const { app, own, platform, log, tell } = this.#needs;
-    if (own.state.atLogin === on || this.#asked === on) return;
+    if (this.#asked === on) return;
     this.#asked = on;
+    const again = own.state.atLogin === on;
+    if (again && !(on && this.#isLost())) return;
     app.setLoginItemSettings({ openAtLogin: on, ...ITEM });
     const { openAtLogin, status } = app.getLoginItemSettings(ITEM);
     const waits = status === 'requires-approval';
     const done = openAtLogin === on;
     // Where the system refused, the next start asks once more.
     if (done || waits) own.change({ atLogin: on });
-    log(done ? 'INFO' : 'WARN', { code: 'starts_with_computer', on, ...(status ? { status } : {}) });
+    log(done ? 'INFO' : 'WARN', { code: 'starts_with_computer', on, ...(again ? { lost: true } : {}), ...(status ? { status } : {}) });
     if (on && !done && (platform === 'darwin' || platform === 'win32')) tell(WHERE[platform]);
+  }
+
+  /** The system no longer knows the app, as after it was removed and installed again: its data stayed
+   * and says that the system was told. An owner who switches the start off leaves a trace: Windows
+   * keeps the entry and marks it, and a Mac answers `not-registered` or `requires-approval`. */
+  #isLost() {
+    const { app, platform } = this.#needs;
+    const { openAtLogin, launchItems, status } = app.getLoginItemSettings(ITEM);
+    if (platform === 'win32') return !openAtLogin && !launchItems?.length;
+    return platform === 'darwin' && status === 'not-found';
   }
 }

@@ -187,7 +187,7 @@ fn captions(view: &Value) -> Check {
 /// What is done now, or why nothing is and until when.
 fn work(view: &Value) -> Check {
     let run = &view["run"];
-    let mut words = watch::state(&run["state"]).to_owned();
+    let mut words = watch::state(run).to_owned();
     if let Some(why) = show::situation(&run["situation"]) {
         let _ = write!(words, ". {why}");
     }

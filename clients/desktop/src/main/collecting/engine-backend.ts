@@ -63,7 +63,7 @@ const COLLECTS: readonly Command['type'][] = ['collect', 'resume', 'retry', 'col
  * not end the app for, the setting does not count. */
 function unfinished({ cutOff, state: { working, paused, everybody, chosen } }: Own, wanted: boolean): Unfinished {
   const takes = wanted || cutOff;
-  return { work: takes && working, turns: takes && !paused && (everybody === true || !!chosen?.left.length) };
+  return { work: takes && working, closed: !takes && working, turns: takes && !paused && (everybody === true || !!chosen?.left.length) };
 }
 
 export class EngineBackend {
