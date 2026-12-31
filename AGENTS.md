@@ -47,7 +47,7 @@ Before deleting anything under `{mac,windows}`, check that the builds, tests,
   path, a password or a library to go around the server; `engine/tests/boundary.rs` fails.
 - Keep accepted photos and metadata, the app's login and enrollment, preferences, work in
   progress and the newest complete backup set. No global Docker or cache pruning. No direct production SQL repair and no hand edits of journals.
-- Do not change production, or collect from Instagram with the owner's account, unless the
+- Do not change production, or collect from the social platform with the owner's account, unless the
   owner asked for it.
 - Test databases have names ending in `_dev` and are dropped afterwards. Delete the temporary
   files you made.
@@ -70,6 +70,9 @@ sentence in one phrase with `{names}` for its values. Never join pieces of sente
 language has another order. Without a choice everything speaks English; the tests run in Korean
 (`MUSELENS_LANGUAGE=ko`). `guide/` is English and `guide/ko/` Korean: change both together.
 `release.json` tells what is new in both, in `notes` (Korean) and `notes_en`.
+By decision of the owner no document, release note or description of the repository names the
+service that the photos come from: write "a well-known social platform" (잘 알려진 소셜 플랫폼), then
+"the platform". Only the screens name it, where a person has to know which site it is, and the code.
 Take the tables of situations from `ui/src/words/situations.ts`.
 
 ## Tidy code (정리된 코드)

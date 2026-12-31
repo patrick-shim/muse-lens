@@ -58,7 +58,7 @@ First look at what you lost. **Whatever happened, do not delete or move the phot
 
 [Install the app and connect it](app.md) on the new computer. When you accept it at **Computers** on the server screens, open **If it
 replaces a computer** and choose the old one. Its work and its settings then continue on the new one. You have to sign in to
-Instagram again.
+the social platform again.
 
 ### When only the database is lost
 
@@ -149,7 +149,7 @@ You need two things: **a locked backup from another disk** (three files with the
 |---|---|
 | The app says that it cannot reach the server | See whether the server is on, and in the same network or VPN. If its address opens in your browser, click **Settings → Server → Check again** in the app |
 | The app does not begin because it has no settings from the server | See whether the server is on, wait a moment and click again |
-| Instagram asks you to confirm something | Answer it yourself at **Settings → Instagram → Open the Instagram page yourself** in the app |
+| The social platform asks you to confirm something | Answer it yourself: in **Settings** of the app, choose to open the page of the platform yourself |
 | It rests in the middle of collecting | Nothing is broken. It continues by itself at the time on the screen. Hurrying can get your account blocked |
 | It says that something is wrong with the photo folder | See whether the NAS is on and connected at `/mnt/photos`. When it is back, everything continues by itself |
 | You forgot the password of the administrator | Write a new one (14 characters or more) into `~/muselens/settings/admin_password` and run `docker restart muselens-backend-1` |
@@ -165,7 +165,8 @@ docker ps --all
 
 **Status → Make a diagnostic report** in the app puts the state of the app and the server into one file, without passwords and
 photos. Anybody can read the [issues on GitHub](https://github.com/patrick-shim/muse-lens/issues), so read the file once before you attach
-it, and take out things such as account names.
+it, and take out things such as account names. Do not put there what others could misuse:
+[report it privately](../SECURITY.md).
 
 ## When you stop using it
 

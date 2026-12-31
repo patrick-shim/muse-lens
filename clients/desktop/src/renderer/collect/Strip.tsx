@@ -171,7 +171,7 @@ export function Strip({ view, told, onProfiles }: { view: AppView; told: boolean
             <small className="strip-kind">{kind}</small>
             <b>{current ? labelOf(current) : say('All profiles that are on')}</b>
             <small>
-              {STATE[run.state] ?? say('Chosen profile')}
+              {run.closed ? say('Stopped') : STATE[run.state] ?? say('Chosen profile')}
               {begun && postsTotal ? ` · ${Math.floor((Math.min(postsDone, postsTotal) / postsTotal) * 100)}%` : ''}
             </small>
             {begun && (

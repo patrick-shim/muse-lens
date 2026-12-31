@@ -1,3 +1,4 @@
+pub(super) mod arrivals;
 mod asking;
 pub(super) mod book;
 pub(super) mod desk;

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem / 보안 문제
+    url: https://github.com/patrick-shim/muse-lens/security/advisories/new
+    about: Please report what others could misuse privately. 악용될 수 있는 문제는 비공개로 알려 주세요.
+  - name: Guide / 안내서
+    url: https://github.com/patrick-shim/muse-lens/blob/main/guide/care.md
+    about: Common problems and what to do. 자주 생기는 문제와 할 일이 있습니다.

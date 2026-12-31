@@ -220,9 +220,10 @@
       "in": [
         "server/scripts/package-server.sh",
         "scripts/release.mjs",
-        "ui/src/base/product.ts"
+        "ui/src/base/product.ts",
+        ".github/ISSUE_TEMPLATE/config.yml"
       ],
-      "why": "Where a person or the script that installs the first server fetches a release. The repository is the one of release.json."
+      "why": "Where a person or the script that installs the first server fetches a release, and where the forms for issues lead. The repository is the one of release.json."
     },
     {
       "value": "(?:fcm\\.googleapis|push\\.apple|push\\.services\\.mozilla|notify\\.windows)\\.com",

@@ -79,6 +79,15 @@ const screens = async (app) => {
   console.log(`installed: version ${label}`);
 };
 
+// What Windows starts at a sign-in. It is lost when the app is removed, while its data stays.
+const RUN = ['HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', 'kr.co.neostation.MuseLens'];
+const startsWithComputer = () => {
+  if (!windows) return;
+  const entry = execFileSync('reg', ['query', ...RUN], { encoding: 'utf8' });
+  assert.ok(entry.toLowerCase().includes(executable.toLowerCase()) && entry.includes('--hidden'), entry);
+  console.log('installed: starts with the computer');
+};
+
 const kept = `${data}-before-${version}`;
 assert.deepEqual([data, kept].filter((path) => existsSync(path)), [], 'the app was here before');
 await start(async (app) => {
@@ -86,11 +95,14 @@ await start(async (app) => {
   await signIn(app);
 });
 assert.equal(existsSync(kept), true, 'no copy of the data of before');
+startsWithComputer();
+if (windows) execFileSync('reg', ['delete', ...RUN, '/f']);
 // Started again, as after a restart of the computer.
 await start(async (app) => {
   await signedIn(app);
   await screens(app);
 });
+startsWithComputer();
 if (windows) {
   const left = execFileSync('tasklist', { encoding: 'utf8' }).match(/^(MuseLens|muselens-)\S*/gim);
   assert.equal(left, null, `still running: ${left}`);

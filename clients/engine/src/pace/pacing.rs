@@ -12,9 +12,17 @@ use std::{sync::Arc, time::Duration};
 const SCROLLS_IN_A_ROW: u32 = 5;
 /// Scrolls through posts that the page has already, before the next one counts in any case.
 pub(crate) const FREE_SCROLLS: u32 = 2;
-/// Milliseconds before a page, and before everything while the pace is slowed.
-const BEFORE_A_PAGE: std::ops::RangeInclusive<u64> = 1_000..=3_000;
-const SLOWED: std::ops::RangeInclusive<u64> = 1_000..=10_000;
+/// Milliseconds before the next post, and before the next slide of the open one, at every pace.
+/// The owner chose them. How many posts are opened is held by the limits, which a slowed pace
+/// divides.
+const BEFORE_A_POST: std::ops::RangeInclusive<u64> = 1_000..=3_000;
+const BEFORE_A_SLIDE: std::ops::RangeInclusive<u64> = 1_000..=5_000;
+/// Milliseconds before a list.
+const BEFORE_A_LIST: std::ops::RangeInclusive<u64> = 1_000..=3_000;
+/// Milliseconds before a list, and before each scroll in it, while the pace is slowed.
+const SLOWED: std::ops::RangeInclusive<u64> = 1_000..=15_000;
+/// Milliseconds in which the next posts of a list may still come by themselves.
+const MORE_POSTS: std::ops::RangeInclusive<u64> = 1_000..=10_000;
 const LIST_REST: std::ops::RangeInclusive<u64> = 1_000..=3_000;
 /// How soon the page is looked at again after such a scroll.
 pub(crate) const LIST_POLL: f64 = 0.4;
@@ -102,35 +110,41 @@ impl ActionPacing {
             ..Self::shared(pace, false)
         }
     }
-    /// Multiplies every wait of the app. The server's factor includes the gentler setting.
+    /// Divides the limits, and multiplies the waits after something failed. The gentler setting is
+    /// in it already.
     pub(crate) fn factor(&self) -> f64 {
         self.pace().map_or(1.0, |pace| pace.factor())
     }
     pub(crate) fn pace(&self) -> Option<&Arc<Pace>> {
         self.shared.as_ref().map(|shared| &shared.pace)
     }
-    /// The time before an action. The limits of the shared pace hold how much is asked of
-    /// Instagram, so at the normal pace only a page waits here, and slides and photos of the
-    /// open page follow at once. A slowed pace waits longer before everything.
+    /// The time before an action, and the only one: nothing else waits between two posts or two
+    /// photos. The photo of a slide follows at once. A slowed pace waits longer in the lists, and
+    /// its limits hold how much is opened.
     fn sample(&self, action: Action) -> Duration {
-        if self.fixed.is_none() && self.factor() <= 1.0 {
-            return if action.counts() {
-                Duration::from_millis(rand::random_range(BEFORE_A_PAGE))
-            } else {
-                Duration::ZERO
-            };
+        let between = |milliseconds| self.between(milliseconds);
+        match action {
+            Action::Navigation => between(BEFORE_A_POST),
+            Action::Carousel => between(BEFORE_A_SLIDE),
+            Action::Photo => self.fixed.unwrap_or_default(),
+            Action::Profile | Action::Scroll | Action::LoadedPosts => {
+                if self.fixed.is_some() || self.factor() > 1.0 {
+                    between(SLOWED)
+                } else if action.counts() {
+                    between(BEFORE_A_LIST)
+                } else {
+                    Duration::ZERO
+                }
+            }
         }
-        self.long_sample()
     }
-    /// The time before every action of a slowed pace.
-    pub(crate) fn long_sample(&self) -> Duration {
+    fn between(&self, milliseconds: std::ops::RangeInclusive<u64>) -> Duration {
         self.fixed
-            .unwrap_or_else(|| Duration::from_millis(rand::random_range(SLOWED)))
-            .mul_f64(self.factor())
+            .unwrap_or_else(|| Duration::from_millis(rand::random_range(milliseconds)))
     }
-    /// Whether to rest after a post. The next page has its own wait at the normal pace.
-    pub(crate) fn rests_after_a_post(&self) -> bool {
-        self.fixed.is_some() || self.factor() > 1.0
+    /// How long to look for the next posts at the end of a list before it is scrolled again.
+    pub(crate) fn time_for_more(&self) -> Duration {
+        self.between(MORE_POSTS)
     }
     /// The list is only read in one go at the normal pace. After a sign or a 429, and with
     /// the gentler setting, every scroll waits like any other action.
@@ -142,8 +156,7 @@ impl ActionPacing {
         if scrolls < SCROLLS_IN_A_ROW {
             Duration::ZERO
         } else {
-            self.fixed
-                .unwrap_or_else(|| Duration::from_millis(rand::random_range(LIST_REST)))
+            self.between(LIST_REST)
         }
     }
     /// The usual time before an action.
@@ -220,35 +233,46 @@ mod tests {
             shared: None,
         };
         let samples: std::collections::BTreeSet<_> =
-            (0..256).map(|_| pacing.long_sample()).collect();
+            (0..256).map(|_| pacing.time_for_more()).collect();
         assert!(samples.len() > 1);
         assert!(
             samples
                 .iter()
                 .all(|sample| (Duration::from_secs(1)..=Duration::from_secs(10)).contains(sample))
         );
-        assert_eq!(ActionPacing::disabled().long_sample(), Duration::ZERO);
+        assert_eq!(ActionPacing::disabled().time_for_more(), Duration::ZERO);
+    }
+    fn all_within(pacing: &ActionPacing, action: Action, least: u64, most: u64) -> bool {
+        let allowed = Duration::from_secs(least)..=Duration::from_secs(most);
+        (0..256).all(|_| allowed.contains(&pacing.sample(action)))
     }
     #[test]
-    fn at_the_normal_pace_only_pages_wait() {
+    fn at_the_normal_pace_lists_wait_shortly() {
         let pacing = ActionPacing {
             fixed: None,
             shared: None,
         };
-        for action in [Action::Navigation, Action::Profile, Action::Scroll] {
-            assert!((0..256).all(|_| {
-                (Duration::from_secs(1)..=Duration::from_secs(3)).contains(&pacing.sample(action))
-            }));
+        for action in [Action::Profile, Action::Scroll] {
+            assert!(all_within(&pacing, action, 1, 3));
         }
-        for action in [Action::Carousel, Action::Photo] {
-            assert!(pacing.sample(action).is_zero());
-        }
-        assert!(!pacing.rests_after_a_post());
-        #[cfg(unix)]
-        {
-            let slowed = ActionPacing::shared(crate::pace::permits::tests::slowed(2), false);
-            assert!(slowed.sample(Action::Photo) >= Duration::from_secs(2));
-            assert!(slowed.rests_after_a_post());
+        assert!(pacing.sample(Action::LoadedPosts).is_zero());
+    }
+    #[cfg(unix)]
+    #[test]
+    fn a_slowed_pace_waits_longer_in_lists_but_not_between_posts_and_photos() {
+        for factor in [1, 2, 4, 8] {
+            for gentler in [false, true] {
+                let pace = crate::pace::permits::tests::slowed(factor);
+                let pacing = ActionPacing::shared(pace, gentler);
+                assert!(all_within(&pacing, Action::Navigation, 1, 3));
+                assert!(all_within(&pacing, Action::Carousel, 1, 5));
+                assert!(pacing.sample(Action::Photo).is_zero());
+                if factor > 1 {
+                    for action in [Action::Profile, Action::Scroll, Action::LoadedPosts] {
+                        assert!(all_within(&pacing, action, 1, 15));
+                    }
+                }
+            }
         }
     }
     #[test]

@@ -26,7 +26,7 @@ type Parts = {
 };
 
 /** What the app was closed in the middle of: a run, or several profiles that have their turn one after the other. */
-export type Unfinished = { work: boolean; turns: boolean };
+export type Unfinished = { work: boolean; turns: boolean; /** Such a run, and this computer does not take it up by itself. */ closed: boolean };
 
 export class GoingOn {
   readonly #parts: Parts;
@@ -36,6 +36,8 @@ export class GoingOn {
   /** Only the next profile was to come. Work that stands there needs its owner. */
   readonly #between: boolean;
   #takeUpAt = 0;
+  /** The work stands only because the app was closed. Nobody paused it. */
+  #closed: boolean;
   /** The first tries were over. What is tried after them ends as it does for any other work. */
   #gaveUp = false;
   #tries = false;
@@ -47,9 +49,10 @@ export class GoingOn {
   /** When the server is asked again, and how often it was asked in vain. */
   #recheck = { at: 0, tries: 0, asked: 0 };
 
-  constructor({ work, turns }: Unfinished, parts: Parts) {
+  constructor({ work, turns, closed }: Unfinished, parts: Parts) {
     this.#takesUp = work || turns ? TAKE_UPS : 0;
     this.#between = !work;
+    this.#closed = closed;
     this.#parts = parts;
   }
 
@@ -58,6 +61,9 @@ export class GoingOn {
     if (this.#outage.away || !this.#takesUp || this.#between) return this.#outage.away;
     const kept = this.#parts.host()?.controller.state.recovery.current?.disposition;
     return kept && kept !== 'cancelled' ? 'again' : undefined;
+  }
+  get closed() {
+    return this.#closed;
   }
   /** When it is tried again, unless that is soon. */
   get triesAt() {
@@ -68,6 +74,7 @@ export class GoingOn {
   decided() {
     this.#decision++;
     this.#takesUp = 0;
+    this.#closed = false;
     this.#outage.forget();
   }
 
@@ -79,6 +86,7 @@ export class GoingOn {
     const ran = this.#ran;
     this.#started = run.startedAt;
     this.#ran = isActive(run);
+    if (this.#ran) this.#closed = false;
     // Only when it begins: a pause takes this back, and the run still has some steps to end.
     if (isActive(run) ? begins || !ran : begins && (run.retryAt || awayOf(run))) own.change({ working: true });
     // Closing the app also stops the work, but not for good.

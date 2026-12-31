@@ -48,10 +48,10 @@ Once connected, the app gets its settings from the server. There is nothing else
 
 ## Get your first photos
 
-1. Click **Add a profile** and enter the name of the Instagram account and of the folder for its photos.
+1. Click **Add a profile** and enter the name of the account on the social platform and of the folder for its photos.
 2. Choose that profile in **Collection** and click **Get new photos**.
-3. The first time, the login page of Instagram opens inside the app. Sign in yourself, and the app continues. Your password
-   goes to Instagram only. The app and the server do not keep it.
+3. The first time, the login page of the platform opens inside the app. Sign in yourself, and the app continues. Your password
+   goes to the platform only. The app and the server do not keep it.
 4. The photos appear in **Collection** in the app and in the **Gallery** on the server screens, and they are in the photo folder.
 
 ## Good to know

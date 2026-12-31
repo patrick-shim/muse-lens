@@ -75,9 +75,6 @@ impl Runner {
                         self.pace.progressed().await;
                     }
                     posts.insert(shortcode.clone(), post);
-                    if navigated {
-                        browser.rest_after_post().await?;
-                    }
                 }
                 Err(error) => {
                     // Profile initialization is a job-level readiness gate.
@@ -136,7 +133,6 @@ impl Runner {
                             acquisition_skipped.insert(shortcode.clone());
                             *row = Default::default();
                             self.refresh_progress(job).await?;
-                            browser.rest_after_post().await?;
                             continue;
                         }
                         true
@@ -284,11 +280,9 @@ impl Runner {
                     {
                         acquisition_skipped.insert(shortcode.clone());
                     }
-                    browser.rest_after_post().await?;
                 }
                 Ok(None) => {
                     self.pipe.news(News::PostUnread,None,"A registered post could not be checked reliably. It remains unfinished; other registered posts will continue.",true).await?;
-                    browser.rest_after_post().await?;
                 }
                 Err(error) => return Err(error),
             }

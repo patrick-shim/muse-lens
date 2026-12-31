@@ -13,14 +13,14 @@ states when each arrives. Unmarked rules describe behavior that exists and must 
 
 ## Objective
 
-Collect every photo of a person from the Instagram profiles the owner selected, keep
+Collect every photo of a person from the profiles the owner selected on a well-known social platform, keep
 the originals unchanged on the owner's NAS, describe them with captions, and let the
 owner see and correct the result easily.
 
 Every collected account is public and has given consent. Collection uses a real
 browser engine and the owner's own signed-in session. The official API and
 Instaloader were tried and rejected and must not return. Never add fingerprint
-forgery, imitation of human behavior or a bypass of any Instagram check.
+forgery, imitation of human behavior or a bypass of any check of the platform.
 
 ### Rules that decide every other question
 
@@ -38,18 +38,18 @@ forgery, imitation of human behavior or a bypass of any Instagram check.
 5. **Unknown is not zero and not a failure.** Say what is not known.
 
 The owner's whole setup is: install the app, press Connect, press Accept on the
-server page, sign in to Instagram and choose profiles.
+server page, sign in to the social platform and choose profiles.
 
 ## Components and structure
 
 | Component | Owns |
 |---|---|
-| Desktop app (macOS, Windows, Linux) | Instagram sign-in and browsing, unchanged download, person check of downloads, first hashes, upload, captions for its own downloads, its recovery journal |
+| Desktop app (macOS, Windows, Linux) | Sign-in and browsing on the social platform, unchanged download, person check of downloads, first hashes, upload, captions for its own downloads, its recovery journal |
 | Server | Profiles, scheduling, rules shared by several computers, exact deduplication, names, every write to the NAS, and as **target** the scanner, duplicate finder, new gallery and captions for photos the owner added |
 | PostgreSQL 18 | Identities, metadata, history and work state. No photo bytes |
 | NAS (Synology) | The photos |
 
-Instagram cookies and sessions never leave the app. On macOS the app keeps them as files
+Cookies and sessions of the platform never leave the app. On macOS the app keeps them as files
 that only the owner's account can read, without a keychain key, because macOS would ask for
 the computer's password after every update (**target**). Apps never write to the NAS and
 never open the database.
@@ -288,7 +288,7 @@ both directions. Every save still checks the file itself afterwards.
   download, analysis, publication, media or carousel failure may pass, so the next runs try
   again, also for skips recorded earlier. After 5 tries in 30 days the post rests, and after
   10 tries it waits for the owner.
-- When Instagram no longer has the post, record that and do not open it again in every run.
+- When the platform no longer has the post, record that and do not open it again in every run.
   A full pass that the owner starts tries once more, and so do the next runs when the owner
   asks for the post. A post that was never proven to belong to the profile is not opened
   again. A post outside the date range
@@ -550,6 +550,9 @@ The computers are the ones the owner chose, up to three and the server. They app
    nothing is lost, and the app says which computers failed and why. Look again about once
    a minute and continue the captions by itself when one returns.
 
+The caption program looks for a new photo until 30 seconds after the last one, every 2 seconds, so
+its caption begins soon after the photo is in the library. Passes begin at least 3 seconds apart.
+
 A collection never waits for captions. Whether a caption computer answers never decides
 whether a collection starts or goes on.
 
@@ -683,9 +686,9 @@ lacks the paced waits and the post skip agreement).
   percent are missing, or the profile shows no number, the scan does not close and the
   next run looks again.
 - Continue where it stopped: after a restart, on lost network, after sleep.
-- After Instagram asks to slow down (429), wait 8, 16 and 24 hours and resume by itself,
+- After the platform asks to slow down (429), wait 8, 16 and 24 hours and resume by itself,
   at most three times, for a single profile. The waiting time is kept by the server and
-  shared by computers that use the same Instagram login, recognized by a digest that
+  shared by computers that use the same platform login, recognized by a digest that
   cannot be reversed without the server's secret. The server's clock decides. A computer
   that was closed resumes after it opens if the time has passed. Real progress after a
   resume starts the count again.
@@ -695,14 +698,14 @@ lacks the paced waits and the post skip agreement).
 ### Protecting the owner's account: the shared pace (target)
 
 The owner signs in with a real, personal account. The app therefore puts little load on
-Instagram and slows down early. It cannot promise that Instagram never limits an
+the platform and slows down early. It cannot promise that the platform never limits an
 account that is used by a program. The app says so once, before the first collection.
 
 An *action* is one post opened, one profile opened or one scroll that loads more of its
-list. Every action needs one permit from the server, which counts for each Instagram login
+list. Every action needs one permit from the server, which counts for each platform login
 over all computers, posts on their own and lists (profiles and scrolls) on their own. A page
 loads its list in groups of posts. Scrolling through posts that are loaded already asks
-Instagram for no further group and is no action. Whenever the list became longer or ended, and
+the platform for no further group and is no action. Whenever the list became longer or ended, and
 after two uncounted scrolls in any case, the next scroll is an action again.
 
 The owner chooses one of three speeds. The server holds it for all computers, and it counts
@@ -719,9 +722,9 @@ from the next action on, also while one collects.
 
 - A list that comes before the rest is over still belongs to the row before it. Posts do
   not count in it, and may be opened during this rest.
-- Slow is a slow factor of at least 2, so its waits are longer too. The table shows its
+- Slow is a slow factor of at least 2, so its lists wait longer too. The table shows its
   limits after the division.
-- Fast has its higher limits only while the slow factor is 1. The screen says that Instagram
+- Fast has its higher limits only while the slow factor is 1. The screen says that the platform
   is more likely to ask for a break.
 - No speed changes a wait after a 429, the slow factor, the rest or that one profile is
   collected at a time.
@@ -762,27 +765,35 @@ minutes. One of our actions can cause several requests, so the values above are 
 Count the requests that the page itself makes, only their number, and correct the limits
 with that later.
 
-- **Waits.** The limits hold how much is asked of Instagram. At a slow factor of 1 the app
-  waits only 1 to 3 seconds before a page, and slides and photos of the open page follow at
-  once. Above 1 it waits a random 1 to 10 seconds, times the factor, before every page,
-  scroll, carousel step and photo. On the way down a profile's list the app scrolls five times in a row
-  and then rests 1 to 3 seconds. It never scrolls on at the end of the loaded posts: it
-  waits there until the next ones came, or for the random time. Every scroll asks the server first, so none follows a 429. While the slow factor is above
-  1, which includes the slow speed, every scroll counts and waits like the other actions.
+- **Waits.** The limits hold how much is asked of the platform, and the owner chose the waits
+  between. They are random, and they do not add up: nothing else waits between two photos or two posts.
+
+  | Before | Slow factor 1 | Above 1 |
+  |---|---|---|
+  | The next post | 1 to 3 seconds | the same |
+  | The next slide of the open post; its photo follows at once | 1 to 5 seconds | the same |
+  | A profile | 1 to 3 seconds | 1 to 15 seconds |
+  | A scroll down a profile's list | none, and 1 to 3 seconds after five | 1 to 15 seconds |
+
+  What was fetched is checked and saved at once, and its caption is written beside that. At the
+  end of the loaded posts the app never scrolls on: it waits there until the next ones came, or for
+  1 to 10 seconds. Every scroll asks the server first, so none follows a 429. While the slow factor
+  is above 1, which includes the slow speed, every scroll counts.
 - **Slow factor.** The server keeps one factor for each login, from 1 to 8. It
-  multiplies the random and the base waits and the rest between two rows of lists, and
-  divides the limits and the rows, rounded down. It does not change the 50 and 10 minutes or the wait after a 429. It starts at 1,
+  multiplies the rest between two rows of lists and the pause after something failed, and
+  divides the limits and the rows, rounded down. The waits between posts, photos and scrolls do
+  not grow with it. It does not change the 50 and 10 minutes or the wait after a 429. It starts at 1,
   also for a login the server sees for the first time. It has a floor below which it does
   not fall: 1 normally, 4 after a 429. The slow speed and the older setting Gentler of an app
   double the result once, still at most 8.
   - Doubled when the median of the last 10 page loads of one computer is more than twice
-    its own median of the last 7 days and more than 4 seconds, or when Instagram itself
+    its own median of the last 7 days and more than 4 seconds, or when the platform itself
     answered 3 of the 10 with an error. Until a computer has 50 loads, only the 4 seconds
     count. After a change of the factor the 10 start again. A load without any answer is a
     lost network, not a sign.
     Otherwise halved, down to the floor, after 1 hour of work without such a sign.
   - The floor is halved after 7 days with work and without a sign.
-  - A `Retry-After` from Instagram only ever makes a wait longer.
+  - A `Retry-After` from the platform only ever makes a wait longer.
 - **Only what is needed.** Open no post that is covered. Never reload a page to learn what
   is already known. Do not start again at the top when progress is saved.
 - **One after another.** One profile at a time on each computer, and never two computers on
@@ -797,9 +808,9 @@ with that later.
   A faster speed that the owner chooses meanwhile ends a wait for a limit that it does not
   reach. This wait is not an error or a 429 attempt.
 - **What the owner does by hand** in the app's browser is counted and never held back. The
-  program cannot see the Instagram app on the phone.
+  program cannot see the platform's own app on the phone.
 - **Not part of this program:** copying a person's behavior to hide the automation, changing
-  the browser's identity, switching Instagram logins to get around a limit, or getting past
+  the browser's identity, switching platform logins to get around a limit, or getting past
   a check screen. A check screen, a restriction or a sign-out stops the work and tells the
   owner. No setting skips a wait after a 429 or a rest.
 
@@ -841,9 +852,9 @@ window or on an unlocked screen.
 | No work, paused, or waiting after a 429 | The computer may sleep. The app does not keep it awake for hours of waiting |
 | Lid closed, Sleep chosen, battery rule of the system | The computer sleeps and nothing runs. The app does not work around it. A Mac or PC set up to run with a closed lid counts as awake |
 | Awake again (**target**; 0.00.10 needs a click when the lease ran out) | The app continues the same job by itself |
-| Computer restarted or shut down, also by a closed lid | After sign-in to the computer the app starts by itself, with its window down, and continues unfinished work, also the next of several profiles. Work that the owner paused stays paused. This is the default, and one setting of each computer turns it off |
+| Computer restarted or shut down, also by a closed lid | After sign-in to the computer the app starts by itself, with its window down, and continues unfinished work, also the next of several profiles. Work that the owner paused stays paused. This is the default, and one setting of each computer turns it off. Every start of the app looks whether the system still knows of it, and makes the entry again where it was lost, as after the app was removed and installed again. What the owner switched off in the system stays off |
 | App updated while work goes on or waits | The new version continues it, whatever that setting says, for its owner did not end the app. A wait keeps its end. Until the work is taken up again it is shown as waiting, never as paused |
-| Quit | Stop safely, keep progress. The next start continues in the same way. With the setting off it offers to continue, and only a wait that the owner did not cancel, after a 429 or for the pace, ends by itself in work |
+| Quit | Stop safely, keep progress. The next start continues in the same way. With the setting off it offers to continue and to turn the setting on, says that the work stopped because the app was closed, and never calls it paused, and only a wait that the owner did not cancel, after a 429 or for the pace, ends by itself in work |
 
 - Keep one mounted browser view with a real size in every state and background throttling
   off for it, also after a new page or a replaced view. Report the true state of the window.
@@ -1045,7 +1056,7 @@ advance committed frontier anchors. Final coverage requires trustworthy finite
 traversal with no unresolved primary coverage obligation. Full rescans require
 independently reloaded matching eligible bottom-complete passes. Browser sealing,
 job completion and frontier commitment still require closed coverage and terminal
-processing. Public page traversal does not promise an atomic Instagram snapshot.
+processing. Public page traversal does not promise an atomic snapshot of the platform.
 
 Admit up to three concurrent browser runs across distinct connected clients
 and distinct profiles, on any mix of systems. Allow at
@@ -1118,9 +1129,9 @@ Supported targeted Retry creates a distinct campaign while preserving accepted
 history and privately archiving its old failed checkpoint. Save/Restore changes
 which idle client checkpoint is current; it does not silently start or cancel work.
 
-New campaigns default to steady 1× pacing. Their base navigation, carousel,
-scroll and post waits are 2, 2, 0.8 and 3 seconds, and the one after a post counts only above a slow
-factor of 1. The shared pace described above adds to them. Activation and profile
+New campaigns default to steady 1× pacing. The app stays at least 2 seconds on the page of a
+profile and 0.8 after a scroll. The policy also has 2 seconds for a slide and 3 after a post, which
+only apps up to 0.00.92 add to their waits. Activation and profile
 settings edits affect jobs that have not started yet, through ordinary policy snapshotting.
 
 Pacing adoptions already recorded stay in effect. Changing the pace
@@ -1148,7 +1159,7 @@ evidence. App strings are presentation data.
 | API/staging/archive outage | Continue providing reachable control-plane status. Explain which dependency blocks work. Require fresh worker/archive proof before a claim or publication proceeds. Block substitute mounts, missing sentinels and wrong archive identities. |
 | Worker restarts with archive offline | Stay unavailable and wait with bounded backoff for transient startup failures. Shutdown remains responsive between checks. Prove the original mount and recover expired verification/publication claims before accepting more work. |
 | Publication interrupted or continuously busy | Reconcile exact path and byte evidence before retention, and settle sealed jobs on a bounded cadence even when other jobs keep the queue busy. Pending, failed and verified counts remain distinct. |
-| Instagram rate limit, unavailable content or browser state | Preserve scope on rate limit and session or navigation uncertainty. Record upstream evidence and honor eligible cooldown. A confirmed per-post skip has a durable reason and grants no media or scope authority. |
+| Rate limit of the platform, unavailable content or browser state | Preserve scope on rate limit and session or navigation uncertainty. Record upstream evidence and honor eligible cooldown. A confirmed per-post skip has a durable reason and grants no media or scope authority. |
 | Archive move interrupted (target) | Finish or undo from the committed intent and the files, then continue the queue. No photo stays in the working folder. |
 | Completion | Require browser seal, terminal accounting for all scoped posts and settled processing. Verified receipt, catalog and archive identity agree. Report completed with skips when applicable. |
 
@@ -1353,7 +1364,7 @@ partitions, when accepting a release. No hidden copy, dump or compatibility tabl
 | jobs | Job ID, campaign position, profile, frozen selection, state, priority and checkpoint. One active job per profile. |
 | job_runs | Run ID, job, attempt, owner, slot, lease, fence, timing, heartbeat, recovery and scan boundary. |
 | job_posts | Job and post membership, ordinal, retries, failure or skip reason and disposition. |
-| processing_tasks | Typed durable work with attempts, expiry, result and retry time. Target kinds: `move`, `archive_scan`, `dedupe`, and queued captions with their starting caption. `scan` already means Instagram discovery. |
+| processing_tasks | Typed durable work with attempts, expiry, result and retry time. Target kinds: `move`, `archive_scan`, `dedupe`, and queued captions with their starting caption. `scan` already means discovery on the platform. |
 | clients | Computers, workers, their keys, waiting connection requests and administrator sessions. Kept apart from library readers. |
 | storage_roots | Root ID, key, archive identity, verified mount state and platform mappings. |
 | settings | Versioned policy, active references, deployment identity, migration ledger, schedules, the speed, the pace, slow factor and waiting time of each login, and the exact product label. |

@@ -1,0 +1,15 @@
+name: Idea / 제안
+description: Something that could be better. 더 좋아질 수 있는 것.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What is hard today? / 무엇이 불편한가요?
+      description: Tell what you want to do rather than how. 방법보다 하려는 일을 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: wish
+    attributes:
+      label: What would help? / 어떻게 되면 좋을까요?

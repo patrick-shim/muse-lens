@@ -144,7 +144,7 @@ impl Work<'_> {
         error
     }
 
-    /// To the next slide of the page.
+    /// To the next slide of the page. `next` has the only wait between two photos.
     async fn advance(
         &self,
         browser: &mut Browser,
@@ -152,7 +152,6 @@ impl Work<'_> {
         item: &Media,
         index: usize,
     ) -> Result<()> {
-        browser.dwell(self.settings.carousel_delay).await?;
         self.pipe.trace(
             "carousel",
             "begin",

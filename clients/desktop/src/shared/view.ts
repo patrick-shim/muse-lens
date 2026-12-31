@@ -8,6 +8,8 @@ export type RunState = 'idle' | 'working' | 'paused' | 'waiting' | 'needs_you' |
 
 export type Run = {
   state: RunState;
+  /** It stands only because the app was closed in the middle of it, and not because its owner paused it. */
+  closed?: true;
   /** Why it waits or stands still. */
   situation?: Situation;
   /** When it continues by itself, in epoch milliseconds. */

@@ -16,8 +16,14 @@ fn posts(run: &Value) -> String {
     }
 }
 
-pub(super) fn state(name: &Value) -> &str {
-    match name.as_str().unwrap_or_default() {
+/// Work that stands only because the app was closed in the middle of it. Nobody paused it.
+fn closed(run: &Value) -> bool {
+    run["closed"] == true
+}
+
+pub(super) fn state(run: &Value) -> &str {
+    match run["state"].as_str().unwrap_or_default() {
+        "paused" if closed(run) => say!("Stopped halfway"),
         "idle" => say!("Resting"),
         "working" => say!("Collecting"),
         "paused" => say!("Paused"),
@@ -366,7 +372,7 @@ pub(super) fn unread(view: &Value) -> Vec<String> {
 pub(super) fn words(view: &Value) -> String {
     let run = &view["run"];
     let engine = &view["engine"];
-    let mut lines = vec![say!("State: {state}", state = state(&run["state"]))];
+    let mut lines = vec![say!("State: {state}", state = state(run))];
     let mut add = |name: &str, value: String| {
         if value != "-" {
             lines.push(format!("{name}: {value}"));
@@ -374,6 +380,15 @@ pub(super) fn words(view: &Value) -> String {
     };
     if let Some(why) = show::situation(&run["situation"]) {
         add(say!("Reason"), why);
+    }
+    if closed(run) {
+        add(say!("Reason"), say!("The app was closed").into());
+        if view["settings"]["autoResume"] == false {
+            add(
+                say!("Continue by itself after a start"),
+                say!("Off. To turn it on: muselens app auto-resume on").into(),
+            );
+        }
     }
     if let Some(site) = run["elsewhere"]["site"].as_str() {
         add(
@@ -581,6 +596,11 @@ fn collected(view: &Value, asked: bool) -> Option<Done> {
             say!("It stopped before it began.").into(),
         ),
         Some("idle" | "done") => Some(Ok(())),
+        Some("paused") if closed(run) => stands(
+            Exit::Refused,
+            "paused",
+            say!("It stopped when the app was closed.").into(),
+        ),
         Some("paused") => stands(Exit::Refused, "paused", say!("It is paused.").into()),
         Some("needs_you") => {
             let why = show::situation(&run["situation"])
@@ -612,6 +632,19 @@ mod tests {
             told.contains("받지 못한 프로필: sample.account. "),
             "{told}"
         );
+    }
+
+    #[test]
+    fn work_that_the_app_was_closed_in_is_not_called_paused() {
+        let mut view =
+            json!({"run": {"state": "paused", "closed": true}, "settings": {"autoResume": false}});
+        let told = words(&view);
+        assert!(told.starts_with("상태: 받다가 멈춤\n이유: "), "{told}");
+        assert!(told.contains("muselens app auto-resume on"), "{told}");
+        view["settings"]["autoResume"] = json!(true);
+        assert!(!words(&view).contains("auto-resume"));
+        view["run"] = json!({"state": "paused"});
+        assert!(words(&view).starts_with("상태: 일시정지\n"));
     }
 
     #[test]

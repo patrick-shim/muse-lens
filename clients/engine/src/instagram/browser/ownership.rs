@@ -253,8 +253,7 @@ impl Browser {
         let expected = address::post(shortcode);
         self.action_pause(Action::Profile).await?;
         self.admit(Action::Profile).await?;
-        // The dwell inside this budget grows with the shared pace.
-        let mut deadline = Instant::now() + budget.mul_f64(self.settings.action_pacing.factor());
+        let mut deadline = Instant::now() + budget;
         let dwell_end = self.dwell_deadline(self.settings.navigation_delay);
         self.provenance = None;
         self.begin_load(true);
@@ -322,13 +321,11 @@ impl Browser {
                             deadline += self.action_pause(Action::Navigation).await?;
                             self.admit(Action::Navigation).await?;
                             self.begin_load(false);
-                            let dwell_end = self.dwell_deadline(self.settings.navigation_delay);
                             let click = self.short_browser_request(deadline, "evaluate",
                                 json!({"script":scripts::verified_anchor(&self.settings.profile, shortcode)?})).await;
                             match click {
                                 Ok(reply) if reply == "clicked" => {
                                     self.ready(&expected).await?;
-                                    self.remaining_dwell(dwell_end).await?;
                                     self.provenance = Some(PostProvenance {
                                         shortcode: shortcode.to_owned(),
                                         profile: self.settings.profile.clone(),
@@ -438,7 +435,6 @@ impl Browser {
         self.provenance = None;
         // Fresh acknowledged metadata-only visit; no WorklistPost media authority.
         self.status().await?;
-        let dwell_end = self.dwell_deadline(self.settings.navigation_delay);
         match self
             .expect("navigate", json!({"url":expected}), "started")
             .await
@@ -459,7 +455,6 @@ impl Browser {
                 self.finish_load(Loaded::Ready(Instant::now())).await;
                 match self.membership_observation(shortcode, &expected).await? {
                     MembershipCheck::Ignored(reason) => {
-                        self.remaining_dwell(dwell_end).await?;
                         return Ok(Some(reason));
                     }
                     MembershipCheck::Refused(reason) => {
