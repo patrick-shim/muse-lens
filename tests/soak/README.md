@@ -1,12 +1,12 @@
-# The whole suite against a made-up Instagram
+# The whole suite against a made-up social platform
 
 `run.mjs` starts the real app and engine, the real server image, a disposable PostgreSQL and an
-empty archive, and uses them only through `muselens`. Photos come from an Instagram that exists
-for this run. Nothing can reach Instagram, the server at home or its archive: the browser finds
+empty archive, and uses them only through `muselens`. Photos come from a platform that exists
+for this run. Nothing can reach the platform, the server at home or its archive: the browser finds
 every address on this computer, an engine built with `--features soak`
 gets photos only from there, and the server is the one that the connection code names.
 Such an engine cannot be built for release. Before anything starts, the engine is asked with
-`--soak-site` which Instagram it gets its photos from. Without the right answer the test ends there,
+`--soak-site` which platform it gets its photos from. Without the right answer the test ends there,
 also with the engine of an older version (`--clients`): give that one the same answer first.
 
 ```sh
@@ -44,7 +44,7 @@ On Windows it needs Docker Desktop with Linux containers and Git for Windows, wh
 shell for `world/server.sh`. The commands are the same with `--platform windows`. Everything it
 makes in Docker is named `muselens-soak-…` and goes away with the run.
 
-After every scenario `world/books.mjs` compares Instagram, the database and the archive: nothing
+After every scenario `world/books.mjs` compares the platform, the database and the archive: nothing
 may be missing, there twice or changed. A failure prints the logs of the app and the server, and
 the seed that repeats the order.
 

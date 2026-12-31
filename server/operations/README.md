@@ -56,7 +56,7 @@ Then the first photo. Open the address in a browser and sign in as the administr
 install the app of the newest release on GitHub. It asks for the same address and shows six digits;
 accept the same digits in the browser. The app gets the settings of the server before it begins,
 so change them there first if they are to be others. Add a profile, press collect, and sign in to
-Instagram in the app.
+the social platform in the app.
 
 `prepare` makes
 

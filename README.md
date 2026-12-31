@@ -2,7 +2,7 @@
 
 *[한국어](README.ko.md)*
 
-MuseLens collects photos from Instagram accounts that allowed you to, into the storage at your home. The app opens posts in a
+MuseLens collects photos from a well-known social platform into the storage at your home, from accounts that allowed you to. The app opens posts in a
 browser that is signed in with your account, gets the original photos, picks those with people in them and sends them to your
 server. The server looks after the profiles and the work, keeps every photo only once, checks the files and saves them on the NAS.
 The NAS holds the originals, PostgreSQL only what is known about them.
@@ -17,7 +17,7 @@ backups and restoring. The app, the server and the commands speak English or Kor
 | [server](server/README.md) | The server in Rust, its screens, installation and operation |
 | `ui` | The parts that the app and the server screens share |
 | `scripts` | Checks, building, installing, publishing |
-| `tests` | Tests that run the server, the app and an invented Instagram together |
+| `tests` | Tests that run the server, the app and an invented social platform together |
 
 ## Documents
 
@@ -53,4 +53,4 @@ changed locally with `--raise`, and only what you publish with, for example, `--
 
 [AGPL-3.0](LICENSE). The YOLO11n model that recognizes people is under AGPL-3.0, so the whole repository is. The notices of the other
 libraries and fonts are in `THIRD-PARTY-NOTICES.txt` of the installed app and in `muselens licenses`.
-Only get photos of accounts that allowed you to. This is a personal project that has nothing to do with Instagram.
+Only get photos of accounts that allowed you to. This is a personal project that has nothing to do with the platform.
