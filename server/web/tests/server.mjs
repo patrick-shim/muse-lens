@@ -42,6 +42,7 @@ function invented(count) {
     post: i === 2 ? null : 40 + i * 30,
     posts: i === 2 ? null : 212,
     photos_saved: 349 + i,
+    photos_there: 64,
     photos_left: 12,
     photos_without_person: 71,
     photos_failed: i,
