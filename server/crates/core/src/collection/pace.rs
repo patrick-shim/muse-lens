@@ -101,7 +101,7 @@ struct Day {
     slow_downs: i64,
     #[serde(default)]
     lists: i64,
-    /// The hour with the most until any moment of this day.
+    /// The most posts and the most lists of an hour until any moment of this day.
     #[serde(default)]
     busiest_hour: Opened,
 }
@@ -262,15 +262,16 @@ impl LoginPace {
     }
     pub fn used(&self, now: i64) -> Used {
         let now = now.max(self.seen_at);
+        let last_hour = self.opened(now, 3_600);
         Used {
-            last_hour: self.opened(now, 3_600),
+            last_hour,
             last_24_hours: self.opened(now, DAY),
             busiest_hour: self
                 .days
                 .iter()
                 .map(|day| day.busiest_hour)
-                .max_by_key(|hour| hour.posts + hour.lists)
-                .unwrap_or_default(),
+                // A server from before kept the hour with the most of both together.
+                .fold(last_hour, Opened::most),
         }
     }
     fn opened(&self, now: i64, span: i64) -> Opened {
@@ -529,9 +530,7 @@ impl LoginPace {
     fn busiest(&mut self, now: i64) {
         let hour = self.opened(now, 3_600);
         let day = self.day(now);
-        if hour.posts + hour.lists > day.busiest_hour.posts + day.busiest_hour.lists {
-            day.busiest_hour = hour;
-        }
+        day.busiest_hour = day.busiest_hour.most(hour);
     }
     fn work(&mut self, now: i64) {
         if let Some(last) = self.last_action_at.replace(now)

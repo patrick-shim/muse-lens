@@ -115,3 +115,25 @@ fn a_record_with_the_choice_of_before_keeps_its_five_hundred() {
         [Speed::Slow, Speed::Normal, Speed::Normal]
     );
 }
+/// An hour of many lists and few posts does not hide one of more posts.
+#[test]
+fn the_most_posts_of_an_hour_are_never_fewer_than_those_of_the_last() {
+    let mut pace = new();
+    for n in 0..80 {
+        assert!(ask(&mut pace, T + n, Wanted::List, Report::default()).granted);
+    }
+    let after = T + 2 * HOUR;
+    let posts = burst(&mut pace, after).0;
+    let used = pace.used(after + 60);
+    assert!(posts > 0 && posts < 80);
+    assert_eq!(used.last_hour, Opened { posts, lists: 0 });
+    assert_eq!(used.busiest_hour, Opened { posts, lists: 80 });
+    // What a server from before kept of the day.
+    for day in &mut pace.days {
+        day.busiest_hour = Opened {
+            posts: 0,
+            lists: 80,
+        };
+    }
+    assert_eq!(pace.used(after + 60).busiest_hour, used.busiest_hour);
+}

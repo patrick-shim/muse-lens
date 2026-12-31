@@ -1817,7 +1817,7 @@ export type UpdateState = "up_to_date" | "fetching" | "waiting_for_owner" | "wai
 
 /** To see whether the limits fit. Holds nothing that names the login. */
 export interface Used {
-  /** The hour with the most of both in the last 30 days. */
+  /** The most posts and the most lists of any hour in the last 30 days, each for itself. */
   busiest_hour: Opened;
   last_24_hours: Opened;
   last_hour: Opened;
