@@ -158,11 +158,11 @@
             }
         }
         if (owner.ambiguous) {
-            const captured = expectedCoauthor && semanticCoauthorAssociation(article, route, expectedCoauthor);
+            const told = {}, captured = expectedCoauthor && semanticCoauthorAssociation(article, route, expectedCoauthor, told);
             if (!captured || (retainedAssociation &&
                 (captured.original_author !== retainedAssociation.original_author ||
                     captured.published_at_utc !== retainedAssociation.published_at_utc))) {
-                return { reason: "The post header has conflicting owner evidence." };
+                return { reason: "The post header has conflicting owner evidence.", step: captured ? "author_pair_changed" : told.step };
             }
             return { scope: article, owner: expectedCoauthor, coauthored: true, association: captured };
         }

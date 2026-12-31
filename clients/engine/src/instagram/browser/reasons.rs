@@ -306,6 +306,16 @@ pub(super) fn publication_loading(value: &Value) -> (Option<&'static str>, Optio
         "header_owner_missing",
         "association_missing",
         "association_not_ready",
+        "author_pair_header",
+        "author_pair_place",
+        "author_pair_more_names",
+        "author_pair_picture_links",
+        "author_pair_other_links",
+        "author_pair_names",
+        "author_pair_row",
+        "author_pair_pictures",
+        "author_pair_publication",
+        "author_pair_changed",
     ];
     let known = |name: &str, words: &[&'static str]| {
         let word = value[name].as_str()?;
