@@ -1,6 +1,8 @@
 //! Looking for the link of a post in the list: up, then down, and once more in a fresh list.
-use super::{super::way_down::WayDown, *};
-use muselens_core::collection::pace::LISTS_A_DAY;
+use super::{
+    super::{discovery::is_half_a_day, way_down::WayDown},
+    *,
+};
 
 const SEARCHING: &str = "Searching profile grid";
 const RESTORING: &str = "Restoring profile grid position";
@@ -60,7 +62,7 @@ impl Search<'_> {
     /// The next day would begin at the top again and be cut off again, before every other work
     /// that needs a list. The post counts as not found then.
     pub(super) fn took_too_much(&mut self, factor: f64) -> bool {
-        let too_much = 2.0 * self.lists as f64 * factor >= LISTS_A_DAY as f64;
+        let too_much = is_half_a_day(self.lists as f64 * factor);
         if too_much {
             self.exit_reason = "max_scrolls";
         }

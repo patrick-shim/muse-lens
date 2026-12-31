@@ -22,7 +22,7 @@ use chrono::{DateTime, Utc};
 use futures_util::future::BoxFuture;
 use muselens_core::base::situations::News;
 use muselens_core::{
-    collection::pace::{PageLoads, WaitReason, Wanted, when_it_fits},
+    collection::pace::{KEEP_PAGE, PageLoads, WaitReason, Wanted, when_it_fits},
     contracts::{
         Validate,
         pace::{PaceAnswer, PaceAskRequest, PaceGoOnRequest, PaceSlowDownRequest, PaceWait},
@@ -57,9 +57,8 @@ const LOOK_AGAIN: Duration = Duration::from_secs(30);
 const HEARS_THE_APP: Duration = Duration::from_secs(5);
 /// A permit that is almost over when its answer comes is not used.
 const LEAST_PERMIT: Duration = Duration::from_secs(2);
-/// Halfway down a list the page is kept through every limit of an hour. The job would
-/// start at the top of the list again, and a long one would then never come to its end.
-const KEEP_LIST_WAIT: u64 = 3_700;
+/// The server counts on [`KEEP_PAGE`]. A little more is for the way of its answer.
+const KEEP_LIST_WAIT: u64 = KEEP_PAGE as u64 + 100;
 /// The rest after a page that asked to try again later without a reason, in seconds, and how long
 /// a second one then counts as a refusal.
 const UNCLEAR_REST: u64 = 10 * 60;

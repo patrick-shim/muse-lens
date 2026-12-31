@@ -18,7 +18,7 @@ const LONG_LIST: u64 = 4 * FIRST_POSTS as u64;
 /// its end it is not left any more.
 pub(super) fn is_enough(new: usize, seen: usize, shown: u64, factor: f64) -> bool {
     let much = new >= FIRST_POSTS && 3 * new >= 2 * seen;
-    let long = new >= MANY && 2.0 * loads(seen, factor) >= LISTS_A_DAY as f64;
+    let long = new >= MANY && is_half_a_day(loads(seen, factor));
     let left = shown.saturating_sub(seen as u64);
     shown > LONG_LIST && (much || long) && 4 * left > seen as u64
 }
@@ -29,6 +29,10 @@ pub fn loads(posts: usize, factor: f64) -> f64 {
 /// The loads until a list shows enough behind so many known posts. Its first one opens the page.
 pub(super) fn loads_to_new_posts(known: usize) -> i64 {
     loads(known + FIRST_POSTS, 1.0) as i64 + 1
+}
+/// So much for one purpose leaves too little of a day to every other work that needs a list.
+pub fn is_half_a_day(loads: f64) -> bool {
+    2.0 * loads >= LISTS_A_DAY as f64
 }
 pub(super) const POSTS_A_LOAD: usize = 12;
 
