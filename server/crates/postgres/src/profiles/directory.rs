@@ -166,7 +166,7 @@ impl muselens_core::services::control::Profiles for ProfileRepository {
             .await
             .map_err(crate::database_error)?;
         // Profile edits/create already take this lock before source/settings rows.
-        sqlx::query(statements::LOCK)
+        sqlx::query(crate::profiles::configurations::LOCK_PROFILES)
             .execute(&mut *transaction)
             .await
             .map_err(crate::database_error)?;
@@ -211,7 +211,7 @@ pub(crate) async fn create_in(
             "Profile selection weight is outside its bound.",
         ));
     }
-    sqlx::query(statements::LOCK)
+    sqlx::query(crate::profiles::configurations::LOCK_PROFILES)
         .execute(&mut **transaction)
         .await
         .map_err(crate::database_error)?;
@@ -307,7 +307,7 @@ pub(crate) async fn update_in(
         return Err(Error::invalid("Profile ordering values are invalid."));
     }
     validate_profile_overrides(input.overrides)?;
-    sqlx::query(statements::LOCK)
+    sqlx::query(crate::profiles::configurations::LOCK_PROFILES)
         .execute(&mut **transaction)
         .await
         .map_err(crate::database_error)?;
@@ -376,7 +376,7 @@ pub(crate) async fn archive_in(
         .execute(&mut **transaction)
         .await
         .map_err(crate::database_error)?;
-    sqlx::query(statements::LOCK)
+    sqlx::query(crate::profiles::configurations::LOCK_PROFILES)
         .execute(&mut **transaction)
         .await
         .map_err(crate::database_error)?;
