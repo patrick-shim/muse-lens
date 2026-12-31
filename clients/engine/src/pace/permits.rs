@@ -165,7 +165,12 @@ impl Pace {
     ) -> Result<()> {
         let mut stored = self.stored.lock().await;
         let login = self.observe(&mut stored).await?;
-        if automatic && stored.held.as_ref() != Some(&login.mark) {
+        let same = match &stored.held {
+            Some(held) => *held == login.mark,
+            // A wait from before 0.00.91. No other login was ever used here.
+            None => stored.logins.len() == 1,
+        };
+        if automatic && !same {
             return Err(Error::new(Kind::OtherLogin));
         }
         *locked(&self.began) = Some(login.mark.clone());

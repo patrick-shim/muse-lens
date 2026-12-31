@@ -891,6 +891,52 @@ async fn signed_out_or_another_login_never_continues_by_itself() {
     assert_eq!(fixture.rules().granted, 1);
 }
 
+/// The posts that a list showed are opened while the list itself has to rest.
+#[tokio::test(start_paused = true)]
+async fn what_is_opened_after_the_list_reached_its_limit_keeps_whose_run_it_was() {
+    for looks_again in [false, true] {
+        opened_after_the_list(looks_again).await;
+    }
+}
+async fn opened_after_the_list(looks_again: bool) {
+    let fixture = Fixture::new();
+    let pace = fixture.open();
+    pace.start(false, true, &cancel()).await.unwrap();
+    let hold = loop {
+        match pace.permit(Wanted::List, false, &cancel()).await {
+            Ok(_) => {}
+            Err(error) => break error.hold().unwrap(),
+        }
+    };
+    assert_eq!(hold.reason, WaitReason::Limit);
+    permits(&pace, 1).await;
+    if looks_again {
+        let again = pace.permit(Wanted::List, false, &cancel()).await;
+        assert_eq!(again.err().unwrap().kind, Kind::PaceWait);
+    }
+    tokio::time::advance(Duration::from_secs(hold.seconds.unwrap() + 1)).await;
+    let pace = fixture.open();
+    pace.start(true, true, &cancel()).await.unwrap();
+    // Another login still does not go on by itself with it.
+    permits(&pace, 1).await;
+    locked(&fixture.host.facts).login = Some("17841400000000002".to_owned());
+    let error = fixture.open().start(true, true, &cancel()).await;
+    assert_eq!(error.err().unwrap().kind, Kind::OtherLogin);
+}
+
+/// Up to 0.00.90 a wait could be kept without whose it was.
+#[tokio::test(start_paused = true)]
+async fn a_wait_without_a_note_goes_on_only_when_one_login_was_ever_used() {
+    let fixture = Fixture::new();
+    let pace = fixture.open();
+    permits(&pace, 1).await;
+    pace.stored.lock().await.held = None;
+    pace.start(true, true, &cancel()).await.unwrap();
+    locked(&fixture.host.facts).login = Some("17841400000000002".to_owned());
+    let error = pace.start(true, true, &cancel()).await;
+    assert_eq!(error.err().unwrap().kind, Kind::OtherLogin);
+}
+
 #[tokio::test(start_paused = true)]
 async fn another_login_during_a_run_waits_for_the_owner() {
     let fixture = Fixture::new();
