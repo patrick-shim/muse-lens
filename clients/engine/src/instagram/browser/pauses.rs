@@ -176,16 +176,6 @@ impl Browser {
             tokio::time::sleep(left.min(Duration::from_millis(250))).await;
         }
     }
-    pub async fn dwell(&self, base: f64) -> Result<()> {
-        self.wait(self.dwell_duration(base).as_secs_f64()).await
-    }
-    /// The rest after a post, when the pace has one.
-    pub async fn rest_after_post(&self) -> Result<()> {
-        if self.settings.action_pacing.rests_after_a_post() {
-            self.dwell(self.settings.post_delay).await?;
-        }
-        Ok(())
-    }
     fn dwell_duration(&self, base: f64) -> Duration {
         let variation = if self.settings.rhythm == "steady" {
             0.0
@@ -193,8 +183,9 @@ impl Browser {
             (rand::random::<f64>() * 2.0 - 1.0) * self.settings.variation
         };
         let pacing = &self.settings.action_pacing;
+        // A slowed pace has longer waits before the lists and lower limits. This does not grow too.
         let slower = if pacing.pace().is_some() {
-            pacing.factor()
+            1.0
         } else {
             1.0 / self.settings.speed
         };

@@ -68,6 +68,10 @@ impl ServerDesk {
         desk.turn_page().await?;
         Ok(desk)
     }
+    /// The photos that are offered next.
+    pub fn on_this_page(&self) -> Vec<i64> {
+        self.page.iter().map(|offer| offer.photo).collect()
+    }
     async fn turn_page(&mut self) -> Result<()> {
         let page = self.server.waiting(self.before).await?;
         if page.archive != self.archive {

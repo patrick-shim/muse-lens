@@ -189,8 +189,9 @@ imitates a person, changes the login or passes a check screen.
   photos too, until another question was granted.
 - Without an answer there is no permit. Repeat the question with the same
   `Idempotency-Key`: it may cost a second permit, but its report counts once.
-- Multiply the app's own waits by `factor`. It already includes `gentler`, so the setting
-  must not lengthen them again.
+- `factor` divides the limits. The app multiplies its pause after a failure by it, and above 1 it
+  waits longer in lists; the waits between posts and photos do not change (SPECS, "Waits"). It
+  already includes `gentler`, so the setting must not lengthen them again.
 - `by_hand` counts the owner's own pages and scrolls in the app's browser and `requests`
   what the pages asked for, both since the last question. Send at most 1,000 and 1,000,000
   at once and the remainder with the next question.
