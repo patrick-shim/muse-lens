@@ -194,6 +194,13 @@ export function untidy(root, { idle, large, lines, layers, fixed, looks, tied = 
     }
   }
 
+  // One table or one line of the document of the structure names all the parts of a folder.
+  const told = files.get('STRUCTURE.md')?.split(/\n(?=#)/).flatMap((section) => [section, ...section.split('\n')]);
+  for (const [of, parts] of told ? Object.entries(order) : []) {
+    const missing = told.map((text) => parts.filter((part) => !text.includes(`\`${part}\``))).reduce((least, next) => (next.length < least.length ? next : least));
+    if (missing.length) wrong.push(`STRUCTURE.md does not say in one place what is in ${of}: ${missing.join(', ')}`);
+  }
+
   // ---- Looks ----
   if (looks) wrong.push(...unlike(files, looks));
   return wrong;

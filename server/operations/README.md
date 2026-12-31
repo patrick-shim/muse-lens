@@ -37,7 +37,7 @@ It fetches `server.tar` of the newest release and runs `muselens-ops setup`, whi
 asks, then prepares, installs, registers the units, shows the recovery key and asks for its last six characters,
 and makes the first backup. The same command goes on after a stop. With `--yes` and no terminal it does all
 but the key: nobody can say in advance that it is kept, so it ends with that as what is left. `--package FILE`
-takes a `server.tar` that is there already. `tests/one-command.sh` tries all of it.
+takes a `server.tar` that is there already. `server/tests/one-command.sh` tries all of it.
 
 The same in single steps, from `server.tar` of a release:
 
@@ -514,7 +514,7 @@ It refuses another database than the one that is there. When it fails for anothe
 run again. The way back is to rename `memory-before.json` back, to point `unified/current` at the
 folder in `unified/releases` that it named before (`ln -sfn releases/… unified/current`), and to
 run `scripts/try-server.sh` with the commit that ran. The end of
-`tests/server-update.sh` tries both ways with a stand-in package, and a publication that fails afterwards.
+`server/tests/server-update.sh` tries both ways with a stand-in package, and a publication that fails afterwards.
 
 ### The code of what runs
 
