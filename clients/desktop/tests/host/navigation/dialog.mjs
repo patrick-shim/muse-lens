@@ -63,6 +63,25 @@ export async function summary(world) {
   const direct = await publication(false);
   result.summaryDirect = closedPublication(direct);
   assert.equal(direct.kind, 'wrong_owner');
+  // What is missing is told by a fixed name, and nothing of the page goes along.
+  const without = async (stage, change, back, detail) => {
+    result.stage = `summary-collaborators-${stage}`;
+    await invoke('evaluate', { script: `${change};true` });
+    for (const allow of [false, true])
+      assert.deepEqual(await publication(allow), { kind: 'loading', reason: 'missing_post_owner', detail });
+    await invoke('evaluate', { script: `${back};true` });
+  };
+  const header = "document.querySelector('article header').style.display";
+  await without('no-header', `${header}='none'`, `${header}=''`, 'header_owner_missing');
+  const covered = (words) => `(()=>{const cover=document.createElement('div');cover.id='cover';cover.setAttribute('role','dialog');
+            cover.textContent=${JSON.stringify(words)};cover.style.cssText='position:fixed;top:0;left:0;width:200px;height:60px';
+            document.body.append(cover);})()`;
+  const uncovered = "document.querySelector('#cover').remove()";
+  // The post of this page is a dialog of its own, beside which another one covers nothing.
+  const own = "document.querySelector('.post')";
+  await without('covered', `${own}.removeAttribute('role');${covered('Fixture words')}`,
+    `${own}.setAttribute('role','dialog');${uncovered}`, 'dialog_obscured');
+  await without('asked-to-wait', covered('Please try again later'), uncovered, 'unclear_notice');
   result.stage = 'summary-collaborators-offer';
   const offer = await publication(true);
   result.summaryOffer = closedPublication(offer);

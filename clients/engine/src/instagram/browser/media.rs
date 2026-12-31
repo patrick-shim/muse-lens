@@ -212,6 +212,10 @@ pub fn validate_media(v: &Value, profile: &str) -> Result<Media> {
     })
 }
 
+/// How long, in seconds, a post may take to show its author after its page is there. Without one it
+/// is looked for in the list of the profile, which asks much more of Instagram.
+const AUTHOR_ARRIVES: f64 = 4.0;
+
 impl Browser {
     pub async fn media(&mut self, shortcode: &str, previous: Option<&str>) -> Result<Media> {
         self.observe_media(shortcode, previous, false)
@@ -232,6 +236,10 @@ impl Browser {
             let mut preparation_attempted = false;
             let mut unknown_preparation = None;
             let mut trace_reason = None;
+            let mut author = ReadinessDeadline::new(
+                self.settings.media.min(AUTHOR_ARRIVES),
+                self.budget_pauses(),
+            );
             loop {
                 self.status().await?;
                 // Only the entry read may request guarded profile navigation.
@@ -305,6 +313,20 @@ impl Browser {
                             if let Some(error) = unknown_preparation.take() {
                                 return Err(error);
                             }
+                            if author_not_shown_yet(&v) && !author.expired(self.budget_pauses()) {
+                                prior = None;
+                                self.wait(self.settings.poll).await?;
+                                continue;
+                            }
+                            // Always, because the reason of an earlier wait may have the same name.
+                            let reason = media_loading_reason(&v);
+                            self.trace_media_wait(
+                                "warning",
+                                shortcode,
+                                reason,
+                                preparation_attempted,
+                                &v,
+                            );
                             return Ok(None);
                         }
                     }
@@ -328,7 +350,13 @@ impl Browser {
                 }
                 if trace_reason != Some(last_reason) {
                     trace_reason = Some(last_reason);
-                    self.trace_media_wait(shortcode, last_reason, preparation_attempted, &v);
+                    self.trace_media_wait(
+                        "info",
+                        shortcode,
+                        last_reason,
+                        preparation_attempted,
+                        &v,
+                    );
                 }
                 if deadline.expired(self.budget_pauses()) {
                     self.pipe.trace("carousel","fail","warning",json!({"shortcode":shortcode,"generation":self.generation}),json!({"phase":"media_readiness","reason":last_reason,"prepared":preparation_attempted,"unknown_ack":unknown_preparation.is_some()}),Some(trace_started.elapsed()));
@@ -438,7 +466,14 @@ impl Browser {
         }
         Ok(unknown)
     }
-    fn trace_media_wait(&self, shortcode: &str, reason: &'static str, prepared: bool, v: &Value) {
+    fn trace_media_wait(
+        &self,
+        level: &str,
+        shortcode: &str,
+        reason: &'static str,
+        prepared: bool,
+        v: &Value,
+    ) {
         let mut facts = json!({"phase":"media_readiness","reason":reason,"prepared":prepared,"profile_proven":self.profile_link_shortcode()==Some(shortcode),"association_present":self.post_association(shortcode).is_some()});
         for (source, target) in [
             ("scrollY", "scroll_y"),
@@ -455,7 +490,7 @@ impl Browser {
         self.pipe.trace(
             "carousel",
             "observe",
-            "info",
+            level,
             json!({"shortcode":shortcode,"generation":self.generation}),
             facts,
             None,
@@ -464,7 +499,7 @@ impl Browser {
             self.pipe.trace(
                 "carousel",
                 "observe",
-                "info",
+                level,
                 json!({"shortcode":shortcode,"generation":self.generation}),
                 json!({"phase":"media_readiness","reason":crate::base::trace::reason(reason)}),
                 None,

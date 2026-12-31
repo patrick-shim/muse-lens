@@ -92,6 +92,14 @@ impl Runner {
                     // Only this post has to be looked for in the list. The others have addresses.
                     if error.is_list_limit() {
                         unlisted.leave(shortcode, error);
+                        self.pipe.trace(
+                            "navigation",
+                            "decision",
+                            "warning",
+                            json!({"shortcode":shortcode}),
+                            json!({"phase":"anchor_search","outcome":"deferred","reason":"limit"}),
+                            None,
+                        );
                         self.pipe
                             .event(
                                 "This post is only found through the list, of which no more may be read for now. The other posts go on.",

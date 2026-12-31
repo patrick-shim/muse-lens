@@ -297,3 +297,32 @@ async fn exhausted_anchor_search_reports_the_closed_state_and_budget_without_cli
     );
     assert_eq!(driver.count_op("navigate"), 0);
 }
+
+#[test]
+fn a_post_without_its_owner_tells_what_is_missing_in_known_words() {
+    let told = |detail: &str| {
+        publication_loading(
+            &json!({"kind":"loading","reason":"missing_post_owner","detail":detail}),
+        )
+    };
+    let script = include_str!("../../../../../shared/Browser/probe/81-publication.js");
+    let words = |call: &str| -> Vec<&str> {
+        let start = format!("{call}(\"");
+        let calls = script.split(start.as_str()).skip(1);
+        calls.filter_map(|rest| rest.split('"').next()).collect()
+    };
+    let mut details = words("noOwner");
+    details.extend(["dialog_obscured", "unclear_notice"]);
+    assert!(details.len() > 4);
+    for detail in details {
+        assert_eq!(told(detail), (Some("missing_post_owner"), Some(detail)));
+        assert_eq!(crate::base::trace::reason(detail), detail);
+    }
+    // What the page says never gets through.
+    assert_eq!(told("PRIVATE words"), (Some("missing_post_owner"), None));
+    for reason in words("loading") {
+        let value = json!({"kind":"loading","reason":reason});
+        assert_eq!(publication_loading(&value), (Some(reason), None));
+        assert_eq!(crate::base::trace::reason(reason), reason);
+    }
+}

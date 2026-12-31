@@ -292,6 +292,29 @@ pub(super) const MEDIA_FAILURE_REASONS: &[&str] = &[
     "scope_foreign_article",
     "scope_foreign_post",
 ];
+/// Why a post does not tell when it was published, and what exactly is missing of its owner.
+pub(super) fn publication_loading(value: &Value) -> (Option<&'static str>, Option<&'static str>) {
+    const REASONS: &[&str] = &[
+        "missing_post_owner",
+        "association_invalid",
+        "owner_conflict",
+        "missing_publication_timestamp",
+        "publication_inspection_limit",
+        "publication_dom_inspection_error",
+    ];
+    const DETAILS: &[&str] = &[
+        "header_owner_missing",
+        "association_missing",
+        "association_not_ready",
+    ];
+    let known = |name: &str, words: &[&'static str]| {
+        let word = value[name].as_str()?;
+        words.iter().copied().find(|known| *known == word)
+    };
+    let reason = known("reason", REASONS);
+    let detail = known("detail", DETAILS).or_else(|| known("detail", MEDIA_FAILURE_REASONS));
+    (reason, detail)
+}
 /// Independent entry uses these refusals to admit either preparation or a
 /// profile fallback, so malformed optional diagnostics cannot be ignored here.
 pub(super) fn validate_independent_refusal(value: &Value) -> Result<()> {
@@ -368,6 +391,14 @@ pub(super) fn independent_owner_unavailable(value: &Value) -> bool {
                             | "split_timed_owner_missing"
                     )
                 )))
+}
+/// Nothing on the page names the author, as on one that is still being filled. A post of several
+/// authors, or one that contradicts itself, names them and does not change by waiting.
+pub(super) fn author_not_shown_yet(value: &Value) -> bool {
+    matches!(
+        value["diagnostic"]["reason"].as_str(),
+        Some("scope_owner_missing" | "scope_owner_header" | "split_timed_owner_missing")
+    )
 }
 pub(super) fn independent_owner_rejection(value: &Value) -> Option<Error> {
     if value["kind"] != "loading" || value["reason"] != "native_media_unavailable" {
