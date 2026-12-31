@@ -1,16 +1,17 @@
 //! Reads the list of a profile, in one pass or two.
 use super::*;
 
-/// What a pass saw before it left the page for the first posts of a new profile. It goes on
+/// What a pass saw before it left the page for the posts of a new profile. It goes on
 /// from the top, as after a page that was loaded anew.
 #[derive(Default)]
 pub struct Begun {
     pub(super) observed: PassObservations,
     pub(super) reported: Reported,
     pub(super) sequence: i64,
+    pub(super) opened: HashSet<String>,
 }
-/// Reads the list. With a [`Begun`] in the answer it is not over: the work holds only the first
-/// posts, and this has to be called again with it.
+/// Reads the list. With a [`Begun`] in the answer it is not over: the work holds only the
+/// posts so far, and this has to be called again with it.
 /// `goes_on` hears before each load how many posts were seen, and how many the profile shows. Its
 /// error ends the reading there.
 pub async fn discover(
@@ -56,7 +57,7 @@ pub(super) struct Reading<'a> {
     /// More posts of this profile that the server knows, whether or not their list was ever read
     /// to its end. They say only whose list it is, and not where a scan may stop.
     known: &'a [String],
-    /// More posts that an earlier look at the list had found, when few are known.
+    /// More posts that an earlier look at the list had found. They were opened before this one.
     pub(super) found: Vec<String>,
     /// The owner said whose profile it is.
     pub(super) told_whose: bool,
@@ -135,9 +136,9 @@ impl<'a> Reading<'a> {
         }
     }
 
-    /// Whether the newest posts are wanted before the rest of a long list is read.
-    pub(super) fn may_leave_for_first_posts(&self) -> bool {
-        self.mode == "bootstrap" && self.job.resume_discovery.is_none()
+    /// Whether the posts found so far are wanted before the rest of a long list is read.
+    pub(super) fn may_be_left_for_posts(&self) -> bool {
+        self.mode == "bootstrap"
     }
 
     pub(super) async fn send(&self, batch: Batch<'_>) -> Result<DiscoveryResponse> {
@@ -198,8 +199,8 @@ async fn read_list(
     let mut reading = Reading::of(browser.settings.clone(), api, job, journal, lease);
     if begun.is_none()
         && job.resume_discovery.is_some()
-        && !reading.told_whose
-        && reading.before().len() < ENOUGH_TO_KNOW
+        && (reading.may_be_left_for_posts()
+            || (!reading.told_whose && reading.before().len() < ENOUGH_TO_KNOW))
     {
         reading.found = match worklist::read_worklist(api, job, lease, false, false, vec![]).await {
             Ok(work) => work.shortcodes,
@@ -221,8 +222,8 @@ async fn read_list(
     for number in 1..=reading.passes() {
         lease.check().await?;
         let mut pass = Pass::open(&reading, browser, number, begun.take()).await?;
-        if let Some(first_posts) = pass.read(browser, goes_on).await? {
-            return Ok((first_posts, Some(pass.left())));
+        if let Some(posts) = pass.read(browser, goes_on).await? {
+            return Ok((posts, Some(pass.left())));
         }
         reached_end = pass.reached_end;
         passes.extend(pass.finish(browser).await?);

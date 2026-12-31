@@ -245,63 +245,63 @@ impl Runner {
             }),
         };
         let mut looked = Looked::default();
-        // With `begun`, or after some checkpoints, the list is only read after the first work.
-        let (mut discovered, begun) = if job.resume_discovery.is_some() {
+        // With `begun`, or after some checkpoints, more of the list is only read after the posts.
+        let (mut discovered, mut begun) = if job.resume_discovery.is_some() {
             let work = discovery::checkpoint(&self.api, job, lease, &self.pipe).await?;
             (work, None)
         } else {
             self.read_list(browser, &work, None, &mut looked).await?
         };
-        self.refresh_progress(job).await?;
-        let worked = self
-            .process_discovered(browser, &work, &mut discovered, &mut looked)
-            .await;
-        let checkpoint_mode = job
-            .resume_discovery
-            .as_ref()
-            .map(|checkpoint| checkpoint.state);
-        // Only then a swallowed error is followed by another look at the open posts.
-        let list_follows = begun.is_some() || checkpoint_mode == Some(ResumeDiscoveryMode::Refresh);
-        match worked {
-            // Posts at the top that fail in every run would keep the rest of the list unknown.
-            Err(error)
-                if error.is_of_these_posts()
-                    && (begun.is_some()
-                        || job
-                            .resume_discovery
-                            .as_ref()
-                            .is_some_and(|checkpoint| !checkpoint.reached_end)) =>
-            {
-                looked.row = Default::default();
+        // Until the list is read once in this run.
+        let mut checkpoint = job.resume_discovery.as_ref();
+        let checkpoint_mode = checkpoint.map(|checkpoint| checkpoint.state);
+        loop {
+            self.refresh_progress(job).await?;
+            let worked = self
+                .process_discovered(browser, &work, &mut discovered, &mut looked)
+                .await;
+            // Only then a swallowed error is followed by another look at the open posts.
+            let list_follows = begun.is_some()
+                || checkpoint
+                    .is_some_and(|checkpoint| checkpoint.state == ResumeDiscoveryMode::Refresh);
+            match worked {
+                // Posts at the top that fail in every run would keep the rest of the list unknown.
+                Err(error)
+                    if error.is_of_these_posts()
+                        && (begun.is_some()
+                            || checkpoint.is_some_and(|checkpoint| !checkpoint.reached_end)) =>
+                {
+                    looked.row = Default::default();
+                }
+                // Lists have limits of their own. The next post asks again.
+                Err(error)
+                    if is_limit(&error)
+                        && !error.is_list_limit()
+                        && list_follows
+                        && is_read_meanwhile(&discovered, &looked) =>
+                {
+                    self.pipe
+                        .event(
+                            "Enough posts were opened for now. Meanwhile more of the list is read.",
+                            false,
+                        )
+                        .await?;
+                }
+                worked => worked?,
             }
-            // Lists have limits of their own. The next post asks again.
-            Err(error)
-                if is_limit(&error)
-                    && !error.is_list_limit()
-                    && (begun.is_some()
-                        || (list_follows
-                            && is_read_meanwhile(discovered.scope_total, self.pace.factor()))) =>
-            {
-                self.pipe
-                    .event(
-                        "Enough posts were opened for now. Meanwhile the rest of the list is read.",
-                        false,
-                    )
-                    .await?;
+            if !list_follows {
+                break;
             }
-            worked => worked?,
-        }
-        if list_follows {
             self.pipe.trace_context(json!({"campaign_id":job.campaign_id,"job_id":job.job_id,"run_id":job.run_id,"profile":job.profile.username}));
             // The last post may have left a browser that shows nothing any more.
             if browser.is_unhealthy() {
                 browser.replace().await?;
             }
-            (discovered, _) = self.read_list(browser, &work, begun, &mut looked).await?;
-            work.checkpoint_profile.set(CheckpointProfile::Ready);
-            self.refresh_progress(job).await?;
-            self.process_discovered(browser, &work, &mut discovered, &mut looked)
+            (discovered, begun) = self
+                .read_list(browser, &work, begun.take(), &mut looked)
                 .await?;
+            checkpoint = None;
+            work.checkpoint_profile.set(CheckpointProfile::Ready);
         }
         let posts = looked.posts.into_values().collect::<Vec<_>>();
         if posts.iter().any(|post| post.deferred) {

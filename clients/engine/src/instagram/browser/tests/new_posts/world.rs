@@ -42,6 +42,8 @@ pub(super) struct Page {
     pub(super) y: f64,
     /// How far around the window the page keeps posts. None keeps all of them.
     pub(super) keep: Option<f64>,
+    /// How much of a usual window one is high in which a scroll goes less far.
+    pub(super) window: f64,
     /// The number of posts that the profile names.
     pub(super) names: Option<usize>,
     pub(super) stall: Stall,
@@ -65,6 +67,7 @@ impl Page {
             per_load,
             y: 0.0,
             keep: None,
+            window: 1.0,
             reads: 0,
             moves: 0,
             loads: 0,
@@ -165,7 +168,7 @@ impl Page {
                 return Some(Reply::text("bottom"));
             }
             self.moves += 1;
-            self.move_to(self.y + VIEWPORT * 0.85);
+            self.move_to(self.y + VIEWPORT * 0.85 * self.window);
             Some(Reply::text("scrolled"))
         } else if script == scripts::search(PROFILE, "up").unwrap() {
             if matches!(self.stall, Stall::UntilMovedUp(_)) {
@@ -202,6 +205,8 @@ pub(super) struct Server {
     pub(super) closed: bool,
     pub(super) reached_end: bool,
     pub(super) heartbeats: usize,
+    /// How often its work was asked for.
+    pub(super) asked: usize,
 }
 impl Server {
     pub(super) fn knowing(tiles: &[Tile]) -> Self {
@@ -289,7 +294,8 @@ impl Server {
                 "scan_state":if self.closed {"closed"} else {"accepting"}}),
         )
     }
-    pub(super) fn worklist(&self, job: &ClaimResponse, after: i64) -> HttpReply {
+    pub(super) fn worklist(&mut self, job: &ClaimResponse, after: i64) -> HttpReply {
+        self.asked += usize::from(after == 0);
         let done = |code: &String| self.covered.contains(code) && !self.skipped.contains(code);
         let mut work: Vec<_> = self
             .seen
@@ -340,9 +346,13 @@ pub(super) struct World {
     pub(super) same_person: bool,
     /// The app wants to be replaced once so many posts were seen.
     pub(super) update_at: Option<usize>,
-    /// The posts that came before the whole list, and what happened to the page meanwhile.
+    /// The posts that came first, before more of the list, and what happened to the page meanwhile.
     pub(super) first: Mutex<Vec<String>>,
     pub(super) meanwhile: fn(&mut Page),
+    /// An earlier run, of this app or an older one, did not come to the end of the list.
+    pub(super) resumed: bool,
+    /// How many posts were known each time that the list was left for them.
+    pub(super) left: Mutex<Vec<usize>>,
     /// The limits of the server, and what happens in a wait of more than ten minutes.
     pub(super) limits: Option<Limits>,
 }
@@ -371,6 +381,8 @@ impl World {
             update_at: None,
             first: Mutex::default(),
             meanwhile: |_| {},
+            resumed: false,
+            left: Mutex::default(),
             limits: None,
         }
     }
@@ -381,7 +393,13 @@ impl World {
         self.server.lock().unwrap()
     }
     pub(super) async fn scan(&self) -> Result<discovery::Discovery> {
-        self.server().begin();
+        if self.resumed {
+            let mut server = self.server();
+            assert!(!server.closed && !server.reached_end);
+            (server.pass, server.sequence) = (0, 0);
+        } else {
+            self.server().begin();
+        }
         self.first.lock().unwrap().clear();
         let mut job = claim(Uuid::new_v4());
         let mut head = serde_json::to_value(&job.head_sync).unwrap();
@@ -389,6 +407,13 @@ impl World {
         job.head_sync = serde_json::from_value(head).unwrap();
         job.covered_posts = Some(self.server().covered.iter().cloned().collect());
         job.known_posts = self.known.clone();
+        if self.resumed {
+            job.open_list_contract = Some(1);
+            job.resume_discovery = serde_json::from_value(
+                json!({"mode":"bootstrap","reached_end":false,"state":"refresh","passes":[]}),
+            )
+            .unwrap();
+        }
         let root = tempfile::Builder::new()
             .permissions(std::fs::Permissions::from_mode(0o700))
             .tempdir()
@@ -529,7 +554,7 @@ impl World {
             }
             Ok(())
         };
-        let mut begun = None;
+        let (mut begun, mut left) = (None, Vec::new());
         let result = loop {
             let list = discovery::discover(
                 &mut browser,
@@ -543,15 +568,19 @@ impl World {
             match list.await {
                 Ok((work, Some(more))) => {
                     assert!(!work.reached_end && !work.coverage_closed && work.passes.is_empty());
+                    assert!(!self.server().closed && !self.server().reached_end);
                     let mut first = self.first.lock().unwrap();
-                    assert!(first.is_empty());
-                    *first = work.shortcodes;
-                    (self.meanwhile)(&mut self.page());
+                    if first.is_empty() {
+                        first.clone_from(&work.shortcodes);
+                        (self.meanwhile)(&mut self.page());
+                    }
+                    left.push(work.shortcodes.len());
                     begun = Some(more);
                 }
                 list => break list.map(|(work, _)| work),
             }
         };
+        *self.left.lock().unwrap() = left;
         browser.close().await.unwrap();
         if let Some(limits) = limits {
             assert_eq!(
