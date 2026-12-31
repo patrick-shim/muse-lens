@@ -258,6 +258,18 @@ impl Fixture {
             .unwrap(),
         )
     }
+    /// The login was slowed down once. Only such a one rests after fifty minutes.
+    fn open_slowed(&self) -> Arc<Pace> {
+        let asked = (Uuid::nil(), Uuid::new_v4());
+        let sign = Report {
+            sign: Some(0),
+            ..Report::default()
+        };
+        let mut rules = self.rules();
+        rules.pace.ask(START, asked, Wanted::Nothing, false, sign);
+        drop(rules);
+        self.open()
+    }
     /// Without the time between two actions.
     pub(crate) fn hurried(&self) -> Arc<Pace> {
         let mut pace = self.open();
@@ -783,7 +795,7 @@ async fn developer_mode_ends_a_rest_before_the_next_post() {
 #[tokio::test(start_paused = true)]
 async fn nothing_happens_during_the_rest_after_fifty_minutes() {
     let fixture = Fixture::new();
-    let pace = fixture.open();
+    let pace = fixture.open_slowed();
     assert!(!pace.at_work());
     let started = Instant::now();
     while started.elapsed() < Duration::from_secs(49 * 60) {
@@ -1061,7 +1073,7 @@ fn seen(fixture: &Fixture, at_ms: u64, hours: Option<u64>) {
 async fn the_last_seconds_before_a_rest_end_no_run() {
     for (left, delay) in [(2, 80), (1, 80), (2, 0), (2, 900)] {
         let fixture = Fixture::new();
-        let pace = fixture.open();
+        let pace = fixture.open_slowed();
         permits(&pace, 1).await;
         tokio::time::advance(Duration::from_secs(50 * 60 - left)).await;
         fixture.rules().delay = Duration::from_millis(delay);
