@@ -682,6 +682,18 @@ async fn a_taken_post_is_finished(nas: &mut Nas) {
     let (_, work) = nas.collect(&posts).await;
     assert!(work.is_empty(), "{work:?}");
 
+    // Servers of before marked only the post as whole, and no job says so. It is finished too.
+    for change in [
+        "UPDATE library.posts SET status='discovered' WHERE shortcode='TAKEN'",
+        "UPDATE library.job_posts SET job_state='discovered',carousel_complete=false,expected_assets=NULL
+         WHERE post_id=(SELECT id FROM library.posts WHERE shortcode='TAKEN')",
+    ] {
+        sqlx::query(change).execute(&nas.h.pool).await.unwrap();
+    }
+    let (job, work) = nas.collect(&posts).await;
+    assert_eq!(job.report["finished"], 1);
+    assert!(work.is_empty(), "{work:?}");
+
     // An operator corrected the kind of a slide, so that a job reads the post again.
     for change in [
         "UPDATE library.posts SET status='discovered' WHERE shortcode='TAKEN'",
@@ -1136,6 +1148,7 @@ async fn the_nas_is_checked_before_a_collection() {
     no_post_is_opened_without_end(&mut nas).await;
     left::a_new_post_does_not_hold_up_its_job(&mut nas).await;
     a_missing_photo_is_tried_again(&mut nas).await;
+    lost::a_photo_that_could_not_be_stored_is_tried_again(&mut nas).await;
     a_taken_post_is_finished(&mut nas).await;
     a_post_that_always_fails_is_left_alone(&mut nas).await;
     // The next one invents posts in the jobs before it.

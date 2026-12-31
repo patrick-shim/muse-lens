@@ -9,6 +9,8 @@ CROSS JOIN dates
 WHERE posts.profile_id = $1 AND posts.shortcode = $7 AND posts.skip_reason IS NULL
   AND (posts.publication_calendar_date < dates.first) IS NOT TRUE
   AND (posts.publication_calendar_date > dates.last) IS NOT TRUE
-  AND (a.status = 'filtered' OR (a.status = 'saved' AND EXISTS (SELECT FROM library.photo_presence p
-      WHERE p.file_id = a.file_id AND p.shown_file_id IS NULL)))
+  AND (a.status = 'filtered' OR EXISTS (SELECT FROM library.photo_presence p
+      WHERE p.file_id = a.file_id AND p.shown_file_id IS NULL))
+  AND (a.status IN ('saved', 'filtered') OR NOT EXISTS (SELECT FROM library.processing_tasks u
+      WHERE u.kind = 'upload' AND u.asset_id = a.id AND u.state IN ('staged', 'processing', 'publishing')))
   AND NOT EXISTS (SELECT FROM library.events e WHERE e.event_type = 'corrected_slide' AND e.asset_id = a.id)

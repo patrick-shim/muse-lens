@@ -16,6 +16,17 @@ function server(...answers) {
   return { asked, ask };
 }
 
+test('a clock that is put back does not keep it from asking', async () => {
+  let asked = 0;
+  const schedule = new Schedule(async () => (asked++, { status: 0 }), () => {});
+  const now = Date.now();
+  await schedule.look(now);
+  await schedule.look(now - 86_400_000);
+  assert.equal(asked, 2);
+  await schedule.look(now - 86_400_000 + 10_000);
+  assert.equal(asked, 2);
+});
+
 test('it is read three times a minute, and a server without it has none', async () => {
   const { asked, ask } = server({ status: 200, body: answer(own) }, { status: 0 }, { status: 404 });
   const schedule = new Schedule(ask, () => {});

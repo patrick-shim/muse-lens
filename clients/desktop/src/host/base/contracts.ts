@@ -233,14 +233,15 @@ export type Command =
       type:
         | 'refresh-profiles'
         | 'check-connection'
-        | 'start'
         | 'stop'
         | 'save-current'
         | 'switch-instagram-account';
     }
+  /** `asked`: the owner wants it just now, and it does not begin by itself. */
+  | { type: 'start'; asked?: true }
   /** `sameProfile`: the owner said that this profile still is of the same person. */
-  | { type: 'resume'; sameProfile?: string }
-  | { type: 'retry'; campaignId: string; jobId: string }
+  | { type: 'resume'; asked?: true; sameProfile?: string }
+  | { type: 'retry'; asked?: true; campaignId: string; jobId: string }
   | { type: 'restore'; campaignId: string }
   | { type: 'navigate'; address: string }
   | { type: 'preferences'; changes: Partial<Preferences> }

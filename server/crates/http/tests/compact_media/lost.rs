@@ -1,7 +1,8 @@
 //! A job stored a photo and goes on later. Meanwhile the NAS lost the photo. If the job still has
 //! the post open, it takes the photo again, as the photo of any other job, and stores it once. A
 //! post that it had whole is left to the next job.
-use super::*;
+use super::{super::arrivals::Disturbed, *};
+use std::sync::atomic::Ordering;
 
 /// The app opens the post again and hears whether it has to bring the photo.
 impl Nas {
@@ -221,4 +222,86 @@ pub(super) async fn a_photo_that_is_back_is_not_taken(nas: &mut Nas) {
     assert!(nas.download(&job, code, &other, Human).await.uploaded);
     nas.there_once(code, &other).await;
     nas.end(&job).await;
+}
+
+/// The archive refused the new files until their tries came to an end: of a photo that was lost, of
+/// one that the owner chose and of one that the owner wants larger. The next run takes them.
+pub(super) async fn a_photo_that_could_not_be_stored_is_tried_again(nas: &mut Nas) {
+    let codes = ["GIVENUP1", "GIVENUP2", "GIVENUP3"];
+    let old: Vec<_> = (1..=3).map(|n| png([71, n, 0, 255])).collect();
+    let new: Vec<_> = (1..=3).map(|n| png([72, n, 0, 255])).collect();
+    let job = nas.begin().await;
+    nas.h.discover(&nas.client, &job.claim, &codes).await;
+    for ((code, photo), decision) in codes.iter().zip(&old).zip([Human, NoHuman, Human]) {
+        nas.download(&job, code, photo, decision).await;
+    }
+    nas.end(&job).await;
+    nas.lose(codes[0]).await;
+    assert_eq!(nas.want(codes[1], 1).await, StatusCode::OK);
+    let yesterday = (chrono::Utc::now() - chrono::Duration::days(1)).to_rfc3339();
+    let larger = json!({"posts":[codes[2]],"larger":{"narrower_than":7,"since":yesterday}});
+    assert_eq!(nas.ask_for(larger).await, StatusCode::OK);
+
+    let job = nas.begin().await;
+    nas.h.discover(&nas.client, &job.claim, &["STAYS"]).await;
+    let mut work = nas.work(&job).await;
+    work.sort();
+    assert_eq!(work, codes);
+    let mut slides = Vec::new();
+    for (code, photo) in codes.iter().zip(&new) {
+        nas.h.inspect(&nas.client, &job.claim, code).await;
+        let descriptor = Harness::descriptor(code, photo);
+        let (receipt, descriptor, report) = nas
+            .h
+            .analyze_descriptor(&nas.client, &job.claim, descriptor, photo, Human)
+            .await;
+        slides.push(Started {
+            claim: job.claim.clone(),
+            receipt,
+            descriptor,
+            report: report.report_id,
+            payload: photo.clone(),
+        });
+    }
+    nas.h.drain(&mut nas.worker).await;
+    for (code, slide) in codes.iter().zip(&slides) {
+        assert!(nas.h.send(&nas.client, slide).await.uploaded, "{code}");
+        // It is on its way.
+        assert_eq!(nas.listed(code).await, Value::Null, "{code}");
+        assert_eq!(nas.want(code, 1).await, StatusCode::CONFLICT, "{code}");
+    }
+    nas.h.complete(&nas.client, &job.claim).await;
+    let archive = Disturbed::new(nas.h.archive());
+    archive.broken.store(true, Ordering::Relaxed);
+    let mut worker = nas.h.worker_with(archive).with_moves(nas.h.archive());
+    worker.start().await.unwrap();
+    for _ in 0..3 {
+        nas.h.drain(&mut worker).await;
+        nas.h.no_wait().await;
+    }
+    let end = nas.h.terminal(&nas.client, &job.claim).await;
+    assert_eq!(end["state"], "failed", "{end}");
+
+    for code in codes {
+        let post = nas.listed(code).await;
+        assert_eq!(
+            (&post["next"], &post["missing_photos"], &post["tries"]),
+            (&json!("next_run"), &json!(1), &json!(1)),
+            "{code}"
+        );
+    }
+    assert_eq!(nas.retry(&codes).await, StatusCode::OK);
+    let posts: Vec<(&str, &[u8])> = codes
+        .into_iter()
+        .zip(new.iter().map(Vec::as_slice))
+        .collect();
+    let (_, mut work) = nas.collect(&posts).await;
+    work.sort();
+    assert_eq!(work, codes);
+    for (code, photo) in posts {
+        assert_eq!(nas.h.copies(photo), 1, "{code}");
+        assert_eq!(nas.listed(code).await, Value::Null, "{code}");
+    }
+    assert!(nas.in_vain().await.is_empty());
+    nas.h.keeps_its_promises("after what was given up").await;
 }

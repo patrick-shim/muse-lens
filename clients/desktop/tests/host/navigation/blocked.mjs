@@ -366,6 +366,14 @@ export async function httpRateLimit(world) {
     empty: true,
     timing: { count: 1, status: 200, numeric: true, routeMatches: true },
   });
+  result.stage = 'language-of-the-page';
+  // The words of its buttons are only known in two languages. A page that names none is as before.
+  result.languages = {};
+  for (const lang of ['', 'en', 'en-GB', 'KO', 'ko-KR', 'fr', 'zh-Hant', 'enm']) {
+    assert.equal(await invoke('evaluate', { script: `document.documentElement.lang=${JSON.stringify(lang)};'set'` }), 'set');
+    const { state, reason } = await observe(post);
+    result.languages[lang] = [state, reason];
+  }
   result.stage = 'empty-http429-status';
   assert.equal(await invoke('navigate', { url: nextPost }), 'started');
   await until(

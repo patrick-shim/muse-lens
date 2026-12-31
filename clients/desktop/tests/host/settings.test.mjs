@@ -70,3 +70,24 @@ test('extensive tracing is kept on and off again beside the rest', async () => {
     assert.deepEqual(storage.load(), value);
   }
 });
+
+test('a damaged file is put aside and the defaults count', async () => {
+  for (const [name, text] of [['zeros', '\0\0\0'], ['empty', ''], ['number', '7'], ['part', '{"everyProfile":true,"boot']]) {
+    const storage = new Storage(join(folder, name), files);
+    await writeFile(storage.preferencesPath, text, { mode: 0o600 });
+    const defaults = { settings: { extensiveTracing: false }, selectedProfile: '', everybody: false, bootstrap: storage.bootstrapDefault };
+    assert.deepEqual(storage.load(), defaults, name);
+    assert.equal(existsSync(storage.preferencesPath), false, name);
+    assert.equal(await readFile(`${storage.preferencesPath}.broken`, 'utf8'), text, name);
+    storage.save({ ...defaults, everybody: true });
+    assert.equal(storage.load().everybody, true, name);
+  }
+});
+
+test('a file that may not be read is no damaged one', { skip: process.platform === 'win32' }, async () => {
+  const storage = new Storage(join(folder, 'others'), files);
+  await kept(storage, { everyProfile: true });
+  await chmod(storage.preferencesPath, 0o666);
+  assert.throws(() => storage.load(), { code: 'configuration' });
+  assert.equal(existsSync(storage.preferencesPath), true);
+});

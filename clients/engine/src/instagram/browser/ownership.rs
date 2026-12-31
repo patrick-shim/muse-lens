@@ -205,6 +205,7 @@ impl Browser {
                 }
             }
             Some("login") => Err(Error::new(Kind::Login)),
+            Some("language") => Err(Error::new(Kind::PageLanguage)),
             Some("rate_limited") => Err(browser_rate_limit(&status)),
             Some("challenge") => Err(Error::new(Kind::Restriction)),
             _ => Err(Error::new(Kind::Protocol)),

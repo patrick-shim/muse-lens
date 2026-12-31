@@ -2,6 +2,7 @@
 import { isAbsolute, join, resolve } from 'node:path';
 import type { Preferences } from './contracts';
 import { ClientFault, object, username } from './protocol';
+import { putAside } from './put-aside';
 import type { PrivateFiles } from './system';
 
 export interface StoredPreferences {
@@ -28,8 +29,7 @@ export class Storage {
     files.directory(this.operations, true);
   }
   load(): StoredPreferences {
-    const stored = this.files.read(this.preferencesPath);
-    const values: Record<string, unknown> = stored === null ? {} : object(stored);
+    const values = this.read();
     const bootstrap = values['bootstrapPath'];
     if (
       bootstrap !== undefined &&
@@ -49,6 +49,18 @@ export class Storage {
       everybody: values['everyProfile'] === true,
       bootstrap: typeof bootstrap === 'string' ? bootstrap : this.bootstrapDefault,
     };
+  }
+  /** Damaged, it is put aside: it holds nothing that the app could not start without. */
+  private read(): Record<string, unknown> {
+    try {
+      return object(this.files.read(this.preferencesPath) ?? {});
+    } catch (error) {
+      // Any other fault is about who may read or write it.
+      if (!(error instanceof ClientFault && error.code === 'protocol')) throw error;
+      const kept = putAside(this.preferencesPath);
+      console.error(kept ? `Not readable, put aside as ${kept}: ${this.preferencesPath}` : `Not readable: ${this.preferencesPath}`);
+      return {};
+    }
   }
   save(value: StoredPreferences): void {
     this.files.write(this.preferencesPath, {

@@ -22,6 +22,7 @@ export function engineArguments(mode: Mode, bootstrap: string, input: RunOptions
     'expectedCampaignId',
     'expectedJobId',
     'sameProfile',
+    'asked',
     'enrollmentCode',
     'agentName',
   ];
@@ -45,6 +46,9 @@ export function engineArguments(mode: Mode, bootstrap: string, input: RunOptions
     // Nothing that goes on by itself may say it.
     (input.sameProfile !== undefined &&
       (mode !== 'run' || input.campaignId === undefined || input.expectedJobId !== undefined)) ||
+    (input.asked !== undefined &&
+      (input.asked !== true ||
+        (mode !== 'retry' && (mode !== 'run' || input.expectedJobId !== undefined)))) ||
     (mode === 'retry' &&
       (input.expectedCampaignId === undefined || input.expectedJobId === undefined)) ||
     (movement && input.expectedCampaignId === undefined) ||
@@ -67,5 +71,6 @@ export function engineArguments(mode: Mode, bootstrap: string, input: RunOptions
   ] as const) {
     if (input[key] !== undefined) args.push(option, input[key]);
   }
+  if (input.asked) args.push('--asked-by', 'owner');
   return args;
 }

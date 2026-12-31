@@ -14,6 +14,8 @@ function httpRateLimit({ result }) {
     focused: false,
     focusEvents: 0,
   });
+  const [read, unread] = [['ok', ''], ['language', 'page_language']];
+  assert.deepEqual(result.languages, { '': read, en: read, 'en-GB': read, KO: read, 'ko-KR': read, fr: unread, 'zh-Hant': unread, enm: unread });
   assert.equal(result.deniedRequests, 0);
 }
 function networkRateLimit({ loopbackRequests, result }) {

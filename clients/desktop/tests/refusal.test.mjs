@@ -114,6 +114,10 @@ test('a day is full only by the numbers of the one login, while the server says 
   assert.deepEqual(dayFull(normal, now), { opened: 500, most: 500 });
   assert.equal(dayFull({ ...normal, hours: { day_free_until: time(5) } }, now), undefined);
   assert.deepEqual(dayFull({ ...full, hours: { day_free_until: time(5) } }, now), { opened: 125, most: 125 });
+  // The count began anew, so the day has room, and the posts wait for something else.
+  const anew = (posts) => ({ ...normal, counted: { posts, lists: 0, most_posts: 500, since: time(-1) } });
+  assert.equal(dayFull(anew(3), now), undefined);
+  assert.deepEqual(dayFull(anew(500), now), { opened: 500, most: 500 });
   assert.equal(dayFull({ ...full, developing: { until: time(2), posts_an_hour: 37 } }, now), undefined);
 });
 

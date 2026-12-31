@@ -7,6 +7,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
+mod down_the_list;
 mod lists_ahead;
 
 pub(crate) const LOGIN: &str = "17841400000000001";
@@ -423,7 +424,7 @@ async fn refused(pace: &Pace) -> Hold {
 async fn each_permit_is_one_question_with_what_happened_since_the_last_one() {
     let fixture = Fixture::new();
     let pace = fixture.open();
-    pace.start(false, false, &cancel()).await.unwrap();
+    pace.start(Begun::Asked, false, &cancel()).await.unwrap();
     assert_eq!(pace.factor(), 1.0);
     {
         let mut facts = locked(&fixture.host.facts);
@@ -604,115 +605,11 @@ async fn a_short_limit_keeps_the_job_and_a_long_one_gives_it_back() {
     // The app continues later, and only for this login.
     let pace = fixture.open();
     // A new start meanwhile takes the job, for its list may be read. No post is opened.
-    pace.start(false, true, &cancel()).await.unwrap();
+    pace.start(Begun::Asked, true, &cancel()).await.unwrap();
     pace.permit(Wanted::List, false, &cancel()).await.unwrap();
     assert_eq!(refused(&pace).await.reason, WaitReason::Limit);
     tokio::time::advance(Duration::from_secs(hold.seconds.unwrap() + 1)).await;
-    pace.start(true, true, &cancel()).await.unwrap();
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_scroll_waits_for_a_long_rest_and_keeps_the_job() {
-    let fixture = Fixture::new();
-    fixture.rules().slow_down_lists();
-    let pace = fixture.open();
-    let started = Instant::now();
-    let scroll = async || {
-        tokio::time::advance(Duration::from_secs(2)).await;
-        pace.permit(Wanted::List, false, &cancel()).await
-    };
-    for _ in 0..100 {
-        scroll().await.unwrap();
-    }
-    assert!(started.elapsed() > Duration::from_secs(3_600));
-    assert_eq!(fixture.rules().granted, 100);
-    // The owner's stop, a 429 and the limit of a day end it as before.
-    let day = 24 * 3_600;
-    while started.elapsed().as_secs() < day {
-        match scroll().await {
-            Ok(_) => {}
-            Err(error) => {
-                let hold = error.hold().unwrap();
-                assert_eq!(hold.reason, WaitReason::Limit);
-                assert!(hold.seconds.unwrap() > KEEP_LIST_WAIT);
-                assert!(fixture.rules().granted >= 125);
-                return;
-            }
-        }
-    }
-    panic!("no limit of a day");
-}
-
-#[tokio::test(start_paused = true)]
-async fn the_owner_ends_a_long_wait_down_the_list_at_once() {
-    let fixture = Fixture::new();
-    fixture.rules().slow_down_lists();
-    let pace = fixture.open();
-    let cancel = cancel();
-    let stop = cancel.clone();
-    let stopped = Arc::new(Mutex::new(None));
-    let at = stopped.clone();
-    *locked(&fixture.host.on_rest) = Some(Box::new(move |seconds| {
-        if seconds > 600 {
-            let (stop, at) = (stop.clone(), at.clone());
-            tokio::spawn(async move {
-                tokio::time::sleep(Duration::from_secs(120)).await;
-                *locked(&at) = Some(Instant::now());
-                stop.cancel();
-            });
-        }
-    }));
-    let error = loop {
-        tokio::time::advance(Duration::from_secs(2)).await;
-        if let Err(error) = pace.permit(Wanted::List, false, &cancel).await {
-            break error;
-        }
-    };
-    assert_eq!(error.kind, Kind::Stopped);
-    assert!(locked(&stopped).unwrap().elapsed() < Duration::from_secs(1));
-}
-
-#[tokio::test(start_paused = true)]
-async fn an_update_or_a_429_ends_a_long_wait_down_the_list() {
-    for (at, kind) in [Kind::AppUpdate, Kind::ServerUpdate, Kind::PaceWait]
-        .into_iter()
-        .enumerate()
-    {
-        let fixture = Fixture::new();
-        fixture.rules().slow_down_lists();
-        let pace = fixture.open();
-        let (host, rules) = (fixture.host.clone(), fixture.server.rules.clone());
-        let began = Arc::new(Mutex::new(None));
-        let begins = began.clone();
-        *locked(&fixture.host.on_rest) = Some(Box::new(move |seconds| {
-            if seconds <= 600 {
-                return;
-            }
-            *locked(&begins) = Some(Instant::now());
-            match at {
-                0 => host.updates.store(true, Ordering::Relaxed),
-                1 => locked(&rules).updates = true,
-                _ => {
-                    locked(&host.facts).slow_down = Some(SeenSlowDown {
-                        at_ms: now_ms(),
-                        retry_after_at_ms: None,
-                    });
-                }
-            }
-        }));
-        let error = loop {
-            tokio::time::advance(Duration::from_secs(2)).await;
-            if let Err(error) = pace.permit(Wanted::List, false, &cancel()).await {
-                break error;
-            }
-        };
-        assert_eq!(error.kind, kind);
-        assert!(locked(&began).unwrap().elapsed() < Duration::from_secs(40));
-        if kind == Kind::PaceWait {
-            assert_eq!(error.hold().unwrap().reason, WaitReason::SlowDown);
-            assert_eq!(fixture.rules().slow_downs.len(), 1);
-        }
-    }
+    pace.start(Begun::Resumed, true, &cancel()).await.unwrap();
 }
 
 #[tokio::test(start_paused = true)]
@@ -857,7 +754,7 @@ async fn slow_pages_and_errors_make_the_next_question_a_sign() {
 async fn three_automatic_resumes_then_only_the_owner_goes_on() {
     let fixture = Fixture::new();
     let mut pace = fixture.open();
-    pace.start(false, true, &cancel()).await.unwrap();
+    pace.start(Begun::Asked, true, &cancel()).await.unwrap();
     for hours in [8, 16, 24] {
         permits(&pace, 1).await;
         let hold = pace
@@ -871,11 +768,15 @@ async fn three_automatic_resumes_then_only_the_owner_goes_on() {
         assert!(!pace.at_work());
         // Closed and opened again: still nothing before the time is over.
         pace = fixture.open();
-        let error = pace.start(true, true, &cancel()).await.err().unwrap();
+        let error = pace
+            .start(Begun::Resumed, true, &cancel())
+            .await
+            .err()
+            .unwrap();
         assert_eq!(error.hold().unwrap().reason, WaitReason::SlowDown);
         assert_eq!(refused(&pace).await.reason, WaitReason::SlowDown);
         tokio::time::advance(Duration::from_secs(hours * 3600 + 1)).await;
-        pace.start(true, true, &cancel()).await.unwrap();
+        pace.start(Begun::Resumed, true, &cancel()).await.unwrap();
     }
     permits(&pace, 1).await;
     let hold = pace.rate_limited(None, &cancel()).await.unwrap();
@@ -883,15 +784,24 @@ async fn three_automatic_resumes_then_only_the_owner_goes_on() {
     tokio::time::advance(Duration::from_secs(5 * 86_400)).await;
     pace = fixture.open();
     assert_eq!(
-        pace.start(true, true, &cancel())
+        pace.start(Begun::Resumed, true, &cancel())
             .await
             .err()
             .unwrap()
             .hold(),
         Some(hold)
     );
+    // Also not on the day of a set of profiles, or when the app is opened again.
+    for has_job in [true, false] {
+        let error = pace.start(Begun::Unasked, has_job, &cancel()).await.err();
+        assert_eq!(
+            error.map(|error| error.hold()),
+            Some(Some(hold)),
+            "the app began it"
+        );
+    }
     assert_eq!(fixture.rules().go_ons, 0);
-    pace.start(false, true, &cancel()).await.unwrap();
+    pace.start(Begun::Asked, true, &cancel()).await.unwrap();
     assert_eq!(fixture.rules().go_ons, 1);
     permits(&pace, 1).await;
 }
@@ -929,12 +839,16 @@ async fn signed_out_or_another_login_never_continues_by_itself() {
     ] {
         locked(&fixture.host.facts).login = login;
         let pace = fixture.open();
-        let error = pace.start(true, true, &cancel()).await.err().unwrap();
+        let error = pace
+            .start(Begun::Resumed, true, &cancel())
+            .await
+            .err()
+            .unwrap();
         assert_eq!(error.kind, kind);
     }
     // The owner may start with another login. It has a pace of its own.
     let pace = fixture.open();
-    pace.start(false, true, &cancel()).await.unwrap();
+    pace.start(Begun::Asked, true, &cancel()).await.unwrap();
     assert_eq!(fixture.rules().granted, 1);
 }
 
@@ -948,7 +862,7 @@ async fn what_is_opened_after_the_list_reached_its_limit_keeps_whose_run_it_was(
 async fn opened_after_the_list(looks_again: bool) {
     let fixture = Fixture::new();
     let pace = fixture.open();
-    pace.start(false, true, &cancel()).await.unwrap();
+    pace.start(Begun::Asked, true, &cancel()).await.unwrap();
     let hold = loop {
         match pace.permit(Wanted::List, false, &cancel()).await {
             Ok(_) => {}
@@ -963,11 +877,11 @@ async fn opened_after_the_list(looks_again: bool) {
     }
     tokio::time::advance(Duration::from_secs(hold.seconds.unwrap() + 1)).await;
     let pace = fixture.open();
-    pace.start(true, true, &cancel()).await.unwrap();
+    pace.start(Begun::Resumed, true, &cancel()).await.unwrap();
     // Another login still does not go on by itself with it.
     permits(&pace, 1).await;
     locked(&fixture.host.facts).login = Some("17841400000000002".to_owned());
-    let error = fixture.open().start(true, true, &cancel()).await;
+    let error = fixture.open().start(Begun::Resumed, true, &cancel()).await;
     assert_eq!(error.err().unwrap().kind, Kind::OtherLogin);
 }
 
@@ -978,9 +892,9 @@ async fn a_wait_without_a_note_goes_on_only_when_one_login_was_ever_used() {
     let pace = fixture.open();
     permits(&pace, 1).await;
     pace.stored.lock().await.held = None;
-    pace.start(true, true, &cancel()).await.unwrap();
+    pace.start(Begun::Resumed, true, &cancel()).await.unwrap();
     locked(&fixture.host.facts).login = Some("17841400000000002".to_owned());
-    let error = pace.start(true, true, &cancel()).await;
+    let error = pace.start(Begun::Resumed, true, &cancel()).await;
     assert_eq!(error.err().unwrap().kind, Kind::OtherLogin);
 }
 
@@ -988,7 +902,7 @@ async fn a_wait_without_a_note_goes_on_only_when_one_login_was_ever_used() {
 async fn another_login_during_a_run_waits_for_the_owner() {
     let fixture = Fixture::new();
     let pace = fixture.open();
-    pace.start(false, true, &cancel()).await.unwrap();
+    pace.start(Begun::Asked, true, &cancel()).await.unwrap();
     permits(&pace, 1).await;
     locked(&fixture.host.facts).login = Some("17841400000000002".to_owned());
     let ask = async || pace.permit(Wanted::Action, false, &cancel()).await;
@@ -998,7 +912,7 @@ async fn another_login_during_a_run_waits_for_the_owner() {
     pace.refresh(&cancel()).await.unwrap();
     assert_eq!(ask().await.err().unwrap().kind, Kind::OtherLogin);
     // The owner says so.
-    pace.start(false, true, &cancel()).await.unwrap();
+    pace.start(Begun::Asked, true, &cancel()).await.unwrap();
     permits(&pace, 1).await;
 }
 

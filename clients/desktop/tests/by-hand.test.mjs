@@ -12,12 +12,12 @@ const recovery = { current: work, saved: [], canSave: true };
 const working = () => state({ run: { phase: 'working', progress, startedAt: new Date().toISOString() }, recovery });
 const paused = (more = {}) => state({ run: { phase: 'paused', message: 'Stopped by the operator.', progress, ...more }, recovery });
 
-function app(begins, t) {
+function app(begins, t, parts = {}) {
   let now = begins;
   const sent = [];
   const hands = [];
   const own = new Own();
-  const backend = new EngineBackend({ own });
+  const backend = new EngineBackend({ own, ...parts });
   t.after(() => backend.close());
   const show = (next) => backend.publish((now = next));
   backend.host = {
@@ -77,6 +77,24 @@ test('a rest runs on while the page is lent', async (t) => {
   assert.match(collecting(backend.view(), Date.now()).lead, /이어서/);
   await ask('close-instagram');
   assert.deepEqual([sent, backend.view().run.state], [[], 'waiting']);
+});
+
+test('a faster choice leaves the page with the owner, and the rest is looked at once it is given back', async (t) => {
+  let speed = 'normal';
+  const retryAt = new Date(Date.now() + 8 * 36e5).toISOString();
+  const askLibrary = async ({ method, path, body }) => {
+    if (path !== '/speed') return { status: 404 };
+    if (method === 'PUT') ({ speed } = body);
+    return { status: 200, body: { speed, offers: [{ speed: 'normal' }, { speed: 'fast' }], used: [], posts_from: retryAt } };
+  };
+  const { backend, sent, ask } = app(paused({ waitReason: 'pace_limit', retryAt }), t, { askLibrary });
+  await new Promise((done) => setTimeout(done, 5));
+  await ask('open-instagram');
+  await backend.command({ type: 'speed', speed: 'fast' });
+  assert.deepEqual([backend.view().engine.byHand, sent], ['open', []]);
+  await ask('close-instagram');
+  await new Promise((done) => setTimeout(done, 5));
+  assert.deepEqual([backend.view().engine.byHand, sent], [undefined, ['stop', 'resume']]);
 });
 
 test('after a question of Instagram the work goes on, and a forgotten page is given back', async (t) => {

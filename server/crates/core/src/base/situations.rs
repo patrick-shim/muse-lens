@@ -162,6 +162,10 @@ said! {
             "Instagram asks you to confirm something"
             "Collecting stands still until that is done."
             youcan "Please confirm it yourself on the Instagram page in the app.";
+        PageLanguage "page_language" Bad
+            "Instagram is in a language that the app cannot read"
+            "In it, photos of a post could be missed. So the app stopped, and everything collected is safe."
+            youcan "Set the language of the Instagram page to English or Korean, then press Continue.";
         Restricted "restricted" Bad
             "Instagram restricted the use of the account"
             "Collecting stopped and does not start again by itself."

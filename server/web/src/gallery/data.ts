@@ -196,6 +196,8 @@ export function useGallery(question: Question, open: number | undefined, arrived
   useEffect(() => {
     if (counts && seen === undefined) setSeen(counts);
   }, [counts, seen]);
+  // Another list is read now, and has them.
+  useEffect(() => setSeen(counts), [question.view, question.folder, question.words]);
   /** Photos that went to the trash while they were looked at. They leave the list afterwards. */
   const gone = useRef(new Set<number>());
   useEffect(() => {

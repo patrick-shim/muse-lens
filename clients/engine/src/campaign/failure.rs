@@ -163,6 +163,7 @@ impl Runner {
                     | Kind::IncompleteWork
                     | Kind::PaceWait
                     | Kind::OtherLogin
+                    | Kind::PageLanguage
                     | Kind::ProfileReplaced
                     | Kind::RateLimited
                     | Kind::ServerUpdate
@@ -174,7 +175,9 @@ impl Runner {
         {
             body["reason"] = json!(match error.kind {
                 _ if slept => "computer_slept",
-                Kind::Stopped | Kind::OtherLogin | Kind::ProfileReplaced => "operator_requested",
+                Kind::Stopped | Kind::OtherLogin | Kind::PageLanguage | Kind::ProfileReplaced => {
+                    "operator_requested"
+                }
                 _ if error.is_person_check_unavailable() => "person_check_unavailable",
                 Kind::PostFailureCeiling => "consecutive_recoverable_post_failures",
                 Kind::IncompleteWork => "deferred_acquisition_errors",

@@ -40,6 +40,7 @@ test('one that is closed says since when, and an old answer says nothing about n
   assert.equal(closed('2027-01-04T23:12:00Z'), '오늘 08:12부터 꺼짐');
   assert.equal(closed('2027-01-04T14:40:00Z'), '어제 23:40부터 꺼짐');
   assert.equal(closed('2027-01-02T22:20:00Z'), '1월 3일 07:20부터 꺼짐');
+  assert.equal(closed('2026-12-28T22:20:00Z'), '2026년 12월 29일 07:20부터 꺼짐', 'also of the last year');
   assert.equal(closed(undefined), '꺼져 있음');
   assert.deepEqual(words({ ...pc, work }, idle, 'no_answer').slice(0, 3), ['unknown', '서버가 답하지 않아 모름', undefined]);
   assert.deepEqual(words({ ...pc, work }, idle, 'asking')[1], '확인하는 중');

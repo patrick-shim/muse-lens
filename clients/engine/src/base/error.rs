@@ -53,6 +53,8 @@ pub enum Kind {
     Login,
     /// The owner signed in with another account since the run began.
     OtherLogin,
+    /// Instagram is shown in a language of which the app does not know the words.
+    PageLanguage,
     Restriction,
     RateLimited,
     FailedRecovery,

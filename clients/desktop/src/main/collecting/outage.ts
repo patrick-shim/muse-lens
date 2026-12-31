@@ -31,6 +31,7 @@ const ENDS: Record<Situation, Away | 'owner' | 'limit' | 'none'> = {
   sign_in: 'owner',
   other_login: 'owner',
   check_screen: 'owner',
+  page_language: 'owner',
   restricted: 'owner',
   profile_private: 'owner',
   profile_gone: 'owner',

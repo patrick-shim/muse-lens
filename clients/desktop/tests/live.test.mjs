@@ -437,6 +437,7 @@ test('another choice of photos holds from the next work on, and the present one 
 
 test('a faster choice looks again at a wait for a limit, and a slower one leaves it', async () => {
   const offers = [['slow', 140, 200], ['normal', 30, 300], ['fast', 20, 400]].map(([speed, minutes_for_100_posts, posts_a_day]) => ({ speed, minutes_for_100_posts, posts_a_day }));
+  const posts_from = new Date(Date.now() + 20 * 36e5).toISOString();
   let speed = 'normal';
   let refusing = false;
   const backend = new EngineBackend({
@@ -445,11 +446,11 @@ test('a faster choice looks again at a wait for a limit, and a slower one leaves
       if (path !== '/speed') return { status: 404 };
       if (method === 'PUT' && refusing) return { status: 0 };
       if (method === 'PUT') ({ speed } = body);
-      return { status: 200, body: { speed, offers, used: [] } };
+      return { status: 200, body: { speed, offers, used: [], posts_from } };
     },
   });
   const recovery = { current: work('demo_haru', '1'), saved: [], canSave: true };
-  const day = { phase: 'paused', progress, waitReason: 'pace_limit', retryAt: new Date(Date.now() + 20 * 36e5).toISOString() };
+  const day = { phase: 'paused', progress, waitReason: 'pace_limit', retryAt: posts_from };
   let now = state({ run: day, recovery });
   const sent = [];
   backend.host = { setHandsOn() {}, controller: { busy: false, get state() { return now; }, async execute({ type }) {
@@ -494,7 +495,7 @@ test('the hours of rest say when it goes on, and collecting once ends the wait',
         if (body.hours?.windows.length === 1) return { status: 422 };
         hours = body.free ? { on: true, windows, free_until: opens_at } : { ...body.hours, opens_at };
       }
-      return { status: 200, body: { speed: 'normal', offers, hours, used: [] } };
+      return { status: 200, body: { speed: 'normal', offers, hours, used: [], posts_from: opens_at } };
     },
   });
   const recovery = { current: work('demo_haru', '1'), saved: [], canSave: true };

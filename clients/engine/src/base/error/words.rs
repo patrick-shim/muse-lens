@@ -213,6 +213,9 @@ impl Error {
             Kind::RateLimited => {
                 "Instagram reported a rate limit. The campaign stopped for operator review."
             }
+            Kind::PageLanguage => {
+                "Instagram is shown in a language that the app cannot read. Set it to English or Korean, then resume."
+            }
             Kind::Restriction => {
                 "Instagram requires operator review in the visible native browser."
             }
