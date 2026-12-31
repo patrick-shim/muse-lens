@@ -81,6 +81,10 @@ pub struct SpeedState {
     /// When the next post may be opened, if not now. A list may be read before that.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub posts_from: Option<Timestamp>,
+    /// Only while all computers wait because Instagram refused one of them: until then no limit
+    /// is the first reason.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused_until: Option<Timestamp>,
     /// What fills the limit of a day now. Servers up to build 203 do not tell it, and know no
     /// [`SpeedChange::count`].
     #[serde(default, skip_serializing_if = "Option::is_none")]

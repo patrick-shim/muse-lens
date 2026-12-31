@@ -79,6 +79,25 @@ fn a_full_day_stays_the_reason_until_its_last_minute() {
 }
 
 #[test]
+fn a_refusal_is_the_reason_also_when_the_day_lasts_longer() {
+    let mut pace = new();
+    count_posts(&mut pace, T, 500);
+    let round = act(&mut pace, T + 60).round;
+    pace.slow_down(T + 60, (MAC, Uuid::new_v4()), round, None, false);
+    let end = pace.refused_until(T + 60).unwrap();
+    let logins = |now| Logins::new([pace.clone()], now).refused_until;
+    assert_eq!((logins(end - 1), logins(end)), (Some(end), None));
+    let told = |now| {
+        let wait = act(&mut pace.clone(), now).wait.unwrap();
+        let (shown, limit) = pace.told(wait, now);
+        assert_eq!((wait.reason, shown.until), (WaitReason::Limit, wait.until));
+        (shown.reason, limit)
+    };
+    assert_eq!(told(end - 1), (SlowDown, None));
+    assert_eq!(told(end), (WaitReason::Limit, Some(Limited::DayLowered)));
+}
+
+#[test]
 fn a_shorter_limit_is_not_told_as_the_day() {
     let limit = |pace: &mut LoginPace, now| {
         let wait = act(pace, now).wait.unwrap();

@@ -54,6 +54,7 @@ impl SpeedState {
             lowered: logins.lowered,
             developing: logins.developing,
             posts_from: logins.posts_from.and_then(time),
+            refused_until: logins.refused_until.and_then(time),
             counted: Some(web::Counted {
                 posts: logins.counted.opened.posts,
                 lists: logins.counted.opened.lists,

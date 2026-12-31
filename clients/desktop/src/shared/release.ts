@@ -8,10 +8,12 @@ export const CLIENT_CONTRACT = { number: 2, accepts_from: 2 };
 export const CLIENT_NOTES = {
   "notes": [
     "사진이 화면의 페이지에서 나와 끊기지 않고 단계를 따라 흐릅니다.",
-    "이어서 받는 수집의 포스트 수가 처음부터 바르게 올라갑니다."
+    "이어서 받는 수집의 포스트 수가 처음부터 바르게 올라갑니다.",
+    "다른 컴퓨터가 막혀 함께 쉬는 때에는 그렇다고 알려 줍니다."
   ],
   "notes_en": [
     "Photos come out of the page and float through the stages without a halt.",
-    "Work that goes on counts its posts correctly from the start."
+    "Work that goes on counts its posts correctly from the start.",
+    "When this computer rests because another one was refused, it says so."
   ]
 };

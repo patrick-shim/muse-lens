@@ -40,7 +40,7 @@ test('a long rest says once how long it takes, what Instagram answered and why',
   assert.match(shown.rest.refused, /HTTP 429.*Please wait/);
   assert.deepEqual(shown.notices, []);
   // The time stands in the headline alone.
-  for (const situation of ['too_many_requests', 'pace', 'pace_day', 'pace_day_lowered', 'hours', 'rest']) {
+  for (const situation of ['too_many_requests', 'refused_elsewhere', 'pace', 'pace_day', 'pace_day_lowered', 'hours', 'rest']) {
     const { rest } = collecting(view({ ...run, situation }), now);
     assert.doesNotMatch(`${rest.title} ${rest.words}`, /\{when\}|때가 되면|20:45|undefined/, situation);
     assert.ok(rest.title, situation);

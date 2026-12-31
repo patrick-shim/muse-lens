@@ -64,6 +64,7 @@ const ENDS: Record<Situation, Away | 'owner' | 'limit' | 'none'> = {
 
   too_many_requests: 'limit',
   too_many_requests_open: 'limit',
+  refused_elsewhere: 'limit',
   gave_up: 'limit',
   rate_limit_stopped: 'limit',
   pace: 'limit',

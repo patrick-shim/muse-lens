@@ -40,6 +40,7 @@ after(() => rm(dir, { recursive: true, force: true }));
 test('every state says what happened and what the program does, without codes', () => {
   const states = [
     'too_many_requests',
+    'refused_elsewhere',
     'pace',
     'pace_day',
     'rest',

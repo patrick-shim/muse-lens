@@ -13,11 +13,13 @@
     "asks_below": 164,
     "notes": [
       "사진이 화면의 페이지에서 나와 끊기지 않고 단계를 따라 흐릅니다.",
-      "이어서 받는 수집의 포스트 수가 처음부터 바르게 올라갑니다."
+      "이어서 받는 수집의 포스트 수가 처음부터 바르게 올라갑니다.",
+      "다른 컴퓨터가 막혀 함께 쉬는 때에는 그렇다고 알려 줍니다."
     ],
     "notes_en": [
       "Photos come out of the page and float through the stages without a halt.",
-      "Work that goes on counts its posts correctly from the start."
+      "Work that goes on counts its posts correctly from the start.",
+      "When this computer rests because another one was refused, it says so."
     ]
   },
   "server": {
@@ -28,10 +30,12 @@
       "accepts_from": 2
     },
     "notes": [
-      "이어서 받는 앱에 이미 끝난 포스트를 알려, 포스트 수가 멈춰 보이지 않습니다."
+      "이어서 받는 앱에 이미 끝난 포스트를 알려, 포스트 수가 멈춰 보이지 않습니다.",
+      "한 컴퓨터가 막혀 모두 쉬는 동안에는 하루 한도가 아니라 그것을 까닭으로 보여 줍니다."
     ],
     "notes_en": [
-      "An app that goes on is told which posts are finished, so the count no longer seems to stand still."
+      "An app that goes on is told which posts are finished, so the count no longer seems to stand still.",
+      "While all computers rest because one was refused, that is shown as the reason, not the limit of the day."
     ]
   },
   "database": {
