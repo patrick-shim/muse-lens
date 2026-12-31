@@ -165,7 +165,8 @@ docker ps --all
 
 **Status → Make a diagnostic report** in the app puts the state of the app and the server into one file, without passwords and
 photos. Anybody can read the [issues on GitHub](https://github.com/patrick-shim/muse-lens/issues), so read the file once before you attach
-it, and take out things such as account names.
+it, and take out things such as account names. Do not put there what others could misuse:
+[report it privately](../SECURITY.md).
 
 ## When you stop using it
 

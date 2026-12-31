@@ -28,6 +28,7 @@ backups and restoring. The app, the server and the commands speak English or Kor
 - [API](server/API.md): the routes and formats of the server
 - [Operations](server/operations/README.md): installation, backups, updates
 - [AGENTS](AGENTS.md): the rules for working on the code
+- [SECURITY](SECURITY.md): how to report a security problem privately
 
 ## Versions, tests, publishing
 

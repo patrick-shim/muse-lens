@@ -26,6 +26,7 @@
 - [API](server/API.md): 서버 경로와 형식
 - [운영](server/operations/README.md): 설치, 백업, 업데이트
 - [AGENTS](AGENTS.md): 작업 규칙
+- [SECURITY](SECURITY.md): 보안 문제를 비공개로 알리는 법
 
 ## 버전, 시험, 게시
 
