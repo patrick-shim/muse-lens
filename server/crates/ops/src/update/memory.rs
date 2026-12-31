@@ -113,7 +113,7 @@ impl Memory {
         self.problem = Some(Noted { problem, build });
     }
     /// Problems of the way to GitHub end when it answers. The others stay until a release
-    /// was installed or refused for another reason.
+    /// was prepared or installed, or refused for another reason.
     pub(super) fn forget_passing_problem(&mut self) {
         let passing = |noted: &Noted| {
             matches!(
@@ -124,6 +124,16 @@ impl Memory {
             )
         };
         self.problem.take_if(|noted| passing(noted));
+    }
+    /// What was in the way of preparing this release is over.
+    pub(super) fn prepared_after_all(&mut self, build: i64) {
+        self.problem.take_if(|noted| {
+            noted.build == Some(build)
+                && matches!(
+                    noted.problem,
+                    UpdateProblem::BackupFailed | UpdateProblem::NotFitting
+                )
+        });
     }
     pub(super) fn needs_help(&self) -> bool {
         self.problem

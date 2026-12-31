@@ -46,6 +46,7 @@ impl Updater<'_> {
         if !changing && !self.backed_up(memory, build).await? {
             return self.tell(memory, UpdateState::UpToDate, Some(server));
         }
+        memory.prepared_after_all(build);
         if !self.wait_for_work(memory, server, changing).await? {
             return Ok(());
         }
