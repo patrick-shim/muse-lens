@@ -35,6 +35,8 @@ export type ControlNeeds = {
   machine(): Promise<MachineReading | undefined>;
   /** What each connected computer does, asked of the server now. */
   computers(): Promise<readonly ComputerView[] | undefined>;
+  /** Where the picture of each profile is from. */
+  faces(): Promise<object>;
   subscribe(listener: (view: AppView) => void): () => void;
   open(screen?: Screen): void;
   window(): WindowState & { server_screen: WindowState };
@@ -186,6 +188,8 @@ export class Control {
         const computers = await this.#needs.computers();
         return void socket.end(`${withoutPictures(computers ? { ok: true, computers } : noComputers())}\n`);
       }
+      case 'faces':
+        return reply({ ok: true, ...(await this.#needs.faces()) });
       case 'open': {
         const screen = request['screen'];
         if (screen !== undefined && !SCREENS.includes(screen as string)) return unknown();

@@ -6,7 +6,7 @@ use crate::{
     contracts::captions::{CaptionClaimWish, CaptionEnd, CaptionOffer},
     contracts::maintenance::{Maintenance, Standstill},
     contracts::web::{
-        CaptionCounts, ComputersNow, LargerPhotos, PhotoChoiceChange, PhotoChoiceState,
+        CaptionCounts, ComputersNow, Faces, LargerPhotos, PhotoChoiceChange, PhotoChoiceState,
         PhotoSample, Profile, ProfilePage, ProfilePriority, ProfileState, ProfileWork, Progress,
         ServerHealth, SkippedPage, SpeedChange, SpeedState, WaitReason,
     },
@@ -126,6 +126,8 @@ pub trait LibraryOverview: Send + Sync {
     /// unavailable while the archive is away.
     async fn photo_sample(&self, archive: Uuid, count: u16) -> Result<PhotoSample>;
     async fn kept_photo(&self, archive: Uuid, photo: i64) -> Result<Option<KeptPhoto>>;
+    /// One photo of `archive` for each profile, that `kept_photo` finds.
+    async fn faces(&self, archive: Uuid) -> Result<Faces>;
 }
 
 /// The owner's word that all work stands still. Every part of the server keeps to it.

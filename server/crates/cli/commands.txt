@@ -29,6 +29,7 @@ muselens app detailed-tracing <state>=on|off
 muselens app disconnect --yes
 muselens app dismiss
 muselens app dropped --profile=
+muselens app faces
 muselens app files-seen
 muselens app folder
 muselens app gallery

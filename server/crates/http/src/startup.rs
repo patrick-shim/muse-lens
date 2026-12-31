@@ -199,6 +199,7 @@ pub async fn api_application(
             .archive
             .clone()
             .map(|archive| originals(&settings.staging_root, archive)),
+        faces: web_v1::FacesDrawn::default(),
     }))
     .merge(web_v1::settings_router(web_v1::AppsOwnSettings {
         agents: Arc::clone(&state.agents),

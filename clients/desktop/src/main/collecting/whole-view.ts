@@ -17,6 +17,7 @@ import type { Pictures } from '../photos/pictures';
 import { shown, type AppSettings } from '../server/app-settings';
 import type { Computers } from '../server/computers';
 import type { Directory } from '../server/directory';
+import type { Faces } from '../photos/faces';
 import type { Health } from '../server/health';
 import type { Library } from '../server/library';
 import { apart, type ServerVersions } from '../server/versions';
@@ -64,6 +65,7 @@ export type Known = {
   captions: CaptionChanges;
   network: () => boolean;
   pictures: Pictures | undefined;
+  faces: Faces;
   judged: Judged | undefined;
   dropped: Dropped | undefined;
   trial: PhotoTrial | undefined;
@@ -77,6 +79,7 @@ export type Moment = { state: HostState; host: Host | undefined; connected: bool
 export function wholeView(known: Known, now: Moment): AppView {
   const { state, host, connected, lost } = now;
   const view = begun(known, now);
+  view.faces = known.faces.over(known.pictures?.faces());
   showChoices(view, state, known);
   showCollection(view, state, known);
   showLibrary(view, state, known);
@@ -85,7 +88,6 @@ export function wholeView(known: Known, now: Moment): AppView {
   showBeside(view, known);
   showPage(view, state, host, known);
   if (known.orders.switching) view.engine.switching = true;
-  if (known.pictures) view.faces = known.pictures.faces();
   // Of a server that is away nobody knows what runs.
   if (connected) showVersions(view, known);
   showCaptions(view, state, known);
@@ -124,9 +126,9 @@ function begun({ said, own, settings, library, directory, photos, goingOn, pictu
 }
 
 /** Of each profile its face, its last collection and how far stopped work got. */
-function showChoices(view: AppView, { recovery }: HostState, { pictures, collections }: Known) {
+function showChoices(view: AppView, { recovery }: HostState, { collections }: Known) {
   for (const choice of view.engine.choices ?? []) {
-    const face = choice.name && pictures?.faces()[choice.name];
+    const face = choice.name && view.faces?.[choice.name];
     if (face) choice.face = face;
     const last = choice.name ? collections.last(choice.name) : undefined;
     if (last) choice.last = last;

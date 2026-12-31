@@ -24,6 +24,8 @@ export const ROUTES = [
   'POST /chosen/left',
   'PUT /chosen/now',
   'POST /logs',
+  'GET /faces',
+  'POST /faces/pictures',
 ] as const;
 
 /** Which version answers. It lies beside the routes, as any app may ask any server for it. */

@@ -5,6 +5,7 @@ mod chosen;
 mod cleanup;
 mod compact_http;
 mod computers;
+mod faces;
 mod gallery;
 mod library;
 mod maintenance;
@@ -30,10 +31,10 @@ use muselens_core::{
     contracts::captions::{CaptionClaimWish, CaptionEnd, CaptionOffer},
     contracts::orders::{ComputerOrder, ComputerSaid, GivenOrder, LastOrder, SayState},
     contracts::web::{
-        CaptionCounts, ComputerNow, ComputerWork, ComputersNow, HealthPart, HealthTone, HoursState,
-        LargerPhotos, PartHealth, PhotoChoice, PhotoChoiceChange, PhotoChoiceState, PhotoSample,
-        Profile, ProfilePage, ProfilePriority, ProfileState, Progress, ServerHealth, SkippedPage,
-        SpeedChange, SpeedState, TodayCounts,
+        CaptionCounts, ComputerNow, ComputerWork, ComputersNow, Faces, HealthPart, HealthTone,
+        HoursState, LargerPhotos, PartHealth, PhotoChoice, PhotoChoiceChange, PhotoChoiceState,
+        PhotoSample, Profile, ProfilePage, ProfilePriority, ProfileState, Progress, ServerHealth,
+        SkippedPage, SpeedChange, SpeedState, TodayCounts,
     },
     services::{
         control::{
@@ -329,12 +330,21 @@ impl LibraryOverview for Fake {
             // The second copy is good.
             7 => vec![place("other.jpg"), place("photo.jpg")],
             8 => vec![place("other.jpg"), place("gone.jpg")],
+            10 => {
+                return Ok(Some(KeptPhoto {
+                    identity: hash_bytes(&faces::photo())?,
+                    places: vec![place("face.png")],
+                }));
+            }
             _ => return Ok(None),
         };
         Ok(Some(KeptPhoto {
             identity: hash_bytes(PHOTO)?,
             places,
         }))
+    }
+    async fn faces(&self, _: Uuid) -> Result<Faces> {
+        faces::chosen()
     }
 }
 

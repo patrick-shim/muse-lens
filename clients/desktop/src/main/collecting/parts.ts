@@ -2,6 +2,7 @@ import type { AppSettings } from '../server/app-settings';
 import type { Collections } from '../photos/collections';
 import type { Ask } from '../server/directory';
 import type { Dropped } from '../photos/dropped';
+import type { FaceFiles } from '../photos/face-files';
 import type { Judged } from '../photos/judged';
 import type { CentralLog } from '../logs/central';
 import type { Own } from '../base/own';
@@ -20,6 +21,7 @@ export type Parts = {
   askLibrary?: AskServer;
   askVersion?: AskVersion;
   pictures?: Pictures;
+  faces?: FaceFiles;
   judged?: Judged;
   dropped?: Dropped;
   trial?: PhotoTrial;
