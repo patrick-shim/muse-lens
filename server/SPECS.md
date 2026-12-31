@@ -736,8 +736,8 @@ from the next action on, also while one collects.
   refuse requests with fast.
 - No speed changes a wait after a 429, the slow factor, the rest or that one profile is
   collected at a time.
-- The server keeps the posts and lists of each day and of the busiest hour for 30 days, to
-  see whether the limits fit. `muselens app speed` shows them.
+- The server keeps the posts and lists of each day, and the most of each in one hour, for 30
+  days, to see whether the limits fit. `muselens app speed` shows them.
 - **Counts of an earlier server.** Up to 0.00.14 lists were counted among the posts. When
   the server first meets a login without a record of its lists, it keeps as posts what the
   library opened in the last day, by any login, and what the owner opened by hand. The rest

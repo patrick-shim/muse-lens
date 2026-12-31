@@ -687,6 +687,37 @@ async fn every_computer_is_told_with_its_work(pool: &PgPool, owner: &PgPool) {
     assert_eq!(now().await(pc).work, None);
 }
 
+/// As the app counts: what a computer sent is saved, and what the NAS had is told apart.
+async fn a_photo_that_was_there_already_is_not_told_as_saved(
+    reader: &ProgressRepository,
+    owner: &PgPool,
+) {
+    for (sent, counts) in [(false, (0, Some(1))), (true, (1, Some(0)))] {
+        sqlx::query(
+            "UPDATE library.receipts SET state='retained',verified_file_version_id=1,verification_origin='archive_file',
+               report_id=id,terminal_at=clock_timestamp(),upload_id=CASE WHEN $1 THEN id END WHERE asset_id=900009003",
+        )
+        .bind(sent)
+        .execute(owner)
+        .await
+        .unwrap();
+        let progress = reader.progress().await.unwrap();
+        let job = progress
+            .running
+            .iter()
+            .find(|job| job.username == "progress.run")
+            .unwrap();
+        assert_eq!((job.photos_saved, job.photos_there), counts, "{sent}");
+    }
+    sqlx::query(
+        "UPDATE library.receipts SET state='deferred_error',verified_file_version_id=NULL,verification_origin=NULL,
+           report_id=NULL,terminal_at=NULL,upload_id=NULL WHERE asset_id=900009003",
+    )
+    .execute(owner)
+    .await
+    .unwrap();
+}
+
 #[tokio::test]
 #[ignore = "Requires explicit disconnected PostgreSQL 18 compact fixture socket"]
 #[expect(clippy::too_many_lines, reason = "one story, told in order")]
@@ -712,6 +743,7 @@ async fn progress_says_what_runs_what_waits_and_what_went_wrong() {
         ),
         (0, 2, 1)
     );
+    a_photo_that_was_there_already_is_not_told_as_saved(&reader, &owner).await;
     let waiting = progress
         .waiting
         .iter()

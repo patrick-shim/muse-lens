@@ -89,7 +89,7 @@ impl ClaimedCheck {
     /// the check of another job.
     pub async fn respell(&self, pool: &PgPool, folder: String) -> Result<Self> {
         let mut db = pool.begin().await.map_err(database_error)?;
-        sqlx::query(crate::profiles::directory::statements::LOCK)
+        sqlx::query(crate::profiles::configurations::statements::LOCK_PROFILES)
             .execute(&mut *db)
             .await
             .map_err(database_error)?;

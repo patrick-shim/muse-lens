@@ -719,6 +719,7 @@
         "missing_post_owner",
         "author_row_not_read", "author_row_two_names", "author_row_name_and_count", "author_row_sponsored", "author_row_several_names", "author_row_tall", "author_row_pictures", "author_row_place", "author_row_other_form", "permalink_of_profile", "permalink_of_another", "header_owner_missing",
         "author_pair_header", "author_pair_place", "author_pair_more_names", "author_pair_picture_links", "author_pair_other_links", "author_pair_names", "author_pair_row", "author_pair_pictures", "author_pair_publication", "author_pair_changed",
+        "pair_links_fewer", "pair_links_two", "pair_links_three", "pair_links_more", "pair_has_audio", "pair_has_place", "pair_has_post", "pair_has_tag", "pair_has_outside", "pair_has_other", "pair_name_twice", "pair_without_profile", "pair_row_none", "pair_row_two_parts", "pair_row_three_parts", "pair_row_more_parts", "pair_row_other_tags", "pair_row_loose_text", "pair_row_word", "pair_row_other_word", "pair_row_no_word", "pair_row_more_links", "pair_row_pictures", "pair_row_button", "pair_row_more_text", "pair_row_low", "pair_row_tall", "pair_row_wide", "pair_row_indented", "pair_row_wider_than_names", "pair_row_names_apart", "pair_row_names_uneven",
         "association_missing",
         "association_not_ready",
         "missing_publication_timestamp",

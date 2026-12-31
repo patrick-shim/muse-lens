@@ -20,19 +20,13 @@ export function useBrowserSlot(slot: RefObject<HTMLElement | null>, picture: Ref
       const height = Math.floor(Math.min(box.bottom, window.innerHeight) - y);
       const next: Viewport | undefined =
         width >= 1 && height >= 1
-          ? { x, y, width, height, visible: true }
+          ? { x, y, width, height, visible: true, whole: Math.floor(box.height) }
           : last && { ...last, visible: false };
       if (!next) return;
       const key = JSON.stringify(next);
       if (key === sent) return;
       sent = key;
       last = next;
-      Object.assign(picture.current!.style, {
-        left: `${next.x - box.x}px`,
-        top: `${next.y - box.y}px`,
-        width: `${next.width}px`,
-        height: `${next.height}px`,
-      });
       // Refused while the window changes its size: ask again with fresh numbers.
       void bridge()
         .viewport(next)

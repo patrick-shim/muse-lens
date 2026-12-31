@@ -242,7 +242,7 @@ impl Browser {
             } else {
                 self.trace_ownership_skip(shortcode, "ownership_skip_ineligible");
             }
-            if self.observe_media(shortcode, None, true).await?.is_none() {
+            if self.first_media(shortcode, &expected).await?.is_none() {
                 self.pipe.trace("navigation","decision","warning",json!({"shortcode":shortcode,"generation":self.generation}),json!({"phase":"profile_fallback","reason":"missing_post_owner","outcome":"unknown"}),None);
                 self.pipe.event(
                     "Independent post ownership is unavailable; using its guarded profile link.",
@@ -303,6 +303,29 @@ impl Browser {
         result
             .await
             .map_err(|error: Error| error.at_local_operation(LocalOperation::PostNavigation))
+    }
+    /// The first photo of a post that was just opened. One that does not get ready is opened
+    /// again, as any later photo of a post is.
+    async fn first_media(&mut self, shortcode: &str, expected: &str) -> Result<Option<Media>> {
+        let mut attempt = 0;
+        loop {
+            match self.observe_media(shortcode, None, true).await {
+                Err(error)
+                    if error.kind == Kind::Media && attempt < self.settings.media_retries =>
+                {
+                    attempt += 1;
+                    self.pipe
+                        .event(
+                            "The first photo did not get ready; opening the post again.",
+                            true,
+                        )
+                        .await?;
+                    self.recovery_backoff(attempt).await?;
+                    self.reload_document(expected).await?;
+                }
+                result => return result,
+            }
+        }
     }
     pub(super) async fn navigate_worklist_canonical(&mut self, expected: &str) -> Result<()> {
         // Consume the retained-page allowance before any status result, error

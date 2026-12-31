@@ -588,3 +588,57 @@ async fn the_log_tells_what_the_row_of_an_unproven_author_looks_like() {
         );
     }
 }
+
+#[tokio::test]
+async fn a_first_photo_that_does_not_get_ready_is_opened_again_as_often_as_the_settings_say() {
+    for recovers in [true, false] {
+        let mut path = "/fixture_profile/";
+        let mut reloaded = false;
+        let driver = Driver::new(move |request| {
+            match request["op"].as_str() {
+                Some("navigate") => {
+                    path = "/p/Target/";
+                    return Some(Reply::text("started"));
+                }
+                Some("reload") => {
+                    assert_eq!(
+                        request["args"]["url"],
+                        "https://www.instagram.com/p/Target/"
+                    );
+                    reloaded = true;
+                    return Some(Reply::text("reload_scheduled"));
+                }
+                _ => {}
+            }
+            let script = request["args"]["script"].as_str().unwrap_or("");
+            if script == *scripts::STATUS {
+                return Some(Reply::json(status(path)));
+            }
+            if script == scripts::worklist_media(PROFILE, "Target").unwrap() {
+                return Some(Reply::json(if reloaded && recovers {
+                    owned_worklist_media(PROFILE)
+                } else {
+                    json!({"kind":"loading","reason":"missing_media_identity"})
+                }));
+            }
+            None
+        });
+        let mut configured = settings();
+        configured.media_retries = 1;
+        let mut browser = Browser::begin(driver.pipe.clone(), configured, Cancellation::default())
+            .await
+            .unwrap();
+        let result = browser
+            .open_worklist_post(workflow::WorklistPost::fixture("Target", PROFILE))
+            .await;
+        if recovers {
+            assert_eq!(result.unwrap(), PostEntry::WorklistCanonical);
+            assert_eq!(browser.proven_shortcode(), Some("Target"));
+        } else {
+            assert_eq!(result.unwrap_err().kind, Kind::Media);
+        }
+        assert_eq!(driver.count_op("navigate"), 1);
+        assert_eq!(driver.count_op("reload"), 1);
+        browser.close().await.unwrap();
+    }
+}

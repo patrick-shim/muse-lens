@@ -170,13 +170,14 @@ async function collect(name) {
   const watched = [];
   if (name === 'visible') {
     host.setHandsOn(false);
-    for (const [x, y, width, height] of [[100, 100, 469, 420], [101, 101, 469, 421], [33, 7, 999, 701], [0, 0, 260, 354]]) {
+    // The last three are one place: whole, scrolled up in the app, and almost covered.
+    for (const [x, y, width, height, whole = height] of [[100, 100, 469, 420], [101, 101, 469, 421], [33, 7, 999, 701], [0, 0, 260, 354], [100, 100, 469, 420], [100, 0, 469, 160, 420], [100, 0, 469, 1, 420]]) {
       // A window on a small screen has no room for all of them.
-      if (!host.setViewport({ x, y, width, height, visible: true })) continue;
+      if (!host.setViewport({ x, y, width, height, visible: true, whole })) continue;
       await sleep(300);
       const zoom = host.contents.getZoomFactor();
       const [inner, tall, page] = JSON.parse(await send('evaluate', { script: 'JSON.stringify([innerWidth, innerHeight, document.documentElement.clientWidth])' }));
-      watched.push({ width, height, zoom, inner, tall, page });
+      watched.push({ width, height: whole, zoom, inner, tall, page });
     }
     host.setHandsOn(true);
     host.setViewport({ x: 0, y: 0, width: 1000, height: 700, visible: true });

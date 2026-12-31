@@ -1477,7 +1477,10 @@ export interface RunningJob {
   photos_failed: number;
   /** Photos already found that are not finished. More can still be found. */
   photos_left: number;
+  /** Photos that a computer sent, as the app counts them. One that was there already is none. */
   photos_saved: number;
+  /** Photos that were on the NAS already. Absent from a server that counted them as saved. */
+  photos_there?: number | null;
   photos_without_person: number;
   /** The posts that are done and how many there are, when the app said so. */
   post?: number | null;
@@ -1814,7 +1817,7 @@ export type UpdateState = "up_to_date" | "fetching" | "waiting_for_owner" | "wai
 
 /** To see whether the limits fit. Holds nothing that names the login. */
 export interface Used {
-  /** The hour with the most of both in the last 30 days. */
+  /** The most posts and the most lists of any hour in the last 30 days, each for itself. */
   busiest_hour: Opened;
   last_24_hours: Opened;
   last_hour: Opened;

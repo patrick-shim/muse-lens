@@ -67,13 +67,23 @@ pub struct Opened {
     /// Starts of profiles, and times their list was loaded further.
     pub lists: i64,
 }
+impl Opened {
+    /// The most of each. The two need not be of the same hour.
+    #[must_use]
+    pub fn most(self, other: Self) -> Self {
+        Self {
+            posts: self.posts.max(other.posts),
+            lists: self.lists.max(other.lists),
+        }
+    }
+}
 
 /// To see whether the limits fit. Holds nothing that names the login.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Used {
     pub last_hour: Opened,
     pub last_24_hours: Opened,
-    /// The hour with the most of both in the last 30 days.
+    /// The most posts and the most lists of any hour in the last 30 days, each for itself.
     pub busiest_hour: Opened,
 }
 

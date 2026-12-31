@@ -45,7 +45,7 @@ use uuid::Uuid;
 use worklist::*;
 
 pub use closing::close;
-pub use pass::{FIRST_POSTS, loads};
+pub use pass::{FIRST_POSTS, is_half_a_day, loads};
 pub use reading::{Begun, discover, goes_on};
 pub use worklist::{checkpoint, known, recheck_finalized_checkpoint, reread_after_skips};
 

@@ -133,7 +133,7 @@ node scripts/release.mjs --database              # DB의 SQL을 바꾼 뒤. Dock
 | 없애기, 뜻이나 형식 바꾸기, 꼭 있어야 하는 필드 | 번호를 올립니다 |
 
 잊어도 시험이 막습니다. `server/crates/contract-gen/spoken/번호.json`에 그 번호의 앱과 서버가 하던 말이 그대로
-남아 있고, `tests/spoken.rs`가 지금의 말과 견줍니다. 상대가 버틸 수 있는 까닭이 있는 차이만
+남아 있고, `server/crates/contract-gen/tests/spoken.rs`가 지금의 말과 견줍니다. 상대가 버틸 수 있는 까닭이 있는 차이만
 그 시험의 `AGREED`에 까닭과 함께 적습니다. 이 파일은 고치지 않습니다. 번호를 올리면
 `cargo run -p muselens-contract-gen`이 새 파일을 만들고, `accepts_from`을 올리면 그보다 작은 번호의 파일을 지웁니다.
 

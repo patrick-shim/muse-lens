@@ -12,7 +12,7 @@ export type Choose = Extract<Command, { type: 'select-profile' }> | { type: 'all
 export const chooses = (command: Command): command is Choose =>
   command.type === 'select-profile' || command.type === 'all-profiles';
 /** What sets the work going. */
-const BEGINS: readonly Command['type'][] = ['collect', 'resume', 'retry'];
+export const BEGINS: readonly Command['type'][] = ['collect', 'resume', 'retry'];
 /** How long stopped work may take to be put aside before the owner is told. */
 const SETTLE = 60_000;
 const rests = () => say('It is resting and continues by itself when the time comes. To change now, press Do not continue automatically first.');

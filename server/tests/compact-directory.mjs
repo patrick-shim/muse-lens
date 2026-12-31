@@ -6,10 +6,9 @@ const statements=Object.fromEntries([...text.matchAll(/const (\w+): &str =\s*"([
   .map(([,name,sql])=>[name,sql]));
 const lines=['SET LOCAL search_path=pg_catalog,library;'];
 for(const [name,sql] of Object.entries(statements)){
-  if(name==='LOCK')lines.push(sql+';');
-  else lines.push('PREPARE dir_'+name+' AS '+sql+';');
+  lines.push('PREPARE dir_'+name+' AS '+sql+';');
 }
-if(Object.keys(statements).length!==26) throw Error('Review directory statement coverage');
+if(Object.keys(statements).length!==25) throw Error('Review directory statement coverage');
 lines.push(`PREPARE catalog AS ${readFileSync('crates/postgres/sql/compact/catalog_page.sql','utf8')};`);
 lines.push(String.raw`
 EXECUTE catalog(NULL,51);

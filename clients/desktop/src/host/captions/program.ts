@@ -9,6 +9,8 @@ const AGAIN = 10_000;
 /** macOS ends the first start after the program was replaced, so another one follows. One that runs stays. */
 const AFTER_RENEWAL = [1000, 15_000, 30_000];
 const LARGEST = 1024 * 1024;
+/** One caption never takes longer. After that the program was broken off in the middle. */
+export const LONGEST_CAPTION = 330_000;
 
 const whole = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 const text = (value: unknown, most: number): value is string => typeof value === 'string' && value.length <= most;

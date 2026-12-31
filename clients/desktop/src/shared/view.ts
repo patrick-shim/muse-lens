@@ -606,7 +606,8 @@ export type MachineReading = {
   network?: { received: number; sent: number };
 };
 
-export type Viewport = { x: number; y: number; width: number; height: number; visible: boolean };
+/** The part of the place of the page that is in sight, and how high all of it is. */
+export type Viewport = { x: number; y: number; width: number; height: number; visible: boolean; whole: number };
 
 export type Bridge = {
   /** Where the Instagram page may be drawn. */

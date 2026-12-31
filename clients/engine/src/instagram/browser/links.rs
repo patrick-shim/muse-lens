@@ -30,6 +30,11 @@ impl PreparationDiagnostic {
 }
 
 impl Browser {
+    /// The post on the page was looked for in the list, as its address alone does not prove whose
+    /// it is.
+    pub(crate) fn needed_the_list(&self, shortcode: &str) -> bool {
+        self.profile_link_shortcode() == Some(shortcode)
+    }
     pub(super) async fn open_worklist_profile_link(
         &mut self,
         shortcode: &str,

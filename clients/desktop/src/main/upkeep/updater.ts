@@ -271,7 +271,7 @@ export class Updater {
     this.#needs.asks(offer.version);
   }
 
-  /** The same news every ten minutes would fill the log. */
+  /** The same news with every look would fill the log. */
   #logLook({ state = 'failed', version, build, problem }: Answer) {
     const news = [state, build, problem].join(' ');
     if (news === this.#logged) return;

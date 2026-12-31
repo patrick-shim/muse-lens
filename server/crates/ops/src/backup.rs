@@ -34,7 +34,9 @@ use uuid::Uuid;
 use crate::{
     base::{
         config::DeploymentSettings,
-        filesystem::{Directory, PendingFile, PublishedFile, open_private, read_private},
+        filesystem::{
+            Directory, PendingFile, PublishedFile, open_private, read_private, unchanged,
+        },
         process,
     },
     readiness::probes,

@@ -147,6 +147,13 @@ test('a part of a crate calls only those below it, and each has a place', (t) =>
   assert.deepEqual(found(t, files, { order: { 'a/src': ['low', 'high'] } }), ['a/src/low calls high, which stands above it', 'a/src/new has no place in the "order" of its crate']);
 });
 
+test('the document of the structure names every part of a folder in one place', (t) => {
+  const files = { 'a/src/lib.rs': '', 'a/src/low.rs': '', 'a/src/high.rs': '', 'STRUCTURE.md': '## a\n\n| `low` | |\n\n## b\n\n| `high` | |\n' };
+  const allowed = { order: { 'a/src': ['low', 'high'] } };
+  assert.deepEqual(found(t, files, allowed), ['STRUCTURE.md does not say in one place what is in a/src: high']);
+  assert.deepEqual(found(t, { ...files, 'STRUCTURE.md': '## a\n\n| `low` | |\n| `high` | |\n' }, allowed), []);
+});
+
 test('an address, a folder or a name of one installation does not stay in the code', (t) => {
   const files = {
     'a.rs': '// http://10.0.0.1 in a comment\nlet a = "http://10.1.2.3:8081"; let b = "/mnt/photos"; let c = "1.2.3";\n',

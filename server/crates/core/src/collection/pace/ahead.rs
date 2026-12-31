@@ -3,8 +3,9 @@
 use super::*;
 use crate::contracts::pace::ListsAhead;
 
-/// An app keeps the page of a list during a wait up to this long.
-const KEEP_PAGE: i64 = 60 * 60;
+/// Halfway down a list an app keeps its page through every limit of an hour. The job would start at
+/// the top of the list again, and a long one would then never come to its end.
+pub const KEEP_PAGE: i64 = 60 * 60;
 /// About how long one load of a list takes, with the scrolls before it.
 const A_LOAD: i64 = 10;
 const A_LOAD_SLOWED: i64 = 35;

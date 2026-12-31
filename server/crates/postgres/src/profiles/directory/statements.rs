@@ -1,5 +1,4 @@
 //! The rows of a profile. Bind positions follow the transactions that use them.
-pub(crate) const LOCK: &str = "LOCK TABLE library.profiles IN SHARE ROW EXCLUSIVE MODE";
 pub(crate) const RETAINED: &str = "SELECT id,download_folder_name AS folder,
  CASE WHEN settings_updated_at IS NOT NULL THEN deleted_at END AS deleted_at,row_version
  FROM library.profiles WHERE username=$1 FOR UPDATE";

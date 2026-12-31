@@ -1,6 +1,6 @@
 // Watches the program that writes captions, and calls it when photos wait and nobody writes.
 import type { Host } from '../../host/base/types';
-import { LONGEST } from '../captions/captions';
+import { LONGEST_CAPTION } from '../../host/captions/program';
 import type { Library } from '../server/library';
 import type { PhotoFeed } from '../photos/photos';
 
@@ -53,7 +53,7 @@ export class CaptionWatch {
     if (waiting > 0 && !running && library.counts?.waiting === 0 && Date.now() - this.#sentAt > THROUGH && photos.settled())
       touched();
     // It looks for photos by itself only now and then.
-    const writing = !!report?.now && Date.now() - report.now.since < LONGEST;
+    const writing = !!report?.now && Date.now() - report.now.since < LONGEST_CAPTION;
     if (writing) this.#calls = this.#away = 0;
     else if (report && (waiting > 0 || (library.counts?.waiting ?? 0) > (report.given_up_total ?? 0))) {
       if (!report.away) this.#away = 0;

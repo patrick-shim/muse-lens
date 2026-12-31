@@ -97,7 +97,7 @@ impl<'a> Work<'a> {
 
     /// Locks the profile table and compares the version that the page showed.
     pub(super) async fn present(&mut self, id: i64, version: i64) -> Result<Shown> {
-        sqlx::query(crate::profiles::directory::statements::LOCK)
+        sqlx::query(crate::profiles::configurations::statements::LOCK_PROFILES)
             .execute(&mut *self.transaction)
             .await
             .map_err(database_error)?;

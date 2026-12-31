@@ -5147,9 +5147,19 @@
           "type": "integer"
         },
         "photos_saved": {
+          "description": "Photos that a computer sent, as the app counts them. One that was there already is none.",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
+        },
+        "photos_there": {
+          "description": "Photos that were on the NAS already. Absent from a server that counted them as saved.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "photos_without_person": {
           "format": "uint64",
@@ -6355,7 +6365,7 @@
       "properties": {
         "busiest_hour": {
           "$ref": "#/$defs/Opened",
-          "description": "The hour with the most of both in the last 30 days."
+          "description": "The most posts and the most lists of any hour in the last 30 days, each for itself."
         },
         "last_24_hours": {
           "$ref": "#/$defs/Opened"

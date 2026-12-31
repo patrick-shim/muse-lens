@@ -121,6 +121,10 @@ impl Runner {
                         return Err(error);
                     };
                     self.unread.heard(&error);
+                    // It would take of the list again before the new posts, perhaps for nothing.
+                    if browser.needed_the_list(shortcode) {
+                        self.journal.keep_only_in_list(shortcode)?;
+                    }
                     // More posts would only be opened for nothing. This one is not to blame.
                     if self
                         .unread

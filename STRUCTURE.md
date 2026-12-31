@@ -1,7 +1,7 @@
 # 구조
 
-어떤 코드가 어디에 있고, 무엇이 무엇을 부를 수 있는지 정합니다. 0.00.50까지 이 모습으로 옮깁니다.
-옮긴 곳은 `node scripts/tidy.mjs`가 지킵니다. 방향을 어기거나 두 부품이 서로를 부르면 실패합니다.
+어떤 코드가 어디에 있고, 무엇이 무엇을 부를 수 있는지 정합니다.
+`node scripts/tidy.mjs`가 지킵니다. 방향을 어기거나 두 부품이 서로를 부르거나, 새 부품이 이 문서에 없으면 실패합니다.
 
 ## 규칙
 
@@ -19,7 +19,7 @@
 | `server/crates/core` | 업무 규칙, 앱과 서버가 주고받는 형식. 파일도 DB도 통신도 없음 | 없음 |
 | `server/crates/postgres` | 기록. SQL은 모두 여기 | core |
 | `server/crates/media` | 사진 파일을 확인하고 NAS에 저장 | core, postgres |
-| `server/crates/http` | 앱과 화면의 요청을 받는 곳 | core, postgres, media |
+| `server/crates/http` | 앱과 화면의 요청을 받는 곳 | core, postgres, media. 시험에서만 cli |
 | `server/crates/ops` | 백업, 업데이트, 점검 명령 | core, postgres, media |
 | `server/crates/cli` | `muselens` 명령줄 | core |
 | `server/web` | 서버의 화면 | http가 주는 형식, ui |
@@ -85,6 +85,8 @@
 | 부품 | 맡는 일 |
 |---|---|
 | `base` | 거절과 오류, 주소와 화면의 목록, 서버가 직접 그리는 화면의 틀, 업데이트 동안 멈추기 |
+| `speech` | 서버가 말하는 언어 |
+| `door` | 하나뿐인 포트. 암호화한 연결과 아닌 연결을 받아 안으로 넘김 |
 | `api` | 앱의 요청 |
 | `boundary` | 모든 요청이 지나는 문: 크기, 주소, 로그 |
 | `sign_in` | 관리 화면의 로그인 |
@@ -111,8 +113,10 @@
 | `base` | 운영 설정, 손에 쥔 파일과 폴더, 다른 프로그램 부르기 |
 | `readiness` | 지금 해도 되는지: 비밀번호 파일, 약속의 사본, DB의 역할, 도는 일 |
 | `observation` | 읽기만 하는 점검 |
+| `archive_owner` | 어느 서버가 NAS에 저장하는지 |
 | `backup` | 백업: `creation` 만들기, `verification` 확인, `names` 이름, `bound` 쥐고 있는 파일, `retention` 지우기, `copies` 다른 디스크, `restoring` 되살리기 |
 | `update` | 업데이트: `finding` 찾기, `replacing` 바꾸기, `going_back` 되돌리기, `folders` 풀어 둔 폴더 |
+| `beginning` | 새 서버의 시작: 인증서, PostgreSQL, 설정, 저절로 켜기 |
 
 ## engine: 수집하는 프로그램
 
@@ -146,10 +150,6 @@
 | 부품 | 맡는 일 |
 |---|---|
 | `ui` | 앱과 웹이 함께 쓰는 화면. 아래에서 위로: `words`(말과 숫자), `base`(아이콘, 글쇠, 시계), `parts`(버튼, 칸, 사진, 안내), `pace`(한도와 시간), `profiles`(프로필 관리) |
-| `server/web` | 서버의 화면. 아래에서 위로: `base`(서버에 묻고 듣기), `progress`(진행, 업데이트, 점검), `gallery`, `cleanup`, `computers`, `phone`, `settings` |
+| `server/web` | 서버의 화면. 아래에서 위로: `words`(말), `base`(서버에 묻고 듣기), `frame`(메뉴와 화면의 틀), `progress`(진행, 업데이트, 점검), `gallery`, `cleanup`, `computers`, `phone`, `profiles`, `collections`(수집 목록), `server`(저장과 바뀐 점), `settings` |
 
 방향은 `scripts/tidy.json`의 `order`가 정하고 `scripts/tidy.mjs`가 막습니다. 부품 폴더 밖의 파일(`main.ts`, `App.tsx`, `host.ts`)만 모든 부품을 모읍니다.
-
-## 큰 파일이 갈 곳
-
-서버에서 700줄이 넘는 파일은 모두 나누었습니다. 800줄이 넘으면 `scripts/tidy.mjs`가 막습니다.

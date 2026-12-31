@@ -18,6 +18,18 @@ pub(crate) struct DeclaredAsset {
     pub(crate) asset_id: i64,
     pub(crate) effective_maximum: i64,
 }
+/// Whether the job may still work on the post, from the row that locked it.
+pub(crate) fn still_open(post: &PgRow) -> Result<()> {
+    if post.get::<Option<String>, _>("date_action").as_deref() != Some("process")
+        || !["actionable", "accepted"].contains(&post.get::<String, _>("job_state").as_str())
+    {
+        return Err(Error::refused(
+            Refusal::PostClosed,
+            "Post is not process-eligible for this job.",
+        ));
+    }
+    Ok(())
+}
 pub(crate) async fn declare_asset(
     connection: &mut PgConnection,
     job_id: Uuid,
@@ -41,14 +53,7 @@ pub(crate) async fn declare_asset(
             "Post was not accepted by this browser run.",
         )
     })?;
-    if context.get::<Option<String>, _>("date_action").as_deref() != Some("process")
-        || !["actionable", "accepted"].contains(&context.get::<String, _>("job_state").as_str())
-    {
-        return Err(Error::refused(
-            Refusal::PostClosed,
-            "Post is not process-eligible for this job.",
-        ));
-    }
+    still_open(&context)?;
     let post_id: i64 = context.get("post_id");
     if descriptor.slide_index == 1 && effective_first_video(connection, post_id).await?.is_some() {
         return Err(Error::refused(
