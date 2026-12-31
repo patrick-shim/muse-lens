@@ -45,7 +45,8 @@ export class Drawn {
       value.x < 0 ||
       value.y < 0 ||
       value.width < 1 ||
-      value.height < 1
+      value.height < 1 ||
+      (value.whole !== undefined && !(Number.isFinite(value.whole) && value.whole >= 1))
     )
       throw new ClientFault('protocol');
     // A hidden slot may have no fresh positive rectangle after resize. Accept
@@ -64,6 +65,7 @@ export class Drawn {
       width: Math.round(value.width),
       height: Math.round(value.height),
       visible: true,
+      ...(value.whole !== undefined && { whole: Math.round(value.whole) }),
     };
     this.layout(true);
     return true;
@@ -95,6 +97,8 @@ export class Drawn {
   /**
    * The size of the page. While it is only watched, it is as wide as the photos beside its menu
    * need, and the owner sees a smaller picture of it, without the menu and the bar for scrolling.
+   * What the owner scrolls away or covers in the app takes nothing from its height: a post that
+   * is lower than its photo hides the button for the next one.
    * The page itself is never zoomed: it would tell Instagram of a less sharp screen, and get
    * smaller photos.
    */
@@ -109,6 +113,7 @@ export class Drawn {
       left: watched && width / scale + MENU >= MENU_FROM ? MENU : 0,
       bar: watched,
       scale,
+      whole: this.viewport.whole ?? this.bounds.height,
     });
     // Earlier versions zoomed it, and Chromium remembers that for the address.
     if (Math.abs(c.getZoomFactor() - 1) > 0.01) c.setZoomFactor(1);

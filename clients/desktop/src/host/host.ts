@@ -52,7 +52,7 @@ export function hostOf(system: HostSystem): HostModule {
         controller: owner,
         setViewport(value) {
           const bounds = object(value);
-          exact(bounds, ['x', 'y', 'width', 'height', 'visible']);
+          exact(bounds, ['x', 'y', 'width', 'height', 'visible', 'whole']);
           return browser.setViewport(bounds as never);
         },
         setHandsOn: (on, lent) => browser.setHandsOn(on, lent),

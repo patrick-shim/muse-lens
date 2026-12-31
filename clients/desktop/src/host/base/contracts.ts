@@ -258,6 +258,8 @@ export interface BrowserViewport {
   width: number;
   height: number;
   visible: boolean;
+  /** The height of the whole place, of which the rest lies outside of the window or under something. */
+  whole?: number;
 }
 export function emptyState(): DesktopState {
   return {

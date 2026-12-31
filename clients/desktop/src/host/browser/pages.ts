@@ -11,8 +11,11 @@ import { tellScreen } from '../instagram/screen-cookies';
 export const BLANK = 'about:blank';
 export const isBlank = (url: string): boolean => url === '' || url === BLANK;
 
-/** How the owner sees a page: without so much at its left and without its bar for scrolling, and so much smaller. */
-export type Cut = { left: number; bar: boolean; scale: number };
+/**
+ * How the owner sees a page: without so much at its left and without its bar for scrolling, and so
+ * much smaller. `whole` is the height of its place, also of what is not in sight.
+ */
+export type Cut = { left: number; bar: boolean; scale: number; whole: number };
 
 export interface Page {
   /** Gone after the page ended, also when its window took it along. */
@@ -73,6 +76,8 @@ export class WindowPage implements Page {
 const PICTURES = 8;
 /** Enough for the page, which waits for frames, and little work for a computer that draws nothing else. */
 const FRAMES = 30;
+/** A watched page is at least so high, however small its place is: a post with its buttons needs it. */
+const LEAST_HEIGHT = 720;
 /** An answer that does not come must not hold up the work. */
 const PATIENCE = 5_000;
 
@@ -87,7 +92,7 @@ export class LonePage implements Page {
   readonly #contents: WebContents;
   readonly #sharp: number;
   #bounds: Rectangle;
-  #cut: Cut = { left: 0, bar: false, scale: 1 };
+  #cut: Cut;
   /** What a bar for scrolling takes from a page here. Many systems draw it over the page, and it takes nothing. */
   #bar = 0;
   #size: [number, number];
@@ -104,6 +109,7 @@ export class LonePage implements Page {
     private readonly note: (message: string) => void,
   ) {
     this.#bounds = bounds;
+    this.#cut = { left: 0, bar: false, scale: 1, whole: bounds.height };
     this.#size = [bounds.width, bounds.height];
     this.#sharp = this.#display().scaleFactor;
     this.#own = new BrowserWindow({
@@ -214,11 +220,15 @@ export class LonePage implements Page {
     this.#bar = Math.ceil(taken);
     this.#resize();
   }
+  /** So much of the height of the page fits into its place. */
+  #high(): number {
+    return Math.round(this.#cut.whole / this.#cut.scale);
+  }
   #resize(): boolean {
     const { left, bar, scale } = this.#cut;
     const size: [number, number] = [
       Math.round(this.#bounds.width / scale) + left + (bar ? this.#bar : 0),
-      Math.round(this.#bounds.height / scale),
+      bar ? Math.max(LEAST_HEIGHT, this.#high()) : this.#high(),
     ];
     if (size[0] === this.#size[0] && size[1] === this.#size[1]) return false;
     this.#size = size;
@@ -227,14 +237,14 @@ export class LonePage implements Page {
   }
   #seen(image: NativeImage): NativeImage {
     const { left, scale } = this.#cut;
-    if (this.#size[0] === this.#bounds.width) return image;
+    if (this.#size[0] === this.#bounds.width && this.#size[1] === this.#high()) return image;
     const { width, height } = image.getSize();
     const sharp = width / this.#size[0];
     const seen = image.crop({
       x: Math.round(left * sharp),
       y: 0,
       width: Math.round((this.#bounds.width / scale) * sharp),
-      height,
+      height: Math.min(height, Math.round(this.#high() * sharp)),
     });
     return scale < 1 ? seen.resize({ width: Math.round(this.#bounds.width * sharp), quality: 'good' }) : seen;
   }

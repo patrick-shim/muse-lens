@@ -147,7 +147,7 @@ export class AppWindow {
     const { engine, log, notify } = this.#needs;
     return new ScreenAgain({
       load: () => this.host.loadURL(PAGE),
-      cover: () => void engine()?.host?.setViewport({ x: 0, y: 0, width: 1, height: 1, visible: false }),
+      cover: () => void engine()?.host?.setViewport({ x: 0, y: 0, width: 1, height: 1, visible: false, whole: 1 }),
       ended: ({ reason, exitCode }, again) =>
         log.write('ERROR', { code: 'screen_ended', reason, exit_code: exitCode, opens_again: again, version: CLIENT_VERSION, build: CLIENT_BUILD }),
       back: () => {

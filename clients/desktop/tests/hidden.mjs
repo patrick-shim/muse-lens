@@ -128,7 +128,8 @@ try {
       const scale = Math.min(1, Math.max(0.4, width / 938));
       const why = `${width} by ${height} at ${scale}: the page has ${page} by ${tall}`;
       assert.equal(zoom, 1);
-      near(tall, Math.round(height / scale), why);
+      // A small place, or one that is partly out of sight, takes nothing from the height that a post needs.
+      near(tall, Math.max(720, Math.round(height / scale)), why);
       near(page, Math.round(width / scale) + (width / scale + 72 < 768 ? 0 : 72), why);
     }
   });
