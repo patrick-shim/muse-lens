@@ -780,9 +780,11 @@ with that later.
   What was fetched is checked and saved at once, and its caption is written beside that. At the
   end of the loaded posts the app never scrolls on: it waits there until the next ones came, or for
   1 to 10 seconds. Every scroll asks the server first, so none follows a 429. At every pace
-  a scroll counts as a list when the page grew since the last one that counted, when it stands at the
-  end of the loaded posts, and otherwise after 1,400 pixels or eight scrolls. So a profile of 900 posts counts as
-  about 80, and not as 200, which a day after a 429 does not have.
+  a scroll counts as a list when the page grew by a row of posts since the last one that
+  counted, when it stands at the end of the loaded posts, and otherwise after 1,400 pixels or
+  eight scrolls. The low sign that more posts are on their way is no row. The same holds while a
+  post is looked for in the list. So a profile of 900 posts counts as about 80, and not as 200,
+  which a day after a 429 does not have.
 - **Slow factor.** The server keeps one factor for each login, from 1 to 8. It
   multiplies the rest between two rows of lists and the pause after something failed, and
   divides the limits and the rows, rounded down. The waits between posts, photos and scrolls do

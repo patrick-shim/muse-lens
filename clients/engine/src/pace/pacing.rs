@@ -14,6 +14,9 @@ const SCROLLS_IN_A_ROW: u32 = 5;
 /// down, which is a little more than a group of posts is high, or so many of them.
 pub(crate) const FREE_WAY: f64 = 1_400.0;
 pub(crate) const FREE_SCROLLS: u32 = 8;
+/// The page shows below a list that its next posts are on their way. The sign was 88 pixels high,
+/// and a row of posts 332.
+pub(crate) const LOADING_SIGN: f64 = 120.0;
 /// Milliseconds before the next post, and before the next slide of the open one, at every pace.
 /// The owner chose them. How many posts are opened is held by the limits, which a slowed pace
 /// divides.

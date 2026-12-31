@@ -27,6 +27,8 @@ pub(super) struct Search<'a> {
     direction: &'static str,
     reversed: bool,
     mutations: usize,
+    /// The scrolls among them that counted as a list.
+    lists: usize,
     last_anchor: &'static str,
     exit_reason: &'static str,
     /// The way down in the list that was opened anew, whose end tells that a link is not there.
@@ -58,7 +60,7 @@ impl Search<'_> {
     /// The next day would begin at the top again and be cut off again, before every other work
     /// that needs a list. The post counts as not found then.
     pub(super) fn took_too_much(&mut self, factor: f64) -> bool {
-        let too_much = 2.0 * self.mutations as f64 * factor >= LISTS_A_DAY as f64;
+        let too_much = 2.0 * self.lists as f64 * factor >= LISTS_A_DAY as f64;
         if too_much {
             self.exit_reason = "max_scrolls";
         }
@@ -92,6 +94,7 @@ impl Browser {
             direction: "up",
             reversed: false,
             mutations: 0,
+            lists: 0,
             last_anchor: "unclassified",
             exit_reason: "deadline",
             last_way_down: None,
@@ -445,6 +448,7 @@ impl Browser {
             }
             current
         };
+        search.lists += usize::from(self.last_scroll_counted());
         if search
             .restore_to
             .is_some_and(|target| (current.scroll - target).abs() <= 1.0)

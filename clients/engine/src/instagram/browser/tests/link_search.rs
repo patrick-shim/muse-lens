@@ -589,7 +589,8 @@ async fn a_search_that_takes_most_of_the_lists_of_a_day_is_given_up() {
         // Only the second one is worth another try when the next lists may be read.
         assert_eq!(error.kind, kind, "{left}");
         assert_eq!(error.is_list_limit(), kind == Kind::PaceWait);
-        assert_eq!(driver.count_script(&search), left);
+        // Two of three scrolls go through posts that the page has already.
+        assert_eq!(driver.count_script(&search), 3 * left);
         assert_eq!(driver.count_script(&click), 0);
         browser.close().await.unwrap();
         crate::pace::permits::tests::unpaced();
