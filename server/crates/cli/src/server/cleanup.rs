@@ -248,8 +248,7 @@ async fn files(server: &Server, photo: i64) -> Result<Vec<Value>, Failure> {
     Ok(rows(&request.done().await?["places"]).to_vec())
 }
 fn unknown_file() -> Failure {
-    Failure::new(
-        Exit::Refused,
+    Failure::refused(
         "unknown_file",
         say!("This photo has no file with that number."),
     )
@@ -270,8 +269,7 @@ async fn in_trash(server: &Server, places: &[i64]) -> Result<Vec<Value>, Failure
             return Ok(found);
         }
         if cursor.is_none() {
-            return Err(Failure::new(
-                Exit::Refused,
+            return Err(Failure::refused(
                 "not_in_trash",
                 say!(
                     "Some of these files are not in the trash. Only files in the trash can be deleted for good."
@@ -335,8 +333,7 @@ pub(super) async fn duplicates(server: &Server, command: Duplicates, out: &Out) 
                 return Err(unknown_file());
             }
             if go.is_empty() {
-                return Err(Failure::new(
-                    Exit::Refused,
+                return Err(Failure::refused(
                     "only_file",
                     say!("This photo has only one file."),
                 ));

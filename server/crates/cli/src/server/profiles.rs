@@ -4,7 +4,7 @@ use super::{
     routes::{self, Route},
 };
 use crate::{
-    outcome::{Done, Exit, Failure, Out, agreed},
+    outcome::{Done, Failure, Out, agreed},
     shared::{
         profiles::{Ask, Door, Step},
         show::{self, text},
@@ -76,8 +76,7 @@ async fn known(server: &Server, names: &[String]) -> Result<Vec<Value>, Failure>
                 .find(|profile| profile["username"].as_str() == Some(&name))
                 .cloned()
                 .ok_or_else(|| {
-                    Failure::new(
-                        Exit::Refused,
+                    Failure::refused(
                         "unknown_profile",
                         say!("There is no profile @{name}.", name),
                     )
@@ -158,9 +157,7 @@ pub(super) async fn delete(server: &Server, names: &[String], yes: Consent, out:
         .done()
         .await?;
     if plan["can_delete"] != true {
-        return Err(Failure::new(
-            Exit::Refused,
-            "unfinished_jobs",
+        return Err(Failure::refused("unfinished_jobs",
             say!("A profile with a collection that has not ended cannot be deleted. End it first with jobs cancel."),
         )
         .with(json!({"profiles": plan["profiles"]})));

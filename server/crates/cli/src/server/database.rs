@@ -6,7 +6,7 @@ use super::{
     routes,
 };
 use crate::{
-    outcome::{Done, Exit, Failure, Out, agreed},
+    outcome::{Done, Failure, Out, agreed},
     shared::show::{self, text},
 };
 use muselens_language::say;
@@ -105,7 +105,7 @@ async fn step(server: &Server, action: &str, fields: Fields) -> Result<Value, Fa
         .await?;
     if matches!(facts.status, 401 | 429) {
         let message = show::text(&facts.facts["message"]);
-        return Err(Failure::new(Exit::Refused, "invalid_credentials", message));
+        return Err(Failure::refused("invalid_credentials", message));
     }
     if let Some(fields) = facts.facts.as_object_mut() {
         for page_only in ["csrf", "title", "authenticated"] {
@@ -125,7 +125,7 @@ fn wanted(facts: Value, results: &[&str]) -> Result<Value, Failure> {
     }
     let code = facts["result"].as_str().unwrap_or("failed").to_owned();
     let message = show::text(&facts["message"]);
-    Err(Failure::new(Exit::Refused, format!("database_{code}"), message).with(facts))
+    Err(Failure::refused(format!("database_{code}"), message).with(facts))
 }
 
 pub(super) async fn run(server: &Server, command: Database, out: &Out) -> Done {
@@ -202,8 +202,7 @@ pub(super) async fn verify(server: &Server, out: &Out) -> Done {
     if facts["broken"] == 0 {
         return Ok(());
     }
-    Err(Failure::new(
-        Exit::Refused,
+    Err(Failure::refused(
         "records_broken",
         say!("Some records break their promises. Nothing was changed."),
     ))

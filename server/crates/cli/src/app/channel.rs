@@ -1,5 +1,5 @@
 //! The local channel of the running app: `clients/desktop/src/main/requests/control.ts`.
-use crate::outcome::{Exit, Failure};
+use crate::outcome::Failure;
 use muselens_language::say;
 use serde_json::Value;
 use std::{path::Path, time::Duration};
@@ -78,11 +78,7 @@ impl Answers {
         } else {
             ""
         };
-        Err(Failure::new(
-            Exit::Refused,
-            code,
-            format!("{message}{look}"),
-        ))
+        Err(Failure::refused(code, format!("{message}{look}")))
     }
 }
 

@@ -13,7 +13,7 @@ pub(crate) mod watch;
 mod window;
 
 use crate::{
-    outcome::{Done, Exit, Failure, Out, agreed},
+    outcome::{Done, Failure, Out, agreed},
     shared::{
         logs::{self, Logs},
         orders::{self, Order},
@@ -257,9 +257,7 @@ impl App<'_> {
             words
         };
         match why {
-            Some(why) if waited => {
-                Err(Failure::new(Exit::Refused, why, said()).with(json!({"trial": found})))
-            }
+            Some(why) if waited => Err(Failure::refused(why, said()).with(json!({"trial": found}))),
             _ => {
                 self.out.tell(&found, said);
                 Ok(())
@@ -290,7 +288,7 @@ impl App<'_> {
                         .map(str::to_owned)
                         .or_else(|| show::situation(&engine["trouble"]))
                         .unwrap_or_else(|| say!("It is not connected to a server.").into());
-                    Some(Err(Failure::new(Exit::Refused, "not_connected", why)))
+                    Some(Err(Failure::refused("not_connected", why)))
                 }
             }
         };

@@ -14,7 +14,8 @@ work=$(mktemp -d /tmp/muselens-command.XXXXXXXX)
 name=muselens-test-command-${work##*.}
 services=()
 cleanup() {
-    [[ ${#services[@]} == 0 ]] || kill "${services[@]}" 2>/dev/null || true
+    # A service that ends may still write, so its end is waited for before the folder goes.
+    [[ ${#services[@]} == 0 ]] || { kill "${services[@]}"; wait "${services[@]}"; } 2>/dev/null || true
     docker rm --force --volumes "$name" >/dev/null 2>&1 || true
     docker network rm "$name" >/dev/null 2>&1 || true
     rm -rf -- "$work"

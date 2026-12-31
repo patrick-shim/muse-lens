@@ -61,8 +61,12 @@ impl Failure {
     pub fn cut_off(message: impl Into<String>) -> Self {
         Self::new(Exit::Away, "cut_off", message)
     }
+    /// The server or the app said no, or the work failed. `code` is the stable name of the reason.
+    pub fn refused(code: impl Into<String>, message: impl Into<String>) -> Self {
+        Self::new(Exit::Refused, code, message)
+    }
     pub fn unexpected(message: impl Into<String>) -> Self {
-        Self::new(Exit::Refused, "unexpected_answer", message)
+        Self::refused("unexpected_answer", message)
     }
     pub fn with(mut self, facts: Value) -> Self {
         self.facts = facts;
