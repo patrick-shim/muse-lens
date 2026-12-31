@@ -179,7 +179,7 @@ impl LibraryOverview for LibraryRepository {
         transaction.commit().await.map_err(crate::database_error)?;
         // Before the speed, as the apps look again when they see a faster one.
         if change.slowdown == Some(SlowdownChange::Lift) {
-            pace::lift_slowdown(&self.pool, actor).await?;
+            pace::lift_slowdown(&self.pool).await?;
         }
         if let Some(speed) = change.speed
             && pace::speed(&self.pool).await? != speed
