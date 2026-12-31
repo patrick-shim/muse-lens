@@ -87,12 +87,14 @@ impl PaceRepository {
         Ok(Self { pool, key })
     }
     /// `decide` gets what this login may still say about a round from before it was joined with
-    /// the others, and takes it when that was said.
+    /// the others, and takes it when that was said. With `lists_ahead` the answer tells how far a
+    /// list gets, for an app that is set to be gentler or not.
     async fn change(
         &self,
         login: &str,
         agent_id: Uuid,
         wanted: Wanted,
+        lists_ahead: Option<bool>,
         decide: impl FnOnce(&mut LoginPace, i64, &mut Option<Before>) -> Allowance,
     ) -> Result<PaceAnswer> {
         let name = derive_login_name(&self.key, login);
@@ -130,6 +132,10 @@ impl PaceRepository {
         if let Some(before) = before {
             kept.rounds.insert(name.clone(), before);
         }
+        let mut answer = PaceAnswer::new(allowance, wanted, now);
+        if let Some(gentler) = lists_ahead {
+            answer = answer.with_lists_ahead(&pace, gentler, now);
+        }
         let lists = written(pace.lists())?;
         sqlx::query(COPY)
             .bind(&name)
@@ -147,7 +153,7 @@ impl PaceRepository {
             .await
             .map_err(crate::database_error)?;
         transaction.commit().await.map_err(crate::database_error)?;
-        Ok(PaceAnswer::new(allowance, wanted, now))
+        Ok(answer)
     }
 }
 
@@ -394,9 +400,14 @@ impl control::Pace for PaceRepository {
             progress: request.progress_since_round,
         };
         let asked = (agent_id, request_id);
-        self.change(&request.login, agent_id, request.wants, |pace, now, _| {
-            pace.ask(now, asked, request.wants, request.gentler, report)
-        })
+        let ahead = (request.wants == Wanted::Nothing).then_some(request.gentler);
+        self.change(
+            &request.login,
+            agent_id,
+            request.wants,
+            ahead,
+            |pace, now, _| pace.ask(now, asked, request.wants, request.gentler, report),
+        )
         .await
     }
     async fn slow_down(
@@ -410,6 +421,7 @@ impl control::Pace for PaceRepository {
             &request.login,
             agent_id,
             Wanted::Nothing,
+            None,
             |pace, now, before| {
                 let retry_after = request.retry_after_seconds;
                 let told = |b: &mut Before| (b.own..b.joined).contains(&request.round);
@@ -426,9 +438,13 @@ impl control::Pace for PaceRepository {
         request: &PaceGoOnRequest,
     ) -> Result<PaceAnswer> {
         let asked = (agent_id, request_id);
-        self.change(&request.login, agent_id, Wanted::Nothing, |pace, now, _| {
-            pace.go_on(now, asked, request.round)
-        })
+        self.change(
+            &request.login,
+            agent_id,
+            Wanted::Nothing,
+            None,
+            |pace, now, _| pace.go_on(now, asked, request.round),
+        )
         .await
     }
 }

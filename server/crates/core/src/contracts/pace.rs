@@ -167,6 +167,16 @@ pub struct PaceAnswer {
     pub factor: i64,
     pub change: i64,
     pub round: i64,
+    /// Only for an app that wanted nothing: when a list may be read, and how far it gets then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lists_ahead: Option<Vec<ListsAhead>>,
+}
+/// From then on so many lists may be read, one after the other, without a wait of over an hour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ListsAhead {
+    pub in_seconds: i64,
+    pub lists: i64,
 }
 impl Validate for PaceAnswer {
     const NAME: &'static str = "PaceAnswer";

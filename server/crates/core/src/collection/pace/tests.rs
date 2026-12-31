@@ -2,6 +2,7 @@ use super::*;
 use crate::base::hours::Hours;
 use WaitReason::*;
 
+mod ahead;
 mod day;
 mod together;
 mod told;

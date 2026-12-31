@@ -25,7 +25,9 @@ use muselens_core::{
     collection::pace::{PageLoads, WaitReason, Wanted},
     contracts::{
         Validate,
-        pace::{PaceAnswer, PaceAskRequest, PaceGoOnRequest, PaceSlowDownRequest},
+        pace::{
+            ListsAhead, PaceAnswer, PaceAskRequest, PaceGoOnRequest, PaceSlowDownRequest, PaceWait,
+        },
     },
 };
 use reqwest::Method;
@@ -259,6 +261,33 @@ impl Pace {
                 .await?;
         }
     }
+    /// Before a list is read of which so many loads show nothing new. When it would be cut off
+    /// before that, it waits for a time from which it gets that far, or for the best one. A server
+    /// up to 0.00.94 does not know.
+    pub(crate) async fn list_fits(
+        &self,
+        loads: i64,
+        gentler: bool,
+        cancel: &Cancellation,
+    ) -> Result<()> {
+        loop {
+            let (mut answer, sent) = self.ask(Wanted::Nothing, gentler, cancel).await?;
+            let ahead = answer.lists_ahead.take().unwrap_or_default();
+            let Some(time) = when_it_fits(&ahead, loads) else {
+                return Ok(());
+            };
+            if time.in_seconds == 0 {
+                return Ok(());
+            }
+            answer.wait = Some(PaceWait {
+                reason: WaitReason::Limit,
+                seconds: Some(time.in_seconds),
+                until: None,
+            });
+            self.sit_out(&answer, sent, (Wanted::List, gentler), cancel)
+                .await?;
+        }
+    }
     /// True while slides and photos of the open page need no question.
     pub(crate) fn at_work(&self) -> bool {
         locked(&self.live).rest.is_some_and(|rest| !rest.over())
@@ -469,6 +498,12 @@ impl Pace {
             }
         }
     }
+}
+/// The first time that is enough, or else the one that comes closest.
+fn when_it_fits(ahead: &[ListsAhead], loads: i64) -> Option<ListsAhead> {
+    let enough = ahead.iter().find(|time| time.lists >= loads);
+    let most = ahead.iter().rev().max_by_key(|time| time.lists);
+    enough.or(most).copied()
 }
 /// When the question went out, on both clocks.
 type Sent = (Instant, DateTime<Utc>);
