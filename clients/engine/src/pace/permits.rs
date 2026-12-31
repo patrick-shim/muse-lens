@@ -53,6 +53,10 @@ const MOST_LOADS: i64 = 10_000;
 const REPORT_PATIENCE: Duration = Duration::from_secs(45);
 /// How often a long wait or one for a limit looks for a reason to end early.
 const LOOK_AGAIN: Duration = Duration::from_secs(30);
+/// How often a long wait down a list asks for the list again, as it may end early.
+const ASK_AGAIN: Duration = Duration::from_secs(60);
+/// Ends of a wait so close together are the same one.
+const SAME_END: Duration = Duration::from_secs(10);
 /// So soon a rest between two posts ends when the app wants to be replaced.
 const HEARS_THE_APP: Duration = Duration::from_secs(5);
 /// A permit that is almost over when its answer comes is not used.
@@ -111,6 +115,8 @@ pub struct Pace {
     /// The login that this run began with. Another one goes on only when the owner says so.
     began: Mutex<Option<String>>,
     live: Mutex<Live>,
+    /// The end of the wait that the owner was told last.
+    told: Mutex<Option<(WaitReason, Instant)>>,
     /// When a page last asked to try again later without a reason.
     unclear: Mutex<Option<Instant>>,
     /// Without the time between two actions.
@@ -146,6 +152,7 @@ impl Pace {
                 factor: 1,
                 rest: None,
             }),
+            told: Mutex::new(None),
             unclear: Mutex::new(None),
             #[cfg(all(test, unix))]
             hurried: false,
@@ -274,6 +281,7 @@ impl Pace {
         loop {
             let (answer, sent) = self.ask(wants, gentler, cancel).await?;
             if answer.granted {
+                *locked(&self.told) = None;
                 let until = answer
                     .use_within_seconds
                     .map(|seconds| Until::since(sent, seconds))

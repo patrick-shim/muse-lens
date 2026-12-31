@@ -35,9 +35,11 @@ impl Pace {
                 .ok_or_else(|| Error::new(Kind::Login))?;
             return Err(self.leave(&mut stored, &login, hold)?);
         }
-        self.host.tell(News::Rests, &hold.notice(), false).await?;
         let seconds = hold.seconds.unwrap_or(0).max(1);
-        self.host.rest(hold.reason, wants, seconds).await;
+        if self.is_new(hold.reason, seconds) {
+            self.host.tell(News::Rests, &hold.notice(), false).await?;
+            self.host.rest(hold.reason, wants, seconds).await;
+        }
         let time = seconds as f64;
         #[cfg(all(test, unix))]
         let time = match self.long_waits {
@@ -56,6 +58,18 @@ impl Pace {
         } else {
             cancel.wait(time).await
         }
+    }
+    /// A wait that is asked about again is told only once.
+    fn is_new(&self, reason: WaitReason, seconds: u64) -> bool {
+        let end = Instant::now() + Duration::from_secs(seconds);
+        let told = locked(&self.told).replace((reason, end));
+        told.is_none_or(|(before, at)| {
+            before != reason
+                || end
+                    .saturating_duration_since(at)
+                    .max(at.saturating_duration_since(end))
+                    > SAME_END
+        })
     }
     /// Nothing is half done before a page is opened, so an update need not wait for the rest and
     /// one more post. The server knows the rest, and it goes on after the update.
@@ -116,9 +130,11 @@ impl Pace {
         }
     }
     /// Nothing else can happen while a job waits this long, so an update ends the wait and
-    /// gives the job back. A 429 that the owner met meanwhile is reported at once.
+    /// gives the job back. A 429 that the owner met meanwhile is reported at once. It returns
+    /// before the end, as the list is then asked for again: the owner may have chosen another
+    /// speed or developer mode.
     async fn stay_on_the_page(&self, seconds: f64, cancel: &Cancellation) -> Result<()> {
-        let end = Instant::now() + Duration::from_secs_f64(seconds);
+        let end = Instant::now() + Duration::from_secs_f64(seconds).min(ASK_AGAIN);
         let look = LOOK_AGAIN.as_secs_f64().min(seconds / 8.0);
         loop {
             let left = end.saturating_duration_since(Instant::now()).as_secs_f64();

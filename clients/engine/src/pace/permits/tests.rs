@@ -715,6 +715,45 @@ async fn an_update_or_a_429_ends_a_long_wait_down_the_list() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn developer_mode_ends_a_long_wait_down_the_list() {
+    let fixture = Fixture::new();
+    fixture.rules().slow_down_lists();
+    let pace = fixture.open();
+    let rules = fixture.server.rules.clone();
+    let told = Arc::new(Mutex::new(Vec::new()));
+    let tells = told.clone();
+    *locked(&fixture.host.on_rest) = Some(Box::new(move |seconds| {
+        if seconds > 600 {
+            locked(&tells).push(Instant::now());
+        }
+    }));
+    let scroll = async || {
+        tokio::time::advance(Duration::from_secs(2)).await;
+        pace.permit(Wanted::List, false, &cancel()).await.unwrap();
+    };
+    while locked(&told).is_empty() {
+        scroll().await;
+    }
+    // It was sat out to its end, and told once.
+    assert!(locked(&told)[0].elapsed() > Duration::from_secs(600));
+    assert_eq!(locked(&told).len(), 1);
+    locked(&told).clear();
+    let tells = told.clone();
+    *locked(&fixture.host.on_rest) = Some(Box::new(move |seconds| {
+        if seconds > 600 {
+            locked(&tells).push(Instant::now());
+            let mut rules = locked(&rules);
+            let now = START + rules.started.elapsed().as_secs() as i64;
+            rules.pace.develop(now).unwrap();
+        }
+    }));
+    while locked(&told).is_empty() {
+        scroll().await;
+    }
+    assert!(locked(&told)[0].elapsed() <= Duration::from_secs(62));
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_update_ends_a_rest_before_the_next_post() {
     for (server, most) in [(false, 6), (true, 36)] {
         let fixture = Fixture::new();
