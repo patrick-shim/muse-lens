@@ -23,6 +23,10 @@ test('there is one answer to whether the server is there', () => {
   // During a rest the host asks again only now and then.
   assert.deepEqual(seen(state({ run: rests, connection: lost }), undefined, 2, 1), ['connected', undefined, true]);
   assert.deepEqual(seen(state({ run: rests, connection: lost }), undefined, 1, 2), ['problem', 'server_lost', false]);
+  // Its own try then does not bring back what is over, and does not end what still lasts.
+  const tries = { ...lost, phase: 'checking' };
+  assert.deepEqual(seen(state({ run: rests, connection: tries }), undefined, 2, 1), ['checking', undefined, false]);
+  assert.deepEqual(seen(state({ run: rests, connection: tries }), undefined, 1, 2), ['checking', 'server_lost', false]);
 });
 
 test('another try to reach the server does not take back that it is away', () => {

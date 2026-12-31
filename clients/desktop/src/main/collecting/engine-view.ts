@@ -288,8 +288,9 @@ export function byHealth(view: AppView, well = 0, lost = 0) {
   if (engine.connection === 'connected' && health?.trouble === 'server_away') {
     engine.connection = 'problem';
     engine.trouble = 'server_lost';
-  } else if (engine.connection === 'problem' && engine.trouble === 'server_lost' && run.state === 'waiting' && well > lost) {
-    engine.connection = 'connected';
+  } else if (engine.trouble === 'server_lost' && run.state === 'waiting' && well > lost) {
+    // While the host asks again itself, that goes on being shown.
+    if (engine.connection === 'problem') engine.connection = 'connected';
     delete engine.trouble;
   }
   view.serverReachable = engine.connection === 'connected';
