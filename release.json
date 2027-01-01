@@ -2,37 +2,27 @@
   "name": "MuseLens",
   "repository": "patrick-shim/muse-lens",
   "branch": "main",
-  "stage": "0.01.02",
+  "stage": "0.01.03",
   "client": {
-    "version": "0.01.02",
-    "build": 256,
+    "version": "0.01.03",
+    "build": 257,
     "contract": {
       "number": 2,
       "accepts_from": 2
     },
     "asks_below": 164,
-    "notes": [
-      "묶음을 다 받은 직후 앱을 껐다 켜면 다음 차례가 하루 밀리던 것을 고쳤습니다.",
-      "NAS나 인터넷을 기다리는 동안 일시정지하면 일시정지로 보입니다."
-    ],
-    "notes_en": [
-      "The next turn no longer comes a day late when the app is closed right after a turn was finished.",
-      "Work that you pause while it waits for the NAS or the internet is now shown as paused."
-    ]
+    "notes": [],
+    "notes_en": []
   },
   "server": {
-    "version": "0.01.02",
-    "build": 256,
+    "version": "0.01.03",
+    "build": 257,
     "contract": {
       "number": 2,
       "accepts_from": 2
     },
-    "notes": [
-      "새 수집 방식을 위해 안쪽 구조를 정리했습니다. 한도와 동작은 그대로입니다."
-    ],
-    "notes_en": [
-      "The inner structure is made ready for the new way of collecting. The limits and what it does stay the same."
-    ]
+    "notes": [],
+    "notes_en": []
   },
   "database": {
     "version": 6,
