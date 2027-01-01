@@ -173,11 +173,17 @@ export class ByRota implements Comes {
     return (turns.comes.length > 0 && !(still !== undefined && now - still >= DAY)) || (waits() !== undefined && !everything());
   }
 
+  /** The last visit was to this profile, and not to the one before it. That one says nothing of a visit that could not begin. */
+  #visited(name: string | undefined) {
+    const { chosen } = this.#parts.own.state;
+    return chosen?.visit === true && (name === undefined || chosen.names[0] === name);
+  }
+
   /** Nothing when the server did not answer. */
   async #asks(waiting: Waits | undefined): Promise<RotaNext | undefined> {
-    const { turns, own, ask } = this.#parts;
+    const { turns, ask } = this.#parts;
     const number = this.#own?.turn;
-    const mine = own.state.chosen?.visit === true && number !== undefined;
+    const mine = number !== undefined && this.#visited(this.#own?.name);
     const missed = mine && turns.over && (turns.missed.some(({ situation }) => ITS_OWN.includes(situation)) || (this.#own?.ends ?? 0) > (this.#fails ? 0 : 1));
     const lists = mine && waiting?.lists === true && this.#lists !== number;
     const became = missed ? 'unavailable' : lists ? 'lists' : undefined;
@@ -190,7 +196,8 @@ export class ByRota implements Comes {
   async #goes({ number, username }: NonNullable<RotaNext['turn']>, standing: { unfinished: boolean } | undefined, now: number) {
     const { own, turns, visit, everything } = this.#parts;
     const kept = this.#own;
-    const same = kept?.turn === number && own.state.chosen?.visit === true;
+    const at = kept?.turn === number;
+    const same = at && this.#visited(username);
     if (same && !standing) return;
     // It stands for a reason that its owner has to look at. After a day it is tried again.
     const theirs = !own.state.chosen?.visit && !everything();
@@ -199,7 +206,7 @@ export class ByRota implements Comes {
       if (now - this.#own!.still! < DAY) return;
     }
     // A visit that ended though the server does not know of it is made once more, and then given up.
-    this.#keep({ turn: number, still: undefined, begins: true, ends: same && turns.over ? (kept?.ends ?? 0) + 1 : undefined });
+    this.#keep({ turn: number, name: username, still: undefined, begins: true, ends: same && turns.over ? (kept?.ends ?? 0) + 1 : at ? kept?.ends : undefined });
     own.change({ turn: undefined });
     const { ok } = await visit(username);
     if (!ok) this.#again = now + MINUTE;

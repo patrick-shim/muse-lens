@@ -34,6 +34,7 @@ fn ended(number: u128, worked: i64) -> Ended {
     Ended {
         job: Uuid::from_u128(1_000 + number),
         worked,
+        nothing: false,
     }
 }
 fn on() -> Rota {
@@ -58,6 +59,16 @@ impl Rota {
     fn ask(&mut self, computer: Uuid, facts: &Facts) -> Step {
         *self = serde_json::from_value(serde_json::to_value(&*self).unwrap()).unwrap();
         self.next(computer, None, facts, facts.now as u64)
+    }
+    /// The work of this computer on the profile of its turn opened the fiftieth post just now.
+    fn rests(&mut self, computer: Uuid, facts: &mut Facts) -> Step {
+        let worked = Work {
+            computer,
+            worked: facts.now,
+        };
+        facts.profiles.insert(self.at(computer).0, Some(worked));
+        facts.rest = Some(facts.now);
+        self.ask(computer, facts)
     }
     /// Ends the turn of this computer as a job of its profile does.
     fn done(&mut self, computer: Uuid, facts: &mut Facts) -> i64 {
@@ -107,8 +118,7 @@ fn a_turn_lasts_until_a_job_ends_the_rest_begins_or_the_profile_cannot_be_had() 
         assert_eq!(rota.of(MAC).profiles, before.of(MAC).profiles);
     }
     // Fifty posts were opened: the rest began.
-    facts.rest = Some(facts.now);
-    assert_eq!(rota.ask(MAC, &facts).ended, Some(Why::Rest));
+    assert_eq!(rota.rests(MAC, &mut facts).ended, Some(Why::Rest));
     let (second, number) = rota.at(MAC);
     assert_ne!(second, first);
     assert_eq!(number, 2);
@@ -151,8 +161,7 @@ fn a_job_that_ended_before_the_turn_does_not_end_it() {
     rota.ask(MAC, &facts);
     assert_eq!(rota.ask(MAC, &facts), Step::default());
     // A rest of the same second as the beginning ends it once.
-    facts.rest = Some(NOW);
-    assert_eq!(rota.ask(MAC, &facts).ended, Some(Why::Rest));
+    assert_eq!(rota.rests(MAC, &mut facts).ended, Some(Why::Rest));
     assert_eq!(rota.ask(MAC, &facts), Step::default());
 }
 
@@ -242,6 +251,10 @@ fn few_profiles_are_enough() {
     }
     let told = after(4, RotaBecame::Unavailable);
     rota.next(MAC, told.as_ref(), &facts, 1);
+    // It cannot be had, so nothing is free for the rest of the day.
+    assert_eq!(rota.of(MAC).turn, None);
+    facts.now += NOTHING_NEW;
+    rota.next(MAC, told.as_ref(), &facts, 1);
     assert_eq!(rota.at(MAC), (1, 5));
     assert_eq!(rota.next(MAC, told.as_ref(), &facts, 1), Step::default());
 
@@ -271,19 +284,71 @@ fn few_profiles_are_enough() {
 
 #[test]
 fn computers_that_ask_together_share_few_profiles() {
-    let (mut rota, mut facts) = (on(), facts(4));
+    let (mut rota, facts) = (on(), facts(4));
     rota.ask(MAC, &facts);
-    // It was alone and took them all. The other one gets none until these had their turn.
+    // It was alone and took them all. The other one gets its part with the next question.
     assert_eq!(rota.of(MAC).profiles.len(), 4);
     assert_eq!(rota.ask(PC, &facts).drawn, Some(0));
-    for _ in 0..4 {
-        rota.done(MAC, &mut facts);
-    }
-    assert_eq!(rota.of(MAC).profiles.len(), 2);
+    let turn = rota.at(MAC);
+    rota.ask(MAC, &facts);
+    assert_eq!((rota.at(MAC), rota.of(MAC).profiles.len()), (turn, 2));
     assert_eq!(rota.ask(PC, &facts).drawn, Some(2));
+    // Both have some, so nobody gives up anything more.
+    rota.ask(MAC, &facts);
+    assert_eq!(rota.of(MAC).profiles.len(), 2);
     apart(&rota, NOW);
     assert_eq!(rota.held(None, NOW).len(), 4);
     assert_eq!(rota.held(Some(PC), NOW).len(), 2);
+}
+
+#[test]
+fn where_nothing_was_found_nobody_looks_again_on_the_same_day() {
+    let (mut rota, mut facts) = (on(), facts(3));
+    rota.ask(MAC, &facts);
+    let mut seen = BTreeSet::new();
+    for _ in 0..3 {
+        let (profile, number) = rota.at(MAC);
+        let job = Ended {
+            nothing: number != 2,
+            ..ended(u128::from(number), facts.now)
+        };
+        facts.ended.insert(profile, job);
+        rota.ask(MAC, &facts);
+        seen.insert(profile);
+        facts.now += 60;
+    }
+    assert_eq!(seen.len(), 3);
+    // Only the one that gave posts comes again. It is looked at until it has nothing either.
+    assert_eq!(rota.of(MAC).profiles.len(), 1);
+    let (profile, number) = rota.at(MAC);
+    let job = Ended {
+        nothing: true,
+        ..ended(u128::from(number), facts.now)
+    };
+    facts.ended.insert(profile, job);
+    let step = rota.ask(MAC, &facts);
+    assert_eq!((step.drawn, step.began), (Some(0), false));
+    facts.now += NOTHING_NEW;
+    assert_eq!(rota.ask(MAC, &facts).drawn, Some(3));
+}
+
+#[test]
+fn what_was_begun_is_not_given_to_a_computer_that_has_none() {
+    let (mut rota, mut facts) = (on(), facts(4));
+    rota.ask(MAC, &facts);
+    for id in 1..=4 {
+        facts.profiles.insert(id, work(MAC, 0));
+    }
+    rota.ask(PC, &facts);
+    rota.ask(MAC, &facts);
+    assert_eq!(rota.of(MAC).profiles.len(), 4);
+    // Nor for one that asked days ago.
+    let (mut rota, mut facts) = (on(), self::facts(4));
+    rota.ask(MAC, &facts);
+    rota.ask(PC, &facts);
+    facts.now = NOW + GONE;
+    rota.ask(MAC, &facts);
+    assert_eq!(rota.of(MAC).profiles.len(), 4);
 }
 
 #[test]
@@ -348,8 +413,7 @@ fn only_a_job_that_this_computer_worked_on_within_the_turn_ends_it() {
     facts.now = NOW - 2 * HOUR;
     rota.ask(MAC, &facts);
     facts.now = NOW - HOUR;
-    facts.rest = Some(facts.now);
-    assert_eq!(rota.ask(MAC, &facts).ended, Some(Why::Rest));
+    assert_eq!(rota.rests(MAC, &mut facts).ended, Some(Why::Rest));
     facts.now = NOW;
     assert_eq!(rota.ask(MAC, &facts), Step::default());
     let number = rota.at(MAC).1;
@@ -366,6 +430,27 @@ fn only_a_job_that_this_computer_worked_on_within_the_turn_ends_it() {
     facts.ended.insert(1, ended(2, facts.now));
     assert_eq!(rota.ask(MAC, &facts), Step::default());
     assert_eq!(rota.of(MAC).before, Some(Why::Job));
+}
+
+#[test]
+fn a_rest_that_other_posts_brought_leaves_the_turn() {
+    let (mut rota, mut facts) = (on(), facts(7));
+    rota.ask(MAC, &facts);
+    let turn = rota.at(MAC);
+    // The owner collected from another one, or the work of the turn before came to its fifty. This
+    // profile was last worked on before its turn.
+    for (before, rest) in [(None, 60), (work(MAC, 1), 120)] {
+        facts.profiles.insert(turn.0, before);
+        facts.now = NOW + rest;
+        facts.rest = Some(facts.now);
+        assert_eq!(rota.ask(MAC, &facts), Step::default());
+        assert_eq!(rota.at(MAC), turn);
+    }
+    // Its work begins when that rest is over, and the same rest does not end it then.
+    facts.now += 2 * HOUR;
+    facts.profiles.insert(turn.0, work(MAC, NOW - facts.now));
+    assert_eq!(rota.ask(MAC, &facts), Step::default());
+    assert_eq!(rota.rests(MAC, &mut facts).ended, Some(Why::Rest));
 }
 
 #[test]

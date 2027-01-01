@@ -12,8 +12,7 @@ export async function run({ site, app, another, accounts }) {
   // The first computer is at it, so the second one refuses that choice as a whole, and takes what is free.
   const { code } = await second.run(['collect', one, two]);
   assert.notEqual(code, 0, 'a profile that another computer collects from was taken');
-  await second.finish('collect', two);
-  assert.equal((await second.status()).run.state, 'done');
+  await second.ask(['collect', two]);
 
   // The app is killed in the middle, and goes on by itself, also with those that are left.
   await app.kill();
@@ -22,4 +21,5 @@ export async function run({ site, app, another, accounts }) {
   await app.reached((run) => run.state === 'done', 'the end of both profiles', 600);
   const { at, all, over, missed } = (await app.status()).engine.chosen;
   assert.deepEqual({ at, all, over, missed }, { at: 2, all: 2, over: true, missed: [] });
+  await second.reached((run) => run.state === 'done', 'the end at the second computer', 600);
 }

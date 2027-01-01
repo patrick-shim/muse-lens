@@ -5,8 +5,16 @@
 -- began the profile anew: then the new one counts when it ends. Only what ended since $3, a
 -- minute before the turn of this computer began, can say anything of that turn or of the next,
 -- so the runs of the many jobs of before are not looked up.
+-- `nothing`: its profile was looked through, no post was collected, and none is left that the job did
+-- not come to. The list names the known ones again, and one whose page fails each time, which is left
+-- with its reason, would be opened all day long. A job that failed before, as
+-- while the archive or the network was away, says nothing of its profile. The LIMIT keeps it at the posts of the one job.
 SELECT DISTINCT ON (jobs.profile_id) jobs.profile_id::bigint AS profile, jobs.id AS job,
-       floor(extract(epoch FROM greatest(runs.started_at, runs.last_heartbeat_at)))::bigint AS worked
+       floor(extract(epoch FROM greatest(runs.started_at, runs.last_heartbeat_at)))::bigint AS worked,
+       (jobs.browser_sealed_at IS NOT NULL OR jobs.state = 'succeeded') AND jobs.state <> 'cancelled'
+           AND (SELECT job_id FROM library.job_posts
+                WHERE job_id = jobs.id AND (job_state = 'accepted'
+                    OR (job_state = 'deferred_limit' AND defer_reason IS NULL)) LIMIT 1) IS NULL AS nothing
 FROM library.jobs
 JOIN LATERAL (
     SELECT agent_id, started_at, last_heartbeat_at FROM library.job_runs
