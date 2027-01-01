@@ -61,7 +61,8 @@ export async function run({ site, app, another, server, accounts, tell }) {
   await app.ask(['resume']);
   await comes('the long rest', 600, async () => { const { run } = await app.status(); return run.state === 'waiting' && run.situation === 'rest'; });
   const begun = (await jobs()).find(({ state }) => state !== 'succeeded');
-  await comes('the turn of the next', 120, async () => { const { run } = await app.status(); return run.state === 'waiting' && run.situation === 'rest' && run.profile !== begun.profile; });
+  // When the three had their turns they are drawn again, and the same one may come first: then with nothing done yet.
+  await comes('the turn of the next', 120, async () => { const { run } = await app.status(); return run.state === 'waiting' && run.situation === 'rest' && (run.profile !== begun.profile || !run.postsDone); });
   tell(`   ${begun.profile} rests with its work, and the next one waits`);
   const quiet = site.asked.length;
   await app.quit();
