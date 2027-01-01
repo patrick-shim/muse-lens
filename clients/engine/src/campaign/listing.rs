@@ -190,7 +190,7 @@ mod tests {
     #[test]
     fn only_a_visit_leaves_a_list_that_waits_for_long() {
         let job = |contract, status: &str| {
-            let mut job = crate::campaign::tests::job(Uuid::new_v4());
+            let mut job = crate::test_http::claim(Uuid::new_v4());
             job.left_list_contract = contract;
             job.head_sync.bootstrap_status = serde_json::from_value(json!(status)).unwrap();
             job
