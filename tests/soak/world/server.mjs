@@ -204,7 +204,8 @@ export async function startServer({ folder, name, image, port, profiles, muselen
     /** As if each computer that asked before had opened so many posts since its last long rest. */
     async sinceTheRest(posts) {
       await docker('exec', name, 'psql', '-XqAt', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'muselens_db', '-c',
-        `UPDATE library.settings SET document=jsonb_set(document, '{slices}', (SELECT jsonb_object_agg(id, jsonb_build_object('opened', ${posts}, 'last', extract(epoch FROM clock_timestamp())::bigint, 'until', null)) FROM jsonb_object_keys(document#>'{pace,computers}') id)) WHERE category='pace_together' AND active`);
+        `DO $$ BEGIN PERFORM pg_advisory_xact_lock(hashtextextended('pace',4)); END $$;
+         UPDATE library.settings SET document=jsonb_set(document, '{slices}', (SELECT jsonb_object_agg(id, jsonb_build_object('opened', ${posts}, 'last', extract(epoch FROM clock_timestamp())::bigint, 'until', null)) FROM jsonb_object_keys(document#>'{pace,computers}') id)) WHERE category='pace_together' AND active`);
     },
     /** As if the computer with this name had neither asked nor worked for so many days. Only while it is off. */
     async silentFor(label, days) {

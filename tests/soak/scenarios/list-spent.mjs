@@ -31,7 +31,10 @@ export async function run({ site, app, server, account, other }) {
 
   await app.ask(['cancel-wait']);
   await server.listsRead(0, 22);
+  // These are more than fifty posts, and only the lists are looked at here: no long rest.
+  await server.ask('dev-mode', 'on', '--yes');
   await app.finish('collect', account);
+  await server.ask('dev-mode', 'off');
   await until('all posts', 60, async () => (await kept()).length === 54);
   const opened = site.asked.slice(asked).filter(({ byPage }) => byPage).map(({ path }) => /\/p\/(\w+)/.exec(path)?.[1]).filter((code) => shown.includes(code));
   assert.equal(opened.length, new Set(opened).size, 'a post was opened twice');
