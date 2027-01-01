@@ -199,3 +199,40 @@ fn a_change_from_before_is_taken_and_kept_to_the_day() {
     assert_eq!(long.opens(now), korea(33));
     assert_eq!(long.opens(korea(38)), korea(38));
 }
+/// 713 posts of a list were known at a quarter of the pace, and the next one shows only after 63
+/// loads. An update had closed its page at six minutes past nine in the evening.
+#[test]
+fn a_long_list_that_the_evening_cuts_off_waits_for_the_morning_and_is_read_then() {
+    let hours = Hours::off().of(MAC);
+    let mut pace = with_hours(hours.clone()).with(Speed::Normal, hours, Counted::new());
+    (pace.factor, pace.floor) = (4, 4);
+    // Reads so many, as an app does that keeps its page for an hour at most.
+    let read = |pace: &mut LoginPace, mut now: i64, lists: i64| {
+        for _ in 0..lists {
+            while let Some(wait) = ask(pace, now, Wanted::List, Report::default()).wait {
+                let until = wait.until.unwrap();
+                assert!(until - now <= HOUR, "{}", until - now);
+                now = until;
+            }
+            now += 35;
+        }
+        now
+    };
+    read(&mut pace, korea(19), 9);
+    let begun = korea(20) + 26 * MINUTE;
+    let cut_off = read(&mut pace, begun, 25);
+    let evening = korea(21) + 6 * MINUTE;
+    assert!(cut_off < evening);
+    let ahead = pace.tell_ahead(evening, MAC, false, None);
+    let morning = pace.hours.opens(korea(22));
+    for (loads, from) in [(20, evening), (63, morning)] {
+        let time = when_it_fits(&ahead, loads).unwrap();
+        assert_eq!(evening + time.in_seconds, from, "{ahead:?}");
+    }
+    // No limit is full: the posts need not wait for that.
+    assert!(act(&mut pace.clone(), evening).granted);
+    // It does not hear the same again in the morning, and gets to what is new.
+    let ahead = pace.tell_ahead(morning, MAC, false, Some(63));
+    assert_eq!(when_it_fits(&ahead, 63).unwrap().in_seconds, 0, "{ahead:?}");
+    assert!(read(&mut pace, morning, 63) < morning + 3 * HOUR);
+}

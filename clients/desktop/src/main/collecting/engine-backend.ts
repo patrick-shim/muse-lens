@@ -461,7 +461,8 @@ export class EngineBackend {
       if (all) void this.#orders.settled().then(async () => {
           if (this.#stands() && !this.#comes.on) await this.#orders.choose({ type: 'all-profiles' });
         });
-      return answer;
+      // Between two visits nothing runs. That no other one begins is all there is to do.
+      return all && answer.code === nothing().code ? DONE : answer;
     }
     // Nothing is waited for without need, or a pause right after this would be overlooked.
     const drawn = byOwner && this.#wantsDrawn(command);
