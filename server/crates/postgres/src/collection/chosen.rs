@@ -26,7 +26,7 @@ use std::{
 use uuid::Uuid;
 
 /// For the time of one question or change.
-const LOCK: &str = "SELECT pg_advisory_xact_lock(hashtextextended('muselens.chosen',0))";
+pub(super) const LOCK: &str = "SELECT pg_advisory_xact_lock(hashtextextended('muselens.chosen',0))";
 const READ: &str =
     "SELECT document FROM library.settings WHERE category='chosen' AND name=$1 AND active";
 const SAVE: &str = "INSERT INTO library.settings(category,name,revision_no,schema_version,document,created_by,created_at,activated_at,activated_by,active)
@@ -63,7 +63,10 @@ impl There {
     }
 }
 
-async fn read<T: DeserializeOwned + Default>(db: &mut PgConnection, name: &str) -> Result<T> {
+pub(super) async fn read<T: DeserializeOwned + Default>(
+    db: &mut PgConnection,
+    name: &str,
+) -> Result<T> {
     let stored: Option<serde_json::Value> = sqlx::query_scalar(READ)
         .bind(name)
         .fetch_optional(db)
@@ -77,7 +80,12 @@ async fn read<T: DeserializeOwned + Default>(db: &mut PgConnection, name: &str) 
         },
     )
 }
-async fn save(db: &mut PgConnection, name: &str, value: &impl Serialize, by: &str) -> Result<()> {
+pub(super) async fn save(
+    db: &mut PgConnection,
+    name: &str,
+    value: &impl Serialize,
+    by: &str,
+) -> Result<()> {
     let document = serde_json::to_value(value)
         .map_err(|_| Error::internal("The choice of profiles could not be encoded."))?;
     sqlx::query(SAVE)
@@ -113,6 +121,8 @@ struct Now {
     facts: Facts,
     names: BTreeMap<i64, String>,
     computers: BTreeMap<Uuid, Computer>,
+    /// The profiles that the server drew for the computers. Nothing: it does not draw.
+    drawn: Option<Vec<i64>>,
 }
 impl Now {
     /// `also`: profiles that are about to be chosen.
@@ -126,6 +136,10 @@ impl Now {
         let there: There = read(db, "there").await?;
         let mut picks: Picks = read(db, "picks").await?;
         picks.settle(at);
+        let rota = super::rota::stored(db).await?;
+        let drawn = rota.on.then(|| rota.held(None, at).into_iter().collect());
+        // While the server drew, no set could begin. Nobody was late then.
+        let there = there.now(at).since.max(rota.since.min(at));
         let mut of: BTreeMap<i64, Uuid> = also.iter().map(|id| (*id, Uuid::nil())).collect();
         for (computer, plan) in stored.all() {
             of.extend(plan.profiles.iter().map(|id| (*id, computer)));
@@ -136,13 +150,14 @@ impl Now {
         let (ids, owners): (Vec<i64>, Vec<Uuid>) = of.into_iter().unzip();
         let mut now = Self {
             at,
-            there: there.now(at).since,
+            there,
             plans: stored.clone(),
             stored,
             picks,
             facts: Facts::new(),
             names: BTreeMap::new(),
             computers: BTreeMap::new(),
+            drawn,
         };
         for row in sqlx::query(PROFILES)
             .bind(&ids)
@@ -216,7 +231,11 @@ impl Now {
         Ok(())
     }
 
+    /// While the server draws the profiles, the sets stay as they are and none begins.
     fn turn(&self, computer: Uuid, plan: &Plan) -> Turn {
+        if self.drawn.is_some() {
+            return Turn::default();
+        }
         let worked = self.plans.worked(computer, &self.facts);
         plan.turn(&self.facts, self.at, self.there, worked)
     }
@@ -264,6 +283,11 @@ impl Now {
     /// What a run of all profiles leaves to the computers that have them.
     fn for_all(&self) -> ForAll {
         let mut all = ForAll::default();
+        if let Some(drawn) = &self.drawn {
+            // The sets hold nothing then: the server draws from all profiles.
+            all.held.clone_from(drawn);
+            return all;
+        }
         let removed = self.removed();
         for (id, plan) in self.plans.all().filter(|(id, _)| !removed.contains(id)) {
             let turn = self.turn(id, plan);
@@ -375,7 +399,7 @@ pub(crate) struct ForAll {
 pub(crate) async fn for_all(db: &mut Transaction<'_, Postgres>) -> Result<ForAll> {
     Ok(Now::read(db, &[]).await?.for_all())
 }
-fn time(seconds: i64) -> Timestamp {
+pub(super) fn time(seconds: i64) -> Timestamp {
     chrono::DateTime::from_timestamp(seconds, 0)
         .unwrap_or_default()
         .into()
