@@ -40,27 +40,31 @@ struct StartedJob {
     date_to: Option<String>,
     scans: Vec<i64>,
     reached_end: bool,
-    limited: bool,
 }
-impl StartedJob {
-    /// Its scan left out older posts that the start `now` asks for. Dates are ISO dates.
-    fn started_later_than(&self, now: Option<&str>) -> bool {
-        self.date_from
-            .as_deref()
-            .is_some_and(|from| now.is_none_or(|now| from > now))
-    }
+/// What one job did to the question whether a complete pass is owed.
+pub(crate) struct PastPass<'a> {
+    pub(crate) job_type: &'a str,
+    pub(crate) date_from: Option<&'a str>,
+    pub(crate) closed: bool,
+    pub(crate) reached_end: bool,
 }
 /// A scan for new posts is not enough: no complete pass closed yet, the start of the date
-/// range moved back, or the owner asked for one. An interrupted or limited pass does not
-/// count, so the next run makes another one.
-fn full_pass_owed(jobs: &[StartedJob], date_from: Option<&str>) -> bool {
-    jobs.iter().fold(true, |owed, job| {
-        let closed = !job.scans.is_empty();
-        let narrower = job.started_later_than(date_from);
-        if closed && job.reached_end && !job.limited && !narrower {
+/// range moved back, or the owner asked for one. An interrupted pass does not count, so the
+/// next run makes another one. One that a limit on the posts ended early does: what it left is
+/// adopted by the next job. `jobs` go from the oldest to the newest, and dates are ISO dates.
+pub(crate) fn full_pass_owed<'a>(
+    jobs: impl IntoIterator<Item = PastPass<'a>>,
+    date_from: Option<&str>,
+) -> bool {
+    jobs.into_iter().fold(true, |owed, job| {
+        // Its scan left out older posts that today's start asks for.
+        let narrower = job
+            .date_from
+            .is_some_and(|from| date_from.is_none_or(|now| from > now));
+        if job.closed && job.reached_end && !narrower {
             false
         } else {
-            owed || job.job_type == "scan" || (closed && narrower)
+            owed || job.job_type == "scan" || (job.closed && narrower)
         }
     })
 }
@@ -71,15 +75,14 @@ struct SeenRow {
     shortcode: String,
     published_at_utc: Option<String>,
     publication_calendar_date: Option<String>,
-    settled: bool,
 }
 impl SeenRow {
     fn published(&self) -> Option<DateTime<Utc>> {
         let time = DateTime::parse_from_rfc3339(self.published_at_utc.as_deref()?).ok()?;
         Some(time.with_timezone(&Utc))
     }
-    /// None when the scan did not decide about the post: it was not opened yet, or it is
-    /// older than the start that applied then and not older than today's.
+    /// None when it is older than the start that applied then and not older than today's. One
+    /// without a date is finished, or nobody opened it yet and the next job adopts it.
     fn seen(&self, job: &StartedJob, date_from: Option<&str>) -> Option<SeenPost<'_>> {
         let post = |after_cutoff| SeenPost {
             post_code: &self.shortcode,
@@ -88,7 +91,7 @@ impl SeenRow {
         let (Some(published), Some(date)) =
             (self.published(), self.publication_calendar_date.as_deref())
         else {
-            return self.settled.then(|| post(false));
+            return Some(post(false));
         };
         let before = |from: Option<&str>| from.is_some_and(|from| date < from);
         if before(job.date_from.as_deref()) && !before(date_from) {
@@ -120,7 +123,6 @@ impl ProfileCoverage {
                 .map_err(crate::database_error)?;
         let closed: Vec<(&StartedJob, i64)> = jobs
             .iter()
-            .filter(|job| !job.limited)
             .flat_map(|job| job.scans.iter().map(move |scan| (job, *scan)))
             .collect();
         let rows: Vec<SeenRow> =
@@ -147,7 +149,15 @@ impl ProfileCoverage {
             .collect();
         newest.sort_unstable_by(|a, b| b.cmp(a));
         Ok(Self {
-            full_pass_owed: full_pass_owed(&jobs, date_from),
+            full_pass_owed: full_pass_owed(
+                jobs.iter().map(|job| PastPass {
+                    job_type: &job.job_type,
+                    date_from: job.date_from.as_deref(),
+                    closed: !job.scans.is_empty(),
+                    reached_end: job.reached_end,
+                }),
+                date_from,
+            ),
             codes: newest.into_iter().map(|(_, code)| code.clone()).collect(),
             covered,
         })

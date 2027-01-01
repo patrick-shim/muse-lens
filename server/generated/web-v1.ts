@@ -905,6 +905,8 @@ export interface JobListItem {
   latest_run_id: string | null;
   phase: string;
   pinned_username: string | null;
+  /** So many posts did it leave to the next collection of the profile. Nothing: none. */
+  posts_left?: number | null;
   queue_cancel_blocker?: QueueCancelBlocker | null;
   retry_at: string | null;
   run_state: string | null;
@@ -1790,6 +1792,7 @@ export interface TodayCounts {
   photos_failed: number;
   photos_saved: number;
   photos_without_person: number;
+  /** Those of which no post was left to a next collection. */
   profiles_finished: number;
 }
 

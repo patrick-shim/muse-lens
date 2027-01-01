@@ -16,6 +16,8 @@ pub(crate) struct Arguments {
     pub(crate) same_profile: Option<String>,
     /// The owner asked for this run just now.
     pub(crate) asked: bool,
+    /// The app collects several profiles in turn, and this run is one visit to one of them.
+    pub(crate) visit: bool,
 }
 pub(crate) fn arguments() -> Result<Arguments> {
     parse_arguments(std::env::args().skip(1))
@@ -46,6 +48,7 @@ pub(crate) fn parse_arguments(mut input: impl Iterator<Item = String>) -> Result
         expected_job: None,
         same_profile: None,
         asked: false,
+        visit: false,
     };
     while let Some(key) = input.next() {
         let value = input.next().ok_or_else(|| Error::new(Kind::Protocol))?;
@@ -69,6 +72,7 @@ pub(crate) fn parse_arguments(mut input: impl Iterator<Item = String>) -> Result
                 a.expected_job = Some(retry_id(&value)?);
             }
             "--asked-by" if value == "owner" && !a.asked => a.asked = true,
+            "--as" if value == "visit" && !a.visit => a.visit = true,
             _ => return Err(Error::new(Kind::Protocol)),
         }
     }
@@ -82,6 +86,7 @@ pub(crate) fn parse_arguments(mut input: impl Iterator<Item = String>) -> Result
         // It is the owner's word about work that was stopped, so nothing that goes on by itself has it.
         || a.same_profile.is_some() && (!run || a.campaign.is_none() || a.expected_job.is_some())
         || a.asked && a.mode != "retry" && (!run || a.expected_job.is_some())
+        || a.visit && !run && a.mode != "retry"
         || a.mode == "retry" && (a.expected_campaign.is_none() || a.expected_job.is_none())
         || movement && a.expected_campaign.is_none()
         || !movement
@@ -249,6 +254,46 @@ mod tests {
         assert!(parse(&[&valid[..], &asked].concat()).is_err());
         assert!(parse(&[&["profiles"], &valid[1..3], &asked].concat()).is_err());
         assert!(parse(&[&valid[..5], &["--asked-by", "app"]].concat()).is_err());
+    }
+    /// The app that collects its profiles in turn says so for a run and for one that is tried again.
+    #[test]
+    fn a_visit_is_said_for_a_run_and_for_a_retry_only() {
+        const CAMPAIGN: &str = "6bd61ccb-6cfa-4b6d-adf3-20ba03f14b01";
+        const JOB: &str = "6bd61ccb-6cfa-4b6d-adf3-20ba03f14b02";
+        let file = ["--bootstrap", "/private/tmp/fixture.toml"];
+        let visit = ["--as", "visit"];
+        let run = [&["run"], &file[..], &["--profile", "fixture_profile"]].concat();
+        assert!(!parse(&run).unwrap().visit);
+        assert!(parse(&[&run[..], &visit].concat()).unwrap().visit);
+        // Also one that goes on by itself, and one that the owner asked for.
+        let going = ["--campaign-id", CAMPAIGN, "--expected-job-id", JOB];
+        assert!(parse(&[&run[..], &going, &visit].concat()).unwrap().visit);
+        let asked = ["--asked-by", "owner"];
+        let both = parse(&[&run[..], &visit, &asked].concat()).unwrap();
+        assert!(both.visit && both.asked);
+        let retry = [
+            &["retry"],
+            &file[..],
+            &["--expected-campaign-id", CAMPAIGN, "--expected-job-id", JOB],
+        ]
+        .concat();
+        assert!(!parse(&retry).unwrap().visit);
+        assert!(parse(&[&retry[..], &visit].concat()).unwrap().visit);
+        // Nothing else is a visit, it is said once, and there is no other way to collect.
+        assert!(parse(&[&run[..], &visit, &visit].concat()).is_err());
+        assert!(parse(&[&run[..], &["--as", "all"]].concat()).is_err());
+        assert!(parse(&[&run[..], &["--as"]].concat()).is_err());
+        for mode in ["check", "profiles", "enroll"] {
+            assert!(parse(&[&[mode], &file[..]].concat()).is_ok(), "{mode}");
+            assert!(
+                parse(&[&[mode], &file[..], &visit].concat()).is_err(),
+                "{mode}"
+            );
+        }
+        for mode in ["save-run", "restore-run"] {
+            let moved = [&[mode], &file[..], &["--expected-campaign-id", CAMPAIGN]].concat();
+            assert!(parse(&[&moved[..], &visit].concat()).is_err());
+        }
     }
     #[test]
     fn moving_a_run_requires_exact_campaign_and_optional_exact_job_without_run_overrides() {

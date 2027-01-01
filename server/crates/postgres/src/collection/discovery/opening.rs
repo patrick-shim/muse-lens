@@ -1,6 +1,10 @@
 //! What a new reading of a list begins with: its record, and the posts that wait from before.
 use crate::database_error;
-use muselens_core::{Error, Result, setup::configuration::ValidatedConfiguration};
+use chrono::{DateTime, Utc};
+use muselens_core::{
+    Error, Result,
+    setup::configuration::{PostSelection, ValidatedConfiguration},
+};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
@@ -63,5 +67,44 @@ pub(super) async fn adopt_pending_source_posts(
     .execute(connection)
     .await
     .map_err(database_error)?;
+    Ok(())
+}
+
+/// A post whose date an earlier job read, and which is outside of the dates that apply now,
+/// is not opened again to read the same date. When the dates change, the next job takes it.
+pub(super) async fn pass_known_dates(
+    connection: &mut PgConnection,
+    job_id: Uuid,
+    scan_id: i64,
+    config: &ValidatedConfiguration,
+) -> Result<()> {
+    let dated: Vec<(i64, String)> = sqlx::query_as(include_str!(
+        "../../../sql/compact/discovery/dated_pending.sql"
+    ))
+    .bind(job_id)
+    .bind(scan_id)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(database_error)?;
+    for (post_id, published) in dated {
+        let Ok(published) = DateTime::parse_from_rfc3339(&published) else {
+            continue;
+        };
+        let published = published.with_timezone(&Utc);
+        let day = config.publication_date(&published)?;
+        if config.select_post(day, 0) != PostSelection::OutsideWindow {
+            continue;
+        }
+        sqlx::query(include_str!(
+            "../../../sql/compact/discovery/outside_dates.sql"
+        ))
+        .bind(job_id)
+        .bind(post_id)
+        .bind(published)
+        .bind(day)
+        .execute(&mut *connection)
+        .await
+        .map_err(database_error)?;
+    }
     Ok(())
 }

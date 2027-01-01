@@ -140,6 +140,10 @@ function chosenNote({ run, engine: { chosen, choices } }: AppView) {
   return choices.length ? say('{left} of the {all} chosen profiles are left. ', { all: count(all), left: count(all - at + 1) }) : undefined;
 }
 
+/** The profile that went to the end of the chosen, while another one is collected. */
+const laterNote = ({ engine: { chosen } }: AppView) =>
+  chosen?.later && say('Posts collected from {name}: {posts}. The {left} that are left are collected at its next turn.', { name: chosen.later.name, posts: count(chosen.later.posts), left: count(chosen.later.left) });
+
 /** What stands under the title: one sentence, or lines while something goes on or stands still. */
 function lead(view: AppView, now: number, pause: Pause | undefined, choice: Choice | undefined): string | Line[] {
   const { run, engine } = view;
@@ -151,6 +155,7 @@ function lead(view: AppView, now: number, pause: Pause | undefined, choice: Choi
   if (run.state === 'working')
     return lines(
       ['text', chosenNote(view)],
+      ['text', laterNote(view)],
       ['text', engine.inTurn !== undefined && turnNote(engine.inTurn)],
       ['text', far],
       pause ? ['resting', goesOn(pause.situation, pause.until, now)] : ['now', run.restsUntil !== undefined && run.restsUntil > now && run.step !== 'stop' ? say('Checking how much of the rest is left') : DOING[run.step ?? 'prepare'].words],
@@ -221,6 +226,7 @@ function factsOf(run: Run, facts: Facts, now: number): ScreenFact[] {
     facts.failed > 0 && { label: say('Photos not collected'), value: say('{photos}', { photos: count(facts.failed) }), tone: 'bad' },
     facts.before > 0 && { label: say('Posts from before'), value: say('{posts}', { posts: count(facts.before) }) },
     facts.later > 0 && { label: say('Posts to look at later'), value: say('{posts}', { posts: count(facts.later) }) },
+    !!facts.nextTurn && { label: say('Posts for the next turn'), value: say('{posts}', { posts: count(facts.nextTurn) }) },
     facts.skipped.count > 0 && { label: say('Skipped posts'), value: say('{posts}', { posts: count(facts.skipped.count) }), skipped: true },
     facts.unsure > 0 && { label: say('Possibly a person'), value: say('{photos}', { photos: count(facts.unsure) }) },
   ];

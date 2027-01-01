@@ -101,6 +101,18 @@ pub(super) async fn claim_job(
     let job_type: String = job.get("job_type");
     let configuration = ValidatedConfiguration::new(job.get("config_document"))?
         .merge(&job.get::<Value, _>("config_overrides_snapshot"))?;
+    // An app that collects its profiles in turn takes a share of one at each visit. One that
+    // collects all of them, or one of before, takes everything as ever.
+    let visit = job_type == "sync"
+        && request.profile_username.is_some()
+        && request.capabilities["visit_contracts"]
+            .as_array()
+            .is_some_and(|known| known.contains(&json!(1)));
+    let configuration = if visit {
+        configuration.for_a_visit()
+    } else {
+        configuration
+    };
     let browser = browser(agent, request, &configuration)?;
     if repository.archive_check {
         let reason = match gate(&mut transaction, job_id, profile_id).await? {
@@ -179,6 +191,9 @@ pub(super) async fn claim_job(
         detail["resume_discovery"] = json!(checkpoint.state);
     }
     detail["covered_posts_contract"] = json!(1);
+    if visit {
+        detail["visit_contract"] = json!(1);
+    }
     record_job(&mut transaction, agent.id, "job.claim", job_id, detail).await?;
     let mut response = json!({
         "campaign_id": request.campaign_id,
@@ -201,6 +216,9 @@ pub(super) async fn claim_job(
         "scope": {"version": 1, "published_at_or_before": cutoff},
     });
     write_agreed(&mut response);
+    if visit {
+        response["visit_contract"] = json!(1);
+    }
     if let Some(checkpoint) = resume_discovery {
         response["resume_discovery"] = serde_json::to_value(checkpoint)
             .map_err(|_| Error::internal("The discovery checkpoint could not be encoded."))?;

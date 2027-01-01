@@ -20,7 +20,8 @@ FROM (
     WHERE next = 'next_run' OR ($7 AND next IN ('later', 'on_request'))
 ) waiting
 CROSS JOIN (SELECT count(*) AS opened FROM library.job_posts
-    WHERE discovery_disposition = 'missing_photo' AND created_at > clock_timestamp() - interval '1 day') today
+    WHERE discovery_disposition = 'missing_photo' AND job_state <> 'deferred_limit'
+      AND created_at > clock_timestamp() - interval '1 day') today
 WHERE (place <= least($8, $10 - opened) AND ($7 OR NOT gone OR among_these <= $11))
    OR (asked AND place <= $9 - opened)
 ORDER BY place

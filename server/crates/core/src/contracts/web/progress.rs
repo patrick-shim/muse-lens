@@ -106,6 +106,7 @@ pub struct TodayCounts {
     pub photos_saved: u64,
     pub photos_without_person: u64,
     pub photos_failed: u64,
+    /// Those of which no post was left to a next collection.
     pub profiles_finished: u64,
 }
 

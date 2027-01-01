@@ -31,17 +31,19 @@ impl muselens_core::services::control::JobAdministration for JobAdministrationRe
             JobListPosition::Older(cursor) => (Some(cursor), false),
             JobListPosition::Newer(cursor) => (Some(cursor), true),
         };
-        let rows: Vec<Value> =
-            sqlx::query_scalar(include_str!("../../../sql/compact/jobs/jobs_03.sql"))
-                .bind(query.view == JobListView::Active)
-                .bind(query.pinned_username.as_deref())
-                .bind(cursor.map(|cursor| cursor.created_at))
-                .bind(cursor.map(|cursor| cursor.id))
-                .bind(ascending)
-                .bind(PAGE_SIZE as i64 + 1)
-                .fetch_all(&self.pool)
-                .await
-                .map_err(crate::database_error)?;
+        let rows: Vec<Value> = sqlx::query_scalar(concat!(
+            include_str!("../../../sql/compact/posts/left_to_next.sql"),
+            include_str!("../../../sql/compact/jobs/jobs_03.sql")
+        ))
+        .bind(query.view == JobListView::Active)
+        .bind(query.pinned_username.as_deref())
+        .bind(cursor.map(|cursor| cursor.created_at))
+        .bind(cursor.map(|cursor| cursor.id))
+        .bind(ascending)
+        .bind(PAGE_SIZE as i64 + 1)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(crate::database_error)?;
         let has_more = rows.len() > PAGE_SIZE;
         let mut jobs: Vec<JobListItem> = rows
             .into_iter()

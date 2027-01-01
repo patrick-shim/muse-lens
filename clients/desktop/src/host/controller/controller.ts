@@ -429,7 +429,8 @@ export class Controller {
   private connected(): void {
     if (this.state.connection.phase !== 'ready') throw new ClientFault('configuration');
   }
-  private start(resume: boolean, automatic?: Cooldown, word: Pick<RunOptions, 'asked' | 'sameProfile'> = {}): void {
+  /** `visit`: said with a beginning, it holds for all that follows of the same work, also by itself. */
+  private start(resume: boolean, automatic?: Cooldown, { visit, ...word }: Pick<RunOptions, 'asked' | 'sameProfile' | 'visit'> = {}): void {
     this.available();
     this.connected();
     const current = this.state.recovery.current;
@@ -439,6 +440,8 @@ export class Controller {
         campaignId: current.campaign_id,
       };
       if (current.profile_username) options.profile = current.profile_username;
+      if (visit && current.profile_username) this.state.visit = true;
+      if (this.state.visit) options.visit = true;
       if (automatic) {
         options.expectedJobId = this.waiting.take(automatic);
         try {
@@ -456,6 +459,9 @@ export class Controller {
           throw new ClientFault('configuration');
         options.profile = this.state.selectedProfile;
       }
+      // New work is what it is said to be, and all profiles are never visited.
+      if (visit && options.profile) [this.state.visit, options.visit] = [true, true];
+      else delete this.state.visit;
       this.launch('run', { ...options, ...word });
     }
   }
@@ -490,13 +496,13 @@ export class Controller {
           this.check();
           break;
         case 'start':
-          this.start(false, undefined, c.asked && { asked: c.asked });
+          this.start(false, undefined, { ...(c.asked && { asked: c.asked }), ...(c.visit && { visit: c.visit }) });
           break;
         case 'resume':
-          this.start(true, undefined, { ...(c.asked && { asked: c.asked }), ...(c.sameProfile && { sameProfile: c.sameProfile }) });
+          this.start(true, undefined, { ...(c.asked && { asked: c.asked }), ...(c.visit && { visit: c.visit }), ...(c.sameProfile && { sameProfile: c.sameProfile }) });
           break;
         case 'retry':
-          this.choosing.retry(c.campaignId, c.jobId, c.asked);
+          this.choosing.retry(c.campaignId, c.jobId, c);
           break;
         case 'save-current':
           this.choosing.saveCurrent();

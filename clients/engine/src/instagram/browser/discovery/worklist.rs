@@ -226,10 +226,12 @@ pub(super) async fn publish_worklist(work: &Discovery, pipe: &NativePipe) -> Res
     pipe.trace("discovery","end","info",json!({}),json!({"phase":"response","scope_total":work.scope_total,"history_terminal":work.history_terminal,"reached_end":work.reached_end,"coverage_closed":work.coverage_closed,"unresolved_count":work.unresolved_count,"outcome":if work.coverage_closed {"accepted"} else {"incomplete"}}),None);
     Ok(())
 }
+/// The list after this run skipped posts. A post whose page `failed` in it may be skipped as well: the
+/// server gives one up that failed too often, and says so only here.
 pub async fn reread_after_skips(
     discovery: &mut Discovery,
-    skipped: &BTreeSet<String>,
-    acquisition_skipped: &BTreeSet<String>,
+    (skipped, acquisition_skipped): (&BTreeSet<String>, &BTreeSet<String>),
+    failed: &BTreeSet<String>,
     api: &ApiClient,
     job: &ClaimResponse,
     lease: &Lease,
@@ -256,12 +258,14 @@ pub async fn reread_after_skips(
             .acquisition_skipped
             .iter()
             .map(|skip| &skip.shortcode)
+            .filter(|code| !failed.contains(*code))
             .collect::<BTreeSet<_>>()
             != discovery
                 .acquisition_skipped
                 .iter()
                 .map(|skip| &skip.shortcode)
                 .chain(acquisition_skipped.iter())
+                .filter(|code| !failed.contains(*code))
                 .collect()
         || discovery
             .acquisition_skipped
@@ -276,8 +280,11 @@ pub async fn reread_after_skips(
     *discovery = current;
     Ok(())
 }
+/// Nothing of the list may have changed since the run began. Only a post whose page `failed` in this
+/// run may be skipped now: the server gives one up that failed too often, and says so only here.
 pub async fn recheck_finalized_checkpoint(
-    discovery: &Discovery,
+    discovery: &mut Discovery,
+    failed: &BTreeSet<String>,
     api: &ApiClient,
     job: &ClaimResponse,
     lease: &Lease,
@@ -289,6 +296,30 @@ pub async fn recheck_finalized_checkpoint(
         .filter(|checkpoint| checkpoint.state == ResumeDiscoveryMode::Finalize)
         .ok_or_else(|| Error::new(Kind::Protocol))?;
     let current = read_worklist(api, job, lease, checkpoint.reached_end, true, Vec::new()).await?;
+    let given_up: Vec<_> = current
+        .acquisition_skipped
+        .iter()
+        .filter(|skip| {
+            failed.contains(&skip.shortcode) && !discovery.acquisition_skipped.contains(skip)
+        })
+        .cloned()
+        .collect();
+    for skip in &given_up {
+        discovery.shortcodes.retain(|code| *code != skip.shortcode);
+    }
+    if !given_up.is_empty() {
+        // In the order of the list, as it says the others.
+        let known = std::mem::take(&mut discovery.acquisition_skipped);
+        discovery.acquisition_skipped = current
+            .acquisition_skipped
+            .iter()
+            .filter(|skip| known.contains(skip) || given_up.contains(skip))
+            .cloned()
+            .collect();
+        if known.len() + given_up.len() != discovery.acquisition_skipped.len() {
+            return Err(Error::new(Kind::Protocol));
+        }
+    }
     if !discovery.coverage_closed
         || current.scope_total != discovery.scope_total
         || current.history_terminal != discovery.history_terminal

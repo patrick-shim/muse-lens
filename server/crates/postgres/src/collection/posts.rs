@@ -28,6 +28,7 @@ use sqlx::{Connection, PgConnection, PgPool, Postgres, Row, Transaction};
 use uuid::Uuid;
 
 mod resume;
+pub(in crate::collection) use resume::leave_the_rest;
 
 #[derive(Clone)]
 pub struct PostRepository {
@@ -462,7 +463,8 @@ async fn lock_ownership_skip_candidate(
     } else {
         concat!(
             include_str!("../../sql/compact/posts/lock_ownership_skip_candidate.sql"),
-            "  AND states.job_state IN ('discovered', 'actionable')\n",
+            // A visit may have left it with the others while the app was not sure of it yet.
+            "  AND states.job_state IN ('discovered', 'actionable', 'deferred_limit')\n",
             "FOR UPDATE OF states, posts"
         )
     })

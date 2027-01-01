@@ -273,3 +273,13 @@ test('membership ignores retain original scope and readable reasons with strict 
   ]) assert.throws(() => parseProgress({ ...state.run.progress, acquisition_skipped: [invalid, ...skips.slice(1)] }), (e) => e.code === 'protocol');
   assert.throws(() => parseProgress({ ...state.run.progress, unresolved_count: 1 }), (e) => e.code === 'protocol');
 });
+
+test('a visit tells how many posts it left for the next one, and an engine of before tells nothing of it', () => {
+  const closed = { phase: 'completed', coverage_closed: true, unresolved_count: 0, posts_processed: 4 };
+  // The posts that were left are none of the job: it is complete without them.
+  for (const more of [{ posts_left: 0 }, { posts_left: 120 }, { ...closed, posts_left: 120 }])
+    assert.deepEqual(parseProgress(snapshot(more)), snapshot(more));
+  assert.equal(Object.hasOwn(parseProgress(snapshot()), 'posts_left'), false);
+  for (const invalid of [{ posts_left: -1 }, { posts_left: 0.5 }, { posts_left: '3' }, { posts_left: null }, { posts_left: 1e10 }, { ...closed, scope_total: 125, posts_left: 120 }])
+    assert.throws(() => parseProgress(snapshot(invalid)), (error) => error.code === 'protocol', JSON.stringify(invalid));
+});

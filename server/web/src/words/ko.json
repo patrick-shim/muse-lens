@@ -692,6 +692,7 @@
   "{count} photo|{count} photos": "{count}장",
   "{count} place|{count} places": "{count}곳",
   "{count} post|{count} posts": "포스트 {count}개",
+  "{count} post is left for the next turn.|{count} posts are left for the next turn.": "남은 {count}개는 다음 차례에 받습니다.",
   "{count} profile was not put in line again|{count} profiles were not put in line again": "프로필 {count}개는 다시 넣지 않았습니다",
   "{count} set that it collects regularly|{count} sets that it collects regularly": "주기마다 받던 묶음 {count}개",
   "{count} set|{count} sets": "묶음 {count}개",

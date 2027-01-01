@@ -73,7 +73,7 @@ fn first() -> u8 {
 pub struct Known {
     /// It is not switched off, put away or deleted.
     pub on: bool,
-    /// The end of the last collection that came to its end.
+    /// The end of the last collection that came to its end and left no post to the next one.
     pub done: Option<i64>,
     /// When the computer that has it last worked on it.
     pub worked: Option<i64>,

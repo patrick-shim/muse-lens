@@ -115,14 +115,7 @@ impl Runner {
                     .progress(Update::Finished { successful: true })
                     .await?;
                 self.add("jobs", 1);
-                self.add("posts", posts.len() as u64);
-                for post in posts {
-                    self.add("photos_uploaded", post.uploaded);
-                    self.add("slides_reused", post.reused);
-                    self.add("videos_declared", post.videos);
-                    self.add("posts_deferred", u64::from(post.deferred || post.limited));
-                    self.add("posts_outside_date_window", u64::from(post.outside));
-                }
+                self.count(job, posts);
                 Ok(())
             }
             Err(error) => {
@@ -175,6 +168,21 @@ impl Runner {
                 }
                 Err(error)
             }
+        }
+    }
+    /// What became of the posts of a job, for the app. A post that a visit leaves to the next job
+    /// is no post of the visit, and it does not wait for this job to go on.
+    pub(super) fn count(&mut self, job: &ClaimResponse, posts: Vec<PostOutcome>) {
+        for post in posts {
+            let left = Self::is_left(job, &post);
+            self.add("posts", u64::from(!left));
+            self.add("posts_left", u64::from(left));
+            self.add("photos_uploaded", post.uploaded);
+            self.add("slides_reused", post.reused);
+            self.add("videos_declared", post.videos);
+            let waits = (post.deferred || post.limited) && !left;
+            self.add("posts_deferred", u64::from(waits));
+            self.add("posts_outside_date_window", u64::from(post.outside));
         }
     }
     /// After a rest, and on a new page: the old one still shows its notice.
@@ -303,12 +311,49 @@ impl Runner {
             checkpoint = None;
             work.checkpoint_profile.set(CheckpointProfile::Ready);
         }
-        let posts = looked.posts.into_values().collect::<Vec<_>>();
-        if posts.iter().any(|post| post.deferred) {
+        // A visit asks for its end with posts whose page failed. Whether they hold it is the
+        // server's to say, and if they do, the run ends as it would have without asking.
+        let mut posts = looked.posts;
+        Self::forget_given_up(&mut posts, &discovered);
+        let has_failed = posts.values().any(|post| post.deferred);
+        if posts.values().any(|post| Self::holds(job, post))
+            || has_failed && discovered.is_uncovered()
+        {
             return Err(self.unread.left_some());
         }
+        let ended = self
+            .end_browser_work(job, s, lease, &mut discovered, &mut posts, checkpoint_mode)
+            .await;
+        match ended {
+            Err(refused)
+                if has_failed
+                    && (refused.is_refused_end() || refused.kind == Kind::IncompleteWork) =>
+            {
+                Err(self.unread.left_some())
+            }
+            Err(error) => Err(error),
+            Ok(()) => {
+                // The server has left them to the next job with the end of this one.
+                let failed: Vec<String> = Self::failed(&posts).into_iter().collect();
+                if !failed.is_empty() {
+                    self.pipe.progress(Update::Left(&failed)).await?;
+                }
+                Ok(posts.into_values().collect())
+            }
+        }
+    }
+    /// The list is closed and the job ends, if the server agrees that no post is unfinished.
+    async fn end_browser_work(
+        &self,
+        job: &ClaimResponse,
+        s: &Settings,
+        lease: &Lease,
+        discovered: &mut discovery::Discovery,
+        posts: &mut BTreeMap<String, PostOutcome>,
+        checkpoint_mode: Option<ResumeDiscoveryMode>,
+    ) -> Result<()> {
         discovery::close(
-            &mut discovered,
+            discovered,
             &self.api,
             job,
             &self.journal,
@@ -318,8 +363,12 @@ impl Runner {
         )
         .await?;
         if checkpoint_mode == Some(ResumeDiscoveryMode::Finalize) {
-            discovery::recheck_finalized_checkpoint(&discovered, &self.api, job, lease, &self.pipe)
-                .await?;
+            let failed = Self::failed(posts);
+            discovery::recheck_finalized_checkpoint(
+                discovered, &failed, &self.api, job, lease, &self.pipe,
+            )
+            .await?;
+            Self::forget_given_up(posts, discovered);
         }
         self.pipe
             .progress(Update::Scope {
@@ -332,9 +381,9 @@ impl Runner {
                 finished: &discovered.finished,
             })
             .await?;
-        self.complete_browser_work(job, s, lease, &discovered, &posts)
-            .await?;
-        Ok(posts)
+        let posts: Vec<&PostOutcome> = posts.values().collect();
+        self.complete_browser_work(job, s, lease, discovered, &posts)
+            .await
     }
     pub(super) async fn complete_browser_work(
         &self,
@@ -342,18 +391,20 @@ impl Runner {
         s: &Settings,
         lease: &Lease,
         discovered: &discovery::Discovery,
-        posts: &[PostOutcome],
+        posts: &[&PostOutcome],
     ) -> Result<()> {
         lease.check().await?;
         // Pinned limit exclusions are intentional; acquisition errors remain unfinished work.
         if !discovered.coverage_closed
             || discovered.unresolved_count != 0
-            || posts.iter().any(|post| post.deferred)
+            || posts.iter().any(|post| Self::holds(job, post))
         {
             return Err(Error::new(Kind::IncompleteWork));
         }
         let mut body = lease_body(job);
-        body["summary"] = json!({"discovered":discovered.scope_total,"history_terminal":discovered.history_terminal,"processed":posts.len(),"ownership_skipped":discovered.ownership_skipped.len(),"acquisition_skipped":discovered.acquisition_skipped.len()});
+        let left = posts.iter().filter(|post| Self::is_left(job, post));
+        let processed = posts.len() - left.count();
+        body["summary"] = json!({"discovered":discovered.scope_total,"history_terminal":discovered.history_terminal,"processed":processed,"ownership_skipped":discovered.ownership_skipped.len(),"acquisition_skipped":discovered.acquisition_skipped.len()});
         let request = envelope(job.job_id, None, None, &body)?;
         let status: JobStatusResponse = self
             .api

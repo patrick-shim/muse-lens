@@ -463,6 +463,9 @@ export function progress(value: unknown): Progress {
   const hasOwnershipSkips = Object.hasOwn(p, 'ownership_skipped_count');
   const hasAcquisitionSkips = Object.hasOwn(p, 'acquisition_skipped_count');
   const hasFolder = Object.hasOwn(p, 'folder');
+  // Only a visit leaves posts for the next one, and an engine of before knows no visits. They are
+  // none of the posts of the job: it is complete without them.
+  const hasLeft = Object.hasOwn(p, 'posts_left');
   exact(p, [
     'profile',
     'phase',
@@ -473,6 +476,7 @@ export function progress(value: unknown): Progress {
     ...(hasOwnershipSkips ? ['ownership_skipped_count', 'ownership_skipped'] : []),
     ...(hasAcquisitionSkips ? ['acquisition_skipped_count', 'acquisition_skipped'] : []),
     ...(hasFolder ? ['folder'] : []),
+    ...(hasLeft ? ['posts_left'] : []),
   ]);
   const skipped = p['ownership_skipped_count'];
   const codes = p['ownership_skipped'];
@@ -543,6 +547,7 @@ export function progress(value: unknown): Progress {
       'needs_attention',
     ].includes(p['phase']) ||
     counters.some((k) => !integer(p[k], 1e9)) ||
+    (hasLeft && !integer(p['posts_left'], 1e9)) ||
     ['profile_total', 'scope_total'].some((k) => p[k] !== null && !integer(p[k], 1e9))
   )
     throw new ClientFault('protocol');

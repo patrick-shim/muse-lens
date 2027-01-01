@@ -10,7 +10,10 @@ use muselens_core::{
         web::{PaceReason, ProblemKind, ProfilePriority, ProfileState, WaitReason},
     },
     services::{
-        control::{AdminSessions, Pace, ProfileSettings, Profiles},
+        control::{
+            AdminSessions, JobAdministration, JobListPosition, JobListQuery, JobListView, Pace,
+            ProfileSettings, Profiles,
+        },
         web_views::{
             Caller, Change, ChangeOutcome, LibraryOverview, ProfileDirectory, ProfileFilter,
             ProgressReader, WatchKind,
@@ -19,7 +22,7 @@ use muselens_core::{
 };
 use muselens_postgres::{
     archive::part_facts::PartFactsRepository,
-    collection::pace::PaceRepository,
+    collection::{jobs::JobAdministrationRepository, pace::PaceRepository},
     computers::admin_sessions::AdminSessionRepository,
     profiles::directory::ProfileRepository,
     screens::{library::LibraryRepository, progress::ProgressRepository},
@@ -1010,4 +1013,61 @@ async fn progress_says_what_runs_what_waits_and_what_went_wrong() {
     .execute(&owner)
     .await
     .unwrap();
+}
+
+/// Two visits to one profile that ended just now. The first left two posts to the second.
+const VISITS: &str = r#"
+INSERT INTO library.profiles(id,username,download_folder_name,enabled,display_order,selection_weight,settings_updated_at,created_at,updated_at)
+ VALUES(9801,'visits.left','visits.left',true,3801,1,clock_timestamp(),'x','x');
+INSERT INTO library.settings(id,category,name,revision_no,document,created_by,created_at)
+ VALUES(9801,'policy','download',9801,'{}','fixture',clock_timestamp());
+INSERT INTO library.posts(id,profile_id,shortcode,canonical_url,discovery_order,source,status,carousel_complete,
+  force_rescan,attempts,discovered_at,last_seen_at,updated_at)
+ SELECT 980100000+n,9801,'Visit'||n,'https://www.instagram.com/p/Visit'||n||'/',n,'fixture','discovered',false,false,0,'x','x','x'
+ FROM generate_series(1,3) n;
+"#;
+const VISIT: &str = r#"
+WITH job AS (INSERT INTO library.jobs(id,profile_id,job_type,config_revision_id,storage_location_key,profile_snapshot,
+  config_overrides_snapshot,execution_contract,state,priority,not_before,requested_by,cancel_requested,created_at,started_at,finished_at)
+ VALUES(gen_random_uuid(),9801,'sync',9801,'compact_fixture','{"username":"visits.left"}','{}','fixture','succeeded',50,
+  clock_timestamp(),'fixture',false,clock_timestamp(),clock_timestamp(),clock_timestamp()) RETURNING id)
+INSERT INTO library.job_posts(job_id,scan_id,post_id,discovery_position,discovery_disposition,frontier_member,job_state,
+  carousel_complete,created_at,updated_at,membership_state)
+ SELECT job.id,1,980100000+n,n,'new',false,state,false,clock_timestamp(),clock_timestamp(),'verified'
+ FROM job, unnest($1::text[]) WITH ORDINALITY post(state,n)
+"#;
+
+#[tokio::test]
+#[ignore = "Requires explicit disconnected PostgreSQL 18 compact fixture socket"]
+async fn a_visit_that_left_posts_says_how_many_and_its_profile_is_not_done() {
+    let pool = pool().await;
+    let owner = pool_as("postgres").await;
+    sqlx::raw_sql(VISITS).execute(&owner).await.unwrap();
+    let progress = ProgressRepository::new(pool.clone());
+    let jobs = JobAdministrationRepository::new(pool);
+    let done = async || progress.progress().await.unwrap().today.profiles_finished;
+    let before = done().await;
+    let mut told = Vec::new();
+    for (states, posts_left, finished) in [
+        (["accepted", "deferred_limit", "deferred_limit"], Some(2), 0),
+        (["history_terminal", "accepted", "outside_window"], None, 1),
+    ] {
+        sqlx::query(VISIT)
+            .bind(states)
+            .execute(&owner)
+            .await
+            .unwrap();
+        told.insert(0, posts_left);
+        let page = jobs
+            .list_jobs(&JobListQuery {
+                view: JobListView::History,
+                pinned_username: Some("visits.left".into()),
+                position: JobListPosition::Newest,
+            })
+            .await
+            .unwrap();
+        let left: Vec<_> = page.jobs.iter().map(|job| job.posts_left).collect();
+        assert_eq!(left, told, "what a visit left stays in its record");
+        assert_eq!(done().await, before + finished);
+    }
 }

@@ -90,7 +90,9 @@ WITH dates AS (
     JOIN library.job_posts t ON t.job_id = j.id
     JOIN wanted ON wanted.post_id = t.post_id
     CROSS JOIN LATERAL (SELECT coalesce(t.deferred_at, t.updated_at) AS at) ended
-    WHERE j.profile_id = $1 AND ended.at > wanted.since AND t.job_state NOT IN ('discovered', 'outside_window')
+    WHERE j.profile_id = $1 AND ended.at > wanted.since
+      -- One that a job left to the next was not tried.
+      AND t.job_state NOT IN ('discovered', 'outside_window', 'deferred_limit')
       -- Its page was read, and the job ended before the post did. Of a finished post nobody
       -- knows whether the page was opened.
       AND (t.job_state <> 'actionable' OR (wanted.skipped IS NOT NULL AND j.finished_at IS NOT NULL))

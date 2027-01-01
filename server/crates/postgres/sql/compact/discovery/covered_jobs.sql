@@ -1,21 +1,12 @@
 -- Every started job of a profile, oldest first, with its scans whose coverage closed.
--- A full rescan closes with its second pass. "limited" means that the post limit
--- left out a post that these scans saw, or still may because it was not opened yet.
+-- A full rescan closes with its second pass.
 SELECT jobs.id, jobs.job_type,
        CASE WHEN jobs.started_at = jobs.created_at THEN jobs.created_at
             ELSE COALESCE(campaigns.created_at, jobs.created_at) END AS cutoff,
        runs.resolved_config->'selection'->>'date_from' AS date_from,
        runs.resolved_config->'selection'->>'date_to' AS date_to,
        COALESCE(closed.scans, '{}') AS scans,
-       COALESCE(closed.reached_end, false) AS reached_end,
-       EXISTS (SELECT 1 FROM library.job_posts states
-               CROSS JOIN unnest(closed.scans) scan(id)
-               JOIN library.events seen ON seen.event_type = 'discovery'
-                   AND seen.source_key = jsonb_build_array(scan.id, states.post_id)::text
-               WHERE states.job_id = jobs.id
-                 AND (states.job_state = 'deferred_limit'
-                      OR (states.job_state = 'discovered'
-                          AND (runs.resolved_config->'run'->>'post_limit')::bigint > 0))) AS limited
+       COALESCE(closed.reached_end, false) AS reached_end
 FROM library.jobs jobs
 LEFT JOIN library.campaigns campaigns ON campaigns.id = jobs.campaign_id
 LEFT JOIN library.job_runs runs ON runs.id = jobs.current_run_id AND runs.job_id = jobs.id

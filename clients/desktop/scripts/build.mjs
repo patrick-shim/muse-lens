@@ -77,7 +77,7 @@ for (const system of ['mac', 'windows']) {
 // The parts of the host on their own. They share one copy of what they have in common.
 await build({
   ...common,
-  entryPoints: ['base/awake-limit', 'base/browser-name', 'base/contracts', 'base/protocol', 'base/storage', 'base/trace', 'browser/addresses', 'captions/computers', 'captions/desk', 'captions/program', 'controller/recovery', 'engine/engine', 'instagram/instagram', 'mac/files', 'mac/system', 'windows/files', 'windows/system'].map((n) => at(`src/host/${n}.ts`)),
+  entryPoints: ['base/awake-limit', 'base/browser-name', 'base/contracts', 'base/protocol', 'base/storage', 'base/trace', 'browser/addresses', 'captions/computers', 'captions/desk', 'captions/program', 'controller/recovery', 'engine/arguments', 'engine/engine', 'instagram/instagram', 'mac/files', 'mac/system', 'windows/files', 'windows/system'].map((n) => at(`src/host/${n}.ts`)),
   outdir: at('out/test/host'),
   outbase: at('src/host'),
   outExtension: { '.js': '.mjs' },

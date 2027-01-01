@@ -2956,6 +2956,15 @@
             "null"
           ]
         },
+        "posts_left": {
+          "description": "So many posts did it leave to the next collection of the profile. Nothing: none.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "queue_cancel_blocker": {
           "anyOf": [
             {
@@ -6181,6 +6190,7 @@
           "type": "integer"
         },
         "profiles_finished": {
+          "description": "Those of which no post was left to a next collection.",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"

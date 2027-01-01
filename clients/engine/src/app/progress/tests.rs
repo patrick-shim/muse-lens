@@ -339,6 +339,7 @@ fn strict_snapshot_refuses_coercion_unknown_fields_and_impossible_counts() {
         "history_terminal",
         "posts_processed",
         "posts_deferred",
+        "posts_left",
         "human",
         "uncertain",
         "non_human",
@@ -382,4 +383,69 @@ fn what_an_earlier_run_took_counts_before_it_is_passed_once_more() {
     progress.update(post("New1", true)).unwrap();
     assert_eq!(progress.snapshot().posts(), Some((3, 5)));
     assert_eq!(progress.snapshot().posts_deferred, 1);
+}
+
+fn scope(total: i64, finished: &[String]) -> Update<'_> {
+    Update::Scope {
+        total,
+        history: 2,
+        coverage_closed: true,
+        unresolved_count: 0,
+        ownership_skipped: &[],
+        acquisition_skipped: &[],
+        finished,
+    }
+}
+/// What a visit leaves to the next job is no part of it: the visit is complete without them.
+#[test]
+fn posts_that_a_visit_leaves_are_not_of_its_scope() {
+    let mut progress = Progress::new("fixture_profile", None).unwrap();
+    progress.update(scope(7, &[])).unwrap();
+    let taken = Update::Post {
+        shortcode: "one",
+        deferred: false,
+    };
+    progress.update(taken).unwrap();
+    let left: Vec<String> = ["two", "three", "four", "five"].map(Into::into).into();
+    assert!(progress.update(Update::Left(&left[..1])).unwrap());
+    assert_eq!(progress.snapshot().posts(), Some((3, 6)));
+    assert!(progress.update(Update::Left(&left)).unwrap());
+    // Said once more, a post is left once.
+    assert!(!progress.update(Update::Left(&left[1..3])).unwrap());
+    assert_eq!(progress.snapshot().posts(), Some((3, 3)));
+    assert_eq!(progress.snapshot().posts_deferred, 0);
+    // The list is read again, and the server counts them as before.
+    assert!(!progress.update(scope(7, &[])).unwrap());
+    assert_eq!(progress.snapshot().scope_total, Some(3));
+    progress
+        .update(Update::Finished { successful: true })
+        .unwrap();
+    assert_eq!(progress.snapshot().phase, Phase::Completed);
+    // The app hears how many wait for the next visit, and nothing of it where there is none.
+    let frame = serde_json::to_value(progress.snapshot()).unwrap();
+    assert_eq!(frame["posts_left"], 4);
+    let plain = Progress::new("fixture_profile", None).unwrap();
+    let frame = serde_json::to_value(plain.snapshot()).unwrap();
+    assert!(frame.get("posts_left").is_none());
+}
+/// A post that waited for a later run and is left after all waits no more.
+#[test]
+fn a_post_that_is_left_is_counted_as_nothing_else() {
+    let mut progress = Progress::new("fixture_profile", None).unwrap();
+    progress.update(scope(4, &[])).unwrap();
+    for (shortcode, deferred) in [("one", false), ("two", true)] {
+        let post = Update::Post {
+            shortcode,
+            deferred,
+        };
+        progress.update(post).unwrap();
+    }
+    let left: Vec<String> = vec!["two".into()];
+    progress.update(Update::Left(&left)).unwrap();
+    let now = progress.snapshot();
+    assert_eq!((now.posts_processed, now.posts_deferred), (1, 0));
+    assert_eq!(now.posts(), Some((3, 3)));
+    // More than the job has cannot be left.
+    let many: Vec<String> = ["three", "four"].map(Into::into).into();
+    assert!(progress.update(Update::Left(&many)).is_err());
 }

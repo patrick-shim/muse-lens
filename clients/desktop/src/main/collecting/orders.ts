@@ -40,9 +40,11 @@ export const nothing = (): CommandAnswer => ({ ok: false, code: 'nothing_to_do',
 
 /** The owner asked for the work just now. `sameProfile`: they were asked whose this profile is, and go on with it. */
 export type OwnersWord = { asked: true; sameProfile?: string | undefined };
-function saidBy(request: { type?: string } | undefined, { asked, sameProfile }: OwnersWord) {
-  if (request?.type === 'resume') return { ...request, asked, ...(sameProfile ? { sameProfile } : {}) };
-  return request?.type === 'start' || request?.type === 'retry' ? { ...request, asked } : request;
+/** What is said with work that begins. `visit`: it takes one share of its profile, as others of the chosen wait for their turn. */
+export type Beginning = Partial<OwnersWord> & { visit?: true | undefined };
+function saidBy(request: { type?: string } | undefined, { asked, sameProfile, visit }: Beginning) {
+  if (request?.type !== 'start' && request?.type !== 'resume' && request?.type !== 'retry') return request;
+  return { ...request, ...(asked ? { asked } : {}), ...(visit ? { visit } : {}), ...(sameProfile && request.type === 'resume' ? { sameProfile } : {}) };
 }
 
 type Parts = {
@@ -276,7 +278,7 @@ export class Orders {
   }
 
   /** `word`: the owner's, and nothing without it that begins by itself. */
-  async run(command: Command, word?: OwnersWord): Promise<CommandAnswer> {
+  async run(command: Command, word?: Beginning): Promise<CommandAnswer> {
     if (!BEGINS.includes(command.type)) return this.#run(command);
     const decision = this.#decision;
     this.#beginning++;
@@ -287,7 +289,7 @@ export class Orders {
     }
   }
   /** `holds` is whether the owner still wants it. */
-  async #run(command: Command, holds = () => true, word?: OwnersWord): Promise<CommandAnswer> {
+  async #run(command: Command, holds = () => true, word?: Beginning): Promise<CommandAnswer> {
     const controller = this.#parts.host()?.controller;
     if (controller && [...BEGINS, 'check-connection', 'enroll', 'switch-account'].includes(command.type)) {
       // Nothing cuts a rest short except the owner's cancelling it.

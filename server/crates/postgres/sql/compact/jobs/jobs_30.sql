@@ -1,15 +1,8 @@
 SELECT jsonb_strip_nulls(to_jsonb(record))
 FROM (
     SELECT states.post_id, posts.shortcode, posts.canonical_url,
-        -- An app goes through the positions downwards once it reached the end of the grid,
-        -- and upwards before that. New posts come before the ones that are opened again.
-        -- These keep the order in which they were chosen, so what the owner asked for is first.
-        -- An app refuses the whole answer for a position outside of 0 to 1000000, so the new
-        -- posts have the one half, and the others the other.
-        CASE WHEN states.discovery_disposition <> 'missing_photo'
-             THEN LEAST(states.discovery_position, 499999) + CASE WHEN jobs.reached_end THEN 500001 ELSE 0 END
-             WHEN jobs.reached_end THEN GREATEST(500000 - states.discovery_position, 0)
-             ELSE LEAST(500000 + states.discovery_position, 1000000) END AS discovery_position,
+        -- `worklist.rs` puts the place in the order here.
+        0 AS discovery_position,
         -- Such a skip was made of a verified post, by this job or an earlier one.
         CASE WHEN states.job_state='acquisition_skipped' AND states.defer_stage<>'membership' THEN 'verified'
              ELSE states.membership_state END AS membership_state,

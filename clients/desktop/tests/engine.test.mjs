@@ -400,3 +400,9 @@ test('without any work a pause is about the turns of the sets, until something i
   assert.equal(own.state.paused, undefined);
   assert.ok(asked.length, 'The next profile has its turn.');
 });
+
+test('posts that a visit left for the next turn stand with the facts of its run', () => {
+  const facts = (more) => viewFromState(state({ run: { phase: 'completed', startedAt: null, progress: { ...progress, ...more } } })).engine.facts;
+  assert.equal(facts({ posts_left: 120 }).nextTurn, 120);
+  for (const more of [{}, { posts_left: 0 }]) assert.equal(Object.hasOwn(facts(more), 'nextTurn'), false);
+});

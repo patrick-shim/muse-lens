@@ -395,6 +395,7 @@
   "Cancelled": "그만둠",
   "Failed": "실패",
   "Done": "끝남",
+  "Done, {count} post left for the next turn|Done, {count} posts left for the next turn": "끝남, 남은 {count}개는 다음 차례에",
   "The server is saving the rest": "서버가 저장 마무리 중",
   "Collecting": "받는 중",
   "Starts soon": "곧 시작",

@@ -95,7 +95,8 @@ pub(super) async fn an_interrupted_scan_covers_nothing(world: &World) {
     assert_eq!(profile.next().await, ("ready".into(), codes(&feed)));
     // Nothing to collect: one look at the top is enough.
     assert_eq!(profile.run(&feed).await.loaded, 24);
-    // A scan that closed and then stopped decided only about the posts it opened.
+    // A scan that closed and then stopped leaves the posts it did not open to the next job,
+    // which gets them without the list. So they are known, too.
     let mut grown = posts("StopNew", 10);
     for post in &mut grown {
         post.published += Duration::days(30);
@@ -107,10 +108,11 @@ pub(super) async fn an_interrupted_scan_covers_nothing(world: &World) {
         .await;
     assert_eq!(run.mode, "head");
     let claim = profile.claim(campaign).await;
-    let mut expected = codes(&feed);
-    expected.extend(codes(&grown[..3]));
-    assert_eq!(covered(&claim), Some(expected));
+    assert_eq!(covered(&claim), Some(codes(&grown)));
     profile.give_up(&claim).await;
+    let run = profile.run(&grown).await;
+    assert_eq!((run.mode, run.loaded), ("head", 24));
+    assert_eq!(profile.handled, codes(&grown));
 }
 
 /// The app was closed while it read the list. The next run opens what was found, then reads
@@ -210,15 +212,14 @@ pub(super) async fn a_post_limit_leaves_no_gap(world: &World) {
     let mut profile = world.profile("limited").await;
     let feed = posts("Limit", 50);
     profile.overrides(json!({"run":{"post_limit":20}})).await;
-    // A limited first pass covers nothing and is repeated until one leaves out nothing.
-    for (handled, status, count) in [(20, "partial", 0), (40, "partial", 0), (50, "ready", 50)] {
+    // The list is read once to its end. What the limit leaves comes to the next jobs without it.
+    for (mode, loaded, handled) in [("bootstrap", 50, 20), ("head", 24, 40), ("head", 24, 50)] {
         let run = profile.run(&feed).await;
-        assert_eq!((run.mode, run.loaded), ("bootstrap", 50));
+        assert_eq!((run.mode, run.loaded), (mode, loaded));
         assert_eq!(profile.handled.len(), handled);
         // Of the others no page is opened for nothing.
         assert_eq!(std::mem::take(&mut profile.unopened).len(), 50 - handled);
-        let next = profile.next().await;
-        assert_eq!((next.0.as_str(), next.1.len()), (status, count));
+        assert_eq!(profile.next().await, ("ready".into(), codes(&feed)));
     }
     // More new posts than the limit.
     let mut newer = posts("Newer", 30);
@@ -226,18 +227,20 @@ pub(super) async fn a_post_limit_leaves_no_gap(world: &World) {
         post.published += Duration::days(30);
     }
     let grown = [newer.clone(), feed.clone()].concat();
-    // Stopped before the limit was reached: it may still leave out posts.
+    // Stopped before the limit was reached: the other new ones wait as well.
     let campaign = Uuid::new_v4();
     profile
         .run_on(campaign, 12, Until::Worked(5), || grown.clone())
         .await;
     let claim = profile.claim(campaign).await;
-    assert_eq!(covered(&claim), Some(codes(&feed)));
+    assert_eq!(covered(&claim), Some(codes(&grown)));
     profile.give_up(&claim).await;
-    let run = profile.run(&grown).await;
-    assert_eq!((run.mode, run.loaded), ("head", 48));
-    assert_eq!(profile.next().await, ("ready".into(), codes(&feed)));
-    profile.run(&grown).await;
+    // Of a job that was given up, its five come once more: only its end makes posts complete.
+    for left in [10, 0] {
+        let run = profile.run(&grown).await;
+        assert_eq!((run.mode, run.loaded), ("head", 24));
+        assert_eq!(std::mem::take(&mut profile.unopened).len(), left);
+    }
     assert!(profile.handled.is_superset(&codes(&newer)));
     assert_eq!(profile.next().await.1, codes(&grown));
 }
@@ -293,7 +296,7 @@ pub(super) async fn a_date_range_can_move(world: &World) {
     // Older posts are covered as long as this start applies.
     assert_eq!(profile.next().await, ("ready".into(), codes(&feed)));
 
-    // The start moves back. An interrupted and a limited full pass do not end that.
+    // The start moves back. An interrupted full pass does not end that.
     profile.overrides(range(90, 0)).await;
     let (status, known) = profile.next().await;
     assert_eq!(status, "partial");
@@ -309,10 +312,11 @@ pub(super) async fn a_date_range_can_move(world: &World) {
     let mut limited = range(90, 0);
     limited["run"] = json!({"post_limit":5});
     profile.overrides(limited).await;
+    // One that left posts out because of the limit does: the next job has them.
     assert_eq!(profile.run(&feed).await.mode, "bootstrap");
-    assert_eq!(profile.next().await.0, "partial");
+    assert_eq!(profile.next().await.0, "ready");
     profile.overrides(range(90, 0)).await;
-    assert_eq!(profile.run(&feed).await.mode, "bootstrap");
+    assert_eq!(profile.run(&feed).await.mode, "head");
     assert!(profile.handled.is_superset(&codes(&feed[..88])));
     assert_eq!(profile.next().await, ("ready".into(), codes(&feed)));
 
@@ -431,4 +435,77 @@ pub(super) async fn a_finished_post_without_a_date_stays_closed(world: &World) {
     world.activate(false).await;
     assert_eq!((run.mode, run.loaded), ("full_rescan", 40));
     assert!(profile.handled.is_empty());
+}
+
+/// A limit that is set holds for a full rescan as well. It ends with the posts that it left,
+/// also with one that was published after it began, and the next job takes them.
+pub(super) async fn a_full_rescan_with_a_limit_ends_and_leaves_the_rest(world: &World) {
+    let mut profile = world.profile("visit_rescan_limit").await;
+    let mut feed = dated_posts(Utc::now() - Duration::days(30), Duration::hours(1), 50);
+    profile.overrides(json!({"run":{"post_limit":30}})).await;
+    world.activate(true).await;
+    let run = profile
+        .run_on(Uuid::new_v4(), 12, Until::Done, || {
+            feed.splice(
+                0..0,
+                dated_posts(Utc::now() + Duration::milliseconds(5), Duration::zero(), 1),
+            );
+            feed.clone()
+        })
+        .await;
+    world.activate(false).await;
+    assert_eq!((run.mode, profile.opened.len()), ("full_rescan", 30));
+    profile.run(&feed).await;
+    assert_eq!(profile.opened.len(), 51);
+    assert_eq!(profile.handled, codes(&feed));
+}
+
+/// A date outside of the range that applies is known after the first look.
+pub(super) async fn old_dates_are_opened_once(world: &World) {
+    let mut profile = world.profile("visit_range").await;
+    profile.visits = true;
+    let feed = old_posts(120);
+    let day = |at: usize| {
+        let published = &feed[at].published;
+        world
+            .config
+            .publication_date(published)
+            .unwrap()
+            .to_string()
+    };
+    profile
+        .overrides(json!({"selection":{"date_from":day(59),"date_to":day(0)}}))
+        .await;
+    for opened in [50, 100, 120] {
+        profile.run(&feed).await;
+        assert_eq!(profile.opened.len(), opened);
+    }
+    assert_eq!(profile.handled, codes(&feed[..60]));
+    profile.overrides(json!({})).await;
+    for _ in 0..2 {
+        profile.run(&feed).await;
+    }
+    assert_eq!(profile.opened.len(), 180);
+    assert_eq!(profile.handled, codes(&feed));
+}
+
+/// A post that was published after the job began is for the next one.
+pub(super) async fn a_post_of_the_next_visit_is_not_opened(world: &World) {
+    let mut profile = world.profile("visit_late").await;
+    profile.visits = true;
+    let mut feed = old_posts(30);
+    profile.run(&feed).await;
+    profile
+        .run_on(Uuid::new_v4(), 12, Until::Done, || {
+            feed.splice(
+                0..0,
+                dated_posts(Utc::now() + Duration::milliseconds(5), Duration::zero(), 2),
+            );
+            feed.clone()
+        })
+        .await;
+    assert_eq!(profile.opened.len(), 30);
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    profile.run(&feed).await;
+    once(&profile, &feed);
 }
