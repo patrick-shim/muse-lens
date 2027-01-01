@@ -958,6 +958,52 @@ with that later.
   a check screen. A check screen, a restriction or a sign-out stops the work and tells the
   owner. No setting skips a wait after a 429 or a rest.
 
+### Five profiles for each computer, drawn by the server (target)
+
+From 0.01.06 the server can do it, and it is off until the owner turns it on
+(`muselens server rota on`, `POST /web/v1/rota`). The apps follow it from 0.01.07 on. The rules
+are in `crates/core/src/collection/rota.rs`, the record is one row of `library.settings`
+(`chosen`, `rota`) under the lock of the chosen sets, taken after the lock of the claims.
+
+- **Five at a time.** When a computer asks (`POST /api/v1/rota/next`), the server draws five
+  profiles for it from all registered ones that are on. The computer collects from them one at a
+  time, in a random order. When each had its turn, it gets the next five, without the last five
+  unless there are too few others. With few profiles each computer that asks gets its part:
+  the profiles divided by the computers, rounded up, at most five.
+- **Never at two computers.** No profile is among the five of two computers. A profile whose
+  work was begun at another computer and is not over is drawn only for that computer, until it
+  was removed or not heard of for three days. A job that never began is nobody's work.
+- **Nobody waits for ever.** The profile whose last turn ended longest ago is always among the
+  next five. The others are taken at random from those that waited longest, twice as many as
+  are needed. A profile that never had a turn waited longest. The time counts from the end
+  of the last turn, at whichever computer, not from a whole collection.
+- **A turn ends** when the long rest of its computer began since it started, when a job of its
+  profile ended since (its browser part, however long the server takes for the photos), or when
+  the app says that the profile cannot be had: private, gone or replaced. The first two are read
+  from the pace and the jobs, so nothing has to be told and nothing is lost with an app that
+  broke down. The night, a 429, a sign-in, the network, the disk, a crash, Stop, a closed app and
+  a restart of the server end no turn: the same profile goes on, and the place in the five stays.
+  The server keeps for three days when a long rest began, so an app that was closed all the
+  while still gets another profile.
+- **The rota rests and counts nothing.** Fifty posts and the rest are the pace's, added up over
+  the profiles. The claim never writes the record, and the pace never reads it.
+- **A wait for lists.** When a run ended in a wait for lists only, the app says so, and the
+  profile comes again behind the others of these five, without having had its turn. After one
+  pass through the others, or when it is the only one left, the turn stays where it is.
+- **The same question twice** gets the same answer: each turn has a number, and what an app
+  tells counts only for the turn with that number.
+- **Profiles and computers that change.** A profile that is switched off, put away or deleted
+  leaves its five at the next question, and one that is added is drawn with the next five. A
+  computer that was removed is forgotten. One that did not ask for three days keeps its five,
+  but the others may be given them; when it asks again it goes on with those that no other has
+  by then, and does not take the others back.
+- **With the old ways.** While it is on, a collection from all profiles leaves out the five of
+  every computer that still asks, and the chosen sets stay as they are and do not begin, nor
+  are they late. Off, everything is as before, and the fives are kept for the next time.
+- `rota` in `can` of `/healthz` says that the server knows the question; `on` of its answer says
+  whether it draws. Every change of a turn, every draw and the switch are in the log
+  (`rota_turn`, `rota_drawn`, `rota_switched`).
+
 ### Menu bar and notification area (target)
 
 0.00.10 has an icon with a menu on both systems, but it is a colored picture with
