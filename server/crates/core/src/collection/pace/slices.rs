@@ -4,8 +4,8 @@
 use super::*;
 use sha2::{Digest, Sha256};
 
-/// The owner's choice: so many posts of one computer, whosever they are, and then a rest.
-pub const AT_A_TIME: i64 = 50;
+/// So many posts of one computer, whosever they are, and then a rest. As many as one visit takes.
+pub const AT_A_TIME: i64 = crate::collection::visit::POSTS_IN_ONE_VISIT;
 /// How long that rest is, at least and at most. It begins when the last post is allowed, which is
 /// still to be opened and read, so at least an hour is left of it.
 pub const LONG_REST: (i64, i64) = (65 * 60, 120 * 60);
