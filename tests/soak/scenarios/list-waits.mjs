@@ -31,7 +31,7 @@ export async function run({ site, app, server, random, tell }) {
     await server.ask('dev-mode', 'off');
   };
   const listed = async () => (await server.rows(`SELECT count(*)::int AS posts FROM posts p JOIN profiles r ON r.id=p.profile_id WHERE r.username='${account}' AND EXISTS (SELECT FROM job_posts t WHERE t.post_id=p.id)`))[0].posts;
-  const left = async () => (await server.rows(`SELECT count(*)::int AS times FROM events e JOIN jobs j ON j.id=e.job_id JOIN profiles r ON r.id=j.profile_id WHERE r.username='${account}' AND e.detail->>'list_left'='true'`))[0].times;
+  const left = async () => (await server.rows(`SELECT count(*)::int AS times FROM events e JOIN jobs j ON j.id::text=e.detail->>'target_id' JOIN profiles r ON r.id=j.profile_id WHERE r.username='${account}' AND e.event_type='audit' AND e.detail->>'action'='job.complete' AND e.detail->'detail'->>'list_left'='true'`))[0].times;
   const ended = async (count, seconds = 1_500) => {
     const all = await until(`the end of visit ${count}`, seconds, async () => {
       const { run } = await app.status();
