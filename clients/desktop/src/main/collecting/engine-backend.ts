@@ -210,7 +210,7 @@ export class EngineBackend {
       turns: this.#inTurn,
       ask: askLibrary,
       draws: () => this.#schedule.draws,
-      collects: () => !!this.#schedule.view?.mine.length || (this.#everything() && (works(this.host) || this.view().engine.unfinished !== undefined)),
+      collects: () => !!this.#schedule.view?.mine.length || (this.#everything() && works(this.host)),
       idle: () => (this.#stands() ? { run: this.host?.controller.state.run.startedAt ?? '', unfinished: this.host?.controller.state.run.situation === 'gave_up' || this.view().engine.unfinished !== undefined } : undefined),
       waits: () => this.#waits(),
       everything: () => this.#everything(),
@@ -463,8 +463,22 @@ export class EngineBackend {
         });
       return answer;
     }
-    if (command.type === 'collect' && byOwner && this.#schedule.draws && this.#everything() && !isActive(this.host!.controller.state.run)) return this.#draws();
+    // Nothing is waited for without need, or a pause right after this would be overlooked.
+    const drawn = byOwner && this.#wantsDrawn(command);
+    if (typeof drawn === 'object' ? await drawn : drawn) return this.#draws();
+    if (byOwner && command.type === 'select-profile' && this.#orders.takes(command)) this.#comes.picked();
     return this.#does(command, byOwner);
+  }
+  /** Collect and Continue are about all profiles, which the server draws. A visit that was paused goes on as it is. */
+  #wantsDrawn({ type }: Command): boolean | Promise<boolean> {
+    if (type !== 'collect' && type !== 'resume' && type !== 'retry') return false;
+    const { run } = this.host?.controller.state ?? {};
+    if (!run || isActive(run) || (type !== 'collect' && run.retryAt !== undefined)) return false;
+    const over = this.#own.state.chosen?.visit === true && this.#inTurn.over;
+    if (!this.#comes.begins && !this.#everything() && !(type === 'collect' && over)) return false;
+    // Right after the start the server may not have said yet whether it draws.
+    if (this.#schedule.draws === undefined && this.#phase === 'ready' && this.#versions.now.can?.includes('ask_rota')) return this.#schedule.begin().then(() => this.#schedule.draws === true);
+    return this.#schedule.draws === true;
   }
   /** All profiles, in the order that the server draws them. */
   async #draws(): Promise<CommandAnswer> {
@@ -625,8 +639,9 @@ export class EngineBackend {
   #waits() {
     const { run } = this.host?.controller.state ?? {};
     if (!run || run.retryAt === undefined || isActive(run) || this.#byHand.on || this.#orders.beginning || this.#orders.switching) return undefined;
-    const posts = Date.parse(this.#library.speed?.posts_from ?? '');
-    return { run: run.startedAt ?? '', reason: run.waitReason ?? '', lists: run.waitReason === 'pace_limit' && run.progress?.phase === 'discovery' && !(posts > Date.now()) };
+    const { speed } = this.#library;
+    const posts = Date.parse(speed?.posts_from ?? '');
+    return { run: run.startedAt ?? '', reason: run.waitReason ?? '', lists: run.waitReason === 'pace_limit' && run.progress?.phase === 'discovery' && speed !== undefined && !(posts > Date.now()) };
   }
 
   /** Without waiting for anything first, or a pause right after this would be overlooked. */

@@ -646,6 +646,7 @@
   "Take out {name}": "{name} 빼기",
   "Collect now": "지금 받기",
   "{place}, so it cannot be collected here now": "{place} 여기서 지금 받을 수 없습니다",
+  "@{username}: it is one of those that {computer} collects from now, so it cannot be collected here. Its turn comes there.": "@{username}: 지금 {computer}에서 받을 차례로 뽑힌 프로필이라 여기서는 받을 수 없습니다. 그 컴퓨터에서 차례가 옵니다.",
   "Saved at": "저장",
   "{computer} is collecting it right now": "{computer}에서 지금 받고 있어",
   "It is in set {set} of this computer": "이 컴퓨터의 묶음 {set}에 있어",

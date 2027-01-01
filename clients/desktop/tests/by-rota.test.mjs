@@ -249,3 +249,49 @@ test('between two of them it is one collection', async () => {
   mac.by.tells(paused);
   assert.equal(paused.run.state, 'done');
 });
+
+test('what may meet every profile does not use them up: an hour goes by, and after two tries it is given up', async () => {
+  const mac = world();
+  await mac.after();
+  mac.ends([{ name: 'one', situation: 'posts_unread' }]);
+  await mac.after();
+  const view = { engine: { selected: 'one' }, run: { state: 'done' } };
+  mac.by.tells(view);
+  assert.deepEqual([view.run.state, view.engine.missed], ['done', [{ name: 'one', situation: 'posts_unread' }]]);
+  await mac.after(50 * MINUTE);
+  assert.deepEqual([mac.begun, mac.asked], [['one'], ['']]);
+  await mac.after(11 * MINUTE);
+  assert.deepEqual(mac.begun, ['one', 'one']);
+  mac.ends([{ name: 'one', situation: 'posts_unread' }]);
+  await mac.after();
+  await mac.after(61 * MINUTE);
+  assert.deepEqual([mac.begun, mac.asked.at(-1)], [['one', 'one', 'two'], 'unavailable']);
+  mac.ends([{ name: 'two', situation: 'profile_private' }]);
+  await mac.after();
+  assert.equal(mac.begun.at(-1), 'three', 'a profile of its own is passed at once');
+});
+
+test('what the owner left standing holds up the others for a day, and no longer', async () => {
+  const mac = world();
+  await mac.after();
+  mac.works = false;
+  mac.own.change({ chosen: { names: ['x', 'y'], left: ['y'] } });
+  await mac.after();
+  await mac.after(23 * HOUR);
+  assert.deepEqual(mac.begun, ['one']);
+  await mac.after(2 * HOUR);
+  assert.equal(mac.begun.length, 2);
+});
+
+test('whom it draws is known also when the app was opened in the middle of a visit', async () => {
+  const mac = world();
+  await mac.after();
+  mac.open();
+  mac.now += HOUR;
+  await mac.after();
+  await mac.after(5 * MINUTE);
+  assert.deepEqual([mac.asked, mac.begun], [['', ''], ['one']]);
+  const view = { engine: {}, run: { state: 'working' } };
+  mac.by.tells(view);
+  assert.equal(view.engine.drawn.at, 1);
+});
