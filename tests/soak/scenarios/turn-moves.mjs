@@ -28,7 +28,7 @@ export async function run({ site, app, another, server, random, tell }) {
   await hurry();
   await server.ask('rota', 'on');
   await app.ask(['collect', '--all']);
-  await until('the first turn', 120, () => turnOf(server, 'Soak'), 1_000);
+  await until('the first turn', 600, () => turnOf(server, 'Soak'), 1_000);
   // The other computer gets the one that is left over, and is gone in the middle of it.
   await second.start();
   await second.ask(['collect', '--all']);

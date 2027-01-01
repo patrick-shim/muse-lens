@@ -14,8 +14,10 @@ export function openings(site, since) {
   codes.forEach((code, at) => code !== codes[at - 1] && times.set(code, (times.get(code) ?? 0) + 1));
   return times;
 }
-/** The jobs of a profile on which a computer worked, the first one first, each with how many posts it took. */
-export const visits = (server, name) => server.rows(`SELECT j.id, j.state, (SELECT count(*)::int FROM job_posts t WHERE t.job_id=j.id AND t.job_state='accepted') AS took
+/** The jobs of a profile on which a computer worked, the first one first, each with how many
+ *  posts it took and how many it left to the next. */
+export const visits = (server, name) => server.rows(`SELECT j.id, j.state, (SELECT count(*)::int FROM job_posts t WHERE t.job_id=j.id AND t.job_state='accepted') AS took,
+    (SELECT count(*)::int FROM job_posts t WHERE t.job_id=j.id AND t.job_state='deferred_limit') AS left
   FROM jobs j JOIN profiles r ON r.id=j.profile_id WHERE r.username='${name}' AND EXISTS (SELECT FROM job_runs x WHERE x.job_id=j.id) ORDER BY j.created_at`);
 /** Until `posts` more of the visit to `name` are done, and nobody else has the turn. */
 export async function goesOn({ app, server, name, posts = 2, what, seconds = 600, label = 'Soak' }) {

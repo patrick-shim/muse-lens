@@ -17,9 +17,12 @@ export async function run({ site, app, server, accounts, tell }) {
   const hurry = () => server.ask('dev-mode', 'on', '--yes');
   const began = site.asked.length;
   await hurry();
+  // An app that is open hears of it only after some minutes, and collects as before until then.
+  await app.quit();
   await server.ask('rota', 'on');
+  await app.start();
   await app.ask(['collect', '--all']);
-  const turn = await until('the first turn', 120, () => turnOf(server, 'Soak'), 1_000);
+  const turn = await until('the first turn', 600, () => turnOf(server, 'Soak'), 1_000);
   const name = turn.username;
   const on = (what, seconds) => goesOn({ app, server, name, what, seconds });
   await on('the visit');
