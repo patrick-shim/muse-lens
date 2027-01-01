@@ -326,6 +326,9 @@ async fn resumed(profile: &Profile<'_>, claim: &ClaimResponse, code: &str) -> Po
 /// as finished only once that job succeeds, so the new job lists it again and it is opened a
 /// second time. Its slide is not taken again. The first computer cannot go on, and asking by
 /// name again does the same to the second one.
+/// The second opening is seen only here, where no archive is checked. In the real server the check
+/// of the new job marks every post that is taken with all its slides as finished before any is
+/// chosen. The soak scenario `taken-over` holds that.
 pub(super) async fn a_claim_by_name_ends_the_job_that_another_computer_started(world: &World) {
     let other = World::connect().await;
     let first = world.profile("taken_by_name").await;
