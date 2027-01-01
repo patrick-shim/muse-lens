@@ -61,6 +61,11 @@ test('the hours are shared, and every trouble comes before one comes twice', () 
     assert.equal(Math.round(all.at(-1).until), hours * HOUR);
     assert.deepEqual(new Set(all.map(({ kind }) => kind)), new Set(['calm', 'trouble']));
   }
+  // From one o'clock on, when a quiet stretch begins at the latest, it is over before the evening in
+  // which the server would get the noon of another zone.
+  for (let hours = 1; hours <= 100; hours++)
+    for (const [i, { kind, until }] of stretches(hours).entries())
+      if (kind === 'calm') assert.ok(until - (stretches(hours)[i - 1]?.until ?? 0) <= 7.5 * HOUR, `${hours} hours`);
   const names = Object.values(TROUBLES).flat();
   for (const name of names) assert.ok(existsSync(new URL(`../tests/soak/scenarios/${name}.mjs`, import.meta.url)), name);
   const next = deck(names, Math.random);

@@ -12,6 +12,8 @@ import { updated } from './update.mjs';
 const POSTS = 60;
 /** So often in a row a run is put right. After that something is broken for good. */
 const TRIES = 3;
+/** A quiet stretch begins at noon by the clock of the server and is over by then, see `plan.mjs`. */
+const EVENING = 21;
 
 /** `world` is what a scenario gets, and `second`, `names` of the versions and the `next` app. `stopping` ends it after a turn. Gives back whether all was well. */
 export async function long(world, { hours, path, scenarios, seed, stopping }) {
@@ -91,7 +93,8 @@ export async function long(world, { hours, path, scenarios, seed, stopping }) {
     let photoSeconds;
     try {
       // The night is not collected in, and a new rest of the app would else take most of the run, see run.mjs.
-      await server.noon();
+      // In a quiet stretch the server runs on, or a new start of it would hide what only ever grows.
+      await server.noon(stretch === undefined ? undefined : EVENING);
       await server.restedFor(25, true);
       await captions.start();
       photoSeconds = await work();
@@ -158,6 +161,7 @@ export async function long(world, { hours, path, scenarios, seed, stopping }) {
     tell(kind === 'calm' ? '-- a quiet stretch' : '-- a stretch with trouble');
     open = kind === 'calm';
     await app.quit().catch(() => app.kill().catch(() => {}));
+    if (open) await server.noon(13);
     await app.start({ open });
     if (open) {
       for (let round = 1; !over(until); round++) await turn('calm', `calm-${round}`, '평소처럼 수집', () => ordinary(world), { stretch });
