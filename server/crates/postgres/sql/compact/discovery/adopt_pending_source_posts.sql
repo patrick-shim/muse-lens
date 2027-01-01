@@ -30,10 +30,8 @@ SELECT
 FROM ( SELECT DISTINCT ON (posts.id)
         posts.id AS post_id,
         observations.position,
-        NOT posts.carousel_complete
-          AND EXISTS (SELECT 1 FROM library.job_posts prior
-                      WHERE prior.post_id = posts.id AND prior.job_state = 'ownership_skipped')
-          AND NOT EXISTS (SELECT 1 FROM (SELECT a.*,a.file_id AS catalog_media_object_id,a.location_id AS catalog_file_instance_id FROM library.post_photos a) assets WHERE assets.post_id = posts.id)
+        EXISTS (SELECT 1 FROM library.job_posts prior
+                WHERE prior.post_id = posts.id AND prior.job_state = 'ownership_skipped')
           AS remembered_skip
     FROM (SELECT p.*,p.carousel_complete::integer AS source_carousel_flag FROM library.posts p) posts
         JOIN (SELECT e.scan_id,e.post_id,(d->>'position')::integer AS position,d->>'pin_state' AS pin_state,(d->>'is_new')::integer AS is_new,d->>'seen_at' AS seen_at FROM library.events e CROSS JOIN LATERAL (SELECT library.fact_detail('discovery',e.source_key) AS d) latest WHERE e.event_type='discovery') observations ON observations.post_id = posts.id

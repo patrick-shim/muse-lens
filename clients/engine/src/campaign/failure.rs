@@ -59,6 +59,10 @@ impl Unread {
         self.one_was_read.set(true);
         self.of_job.borrow_mut().one_was_read = true;
     }
+    /// One post of this job was of the profile.
+    pub(super) fn knows_the_profile(&self) -> bool {
+        self.of_job.borrow().one_was_read
+    }
     /// A photo was judged, so the detector works.
     pub(super) fn judged(&self) {
         self.unjudged.set(0);
@@ -103,7 +107,8 @@ impl Unread {
     /// need not be opened to know that.
     pub(super) fn is_of_others(&self, shortcode: &str, error: &Error) -> bool {
         const ENOUGH: usize = 3;
-        if !error.is_other_post() {
+        // A name that still stands beside another author was not given up.
+        if !error.is_other_post() || error.names_the_profile() {
             return false;
         }
         let mut job = self.of_job.borrow_mut();

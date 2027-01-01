@@ -61,11 +61,12 @@ here changes a photo, its place, a post or a job of the browser.
   `ownership_skip_contract: 1` for the claimed run. Use `ownership_skips: true`
   in worklist requests for the exact skip count and rows. A true-only
   `ownership_skip_eligible` flags a pristine unresolved worklist row or a
-  pristine executable post in its resume response. The fenced defer route
-  accepts `ownership/ownership_unverified` and returns `ownership_skipped`
-  after a healthy exact ownership check. A skip retains source history and
-  original discovery evidence, and is excluded from eligible-set proof and
-  anchor selection. The ordinary deferral response stays `deferred_error`.
+  pristine executable post in its resume response, and only older apps read it. The
+  fenced defer route accepts `ownership/ownership_unverified` for a post that is surely of
+  somebody else and returns `ownership_skipped`, also when photos of the post are stored.
+  They stay. HTTP 409 `acquisition_skip_pending` means the same as below. A skip
+  retains source history and original discovery evidence, and is excluded from
+  eligible-set proof and anchor selection. The ordinary deferral response stays `deferred_error`.
 - Claim capability `post_skip_contracts: [2,1]` negotiates the highest supported
   `post_skip_contract`; version 1 retains verified-member acquisition skips.
   Send `post_skips: true` on worklist and Resume to receive
@@ -257,7 +258,7 @@ at `/web/v1/profiles/{id}/skipped`.
 | `later` | It failed 5 times in 30 days, so it waits until fewer of them are that recent |
 | `on_request` | Only when the owner asks or starts a full pass: the profile does not show the post any more (`navigation_failed`), 10 tries failed, or the last try took everything and no photo passed the person check |
 | `outside_dates` | Not while its date is outside the dates that are collected now |
-| `never` | It was never proven to belong to the profile (`membership_*`, `ownership_unverified`) |
+| `never` | It was never proven to belong to the profile (`membership_*`) or is of somebody else (`ownership_unverified`) |
 
 `POST /api/v1/profiles/{id}/skipped/retry` with `request_id` and `posts` (the codes, or `[]`
 for all that may be opened, except those that were taken completely) starts the count anew.

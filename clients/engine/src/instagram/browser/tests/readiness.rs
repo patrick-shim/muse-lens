@@ -364,8 +364,6 @@ async fn restored_modal_grid_recovery_loads_only_the_exact_profile_once() {
             generation: browser.generation,
             entry: PostEntry::ProfileLink,
             profile_click_acknowledged: true,
-            association_capture_pending: false,
-            association: None,
         });
         let result = browser.open_post("Next").await;
         assert_eq!(driver.count_script(&history), 1);

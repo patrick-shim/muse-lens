@@ -22,8 +22,6 @@ pub(super) enum Loaded {
     Blank,
     /// Not ready in time.
     Late,
-    /// Seen only after the app's own wait, so its time says nothing.
-    Unmeasured,
 }
 
 impl Browser {
@@ -146,7 +144,6 @@ impl Browser {
                 // A post that is gone is no sign, and a 429 has its own message.
                 (_, 404 | 410 | 429) => return,
                 (_, 400..) => None,
-                (Loaded::Unmeasured, _) => return,
                 (Loaded::Ready(_), _) => Some(time),
                 (_, 0) => return,
                 (Loaded::Blank, _) => None,

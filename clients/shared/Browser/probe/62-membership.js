@@ -190,7 +190,7 @@
     }
 
     function transportWorklistMedia(shortcode, owner) {
-        return encodeMedia(transportObservation(shortcode, owner, false, null, true, { worklistPreflight: true }));
+        return encodeMedia(transportObservation(shortcode, owner, true, { worklistPreflight: true }));
     }
 
     function encodeMedia(value) {

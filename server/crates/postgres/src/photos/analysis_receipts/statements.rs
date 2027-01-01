@@ -37,7 +37,7 @@ pub(super) const EVIDENCE: &str = "INSERT INTO library.events(event_type,source_
 pub(super) const LOCK: &str = "SELECT * FROM library.receipts WHERE kind='asset' AND id=$1 AND job_id=$2 AND asset_id=$3 AND agent_id=$4 FOR UPDATE";
 pub(super) const SKIPPED: &str = "SELECT EXISTS(SELECT 1 FROM library.job_posts states
              JOIN library.post_photos assets ON assets.post_id=states.post_id
-             WHERE states.job_id=$1 AND assets.id=$2 AND states.job_state='acquisition_skipped')";
+             WHERE states.job_id=$1 AND assets.id=$2 AND states.job_state IN ('ownership_skipped','acquisition_skipped'))";
 pub(super) const WANTED: &str =
     "SELECT EXISTS(SELECT FROM library.events WHERE event_type='photo_wanted' AND asset_id=$1)";
 pub(super) const REPORT: &str = "SELECT id AS receipt_id,analysis->>'report_sha256' AS report_sha256 FROM library.receipts WHERE kind='asset' AND report_id=$1";

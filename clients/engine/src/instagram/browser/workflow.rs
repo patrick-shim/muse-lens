@@ -6,7 +6,7 @@ mod revalidation;
 mod sealing;
 mod worklist;
 use super::{
-    Browser, Media, PostEntry, address,
+    Browser, Media, address,
     settings::{Settings, mutation},
     slides::{End, Looks, Place, Slides, kind_of, stable_key},
 };
@@ -98,15 +98,11 @@ impl Work<'_> {
         }
         let entry = WorklistPost::after_resume(self.job, self.settings, shortcode, &initial)?;
         let entry = match browser.open_worklist_post(entry).await {
-            Ok(PostEntry::OwnershipSkipped) => {
-                return Ok(PostOutcome {
-                    ownership_skipped: true,
-                    ..Default::default()
-                });
-            }
             Ok(entry) => entry,
-            // A wait before the page is no failure of it.
-            Err(error) if error.kind.is_before_the_page() => return Err(error),
+            // A wait before the page is no failure of it, nor is a post of somebody else.
+            Err(error) if error.kind.is_before_the_page() || error.is_other_author() => {
+                return Err(error);
+            }
             Err(error) => {
                 self.tell_not_opened(&error).await;
                 return Err(error);

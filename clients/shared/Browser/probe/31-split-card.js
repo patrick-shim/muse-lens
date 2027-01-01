@@ -1,4 +1,4 @@
-    function splitPostScope(route, main, anchors, mediaElements, timed, owner, diagnostics, expectedCoauthor = null, association = null, expectedPrimaryOwner = null) {
+    function splitPostScope(route, main, anchors, mediaElements, timed, owner, diagnostics, expectedPrimaryOwner = null) {
         const count = (name, value) => { if (diagnostics) diagnostics[name] = value; };
         const refused = (stage, reason) => { count("scopeSplitRefusal", stage); return { reason }; };
         count("scopeSplitAttempted", 1);
@@ -124,8 +124,7 @@
             const first = rowLinks.find(anchor => profileLink(anchor) === owner);
             const last = rowLinks.find(anchor => anchor !== first);
             const other = last && profileLink(last);
-            if (!first || !other || other === owner || reservedProfiles.has(other) ||
-                (association && other !== expectedCoauthor)) return authorRefused("scopeSplitPairRefusal", 2, null);
+            if (!first || !other || other === owner || reservedProfiles.has(other)) return authorRefused("scopeSplitPairRefusal", 2, null);
             const inside = bounds => bounds && bounds.left >= rowRect.left - 2 && bounds.top >= rowRect.top - 2 &&
                 bounds.right <= rowRect.right + 2 && bounds.bottom <= rowRect.bottom + 2;
             for (const [anchor, name] of [[first, owner], [last, other]]) {
@@ -262,22 +261,20 @@
                     avatarRect.width >= 16 && avatarRect.width <= 96 && avatarRect.height >= 16 && avatarRect.height <= 96 &&
                     Math.abs(avatarRect.width - avatarRect.height) <= 4;
                 // Primary context only corroborates this independently timed
-                // original owner; it never enables coauthor mapping.
-                const primaryVisit = !route.owner && !association && expectedPrimaryOwner === owner;
-                const retainedPair = !route.owner && association && expectedCoauthor === association.profile &&
-                    owner === association.original_author && route.shortcode === association.shortcode;
+                // original owner.
+                const primaryVisit = !route.owner && expectedPrimaryOwner === owner;
                 const summaryAction = profiles.length === 1 && (rowLinks.length === 2 || rowLinks.length === 3)
                     ? rowLinks.find(anchor => anchor !== profiles[0] && postRoute(anchor.href)) : null;
                 const attribution = authorAttribution(rowRect, rowLinks, profiles, images, linkProof, summaryAction);
                 const authorLinks = attribution.link ? rowLinks.filter(anchor => anchor !== attribution.link) : rowLinks;
-                const explicit = rowRect && profiles.length === 2 && (primaryVisit || retainedPair)
+                const explicit = rowRect && profiles.length === 2 && primaryVisit
                     ? explicitAuthorRow(row, rowRect, authorLinks, images, attribution.link, linkProof) : null;
                 const sponsored = rowRect && primaryVisit && (!singleAuthor || profiles.length !== 1 || rowRect.height > 96)
                     ? sponsoredAuthorRow(row, rowRect, rowLinks, avatar, avatarRect) : null;
                 const name = sponsored?.name || (profiles.length === 1 ? profiles[0] : explicit?.first);
                 const nameText = name?.innerText || "";
-                // Only a fully classified summary row may corroborate a retained
-                // association or omit its one neutral attribution from geometry.
+                // Only a fully classified summary row may omit its one neutral
+                // attribution from geometry.
                 const strictSummaryLinks = summaryAction && linkProof.count === rowLinks.length &&
                     (rowLinks.length === 2 || attribution.link) &&
                     [profiles[0], summaryAction].every(link => link.href.length <= 2048 &&
@@ -308,7 +305,7 @@
                         diagnostics.scopeSplitCountRefusal = 0;
                         diagnostics.scopeSplitSponsorRefusal = 0;
                         // Structural shapes are diagnostic facts, not managed
-                        // profile/association authority. Manual Inspect has none.
+                        // profile authority. Manual Inspect has none.
                         const exactName = rowLinks.find(anchor => profileLink(anchor) === owner &&
                             (anchor.innerText || "").trim().toLowerCase() === owner);
                         const pairShape = explicit || (rowRect && profiles.length === 2 && explicitAuthorRow(row, rowRect, authorLinks, images, attribution.link, linkProof));
@@ -318,9 +315,9 @@
                         const countShape = rowRect && exactName &&
                             sharedAuthorRow(row, rowRect, summaryLinks, images, exactName, hasSummaryAttribution, true);
                         // RowForms: 1 single, 2 count, 4 pair, 8 sponsor,
-                        // 16 actual primary visit, 32 actual retained pair.
+                        // 16 actual primary visit.
                         const forms = (singleAuthor ? 1 : 0) + (countShape ? 2 : 0) + (pairShape ? 4 : 0) +
-                            (sponsorShape ? 8 : 0) + (primaryVisit ? 16 : 0) + (retainedPair ? 32 : 0);
+                            (sponsorShape ? 8 : 0) + (primaryVisit ? 16 : 0);
                         const profileTargets = new Set(), ownerAvatarMedia = new Set(), allMedia = Array.from(mediaElements);
                         let ownerTextLinks = 0, ownerAvatarLinks = 0, otherTextLinks = 0, otherAvatarLinks = 0,
                             samePostLinks = 0, countLinks = 0, otherLinks = 0, countLabelMask = 0;
@@ -365,14 +362,12 @@
                             if ((foreignPost || foreignOwner) && rendered(anchor)) foreignRendered++;
                         }
                         const needsPublication = pairShape || sponsorShape ||
-                            (strictSummaryLinks && countShape && (attribution.link || retainedPair));
+                            (strictSummaryLinks && countShape && attribution.link);
                         const publication = needsPublication ? originalPublication(card, route, owner, null, diagnostics) : null;
                         // ConflictMask: 1 nested article, 2 foreign shortcode,
-                        // 4 foreign prefixed owner, 8 publication proof missing,
-                        // 16 retained-association instant mismatch.
+                        // 4 foreign prefixed owner, 8 publication proof missing.
                         const conflict = (card.querySelector("article") ? 1 : 0) + (foreignPosts ? 2 : 0) +
-                            (foreignOwners ? 4 : 0) + (needsPublication && !publication ? 8 : 0) +
-                            (retainedPair && publication && publication !== association.published_at_utc ? 16 : 0);
+                            (foreignOwners ? 4 : 0) + (needsPublication && !publication ? 8 : 0);
                         const rounded = value => Number.isFinite(value) ? Math.round(Math.max(-1e9, Math.min(1e9, value))) : 0;
                         Object.assign(diagnostics, {
                             scopeSplitRowMask: rowMask, scopeSplitRowForms: forms,
@@ -381,7 +376,7 @@
                             scopeSplitMetadataKind: attribution.kind,
                             scopeSplitMetadataRefusal: attribution.refusal | (attribution.link && !pairShape && !countShape ? 64 : 0),
                             // Structural pair only; publication and managed
-                            // profile/association authority remain independent.
+                            // profile authority remain independent.
                             scopeSplitMetadataPair: attribution.link && pairShape ? 1 : 0,
                             scopeSplitProfileTargets: Math.min(513, profileTargets.size), scopeSplitOwnerTextLinks: Math.min(513, ownerTextLinks),
                             scopeSplitOwnerAvatarLinks: Math.min(513, ownerAvatarLinks), scopeSplitOwnerAvatarMedia: Math.min(101, ownerAvatarMedia.size),
@@ -416,16 +411,13 @@
                     return target && (target.shortcode !== route.shortcode || (target.owner && target.owner.toLowerCase() !== owner));
                 })) return refused(4, "The intended split post contains conflicting post evidence.");
                 const strictSummary = usesSummary && strictSummaryLinks;
-                const needsPublication = explicit || sponsored || (strictSummary && (attribution.link || retainedPair));
+                const needsPublication = explicit || sponsored || (strictSummary && attribution.link);
                 const publication = needsPublication ? originalPublication(card, route, owner, null) : null;
-                if (needsPublication && (!publication || (retainedPair && publication !== association.published_at_utc))) {
+                if (needsPublication && !publication) {
                     return refused(4, "The intended split post contains conflicting post evidence.");
                 }
-                // A primary-author row proves only the owner named by the timed
-                // permalink. Only a retained association can map to a coauthor.
-                const coauthored = (explicit || strictSummary) && retainedPair;
-                candidates.set(card, { scope: left, owner: coauthored ? expectedCoauthor : owner,
-                    ...(coauthored ? { coauthored: true, association } : {}),
+                // The row proves only the owner named by the timed permalink.
+                candidates.set(card, { scope: left, owner,
                     authorProof: { card, row, name, avatars: images,
                         action: usesSummary ? summaryAction : null,
                         publication, sponsored,

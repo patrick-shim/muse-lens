@@ -57,7 +57,6 @@ export async function openPost(world) {
     await until(async () => JSON.parse(await invoke('evaluate', { script: viewportScript })).width === resized.width, 1500, 'minimized slot');
     assert.deepEqual(JSON.parse(await invoke('evaluate', { script: viewportScript })), resized);
     assert(window.isMinimized() && !window.isFocused() && world.focusEvents === 0);
-    result.summaryEntryViewport = resized;
   }
   const postCommitted = deferred(),
     postFinished = deferred();

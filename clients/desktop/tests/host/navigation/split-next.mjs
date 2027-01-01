@@ -78,8 +78,8 @@ export async function splitNext(world) {
                   const article=document.querySelector('article'),code='LoadingFixtureOne',owner='loading_fixture';
                   const actualTime=article.querySelector('time[datetime]'),actualStamp=actualTime.getAttribute('datetime');
                   const wrongStamp='2020-01-01T00:00:00Z';
-                  const read=(coauthors=false,expected=owner,shortcode=code)=>
-                    JSON.parse(InstagramProbe.transportPublication(shortcode,expected,coauthors,null));
+                  const read=(profileLink=false,expected=owner,shortcode=code)=>
+                    JSON.parse(InstagramProbe.transportPublication(shortcode,expected,profileLink));
                   const same=(reply,source,timestamp)=>reply.kind==='publication'&&reply.owners.length===1&&
                     reply.owners[0]===owner&&reply.candidates.length===1&&
                     reply.candidates[0].source===source&&reply.candidates[0].timestamp===timestamp;
@@ -125,73 +125,61 @@ export async function splitNext(world) {
         Object.values(result.scopedPublication).every((value) => value === true),
         JSON.stringify(result.scopedPublication),
       );
-      result.stage = 'semantic-missing-author-ownership-skip';
-      result.semanticMissingAuthor = JSON.parse(await invoke('evaluate', {
-        ownership_document: { url: post, profile: selected, entry: 'direct' },
+      result.stage = 'semantic-whose-post';
+      result.semanticWhose = JSON.parse(await invoke('evaluate', {
         script: `${probe}\n(async()=>{
                 const article=document.querySelector('article'), header=article.querySelector('header');
-                const permalink=article.querySelector('.permalink'), photo=article.querySelector('#desktopPhoto');
-                const time=permalink.querySelector('time'), datetime=time.getAttribute('datetime');
-                const original={header:[...header.childNodes],href:permalink.getAttribute('href'),
-                  permalinkStyle:permalink.getAttribute('style'),style:photo.getAttribute('style')};
+                const permalink=article.querySelector('.permalink'), time=permalink.querySelector('time');
+                const original={header:[...header.childNodes],href:permalink.getAttribute('href'),style:permalink.getAttribute('style'),
+                  datetime:time.getAttribute('datetime')};
                 const inbox=document.createElement('a');
                 inbox.href='/direct/inbox/';inbox.textContent='Messages';
                 inbox.style.cssText='position:fixed;top:0;left:0;display:block;width:72px;height:24px';
-                const read=(stable=false)=>InstagramProbe.transportOwnershipSkipCheck('LoadingFixtureOne','loading_fixture',false,stable);
-                const snapshot=()=>[article.outerHTML,location.href,scrollX,scrollY,window.desktopClicks];
-                const unchanged=before=>snapshot().every((value,index)=>value===before[index]);
+                const wait=window.setTimeout;
+                const read=()=>InstagramProbe.transportOwnershipCheck('LoadingFixtureOne','loading_fixture');
+                const author=(name)=>'<a href="/'+name+'/">'+name+'</a>';
+                // A post of somebody else, as the page shows it when it is whole.
+                const whole=()=>{header.innerHTML=author('foreign_fixture');time.setAttribute('datetime',original.datetime);
+                  permalink.setAttribute('href','/foreign_fixture/p/LoadingFixtureOne/');
+                  permalink.style.cssText='position:absolute;top:64px;right:32px;width:180px;height:24px'};
+                const after=async(change)=>{whole();change();return read()};
                 try{
-                  header.textContent='Author unavailable';
-                  permalink.setAttribute('href',location.pathname);
-                  permalink.style.cssText='position:absolute;top:64px;right:32px;width:180px;height:24px';
-                  const signedOut=read();
-                  document.body.append(inbox);
-                  const before=snapshot();
-                  const missing=await read(true);
-                  const media=JSON.parse(InstagramProbe.transportMedia('LoadingFixtureOne','loading_fixture'));
-                  const publication=JSON.parse(InstagramProbe.transportPublication('LoadingFixtureOne','loading_fixture'));
-                  const preserved=unchanged(before);
-                  const competing=permalink.cloneNode(true);competing.href='/p/OtherFixture/';permalink.after(competing);
-                  const foreignPost=read();competing.remove();
-                  permalink.setAttribute('href','/p/OtherFixture/');
-                  const wrongPermalink=read();permalink.setAttribute('href',location.pathname);
-                  header.setAttribute('aria-busy','true');const busy=read();header.removeAttribute('aria-busy');
-                  time.setAttribute('datetime','invalid');const invalidTime=read();time.setAttribute('datetime',datetime);
-                  time.setAttribute('aria-busy','true');const busyTime=read();time.removeAttribute('aria-busy');
-                  const replacement=time.cloneNode(true), pendingReplacement=read(true);
-                  time.replaceWith(replacement);const replacementStillQualifies=read();
-                  const replaced=await pendingReplacement;replacement.replaceWith(time);
-                  photo.style.visibility='hidden';const noReadyContent=read();
-                  if(original.style===null)photo.removeAttribute('style');else photo.setAttribute('style',original.style);
-                  const author=document.createElement('a');author.href='/foreign_fixture/';author.textContent='Foreign fixture';
-                  const secondAuthor=author.cloneNode(true);secondAuthor.href='/second_fixture/';
-                  const changing=read(true);header.append(author,secondAuthor);
-                  const ambiguous=read(), changed=await changing;author.remove();secondAuthor.remove();
-                  header.textContent='외 3명';const summary=read();
-                  header.textContent='Loading';const skeleton=read();
-                  header.textContent='Author unavailable';
-                  const duplicate=article.cloneNode(true);article.after(duplicate);
-                  const competingArticle=read();duplicate.remove();
-                  return JSON.stringify({signedOut,missing,preserved,foreignPost,wrongPermalink,busy,noReadyContent,
-                    invalidTime,busyTime,replacementStillQualifies,replaced,ambiguous,changed,summary,skeleton,
-                    competingArticle,mediaRefused:media.kind==='loading',
-                    publicationRefused:publication.kind==='loading'});
+                  whole();const signedOut=await read();document.body.append(inbox);
+                  const before=[article.outerHTML,location.href,scrollX,scrollY,window.desktopClicks];
+                  const other=await read();
+                  const preserved=[article.outerHTML,location.href,scrollX,scrollY,window.desktopClicks].every((value,index)=>value===before[index]);
+                  window.setTimeout=(next)=>queueMicrotask(next);
+                  const noAuthor=await after(()=>{header.textContent='Author unavailable'});
+                  const skeleton=await after(()=>{header.textContent='Loading'});
+                  const unnamedPermalink=await after(()=>permalink.setAttribute('href','/p/LoadingFixtureOne/'));
+                  const anotherPost=await after(()=>permalink.setAttribute('href','/foreign_fixture/p/OtherFixture/'));
+                  const ownPermalink=await after(()=>permalink.setAttribute('href',original.href));
+                  const invalidTime=await after(()=>time.setAttribute('datetime','invalid'));
+                  const nameLater=await after(()=>{header.innerHTML='<span>loading_fixture</span>'+author('foreign_fixture')});
+                  const coAuthor=await after(()=>{header.innerHTML=author('foreign_fixture')+author('loading_fixture')});
+                  const ownerFirst=await after(()=>{header.innerHTML=author('loading_fixture')+author('foreign_fixture');
+                    permalink.setAttribute('href','/loading_fixture/p/LoadingFixtureOne/')});
+                  const placed=await after(()=>{header.innerHTML+='<a href="/explore/locations/123456789/fixture-place/">Fixture place</a>'});
+                  whole();const duplicate=article.cloneNode(true);article.after(duplicate);
+                  const competingArticle=await read();duplicate.remove();
+                  window.setTimeout=wait;whole();
+                  const changing=read();header.innerHTML=author('second_fixture');
+                  permalink.setAttribute('href','/second_fixture/p/LoadingFixtureOne/');
+                  const changed=await changing;
+                  return JSON.stringify({signedOut,other,preserved,noAuthor,skeleton,unnamedPermalink,anotherPost,ownPermalink,
+                    invalidTime,nameLater,coAuthor,ownerFirst,placed,competingArticle,changed});
                 }finally{
-                  inbox.remove();header.replaceChildren(...original.header);permalink.setAttribute('href',original.href);
-                  if(original.permalinkStyle===null)permalink.removeAttribute('style');
-                  else permalink.setAttribute('style',original.permalinkStyle);
-                  if(original.style===null)photo.removeAttribute('style');else photo.setAttribute('style',original.style);
+                  window.setTimeout=wait;inbox.remove();header.replaceChildren(...original.header);
+                  time.setAttribute('datetime',original.datetime);permalink.setAttribute('href',original.href);
+                  if(original.style===null)permalink.removeAttribute('style');else permalink.setAttribute('style',original.style);
                 }
               })()`,
-      }, 2));
-      assert.deepEqual(result.semanticMissingAuthor, {
-        signedOut: 'unavailable', missing: 'owner_missing', preserved: true,
-        foreignPost: 'unavailable', wrongPermalink: 'unavailable', busy: 'unavailable',
-        invalidTime: 'unavailable', busyTime: 'unavailable',
-        replacementStillQualifies: 'owner_missing', replaced: 'unavailable',
-        noReadyContent: 'unavailable', ambiguous: 'unavailable', changed: 'unavailable',
-        summary: 'unavailable', skeleton: 'unavailable', competingArticle: 'unavailable',
-        mediaRefused: true, publicationRefused: true,
+      }, 4));
+      assert.deepEqual(result.semanticWhose, {
+        signedOut: 'unavailable', other: 'other_author', preserved: true, noAuthor: 'unavailable', skeleton: 'unavailable',
+        unnamedPermalink: 'unavailable', anotherPost: 'unavailable', ownPermalink: 'unavailable', invalidTime: 'unavailable',
+        nameLater: 'unavailable', coAuthor: 'co_author', ownerFirst: 'owned', placed: 'other_author',
+        competingArticle: 'unavailable', changed: 'unavailable',
       });
       result.semanticDiagnostics = JSON.parse(
         await invoke('evaluate', {
@@ -202,13 +190,13 @@ export async function splitNext(world) {
                 metadata.href='/reels/audio/123456789/';metadata.textContent='Audio';header.append(metadata);
                 hidden.style.display='none';header.append(hidden);
                 const observe=()=>{
-                  const before=InstagramProbe.transportMedia('LoadingFixtureOne','loading_fixture',false,null,true),dom=article.outerHTML;
-                  const snapshot=InstagramProbe.snapshot(),after=InstagramProbe.transportMedia('LoadingFixtureOne','loading_fixture',false,null,true);
+                  const before=InstagramProbe.transportMedia('LoadingFixtureOne','loading_fixture',true),dom=article.outerHTML;
+                  const snapshot=InstagramProbe.snapshot(),after=InstagramProbe.transportMedia('LoadingFixtureOne','loading_fixture',true);
                   const counts=Object.fromEntries(Object.entries(snapshot.diagnostics).filter(([key])=>key.startsWith('scopeSemantic')));
                   return {counts,unchanged:before===after&&dom===article.outerHTML,blocked:!!snapshot.blockReason,media:snapshot.media.length};
                 };
                 const duplicate=observe(),foreign=document.createElement('a');foreign.href='/foreign_owner/';foreign.textContent='foreign_owner';header.append(foreign);
-                const conflict=observe();foreign.remove();
+                const twoAuthors=observe();foreign.remove();
                 const prefixed=document.createElement('a');prefixed.href='/foreign_owner/p/LoadingFixtureOne/';prefixed.style.display='none';article.append(prefixed);
                 const rawOwner=observe();prefixed.remove();
                 const overflow=document.createElement('div');for(let index=0;index<513;index++){const copy=metadata.cloneNode(true);copy.style.display='none';overflow.append(copy)}article.append(overflow);
@@ -217,7 +205,7 @@ export async function splitNext(world) {
                 article.querySelectorAll=selector=>{if(selector==='header')throw new Error('observational failure');return originalQuery(selector)};
                 let failed;try{failed=observe()}finally{delete article.querySelectorAll}
                 avatar.before(image);avatar.remove();metadata.remove();hidden.remove();
-                return JSON.stringify({duplicate,conflict,rawOwner,capped,failed,restored:article.outerHTML===originalDOM});
+                return JSON.stringify({duplicate,twoAuthors,rawOwner,capped,failed,restored:article.outerHTML===originalDOM});
               })()`,
         }),
       );
@@ -225,18 +213,14 @@ export async function splitNext(world) {
       assert.equal(semantic.restored, true);
       for (const entry of [
         semantic.duplicate,
-        semantic.conflict,
+        semantic.twoAuthors,
         semantic.rawOwner,
         semantic.capped,
         semantic.failed,
       ]) {
         assert.equal(entry.unchanged, true);
         assert.equal(entry.counts.scopeSemanticAttempted, 1);
-        assert.equal(Object.keys(entry.counts).length, 10);
-        assert.equal(
-          entry.counts.scopeSemanticSummaryRefusal,
-          entry === semantic.conflict ? 3 : 4,
-        );
+        assert.equal(Object.keys(entry.counts).length, 9);
         assert(
           Object.values(entry.counts).every(
             (value) => Number.isSafeInteger(value) && value >= 0 && value <= 513,
@@ -253,21 +237,21 @@ export async function splitNext(world) {
         scopeSemanticImages: 1,
         scopeSemanticPrefixedOwners: 1,
         scopeSemanticCapped: 0,
-        scopeSemanticSummaryRefusal: 4,
       });
       assert.equal(semantic.duplicate.blocked, false);
       assert.equal(semantic.duplicate.media, 1);
-      assert.equal(semantic.conflict.counts.scopeSemanticRenderedLinks, 4);
-      assert.equal(semantic.conflict.counts.scopeSemanticProfileTargets, 2);
-      assert.equal(semantic.conflict.counts.scopeSemanticTextProfileLinks, 2);
-      assert.equal(semantic.conflict.blocked, true);
-      assert.equal(semantic.conflict.media, 0);
+      assert.equal(semantic.twoAuthors.counts.scopeSemanticRenderedLinks, 4);
+      assert.equal(semantic.twoAuthors.counts.scopeSemanticProfileTargets, 2);
+      assert.equal(semantic.twoAuthors.counts.scopeSemanticTextProfileLinks, 2);
+      // The first of two names has the post, when the timed permalink says the same.
+      assert.equal(semantic.twoAuthors.blocked, false);
+      assert.equal(semantic.twoAuthors.media, 1);
       assert.equal(semantic.rawOwner.counts.scopeSemanticPrefixedOwners, 2);
       assert.equal(semantic.capped.counts.scopeSemanticCapped, 1);
       assert.equal(semantic.failed.counts.scopeSemanticCapped, 1);
     }
     const facts = `(()=>{
-            const snapshot=InstagramProbe.snapshot(),media=JSON.parse(InstagramProbe.transportMedia('LoadingFixtureOne',${JSON.stringify(selected)},false,null,true));
+            const snapshot=InstagramProbe.snapshot(),media=JSON.parse(InstagramProbe.transportMedia('LoadingFixtureOne',${JSON.stringify(selected)},true));
             const proof=window.preparationProof,row=document.querySelector('.authorRow').getBoundingClientRect();
             return {y:scrollY,viewport:innerHeight,layoutViewport:document.documentElement.clientHeight,rowTop:Math.round(row.top),rowBottom:Math.round(row.bottom),candidateCount:snapshot.media.length,splitAccepted:snapshot.diagnostics.scopeSplitAccepted,kind:media.kind,reason:media.reason||'none',diagnosticReason:media.diagnostic?.reason||'none',next:media.next===true,proofSame:document===proof.document&&document.querySelector('.card')===proof.card&&document.querySelector('.authorRow')===proof.row&&document.querySelector('.authorRow a')===proof.name&&document.querySelector('#desktopPhoto')===proof.photo&&proof.photo.currentSrc===proof.source,scrolls:window.preparationScrolls,clicks:window.desktopClicks};
           })()`;
@@ -281,7 +265,7 @@ export async function splitNext(world) {
     assert.equal(observed.before.candidateCount, scenario.name === 'split-feasible' ? 0 : 1);
     assert.equal(observed.before.reason, 'carousel_control_not_visible');
     observed.acknowledgement = await invoke('evaluate', {
-      script: `InstagramProbe.transportPrepareMedia('LoadingFixtureOne',${JSON.stringify(selected)},false,null)`,
+      script: `InstagramProbe.transportPrepareMedia('LoadingFixtureOne',${JSON.stringify(selected)})`,
     });
     observed.after = JSON.parse(await invoke('evaluate', { script: facts }));
     assert.equal(observed.acknowledgement, scenario.expected);

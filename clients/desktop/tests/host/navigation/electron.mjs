@@ -254,7 +254,6 @@ async function electronCase({ app, BrowserWindow, protocol, session }) {
       }
     };
     world.desktopVariant = caseName === 'shared-canonical' ? 'twoAuthors:canonical' : 'carousel';
-    world.summaryVariant = caseName === summaryCase ? 'delayed' : 'valid';
     world.redirectDirectPost = false;
     world.redirectDirectRoute = null;
     world.directResponse429 = false;

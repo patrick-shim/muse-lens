@@ -63,11 +63,12 @@ impl Runner {
             Err(error) => Err(error),
         }
     }
+    /// False: the server does not take this word about the post.
     pub(super) async fn record_ownership_skip(
         &self,
         work: &Work<'_>,
         shortcode: &str,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         let mut body = lease_body(work.job);
         body["stage"] = json!("ownership");
         body["reason"] = json!("ownership_unverified");
@@ -94,17 +95,19 @@ impl Runner {
             )
             .await;
         match told {
-            // It is out already.
-            Err(refused) if refused.is_refused_post() => return Ok(()),
+            Err(refused) if refused.is_refused_post() || refused.kind == Kind::Conflict => {
+                return Ok(false);
+            }
             told => told?,
         }
         self.pipe
             .news(
                 News::PostOfOthers,
                 None,
-                "Skipped one post because ownership could not be verified.",
+                "Left out one post of somebody else. It is not opened again.",
                 false,
             )
-            .await
+            .await?;
+        Ok(true)
     }
 }

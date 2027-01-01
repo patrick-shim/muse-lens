@@ -227,55 +227,6 @@ async fn request_pacing_refreshes_scroll_baseline_without_inventing_movement_or_
 }
 
 #[tokio::test]
-async fn request_pacing_longer_than_short_ownership_budget_still_requires_fresh_exact_entry() {
-    let mut path = "/fixture_profile/";
-    let driver = Driver::new(move |request| {
-        let script = request["args"]["script"].as_str().unwrap_or("");
-        if script == *scripts::STATUS {
-            return Some(Reply::json(status(path)));
-        }
-        if script == scripts::profile_ownership_health(PROFILE).unwrap() {
-            return Some(Reply::text("ready"));
-        }
-        if script == scripts::grid(PROFILE).unwrap() {
-            let mut value = grid(0.0);
-            value["links"] = json!(["https://www.instagram.com/p/Target/"]);
-            value["observations"] = json!([{"url":"https://www.instagram.com/p/Target/","owner":PROFILE,"ownership":"exact_profile_grid","pin_state":"unpinned","position":1}]);
-            value["postObservationCount"] = json!(1);
-            return Some(Reply::json(value));
-        }
-        if script == scripts::anchor(PROFILE, "Target", false).unwrap() {
-            return Some(Reply::text("found"));
-        }
-        if script == scripts::verified_anchor(PROFILE, "Target").unwrap() {
-            path = "/p/Target/";
-            return Some(Reply::text("clicked"));
-        }
-        None
-    });
-    let mut configured = settings();
-    configured.action_pacing = crate::pace::pacing::ActionPacing::fixed(Duration::from_millis(600));
-    let mut browser = Browser::begin(driver.pipe.clone(), configured, Cancellation::default())
-        .await
-        .unwrap();
-    assert_eq!(
-        browser
-            .short_profile_ownership_check_with_budget("Target", true, Duration::from_millis(500))
-            .await
-            .unwrap(),
-        ShortProfileCheck::Entered
-    );
-    assert_eq!(browser.proven_shortcode(), Some("Target"));
-    assert!(browser.pacing_elapsed() >= Duration::from_millis(1200));
-    assert_eq!(driver.count_op("navigate"), 1);
-    assert_eq!(
-        driver.count_script(&scripts::verified_anchor(PROFILE, "Target").unwrap()),
-        1
-    );
-    browser.close().await.unwrap();
-}
-
-#[tokio::test]
 async fn request_pacing_never_replays_unknown_worklist_navigation() {
     let driver = Driver::new(|request| {
         if request["op"] == "navigate" {

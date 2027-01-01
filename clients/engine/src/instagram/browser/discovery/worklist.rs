@@ -173,7 +173,6 @@ pub(super) async fn read_worklist(
     let (scope_total, history_terminal, coverage_closed, unresolved_count, _, _) =
         counts.ok_or_else(|| Error::new(Kind::Protocol))?;
     let mut shortcodes = Vec::new();
-    let mut ownership_skip_candidates = Vec::new();
     let mut membership_skip_candidates = Vec::new();
     let mut ownership_skipped = Vec::new();
     let mut acquisition_skipped = Vec::new();
@@ -196,14 +195,10 @@ pub(super) async fn read_worklist(
             shortcodes.push(post.shortcode);
         } else if reached_end {
             membership_skip_candidates.push(post.shortcode);
-        } else if post.ownership_skip_eligible == Some(true) && coverage_closed {
-            // Before the end of the list a later read may still verify the post.
-            ownership_skip_candidates.push(post.shortcode);
         }
     }
     Ok(Discovery {
         shortcodes,
-        ownership_skip_candidates,
         membership_skip_candidates,
         ownership_skipped,
         acquisition_skipped,

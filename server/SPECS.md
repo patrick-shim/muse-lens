@@ -291,8 +291,9 @@ both directions. Every save still checks the file itself afterwards.
 - When the platform no longer has the post, record that and do not open it again in every run.
   A full pass that the owner starts tries once more, and so do the next runs when the owner
   asks for the post. A post that was never proven to belong to the profile is not opened
-  again. A post outside the date range
-  waits until the range includes it. A video is no reason: a post is finished once its photos are.
+  again. Neither is one of somebody else, and the owner cannot ask for it or for a photo
+  of it. A post outside the date range waits until the range includes it. A video is no
+  reason: a post is finished once its photos are.
 - The owner sees these posts, the reason and when each is opened again, and can ask for
   them, on the command line of the server and of the app. One query on the server decides
   for every computer.
@@ -1112,16 +1113,25 @@ yet, the app reads the list instead of giving the job back. Opening a profile an
 have limits of their own, and no limit changes. The posts wait for their limit afterwards.
 After a 429 or during a rest nothing goes on in this way.
 
-Supporting clients use remembered ownership skips by default. For an exact
-registered profile/post identity, accept a fenced idempotent skip only after
-the client verifies a healthy signed-in exact post and a short guarded check
-leaves ownership unverified. Keep the original membership evidence and use an
-explicit terminal disposition for that job. Retain the profile/post skip
-across jobs, preserve accepted data, and never create or alter a source
-closure, asset, receipt or archive record for a skip. Keep temporary browser,
+A post whose author is not the owner of the profile is thrown away. The author is the
+first name in the header of the post: when that is the profile, the post is taken whoever
+else is named, and when the profile only comes after another name, it is not. The client may
+say so only with the proof that it needs for a post of the profile: a healthy signed-in exact
+post with one author row, whose own timed permalink gives one instant under the same name,
+read twice. It does not look for such a post in the list of the profile. A page that is not
+whole, contradicts itself or names nobody leaves the author unread, and that post is opened
+again later like any other that failed. When the first posts of a job are all of somebody
+else and none names the profile, the owner is asked whether the profile has another name now,
+and none of them is thrown away before the answer.
+
+Supporting clients use remembered ownership skips for this by default. Accept a fenced
+idempotent skip for an exact registered profile/post identity that is not finished in its
+job, also when photos of it are stored. Accepted work has to settle first. Keep the original
+membership evidence and use an explicit terminal disposition for that job. Retain the
+profile/post skip across jobs, also beside stored photos, which stay as they are. Never create
+or alter a source closure, asset, receipt or archive record for a skip. Keep temporary browser,
 login, rate-limit, loading, route and ambiguous mutation failures retryable.
-An exact unresolved candidate can be checked for a skip without acquisition
-authority. Unobserved identities and incomplete traversal remain unresolved.
+Unobserved identities and incomplete traversal remain unresolved.
 Exclude ownership skips from eligible-set proof and committed anchors. Report
 skips separately from acquired and historical work and preserve old wire
 responses for clients that have not opted in.
@@ -1272,12 +1282,10 @@ bounded incomplete-media or carousel attempts. Generic command timeouts require
 readiness classification before they establish a post-specific failure.
 
 The existing `navigation/navigation_failed` acquisition skip is also valid
-when a fresh healthy exact verified post lacks independent ownership, the
-ordinary ownership skip is ineligible, and a bounded exact profile-link
+when the author of a fresh exact verified post cannot be read, the guarded
+membership probe finds the post unavailable, and a bounded exact profile-link
 search with one acknowledged fresh reload establishes stable bottom and an
-absent exact link. When the owner layout is unavailable, the guarded
-membership probe may supply positive fresh exact-post metadata instead.
-Possible collaborators and ambiguous or temporary
+absent exact link. Ambiguous or temporary
 navigation failures stay retryable. Keep the existing fenced skip and
 publication settlement guards and preserve any prior source history.
 

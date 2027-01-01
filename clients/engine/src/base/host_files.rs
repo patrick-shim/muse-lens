@@ -15,7 +15,6 @@ pub const BROWSER_PROBE: &str = concat!(
     include_str!("../../../shared/Browser/probe/61-ownership.js"),
     include_str!("../../../shared/Browser/probe/62-membership.js"),
     include_str!("../../../shared/Browser/probe/70-reveal.js"),
-    include_str!("../../../shared/Browser/probe/80-collaborators.js"),
     include_str!("../../../shared/Browser/probe/81-publication.js"),
     include_str!("../../../shared/Browser/probe/99-end.js"),
 );

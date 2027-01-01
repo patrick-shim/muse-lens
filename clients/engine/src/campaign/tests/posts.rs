@@ -43,7 +43,6 @@ async fn finite_scope_open_coverage_cannot_seal_even_after_verified_work() {
     .unwrap();
     let discovered = discovery::Discovery {
         shortcodes: vec!["Verified".into()],
-        ownership_skip_candidates: Vec::new(),
         membership_skip_candidates: Vec::new(),
         ownership_skipped: Vec::new(),
         acquisition_skipped: Vec::new(),
@@ -552,7 +551,6 @@ async fn membership_ignores_visit_missing_registered_members_and_close_all_433_w
         .unwrap();
     let mut discovered = discovery::Discovery {
         shortcodes: accepted.clone(),
-        ownership_skip_candidates: Vec::new(),
         membership_skip_candidates: codes.clone(),
         ownership_skipped: Vec::new(),
         acquisition_skipped: earlier.to_vec(),
@@ -850,6 +848,8 @@ async fn acquisition_skips_continue_past_six_media_failures_and_close_the_origin
                                 Ok(json!({"kind":"loading","reason":"native_media_unavailable","diagnostic":{"stage":"active_scope","reason":"media_not_ready"}}).to_string())
                             } else if script == scripts::prepare_media(PROFILE, code).unwrap() {
                                 Ok("missing".into())
+                            } else if script == scripts::ownership_check(PROFILE, code).unwrap() {
+                                Ok("unavailable".into())
                             } else {
                                 panic!(
                                     "Unexpected browser action while checking unavailable media"
@@ -900,7 +900,6 @@ async fn acquisition_skips_continue_past_six_media_failures_and_close_the_origin
         .unwrap();
     let mut discovered = discovery::Discovery {
         shortcodes: codes.clone(),
-        ownership_skip_candidates: Vec::new(),
         membership_skip_candidates: Vec::new(),
         ownership_skipped: Vec::new(),
         acquisition_skipped: Vec::new(),

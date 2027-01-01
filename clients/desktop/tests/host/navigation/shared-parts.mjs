@@ -3,6 +3,20 @@ import assert from 'node:assert/strict';
 import { readProbe } from '../../../../shared/Browser/read-probe.mjs';
 import { post, until } from './fixtures.mjs';
 
+/** Asks whose the open post is, for one profile. It can only be told to somebody who is signed in. */
+export const whoseOn = (invoke, shortcode) => (selected, { signedIn = true, meanwhile = '' } = {}) =>
+  invoke('evaluate', {
+    script: `(async()=>{
+            const inbox=document.createElement('a');
+            inbox.href='/direct/inbox/';inbox.textContent='Messages';
+            inbox.style.cssText='position:fixed;top:0;left:0;display:block;width:72px;height:24px';
+            if(${signedIn})document.body.append(inbox);
+            setTimeout(()=>{${meanwhile}},100);
+            try{return await InstagramProbe.transportOwnershipCheck(${JSON.stringify(shortcode)},${JSON.stringify(selected)})}
+            finally{inbox.remove()}
+          })()`,
+  }, 3);
+
 export async function sharedParts(world) {
   const { invoke, result } = world;
   const probe = readProbe();
@@ -17,16 +31,6 @@ export async function sharedParts(world) {
       'shared fixture decode',
     );
   await decoded();
-  // Existing Rust/semantic capture evidence owns acquisition/lifetime of
-  // this private capability. This case isolates fresh canonical use.
-  const association = {
-    v: 1,
-    profile: 'loading_fixture',
-    shortcode: 'LoadingFixtureOne',
-    original_author: 'fixture_original',
-    published_at_utc: '2026-01-01T00:00:00.000Z',
-  };
-  result.associationProvided = true;
   const reloadShared = async (variant) => {
     world.desktopVariant = variant;
     assert.equal(await invoke('reload', { url: post }, 3), 'reload_scheduled');
@@ -34,24 +38,20 @@ export async function sharedParts(world) {
     await invoke('evaluate', { script: `${probe}\ntrue` });
   };
   const shortcode = 'LoadingFixtureOne';
-  const probeArguments = (tuple, selected, code, allow) =>
-    [code, selected, allow, tuple].map((value) => JSON.stringify(value)).join(',');
-  const readPublication = async (selected, allow = false, tuple = null) =>
+  const probeArguments = (selected, code = shortcode) =>
+    [code, selected].map((value) => JSON.stringify(value)).join(',');
+  const readPublication = async (selected) =>
     JSON.parse(
       await invoke('evaluate', {
-        script: `${probe}\nwindow.InstagramProbe.transportPublication(${probeArguments(tuple, selected, shortcode, allow)});`,
+        script: `${probe}\nwindow.InstagramProbe.transportPublication(${probeArguments(selected)});`,
       }),
     );
-  const mediaFacts = async (
-    tuple = association,
-    selected = 'loading_fixture',
-    code = shortcode,
-    allow = true,
-  ) =>
+  const whose = whoseOn(invoke, shortcode);
+  const mediaFacts = async (selected = 'fixture_original', code = shortcode) =>
     JSON.parse(
       await invoke('evaluate', {
         script: `(()=>{
-            const media=JSON.parse(InstagramProbe.transportMedia(${probeArguments(tuple, selected, code, allow)},true));
+            const media=JSON.parse(InstagramProbe.transportMedia(${probeArguments(selected, code)},true));
             const row=document.querySelector('.authorRow');
             return {kind:media.kind,reason:media.reason||'none',diagnostic:media.diagnostic?.reason||'none',next:media.next===true,
               selectedOwnerOnly:Array.isArray(media.owners)&&media.owners.length===1&&media.owners[0]===${JSON.stringify(selected)},
@@ -73,20 +73,19 @@ export async function sharedParts(world) {
               })()`,
       }),
     );
-  const advanceShared = async (tuple, selected, allow = true) => {
-    const args = probeArguments(tuple, selected, shortcode, allow);
-    const nextArgs = [shortcode, selected].map((value) => JSON.stringify(value)).join(',');
+  const advanceShared = async (selected = 'fixture_original') => {
+    const args = probeArguments(selected);
     const next = await invoke('evaluate', {
       script: `(()=>{
               const media=JSON.parse(InstagramProbe.transportMedia(${args}));
               window.sharedFirstSource=media.url;
-              return InstagramProbe.transportNext(${nextArgs},media.signature,${String(allow)},${JSON.stringify(tuple)});
+              return InstagramProbe.transportNext(${args},media.signature);
             })()`,
     });
     assert.equal(next, 'clicked');
     await until(
       async () => {
-        const facts = await mediaFacts(tuple, selected);
+        const facts = await mediaFacts(selected);
         return facts.kind === 'photo' && facts.next === false && facts.selectedOwnerOnly;
       },
       1500,
@@ -111,7 +110,6 @@ export async function sharedParts(world) {
     return { next, final };
   };
   return {
-    reloadShared, mediaFacts, readPublication, association, advanceShared, manualFacts, shortcode,
-    probeArguments, probe,
+    reloadShared, mediaFacts, readPublication, advanceShared, manualFacts, whose, shortcode, probeArguments,
   };
 }

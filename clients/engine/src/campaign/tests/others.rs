@@ -33,6 +33,10 @@ struct Server {
     /// In the order in which the app opens them, from the oldest on.
     codes: Vec<&'static str>,
     sealed: Vec<String>,
+    /// Those that the app said to be of somebody else.
+    thrown_away: Vec<String>,
+    /// A server of before takes no such word about a post with photos.
+    refuses: bool,
     /// The post of which a photo is on its way.
     current: String,
     identity: Option<ByteIdentity>,
@@ -106,11 +110,15 @@ impl Server {
                     if self.sealed.iter().any(|sealed| sealed == code) {
                         post["finished"] = json!(true);
                     }
+                    if self.thrown_away.iter().any(|other| other == code) {
+                        post["ownership_skipped"] = json!(true);
+                    }
                     post
                 });
                 json!({"job_id":self.job.job_id,"run_id":self.job.run_id,
                     "fence_generation":self.job.fence_generation,"scope_total":shown.len(),
-                    "history_terminal_count":0,"ownership_skipped_count":0,"acquisition_skipped_count":0,
+                    "history_terminal_count":0,"ownership_skipped_count":self.thrown_away.len(),
+                    "acquisition_skipped_count":0,
                     "coverage_closed":self.closed,"unresolved_count":0,
                     "next_after_post_id":null,"posts":posts.collect::<Vec<_>>()})
             }
@@ -157,6 +165,17 @@ impl Server {
             "seal" => {
                 self.sealed.push(self.current.clone());
                 json!({"post_id":post,"shortcode":self.current,"expected_assets":1})
+            }
+            "defer" if body["stage"] == "ownership" => {
+                assert_eq!(body["reason"], "ownership_unverified");
+                if self.refuses {
+                    return Reply::Json(
+                        409,
+                        json!({"code":"conflict","message":"Fixture refusal."}),
+                    );
+                }
+                self.thrown_away.push(self.current.clone());
+                json!({"post_id":post,"shortcode":self.current,"state":"ownership_skipped"})
             }
             "defer" => json!({"post_id":post,"shortcode":self.current,"state":"deferred_error"}),
             "fail" => {
@@ -222,7 +241,8 @@ fn answer(servers: &[Mutex<Server>], asked: &Observation) -> Reply {
     }
 }
 
-/// Instagram. The posts of somebody else have a name that begins with `Other`, and the photo of a
+/// Instagram. The posts of somebody else have a name that begins with `Other`, or with `Co` when the
+/// profile is named beside them. With `Unread` only the photo names somebody else. The photo of a
 /// post that begins with `Broken` is answered with 503. One that begins with `Foreign` is shown in
 /// another language, and `Unclear` asks to try again later until the page is a new one. A profile that
 /// shows its list shows its posts as its own, whoever has the name now.
@@ -234,17 +254,20 @@ fn page(request: &Value, path: &mut String, lists: &[(String, Vec<&str>)]) -> St
     let of_post = |name: &str| {
         is(scripts::worklist_media(name, code))
             || is(scripts::media(name, code))
-            || is(scripts::publication(name, code))
+            || is(scripts::publication(name, code, false))
+            || is(scripts::ownership_check(name, code))
     };
     let (profile, posts) = lists
         .iter()
         .find(|(name, _)| of_post(name) || path.trim_matches('/') == name.as_str())
         .unwrap_or(&lists[0]);
-    let owner = if code.starts_with("Other") {
-        "sample.other"
-    } else {
-        profile
-    };
+    let of_others = [
+        ("Other", "other_author"),
+        ("Co", "co_author"),
+        ("Unread", "unavailable"),
+    ];
+    let other = of_others.iter().find(|(name, _)| code.starts_with(name));
+    let owner = other.map_or(profile.as_str(), |_| "sample.other");
     match request["op"].as_str().unwrap() {
         "begin" => "ready".into(),
         "close" => "closed".into(),
@@ -308,11 +331,12 @@ fn page(request: &Value, path: &mut String, lists: &[(String, Vec<&str>)]) -> St
             crate::pace::permits::tests::spend();
             "bottom".into()
         }
-        "evaluate" if is(scripts::publication(profile, code)) => {
+        "evaluate" if is(scripts::publication(profile, code, false)) => {
             json!({"kind":"publication","owners":[owner],"candidates":[
                 {"source":"permalink_time","timestamp":"2026-10-01T01:00:00Z"}]})
             .to_string()
         }
+        "evaluate" if is(scripts::ownership_check(profile, code)) => other.unwrap().1.into(),
         "evaluate" if script == "navigator.userAgent" => "fixture-agent".into(),
         "evaluate" if script.contains("responseStatus") => "200".into(),
         other => panic!("unexpected {other}: {}", &script[..script.len().min(300)]),
@@ -361,6 +385,8 @@ impl World {
                 garbled: None,
                 codes: codes.to_vec(),
                 sealed: Vec::new(),
+                thrown_away: Vec::new(),
+                refuses: false,
                 current: String::new(),
                 identity: None,
                 state: "queued",
@@ -483,21 +509,64 @@ const TAKEN: [&str; 8] = [
 ];
 
 #[tokio::test]
-async fn a_verified_post_that_opens_as_another_accounts_is_passed_over_alone() {
-    let world = World::new(&["OtherPost", "FirstPost", "SecondPost"]);
-    let (done, downloads) = world.runs().await;
-    let error = done.unwrap_err();
-    // One is left for later. The owner is asked nothing.
-    assert_eq!(error.kind, Kind::IncompleteWork, "{error}");
-    assert_eq!(downloads, 2);
-    let server = world.server(0);
-    assert_eq!(server.sealed, ["FirstPost", "SecondPost"]);
-    for own in ["FirstPost", "SecondPost"] {
-        assert_eq!(server.asked_of(own), TAKEN);
+async fn a_post_of_somebody_else_is_thrown_away_and_the_rest_is_taken() {
+    for other in ["OtherPost", "CoPost"] {
+        let world = World::new(&[other, "FirstPost", "SecondPost"]);
+        let (done, downloads) = world.runs().await;
+        // Nothing is left for later, and the owner is asked nothing.
+        done.unwrap();
+        assert_eq!(downloads, 2);
+        let server = world.server(0);
+        assert_eq!(server.sealed, ["FirstPost", "SecondPost"]);
+        for own in ["FirstPost", "SecondPost"] {
+            assert_eq!(server.asked_of(own), TAKEN);
+        }
+        // Not even its date was told.
+        assert_eq!(server.asked_of(other), ["resume", "defer"]);
+        assert_eq!(server.thrown_away, [other]);
+        assert!(server.reasons.is_empty());
     }
-    // Not even its date was told.
-    assert_eq!(server.asked_of("OtherPost"), ["resume", "defer"]);
-    assert_eq!(server.reasons, ["deferred_acquisition_errors"]);
+}
+
+#[tokio::test]
+async fn a_post_whose_author_was_not_read_waits_and_is_opened_again() {
+    let world = World::new(&["UnreadPost", "FirstPost"]);
+    for _ in 0..2 {
+        let (done, _) = world.runs().await;
+        let error = done.unwrap_err();
+        assert_eq!(error.kind, Kind::IncompleteWork, "{error}");
+        let mut server = world.server(0);
+        assert_eq!(server.sealed, ["FirstPost"]);
+        assert!(server.thrown_away.is_empty());
+        assert_eq!(server.asked_of("UnreadPost"), ["resume", "defer"]);
+        assert_eq!(server.reasons, ["deferred_acquisition_errors"]);
+        server.asks.clear();
+        server.reasons.clear();
+    }
+}
+
+/// Such a server wants no photo of the post left behind. The post waits, as it did before.
+#[tokio::test]
+async fn a_server_that_does_not_throw_a_post_away_has_it_left_for_later() {
+    let world = World::new(&["FirstPost", "OtherPost"]);
+    world.server(0).refuses = true;
+    let (done, _) = world.runs().await;
+    let error = done.unwrap_err();
+    assert_eq!(error.kind, Kind::IncompleteWork, "{error}");
+    let server = world.server(0);
+    assert_eq!(server.sealed, ["FirstPost"]);
+    assert_eq!(server.asked_of("OtherPost"), ["resume", "defer", "defer"]);
+}
+
+/// The profile is named beside each author, so it still has its name.
+#[tokio::test]
+async fn posts_that_name_the_profile_beside_another_author_ask_the_owner_nothing() {
+    let others = ["CoOne", "CoTwo", "CoThree"];
+    let world = World::new(&others);
+    let (done, downloads) = world.runs().await;
+    done.unwrap();
+    assert_eq!(downloads, 0);
+    assert_eq!(world.server(0).thrown_away, others);
 }
 
 #[tokio::test]
@@ -562,14 +631,11 @@ async fn three_verified_posts_that_open_as_another_accounts_stop_the_run_for_the
     {
         let mut server = world.server(0);
         assert!(server.sealed.is_empty());
-        let told = others.map(|other| server.asked_of(other));
-        assert_eq!(
-            told,
-            [
-                vec!["resume", "defer"],
-                vec!["resume", "defer"],
-                vec!["resume"]
-            ]
+        // They may all be of the profile under its new name, so none is thrown away.
+        assert!(
+            others
+                .iter()
+                .all(|other| server.asked_of(other) == ["resume"])
         );
         // It is stopped there, and the next post is not opened.
         assert!(server.asked_of("OwnPost").is_empty());
@@ -585,11 +651,11 @@ async fn three_verified_posts_that_open_as_another_accounts_stop_the_run_for_the
     // The owner answers. It is not asked again, and still nothing is taken of them.
     world.same_person(PROFILE);
     let (done, downloads) = world.runs().await;
-    let error = done.unwrap_err();
-    assert_eq!(error.kind, Kind::IncompleteWork, "{error}");
+    done.unwrap();
     assert_eq!(downloads, 1);
     let server = world.server(0);
     assert_eq!(server.sealed, ["OwnPost"]);
+    assert_eq!(server.thrown_away, others);
     for other in others {
         assert_eq!(server.asked_of(other), ["resume", "defer"]);
     }
