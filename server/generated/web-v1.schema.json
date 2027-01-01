@@ -867,6 +867,24 @@
       ],
       "type": "object"
     },
+    "ChangeRota": {
+      "additionalProperties": false,
+      "description": "`POST /web/v1/rota`, as the administrator asks it. The same once more changes nothing.",
+      "properties": {
+        "change": {
+          "$ref": "#/$defs/RotaChange"
+        },
+        "request_id": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "change"
+      ],
+      "type": "object"
+    },
     "ChangeSpeed": {
       "additionalProperties": false,
       "description": "`POST /web/v1/speed`, as the administrator asks it.",
@@ -5081,6 +5099,259 @@
       "required": [
         "from",
         "to"
+      ],
+      "type": "object"
+    },
+    "RotaAfter": {
+      "additionalProperties": false,
+      "description": "Of which turn the app tells something.",
+      "properties": {
+        "became": {
+          "$ref": "#/$defs/RotaBecame"
+        },
+        "turn": {
+          "description": "`RotaTurn.number` as the server told it. Another turn than the present one changes\nnothing, so the same question twice gets the same answer.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "turn",
+        "became"
+      ],
+      "type": "object"
+    },
+    "RotaAsk": {
+      "additionalProperties": false,
+      "description": "`POST /api/v1/rota/next`: what this computer collects from now. That a job ended or the long\nrest began the server knows by itself, so an app says only what the server cannot know.",
+      "properties": {
+        "after": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RotaAfter"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "RotaBecame": {
+      "description": "What became of a turn that neither a job nor a rest ended.",
+      "oneOf": [
+        {
+          "const": "unavailable",
+          "description": "The profile cannot be had: it is private, gone or replaced. Its turn is over.",
+          "type": "string"
+        },
+        {
+          "const": "lists",
+          "description": "The run ended in a wait for lists only. The profile comes again behind the others of\nthese five, and stays where it is when it is the only one left.",
+          "type": "string"
+        }
+      ]
+    },
+    "RotaChange": {
+      "additionalProperties": false,
+      "properties": {
+        "on": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "on"
+      ],
+      "type": "object"
+    },
+    "RotaComputer": {
+      "description": "What one computer has.",
+      "properties": {
+        "asked": {
+          "description": "When it asked for its next profile last.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "computer": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "five": {
+          "items": {
+            "$ref": "#/$defs/RotaProfile"
+          },
+          "type": "array"
+        },
+        "last": {
+          "default": [],
+          "description": "The names of the five before these, which the next five leave out.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "silent": {
+          "description": "It did not ask for three days, so others may be given its profiles.",
+          "type": "boolean"
+        },
+        "turn": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RotaTurn"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "computer",
+        "name",
+        "asked",
+        "silent",
+        "five",
+        "last"
+      ],
+      "type": "object"
+    },
+    "RotaNext": {
+      "description": "The answer to `POST /api/v1/rota/next`.",
+      "properties": {
+        "five": {
+          "default": [],
+          "description": "The profiles of this computer, in the order of their turns.",
+          "items": {
+            "$ref": "#/$defs/RotaProfile"
+          },
+          "type": "array"
+        },
+        "now": {
+          "description": "The clock of the server.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "on": {
+          "description": "Off: the server draws nothing, and the app collects as before.",
+          "type": "boolean"
+        },
+        "turn": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RotaTurn"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Nothing while it is on: no profile is free for this computer now. It asks again later."
+        }
+      },
+      "required": [
+        "on",
+        "now",
+        "five"
+      ],
+      "type": "object"
+    },
+    "RotaProfile": {
+      "properties": {
+        "had": {
+          "description": "Its turn in these five is over.",
+          "type": "boolean"
+        },
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "username": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "username",
+        "had"
+      ],
+      "type": "object"
+    },
+    "RotaState": {
+      "description": "`GET /web/v1/rota`, and the answer to its change.",
+      "properties": {
+        "computers": {
+          "items": {
+            "$ref": "#/$defs/RotaComputer"
+          },
+          "type": "array"
+        },
+        "most": {
+          "description": "So many profiles one computer gets at a time.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "now": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "on": {
+          "type": "boolean"
+        },
+        "profiles": {
+          "description": "So many registered profiles are on.",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "since": {
+          "description": "When it was turned on or off last, if ever.",
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "on",
+        "now",
+        "most",
+        "profiles",
+        "computers"
+      ],
+      "type": "object"
+    },
+    "RotaTurn": {
+      "description": "The profile that a computer is at.",
+      "properties": {
+        "number": {
+          "description": "Counted for each computer from 1 on. The same number: the same turn goes on.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "profile": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "since": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "profile",
+        "username",
+        "since"
       ],
       "type": "object"
     },

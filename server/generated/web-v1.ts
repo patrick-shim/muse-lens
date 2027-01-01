@@ -264,6 +264,12 @@ export interface ChangePhotoChoice {
   request_id: string;
 }
 
+/** `POST /web/v1/rota`, as the administrator asks it. The same once more changes nothing. */
+export interface ChangeRota {
+  change: RotaChange;
+  request_id: string;
+}
+
 /** `POST /web/v1/speed`, as the administrator asks it. */
 export interface ChangeSpeed {
   change: SpeedChange;
@@ -1466,6 +1472,86 @@ export interface RegisterStorage {
 export interface RenamedFolder {
   from: string;
   to: string;
+}
+
+/** Of which turn the app tells something. */
+export interface RotaAfter {
+  became: RotaBecame;
+  /**
+   * `RotaTurn.number` as the server told it. Another turn than the present one changes
+   * nothing, so the same question twice gets the same answer.
+   */
+  turn: number;
+}
+
+/**
+ * `POST /api/v1/rota/next`: what this computer collects from now. That a job ended or the long
+ * rest began the server knows by itself, so an app says only what the server cannot know.
+ */
+export interface RotaAsk {
+  after?: RotaAfter | null;
+}
+
+/** What became of a turn that neither a job nor a rest ended. */
+export type RotaBecame = "unavailable" | "lists";
+
+export interface RotaChange {
+  on: boolean;
+}
+
+/** What one computer has. */
+export interface RotaComputer {
+  /** When it asked for its next profile last. */
+  asked: string;
+  computer: string;
+  five: RotaProfile[];
+  /** The names of the five before these, which the next five leave out. */
+  last: string[];
+  name: string;
+  /** It did not ask for three days, so others may be given its profiles. */
+  silent: boolean;
+  turn?: RotaTurn | null;
+}
+
+/** The answer to `POST /api/v1/rota/next`. */
+export interface RotaNext {
+  /** The profiles of this computer, in the order of their turns. */
+  five: RotaProfile[];
+  /** The clock of the server. */
+  now: string;
+  /** Off: the server draws nothing, and the app collects as before. */
+  on: boolean;
+  /** Nothing while it is on: no profile is free for this computer now. It asks again later. */
+  turn?: RotaTurn | null;
+}
+
+export interface RotaProfile {
+  /** Its turn in these five is over. */
+  had: boolean;
+  id: number;
+  username: string;
+}
+
+/** `GET /web/v1/rota`, and the answer to its change. */
+export interface RotaState {
+  computers: RotaComputer[];
+  /** So many profiles one computer gets at a time. */
+  most: number;
+  now: string;
+  on: boolean;
+  /** So many registered profiles are on. */
+  profiles: number;
+  /** When it was turned on or off last, if ever. */
+  since?: string | null;
+}
+
+/** The profile that a computer is at. */
+export interface RotaTurn {
+  /** Counted for each computer from 1 on. The same number: the same turn goes on. */
+  number: number;
+  profile: number;
+  since: string;
+  username: string;
 }
 
 /** `POST /web/v1/archive-check/run`. One that waits already is not asked for again. */

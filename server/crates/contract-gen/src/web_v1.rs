@@ -35,6 +35,7 @@ use muselens_core::contracts::orders::{OrderComputer, SayState, StateHeard};
 use muselens_core::contracts::password::{PasswordChange, PasswordChanged};
 use muselens_core::contracts::phones::{PhoneAdd, PhoneChange, Phones};
 use muselens_core::contracts::records_check::RecordsCheck;
+use muselens_core::contracts::rota::{ChangeRota, RotaAsk, RotaNext, RotaState};
 use muselens_core::contracts::updates::{AgreeToUpdate, AppUpdates, ServerUpdate};
 use muselens_core::contracts::web::{
     CaptionCounts, ChangePhotoChoice, ChangeSpeed, ComputersNow, ErrorBody, Event, FacePictures,
@@ -93,6 +94,10 @@ pub fn registry() -> Registry {
     registry.request::<ChosenPassed>();
     registry.request::<ChosenNow>();
     registry.request::<ChosenLeft>();
+    registry.request::<RotaAsk>();
+    registry.response::<RotaNext>();
+    registry.response::<RotaState>();
+    registry.request::<ChangeRota>();
     registry.response::<CaptionComputers>();
     registry.response::<GalleryPage>();
     registry.request::<GalleryView>();
