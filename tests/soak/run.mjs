@@ -68,7 +68,8 @@ const lacks = (each) =>
   : each.fillsDisk && !small ? 'only with MUSELENS_TEST_BASE on a disk of less than 4 GiB, which is filled up'
   : each.updates && !values['next-image'] ? 'only with --next-image'
   : undefined;
-const scenarios = asked.filter((each) => !lacks(each));
+// Those that need profiles without posts come first, and only once.
+const scenarios = asked.filter((each) => !lacks(each)).sort((a, b) => Number(!!b.fresh) - Number(!!a.fresh));
 const left = asked.filter(lacks).map((each) => `${each.name}: ${lacks(each)}`).join('. ');
 if (left && values.scenarios) throw new Error(left);
 if (values.hours && !(Number(values.hours) > 0 && values.report)) throw new Error('--hours needs a number of hours, and --report the folder for its report');
@@ -144,7 +145,9 @@ try {
   const ends = began + Number(values.minutes) * 60_000;
   for (let round = 0; !stopping && (round < scenarios.length || Date.now() < ends); round++) {
     // Everything once in order, and then as it comes.
-    const scenario = scenarios[round < scenarios.length ? round : Math.floor(random() * scenarios.length)];
+    const again = scenarios.filter((each) => !each.fresh);
+    if (round >= scenarios.length && !again.length) break;
+    const scenario = round < scenarios.length ? scenarios[round] : again[Math.floor(random() * again.length)];
     const account = accounts[round % accounts.length];
     const other = accounts[(round + 1) % accounts.length];
     tell(`${round + 1}. ${scenario.name} with ${account}: ${scenario.title}`);

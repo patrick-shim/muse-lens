@@ -117,4 +117,5 @@ export async function run({ site, server, app, captions, accounts, account, othe
 
 It publishes new posts with `site.open(account, …)`, starts work, breaks something, mends it and
 lets the work end. The books are checked for it. What can be broken is in `world/`: a new kind of
-trouble is a method or a switch there, not code in the scenario.
+trouble is a method or a switch there, not code in the scenario. One with `export const fresh = true`
+needs profiles without posts: it comes before the others, and only once.
