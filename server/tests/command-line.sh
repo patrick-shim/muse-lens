@@ -131,6 +131,12 @@ ends 0 jobs cancel --all-waiting --yes; says '"cancelled":"'
 ends 0 jobs list; says '"jobs":[]'
 step 'jobs are read and ended'
 
+ends 0 rota; says '"on":false'
+ends 0 rota on; says '"on":true'; says '"computers":[]'
+ends 0 rota on; says '"on":true'
+ends 0 rota off; says '"on":false'
+step 'the drawing of profiles is shown and turned on and off'
+
 ends 0 computers code --label Test --minutes 5; says '"code":"http://home.invalid:8081#igenroll1.'
 code=$(grep -oE '"code":"[^"]+"' <<<"$answer" | cut -d'"' -f4)
 curl -fsS -o /dev/null -X POST -H 'Host: home.invalid:8081' -H 'Content-Type: application/json' \
