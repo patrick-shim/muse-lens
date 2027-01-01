@@ -54,8 +54,8 @@ impl LoginPace {
     pub(super) fn posts_while_developing(&self) -> [(i64, i64); 2] {
         POSTS.map(|(span, most)| (span, (most / self.factor).max(1)))
     }
-    pub(super) fn lists_while_developing(&self) -> [(i64, i64); 1] {
-        [(3_600, (LISTS_AN_HOUR / self.factor).max(1))]
+    pub(super) fn lists_while_developing(&self) -> (i64, i64) {
+        (3_600, (LISTS_AN_HOUR / self.factor).max(1))
     }
     /// For the screens.
     pub fn developing_state(&self) -> Option<DevelopingState> {
