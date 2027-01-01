@@ -485,6 +485,20 @@ fn it_is_turned_on_and_off_once() {
     assert!(rota.switch(false, 12) && !rota.on);
 }
 
+#[test]
+fn a_rest_while_nobody_drew_ends_no_turn() {
+    let (mut rota, mut facts) = (on(), facts(7));
+    rota.ask(MAC, &facts);
+    let (profile, had) = (rota.at(MAC).0, rota.ended.clone());
+    rota.switch(false, NOW + 1);
+    facts.rest = Some(NOW + 2);
+    facts.now = NOW + 3;
+    rota.switch(true, facts.now);
+    let step = rota.ask(MAC, &facts);
+    assert_eq!((step.ended, step.began), (None, true));
+    assert_eq!((rota.at(MAC).0, &rota.ended), (profile, &had));
+}
+
 /// Three computers for a month, and one more for a while. Every step is a question after a
 /// restart, every seventh is asked twice as after a lost answer. Profiles come and go, a computer
 /// is silent for days and another one is removed.

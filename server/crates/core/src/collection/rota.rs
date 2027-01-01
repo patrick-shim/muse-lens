@@ -168,6 +168,10 @@ impl Rota {
         let changed = self.on != on;
         if changed {
             (self.on, self.since) = (on, now);
+            // What happened while nobody drew ends no turn, and each has its turn from now.
+            self.computers
+                .values_mut()
+                .for_each(|five| five.turn = None);
         }
         changed
     }
