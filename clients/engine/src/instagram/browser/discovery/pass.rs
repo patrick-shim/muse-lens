@@ -93,7 +93,8 @@ impl<'a> Pass<'a> {
             open_again(browser).await?;
         }
         let reload = reading.full.then(Uuid::new_v4);
-        let first = begun.is_none();
+        // One that goes on has its posts from the server, and opened them before this.
+        let first = begun.is_none() && reading.job.resume_discovery.is_none();
         let Begun {
             observed,
             reported,
@@ -359,6 +360,10 @@ impl<'a> Pass<'a> {
         }
         let mut work = self.reading.worklist(false, false, Vec::new()).await?;
         if looked {
+            // Further down they are none to leave the list for once more.
+            if let Some(opened) = &mut self.opened {
+                opened.extend(work.shortcodes.iter().cloned());
+            }
             work.shown_total = shown as i64;
             publish_worklist(&work, &browser.pipe).await?;
             return Ok(Some(work));
@@ -389,8 +394,10 @@ impl<'a> Pass<'a> {
     /// To go on with this list after its posts so far.
     pub(super) fn left(mut self) -> Begun {
         self.observed.not_again = self.observed.by_code.keys().cloned().collect();
+        let mut opened = self.opened.take().unwrap_or_default();
+        opened.extend(self.observed.by_code.keys().cloned());
         Begun {
-            opened: self.observed.not_again.iter().cloned().collect(),
+            opened,
             observed: self.observed,
             reported: self.reported,
             sequence: self.sequence,

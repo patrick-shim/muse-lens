@@ -16,7 +16,10 @@ use crate::{
         progress::{AcquisitionSkip, Phase, Update},
     },
     base::error::{Error, Kind, Result},
-    pace::settings::{Settings, mutation},
+    pace::{
+        permits::Leaves,
+        settings::{Settings, mutation},
+    },
     records::journal::{Journal, envelope},
     server::{
         api::ApiClient,

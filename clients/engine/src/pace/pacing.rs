@@ -227,7 +227,7 @@ impl ActionPacing {
     pub(crate) async fn list_fits(
         &self,
         loads: i64,
-        leaves: bool,
+        leaves: super::permits::Leaves,
         cancel: &Cancellation,
     ) -> Result<bool> {
         let Some(shared) = &self.shared else {

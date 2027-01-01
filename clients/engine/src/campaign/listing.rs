@@ -83,10 +83,12 @@ fn sooner(list: Error, since: Instant, posts: Option<Error>) -> Error {
 }
 
 impl Runner {
-    /// The list was cut off for so long that the job would be given back. A visit that has nothing
-    /// else to do ends then, and the next one opens what is known of the same list.
-    fn leaves_for(job: &ClaimResponse, rest: &Error) -> bool {
+    /// The list was cut off for so long that the job would be given back. A visit that did
+    /// its part ends then, and the next one opens what is known of the same list. One that found
+    /// nothing to open waits, so that the list has its time.
+    fn leaves_for(job: &ClaimResponse, looked: &Looked, rest: &Error) -> bool {
         discovery::may_leave(job)
+            && !looked.posts.is_empty()
             && (rest.hold()).is_some_and(|hold| hold.seconds.is_none_or(is_long))
     }
     async fn tell_left(&self) -> Result<()> {
@@ -119,7 +121,7 @@ impl Runner {
             job,
             &self.journal,
             lease,
-            begun,
+            (begun, !looked.posts.is_empty()),
             &goes_on,
         )
         .await;
@@ -143,7 +145,7 @@ impl Runner {
             .iter()
             .all(|code| looked.posts.contains_key(code))
         {
-            if Self::leaves_for(job, &rest)
+            if Self::leaves_for(job, looked, &rest)
                 && let Some(left) = known.left_open()
             {
                 self.tell_left().await?;
@@ -165,7 +167,7 @@ impl Runner {
         {
             Err(posts) if is_limit(&posts) => Err(sooner(rest, since, Some(posts))),
             Err(error) if !error.is_of_these_posts() => Err(error),
-            Ok(()) if Self::leaves_for(job, &rest) => match known.left_open() {
+            Ok(()) if Self::leaves_for(job, looked, &rest) => match known.left_open() {
                 Some(left) => {
                     self.tell_left().await?;
                     Ok((left, None))
@@ -195,7 +197,16 @@ mod tests {
             job.head_sync.bootstrap_status = serde_json::from_value(json!(status)).unwrap();
             job
         };
-        let leaves = |job: &_, seconds| Runner::leaves_for(job, &limit(seconds));
+        let opened = Looked {
+            posts: BTreeMap::from([("Sample1".to_owned(), PostOutcome::default())]),
+            ..Looked::default()
+        };
+        let leaves = |job: &_, seconds| Runner::leaves_for(job, &opened, &limit(seconds));
+        assert!(!Runner::leaves_for(
+            &job(Some(1), "partial"),
+            &Looked::default(),
+            &limit(8 * 3_600)
+        ));
         let visit = job(Some(1), "partial");
         assert!(leaves(&visit, 8 * 3_600));
         assert!(!leaves(&visit, 1_200));

@@ -216,6 +216,8 @@ pub(super) struct Server {
     pub(super) heartbeats: usize,
     /// How often its work was asked for.
     pub(super) asked: usize,
+    /// Posts that earlier visits left. The first batch of a list takes them over.
+    pub(super) waiting: Vec<String>,
 }
 impl Server {
     pub(super) fn knowing(tiles: &[Tile]) -> Self {
@@ -230,6 +232,7 @@ impl Server {
             skipped: std::mem::take(&mut self.skipped),
             refuse_stops: self.refuse_stops,
             refuse_events: self.refuse_events,
+            waiting: std::mem::take(&mut self.waiting),
             ..Self::default()
         };
     }
@@ -267,6 +270,9 @@ impl Server {
         }
         assert_eq!(scan["batch_sequence"], self.sequence + 1);
         assert!(!self.closed);
+        for (at, code) in (1_000..).zip(std::mem::take(&mut self.waiting)) {
+            self.seen.insert(code, (at, "unpinned".into(), true));
+        }
         self.incomplete |= scan["coverage_incomplete"] == true;
         let posts = body["posts"].as_array().unwrap();
         for post in posts {
@@ -585,7 +591,7 @@ impl World {
                 &job,
                 &journal,
                 &lease,
-                begun.take(),
+                (begun.take(), false),
                 &goes_on,
             );
             match list.await {

@@ -13,17 +13,17 @@ pub struct Begun {
 /// Reads the list. With a [`Begun`] in the answer it is not over: the work holds only the
 /// posts so far, and this has to be called again with it.
 /// `goes_on` hears before each load how many posts were seen, and how many the profile shows. Its
-/// error ends the reading there.
+/// error ends the reading there. `opened`: the job did some of the posts already.
 pub async fn discover(
     browser: &mut Browser,
     api: &ApiClient,
     job: &ClaimResponse,
     journal: &Journal,
     lease: &Lease,
-    begun: Option<Begun>,
+    (begun, opened): (Option<Begun>, bool),
     goes_on: &impl AsyncFn(usize, Option<u64>) -> Result<()>,
 ) -> Result<(Discovery, Option<Begun>)> {
-    match read_list(browser, api, job, journal, lease, begun, goes_on).await {
+    match read_list(browser, api, job, journal, lease, (begun, opened), goes_on).await {
         Err(error) if matches!(error.kind, Kind::Grid | Kind::Navigation) => {
             // A list that cannot be read may not be there for this login.
             Err(browser.why_no_list().await.unwrap_or(error.of_the_list()))
@@ -200,7 +200,7 @@ async fn read_list(
     job: &ClaimResponse,
     journal: &Journal,
     lease: &Lease,
-    mut begun: Option<Begun>,
+    (mut begun, opened): (Option<Begun>, bool),
     goes_on: &impl AsyncFn(usize, Option<u64>) -> Result<()>,
 ) -> Result<(Discovery, Option<Begun>)> {
     browser
@@ -243,12 +243,17 @@ async fn read_list(
             let pacing = browser.settings.action_pacing.clone();
             let loads = loads_to_new_posts(known);
             let cancel = &browser.cancellation;
-            if !pacing.list_fits(loads, may_leave(job), cancel).await? {
+            let leaves = match (may_leave(job), opened) {
+                (false, _) => Leaves::Never,
+                (true, false) => Leaves::OutOfReach,
+                (true, true) => Leaves::ForLong,
+            };
+            if !pacing.list_fits(loads, leaves, cancel).await? {
                 let known = worklist::known(api, job, lease, &browser.pipe).await?;
                 if let Some(left) = known.left_open() {
                     return Ok((left, None));
                 }
-                pacing.list_fits(loads, false, cancel).await?;
+                pacing.list_fits(loads, Leaves::Never, cancel).await?;
             }
         }
     }

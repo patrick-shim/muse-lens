@@ -735,7 +735,8 @@ for it again.
   capability `left_list_contracts` version 1 that it knows this gets `left_list_contract: 1` and
   `listed_posts`, how many posts the lists of this profile's jobs showed until now. When the list of
   the profile was never read to its end, and reading on would mean a wait of over an hour or no day is
-  enough for it, the app opens what is known and completes the job with `list_left: true`. The job
+  enough for it, the app opens what is known and completes the job with `list_left: true`. A visit that
+  found nothing to open still waits, unless no day is enough, so that the list is read some time. The job
   succeeds, and its list stays open: nothing counts as read to the end, so the next visit begins it
   again and takes over every post that is left. A list for new posts and a full rescan are never left,
   and without the capability the job waits as before.
@@ -952,7 +953,7 @@ with that later.
   list is refused for it, and an app or a server up to 0.00.95 does without.
   A visit first reads the top of a list, about 36 posts, and takes over what earlier ones left.
   Then it knows from `listed_posts` how many lists something new further down needs. It reads on when
-  they can be had within an hour. Otherwise it opens the known posts and ends, so a list that no day
+  they can be had within an hour. Otherwise it opens the known posts and ends, or waits when there are none, so a list that no day
   is enough for costs a few lists at each visit and not all of a day. The limits stay as they are.
 - **Only what is needed.** Open no post that is covered. Never reload a page to learn what
   is already known. Do not start again at the top when progress is saved.
