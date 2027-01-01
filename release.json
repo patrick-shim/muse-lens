@@ -11,8 +11,14 @@
       "accepts_from": 2
     },
     "asks_below": 164,
-    "notes": [],
-    "notes_en": []
+    "notes": [
+      "수집이 잠깐 쉬는 동안에도 사진이 흐르는 띠가 제 색으로 보입니다.",
+      "받는 시간이 끝나 쉬는 것을 하루 한도라고 잘못 알리지 않습니다."
+    ],
+    "notes_en": [
+      "The ribbon of the photos keeps its colors while collecting rests for a moment.",
+      "A rest because the collecting hours end is no longer called the limit of the day."
+    ]
   },
   "server": {
     "version": "0.01.01",
@@ -21,8 +27,14 @@
       "number": 2,
       "accepts_from": 2
     },
-    "notes": [],
-    "notes_en": []
+    "notes": [
+      "다음 포스트가 받는 시간 뒤로 밀리면 그 까닭을 바르게 알려 줍니다.",
+      "50분 일한 뒤의 쉼 바로 앞에서 열지 않은 포스트를 세지 않습니다."
+    ],
+    "notes_en": [
+      "When the next post has to wait for the next collecting hours, that is named as the reason.",
+      "A post that was not opened right before the rest after 50 minutes is no longer counted."
+    ]
   },
   "database": {
     "version": 6,
