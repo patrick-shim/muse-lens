@@ -19,10 +19,14 @@ export async function run({ site, app, server, random, tell }) {
   site.datedCodes = true;
   site.open(account, Array.from({ length: POSTS }, () => ['person']));
   const began = site.asked.length;
-  /** The long rest after fifty posts is over, and the day has so many lists left. The next ones are free in two hours. */
-  const later = async (lists) => {
+  /** The long rest after fifty posts is over, and for two hours nothing but the page itself holds the work up. */
+  const later = async () => {
     await server.restedFor(5);
     await server.ask('dev-mode', 'on', '--yes');
+  };
+  /** Once visit `count` took so many posts, the day has only so many lists left. The next ones are free in two hours. */
+  const scarce = async (count, posts, lists) => {
+    await until(`${posts} posts of visit ${count}`, 900, async () => (await visits(server, account))[count - 1]?.took >= posts, 100);
     await server.listsRead(500 - lists, 22);
     await server.ask('dev-mode', 'off');
   };
@@ -40,17 +44,18 @@ export async function run({ site, app, server, random, tell }) {
     return all;
   };
 
-  await later(loadsFor(102));
+  await later();
   await app.ask(['collect', account, other]);
+  await scarce(1, 20, loadsFor(102));
   const first = await ended(1);
   const seen = await listed();
   assert.equal(first[0].took, SHARE);
   assert.ok(seen > SHARE && seen < POSTS, `the lists showed ${seen} posts`);
   assert.equal(await left(), 1);
 
-  // The next one has the lists for the top, and knows that more would show it nothing new.
-  const lists = loadsFor(36) + 2;
-  await later(lists);
+  // The next one knows after the top that more would show it nothing new.
+  await later();
+  await scarce(2, 30, 4);
   const second = await ended(2);
   assert.ok(second[1].took >= Math.min(SHARE, seen - SHARE), JSON.stringify(second));
   assert.equal(await listed(), seen, 'the known part of the list was read for nothing');
@@ -58,11 +63,11 @@ export async function run({ site, app, server, random, tell }) {
 
   for (let visit = 3; (await listed()) < POSTS || (await visits(server, account)).some(({ left, state }, at, all) => at === all.length - 1 && (left || state !== 'succeeded')); visit++) {
     assert.ok(visit < 6, 'the list is never read to its end');
-    await later(400);
+    await later();
     await ended(visit);
   }
   assert.equal(await left(), 2);
-  await later(400);
+  await later();
   await app.reached((run) => run.state === 'done', 'the end of both', 900);
   const codes = site.accounts.get(account).map(({ code }) => code);
   const times = new Map([...openings(site, began)].filter(([code]) => codes.includes(code)));
