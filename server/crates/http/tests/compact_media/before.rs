@@ -1152,6 +1152,9 @@ async fn the_nas_is_checked_before_a_collection() {
     skipped_posts_are_opened_again(&mut nas).await;
     a_photo_that_the_owner_chose_is_saved(&mut nas).await;
     no_post_is_opened_without_end(&mut nas).await;
+    lost::a_finished_post_that_fails_does_not_hold_its_job(&mut nas).await;
+    lost::a_photo_that_never_came_does_not_hold_its_job(&mut nas).await;
+    lost::a_forgotten_skip_does_not_hold_its_job(&mut nas).await;
     left::a_new_post_does_not_hold_up_its_job(&mut nas).await;
     others::a_post_of_somebody_else_is_never_opened_again(&mut nas).await;
     a_missing_photo_is_tried_again(&mut nas).await;

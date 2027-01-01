@@ -305,3 +305,133 @@ pub(super) async fn a_photo_that_could_not_be_stored_is_tried_again(nas: &mut Na
     assert!(nas.in_vain().await.is_empty());
     nas.h.keeps_its_promises("after what was given up").await;
 }
+
+/// A finished post lost its photo, and its page fails in every run. After three of them the job
+/// ends without it, and each later one tries it again until the tries are used up.
+pub(super) async fn a_finished_post_that_fails_does_not_hold_its_job(nas: &mut Nas) {
+    let photo = png([47, 0, 0, 255]);
+    nas.collect(&[("HOLDS", &photo)]).await;
+    std::fs::remove_file(nas.h.file(&nas.path_of("HOLDS").await)).unwrap();
+    for tries in 1..=2 {
+        let mut job = nas.begin().await;
+        for _ in 0..3 {
+            nas.h.discover(&nas.client, &job.claim, &["STAYS"]).await;
+            assert_eq!(nas.work(&job).await, ["HOLDS"]);
+            let later = json!({"stage":"navigation","reason":"navigation_failed"});
+            nas.call(&job, "posts/HOLDS/defer", later).await;
+            job = nas.goes_on(&job).await;
+        }
+        nas.h.discover(&nas.client, &job.claim, &["STAYS"]).await;
+        let work = nas.work(&job).await;
+        assert!(work.is_empty(), "{work:?}");
+        nas.end(&job).await;
+        let post = nas.listed("HOLDS").await;
+        assert_eq!(
+            (&post["tries"], &post["missing_photos"], &post["next"]),
+            (&json!(tries), &json!(1), &json!("next_run"))
+        );
+    }
+    let (_, work) = nas.collect(&[("HOLDS", &photo)]).await;
+    assert_eq!(work, ["HOLDS"]);
+    assert_eq!(nas.h.copies(&photo), 1);
+}
+
+/// A run named or announced the photo of such a post and was cut before the bytes came, and from
+/// then on the page fails. What never came does not hold the job either, with and without a limit.
+pub(super) async fn a_photo_that_never_came_does_not_hold_its_job(nas: &mut Nas) {
+    let limit = async |nas: &Nas, limit: Value| {
+        sqlx::query("UPDATE library.profiles SET overrides=$1 WHERE username=$2")
+            .bind(limit)
+            .bind(PROFILE)
+            .execute(&nas.h.pool)
+            .await
+            .unwrap();
+    };
+    let cases = [
+        ("CUT0", false, false),
+        ("CUT1", false, true),
+        ("CUT2", true, false),
+        ("CUT3", true, true),
+    ];
+    for (number, (code, limited, announced)) in (0u8..).zip(cases) {
+        let photo = png([48, number, 0, 255]);
+        nas.collect(&[(code, &photo)]).await;
+        std::fs::remove_file(nas.h.file(&nas.path_of(code).await)).unwrap();
+        if limited {
+            limit(nas, json!({"run":{"post_limit":50}})).await;
+        }
+        let mut job = nas.begin().await;
+        nas.h.discover(&nas.client, &job.claim, &["STAYS"]).await;
+        assert_eq!(nas.work(&job).await, [code]);
+        nas.h.inspect(&nas.client, &job.claim, code).await;
+        let descriptor = Harness::descriptor(code, &photo);
+        if announced {
+            let (receipt, descriptor, report) = nas
+                .h
+                .analyze_descriptor(&nas.client, &job.claim, descriptor, &photo, Human)
+                .await;
+            nas.h.drain(&mut nas.worker).await;
+            let slide = Started {
+                claim: job.claim.clone(),
+                receipt,
+                descriptor,
+                report: report.report_id,
+                payload: photo.clone(),
+            };
+            nas.h.announce(&nas.client, &slide, Uuid::new_v4()).await;
+        } else {
+            nas.h.declare(&nas.client, &job.claim, code, &photo).await;
+        }
+        for _ in 0..if limited { 1 } else { 3 } {
+            job = nas.goes_on(&job).await;
+            nas.h.discover(&nas.client, &job.claim, &["STAYS"]).await;
+            assert_eq!(nas.work(&job).await, [code]);
+            let later = json!({"stage":"navigation","reason":"navigation_failed"});
+            nas.call(&job, &format!("posts/{code}/defer"), later).await;
+        }
+        if !limited {
+            job = nas.goes_on(&job).await;
+            nas.h.discover(&nas.client, &job.claim, &["STAYS"]).await;
+            let work = nas.work(&job).await;
+            assert!(work.is_empty(), "{code}: {work:?}");
+        }
+        nas.end(&job).await;
+        limit(nas, json!({})).await;
+        nas.h.keeps_its_promises(code).await;
+        // The next one brings it.
+        let (_, work) = nas.collect(&[(code, &photo)]).await;
+        assert_eq!(work, [code]);
+        assert_eq!(nas.h.copies(&photo), 1, "{code}");
+    }
+}
+
+/// A skipped post is opened again, and the job that skipped it no longer says so, as after that
+/// job was begun once more. Its page fails, and it is skipped after as many runs as a finished one.
+pub(super) async fn a_forgotten_skip_does_not_hold_its_job(nas: &mut Nas) {
+    let job = nas.begin().await;
+    nas.h.discover(&nas.client, &job.claim, &["FORGOT"]).await;
+    nas.skip(&job, "FORGOT", "download", "download_failed")
+        .await;
+    nas.end(&job).await;
+    let mut job = nas.begin().await;
+    sqlx::query(
+        "UPDATE library.job_posts t SET job_state='deferred_limit' FROM library.posts p
+         WHERE p.id=t.post_id AND p.shortcode='FORGOT' AND t.job_state='acquisition_skipped'",
+    )
+    .execute(&nas.h.pool)
+    .await
+    .unwrap();
+    for _ in 0..3 {
+        nas.h.discover(&nas.client, &job.claim, &["STAYS"]).await;
+        assert_eq!(nas.work(&job).await, ["FORGOT"]);
+        let later = json!({"stage":"navigation","reason":"navigation_failed"});
+        nas.call(&job, "posts/FORGOT/defer", later).await;
+        job = nas.goes_on(&job).await;
+    }
+    nas.h.discover(&nas.client, &job.claim, &["STAYS"]).await;
+    let work = nas.work(&job).await;
+    assert!(work.is_empty(), "{work:?}");
+    nas.end(&job).await;
+    let (_, work) = nas.collect(&[("FORGOT", &png([49, 0, 0, 255]))]).await;
+    assert_eq!(work, ["FORGOT"]);
+}

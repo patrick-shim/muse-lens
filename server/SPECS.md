@@ -294,6 +294,10 @@ both directions. Every save still checks the file itself afterwards.
   again. Neither is one of somebody else, and the owner cannot ask for it or for a photo
   of it. A post outside the date range waits until the range includes it. A video is no
   reason: a post is finished once its photos are.
+- A post that was opened again and fails for now does not hold its job. When the job goes on, a
+  skipped one is skipped again. A finished one stays finished with its photo missing once three
+  runs of the job tried it. That counts as a try, and the next job tries again. A photo that a
+  run had named and whose bytes never came holds the job no longer then.
 - The owner sees these posts, the reason and when each is opened again, and can ask for
   them, on the command line of the server and of the app. One query on the server decides
   for every computer.

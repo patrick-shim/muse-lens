@@ -340,3 +340,16 @@ fn restoring_after_empty_current_reclamation_failure_keeps_saved_checkpoint() {
     assert_eq!(snapshot.saved.len(), 1);
     owner.restore(expected, &snapshot.saved[0]).unwrap();
 }
+
+/// Without a profile a claim names every run that is put aside, and the one that asks.
+#[test]
+fn a_claim_has_room_for_all_of_them() {
+    use muselens_core::contracts::{Validate as _, jobs::ClaimRequest};
+    let kept = vec![Uuid::new_v4(); MAX_SAVED_RUNS + 1];
+    let others = "x".repeat(2_048);
+    let body = serde_json::json!({
+        "capabilities": {"kept_campaigns": kept, "others": others},
+        "browser_preference": "auto", "campaign_id": Uuid::new_v4(), "human_analysis_enabled": true,
+    });
+    ClaimRequest::decode(body).unwrap();
+}

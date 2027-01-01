@@ -57,8 +57,8 @@ export function recoveryGuidance(
         : 'This run was cancelled and cannot resume.';
   const next = canSave
     ? 'Choose Save for later, then select a profile and Start a new run.'
-    : savedCount === 256
-      ? 'Saved runs is full (256). Keep this checkpoint and review Saved runs before switching profiles.'
+    : savedCount === 768
+      ? 'Saved runs is full (768). Keep this checkpoint and review Saved runs before switching profiles.'
       : 'Save for later is unavailable. Refresh status or check Activity before switching profiles.';
   return `${status} ${next}`;
 }
