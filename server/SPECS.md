@@ -1122,7 +1122,9 @@ read twice. It does not look for such a post in the list of the profile. A page 
 whole, contradicts itself or names nobody leaves the author unread, and that post is opened
 again later like any other that failed. When the first posts of a job are all of somebody
 else and none names the profile, the owner is asked whether the profile has another name now,
-and none of them is thrown away before the answer.
+and none of them is thrown away before the answer. Fewer than three are thrown away only when
+another post named the profile, this run read its list, or the owner answered. Otherwise they
+are left for later.
 
 Supporting clients use remembered ownership skips for this by default. Accept a fenced
 idempotent skip for an exact registered profile/post identity that is not finished in its

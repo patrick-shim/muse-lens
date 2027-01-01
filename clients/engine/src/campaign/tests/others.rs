@@ -569,6 +569,33 @@ async fn posts_that_name_the_profile_beside_another_author_ask_the_owner_nothing
     assert_eq!(world.server(0).thrown_away, others);
 }
 
+/// A run of before read the list, and since then the profile may have taken another name. Nothing
+/// that this run sees speaks against it, so its posts are not given up.
+#[tokio::test]
+async fn posts_that_may_be_of_a_profile_with_a_new_name_are_left_for_later() {
+    let others = ["OtherOne", "OtherTwo"];
+    let world = World::new(&others);
+    let (done, _) = world.runs().await;
+    assert_eq!(done.unwrap_err().kind, Kind::IncompleteWork);
+    assert!(world.server(0).thrown_away.is_empty());
+    for other in others {
+        assert_eq!(world.server(0).asked_of(other), ["resume", "defer"]);
+    }
+    // One post that names the profile is enough.
+    let world = World::new(&["OtherOne", "CoPost", "OtherTwo", "OtherThree", "OtherFour"]);
+    world.runs().await.0.unwrap();
+    assert_eq!(world.server(0).thrown_away.len(), 5);
+}
+
+/// What is known already is told before the next post, as the run may end there.
+#[tokio::test]
+async fn a_post_of_somebody_else_is_thrown_away_before_the_next_one_stops_the_run() {
+    let world = World::new(&["FirstPost", "OtherPost", "ForeignPost"]);
+    let (done, _) = world.runs().await;
+    assert_eq!(done.unwrap_err().kind, Kind::PageLanguage);
+    assert_eq!(world.server(0).thrown_away, ["OtherPost"]);
+}
+
 #[tokio::test]
 async fn a_photo_that_its_server_cannot_give_leaves_only_its_post_for_later() {
     let world = World::new(&["BrokenPost", "FirstPost", "SecondPost"]);
@@ -682,6 +709,8 @@ async fn posts_of_others_are_counted_for_each_profile_of_a_run_of_all() {
     let (done, downloads) = world.runs().await;
     done.unwrap();
     assert_eq!(downloads, 0);
+    // Nor is it enough to throw the post away.
+    assert!((0..3).all(|at| world.server(at).thrown_away.is_empty()));
 }
 
 /// Both names went to somebody else, and the owner says of each that it is right.

@@ -31,9 +31,12 @@ impl Runner {
         let mut skipped = BTreeSet::new();
         let mut acquisition_skipped = BTreeSet::new();
         // A profile that has another name now looks like posts of somebody else. They are thrown
-        // away once one post is known to be of the profile, or all were opened.
+        // away once one post shows that the profile still has its name, or all were opened.
         let mut of_others = Vec::new();
         for (index, shortcode) in remaining.iter().enumerate() {
+            // Before any wait, as a run that ends in it would open them once more.
+            self.throw_away(work, &mut of_others, &mut skipped, posts, false)
+                .await?;
             // Between two posts nothing is half done.
             self.make_way.check(&self.api, &self.pipe).await?;
             if only_in_list.contains(shortcode)
@@ -184,13 +187,9 @@ impl Runner {
                     }
                 }
             }
-            if self.unread.knows_the_profile() {
-                self.throw_away(work, &mut of_others, &mut skipped, posts)
-                    .await?;
-            }
             self.refresh_progress(job).await?;
         }
-        self.throw_away(work, &mut of_others, &mut skipped, posts)
+        self.throw_away(work, &mut of_others, &mut skipped, posts, true)
             .await?;
         if let Some(rest) = unlisted.rest() {
             return Err(rest);
@@ -218,16 +217,27 @@ impl Runner {
         Ok(())
     }
     /// Has the server remember that the posts are of somebody else, so that they are not opened
-    /// again. One of before may not do so for a post with photos. Such a post is left for later.
+    /// again. One of before may not do so for a post with photos. Such a post is left for later, and
+    /// so are all when the profile may have another name now. Until the `last` one they only wait.
     async fn throw_away(
         &self,
         work: &Work<'_>,
         of_others: &mut Vec<(String, Error)>,
         skipped: &mut BTreeSet<String>,
         posts: &mut BTreeMap<String, PostOutcome>,
+        last: bool,
     ) -> Result<()> {
+        // Where no post says it, the list does, when this run read it under this name, or the owner.
+        let named = self.unread.knows_the_profile()
+            || last
+                && (work.job.resume_discovery.is_none()
+                    || work.checkpoint_profile.get() == CheckpointProfile::Ready
+                    || self.journal.told_whose(work.job));
+        if !named && !last {
+            return Ok(());
+        }
         for (shortcode, error) in of_others.drain(..) {
-            if self.record_ownership_skip(work, &shortcode).await? {
+            if named && self.record_ownership_skip(work, &shortcode).await? {
                 skipped.insert(shortcode);
                 continue;
             }
