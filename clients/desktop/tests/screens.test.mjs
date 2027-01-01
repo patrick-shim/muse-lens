@@ -423,6 +423,19 @@ test('nothing moves while the words at the top of the collection change', async 
   }
 });
 
+// The owner took the grey ribbon of a rest for a new, darker color.
+test('the ribbon keeps its colors in a rest, and is grey only once the work has stopped', async (t) => {
+  const dims = async (name) => {
+    const view = structuredClone(all[name]);
+    // A caption that is being written would keep it colored by itself.
+    delete view.engine.photos.now;
+    const page = await open(t, view, { width: 1728, height: 1080 });
+    return page.locator('.sui-ribbon-band').evaluate((band) => getComputedStyle(band).filter !== 'none');
+  };
+  for (const name of ['working', 'resting', 'waiting']) assert.equal(await dims(name), false, name);
+  for (const name of ['paused', 'problem']) assert.equal(await dims(name), true, name);
+});
+
 // The owner saw the photos stop and start again with every piece of news.
 test('a photo comes out of the page and floats through the stages without a halt', async (t) => {
   const view = structuredClone(all.working);

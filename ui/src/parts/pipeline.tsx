@@ -67,6 +67,7 @@ export function Pipeline({
   drops = [],
   ahead = 0,
   running,
+  lit = running,
   active,
   size = 'tall',
   origin,
@@ -77,6 +78,8 @@ export function Pipeline({
   /** What still comes, as empty cards before the first stage. */
   ahead?: number;
   running: boolean;
+  /** The ribbon keeps its colors, also in a rest that ends by itself. */
+  lit?: boolean;
   /** The stage where something happens right now. */
   active?: string | undefined;
   size?: keyof typeof SIZES;
@@ -149,7 +152,7 @@ export function Pipeline({
     return top ? [{ id: stage.id, x: top.x, left }] : [];
   });
   return (
-    <div className="sui-pipeline" data-running={running ? '' : undefined} data-size={size}>
+    <div className="sui-pipeline" data-running={running ? '' : undefined} data-lit={lit ? '' : undefined} data-size={size}>
       <div className="sui-flow" style={{ height }} ref={place}>
         <Ribbon width={width} height={height} points={ribbon} edge={size === 'low' ? 23 : 31} />
         {Array.from({ length: Math.min(2, ahead) }, (_, i) => {

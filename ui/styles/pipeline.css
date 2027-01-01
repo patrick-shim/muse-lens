@@ -29,7 +29,7 @@
 .sui-pipeline[data-size='low'] .sui-ribbon-band {
   stroke-width: 58;
 }
-.sui-pipeline:not([data-running]) .sui-ribbon-band {
+.sui-pipeline:not([data-lit]) .sui-ribbon-band {
   filter: saturate(0.15) opacity(0.6);
 }
 .sui-flow-photo {
