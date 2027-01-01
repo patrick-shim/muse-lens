@@ -67,7 +67,7 @@ function Collecting({ speed, photos, apps }: All) {
       {speed.facts && (
         <Panel title={say('How much and when')}>
           <p className="sui-muted">{say('Counts for all computers together, to protect your account.')}</p>
-          <PaceSettings pace={speed.facts} busy={speed.busy} onChange={speed.change} />
+          <PaceSettings all pace={speed.facts} busy={speed.busy} onChange={speed.change} />
           <DeveloperMode pace={speed.facts} busy={speed.busy} onChange={speed.change} />
         </Panel>
       )}

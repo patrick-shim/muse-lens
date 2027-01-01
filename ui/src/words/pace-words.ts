@@ -47,7 +47,7 @@ export function speedNote({ speed, offers, hours, lowered, developing }: Pace): 
 /** Until when developer mode goes on, and what still holds. Nothing while it is off or over. */
 export function developingNote({ developing }: Pick<Pace, 'developing'>, now = Date.now()): string | undefined {
   if (!developing || !(Date.parse(developing.until) > now)) return undefined;
-  return say('On until {until}: no collecting hours, daily limit or rests. At most {most} posts an hour for all computers together, and refused requests end it.', {
+  return say('On until {until}: no chosen hours, daily limit or rests, but nothing from 22:00 to 09:00. At most {most} posts an hour for all computers together, and refused requests end it.', {
     until: dayAndTime(new Date(developing.until)),
     most: count(developing.posts_an_hour),
   });
@@ -64,14 +64,34 @@ export function countedNote({ posts, lists, most_posts, since }: NonNullable<Pac
 export const zoneName = (zone?: string | null) => (!zone || zone === 'Asia/Seoul' ? say('Korean time') : say('{zone} time', { zone }));
 
 const twoDigits = (n: number) => String(n).padStart(2, '0');
-/** `10:00~13:00, 17:00~22:00`, and until when they do not count. */
-export function hoursNote({ on, windows, free_until, zone }: HoursState): string {
-  if (!on) return say('Photos are collected at any time.');
+type Windows = HoursState['windows'];
+/** Minutes since midnight. Nothing is collected at night, whatever the owner chose: see `core/base/hours.rs`. */
+export const BY_DAY = { from: 9 * 60, to: 22 * 60 } as const;
+export const isWholeDay = (windows: Windows) => windows.length === 1 && windows[0]!.from === BY_DAY.from && windows[0]!.to === BY_DAY.to;
+/** What the server makes of a choice: without the night, and the whole day where nothing else is left. */
+export function byDay({ on, windows }: Pick<HoursState, 'on' | 'windows'>): Windows {
+  const day = windows.map(({ from, to }) => ({ from: Math.max(from, BY_DAY.from), to: Math.min(to, BY_DAY.to) })).filter(({ from, to }) => from < to);
+  return on && day.length ? day : [BY_DAY];
+}
+/** From then on every computer has begun its day, each at a time of its own. */
+const ALL_BEGAN = 11 * 60;
+/** Whether the rest now is one of the owner's own hours, and not the night or a day that this computer did not begin yet. */
+export function canSkipRest({ windows, zone, free_until }: HoursState, now: number): boolean {
+  if (free_until || isWholeDay(windows)) return false;
+  const shown = new Intl.DateTimeFormat('en-GB', { timeZone: zone || 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
+  const [hour = 0, minute = 0] = shown.split(':').map(Number);
+  const at = hour * 60 + minute;
+  return at >= ALL_BEGAN && at < BY_DAY.to;
+}
+/** `10:00~13:00, 17:00~22:00`, until when they do not count, and when this computer goes on. With `all` it is told of every computer. */
+export function hoursNote({ on, windows, free_until, zone, opens_at }: HoursState, all = false): string {
   const clock = (minutes: number) => `${twoDigits(Math.floor(minutes / 60))}:${twoDigits(minutes % 60)}`;
-  const times = windows.map(({ from, to }) => `${clock(from)}~${clock(to)}`).join(', ');
-  const shown = say('Photos are collected only at {times} ({zone}).', { times, zone: zoneName(zone) });
-  if (!free_until) return shown;
-  return `${shown} ${say('No rest until {until}.', { until: dayAndTime(new Date(free_until)) })}`;
+  const times = byDay({ on, windows }).map(({ from, to }) => `${clock(from)}~${clock(to)}`).join(', ');
+  const told = [say('Photos are collected only at {times} ({zone}).', { times, zone: zoneName(zone) })];
+  if (free_until) told.push(say('Until {until} these hours are set aside, and photos are collected from 09:00 to 22:00.', { until: dayAndTime(new Date(free_until)) }));
+  if (all) told.push(say('Each computer begins its day at a time of its own between 09:00 and 11:00.'));
+  else if (opens_at) told.push(say('It is resting time now, and this computer begins again on {when}.', { when: dayAndTime(new Date(opens_at)) }));
+  return told.join(' ');
 }
 /** What a field for a date and time holds, by the clock of this computer. */
 export function writtenTime(text: string): number | undefined {

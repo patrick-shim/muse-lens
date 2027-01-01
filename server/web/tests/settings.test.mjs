@@ -31,13 +31,20 @@ test('the limit of a day, the hours and the photos are chosen for all computers'
   const { page, asked } = await open(t);
   await pick(page, '하루 한도', '중간 500');
   await page.getByText('하루 최대 500개입니다').waitFor();
-  await page.getByRole('switch', { name: '정한 시간에만 받기' }).click();
-  await page.getByText('시간과 상관없이 받습니다').waitFor();
+  await page.getByText(/컴퓨터마다 09:00~11:00 사이의 정해진 때에 하루를 시작합니다/).waitFor();
+  await page.getByRole('button', { name: '시간 바꾸기' }).click();
+  // No time of the night is offered.
+  const offered = (name) => page.getByRole('combobox', { name }).locator('option').allTextContents();
+  assert.equal((await offered('1번째 시작'))[0], '09:00');
+  assert.equal((await offered('2번째 끝')).at(-1), '22:00');
+  await page.getByRole('button', { name: '하루 전체' }).click();
+  await page.getByRole('button', { name: '저장', exact: true }).click();
+  await page.getByText('09:00~22:00에만 받습니다').waitFor();
   await pick(page, '받을 사진', '조금이라도 보이면 모두');
   await page.getByRole('radio', { name: '조금이라도 보이면 모두', checked: true }).waitFor();
   assert.deepEqual(asked(), [
     ['speed', { change: { speed: 'normal' } }],
-    ['speed', { change: { hours: { on: false } } }],
+    ['speed', { change: { hours: { on: true, windows: [{ from: 540, to: 1320 }] } } }],
     ['photo-choice', { change: { choice: 'any_trace' } }],
   ]);
 });

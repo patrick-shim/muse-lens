@@ -1,6 +1,6 @@
 // A setting that counts for all computers is changed by one press or a slip of the hand. What was
 // changed is told with the way back.
-import { PHOTO_CHOICES, SPEEDS, hoursNote } from '../../shared/presentation';
+import { PHOTO_CHOICES, SPEEDS, byDay, hoursNote } from '../../shared/presentation';
 import type { AppView, Command } from '../../shared/view';
 import type { Library } from '../server/library';
 import { say } from '../../shared/words/say';
@@ -37,8 +37,9 @@ export function wayBack(command: Command, { choice, speed }: Known): WayBack | u
     case 'hours': {
       const before = speed?.hours;
       if (!before) return undefined;
-      const now = { ...before, on: command.on, windows: command.windows ?? before.windows };
-      if (now.on === before.on && same(now.windows, before.windows)) return undefined;
+      const { zone, free_until } = before;
+      const now = { on: true, windows: byDay({ on: command.on, windows: command.windows ?? before.windows }), ...(zone ? { zone } : {}), ...(free_until ? { free_until } : {}) };
+      if (before.on && same(now.windows, before.windows)) return undefined;
       return {
         words: say('The collecting hours were changed. {hours}', { hours: hoursNote(now) }),
         command: { type: 'hours', on: before.on, windows: before.windows },
