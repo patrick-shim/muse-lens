@@ -280,6 +280,8 @@
   "First time": "처음 받기",
   "{title}: back": "{title} 앞쪽",
   "{title}: forward": "{title} 뒤쪽",
+  "Drawn {at}/{all}": "저절로 뽑은 {all}개 중 {at}번째",
+  "Number {at} of the {all} profiles drawn for this computer. After up to 50 posts the next one has its turn.": "이 컴퓨터에 뽑힌 프로필 {all}개 중 {at}번째입니다. 포스트를 50개까지 받으면 다음 프로필로 넘어갑니다.",
   "Chosen {at}/{all}": "선택 수집 {at}/{all}",
   "All profiles": "전체 수집",
   "One profile": "한 프로필 수집",

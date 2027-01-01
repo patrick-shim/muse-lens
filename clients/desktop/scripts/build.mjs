@@ -92,7 +92,7 @@ await build({
   entryPoints: [
     'base/login-item', 'base/machine', 'base/own', 'base/report', 'base/room',
     'captions/captions',
-    'collecting/by-schedule', 'collecting/engine-backend', 'collecting/engine-view', 'collecting/in-turn', 'collecting/login-watch', 'collecting/no-network', 'collecting/outage', 'collecting/refusal', 'collecting/refusals', 'collecting/schedule', 'collecting/sign-in',
+    'collecting/by-rota', 'collecting/by-schedule', 'collecting/engine-backend', 'collecting/engine-view', 'collecting/in-turn', 'collecting/login-watch', 'collecting/no-network', 'collecting/outage', 'collecting/refusal', 'collecting/refusals', 'collecting/schedule', 'collecting/sign-in',
     'logs/log',
     'photos/collections', 'photos/dropped', 'photos/face-files', 'photos/faces', 'photos/judged', 'photos/photo-trial', 'photos/photos', 'photos/pictures',
     'requests/commands', 'requests/control', 'requests/requests',

@@ -12,7 +12,10 @@ export type OwnState = {
   /** All profiles were asked for, and the stopped work of some goes on first. */
   everybody?: true | undefined;
   /** The profiles that were chosen to be collected from in turn, and those of them that are not done. */
-  chosen?: { names: string[]; left: string[] } | undefined;
+  chosen?: { names: string[]; left: string[]; /** The server drew it: one visit, and then the server says who comes next. */ visit?: true | undefined } | undefined;
+  /** Whether this computer collects from what the server draws, the turn it is at, since when that stands still, and how often
+   * it ended without the server knowing. Nothing before the server drew for the first time. */
+  rota?: { on: boolean; turn?: number | undefined; still?: number | undefined; ends?: number | undefined } | undefined;
   /** The turn that goes on of a set that this computer has for itself: of which set, which one, and since when nothing happens in it. */
   turn?: { set: number; due: string; still?: number } | undefined;
   /** Turns, named by their set and day, that do not begin again before `next`. */
@@ -46,6 +49,8 @@ const isChosen = (value: unknown): value is { names: string[]; left: string[] } 
 /** There was one set before, and `begun` told that its turn went on. */
 const isTurn = (value: unknown): value is { set?: unknown; due: string; still?: unknown } => isFields(value) && typeof value.due === 'string' && (typeof value.set === 'number' || value.begun === true);
 const isRest = (value: unknown): value is { turn: string; next: number } => isFields(value) && typeof value.turn === 'string' && typeof value.next === 'number';
+const isRota = (value: unknown): value is { on: boolean; turn?: unknown; still?: unknown; ends?: unknown } => isFields(value) && typeof value.on === 'boolean';
+const numbers = (of: Record<string, unknown>, names: readonly string[]) => Object.fromEntries(names.filter((name) => typeof of[name] === 'number').map((name) => [name, of[name]]));
 const isMissed = (value: unknown): value is Missed => isFields(value) && typeof value.name === 'string' && isSituation(value.situation);
 const isUnread = (value: unknown): value is UnreadFile =>
   isFields(value) && typeof value.name === 'string' && Object.hasOwn(UNREAD, value.name) && typeof value.at === 'number' && ['string', 'undefined'].includes(typeof value.aside);
@@ -62,11 +67,13 @@ export class Own {
   ) {
     const kept = path ? readSmall(path, unreadable) : {};
     this.cutOff = kept.open === true;
+    const visited = isFields(kept.chosen) && kept.chosen.visit === true;
     this.#now = {
       working: kept.working === true,
       ...(kept.everybody === true ? { everybody: true as const } : {}),
       // Of a turn that goes on, also that all of them were done: else it looks like one that the owner stopped.
-      ...(isChosen(kept.chosen) && (kept.chosen.left.length || isTurn(kept.turn)) ? { chosen: { names: kept.chosen.names, left: kept.chosen.left } } : {}),
+      ...(isChosen(kept.chosen) && (kept.chosen.left.length || isTurn(kept.turn) || visited) ? { chosen: { names: kept.chosen.names, left: kept.chosen.left, ...(visited ? { visit: true as const } : {}) } } : {}),
+      ...(isRota(kept.rota) ? { rota: { on: kept.rota.on, ...numbers(kept.rota, ['turn', 'still', 'ends']) } } : {}),
       ...(Array.isArray(kept.missed) && kept.missed.some(isMissed) ? { missed: kept.missed.filter(isMissed) } : {}),
       ...(typeof kept.saved === 'number' && kept.saved > 0 ? { saved: kept.saved } : {}),
       ...(isTurn(kept.turn) ? { turn: { set: typeof kept.turn.set === 'number' ? kept.turn.set : 1, due: kept.turn.due, ...(typeof kept.turn.still === 'number' ? { still: kept.turn.still } : {}) } } : {}),

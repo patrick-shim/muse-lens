@@ -26,6 +26,7 @@ import type { ByHand } from './by-hand';
 import { byHealth, goesOnFrom, viewFromState } from './engine-view';
 import type { Followed } from './followed';
 import type { GoingOn } from './going-on';
+import type { ByRota } from './by-rota';
 import type { InTurn } from './in-turn';
 import type { Login } from './login';
 import { withoutNetwork } from './no-network';
@@ -59,6 +60,7 @@ export type Known = {
   goingOn: GoingOn;
   orders: Orders;
   inTurn: InTurn;
+  rota: ByRota;
   rest: Rest;
   login: Login;
   byHand: ByHand;
@@ -170,13 +172,14 @@ function showLibrary(view: AppView, { mode }: HostState, { library, judged, foll
 }
 
 /** What comes next, how long it waits and why. The later ones read what the earlier ones wrote. */
-function showWork(view: AppView, state: HostState, { inTurn, goingOn, rest, own }: Known) {
+function showWork(view: AppView, state: HostState, { inTurn, rota, goingOn, rest, own }: Known) {
   // It only waited for something that was away, and then its owner paused it.
   if (own.state.paused && view.run.state === 'needs_you' && view.engine.unfinished?.canResume && awayOf(state.run)) {
     view.run.state = 'paused';
     delete view.run.situation;
   }
   inTurn.tells(view);
+  rota.tells(view);
   const { triesAt, closed } = goingOn;
   if (view.run.state === 'paused' && closed) view.run.closed = true;
   if (view.run.state === 'waiting' && triesAt !== undefined) view.run.triesAt = triesAt;

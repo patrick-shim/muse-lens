@@ -181,7 +181,8 @@ export function byStanding(choices: readonly Choice[]): Record<'stopped' | 'left
  * The profiles of the present collection: those that were chosen together in their order, or all.
  * `left` has the present one, too. Whoever of them is no choice any more stays by its name.
  */
-export function collectedNow({ engine: { choices, chosen, selected } }: AppView): { kind: 'chosen' | 'all' | 'one'; done: Choice[]; left: Choice[] } {
+export function collectedNow({ engine: { choices, chosen: own, drawn, selected } }: AppView): { kind: 'chosen' | 'all' | 'one'; done: Choice[]; left: Choice[] } {
+  const chosen = own ?? drawn;
   if (!chosen) {
     const { stopped, left, received } = byStanding(choices);
     return { kind: selected === '' ? 'all' : 'one', done: received, left: [...stopped, ...left] };

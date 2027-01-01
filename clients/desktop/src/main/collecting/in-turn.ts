@@ -212,7 +212,7 @@ export class InTurn {
     const { chosen } = this.#parts.own.state;
     const { run, engine } = view;
     if (left !== undefined) engine.inTurn = left;
-    if (chosen) {
+    if (chosen && !chosen.visit) {
       const all = chosen.names.length;
       engine.chosen = { at: (chosen.left[0] === undefined ? all : chosen.names.indexOf(chosen.left[0]) + 1) || Math.min(all, all - chosen.left.length + 1), all, over: !chosen.left.length, names: chosen.names, left: chosen.left, missed: missed.map(({ name }) => name) };
       // Once its turn has come again, its run says how far it is.
@@ -233,11 +233,11 @@ export class InTurn {
     }
   }
 
-  /** Collects from these, one after the other. Nothing else goes on now. */
-  these(names: readonly string[], word?: OwnersWord): Promise<CommandAnswer> {
+  /** Collects from these, one after the other. Nothing else goes on now. `visit`: one share of each, and whoever asked says what comes then. */
+  these(names: readonly string[], word?: OwnersWord, visit?: true): Promise<CommandAnswer> {
     this.#held = false;
     this.#forget();
-    this.#parts.own.change({ everybody: undefined, chosen: { names: [...names], left: [...names] } });
+    this.#parts.own.change({ everybody: undefined, chosen: { names: [...names], left: [...names], ...(visit ? { visit } : {}) } });
     this.#ended = this.#parts.state()?.run.startedAt ?? null;
     return this.#next(word);
   }
@@ -301,7 +301,7 @@ export class InTurn {
     const unsaid = run.phase === 'completed' && this.#begun !== run.startedAt && this.comes.length > 1 && !took && !run.progress?.posts_left;
     // Of pages that only fail as many are left as before. The profile does not come again for them
     // in this turn, or they would be opened at every round.
-    const again = unsaid || (left > 0 && left < (this.#leftBefore.get(this.comes[0] ?? '') ?? Infinity));
+    const again = !this.#parts.own.state.chosen?.visit && (unsaid || (left > 0 && left < (this.#leftBefore.get(this.comes[0] ?? '') ?? Infinity)));
     const last = this.comes.length === 1 && !again;
     this.#between = !last;
     // The photos of the present run are counted with it.
@@ -349,7 +349,7 @@ export class InTurn {
       taken = name ? mode === 'one' && selectedProfile === name : mode === 'all';
       if (taken) {
         // The last of the chosen, one alone and all profiles are collected whole.
-        const visit = chosen !== undefined && this.comes.length > 1;
+        const visit = chosen !== undefined && (chosen.visit === true || this.comes.length > 1);
         this.#whole = !visit;
         answer = await run({ type: 'collect' }, visit ? { ...word, visit } : word);
         this.#begun = state()?.run.startedAt ?? null;

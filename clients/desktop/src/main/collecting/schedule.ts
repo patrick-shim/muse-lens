@@ -65,6 +65,10 @@ export class Schedule {
     readonly changed: () => void,
   ) {}
 
+  /** The server draws the profiles of every computer, and the sets rest. Nothing before it said so. */
+  get draws() {
+    return this.behind ? false : this.#now && this.#now.drawn === true;
+  }
   /** Nothing before the server told it, or while it is from before this. */
   get view(): ScheduleView | undefined {
     return this.#now && { ...this.#now, busy: this.#busy };

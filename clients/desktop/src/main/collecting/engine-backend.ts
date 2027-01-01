@@ -24,8 +24,8 @@ import { Telling } from '../server/telling';
 import { ServerVersions } from '../server/versions';
 import type { Updater } from '../upkeep/updater';
 import { ByHand } from './by-hand';
+import { ByRota } from './by-rota';
 import { BySchedule } from './by-schedule';
-import type { Comes } from './comes';
 import { CaptionWatch } from './caption-watch';
 import { changesCaptionComputer, changesLibrary, changesSetting } from './changes';
 import { SOON, askedAbout, askedInVain, problemWords } from './engine-view';
@@ -95,7 +95,7 @@ export class EngineBackend {
   readonly #library: Library;
   readonly #schedule: Schedule;
   /** What begins by itself. */
-  readonly #comes: Comes;
+  readonly #comes: ByRota;
   readonly #health: Health;
   readonly #computers: Computers;
   readonly #faces: Faces;
@@ -148,7 +148,8 @@ export class EngineBackend {
     this.#followed = new Followed(collections, this.#photos);
     this.#orders = new Orders({
       host,
-      command: (command) => this.command(command),
+      // What makes way for other work was not stopped by its owner.
+      command: (command) => this.#does(command),
       refuse: (words, code) => this.#said.refuse(words, code),
       read: (state) => {
         this.#state = structuredClone(state);
@@ -194,7 +195,7 @@ export class EngineBackend {
     });
     this.#library = new Library(askLibrary, () => this.#emit(), () => this.#lookAgain(), () => this.#lookAgain(true));
     this.#schedule = new Schedule(askLibrary, () => this.#emit());
-    this.#comes = new BySchedule({
+    const sets = new BySchedule({
       own,
       schedule: this.#schedule,
       turns: this.#inTurn,
@@ -202,6 +203,19 @@ export class EngineBackend {
       // What Instagram refused to the end is the owner's to start, so it is only tried again after a day.
       idle: () => (this.#stands() ? { unfinished: this.host?.controller.state.run.situation === 'gave_up' || (!this.#inTurn.over && this.view().engine.unfinished !== undefined) } : undefined),
       collect: (names) => this.#said.quietly(() => this.command({ type: 'collect-chosen', names: [...names] }, false)),
+    });
+    this.#comes = new ByRota({
+      own,
+      sets,
+      turns: this.#inTurn,
+      ask: askLibrary,
+      draws: () => this.#schedule.draws,
+      collects: () => !!this.#schedule.view?.mine.length || (this.#everything() && (works(this.host) || this.view().engine.unfinished !== undefined)),
+      idle: () => (this.#stands() ? { run: this.host?.controller.state.run.startedAt ?? '', unfinished: this.host?.controller.state.run.situation === 'gave_up' || this.view().engine.unfinished !== undefined } : undefined),
+      waits: () => this.#waits(),
+      everything: () => this.#everything(),
+      visit: (name) => this.#said.quietly(() => this.#visits(name)),
+      changed,
     });
     this.#captionWatch = new CaptionWatch({
       photos: this.#photos,
@@ -291,6 +305,7 @@ export class EngineBackend {
       goingOn: this.#goingOn,
       orders: this.#orders,
       inTurn: this.#inTurn,
+      rota: this.#comes,
       rest: this.#rest,
       login: this.#login,
       byHand: this.#byHand,
@@ -438,6 +453,28 @@ export class EngineBackend {
 
   /** `byOwner`: they want it just now. The day of a set of profiles begins by itself. */
   async command(command: Command, byOwner = true): Promise<CommandAnswer> {
+    if (command.type === 'stop') {
+      const all = this.#comes.on;
+      this.#comes.leaves();
+      const answer = await this.#does(command, byOwner);
+      // They collected from all of them, so that is what Collect begins once more.
+      if (all) void this.#orders.settled().then(async () => {
+          if (this.#stands() && !this.#comes.on) await this.#orders.choose({ type: 'all-profiles' });
+        });
+      return answer;
+    }
+    if (command.type === 'collect' && byOwner && this.#schedule.draws && this.#everything() && !isActive(this.host!.controller.state.run)) return this.#draws();
+    return this.#does(command, byOwner);
+  }
+  /** All profiles, in the order that the server draws them. */
+  async #draws(): Promise<CommandAnswer> {
+    this.#own.change({ paused: undefined });
+    this.#said.clear();
+    await this.#comes.takesPart();
+    this.#emit();
+    return DONE;
+  }
+  async #does(command: Command, byOwner = true): Promise<CommandAnswer> {
     const { type } = command;
     const { paused } = this.#own.state;
     if (type === 'pause') this.#own.change({ paused: true });
@@ -570,6 +607,28 @@ export class EngineBackend {
     return (await this.#collects({ type: 'collect' })).ok;
   }
 
+  /** One share of what the server drew. What waits is put aside, and goes on when its profile has its next turn. */
+  async #visits(name: string): Promise<CommandAnswer> {
+    if (this.host) this.#goingOn.follow(this.host.controller.state);
+    this.#goingOn.decided();
+    this.#orders.decided();
+    const free = await this.#orders.makesWay({ type: 'collect-chosen', names: [name], switch: true });
+    if (!free.ok || this.#own.state.paused || !this.#comes.on) return free.ok ? nothing() : free;
+    return this.#inTurn.these([name], undefined, true);
+  }
+  /** The present work, or what would begin, is about all profiles. */
+  #everything() {
+    const { mode, recovery } = this.host?.controller.state ?? {};
+    return !!this.#own.state.everybody || (recovery?.current ? recovery.current.profile_username === null : mode === 'all');
+  }
+  /** Work that waits for a limit or a rest. While only its list waits, another profile may have posts that are due. */
+  #waits() {
+    const { run } = this.host?.controller.state ?? {};
+    if (!run || run.retryAt === undefined || isActive(run) || this.#byHand.on || this.#orders.beginning || this.#orders.switching) return undefined;
+    const posts = Date.parse(this.#library.speed?.posts_from ?? '');
+    return { run: run.startedAt ?? '', reason: run.waitReason ?? '', lists: run.waitReason === 'pace_limit' && run.progress?.phase === 'discovery' && !(posts > Date.now()) };
+  }
+
   /** Without waiting for anything first, or a pause right after this would be overlooked. */
   #collects(command: Command, word?: OwnersWord) {
     return this.#inTurn.begin(word) ?? this.#orders.run(command, word);
@@ -589,6 +648,7 @@ export class EngineBackend {
   /** New photos of every active profile, or the unfinished work if there is some. */
   async collectAll(ask = (command: Command) => this.command(command)) {
     const unfinished = () => Boolean(this.host && this.view().engine.unfinished);
+    if (this.#schedule.draws && !this.#own.state.rota?.on) this.#own.change({ rota: { on: true } });
     if (unfinished() || (await ask({ type: 'all-profiles' })).ok || unfinished()) await ask({ type: 'collect' });
   }
 
