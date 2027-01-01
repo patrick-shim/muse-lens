@@ -166,11 +166,25 @@ impl World {
     }
     /// A visit of this computer read the list and found only what is known.
     async fn nothing_new(&self, computer: Uuid, state: &str) -> (i64, RotaNext) {
+        let known = "job_state='history_terminal',discovery_disposition='known_terminal'";
+        self.visit(computer, state, known).await
+    }
+    /// A visit whose one post came to this.
+    async fn visit(&self, computer: Uuid, state: &str, post: &str) -> (i64, RotaNext) {
         let (profile, _) = at(&self.next(computer).await);
         let job = self.job(profile, state, Some((computer, 0.0))).await;
-        let none = "UPDATE library.job_posts SET job_state='history_terminal',discovery_disposition='known_terminal',carousel_complete=false WHERE job_id=$1";
-        self.run(none, job).await;
+        let sql =
+            format!("UPDATE library.job_posts SET carousel_complete=false,{post} WHERE job_id=$1");
+        self.run(&sql, job).await;
         (profile, self.next(computer).await)
+    }
+    /// Whether it has a turn of this computer again on the same day.
+    async fn again(&self, computer: Uuid, profile: i64) -> bool {
+        let mut seen = false;
+        for _ in 0..30 {
+            seen |= at(&self.done(computer).await).0 == profile;
+        }
+        seen
     }
     /// Sets a time of the stored record back by so many days.
     async fn ago(&self, path: &[String], days: i64) {
@@ -688,24 +702,21 @@ async fn beside_the_old_ways(world: &World, mac: Uuid, pc: Uuid) {
     // Where nothing was new nobody looks again on that day, and then it comes again.
     let (quiet, next) = world.nothing_new(mac, "succeeded").await;
     assert_eq!(next.ended, Some(RotaWhy::Job));
-    for _ in 0..30 {
-        let next = world.done(mac).await;
-        assert!(next.five.iter().all(|one| one.id != quiet || one.had));
-    }
+    assert!(!world.again(mac, quiet).await);
     world.ago(&["empty".into(), quiet.to_string()], 1).await;
-    let mut seen = false;
-    for _ in 0..30 {
-        seen |= at(&world.done(mac).await).0 == quiet;
-    }
-    assert!(seen);
+    assert!(world.again(mac, quiet).await);
     // One that failed before its profile was looked through says nothing of it.
     let (failed, next) = world.nothing_new(mac, "failed").await;
     assert_eq!(next.ended, Some(RotaWhy::Job));
-    let mut seen = false;
-    for _ in 0..30 {
-        seen |= at(&world.done(mac).await).0 == failed;
-    }
-    assert!(seen, "a failure of another kind kept a profile out");
+    assert!(world.again(mac, failed).await);
+    // Posts are left that the visit did not come to: it goes on with them on the same day.
+    let left = "job_state='deferred_limit'";
+    let (more, _) = world.visit(mac, "succeeded", left).await;
+    assert!(world.again(mac, more).await);
+    // Only one is left, whose page fails each time.
+    let broken = "job_state='deferred_limit',defer_reason='page_failed'";
+    let (broken, _) = world.visit(mac, "succeeded", broken).await;
+    assert!(!world.again(mac, broken).await);
     world.store().switch(false, "owner").await.unwrap();
     chosen
         .choose(
