@@ -4,6 +4,7 @@ mod connecting;
 mod end_of_lease;
 mod ending;
 mod enrolling;
+mod failed_pages;
 mod going_on;
 mod others;
 mod posts;
@@ -12,6 +13,7 @@ mod releasing;
 mod remedies;
 mod unlisted;
 mod unread;
+mod visits;
 
 use super::*;
 use crate::test_http::{Peer, Reply};
@@ -45,6 +47,7 @@ pub(super) fn checkpointed_runner(api: ApiClient, journal: Arc<Journal>) -> Runn
         already_asked: false,
         looked_again: None,
         nothing_left: false,
+        visit: false,
         unread: Default::default(),
         make_way: MakeWay::later(),
         api,

@@ -16,7 +16,8 @@ export interface ChoosingParts {
 export class Choosing {
   constructor(private readonly parts: ChoosingParts) {}
 
-  retry(campaignId: string, jobId: string, asked?: true): void {
+  /** `visit`: it takes one share of its profile from now on. Work that was one before stays one. */
+  retry(campaignId: string, jobId: string, { asked, visit }: { asked?: true; visit?: true } = {}): void {
     const { state, launch } = this.parts;
     if (state.connection.phase !== 'ready') throw new ClientFault('configuration');
     const r = state.recovery.current;
@@ -28,7 +29,8 @@ export class Choosing {
       r.profile_username === null
     )
       throw new ClientFault('configuration');
-    launch('retry', { expectedCampaignId: r.campaign_id, expectedJobId: jobId, ...(asked && { asked }) });
+    if (visit) state.visit = true;
+    launch('retry', { expectedCampaignId: r.campaign_id, expectedJobId: jobId, ...(asked && { asked }), ...(state.visit && { visit: true as const }) });
   }
 
   saveCurrent(): void {
@@ -36,6 +38,7 @@ export class Choosing {
     const r = state.recovery.current;
     if (!r || !state.recovery.canSave) throw new ClientFault('configuration');
     waiting.cancel();
+    delete state.visit;
     launch('save-run', expected(r));
   }
 
@@ -45,6 +48,7 @@ export class Choosing {
     const r = state.recovery.saved.find((saved) => saved.campaign_id === campaignId);
     if (!r) throw new ClientFault('configuration');
     waiting.cancel();
+    delete state.visit;
     state.run = idleRun('Restoring recovery; no download is starting');
     launch('restore-run', expected(r));
     // The owner chose whose work it is. That stays so, also if the server ended the work meanwhile.
@@ -60,6 +64,7 @@ export class Choosing {
     if (state.selectedProfile !== name || state.run.phase === 'needs_attention') state.run = idleRun('Choose Start when ready');
     state.selectedProfile = name;
     state.mode = 'one';
+    delete state.visit;
     save();
   }
 
@@ -68,6 +73,7 @@ export class Choosing {
     if (state.recovery.current) throw new ClientFault('configuration');
     if (state.mode !== mode || state.run.phase === 'needs_attention') state.run = idleRun('Choose Start when ready');
     state.mode = mode;
+    delete state.visit;
     save();
   }
 }

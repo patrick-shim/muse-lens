@@ -72,6 +72,8 @@ export interface RunOptions {
   sameProfile?: string;
   /** The owner asked for this run just now. */
   asked?: true;
+  /** It takes one share of its profile, as others wait for their turn. The server says how much that is. */
+  visit?: true;
   enrollmentCode?: string;
   agentName?: string;
 }

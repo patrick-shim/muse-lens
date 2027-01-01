@@ -140,3 +140,35 @@ test('a wait is looked at again when the server would let it go on sooner: after
     backend.close();
   }
 });
+
+test('several chosen profiles are visited in turn, and one of which posts were left comes again after the others', async () => {
+  const profiles = [{ username: 'demo_haru' }, { username: 'demo_bom' }];
+  let [selected, runs] = ['demo_haru', 0];
+  const at = (run) => state({ profiles, mode: 'one', selectedProfile: selected, ...(run ? { run } : {}) });
+  const own = new Own();
+  const now = hosted(at(), { 'select-profile': () => at(), start: () => at({ phase: 'working', startedAt: `run ${++runs}`, progress: { ...progress, profile: selected } }) }, own);
+  const visits = [];
+  const { execute } = now.controller;
+  now.controller.execute = function (request) {
+    if (request.type === 'select-profile') selected = request.username;
+    if (request.type === 'start') visits.push([selected, request.visit]);
+    return execute.call(this, request);
+  };
+  /** The run ends well, and the next one has begun. */
+  const ends = async (left) => {
+    const { run } = now.controller.state;
+    now.controller.state = at({ ...run, phase: 'completed', progress: { ...run.progress, ...(left ? { posts_left: left } : {}) } });
+    now.backend.publish(now.controller.state);
+    for (let i = 0; i < 100 && now.controller.state.run.phase === 'completed' && own.state.chosen?.left.length; i++) await new Promise((done) => setTimeout(done, 20));
+  };
+  assert.equal((await now.backend.command({ type: 'collect-chosen', names: ['demo_haru', 'demo_bom'] })).ok, true);
+  await ends(120);
+  assert.deepEqual([visits, own.state.chosen.left], [[['demo_haru', true], ['demo_bom', true]], ['demo_bom', 'demo_haru']]);
+  assert.deepEqual(now.backend.view().engine.chosen.later, { name: 'demo_haru', posts: progress.posts_processed, left: 120 });
+  await ends();
+  // It is the last one now, and collects all that is left of it.
+  assert.deepEqual([visits.slice(2), own.state.chosen.left], [[['demo_haru', undefined]], ['demo_haru']]);
+  await ends();
+  assert.deepEqual([visits.length, now.backend.view().engine.chosen.over], [3, true]);
+  now.backend.close();
+});

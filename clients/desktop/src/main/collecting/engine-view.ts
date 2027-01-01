@@ -78,6 +78,7 @@ function facts(state: HostState, live: Live): Facts | undefined {
       ],
     },
     later: p.posts_deferred ?? 0,
+    ...(p.posts_left ? { nextTurn: p.posts_left } : {}),
     unsure: p.uncertain,
     unconfirmed: p.pending,
     failed: p.failed + (p.analysis_errors ?? 0),

@@ -113,6 +113,8 @@ struct Runner {
     looked_again: Option<Uuid>,
     /// The server had nothing left of a run of before, so this one has looked at no profile.
     nothing_left: bool,
+    /// The app collects several profiles in turn, and this run is one visit to one of them.
+    visit: bool,
     unread: failure::Unread,
     make_way: MakeWay,
     summary: BTreeMap<String, u64>,
@@ -215,6 +217,8 @@ pub struct Going {
     pub same_profile: Option<String>,
     /// The owner asked for this run just now.
     pub asked: bool,
+    /// The app collects several profiles in turn, and this run is one visit to one of them.
+    pub visit: bool,
 }
 pub async fn run(
     path: &Path,
@@ -230,16 +234,18 @@ pub async fn retry(
     path: &Path,
     pipe: Arc<NativePipe>,
     expected: RetryIdentity,
-    asked: bool,
+    (asked, visit): (bool, bool),
     name: Option<&str>,
     cancel: Cancellation,
 ) -> Result<BTreeMap<String, u64>> {
-    execute(path, pipe, Invocation::Retry(expected, asked), name, cancel).await
+    let retry = Invocation::Retry(expected, asked, visit);
+    execute(path, pipe, retry, name, cancel).await
 }
 
 enum Invocation {
     Resume(Going),
-    Retry(RetryIdentity, bool),
+    /// With whether the owner asked for it, and whether it is a visit.
+    Retry(RetryIdentity, bool, bool),
 }
 
 async fn execute(
@@ -271,6 +277,10 @@ async fn execute(
         already_asked: false,
         looked_again: None,
         nothing_left: false,
+        visit: match &invocation {
+            Invocation::Resume(going) => going.visit,
+            Invocation::Retry(_, _, visit) => *visit,
+        },
         unread: Default::default(),
         make_way: MakeWay::default(),
         runtime,
@@ -285,6 +295,7 @@ async fn execute(
             "slides_reused",
             "videos_declared",
             "posts_deferred",
+            "posts_left",
             "posts_outside_date_window",
         ]
         .into_iter()
@@ -304,7 +315,7 @@ async fn execute(
                 going.asked,
             )
         }
-        Invocation::Retry(expected, asked) => {
+        Invocation::Retry(expected, asked, _) => {
             match runner.retry(expected).await {
                 Ok((profile, campaign)) => (Some(profile), Some(campaign), None, asked),
                 // The work is not as the app saw it. Going on finds out how it is.

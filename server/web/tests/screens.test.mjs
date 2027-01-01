@@ -118,6 +118,14 @@ test('every screen fits before its font is there, also with a wider one', async 
   }
 });
 
+test('a collection that was one visit says how many posts it left', async (t) => {
+  for (const [language, words] of [['ko', '남은 120개는 다음 차례에 받습니다.'], ['en', '120 posts are left for the next turn.']]) {
+    const { page } = await open(t, '/app/collections?view=history', PHONE, { language });
+    await page.getByRole('listitem').filter({ hasText: words }).first().waitFor();
+    assert.equal(await page.getByText(words).count(), 1);
+  }
+});
+
 test('the menu, the way back and the search lead everywhere', async (t) => {
   const { page } = await open(t, '/app', DESKTOP);
   const menu = page.getByRole('navigation', { name: '메뉴' }).first();

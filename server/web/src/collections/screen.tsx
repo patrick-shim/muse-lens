@@ -43,11 +43,12 @@ const BLOCKERS: Readonly<Record<QueueCancelBlocker, string>> = inEachLanguage(()
   state_changed: say('It is being ended.'),
 }));
 
-/** Why it is not further, and when it goes on. */
+/** Why it is not further and when it goes on, or what it left. */
 function about(job: JobListItem) {
   const reason = job.wait_reason ? (REASONS[job.wait_reason] ?? job.wait_reason) : '';
   const again = job.retry_at ? say('Continues {time}.', { time: until(new Date(job.retry_at)) }) : '';
-  return [reason, again].filter(Boolean).join(' ');
+  const left = job.state === 'succeeded' && job.posts_left ? say('{count} post is left for the next turn.|{count} posts are left for the next turn.', { count: count(job.posts_left) }) : '';
+  return [reason, again, left].filter(Boolean).join(' ');
 }
 
 function Row({ job, busy, onEnd }: { job: JobListItem; busy: boolean; onEnd: (jobs: JobListItem[]) => void }) {

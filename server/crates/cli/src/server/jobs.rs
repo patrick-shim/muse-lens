@@ -53,7 +53,15 @@ pub(super) fn state(job: &Value) -> String {
         Some("leased") => say!("Starts soon"),
         Some("running") => say!("Collecting"),
         Some("processing") => say!("The server is saving the rest"),
-        Some("succeeded") => say!("Done"),
+        Some("succeeded") => match job["posts_left"].as_u64() {
+            Some(count) => {
+                return say!(
+                    "Done, {count} post left for the next turn|Done, {count} posts left for the next turn",
+                    count
+                );
+            }
+            None => say!("Done"),
+        },
         Some("failed") => say!("Failed"),
         Some("cancelled") => say!("Cancelled"),
         _ => return text(&job["state"]),
@@ -263,4 +271,23 @@ fn ended(out: &Out, job: &Value) {
             profile = text(&job["pinned_username"])
         )
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_visit_says_how_many_posts_it_left() {
+        for (job, words) in [
+            (json!({"state":"succeeded"}), "끝남"),
+            (
+                json!({"state":"succeeded","posts_left":120}),
+                "끝남, 남은 120개는 다음 차례에",
+            ),
+            (json!({"state":"cancelled","posts_left":3}), "그만둠"),
+        ] {
+            assert_eq!(state(&job), words);
+        }
+    }
 }

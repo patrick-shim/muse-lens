@@ -9,6 +9,12 @@ function asked(c: Record<string, unknown>): string[] {
   if (c['asked'] !== true) throw new ClientFault('protocol');
   return ['asked'];
 }
+/** The work takes one share of its profile. Nothing else is said with it. */
+function visit(c: Record<string, unknown>): string[] {
+  if (!('visit' in c)) return [];
+  if (c['visit'] !== true) throw new ClientFault('protocol');
+  return ['visit'];
+}
 
 export function command(value: unknown, captions: HostSystem['captionCommand']): Command {
   const c = object(value),
@@ -26,9 +32,9 @@ export function command(value: unknown, captions: HostSystem['captionCommand']):
   )
     exact(c, ['type']);
   else if (type === 'resume') {
-    exact(c, ['type', ...asked(c), ...('sameProfile' in c ? ['sameProfile'] : [])]);
+    exact(c, ['type', ...asked(c), ...visit(c), ...('sameProfile' in c ? ['sameProfile'] : [])]);
     if ('sameProfile' in c && !username(c['sameProfile'])) throw new ClientFault('configuration');
-  } else if (type === 'start') exact(c, ['type', ...asked(c)]);
+  } else if (type === 'start') exact(c, ['type', ...asked(c), ...visit(c)]);
   else if (type === 'select-profile') {
     exact(c, ['type', 'username']);
     if (!username(c['username'])) throw new ClientFault('configuration');
@@ -36,7 +42,7 @@ export function command(value: unknown, captions: HostSystem['captionCommand']):
     exact(c, ['type', 'mode']);
     if (c['mode'] !== 'one' && c['mode'] !== 'all') throw new ClientFault('protocol');
   } else if (type === 'retry') {
-    exact(c, ['type', ...asked(c), 'campaignId', 'jobId']);
+    exact(c, ['type', ...asked(c), ...visit(c), 'campaignId', 'jobId']);
     if (!uuid(c['campaignId']) || !uuid(c['jobId'])) throw new ClientFault('protocol');
   } else if (type === 'restore') {
     exact(c, ['type', 'campaignId']);

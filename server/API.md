@@ -57,6 +57,20 @@ here changes a photo, its place, a post or a job of the browser.
   reads it from the top. Other clients get no checkpoint of such a list, as before.
   The same run may also read the worklist and work on verified posts between two batches of
   a pass, and then go on with the next batch.
+- Claim capability `visit_contracts: [1]` enables `visit_contract: 1` for a claim that
+  names a profile (`profile_username`) and gets a job of type `sync`. That job is one
+  visit: the server gives its run the `run.post_limit` 50, or the limit that is set when
+  that is smaller, which the `configuration` of the answer does not show. It counts the
+  posts that the job opened, whatever came of them. Ask to resume each post before opening
+  it, in the order of the worklist. For a post that the job leaves to the next one the
+  answer is `date_action: "deferred_limit"` with `terminal_for_job: true`. It stays
+  closed. When the limit is full, the first such answer leaves every other post of which
+  the job has nothing, so an app need not ask for those. What the job has begun it
+  finishes. A post that was made after the job began can be answered like that earlier;
+  then only others like it are left with it. The job completes as usual, and the next job
+  of the profile has the left posts in its worklist. Without the capability, for a run of
+  all profiles and for a full rescan the field is absent and the job has no such share.
+  See [One visit to a profile](SPECS.md#one-visit-to-a-profile).
 - Claim capability `ownership_skip_contracts: [1]` enables
   `ownership_skip_contract: 1` for the claimed run. Use `ownership_skips: true`
   in worklist requests for the exact skip count and rows. A true-only
@@ -95,15 +109,15 @@ here changes a photo, its place, a post or a job of the browser.
   `covered_posts` list for the claimed run: the shortcodes seen by any scan of the
   profile whose coverage closed, newest first, at most 10,000. A skipped post is
   listed. Not listed are a post published after the cutoff of the job that saw it or
-  after the end of its date range, a post without a known date that was not opened
-  yet, and posts before the start of a former date range once the start moved back.
-  A scan whose post limit left out posts adds nothing.
+  after the end of its date range, and posts before the start of a former date range
+  once the start moved back. A post that was not opened yet is listed, because the next
+  job takes it over.
   Use the list for `covered` in `muselens_core::coverage::next_step`; the server
   checks a head scan that closes before the end of the profile with the same
   function. For these runs `head_sync.bootstrap_status` is `ready` only while no
   complete pass is owed. Any other value asks for a pass to the end of the profile:
   none closed yet, the start of the date range moved back, or a requested full
-  rescan did not close. An interrupted or limited pass leaves it owed. It is never
+  rescan did not close. An interrupted pass leaves it owed, a post limit does not. It is never
   `ready` for a client that omits the capability: such a client reads the whole
   list. `head_sync.anchors` is always empty.
 - Claim capability `known_posts_contracts: [1]` enables the optional `known_posts` list: at

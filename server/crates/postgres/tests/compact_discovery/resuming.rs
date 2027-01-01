@@ -174,7 +174,7 @@ fn batch(mode: &str, number: i64, last: bool, end: bool) -> Value {
 /// The job goes on to its end after all of that. A list whose end was not seen is read from its top
 /// once more, where a post came meanwhile. What was finished stays so and nothing is missing.
 async fn to_the_end(
-    profile: &Profile<'_>,
+    profile: &mut Profile<'_>,
     claim: &ClaimResponse,
     (read, mut feed): (Read, Vec<Post>),
     mut done: HashSet<String>,
@@ -216,7 +216,7 @@ pub(super) async fn every_end_of_a_run_keeps_the_place_in_the_list(world: &World
         .into_iter()
         .enumerate()
     {
-        let profile = world.profile(&format!("kept_place_{at}")).await;
+        let mut profile = world.profile(&format!("kept_place_{at}")).await;
         let mut feed = posts(&format!("Kept{at}x"), 30);
         for post in &mut feed {
             post.published += Duration::days(i64::from(u8::try_from(at).unwrap()));
@@ -276,14 +276,31 @@ pub(super) async fn every_end_of_a_run_keeps_the_place_in_the_list(world: &World
                 }
             }
             let now = listed(&profile, &claim).await;
-            let order = |posts: &[Listed]| -> Vec<(i64, String)> {
-                let of = |post: &Listed| (post.position, post.code.clone());
-                posts.iter().map(of).collect()
+            // What was opened comes first now, and the others keep their order among themselves.
+            // An app goes through the places downwards once the end of the list was read.
+            let opened = codes(&feed[..number + 2]);
+            let order = |mut posts: Vec<&Listed>| -> Vec<String> {
+                if !matches!(read, Read::Part) {
+                    posts.reverse();
+                }
+                posts.into_iter().map(|post| post.code.clone()).collect()
             };
-            assert_eq!(order(&now), order(&places), "{told}");
+            let now_first = order(now.iter().collect());
+            let first: HashSet<_> = now_first[..opened.len()].iter().cloned().collect();
+            assert_eq!(first, opened, "{told}");
+            let waiting = |posts| -> Vec<String> {
+                let mut waiting = order(posts);
+                waiting.retain(|code| !opened.contains(code));
+                waiting
+            };
+            assert_eq!(
+                waiting(now.iter().collect()),
+                waiting(places.iter().collect()),
+                "{told}"
+            );
             assert_eq!(finished(&now), done, "{told}");
         }
-        to_the_end(&profile, &claim, (read, feed), done).await;
+        to_the_end(&mut profile, &claim, (read, feed), done).await;
     }
 }
 
@@ -312,15 +329,7 @@ async fn resumed(profile: &Profile<'_>, claim: &ClaimResponse, code: &str) -> Po
 pub(super) async fn a_claim_by_name_ends_the_job_that_another_computer_started(world: &World) {
     let other = World::connect().await;
     let first = world.profile("taken_by_name").await;
-    let second = Profile {
-        world: &other,
-        name: first.name.clone(),
-        skips: HashSet::new(),
-        unopened: HashSet::new(),
-        published: HashMap::new(),
-        handled: HashSet::new(),
-        reads_anew: false,
-    };
+    let second = other.known_profile(&first.name);
     let feed = posts("Taken", 30);
     let mine = Uuid::new_v4();
     let claim = first.claim(mine).await;

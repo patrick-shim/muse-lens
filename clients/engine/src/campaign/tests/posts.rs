@@ -61,7 +61,7 @@ async fn finite_scope_open_coverage_cannot_seal_even_after_verified_work() {
             &Settings::fixture(),
             &lease,
             &discovered,
-            &[PostOutcome::default()],
+            &[&PostOutcome::default()],
         )
         .await;
     assert_eq!(result.unwrap_err().kind, Kind::IncompleteWork);
@@ -631,7 +631,13 @@ async fn membership_ignores_visit_missing_registered_members_and_close_all_433_w
         .unwrap();
     let posts = looked.posts.into_values().collect::<Vec<_>>();
     runner
-        .complete_browser_work(&job, &settings, &lease, &discovered, &posts)
+        .complete_browser_work(
+            &job,
+            &settings,
+            &lease,
+            &discovered,
+            &posts.iter().collect::<Vec<_>>(),
+        )
         .await
         .unwrap();
     runner

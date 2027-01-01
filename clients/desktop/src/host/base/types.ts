@@ -42,6 +42,8 @@ export type HostState = {
       coverage_closed?: boolean;
       posts_processed: number;
       posts_deferred?: number;
+      /** Posts of the profile that a visit left for the next one. */
+      posts_left?: number;
       ownership_skipped_count?: number;
       ownership_skipped?: string[];
       acquisition_skipped_count?: number;

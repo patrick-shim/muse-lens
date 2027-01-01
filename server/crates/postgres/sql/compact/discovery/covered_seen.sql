@@ -1,8 +1,5 @@
 -- What each closed scan saw. $1 and $2 are pairs of a job and one of its closed scans.
--- A post without a date is settled when it was skipped or is complete.
-SELECT closed.number, posts.shortcode, posts.published_at_utc, posts.publication_calendar_date,
-       posts.status = 'complete'
-           OR members.job_state IN ('ownership_skipped','acquisition_skipped') AS settled
+SELECT closed.number, posts.shortcode, posts.published_at_utc, posts.publication_calendar_date
 FROM unnest($1::uuid[], $2::bigint[]) WITH ORDINALITY closed(job_id, scan_id, number)
 JOIN library.job_posts members ON members.job_id = closed.job_id
 JOIN library.events seen ON seen.event_type = 'discovery'

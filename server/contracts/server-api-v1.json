@@ -712,6 +712,10 @@
         "type": "integer",
         "const": 1
       },
+      "visit_contract": {
+        "type": "integer",
+        "const": 1
+      },
       "post_skip_contract": {
         "type": "integer",
         "enum": [

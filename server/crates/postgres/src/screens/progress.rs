@@ -244,15 +244,20 @@ async fn problems(connection: &mut PgConnection) -> Result<Vec<Problem>> {
 
 async fn today(connection: &mut PgConnection) -> Result<TodayCounts> {
     let today = midnight();
+    // A profile of which a visit left posts is not finished yet.
     let row = sqlx::query(&format!(
-        "SELECT
+        concat!(
+            include_str!("../../sql/compact/posts/left_to_next.sql"),
+            "SELECT
          (SELECT count(*) FROM library.photos WHERE added_at>={today} AND added_via='collected') AS saved,
          (SELECT count(*) FROM library.receipts WHERE kind='asset' AND state='filtered'
             AND coalesce(terminal_at,updated_at)>={today}) AS without_person,
          (SELECT count(*) FROM library.receipts WHERE kind='asset' AND state IN ('deferred_error','quarantined')
             AND coalesce(terminal_at,updated_at)>={today}) AS failed,
-         (SELECT count(DISTINCT profile_id) FROM library.jobs WHERE state='succeeded'
-            AND finished_at>={today}) AS finished"
+         (SELECT count(DISTINCT profile_id) FROM library.jobs WHERE state='succeeded' AND finished_at>={today}
+            AND NOT EXISTS(SELECT FROM left_to_next WHERE left_to_next.job_id=jobs.id)) AS finished"
+        ),
+        today = today
     ))
     .fetch_one(connection)
     .await

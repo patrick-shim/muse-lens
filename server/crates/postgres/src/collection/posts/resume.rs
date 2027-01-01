@@ -1,7 +1,7 @@
 //! What a run still has to do for a post: go on, bring some slides again, or leave it.
 use super::*;
 use crate::photos::carousel_kind_correction::CorrectedFirstVideo;
-use muselens_core::base::refusals::Refusal;
+use muselens_core::{base::refusals::Refusal, collection::visit::comes_too_late};
 use sqlx::postgres::PgRow;
 
 /// How many slides the post has, by the source and by this job. Each may not know yet.
@@ -65,8 +65,15 @@ pub(super) async fn resume(
         })?;
     let response = if state.get::<String, _>("job_state") == "acquisition_skipped" {
         skipped(&state, shortcode, request)?
-    } else if is_over_the_limit(&mut transaction, &state, (job_id, request.run_id)).await? {
-        leave_for_the_next_job(&mut transaction, &state, job_id, shortcode).await?
+    } else if leaves(
+        &mut transaction,
+        &state,
+        (job_id, request.run_id),
+        shortcode,
+    )
+    .await?
+    {
+        left(&state, shortcode)?
     } else {
         found(
             &mut transaction,
@@ -112,19 +119,58 @@ fn skipped(
     })
 }
 
-/// Whether the job took as many new posts as it may, and this is one more that nobody opened yet.
-/// The limit is not for posts that are opened for a lost photo.
-async fn is_over_the_limit(
+/// Whether the job leaves this post to the next one: it opened as many posts as it may and has
+/// nothing of this one, or the post was published after the job began, as its code tells. With
+/// the first post that it leaves the job leaves all the others like it, so that an app need
+/// not ask for each. A job without a limit opens every post.
+async fn leaves(
     transaction: &mut Transaction<'_, Postgres>,
     state: &PgRow,
     (job_id, run_id): (Uuid, Uuid),
+    shortcode: &str,
 ) -> Result<bool> {
-    if state.get::<&str, _>("job_state") != "discovered"
-        || state.get::<Option<&str>, _>("date_action").is_some()
-        || state.get::<&str, _>("discovery_disposition") == "missing_photo"
-    {
+    let Some(full) = share(transaction, job_id, run_id, state.get("scan_id")).await? else {
+        return Ok(false);
+    };
+    let untouched = untouched(transaction, job_id).await?;
+    let post_id: i64 = state.get("post_id");
+    if untouched.iter().all(|(untouched, _)| *untouched != post_id) {
+        // The app asks for a post that the job left before, and takes the answer for all the
+        // others. So what came back since then, as a page that failed does with the next run,
+        // is left as well.
+        if state.get::<String, _>("job_state") == PostSelection::DeferredLimit.as_str() {
+            leave_the_rest(transaction, job_id, run_id, state.get("scan_id")).await?;
+        }
         return Ok(false);
     }
+    let began: DateTime<Utc> =
+        sqlx::query_scalar(include_str!("../../../sql/compact/jobs/jobs_18.sql"))
+            .bind(job_id)
+            .fetch_one(&mut **transaction)
+            .await
+            .map_err(crate::database_error)?;
+    let now = Utc::now();
+    let late = |code: &str| comes_too_late(code, began, now);
+    if !full && !late(shortcode) {
+        return Ok(false);
+    }
+    let left: Vec<i64> = untouched
+        .iter()
+        .filter(|(_, code)| full || late(code))
+        .map(|(post, _)| *post)
+        .collect();
+    leave(transaction, job_id, &left).await?;
+    Ok(true)
+}
+
+/// Whether the job opened as many posts as it may. Nothing for one without a limit, which opens
+/// every post.
+async fn share(
+    transaction: &mut Transaction<'_, Postgres>,
+    job_id: Uuid,
+    run_id: Uuid,
+    scan_id: i64,
+) -> Result<Option<bool>> {
     let config = sqlx::query_scalar(
         "SELECT resolved_config FROM library.job_runs WHERE id=$1 AND job_id=$2",
     )
@@ -133,33 +179,70 @@ async fn is_over_the_limit(
     .fetch_one(&mut **transaction)
     .await
     .map_err(crate::database_error)?;
-    let selected = super::selected(transaction, job_id, state.get("scan_id")).await?;
-    Ok(ValidatedConfiguration::new(config)?.is_post_limit_full(selected))
+    let config = ValidatedConfiguration::new(config)?;
+    if config.post_limit().is_none() {
+        return Ok(None);
+    }
+    let selected = super::selected(transaction, job_id, scan_id).await?;
+    Ok(Some(config.is_post_limit_full(selected)))
 }
 
-/// Its date is not known, as its page stays closed. The next job finds it again.
-async fn leave_for_the_next_job(
+/// The posts of which the job has nothing, by their codes.
+async fn untouched(
     transaction: &mut Transaction<'_, Postgres>,
-    state: &PgRow,
     job_id: Uuid,
-    shortcode: &str,
-) -> Result<PostResumeResponse> {
-    let post_id: i64 = state.get("post_id");
-    let action = PostSelection::DeferredLimit.as_str();
-    sqlx::query(include_str!("../../../sql/compact/posts/posts_5.sql"))
-        .bind(action)
-        .bind(action)
-        .bind(None::<DateTime<Utc>>)
-        .bind(None::<NaiveDate>)
+) -> Result<Vec<(i64, String)>> {
+    sqlx::query_as(include_str!("../../../sql/compact/posts/untouched.sql"))
         .bind(job_id)
-        .bind(post_id)
+        .fetch_all(&mut **transaction)
+        .await
+        .map_err(crate::database_error)
+}
+
+async fn leave(
+    transaction: &mut Transaction<'_, Postgres>,
+    job_id: Uuid,
+    left: &[i64],
+) -> Result<()> {
+    sqlx::query(include_str!("../../../sql/compact/posts/leave.sql"))
+        .bind(job_id)
+        .bind(left)
         .execute(&mut **transaction)
         .await
         .map_err(crate::database_error)?;
+    tracing::info!(event="posts_left_to_next_job",trace_id=%job_id,posts=left.len(),"The job leaves these posts to the next one");
+    Ok(())
+}
+
+/// A job that opened as many posts as it may leaves every post of which it has nothing, whenever
+/// it is asked: a run that was cut, or a page that failed, brings such posts back after the first
+/// ones were left, and they must not hold the job.
+pub(in crate::collection) async fn leave_the_rest(
+    transaction: &mut Transaction<'_, Postgres>,
+    job_id: Uuid,
+    run_id: Uuid,
+    scan_id: i64,
+) -> Result<()> {
+    if share(transaction, job_id, run_id, scan_id).await? != Some(true) {
+        return Ok(());
+    }
+    let left: Vec<i64> = untouched(transaction, job_id)
+        .await?
+        .into_iter()
+        .map(|(post, _)| post)
+        .collect();
+    if left.is_empty() {
+        return Ok(());
+    }
+    leave(transaction, job_id, &left).await
+}
+
+/// Its date is not known, as its page stays closed. The next job finds it again.
+fn left(state: &PgRow, shortcode: &str) -> Result<PostResumeResponse> {
     Ok(PostResumeResponse {
-        post_id,
+        post_id: state.get("post_id"),
         shortcode: shortcode.to_owned(),
-        date_action: action.parse()?,
+        date_action: PostSelection::DeferredLimit.as_str().parse()?,
         terminal_for_job: true,
         carousel_complete: false,
         expected_assets: None,

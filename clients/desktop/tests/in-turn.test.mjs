@@ -378,3 +378,138 @@ test('while the owner paused, taking out the present one begins nothing', async 
   await inTurn.begin();
   assert.deepEqual(did, ['choose three', 'collect three']);
 });
+
+/** A visit that ended well and left so many posts of its profile. */
+const visited = (left, more = {}) => ({ phase: 'completed', progress: { saved: 1, posts_processed: 50, posts_left: left, ...more } });
+
+test('a run is a visit while others of the chosen wait, and collects everything otherwise', async () => {
+  const several = world({ stopped: [] });
+  await several.inTurn.these(['one', 'two'], { asked: true });
+  await several.end({ phase: 'completed' });
+  assert.deepEqual(several.given, [[{ type: 'collect' }, { asked: true, visit: true }], [{ type: 'collect' }, undefined]], 'the last one is none');
+  const alone = world({ stopped: [] });
+  await alone.inTurn.these(['one'], { asked: true });
+  assert.deepEqual(alone.given, [[{ type: 'collect' }, { asked: true }]]);
+  // All profiles, with stopped work first.
+  const all = world({ stopped: ['two', 'three'] });
+  await all.inTurn.begin();
+  await all.end({ phase: 'completed' });
+  assert.deepEqual(all.given.map(([, word]) => word), [undefined, undefined]);
+});
+
+test('a visit that left posts goes to the end of the chosen, and the next one has its turn', async () => {
+  const all = world({ stopped: [] });
+  const { inTurn, did, given, end, own } = all;
+  await inTurn.these(['one', 'two', 'three']);
+  did.splice(0);
+  await end(visited(120, { profile: 'one' }));
+  assert.deepEqual(did.splice(0), ['choose two', 'collect two']);
+  assert.deepEqual(own.state.chosen, { names: ['one', 'two', 'three'], left: ['two', 'three', 'one'] });
+  assert.deepEqual(seen(all, { state: 'working' }).engine.chosen, { at: 2, all: 3, over: false, names: ['one', 'two', 'three'], left: ['two', 'three', 'one'], missed: [], later: { name: 'one', posts: 50, left: 120 } });
+  // Nothing was left of this one, so it is done.
+  await end(visited(0));
+  assert.deepEqual([did.splice(0), inTurn.comes], [['choose three', 'collect three'], ['three', 'one']]);
+  await end(visited(7, { posts_processed: 50 }));
+  assert.deepEqual([did.splice(0), inTurn.comes], [['choose one', 'collect one'], ['one', 'three']]);
+  // Its turn has come again, so nothing is said of its last one.
+  assert.deepEqual(seen(all, { state: 'working' }).engine.chosen.later, { name: 'three', posts: 50, left: 7 });
+  await end(visited(70));
+  assert.deepEqual([did.splice(0), inTurn.comes], [['choose three', 'collect three'], ['three', 'one']]);
+  await end(visited(0));
+  // The last one is alone, and collects all that is left of it.
+  assert.deepEqual([did.splice(0), inTurn.comes, given.at(-1)], [['choose one', 'collect one'], ['one'], [{ type: 'collect' }, undefined]]);
+  assert.equal(seen(all, { state: 'working' }).engine.chosen.later, undefined);
+  await end({ phase: 'completed', progress: { saved: 1 } });
+  assert.deepEqual([did, inTurn.on, inTurn.over, inTurn.saved], [[], false, true, 5]);
+  assert.equal(given.filter(([, word]) => word?.visit).length, 5);
+});
+
+test('a profile of which as many posts are left as before does not come again in this turn', async () => {
+  const all = world({ stopped: [] });
+  const { inTurn, end, given } = all;
+  await inTurn.these(['one', 'two', 'three']);
+  // Each has a page that fails at every visit, and posts that count as done without being opened.
+  for (const name of ['one', 'two', 'three']) await end(visited(1, { posts_processed: 12, profile: name }));
+  assert.deepEqual(inTurn.comes, ['one', 'two', 'three']);
+  await end(visited(1, { posts_processed: 12 }));
+  await end(visited(1, { posts_processed: 12 }));
+  // The last one is collected whole.
+  assert.deepEqual([inTurn.comes, given.length, given.at(-1)], [['three'], 6, [{ type: 'collect' }, undefined]]);
+  // A new turn knows nothing of that.
+  await inTurn.these(['one', 'two']);
+  await end(visited(1));
+  assert.deepEqual(inTurn.comes, ['two', 'one']);
+});
+
+test('a visit that was sealed before the app closed comes once more, as its run cannot say what it left', async () => {
+  const all = world({ stopped: [] });
+  const { inTurn, did, end, own } = all;
+  own.state.chosen = { names: ['one', 'two'], left: ['one', 'two'] };
+  // Taken up by itself after the start, not begun in this turn.
+  Object.assign(all.state, { mode: 'one', selectedProfile: 'one', run: { phase: 'working', startedAt: 'taken up', progress: { saved: 0, posts_processed: 0 } } });
+  await end({ phase: 'completed' });
+  assert.deepEqual([did.splice(0), inTurn.comes], [['choose two', 'collect two'], ['two', 'one']]);
+  // So does one that was paused then and taken up again.
+  all.state.run = { ...all.state.run, startedAt: 'after a pause' };
+  await end({ phase: 'completed', progress: { saved: 0, posts_processed: 0 } });
+  assert.deepEqual(inTurn.comes, ['one', 'two']);
+  await end({ phase: 'completed', progress: { saved: 0, posts_processed: 0 } });
+  // One that was begun here and found nothing is done.
+  assert.deepEqual(inTurn.comes, ['two']);
+});
+
+test('a visit that failed or was stopped does not come again, whatever it left', async () => {
+  const all = world({ stopped: [] });
+  await all.inTurn.these(['one', 'two', 'three']);
+  await all.end({ phase: 'needs_attention', situation: 'profile_private', progress: { saved: 0, posts_left: 9, profile: 'one' } });
+  assert.deepEqual([all.inTurn.comes, all.inTurn.missed], [['two', 'three'], [{ name: 'one', situation: 'profile_private' }]]);
+  // Another computer has it.
+  await all.end({ claimWait: 'browser_busy', progress: { saved: 0, posts_left: 9 } });
+  assert.deepEqual(all.inTurn.comes, ['three']);
+});
+
+test('the one at the end waits through a pause and a restart of the app, and the owner can take it out', async () => {
+  const all = world({ stopped: [] });
+  const { inTurn, did, end, own, state } = all;
+  await inTurn.these(['one', 'two', 'three']);
+  // Paused at the very end of the visit.
+  state.run = { ...state.run, ...visited(30) };
+  state.recovery = { ...state.recovery, current: null };
+  assert.equal(inTurn.decided({ type: 'pause' })?.ok, true);
+  await end({});
+  assert.deepEqual([did.splice(0), inTurn.between, own.state.chosen.left], [['choose one', 'collect one'], false, ['two', 'three', 'one']]);
+  // The next app only knows what was kept.
+  const next = world({ stopped: [] });
+  next.own.change(structuredClone(own.state));
+  next.inTurn.decided({ type: 'collect' });
+  await next.inTurn.begin();
+  assert.deepEqual([next.did.splice(0), next.given], [['choose two', 'collect two'], [[{ type: 'collect' }, { visit: true }]]]);
+  // The set of the schedule lost one of them meanwhile.
+  next.inTurn.keeps(['one']);
+  assert.deepEqual(next.inTurn.comes, ['two', 'one']);
+  // The owner takes out the one that waits at the end: the present one goes on, and is the last.
+  assert.equal((await next.inTurn.change({ names: ['two'], was: ['two', 'one'] })).ok, true);
+  assert.deepEqual([next.did, next.inTurn.comes], [[], ['two']]);
+  // It began as a visit, so what it left is collected right after it.
+  await next.end(visited(12));
+  assert.deepEqual([next.did.splice(0), next.inTurn.comes, next.given.at(-1)], [['choose two', 'collect two'], ['two'], [{ type: 'collect' }, undefined]]);
+  // Whatever a whole collection says it left, nobody comes after it.
+  await next.end(visited(12));
+  assert.deepEqual([next.did, next.inTurn.on, next.inTurn.over], [[], false, true]);
+});
+
+test('a set of before this goes on as it was kept, and something else ends it with the one at the end', async () => {
+  const kept = world({ stopped: ['two'] });
+  kept.own.change({ chosen: { names: ['one', 'two', 'three'], left: ['two', 'three'] }, saved: 400 });
+  kept.inTurn.decided({ type: 'collect' });
+  await kept.inTurn.begin();
+  assert.deepEqual([kept.did, kept.given, kept.inTurn.saved], [['choose two', 'collect two'], [[{ type: 'collect' }, { visit: true }]], 400]);
+  for (const type of ['stop', 'select-profile', 'all-profiles', 'collect-chosen']) {
+    const one = world({ stopped: [] });
+    await one.inTurn.these(['one', 'two']);
+    await one.end(visited(5));
+    one.inTurn.decided({ type });
+    await one.end(visited(5));
+    assert.deepEqual([one.inTurn.on, one.own.state.chosen, one.did.length], [false, undefined, 4], type);
+  }
+});

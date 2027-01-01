@@ -4,6 +4,8 @@
   "worker/receipts/fail_shared_jobs.sql": { "reads": ["receipts"], "why": "only for a kept photo that is found damaged" },
   "worker/receipts/quarantine_receipt.sql": { "reads": ["receipts"], "why": "only for a kept photo that is found damaged" },
   "worker/receipts/quarantine_task.sql": { "reads": ["receipts"], "why": "only for a kept photo that is found damaged" },
+  "posts/left_to_next.sql": { "why": "the beginning of the statements that ask for the posts that a job left" },
+  "chosen/profiles.sql": { "why": "a part of the statement in chosen.rs" },
   "reopened/candidates.sql": { "why": "a part of the statements in reopened_posts.rs" },
   "reopened/choose.sql": { "why": "a part of the statements in reopened_posts.rs" },
   "reopened/enlarge.sql": { "why": "a part of the statements in reopened_posts.rs" },

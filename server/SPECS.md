@@ -648,13 +648,14 @@ lacks the paced waits and the post skip agreement).
   *covered* when it was seen in any scan of this profile whose coverage closed, whatever
   became of it: saved, no person, video or skipped. A post published after the cutoff of
   that scan's job, or after the end of a chosen date range, is the exception. The scan did
-  not collect it and does not cover it, so the next run finds it as new. A scan that left
-  out posts because of a post limit covers nothing, so that the next run continues below.
+  not collect it and does not cover it, so the next run finds it as new. A post that a limit
+  left unopened is covered all the same, because the next job of the profile takes over every post that
+  was seen and is not finished.
   Posts before the start of a date range are covered as long as that start applies. When
   the owner moves the start back or removes it, the posts that now belong to the range are
   no longer covered and a full pass follows. A full pass, for this reason or because the
-  owner asked for one, is repeated by the following runs until one has closed without
-  leaving out a post. Scroll until at least 24 posts are
+  owner asked for one, is repeated by the following runs until one has closed at the end
+  of the list. Posts that a limit left do not make it owed again. Scroll until at least 24 posts are
   loaded, every pin state is known, and the last 12 posts that are not pinned are all
   covered, with no uncovered post after the first of them, or until the profile ends. Then
   stop. A covered post with unfinished work, also one opened again, stays on its job's work list and is retried
@@ -701,6 +702,63 @@ lacks the paced waits and the post skip agreement).
   resume starts the count again.
 - A sign-out, a check screen or a restriction is different. Stop, say what the owner has
   to do in the browser, and continue after it was done.
+
+### One visit to a profile
+
+A computer that collects from several profiles opens a share of the posts of one and goes on to the
+next, so that the new posts of each are seen at every visit. One visit is one job. What it leaves is
+taken over by the next job of the profile, so no post is lost, and none that is finished is opened
+for it again.
+
+- An app says with the claim capability `visit_contracts` version 1 that it knows visits. When it also
+  names a profile and gets a job of type `sync`, its run has `run.post_limit` 50, or the
+  limit that is set when that is smaller, and the answer has `visit_contract: 1`. An app that does not
+  say so, a run of all profiles and a full rescan get no share and take everything as before, up
+  to a limit that is set.
+- `run.post_limit` counts every post that the job opened, whatever came of it: saved, without a
+  person, outside of the dates, somebody else's, skipped by this job or failed. An app that is not sure
+  yet whether the profile has its name still tells of one or two posts of somebody else only after
+  the others, so a job may open so many more. A post that is opened again for a missing photo counts once the job has something of it or gave it up. Not counted are skips of earlier
+  jobs, and posts that are known to be outside of the dates without being opened. The limit
+  belongs to the job and not to the run, so a visit that was interrupted goes on with the rest of its share.
+- A post of which the job has something is always finished, also when the share is used up.
+- The app asks to resume a post before it opens it. When the share is used up and the job has nothing of
+  the post, the job leaves it: `deferred_limit`, without a date, because its page stays closed. With the
+  first such post the job leaves all others of which it has nothing, so an app need not ask for each.
+  In a job with a limit a post that was made after the job began, as its code tells, is left in the
+  same way at any time, and with it only the others like it.
+- The job then completes and succeeds as always. The next one takes over every unfinished post, whether
+  or not its own reading of the list shows it again.
+- A job whose share is used up holds nothing of which it has nothing. A post can come back to it after
+  the others were left: a page that failed is tried by the next run, and a run that was cut may have
+  found more. So the server leaves such posts again whenever the app asks for a post that was left
+  before, and when the job ends. At the end of a job with a limit a post whose page failed, and of
+  which the job has nothing, is left as well, whether the share is used up or not. An app that knows
+  visits therefore asks for the end although such a page failed. A post with a date, whose photos the job may have, holds its job as before. One that was
+  opened again and failed is given up by the job: a skipped one is skipped again, a finished one stays
+  finished with its photo missing, and both count the try.
+- A full rescan with a limit that is set ends with posts left as well. They have no date yet, and the
+  next job takes them.
+- An app comes back in the same turn to a profile only while each visit leaves fewer posts than the one
+  before. So pages that fail are opened at most twice in a turn and not at every round.
+- The posts of every job come in this order, which one function of `core` decides (`collection/visit.rs`):
+  1. those that an earlier run of the job began,
+  2. the new ones, the newest first: made in the 7 days before the job began, as the code of the post
+     tells, or found after the list of the profile was read to its end for the first time,
+  3. those that are opened again,
+  4. the old ones by chance, in an order that is another one for each job and stays the same within it,
+  5. those that an earlier run or job left in vain,
+  6. those that were made after the job began. They are for the next one.
+
+  A code that names a time more than a day ahead is not believed. What a run does changes nothing
+  in its own order.
+- A post that the job has left can still be told to be somebody else's, and is thrown away then.
+- A date that an earlier job read from the page is not read there again. When it is outside of the dates that
+  apply, the next job notes that without opening the post. Once the dates change, a later job takes it.
+- A job that left posts is done, and its profile is not. The turn of a set of chosen profiles goes on
+  until a job of each has left none, and until then the profile does not count among those that were
+  finished today. The list of the collections says how many posts a job left. The last check of a profile
+  is the end of any job that succeeded, because each looks for new posts.
 
 ### Protecting the owner's account: the shared pace (target)
 
@@ -1384,12 +1442,13 @@ Use the same guarded temporary-directory proof in deployment preflight.
 
 ## Jobs administration
 
-`muselens server jobs` lists and ends them over `/web/v1/jobs`. No screen shows them.
+`muselens server jobs` and the screen of the collections list and end them over `/web/v1/jobs`.
 Unfinished jobs come first, finished ones with `--history`.
 Keep cursor order deterministic by creation time and job ID. Bound pages and
 allow exact pinned-profile filtering. Report the profile and configuration
 pinned to the job, browser and processing state, wait reason when established,
-and available job, run and request identities. Preserve authenticated,
+and available job, run and request identities. Say of a job that succeeded how many posts it left
+to the next one of its profile (`posts_left`, absent when none). Preserve authenticated,
 CSRF-bound cancellation and its existing eligibility. API v1 is unchanged.
 
 Queue cleanup lets an authenticated administrator end 1–50 exact unfinished
@@ -1561,6 +1620,7 @@ Every value has one definition in `core`. Change one only with a test that shows
 |---|---|
 | Connection request | 10 minutes, 5 waiting at once, 8 KiB body, asks every 2 seconds, name 64 characters |
 | Stop rule | 24 posts loaded, 12 covered in a row |
+| One visit to a profile | 50 posts opened. A post of the last 7 days is a new one |
 | Settled file | Same size and time at least 60 seconds apart and a complete decode |
 | Disappearance question | More than 100 photos, or more than 1 percent, or a whole profile folder |
 | Scanner group | 500 changes in one transaction |

@@ -290,7 +290,7 @@ export type EngineView = {
   /** All profiles were asked for, and those with stopped work go on first: so many follow before the others. */
   inTurn?: number;
   /** Several were chosen: whose turn it is, or was last, out of how many, and whether all had theirs. */
-  chosen?: { at: number; all: number; over: boolean; names: readonly string[]; /** With the present one. */ left: readonly string[]; missed: readonly string[] };
+  chosen?: { at: number; all: number; over: boolean; names: readonly string[]; /** With the present one. */ left: readonly string[]; missed: readonly string[]; /** Who went to the end of those that are left last: so many posts were collected, and so many wait for its next turn. */ later?: { name: string; posts: number; left: number } };
   /** Why the server could not be asked, while `connection` is a problem. */
   trouble?: Situation;
   joining: Joining;
@@ -330,6 +330,8 @@ export type Facts = {
   skipped: { count: number; posts: { post: string; reason: string }[] };
   /** Posts that are looked at again at the end. */
   later: number;
+  /** Posts that this visit left for the next turn of the profile. Left out without any. */
+  nextTurn?: number;
   /** Photos saved although it was not sure that somebody is in them. */
   unsure: number;
   /** Photos of which the NAS did not confirm yet that they are safe. */

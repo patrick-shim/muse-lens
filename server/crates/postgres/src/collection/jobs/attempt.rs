@@ -114,6 +114,18 @@ pub(super) async fn complete_job(
             "Discovery classification is incomplete.",
         ));
     }
+    crate::collection::posts::leave_the_rest(&mut transaction, job_id, request.run_id, scan)
+        .await?;
+    sqlx::query(include_str!("../../../sql/compact/jobs/leave_failed.sql"))
+        .bind(job_id)
+        .execute(&mut *transaction)
+        .await
+        .map_err(crate::database_error)?;
+    sqlx::query(include_str!("../../../sql/compact/jobs/give_up_again.sql"))
+        .bind(job_id)
+        .execute(&mut *transaction)
+        .await
+        .map_err(crate::database_error)?;
     let open: i64 = sqlx::query_scalar(include_str!("../../../sql/compact/jobs/jobs_36.sql"))
         .bind(job_id)
         .fetch_one(&mut *transaction)

@@ -216,12 +216,14 @@ async fn others_go_on(lost: bool, shown: &[&str]) {
     );
 }
 
-struct Went {
-    result: Result<()>,
-    looked: Looked,
+pub(super) struct Went {
+    pub(super) result: Result<()>,
+    pub(super) looked: Looked,
     only_in_list: BTreeSet<String>,
-    opened: Vec<String>,
-    asked: Vec<crate::test_http::Observation>,
+    pub(super) opened: Vec<String>,
+    pub(super) asked: Vec<crate::test_http::Observation>,
+    /// The posts that are done, of all of them, as the window counts them at the end.
+    pub(super) counted: Option<(u64, u64)>,
 }
 /// Works on these posts, while so many lists may still be read.
 async fn go_through(
@@ -230,8 +232,18 @@ async fn go_through(
     lost: bool,
     replies: impl FnOnce(&ClaimResponse) -> Vec<Reply>,
 ) -> Went {
+    go_through_on(job(Uuid::new_v4()), (shown, &[], &[]), lists, lost, replies).await
+}
+/// The same for this job, of whose posts an earlier run took some. Then more of the list is read,
+/// which shows the later ones, and the work goes on with them.
+pub(super) async fn go_through_on(
+    job: ClaimResponse,
+    (shown, finished, later): (&[&str], &[String], &[&str]),
+    lists: usize,
+    lost: bool,
+    replies: impl FnOnce(&ClaimResponse) -> Vec<Reply>,
+) -> Went {
     let root = private_fixture();
-    let job = job(Uuid::new_v4());
     let journal =
         Arc::new(Journal::open(root.path().canonicalize().unwrap().join("journal.json")).unwrap());
     if shown.len() > 2 {
@@ -281,22 +293,22 @@ async fn go_through(
     runner.pipe = pipe;
     runner.pace = pace;
     runner.pipe.begin_progress(PROFILE, None).await.unwrap();
-    let scope = Update::Scope {
-        total: shown.len() as i64,
+    let scope = |total: usize| Update::Scope {
+        total: total as i64,
         history: 0,
         coverage_closed: true,
         unresolved_count: 0,
         ownership_skipped: &[],
         acquisition_skipped: &[],
-        finished: &[],
+        finished,
     };
-    runner.pipe.progress(scope).await.unwrap();
+    runner.pipe.progress(scope(shown.len())).await.unwrap();
     let mut discovered = discovery::Discovery {
         shortcodes: shown.iter().map(|&code| code.into()).collect(),
         membership_skip_candidates: Vec::new(),
         ownership_skipped: Vec::new(),
         acquisition_skipped: Vec::new(),
-        finished: Vec::new(),
+        finished: finished.to_vec(),
         scope_total: shown.len() as i64,
         shown_total: 0,
         history_terminal: 0,
@@ -320,9 +332,19 @@ async fn go_through(
         checkpoint_profile: Cell::new(CheckpointProfile::Ready),
     };
     let mut looked = Looked::default();
-    let result = runner
+    let mut result = runner
         .process_discovered(&mut browser, &work, &mut discovered, &mut looked)
         .await;
+    if result.is_ok() && !later.is_empty() {
+        let more = later.iter().map(|&code| code.to_owned());
+        discovered.shortcodes.extend(more);
+        discovered.scope_total = discovered.shortcodes.len() as i64;
+        let all = scope(discovered.shortcodes.len());
+        runner.pipe.progress(all).await.unwrap();
+        result = runner
+            .process_discovered(&mut browser, &work, &mut discovered, &mut looked)
+            .await;
+    }
     browser.close().await.unwrap();
     lease.stop().await.unwrap();
     let opened = native.await.unwrap();
@@ -334,6 +356,7 @@ async fn go_through(
         only_in_list: runner.journal.only_in_list(),
         opened,
         asked,
+        counted: runner.pipe.posts().await,
     }
 }
 

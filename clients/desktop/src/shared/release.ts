@@ -1,17 +1,17 @@
 // Generated from release.json by scripts/release.mjs.
-export const CLIENT_VERSION = '0.01.03';
-export const CLIENT_BUILD = 257;
+export const CLIENT_VERSION = '0.01.04';
+export const CLIENT_BUILD = 258;
 export const PRODUCT_NAME = 'MuseLens';
 /** What this app speaks, and the oldest of the server that it still understands. */
 export const CLIENT_CONTRACT = { number: 2, accepts_from: 2 };
 /** What is new in this version, in Korean and in English. */
 export const CLIENT_NOTES = {
   "notes": [
-    "밤 10시부터 아침 9시까지는 받지 않습니다. 컴퓨터마다 아침 9시에서 11시 사이에 시작합니다.",
-    "다른 사람이 올린 포스트는 받지 않습니다. 이름이 여럿이면 맨 앞이 본인일 때만 받습니다."
+    "한 프로필에서 한 번에 포스트 50개까지 받고 다음 프로필로 넘어갑니다. 나머지는 다음 차례에 이어 받습니다.",
+    "새 포스트를 먼저 받고, 예전 포스트는 무작위 순서로 받습니다."
   ],
   "notes_en": [
-    "Nothing is collected between 10 in the evening and 9 in the morning. Each computer starts between 9 and 11.",
-    "Posts uploaded by somebody else are left out. Where a post has several names, it is collected only if the first is the owner of the profile."
+    "Up to 50 posts of a profile are collected at a time, then the next profile has its turn. The rest follows the next time.",
+    "New posts come first, and older ones in random order."
   ]
 };

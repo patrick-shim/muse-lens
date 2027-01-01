@@ -1,4 +1,4 @@
-WITH page AS MATERIALIZED (
+, page AS MATERIALIZED (
     SELECT jobs.id, jobs.job_type, jobs.state, jobs.created_at,
            jobs.config_revision_id, jobs.not_before, jobs.cancel_requested, jobs.finished_at,
            jobs.storage_location_key, jobs.profile_id,
@@ -61,7 +61,8 @@ SELECT to_jsonb(summary)
            CASE WHEN page.state IN ('queued','paused') THEN queue.blocker IS NULL
                 ELSE page.state IN ('leased','running') AND NOT page.cancel_requested
            END AS can_cancel,
-           queue.blocker AS queue_cancel_blocker
+           queue.blocker AS queue_cancel_blocker,
+           (SELECT nullif(count(*), 0) FROM left_to_next WHERE left_to_next.job_id = page.id) AS posts_left
       FROM page
       JOIN library.settings AS config ON config.id = page.config_revision_id AND config.category='policy' AND config.name='download'
       LEFT JOIN library.profiles AS settings ON settings.id = page.profile_id

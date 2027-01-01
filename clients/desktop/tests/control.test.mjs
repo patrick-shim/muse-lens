@@ -277,6 +277,18 @@ test('each activity is written once, and the collection only when it changed', (
   );
 });
 
+test('a profile that went to the end of its set is written once, with what it left', (t) => {
+  const at = folder(t);
+  const note = runInto(new Log(at));
+  const view = (later, postsDone = 1) => ({ saved: 0, run: { state: 'working', postsDone }, engine: { photos: {}, chosen: { left: ['demo_b', 'demo_c', 'demo_a'], ...(later ? { later } : {}) } } });
+  const went = { name: 'demo_a', posts: 50, left: 120 };
+  for (const now of [view(), view(went), view(went, 2), view(), view(went)]) note(now);
+  assert.deepEqual(
+    lines(at).filter(({ fields }) => fields.code === 'profile_to_the_end').map(({ level, fields }) => [level, fields.profile, fields.posts, fields.posts_left, fields.profiles_left]),
+    [['INFO', 'demo_a', 50, 120, 3], ['INFO', 'demo_a', 50, 120, 3]],
+  );
+});
+
 test('what a run says has the number of its job, and another run begins without one', (t) => {
   const at = folder(t);
   const log = new Log(at);

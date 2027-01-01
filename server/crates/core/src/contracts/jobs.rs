@@ -148,6 +148,9 @@ pub struct ClaimResponse {
     pub run_id: Uuid,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<ScopeSnapshot>,
+    /// The job is one visit: once it leaves a post to the next job it has left all the others.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visit_contract: Option<i64>,
 }
 impl Validate for ClaimResponse {
     const NAME: &'static str = "ClaimResponse";

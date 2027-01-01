@@ -73,17 +73,12 @@ pub(super) async fn a_run_starts_with_profiles_that_need_only_new_posts(world: &
         run_of_all(world).await,
         ["order_later", "order_early", "order_never", "order_moved"]
     );
-    // The post limit left posts out of this complete pass, so another one is owed.
+    // The post limit left posts out of this complete pass. They wait, and no other pass is owed.
     let mut limited = from("2024-05-01");
     limited["run"] = json!({"post_limit":2});
     moved.overrides(limited).await;
     moved.run(&posts("ordermovedx", 20)).await;
     moved.overrides(from("2024-05-01")).await;
-    assert_eq!(
-        run_of_all(world).await,
-        ["order_later", "order_early", "order_never", "order_moved"]
-    );
-    moved.run(&posts("ordermovedx", 20)).await;
     assert_eq!(
         run_of_all(world).await,
         ["order_later", "order_early", "order_moved", "order_never"]

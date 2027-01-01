@@ -81,9 +81,10 @@ impl CoveredPosts {
         self.0.contains(post_code)
     }
     /// Call only when the coverage of a scan closed, with every post that scan saw. An
-    /// interrupted scan leaves a gap below its newest posts and adds nothing. Do not
-    /// call it either when a limit on the number of posts left some out. A post after the
-    /// cutoff was not collected and stays new.
+    /// interrupted scan leaves a gap below its newest posts and adds nothing. A post that
+    /// nobody opened yet counts as well: the next job adopts every post that any scan saw and
+    /// that is not complete, so none is lost. One after the cutoff was not collected and
+    /// stays new.
     pub fn close_scan<'a>(&mut self, seen: impl IntoIterator<Item = SeenPost<'a>>) {
         let done = seen.into_iter().filter(|post| !post.after_cutoff);
         self.0.extend(done.map(|post| post.post_code.to_owned()));

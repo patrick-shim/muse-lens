@@ -29,7 +29,7 @@ export class Records {
       job(5, 'paused', 55, { ...name(4), retry_at: new Date(Date.now() + 400 * 60_000).toISOString(), wait_reason: 'Waiting for the next eligible start.' }),
       job(6, 'queued', 60, { ...name(5), can_cancel: false, queue_cancel_blocker: 'browser_reserved' }),
       ...Array.from({ length: 12 }, (_, n) => job(n + 7, 'queued', 61, name(n + 6))),
-      ...Array.from({ length: 45 }, (_, n) => job(n + 100, ['succeeded', 'succeeded', 'cancelled', 'succeeded', 'failed'][n % 5], 200 + n * 170, name(n))),
+      ...Array.from({ length: 45 }, (_, n) => job(n + 100, ['succeeded', 'succeeded', 'cancelled', 'succeeded', 'failed'][n % 5], 200 + n * 170, { ...name(n), ...(n === 0 && { posts_left: 120 }) })),
     ];
     this.schedule = null;
     this.configuration = {

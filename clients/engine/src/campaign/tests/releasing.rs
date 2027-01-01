@@ -60,7 +60,7 @@ async fn deferred_acquisition_blocks_completion_without_changing_post_limit_or_s
             unresolved_count: 0,
             passes: vec![],
         };
-        let posts = vec![
+        let posts = [
             PostOutcome {
                 limited: true,
                 ..Default::default()
@@ -71,7 +71,13 @@ async fn deferred_acquisition_blocks_completion_without_changing_post_limit_or_s
             },
         ];
         let result = runner
-            .complete_browser_work(&job, &settings, &lease, &discovered, &posts)
+            .complete_browser_work(
+                &job,
+                &settings,
+                &lease,
+                &discovered,
+                &posts.iter().collect::<Vec<_>>(),
+            )
             .await;
         if stopped {
             assert_eq!(result.unwrap_err().kind, Kind::Stopped);
