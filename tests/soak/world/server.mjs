@@ -202,6 +202,15 @@ export async function startServer({ folder, name, image, port, profiles, muselen
       await docker('exec', name, 'psql', '-XqAt', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'muselens_db', '-c',
         `UPDATE library.settings SET document=jsonb_set(document, '{slices}', (SELECT jsonb_object_agg(id, jsonb_build_object('opened', ${posts}, 'last', extract(epoch FROM clock_timestamp())::bigint, 'until', null)) FROM jsonb_object_keys(document#>'{pace,computers}') id)) WHERE category='pace_together' AND active`);
     },
+    /** As if the computer with this name had neither asked nor worked for so many days. Only while it is off. */
+    async silentFor(label, days) {
+      const at = `clock_timestamp() - interval '${days} days'`;
+      const id = `(SELECT id FROM library.clients WHERE kind='desktop' AND name='${label}')`;
+      const told = (record, path) => `UPDATE library.settings SET document=jsonb_set(document, ARRAY[${path}], to_jsonb(floor(extract(epoch FROM ${at}))::bigint), false) WHERE category='chosen' AND name='${record}';`;
+      await docker('exec', name, 'psql', '-XqAt', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'muselens_db', '-c',
+        `${told('rota', `'computers', ${id}::text, 'asked'`)} ${told('picks', `${id}::text, 'at'`)}
+         UPDATE library.job_runs SET started_at=least(started_at, ${at}), last_heartbeat_at=least(last_heartbeat_at, ${at}), lease_expires_at=least(lease_expires_at, ${at}) WHERE agent_id=${id}`);
+    },
     /** As if the only lists that the login read lately were so many, so many hours ago. */
     async listsRead(lists, hours) {
       const at = `(extract(epoch FROM clock_timestamp())::bigint - ${hours * 3600})`;
