@@ -310,6 +310,7 @@ test('whom the owner picks is left to them for ten minutes, or until something w
   Object.assign(mac, { works: true });
   await mac.after();
   Object.assign(mac, { works: false, everything: true, waits: { reason: 'pace_rest', lists: false } });
+  mac.own.change({ chosen: undefined });
   await mac.after();
   assert.equal(mac.begun.length, 3, 'all profiles were collected since, and wait');
 });
