@@ -30,6 +30,7 @@ import type { InTurn } from './in-turn';
 import type { Login } from './login';
 import { withoutNetwork } from './no-network';
 import type { Orders } from './orders';
+import { awayOf } from './outage';
 import type { OwnersPage } from './owners-page';
 import type { Parts } from './parts';
 import { showElsewhere, showHours, showLists, showRefusal } from './refusal';
@@ -169,7 +170,12 @@ function showLibrary(view: AppView, { mode }: HostState, { library, judged, foll
 }
 
 /** What comes next, how long it waits and why. The later ones read what the earlier ones wrote. */
-function showWork(view: AppView, state: HostState, { inTurn, goingOn, rest }: Known) {
+function showWork(view: AppView, state: HostState, { inTurn, goingOn, rest, own }: Known) {
+  // It only waited for something that was away, and then its owner paused it.
+  if (own.state.paused && view.run.state === 'needs_you' && view.engine.unfinished?.canResume && awayOf(state.run)) {
+    view.run.state = 'paused';
+    delete view.run.situation;
+  }
   inTurn.tells(view);
   const { triesAt, closed } = goingOn;
   if (view.run.state === 'paused' && closed) view.run.closed = true;

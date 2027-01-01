@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { system } from './system.mjs';
 import { until } from './waiting.mjs';
+import { minuteIn, noonZone } from './zone.mjs';
 
 const MARK = '/archive/.instagram-archive-id';
 const run = promisify(execFile);
@@ -19,7 +20,9 @@ export async function startServer({ folder, name, image, port, profiles, muselen
   const container = `${name}-server`;
   const docker = (...words) => run('docker', words, { maxBuffer: 1 << 26 }).then(({ stdout }) => stdout);
   const shell = (...words) => shellWith({}, ...words);
-  const shellWith = (more, ...words) => run(system.bash, [system.folder(script), ...words], { env: { ...system.shell, ...(room && { ARCHIVE_MIB: String(room) }), ...(room && disk && { ARCHIVE_DISK: '1' }), ...(databaseRoom && { DATABASE_MIB: String(databaseRoom) }), ...(source && { SERVER_SOURCE: system.folder(source) }), ...more } });
+  /** Of the server that is made next: noon by its clock when the run starts, see zone.mjs. */
+  let zone = noonZone();
+  const shellWith = (more, ...words) => run(system.bash, [system.folder(script), ...words], { env: { ...system.shell, MUSELENS_TIME_ZONE: zone, ...(room && { ARCHIVE_MIB: String(room) }), ...(room && disk && { ARCHIVE_DISK: '1' }), ...(databaseRoom && { DATABASE_MIB: String(databaseRoom) }), ...(source && { SERVER_SOURCE: system.folder(source) }), ...more } });
   await shell('start', system.folder(folder), name, image, String(port), ...profiles);
   // With the rights of the NAS itself, and also while the server is off: so not in its container.
   const nas = (program, ...words) => docker('run', '--rm', '--user', '0', '--network', 'none', '--entrypoint', program,
@@ -47,6 +50,17 @@ export async function startServer({ folder, name, image, port, profiles, muselen
     },
     /** The same one with other settings, until the next `with` or `update`. */
     async with(...settings) { await shell('replace', system.folder(folder), name, now.image, ...settings); await server.ready(); },
+    /** Minutes since midnight by the clock of the server. */
+    minute: (at) => minuteIn(zone, at),
+    /** A long run passes the night. Once its server's clock is before 11 or at `latest` o'clock or
+     *  later, another one takes its place, for which it is noon again. Only between two scenarios,
+     *  or at the beginning of one. */
+    async noon(latest = 17) {
+      const hour = Math.floor(server.minute() / 60);
+      if (hour >= 11 && hour < latest) return;
+      zone = noonZone();
+      await server.with();
+    },
     /** What is in the archive, by path: the SHA-256 of each file. */
     async files() {
       const said = await docker('exec', '-w', '/archive', container, 'find', '.', '-type', 'f', '-exec', 'sha256sum', '-z', '{}', '+');

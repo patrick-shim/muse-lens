@@ -37,6 +37,7 @@ pub(super) fn free_at(group: i64, span: i64) -> i64 {
 impl LoginPace {
     pub(super) fn look(&self, now: i64, wanted: Wanted, gentler: bool) -> Allowance {
         let factor = self.factor_for(gentler);
+        let limits = self.limits(gentler, now);
         // What is open may go on until the rest begins.
         let least = match wanted {
             Wanted::Action | Wanted::List => LEAST_PERMIT,
@@ -44,7 +45,7 @@ impl LoginPace {
         };
         let rest = self
             .work_started_at
-            .filter(|start| start + WORK < now + least.max(1) && !self.develops(now))
+            .filter(|start| start + WORK < now + least.max(1) && limits.spread)
             .map(|start| Wait {
                 reason: WaitReason::Rest,
                 // An app gives its work back for a longer wait. It asks once more then.
@@ -53,15 +54,11 @@ impl LoginPace {
         // Another list would only wait at its next scroll, so nothing else waits for it.
         let limit = match wanted {
             Wanted::Photos => None,
-            Wanted::List => self.next_list(gentler, now),
-            Wanted::Action | Wanted::Nothing if self.develops(now) => {
-                limited_until(self.actions.iter(), &self.posts_while_developing(), now)
-            }
+            Wanted::List => self.next_list(&limits, now),
             Wanted::Action | Wanted::Nothing => {
-                let limits = self.post_limits(gentler);
-                limited_until(self.actions.iter(), &limits[..2], now)
-                    .max(self.day_until(gentler, now))
-                    .max(self.even_until(gentler, now))
+                let soon = limited_until(self.actions.iter(), &limits.posts[..2], now);
+                let evenly = limits.spread.then(|| self.even_until(gentler, now));
+                soon.max(self.day_until(gentler, now)).max(evenly.flatten())
             }
         };
         let limit = limit.map(|until| Wait {
@@ -136,15 +133,16 @@ impl LoginPace {
     }
     /// When the posts of a day allow one more, if not now.
     pub(super) fn day_until(&self, gentler: bool, now: i64) -> Option<i64> {
+        let limits = self.limits(gentler, now);
         // The owner may set the day aside for some hours. A login that Instagram slowed
         // down keeps it.
-        if self.develops(now) || self.factor == 1 && !self.hours.day_counts(now) {
+        if !limits.spread || self.factor == 1 && !self.hours.day_counts(now) {
             return None;
         }
-        let limits = self.post_limits(gentler);
-        limited_until(self.of_the_day(&self.actions, now), &limits[2..], now)
-            .max(self.share_used(&self.actions, limits[2].1, now))
-            .max(self.chosen_until(limits[2], now))
+        let day = limits.posts[2];
+        limited_until(self.of_the_day(&self.actions, now), &[day], now)
+            .max(self.share_used(&self.actions, day.1, now))
+            .max(self.chosen_until(day, now))
     }
     /// The same for a chosen profile, which gets no more than its part of what the day, or the
     /// window that is open, allows.
@@ -258,29 +256,17 @@ impl LoginPace {
         let times = if slower { SLOW_FACTOR } else { 1 };
         (self.factor * times).min(FACTOR_MOST)
     }
-    /// What the chosen speed allows, divided while Instagram is asked more gently. An app that
-    /// was set to be gentler gets the slow one.
-    pub(super) fn post_limits(&self, gentler: bool) -> Limits {
-        let stage = self.stage(gentler);
-        stage
-            .posts
-            .map(|(span, most)| (span, (most / self.factor).max(1)))
-    }
-    fn stage(&self, gentler: bool) -> Stage {
-        if gentler { Speed::Slow } else { self.speed }.stage()
-    }
     /// When the list may be read on, if not now. The factor makes the rows shorter and the
     /// rests longer. A row goes on over a shorter rest, also one that was long enough before
     /// the factor rose. After the clock was set back, a group may start before the rest ended
     /// and hold only what came after it.
-    fn next_list(&self, gentler: bool, now: i64) -> Option<i64> {
-        if self.develops(now) {
-            return limited_until(self.lists.iter(), &self.lists_while_developing(), now);
-        }
-        let factor = self.factor_for(gentler);
-        let stage = self.stage(gentler);
-        let in_a_row = stage.lists_in_a_row / self.factor;
-        let rested = |group: i64| group + GROUP + LIST_REST * factor;
+    fn next_list(&self, limits: &Limits, now: i64) -> Option<i64> {
+        let Lists {
+            in_a_row,
+            rest,
+            most,
+        } = limits.lists;
+        let rested = |group: i64| group + GROUP + rest;
         let mut row = 0;
         let mut last = None;
         for (at, count) in &self.lists {
@@ -290,9 +276,13 @@ impl LoginPace {
             row += count;
             last = Some(*at);
         }
-        let rest = last.filter(|_| row >= in_a_row).map(rested);
-        let day = [(DAY, stage.lists_a_day / self.factor)];
-        rest.max(limited_until(self.of_the_day(&self.lists, now), &day, now))
-            .filter(|until| *until > now)
+        let rest = last
+            .filter(|_| limits.spread && row >= in_a_row)
+            .map(rested);
+        let whole = match limits.spread {
+            true => limited_until(self.of_the_day(&self.lists, now), &[most], now),
+            false => limited_until(self.lists.iter(), &[most], now),
+        };
+        rest.max(whole).filter(|until| *until > now)
     }
 }

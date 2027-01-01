@@ -1,9 +1,8 @@
 //! One record for all Instagram logins of the owner. Its lock puts the questions of all
 //! computers in order, and the database has the only clock.
-//!
-//! Up to build 203 each login was counted by itself, in a row named by a digest that needs the
-//! server's secret. Such rows stay as copies, so that a server of before, if the owner goes back
-//! to it, is no less strict. What it counted there is added when this one runs again.
+mod before;
+
+use before::Before;
 use muselens_core::{
     Error, ErrorKind, Result,
     base::{hours::Hours, security::derive_login_name},
@@ -28,28 +27,6 @@ const FIND: &str = "SELECT document FROM library.settings WHERE category='pace_t
 const SAVE: &str = "INSERT INTO library.settings(category,name,revision_no,schema_version,document,created_by,created_at,active)
  VALUES('pace_together','all',1,1,$1,'pace',clock_timestamp(),true)
  ON CONFLICT(category,name,revision_no) DO UPDATE SET document=EXCLUDED.document";
-/// Every login with its lists, which an earlier server keeps in a record of their own, when one
-/// of them is not a copy of the record of all. The clock may have been set back since, so only
-/// what is written there can tell. The copies beside it hold a wait that the other one may not
-/// know.
-const APART: &str = "WITH logins AS (SELECT p.id,p.name,p.document,l.document AS lists,
-  $1::jsonb IS NULL OR p.document IS DISTINCT FROM $1 OR l.document IS DISTINCT FROM $2 AS differs
-  FROM library.settings p
-  LEFT JOIN library.settings l ON l.category='pace_lists' AND l.name=p.name AND l.active
-  WHERE p.category='pace' AND p.active)
- SELECT name,document,lists FROM logins WHERE EXISTS(SELECT FROM logins WHERE differs) ORDER BY id";
-const COPY: &str = "WITH pace AS (INSERT INTO library.settings(category,name,revision_no,schema_version,document,created_by,created_at,active)
-  SELECT 'pace',name,1,1,$2,'pace',clock_timestamp(),true FROM (SELECT $1::text AS name
-   UNION SELECT name FROM library.settings WHERE category='pace' AND active) logins
-   WHERE name IS NOT NULL
-  ON CONFLICT(category,name,revision_no) DO UPDATE SET document=EXCLUDED.document RETURNING name)
- INSERT INTO library.settings(category,name,revision_no,schema_version,document,created_by,created_at,active)
- SELECT 'pace_lists',name,1,1,$3,'pace',clock_timestamp(),true FROM pace
- ON CONFLICT(category,name,revision_no) DO UPDATE SET document=EXCLUDED.document";
-/// When posts were opened in the last day. The library does not know by which login, and one
-/// that was opened and then put off may be here twice.
-const POSTS_OPENED: &str = "SELECT floor(extract(epoch FROM at))::bigint FROM library.job_posts
- CROSS JOIN LATERAL (VALUES(inspected_at),(deferred_at)) t(at) WHERE at>clock_timestamp()-interval '25 hours'";
 const SPEED: &str =
     "SELECT document FROM library.settings WHERE category='speed' AND name='collection' AND active";
 const HOURS: &str =
@@ -71,12 +48,6 @@ const SAVE_SPEED: &str = "INSERT INTO library.settings(category,name,revision_no
  activated_at=EXCLUDED.activated_at,activated_by=EXCLUDED.activated_by";
 /// Asked after the lock was won, so no later question has an earlier time.
 const NOW: &str = "SELECT floor(extract(epoch FROM clock_timestamp()))::bigint";
-
-fn read(document: Value) -> Result<LoginPace> {
-    serde_json::from_value::<LoginPace>(document)
-        .map_err(|_| Error::broken("The stored pace of this login is invalid."))?
-        .checked()
-}
 
 #[derive(Clone)]
 pub struct PaceRepository {
@@ -121,27 +92,27 @@ impl PaceRepository {
             .fetch_one(&mut *transaction)
             .await
             .map_err(crate::database_error)?;
-        let mut before = kept.rounds.remove(&name);
+        let mut before = kept.beside.rounds.remove(&name);
         let mut pace = kept
             .pace
             .with(speed, hours, kept.lists)
-            .with_chosen(kept.chosen, asks_for_chosen, now)
+            .with_chosen(kept.beside.chosen, asks_for_chosen, now)
             .counted_from(counted)
-            .with_long_lists(kept.long_lists)
-            .with_developing(kept.developing, now);
+            .with_long_lists(kept.beside.long_lists)
+            .with_developing(kept.beside.developing, now);
         let allowance = decide(&mut pace, now, &mut before);
         if let Some(before) = before {
-            kept.rounds.insert(name.clone(), before);
+            kept.beside.rounds.insert(name.clone(), before);
         }
         let mut answer = PaceAnswer::new(allowance, wanted, now);
         if let Some((gentler, lists)) = ahead {
             answer = answer.with_lists_ahead(pace.tell_ahead(now, agent_id, gentler, lists));
         }
         kept.lists = pace.lists().clone();
-        kept.chosen = pace.of_chosen().clone();
-        kept.long_lists = pace.long_lists().clone();
-        let ended = kept.developing.is_some() && pace.developing().is_none();
-        kept.developing = pace.developing();
+        kept.beside.chosen = pace.of_chosen().clone();
+        kept.beside.long_lists = pace.long_lists().clone();
+        let ended = kept.beside.developing.is_some() && pace.developing().is_none();
+        kept.beside.developing = pace.developing();
         kept.pace = pace;
         save(&mut transaction, Some(&name), &kept).await?;
         transaction.commit().await.map_err(crate::database_error)?;
@@ -167,13 +138,7 @@ async fn begin_question(db: &mut PgConnection) -> Result<()> {
 }
 /// The record of all and the copy of each login, with the one that asked if it is new.
 async fn save(db: &mut PgConnection, login: Option<&str>, kept: &Kept) -> Result<()> {
-    sqlx::query(COPY)
-        .bind(login)
-        .bind(written(&kept.pace)?)
-        .bind(written(&kept.lists)?)
-        .execute(&mut *db)
-        .await
-        .map_err(crate::database_error)?;
+    before::copy(db, login, kept).await?;
     sqlx::query(SAVE)
         .bind(written(kept)?)
         .execute(&mut *db)
@@ -186,127 +151,57 @@ async fn save(db: &mut PgConnection, login: Option<&str>, kept: &Kept) -> Result
 struct Kept {
     pace: LoginPace,
     lists: Counted,
-    /// The posts of `pace` that were opened for chosen profiles.
+    #[serde(flatten)]
+    beside: Beside,
+    /// So many logins were counted apart until now.
+    #[serde(skip)]
+    joined: usize,
+}
+/// What is known beside the pace. An earlier server leaves out what it does not know, and then it
+/// is over, or nobody hears of it for a while.
+#[derive(Default, Serialize, Deserialize)]
+struct Beside {
+    /// The posts of the pace that were opened for chosen profiles.
     #[serde(default)]
     chosen: Counted,
-    /// An earlier server leaves them out, and then nobody hears of them for a while.
     #[serde(default)]
     long_lists: LongLists,
-    /// Until when the owner develops. An earlier server leaves it out, and then it is over.
+    /// Until when the owner develops.
     #[serde(default)]
     developing: Option<i64>,
     /// Of each login whose round was a lower one when it was joined with the others.
     #[serde(default)]
     rounds: BTreeMap<String, Before>,
-    /// So many logins were counted apart until now.
-    #[serde(skip)]
-    joined: usize,
-}
-/// Its app names a round from `own` up to `joined` only for a 429 that it met before it could
-/// hear of the new count. The first one counts.
-#[derive(Clone, Copy, Serialize, Deserialize)]
-struct Before {
-    own: i64,
-    joined: i64,
 }
 /// The pace now, also before anything was asked since the logins were counted apart.
 async fn kept(db: &mut PgConnection, now: i64) -> Result<Kept> {
-    let bad = || Error::broken("The stored pace is invalid.");
     let stored: Option<Value> = sqlx::query_scalar(FIND)
         .fetch_optional(&mut *db)
         .await
         .map_err(crate::database_error)?;
-    let apart: Vec<(String, Value, Option<Value>)> = sqlx::query_as(APART)
-        .bind(stored.as_ref().map(|stored| &stored["pace"]))
-        .bind(stored.as_ref().map(|stored| &stored["lists"]))
-        .fetch_all(&mut *db)
-        .await
-        .map_err(crate::database_error)?;
-    let kept: Option<Kept> = stored
-        .map(serde_json::from_value)
-        .transpose()
-        .map_err(|_| bad())?;
-    let mut own = Vec::new();
-    let mut others = Vec::new();
-    for (name, document, lists) in apart {
-        let pace = read(document)?;
-        if pace.is_old(now) {
-            continue;
+    let apart = before::counted_apart(db, stored.as_ref(), now).await?;
+    let joined = apart.paces.len();
+    let (base, mut beside) = match stored {
+        Some(stored) => {
+            let kept: Kept = serde_json::from_value(stored)
+                .map_err(|_| Error::broken("The stored pace is invalid."))?;
+            let pace = kept.pace.checked()?;
+            let pace = pace.with(Speed::default(), Hours::off(), kept.lists);
+            (Some(pace), kept.beside)
         }
-        own.push((name, pace.round()));
-        // Without the record this login was last used with a server up to 0.00.14.
-        let mixed = lists.is_none();
-        let pace = pace.with(Speed::default(), Hours::off(), read_lists(lists)?);
-        others.push(if mixed {
-            let opened = sqlx::query_scalar(POSTS_OPENED)
-                .fetch_all(&mut *db)
-                .await
-                .map_err(crate::database_error)?;
-            pace.with_lists_apart(opened)
-        } else {
-            pace
-        });
-    }
-    let joined = others.len();
-    let (base, chosen, long_lists, developing, mut rounds) = match kept {
-        Some(Kept {
-            pace,
-            lists,
-            chosen,
-            long_lists,
-            developing,
-            rounds,
-            ..
-        }) => {
-            let pace = pace.checked()?;
-            (
-                Some(pace.with(Speed::default(), Hours::off(), lists)),
-                chosen,
-                long_lists,
-                developing,
-                rounds,
-            )
-        }
-        None => (
-            None,
-            Counted::new(),
-            LongLists::new(),
-            None,
-            BTreeMap::new(),
-        ),
+        None => (None, Beside::default()),
     };
-    let pace = LoginPace::together(base, others, now).unwrap_or_else(|| LoginPace::new(now));
-    for (name, own) in own.into_iter().filter(|(_, own)| *own < pace.round()) {
-        let joined = pace.round();
-        let known = rounds.entry(name).or_insert(Before { own, joined });
-        *known = Before {
-            own: own.min(known.own),
-            joined,
-        };
-    }
+    let pace = LoginPace::together(base, apart.paces, now).unwrap_or_else(|| LoginPace::new(now));
+    before::note_rounds(&mut beside.rounds, apart.rounds, pace.round());
     Ok(Kept {
         lists: pace.lists().clone(),
         pace,
-        chosen,
-        long_lists,
-        developing,
-        rounds,
+        beside,
         joined,
     })
 }
 fn written(pace: &impl serde::Serialize) -> Result<Value> {
     serde_json::to_value(pace).map_err(|_| Error::internal("The pace could not be encoded."))
-}
-fn read_lists(document: Option<Value>) -> Result<Counted> {
-    document.map_or_else(
-        || Ok(Counted::new()),
-        |document| {
-            serde_json::from_value::<Counted>(document)
-                .ok()
-                .filter(|lists| lists.iter().all(|(_, count)| *count > 0))
-                .ok_or_else(|| Error::broken("The stored pace of this login is invalid."))
-        },
-    )
 }
 /// The owner's choice, or [`Speed::default`].
 pub(crate) async fn speed(from: impl PgExecutor<'_>) -> Result<Speed> {
@@ -417,13 +312,13 @@ pub(crate) async fn develop(pool: &PgPool, change: DevelopingChange) -> Result<(
             kept.pace.develop(now)?;
             "developing_begun"
         }
-        DevelopingChange::End if kept.developing.is_none() => return Ok(()),
+        DevelopingChange::End if kept.beside.developing.is_none() => return Ok(()),
         DevelopingChange::End => {
             kept.pace.end_developing();
             "developing_ended_by_hand"
         }
     };
-    kept.developing = kept.pace.developing();
+    kept.beside.developing = kept.pace.developing();
     save(&mut transaction, None, &kept).await?;
     transaction.commit().await.map_err(crate::database_error)?;
     tracing::info!(
@@ -469,7 +364,7 @@ pub(crate) async fn logins(
     let pace = kept.map(|kept| {
         let pace = kept.pace.with(speed, hours, kept.lists);
         pace.counted_from(counted)
-            .with_developing(kept.developing, now)
+            .with_developing(kept.beside.developing, now)
     });
     Ok(Logins::new(pace, now))
 }
@@ -553,4 +448,39 @@ pub async fn waiting_computers(pool: &PgPool) -> Result<Vec<(Uuid, (Wait, Option
         .asked(now)
         .filter_map(|(computer, _, wait)| Some((computer, pace.told(wait?, now))))
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// A server of before reads what this one writes, and the other way round.
+    #[test]
+    fn the_record_of_all_keeps_its_shape() {
+        let computer = Uuid::from_u128(7).to_string();
+        let record = json!({
+            "pace": {"version":1,"seen_at":1_000,"actions":[[990,2]],"work_started_at":900,
+                "last_action_at":990,"factor":4,"floor":4,"change":3,"calm_seconds":5,
+                "calm_days":1,"calm_day_started_at":800,"round":2,"resumes":1,"resumed":true,
+                "wait_until":null,"stopped":false,
+                "days":[{"day":0,"actions":2,"by_hand":0,"requests":9,"signs":0,"slow_downs":1,
+                    "lists":3,"busiest_hour":{"posts":2,"lists":3}}],
+                "computers":{&computer:{"asked_at":1_000,"question":&computer,
+                    "wait":{"reason":"limit","until":1_200}}}},
+            "lists": [[980,3]],
+            "chosen": [[990,1]],
+            "long_lists": {&computer:{"lists":12,"until":1_500}},
+            "developing": 2_000,
+            "rounds": {"login":{"own":1,"joined":2}},
+        });
+        let kept: Kept = serde_json::from_value(record.clone()).unwrap();
+        assert_eq!(kept.beside.developing, Some(2_000));
+        assert_eq!(written(&kept).unwrap(), record);
+
+        // Before 0.00.96 there were only these.
+        let old = json!({"pace": record["pace"], "lists": record["lists"]});
+        let kept: Kept = serde_json::from_value(old).unwrap();
+        assert!(kept.beside.chosen.is_empty() && kept.beside.long_lists.is_empty());
+    }
 }

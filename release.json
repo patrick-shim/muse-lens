@@ -2,38 +2,36 @@
   "name": "MuseLens",
   "repository": "patrick-shim/muse-lens",
   "branch": "main",
-  "stage": "0.01.01",
+  "stage": "0.01.02",
   "client": {
-    "version": "0.01.01",
-    "build": 255,
+    "version": "0.01.02",
+    "build": 256,
     "contract": {
       "number": 2,
       "accepts_from": 2
     },
     "asks_below": 164,
     "notes": [
-      "수집이 잠깐 쉬는 동안에도 사진이 흐르는 띠가 제 색으로 보입니다.",
-      "받는 시간이 끝나 쉬는 것을 하루 한도라고 잘못 알리지 않습니다."
+      "묶음을 다 받은 직후 앱을 껐다 켜면 다음 차례가 하루 밀리던 것을 고쳤습니다.",
+      "NAS나 인터넷을 기다리는 동안 일시정지하면 일시정지로 보입니다."
     ],
     "notes_en": [
-      "The ribbon of the photos keeps its colors while collecting rests for a moment.",
-      "A rest because the collecting hours end is no longer called the limit of the day."
+      "The next turn no longer comes a day late when the app is closed right after a turn was finished.",
+      "Work that you pause while it waits for the NAS or the internet is now shown as paused."
     ]
   },
   "server": {
-    "version": "0.01.01",
-    "build": 255,
+    "version": "0.01.02",
+    "build": 256,
     "contract": {
       "number": 2,
       "accepts_from": 2
     },
     "notes": [
-      "다음 포스트가 받는 시간 뒤로 밀리면 그 까닭을 바르게 알려 줍니다.",
-      "50분 일한 뒤의 쉼 바로 앞에서 열지 않은 포스트를 세지 않습니다."
+      "새 수집 방식을 위해 안쪽 구조를 정리했습니다. 한도와 동작은 그대로입니다."
     ],
     "notes_en": [
-      "When the next post has to wait for the next collecting hours, that is named as the reason.",
-      "A post that was not opened right before the rest after 50 minutes is no longer counted."
+      "The inner structure is made ready for the new way of collecting. The limits and what it does stay the same."
     ]
   },
   "database": {

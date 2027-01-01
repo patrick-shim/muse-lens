@@ -6,6 +6,8 @@ export const title = 'Instagram asks one computer to slow down: another one with
 const HOUR = 3_600_000;
 
 export async function run({ site, app, another, server, account, other }) {
+  // The rest of eight hours has to end by day. At night each computer would wait for a morning of its own.
+  await server.noon(13);
   // They are signed in with two accounts of the owner.
   site.stay.add(site.login);
   site.login = 7654321;

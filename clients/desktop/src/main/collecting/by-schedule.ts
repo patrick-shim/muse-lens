@@ -5,6 +5,7 @@
 import type { ChosenOfComputer, Profile } from '../../../../../server/generated/web-v1';
 import type { CommandAnswer } from '../../shared/view';
 import type { Own } from '../base/own';
+import type { Comes } from './comes';
 import { Schedule } from './schedule';
 import type { InTurn } from './in-turn';
 
@@ -28,7 +29,7 @@ type Parts = {
   collect(names: readonly string[]): Promise<CommandAnswer>;
 };
 
-export class BySchedule {
+export class BySchedule implements Comes {
   readonly #parts: Parts;
   #busy = false;
   #again = 0;
@@ -37,7 +38,10 @@ export class BySchedule {
     this.#parts = parts;
   }
 
-  /** Call often. */
+  get any() {
+    return !!this.#parts.schedule.view?.mine.length;
+  }
+
   async look(now = Date.now()) {
     if (this.#busy) return;
     this.#busy = true;

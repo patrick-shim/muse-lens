@@ -3,14 +3,14 @@
 use crate::contracts::pace::{Lowered, Speed};
 
 /// Seconds, and how much may be done in them.
-pub type Limits = [(i64, i64); 3];
+pub type Spans = [(i64, i64); 3];
 /// What one of the speeds allows: in an hour, in three and in a day. The owner chose the days: 300,
 /// 500 and 1,000 posts. Before both refusals with a known pace the hours had at most 151 posts, as
 /// many as hours without one, but the last three together had 425 and 402. The most that three hours
 /// had without a refusal are 317. After every hour above 200 a 429 came.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Stage {
-    pub posts: Limits,
+    pub posts: Spans,
     /// Starts of profiles and scrolls that load more of a list, counted beside the posts. An
     /// estimate.
     pub lists_a_day: i64,

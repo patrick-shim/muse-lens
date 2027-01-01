@@ -194,3 +194,18 @@ test('its owner pauses work of before that has yet to be taken up', async (t) =>
   assert.deepEqual([run().state, own.state.working, own.state.paused, sent.length], ['paused', false, true, asked]);
   backend.close();
 });
+
+test('what waited for something that was away is paused once its owner says so, also after a restart', async () => {
+  const ended = (situation) => state({ mode: 'one', selectedProfile: 'demo_haru', recovery: stood, run: { phase: 'needs_attention', situation, progress } });
+  const own = new Own();
+  const { backend } = hosted(ended('storage_lost'), {}, own, new AppSettings());
+  const told = () => [backend.view().run.state, backend.view().run.situation];
+  assert.equal(told()[0], 'needs_you');
+  own.change({ paused: true });
+  assert.deepEqual(told(), ['paused', undefined]);
+  backend.close();
+  // What needs its owner is still told.
+  const other = hosted(ended('sign_in'), {}, own, new AppSettings()).backend;
+  assert.deepEqual([other.view().run.state, other.view().run.situation], ['needs_you', 'sign_in']);
+  other.close();
+});

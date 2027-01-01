@@ -6,8 +6,6 @@ import { sleep, until } from '../world/waiting.mjs';
 export const title = 'the posts of a day are used up: another profile gets only its list, and the owner is told when the photos come';
 
 const HOUR = 3_600_000;
-/** Minutes since midnight in Korea, where the hours are read. */
-const minute = () => (Math.floor(Date.now() / 60_000) + 9 * 60) % 1440;
 const clock = (at) => `${Math.floor(at / 60)}:${String(at % 60).padStart(2, '0')}`;
 
 export async function run({ site, app, server, account, other, look = async () => undefined }) {
@@ -32,8 +30,9 @@ export async function run({ site, app, server, account, other, look = async () =
 
   // In the hours of rest the day is still what the photos wait for.
   // More than an hour away: a shorter wait is sat out in the middle of the list, as a pause of the run.
-  const opens = (minute() + 120) % 1440;
-  await app.ask(['hours', '--on', '--windows', opens < 1380 ? `${clock(opens)}-${clock(opens + 60)}` : '10:00-11:00']);
+  // By the clock of the server, where it is early enough in the day for this.
+  const opens = server.minute() + 120;
+  await app.ask(['hours', '--on', '--windows', `${clock(opens)}-${clock(opens + 60)}`]);
   try {
     await app.ask(['collect', other]);
     const rests = await knows('the rest', ({ state, situation }) => state === 'waiting' && situation === 'pace_day');

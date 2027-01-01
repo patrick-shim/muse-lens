@@ -6,6 +6,7 @@
 //! This only ever reduces the load. Nothing here imitates a person or hides the program.
 mod ahead;
 mod developing;
+mod limits;
 mod logins;
 mod looking;
 mod page_loads;
@@ -26,6 +27,7 @@ use uuid::Uuid;
 pub use crate::contracts::pace::{Limited, Lowered, Opened, Speed, Used, WaitReason, Wanted};
 pub use ahead::*;
 pub use developing::*;
+use limits::*;
 pub use logins::*;
 use looking::*;
 pub use page_loads::*;
@@ -349,9 +351,9 @@ impl LoginPace {
             self.resumed = true;
             allowance = Allowance {
                 // The apps hold on to the time that they heard last, so there always is one.
-                rest_at: match self.develops(now) {
-                    true => Some(now + WORK),
-                    false => self.work_started_at.map(|start| start + WORK),
+                rest_at: match self.limits(gentler, now).spread {
+                    true => self.work_started_at.map(|start| start + WORK),
+                    false => Some(now + WORK),
                 },
                 factor: self.factor_for(gentler),
                 change: self.change,

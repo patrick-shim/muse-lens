@@ -23,6 +23,15 @@ node tests/soak/run.mjs --clients OLD/clients --engine … --muselens …  # and
 bash tests/soak/mixed.sh --server 203 --app 202            # before putting one into use: this checkout with those in use
 ```
 
+The run does not depend on the time at which it is started. From 0.01.03 on the server collects only
+from 09:00 to 22:00 by the clock of its own zone (`MUSELENS_TIME_ZONE`), so the test gives its server
+a zone of a fixed offset in which it is about noon (`world/zone.mjs`, tried in
+`scripts/soak-zone.test.mjs`). A scenario reads the hours with `server.minute()` and not with the clock
+of this computer. Between two scenarios, once it is evening for the server, `server.noon()` puts a
+server with a fresh zone in its place, as a long run passes the night. In the quiet stretches of a long
+run it does so only before the first turn, as there the server has to run on. `first-install.sh` gives the
+server of `first-photo.mjs` such a zone too.
+
 An image of another version may need another database than this checkout has: `--source OLD` (and
 `--next-source NEW`) name the folders of their sources. `mixed.sh` builds both sides and does all of this.
 

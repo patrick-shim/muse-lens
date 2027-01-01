@@ -34,18 +34,23 @@ fail() { echo "FAILED: $*" >&2; docker logs --tail 20 "$own" >&2 2>/dev/null || 
 address=$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')
 port=18082
 home=$work/home
+zone=Europe/Berlin
+# COMMAND collects, which a server does by day only: it is noon for this one.
+[[ ${#then[@]} -eq 0 ]] ||
+    zone=$(node --input-type=module -e 'const { noonZone } = await import(process.argv[1]); console.log(noonZone())' \
+        "$(realpath "$(dirname "$0")/../../tests/soak/world/zone.mjs")")
 mkdir "$work/photos" "$work/bin"
 cp "$program" "$work/bin/muselens-ops"
 chmod 755 "$work" "$work/bin" "$work/bin/muselens-ops"
 chown $uid:$uid "$work" "$work/photos"
 as_operator() { setpriv --reuid=$uid --regid=$uid --groups="$docker_gid" env HOME=/tmp "$@"; }
 ops() { as_operator "$work/bin/muselens-ops" "$@" 2>&1; }
-prepare() { ops prepare --home "$home" --photos "$work/photos" --address "$address" --port $port --time-zone Europe/Berlin "$@"; }
+prepare() { ops prepare --home "$home" --photos "$work/photos" --address "$address" --port $port --time-zone "$zone" "$@"; }
 sql() { docker exec -u postgres "$own" psql -XqAt -d muselens -c "$1"; }
 
 echo '== without --yes it only tells'
 code=0; said=$(prepare) || code=$?
-[[ $code == 4 && $said == *Europe/Berlin* && ! -e $home ]] || fail "$code $said"
+[[ $code == 4 && $said == *"$zone"* && ! -e $home ]] || fail "$code $said"
 [[ -z $(ls -A "$work/photos") ]] || fail 'the photo folder was marked'
 said=$(prepare --photos "$work/nowhere") && fail 'a photo folder that is not there'
 
@@ -62,7 +67,7 @@ said=$(prepare --yes) || fail "$said"
 [[ $said == *server-prepared* && $(cat "$home/settings/postgres_runtime_dsn") == "$made" ]] || fail "$said"
 
 echo '== the database has what a new one begins with, and no password of its superuser is left'
-[[ $(sql "SELECT document->'publication'->>'calendar_timezone' FROM library.settings WHERE category='policy' AND active") == Europe/Berlin ]] ||
+[[ $(sql "SELECT document->'publication'->>'calendar_timezone' FROM library.settings WHERE category='policy' AND active") == "$zone" ]] ||
     fail 'the first configuration'
 [[ $(sql "SELECT archive_uuid FROM library.storage_roots WHERE enabled") == "$(cat "$work/photos/.instagram-archive-id")" ]] || fail 'the photo folder'
 [[ $(sql "SELECT count(*) FROM pg_authid WHERE rolname='postgres' AND rolpassword IS NULL") == 1 ]] || fail 'the superuser'
@@ -172,7 +177,7 @@ if [[ -n $package ]]; then
     as_operator "$home/bin/muselens-ops" --project-root "$home/current" --environment-file "$home/settings/operator.env" backup || fail 'the first backup'
     units=$(ops units --home "$home") || fail "$units"
     sh -n <<< "$units" || fail 'the commands for systemd'
-    [[ $units == *"User=$uid"* && $units == *'Europe/Berlin'* && $units == *"$home/current/bin"* && $units != *@HOME@* ]] || fail "$units"
+    [[ $units == *"User=$uid"* && $units == *"$zone"* && $units == *"$home/current/bin"* && $units != *@HOME@* ]] || fail "$units"
     said=$(prepare --yes) && fail 'prepared over a server'
     [[ $said == *'installed here already'* ]] || fail "$said"
     docker rm --force "$server" >/dev/null

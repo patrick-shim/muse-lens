@@ -121,6 +121,65 @@ async fn a_person_check_that_does_not_work_releases_the_job_and_keeps_the_checkp
     release_preserves_checkpoint_across_restart_and_same_job_reclaim(Kind::Analysis).await;
 }
 
+#[tokio::test]
+async fn a_release_without_the_network_keeps_the_checkpoint() {
+    release_preserves_checkpoint_across_restart_and_same_job_reclaim(Kind::NetworkAway).await;
+}
+
+#[tokio::test]
+async fn a_release_without_the_storage_keeps_the_checkpoint() {
+    release_preserves_checkpoint_across_restart_and_same_job_reclaim(Kind::StorageAway).await;
+}
+
+#[tokio::test]
+async fn a_release_for_another_login_keeps_the_checkpoint() {
+    release_preserves_checkpoint_across_restart_and_same_job_reclaim(Kind::OtherLogin).await;
+}
+
+/// A full disk is told as a failure that may be tried again, and not as a release.
+#[tokio::test]
+async fn a_full_disk_keeps_the_checkpoint_and_may_be_tried_again() {
+    let root = private_fixture();
+    let path = root.path().canonicalize().unwrap().join("journal.json");
+    let journal = Arc::new(Journal::open(path.clone()).unwrap());
+    let job = job(Uuid::new_v4());
+    journal
+        .begin(
+            job.campaign_id,
+            Some(job.profile.username.clone()),
+            &runtime().readiness.model_manifest,
+        )
+        .unwrap();
+    journal
+        .checkpoint(
+            job.campaign_id,
+            job.job_id,
+            job.run_id,
+            job.lease_expires_at.utc(),
+        )
+        .unwrap();
+    let peer = Peer::start(
+        vec![Reply::Json(200, json!({"status":"queued"}))],
+        Uuid::new_v4(),
+    )
+    .await;
+    let runner = checkpointed_runner(peer.client.clone(), journal.clone());
+    runner
+        .resolve_failure(&job, &Settings::fixture(), &Error::new(Kind::DiskFull))
+        .await
+        .unwrap();
+    let requests = peer.finish().await;
+    assert_eq!(requests.len(), 1);
+    assert_eq!(
+        requests[0].path,
+        format!("/api/v1/jobs/{}/fail", job.job_id)
+    );
+    assert_eq!(requests[0].body["retryable"], true);
+    let saved = journal.state().unwrap().campaign.unwrap();
+    assert_eq!(saved.job.unwrap().job_id, job.job_id);
+    assert!(journal.finish(job.campaign_id).is_err());
+}
+
 async fn release_preserves_checkpoint_across_restart_and_same_job_reclaim(kind: Kind) {
     let error = if kind == Kind::Validation {
         Error::grid_route_refusal(crate::base::error::GridRouteRefusal::Scroll)
@@ -173,6 +232,9 @@ async fn release_preserves_checkpoint_across_restart_and_same_job_reclaim(kind: 
             Kind::IncompleteWork => "deferred_acquisition_errors",
             Kind::Validation => "profile_grid_route_refused",
             Kind::Analysis => "person_check_unavailable",
+            Kind::NetworkAway => "network_away",
+            Kind::StorageAway => "storage_away",
+            Kind::OtherLogin => "operator_requested",
             _ => "consecutive_recoverable_post_failures",
         }
     );
