@@ -12,7 +12,7 @@ WITH chosen AS MATERIALIZED (
       AND passes.pass_number = CASE scans.details->>'mode' WHEN 'full_rescan' THEN 2 ELSE 1 END
     GROUP BY passes.job_id
 )
-SELECT chosen.id, chosen.profile_id::bigint AS profile_id, chosen.job_type,
+SELECT chosen.profile_id::bigint AS profile_id, chosen.job_type,
        chosen.started_at,
        CASE WHEN closed.job_id IS NOT NULL
             THEN runs.resolved_config->'selection'->>'date_from' END AS date_from,

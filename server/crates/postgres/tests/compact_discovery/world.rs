@@ -18,6 +18,23 @@ pub(super) fn posts(prefix: &str, count: usize) -> Vec<Post> {
         })
         .collect()
 }
+/// As `posts`, with codes that tell when each was made, the newest at `newest`.
+pub(super) fn dated_posts(newest: DateTime<Utc>, apart: Duration, count: usize) -> Vec<Post> {
+    (0..count)
+        .map(|n| dated_post(newest - apart * n as i32, n as i64))
+        .collect()
+}
+/// A post whose code tells that it was made then. `number` tells posts of one moment apart.
+pub(super) fn dated_post(published: DateTime<Utc>, number: i64) -> Post {
+    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let number = (published.timestamp_millis() - 1_314_220_021_721) << 23 | number;
+    let letter = |at: u32| LETTERS[(number >> (6 * at)) as usize & 63] as char;
+    Post {
+        code: (0..11).rev().map(letter).collect(),
+        pin: Pin::Unpinned,
+        published,
+    }
+}
 pub(super) fn codes(posts: &[Post]) -> HashSet<String> {
     posts.iter().map(|post| post.code.clone()).collect()
 }
@@ -159,6 +176,10 @@ impl World {
             )
             .await
             .unwrap();
+        self.known_profile(name)
+    }
+    /// One that is there already, as this computer sees it.
+    pub(super) fn known_profile(&self, name: &str) -> Profile<'_> {
         Profile {
             world: self,
             name: name.into(),
@@ -167,6 +188,14 @@ impl World {
             published: HashMap::new(),
             handled: HashSet::new(),
             reads_anew: false,
+            visits: false,
+            opened: Vec::new(),
+            fails: HashSet::new(),
+            others: HashSet::new(),
+            unsure: None,
+            goes_dark: false,
+            waits_for_failed: false,
+            held: false,
         }
     }
     pub(super) async fn activate(&self, rescan: bool) {
@@ -226,6 +255,25 @@ pub(super) struct Profile<'a> {
     /// The earlier runs were made with another browser. Its reading of the list is not one to go
     /// on with, so the next run reads the list itself.
     pub(super) reads_anew: bool,
+    /// The app takes a share of the posts in each visit, and knows that more are left.
+    pub(super) visits: bool,
+    /// Every page of a post that was opened, in this order.
+    pub(super) opened: Vec<String>,
+    /// Posts whose pages do not load for now.
+    pub(super) fails: HashSet<String>,
+    /// Their pages say that they are of somebody else.
+    pub(super) others: HashSet<String>,
+    /// The app does not know yet whether the profile has another name now. So it says of these
+    /// only after all its pages that they are of somebody else.
+    pub(super) unsure: Option<Vec<String>>,
+    /// The computer gives no job back: it is switched off, and the server only sees that it is
+    /// silent.
+    pub(super) goes_dark: bool,
+    /// When a post that failed keeps a job from its end, the app gives the job back and tries
+    /// the post in the next run. Without this such a job is an error of the test.
+    pub(super) waits_for_failed: bool,
+    /// The last run could not end its job for a post that failed.
+    pub(super) held: bool,
 }
 impl Profile<'_> {
     pub(super) async fn overrides(&self, value: Value) {
@@ -245,7 +293,10 @@ impl Profile<'_> {
                 .await
                 .unwrap();
         }
-        let capabilities = capabilities(&world.config);
+        let mut capabilities = capabilities(&world.config);
+        if self.visits {
+            capabilities["visit_contracts"] = json!([1]);
+        }
         let request = ClaimRequest::decode(json!({"campaign_id":campaign,"browser_preference":"chrome","profile_username":self.name,"capabilities":capabilities})).unwrap();
         match world
             .jobs
@@ -263,6 +314,38 @@ impl Profile<'_> {
         scan: Value,
         posts: &[Post],
     ) -> muselens_core::Result<String> {
+        self.send_from(claim, scan, posts, 0).await
+    }
+    /// The posts that a pass saw, as many at a time as one request takes. `scan` is told the
+    /// number of each request and whether it is the last of them. Returns how many there were.
+    async fn show(
+        &self,
+        claim: &ClaimResponse,
+        seen: &[Post],
+        scan: impl Fn(i64, bool) -> Value,
+    ) -> i64 {
+        const AT_A_TIME: usize = 500;
+        let parts: Vec<&[Post]> = match seen {
+            [] => vec![seen],
+            _ => seen.chunks(AT_A_TIME).collect(),
+        };
+        let count = parts.len();
+        for (at, part) in parts.into_iter().enumerate() {
+            let scan = scan(at as i64 + 1, at + 1 == count);
+            self.send_from(claim, scan, part, at * AT_A_TIME)
+                .await
+                .unwrap();
+        }
+        count as i64
+    }
+    /// `posts` stand in the list after so many others.
+    async fn send_from(
+        &self,
+        claim: &ClaimResponse,
+        scan: Value,
+        posts: &[Post],
+        after: usize,
+    ) -> muselens_core::Result<String> {
         let mut value = lease(claim);
         value["scan"] = scan;
         value["posts"] = posts
@@ -274,7 +357,7 @@ impl Profile<'_> {
                     Pin::Pinned => "pinned",
                     Pin::Unpinned => "unpinned",
                 };
-                json!({"shortcode":post.code,"canonical_url":format!("https://www.instagram.com/p/{}/",post.code),"position":at+1,"pin_state":pin,"membership_state":"verified"})
+                json!({"shortcode":post.code,"canonical_url":format!("https://www.instagram.com/p/{}/",post.code),"position":after+at+1,"pin_state":pin,"membership_state":"verified"})
             })
             .collect();
         let request = DiscoveryRequest::decode(value).unwrap();
@@ -304,6 +387,14 @@ impl Profile<'_> {
             .unwrap();
     }
     pub(super) async fn release(&self, claim: &ClaimResponse) {
+        if self.goes_dark {
+            sqlx::query("UPDATE library.job_runs SET lease_expires_at=clock_timestamp()-interval '1 second' WHERE id=$1")
+                .bind(claim.run_id)
+                .execute(&self.world.pool)
+                .await
+                .unwrap();
+            return;
+        }
         let mut body = lease(claim);
         body["reason"] = json!("Fixture");
         self.world
@@ -317,7 +408,8 @@ impl Profile<'_> {
             .await
             .unwrap();
     }
-    pub(super) async fn work(&mut self, claim: &ClaimResponse, most: usize) {
+    /// The posts of the job in the order in which an app opens them.
+    pub(super) async fn worklist(&self, claim: &ClaimResponse) -> Vec<(i64, String)> {
         let mut after = 0;
         let mut open = Vec::new();
         loop {
@@ -325,6 +417,7 @@ impl Profile<'_> {
             body["after_post_id"] = json!(after);
             body["limit"] = json!(200);
             body["post_skips"] = json!(true);
+            body["ownership_skips"] = json!(true);
             let page = self
                 .world
                 .jobs
@@ -347,43 +440,64 @@ impl Profile<'_> {
                 None => break,
             }
         }
+        // An app goes through the list from its end once that is known.
         open.sort();
+        let reached_end: bool =
+            sqlx::query_scalar("SELECT reached_end FROM library.jobs WHERE id=$1")
+                .bind(claim.job_id)
+                .fetch_one(&self.world.pool)
+                .await
+                .unwrap();
+        if reached_end {
+            open.reverse();
+        }
+        open.into_iter().map(|(_, id, code)| (id, code)).collect()
+    }
+    pub(super) async fn work(&mut self, claim: &ClaimResponse, most: usize) {
+        let open = self.worklist(claim).await;
         let undecided: Vec<i64> = sqlx::query_scalar(
-            "SELECT post_id FROM library.job_posts WHERE job_id=$1 AND job_state='discovered'",
+            "SELECT post_id FROM library.job_posts WHERE job_id=$1 AND (job_state IN ('discovered','actionable') OR $2 AND job_state='deferred_limit')",
         )
         .bind(claim.job_id)
+        .bind(self.visits)
         .fetch_all(&self.world.pool)
         .await
         .unwrap();
-        for (_, id, code) in open
+        // The list does not tell an app which posts the job has left. So in a visit it asks for
+        // those as well, in the order of the list.
+        for (id, code) in open
             .into_iter()
-            .filter(|(_, id, _)| undecided.contains(id))
+            .filter(|(id, _)| undecided.contains(id))
             .take(most)
         {
-            self.post(claim, id, &code).await;
+            let limited = !self.post(claim, id, &code).await;
+            // The server has left all the others, too. So the app asks for none of them.
+            if limited && self.visits {
+                break;
+            }
+        }
+        for code in self.unsure.as_mut().map(std::mem::take).unwrap_or_default() {
+            self.throw_away(claim, &code).await;
         }
     }
-    pub(super) async fn post(&mut self, claim: &ClaimResponse, id: i64, code: &str) {
+    async fn throw_away(&mut self, claim: &ClaimResponse, code: &str) {
+        let mut body = lease(claim);
+        body["stage"] = json!("ownership");
+        body["reason"] = json!("ownership_unverified");
+        let request = PostDeferRequest::decode(body).unwrap();
+        let (job, agent) = (claim.job_id, self.world.agent.id);
+        let posts = &self.world.posts;
+        let reply = posts.defer_post(job, agent, Uuid::new_v4(), code, &request);
+        let MutationReply::Fresh(reply) = reply.await.unwrap() else {
+            panic!("Not repeated")
+        };
+        assert_eq!(reply.state.as_str(), "ownership_skipped");
+        self.handled.insert(code.into());
+    }
+    /// False when the job leaves it to the next one.
+    pub(super) async fn post(&mut self, claim: &ClaimResponse, id: i64, code: &str) -> bool {
         let world = self.world;
         let mut body = lease(claim);
-        if self.skips.contains(code) {
-            body["stage"] = json!("navigation");
-            body["reason"] = json!("navigation_failed");
-            body["attempts"] = json!(3);
-            world
-                .posts
-                .skip_post(
-                    claim.job_id,
-                    world.agent.id,
-                    Uuid::new_v4(),
-                    code,
-                    &PostSkipRequest::decode(body).unwrap(),
-                )
-                .await
-                .unwrap();
-            self.handled.insert(code.into());
-            return;
-        }
         // As the app does it: a post that the job leaves is not opened.
         let known = world
             .posts
@@ -403,7 +517,50 @@ impl Profile<'_> {
         if known.terminal_for_job {
             assert_eq!(known.date_action.as_str(), "deferred_limit");
             self.unopened.insert(code.into());
-            return;
+            return false;
+        }
+        if self.skips.contains(code) {
+            self.opened.push(code.into());
+            body["stage"] = json!("navigation");
+            body["reason"] = json!("navigation_failed");
+            body["attempts"] = json!(3);
+            world
+                .posts
+                .skip_post(
+                    claim.job_id,
+                    world.agent.id,
+                    Uuid::new_v4(),
+                    code,
+                    &PostSkipRequest::decode(body).unwrap(),
+                )
+                .await
+                .unwrap();
+            self.handled.insert(code.into());
+            return true;
+        }
+        self.opened.push(code.into());
+        if self.others.contains(code) {
+            match &mut self.unsure {
+                Some(unsure) => unsure.push(code.into()),
+                None => self.throw_away(claim, code).await,
+            }
+            return true;
+        }
+        if self.fails.contains(code) {
+            body["stage"] = json!("navigation");
+            body["reason"] = json!("navigation_failed");
+            world
+                .posts
+                .defer_post(
+                    claim.job_id,
+                    world.agent.id,
+                    Uuid::new_v4(),
+                    code,
+                    &PostDeferRequest::decode(body).unwrap(),
+                )
+                .await
+                .unwrap();
+            return true;
         }
         body["published_at_utc"] = json!(wire(self.published[code]));
         body["observed_at"] = json!(wire(Utc::now()));
@@ -429,6 +586,7 @@ impl Profile<'_> {
                 .bind(claim.job_id).bind(id).execute(&world.pool).await.unwrap();
             self.handled.insert(code.into());
         }
+        true
     }
     /// A run on the posts that `feed` returns after
     /// the claim, `per_load` at a time.
@@ -509,9 +667,9 @@ impl Profile<'_> {
         let seen = &feed[..count];
         let end = step == NextStep::StopAtProfileEnd;
         let scan = |pass: i64, batch: i64, reload: Option<Uuid>, last: bool, end: bool| json!({"mode":mode,"pass_number":pass,"reload_id":reload,"batch_sequence":batch,"final_batch":last,"reached_end":end,"coverage_incomplete":false});
-        let first = |pass: i64, reload: Option<Uuid>, end: bool| {
-            let mut scan = scan(pass, 1, reload, false, end);
-            if restart && pass == 1 {
+        let part = |pass: i64, batch: i64, reload: Option<Uuid>, end: bool| {
+            let mut scan = scan(pass, batch, reload, false, end);
+            if restart && pass == 1 && batch == 1 {
                 scan["restart_checkpoint"] = json!(true);
             }
             scan
@@ -529,20 +687,21 @@ impl Profile<'_> {
         let claim = &run.claim;
         if until == Until::Loading {
             let half = &seen[..count / 2];
-            self.send(claim, first(1, passes[0].1, false), half)
-                .await
-                .unwrap();
+            self.show(claim, half, |batch, _| part(1, batch, passes[0].1, false))
+                .await;
             self.release(claim).await;
             return run;
         }
+        let mut sent = 0;
         for (pass, reload) in &passes {
-            self.send(claim, first(*pass, *reload, end), seen)
-                .await
-                .unwrap();
+            let scan = |batch, last| part(*pass, batch, *reload, end && last);
+            sent = self.show(claim, seen, scan).await;
         }
         // New posts first close and then work. A pass to the end inspects before.
         if mode == "head" {
-            let state = self.send(claim, scan(1, 2, None, true, end), &[]).await;
+            let state = self
+                .send(claim, scan(1, sent + 1, None, true, end), &[])
+                .await;
             assert_eq!(state.unwrap(), "closed");
         }
         self.work(claim, most).await;
@@ -553,7 +712,7 @@ impl Profile<'_> {
         if mode != "head" {
             for (pass, reload) in passes {
                 let state = self
-                    .send(claim, scan(pass, 2, reload, true, true), &[])
+                    .send(claim, scan(pass, sent + 1, reload, true, true), &[])
                     .await
                     .unwrap();
                 let expected = if mode == "full_rescan" && pass == 1 {
@@ -583,9 +742,22 @@ impl Profile<'_> {
             .await
             .map(|_| ())
     }
-    pub(super) async fn complete(&self, claim: &ClaimResponse) {
+    pub(super) async fn complete(&mut self, claim: &ClaimResponse) {
         let world = self.world;
-        self.seal(claim).await.unwrap();
+        self.held = false;
+        if let Err(error) = self.seal(claim).await {
+            let failed: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM library.job_posts WHERE job_id=$1 AND job_state='deferred_error'",
+            )
+            .bind(claim.job_id)
+            .fetch_one(&world.pool)
+            .await
+            .unwrap();
+            assert!(self.waits_for_failed && failed > 0, "{error:?}");
+            self.held = true;
+            self.release(claim).await;
+            return;
+        }
         world.finalizer.finalize_sealed_jobs().await.unwrap();
         let state = world
             .jobs
@@ -593,6 +765,38 @@ impl Profile<'_> {
             .await
             .unwrap();
         assert_eq!(state.state.as_str(), "succeeded");
+    }
+    /// This computer begins a job of the profile, and the check before it is made. A job of
+    /// another computer that rested is cancelled by that.
+    pub(super) async fn takes_over(&self) -> Uuid {
+        let campaign = Uuid::new_v4();
+        let claim = self.claim(campaign).await;
+        self.release(&claim).await;
+        self.check_before_the_next_job().await;
+        campaign
+    }
+    /// What the archive worker does before each job of a profile, which these tests have no
+    /// worker for: a post that a job took with every slide before it ended without success is
+    /// finished. The upload of the last slide writes on the post that it is whole; here only the
+    /// job knows it. Returns how many posts that were.
+    pub(super) async fn check_before_the_next_job(&self) -> usize {
+        let pool = &self.world.pool;
+        let profile: i64 = sqlx::query_scalar("SELECT id FROM library.profiles WHERE username=$1")
+            .bind(&self.name)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE library.posts p SET carousel_complete=true,expected_assets=1 FROM library.job_posts t JOIN library.jobs j ON j.id=t.job_id WHERE t.post_id=p.id AND p.profile_id=$1 AND p.status<>'complete' AND t.job_state='accepted' AND j.state IN ('failed','cancelled')")
+            .bind(profile)
+            .execute(pool)
+            .await
+            .unwrap();
+        let mut connection = pool.acquire().await.unwrap();
+        let check = Reopened {
+            profile,
+            full_pass: false,
+        };
+        check.settle(&mut connection).await.unwrap()
     }
     pub(super) async fn run(&mut self, feed: &[Post]) -> Run {
         self.run_on(Uuid::new_v4(), 12, Until::Done, || feed.to_vec())

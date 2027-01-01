@@ -28,6 +28,9 @@ pub struct JobListItem {
     pub can_cancel: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub queue_cancel_blocker: Option<QueueCancelBlocker>,
+    /// So many posts did it leave to the next collection of the profile. Nothing: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub posts_left: Option<u64>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]

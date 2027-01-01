@@ -232,6 +232,10 @@ fn same_discovery_policy(previous: &Value, current: &Value) -> bool {
             for field in ["config_version", "human_filter", "person_filter"] {
                 document.remove(field);
             }
+            // How many posts a job opens says nothing about its list.
+            if let Some(run) = document.get_mut("run").and_then(Value::as_object_mut) {
+                run.remove("post_limit");
+            }
             if let Some(browsing) = document.get_mut("browsing").and_then(Value::as_object_mut) {
                 for field in PACING_DELAY_FIELDS {
                     browsing.remove(field);

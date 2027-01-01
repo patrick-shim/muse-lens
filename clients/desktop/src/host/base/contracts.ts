@@ -70,6 +70,8 @@ export interface Progress {
   history_terminal: number;
   posts_processed: number;
   posts_deferred: number;
+  /** Posts of the profile that a visit left for the next one. An engine of before says nothing of them. */
+  posts_left?: number;
   human: number;
   uncertain: number;
   non_human: number;
@@ -183,6 +185,8 @@ export interface DesktopState extends CaptionState {
   selectedProfile: string;
   mode: 'one' | 'all';
   recovery: { current: Recovery | null; saved: Recovery[]; canSave: boolean };
+  /** The work at hand is one visit of several. It goes on as one, until other work is chosen. */
+  visit?: true;
   run: {
     phase: Phase;
     /** For the log. */
@@ -237,11 +241,11 @@ export type Command =
         | 'save-current'
         | 'switch-instagram-account';
     }
-  /** `asked`: the owner wants it just now, and it does not begin by itself. */
-  | { type: 'start'; asked?: true }
+  /** `asked`: the owner wants it just now, and it does not begin by itself. `visit`: it takes one share of its profile. */
+  | { type: 'start'; asked?: true; visit?: true }
   /** `sameProfile`: the owner said that this profile still is of the same person. */
-  | { type: 'resume'; asked?: true; sameProfile?: string }
-  | { type: 'retry'; asked?: true; campaignId: string; jobId: string }
+  | { type: 'resume'; asked?: true; visit?: true; sameProfile?: string }
+  | { type: 'retry'; asked?: true; visit?: true; campaignId: string; jobId: string }
   | { type: 'restore'; campaignId: string }
   | { type: 'navigate'; address: string }
   | { type: 'preferences'; changes: Partial<Preferences> }

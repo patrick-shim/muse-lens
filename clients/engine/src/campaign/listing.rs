@@ -11,6 +11,7 @@ use muselens_core::collection::pace::LISTS_A_DAY;
 /// What the work on the posts of a job knows, however often its list is read.
 #[derive(Default)]
 pub(super) struct Looked {
+    /// Every post that is settled for this run, also those that a visit leaves without asking.
     pub(super) posts: BTreeMap<String, PostOutcome>,
     pub(super) unresolved: BTreeSet<String>,
     pub(super) row: failure::Row,
@@ -29,6 +30,11 @@ impl Unlisted {
     pub(super) fn leave(&mut self, shortcode: &str, rest: Error) {
         self.posts.insert(shortcode.to_owned());
         self.rest = Some((rest, Instant::now()));
+    }
+    /// The job has left its posts to the next one, so none of them waits for the list any more.
+    pub(super) fn forget(&mut self) -> Vec<String> {
+        self.rest = None;
+        std::mem::take(&mut self.posts).into_iter().collect()
     }
     /// What is left of the wait for the list, when a post needs it.
     pub(super) fn rest(&self) -> Option<Error> {
@@ -160,6 +166,14 @@ mod tests {
         assert!(!may_be_left(700, Some(4_000), 1.0));
         assert!(may_be_left(84, Some(922), 4.0));
         assert!(!may_be_left(160, Some(922), 4.0));
+    }
+    #[test]
+    fn posts_that_the_job_left_wait_for_no_list() {
+        let mut unlisted = Unlisted::default();
+        unlisted.leave("Sample1", limit(900));
+        assert!(unlisted.rest().is_some());
+        assert_eq!(unlisted.forget(), ["Sample1"]);
+        assert!(unlisted.rest().is_none() && !unlisted.has("Sample1"));
     }
     #[test]
     fn the_run_goes_on_with_what_may_be_done_first() {

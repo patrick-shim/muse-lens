@@ -92,6 +92,9 @@ pub struct Snapshot {
     pub history_terminal: u64,
     pub posts_processed: u64,
     pub posts_deferred: u64,
+    /// Posts that a job that is one visit leaves to the next job. They are none of `scope_total`.
+    #[serde(default, skip_serializing_if = "zero")]
+    pub posts_left: u64,
     pub human: u64,
     pub uncertain: u64,
     pub non_human: u64,
@@ -142,6 +145,7 @@ impl Snapshot {
             self.history_terminal,
             self.posts_processed,
             self.posts_deferred,
+            self.posts_left,
             self.human,
             self.uncertain,
             self.non_human,
@@ -245,6 +249,9 @@ pub enum Update<'a> {
         shortcode: &'a str,
         deferred: bool,
     },
+    /// Posts that a job that is one visit leaves to the next job. They are none of its own: the
+    /// visit is complete without them, and the app counts the posts of the visit.
+    Left(&'a [String]),
     AcquisitionSkipped {
         skip: &'a AcquisitionSkip,
         unresolved: bool,
@@ -272,6 +279,9 @@ pub struct Progress {
     snapshot: Snapshot,
     discovered: BTreeSet<String>,
     posts: BTreeMap<String, bool>,
+    /// What the visit leaves to the next job, and how many posts the server counts with them.
+    left: BTreeSet<String>,
+    listed: Option<u64>,
     acquisition_skipped: BTreeMap<String, AcquisitionSkip>,
     analysis: BTreeMap<u64, AnalysisOutcome>,
     observed_profile_total: Option<u64>,
@@ -299,6 +309,7 @@ impl Progress {
             history_terminal: 0,
             posts_processed: 0,
             posts_deferred: 0,
+            posts_left: 0,
             human: 0,
             uncertain: 0,
             non_human: 0,
@@ -314,6 +325,8 @@ impl Progress {
             snapshot,
             discovered: BTreeSet::new(),
             posts: BTreeMap::new(),
+            left: BTreeSet::new(),
+            listed: None,
             acquisition_skipped: BTreeMap::new(),
             analysis: BTreeMap::new(),
             observed_profile_total: None,
@@ -369,7 +382,8 @@ impl Progress {
                 {
                     return Err(Error::new(Kind::Protocol));
                 }
-                self.snapshot.scope_total = Some(total as u64);
+                self.listed = Some(total as u64);
+                self.snapshot.scope_total = self.own();
                 self.snapshot.history_terminal = history as u64;
                 self.snapshot.coverage_closed = coverage_closed;
                 self.snapshot.unresolved_count = unresolved_count as u64;
@@ -379,6 +393,14 @@ impl Progress {
                     .take(MAX_VISIBLE_OWNERSHIP_SKIPS)
                     .cloned()
                     .collect();
+                // The server gives up a post that failed too often, and only its list says so.
+                for skip in acquisition_skipped {
+                    match self.posts.remove(&skip.shortcode) {
+                        Some(true) => self.snapshot.posts_deferred -= 1,
+                        Some(false) => self.snapshot.posts_processed -= 1,
+                        None => {}
+                    }
+                }
                 self.snapshot.acquisition_skipped_count = acquisition_skipped.len() as u64;
                 self.acquisition_skipped = acquisition_skipped
                     .iter()
@@ -452,6 +474,7 @@ impl Progress {
                 }
                 self.snapshot.phase = Phase::Posts;
             }
+            Update::Left(shortcodes) => self.leave(shortcodes),
             Update::Analysis {
                 asset_id,
                 decision,
@@ -503,6 +526,25 @@ impl Progress {
         }
         self.snapshot.validate()?;
         Ok(before != self.snapshot)
+    }
+    fn leave(&mut self, shortcodes: &[String]) {
+        for shortcode in shortcodes {
+            if !self.left.insert(shortcode.clone()) {
+                continue;
+            }
+            // Whatever it was counted as before, it is that no more.
+            match self.posts.remove(shortcode) {
+                Some(true) => self.snapshot.posts_deferred -= 1,
+                Some(false) => self.snapshot.posts_processed -= 1,
+                None => {}
+            }
+        }
+        self.snapshot.posts_left = self.left.len() as u64;
+        self.snapshot.scope_total = self.own();
+    }
+    /// The posts of the job without those that it leaves to the next one.
+    fn own(&self) -> Option<u64> {
+        Some(self.listed?.saturating_sub(self.left.len() as u64))
     }
     fn category(&mut self, outcome: AnalysisOutcome) -> &mut u64 {
         if outcome.disabled {

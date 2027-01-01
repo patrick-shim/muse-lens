@@ -1,13 +1,15 @@
 // "All profiles" also means those whose work was stopped. The server gives such a profile no second
 // work and goes past it, so the app goes on with each of them first, one after the other, and then
 // collects from all the others. Several profiles that the owner chose go the same way, and nobody
-// comes after them.
+// comes after them. While more than one of them is to come, each run is a visit: the server gives it
+// one share of the posts of its profile. A profile of which a visit left posts goes to the end of
+// those that are to come, so that every one of them is seen again before any is finished.
 import { isActive } from '../../host/base/run-presentation';
 import type { HostState } from '../../host/base/types';
 import type { Situation } from '../../../../../ui/src/words/words';
 import type { AppView, Command, CommandAnswer, Missed } from '../../shared/view';
 import type { Own } from '../base/own';
-import { BEGINS, DONE, nothing, type Choose, type OwnersWord } from './orders';
+import { BEGINS, DONE, nothing, type Beginning, type Choose, type OwnersWord } from './orders';
 
 /** What is wrong with one profile only, or may be. The others go on. */
 const PASSED: readonly (Situation | undefined)[] = ['profile_private', 'profile_gone', 'profile_replaced', 'profile_off', 'posts_unread', 'list_unread', 'server_unread', 'server_disagrees'];
@@ -25,7 +27,7 @@ type Parts = {
   /** The list of the stopped work was read from the server. Otherwise the answer why not. */
   knows(): Promise<CommandAnswer | undefined>;
   choose(command: Choose): Promise<CommandAnswer>;
-  run(command: Command, word?: OwnersWord): Promise<CommandAnswer>;
+  run(command: Command, word?: Beginning): Promise<CommandAnswer>;
   /** Ends the present work, and puts it aside. `beginning`: also what has yet to begin. */
   letsGo(beginning?: boolean): Promise<void>;
   changed(): void;
@@ -44,6 +46,14 @@ export class InTurn {
   #ended: string | null = null;
   /** Counts what the owner decided. */
   #decision = 0;
+  /** The run that was begun here last is to collect all of its profile, and no share of it. */
+  #whole = false;
+  /** When the run began that was begun from here. Another one took its work up again. */
+  #begun: string | null = null;
+  /** How many posts the last visit of each left in this turn. */
+  #leftBefore = new Map<string, number>();
+  /** Who went to the end of the chosen last: so many posts its visit collected, and so many it left. */
+  #later: { name: string; posts: number; left: number } | undefined;
 
   constructor(parts: Parts) {
     this.#parts = parts;
@@ -118,6 +128,16 @@ export class InTurn {
     const { chosen } = this.#parts.own.state;
     if (chosen) this.#parts.own.change({ chosen: { ...chosen, left: chosen.left.slice(1) } });
   }
+  /** The present one has its next turn after all the others, with the posts that its visit left. */
+  #comesAgain(posts: number, left: number) {
+    const { chosen } = this.#parts.own.state;
+    const [name, ...others] = chosen?.left ?? [];
+    if (!chosen || !name) return;
+    this.#parts.own.change({ chosen: { ...chosen, left: [...others, name] } });
+    if (!left) return;
+    this.#leftBefore.set(name, left);
+    this.#later = { name, posts, left };
+  }
   /** Photos of the profiles before the present one. The app may be closed before the end. */
   get saved() {
     return this.#parts.own.state.saved ?? 0;
@@ -162,6 +182,8 @@ export class InTurn {
   }
 
   #forget() {
+    this.#later = undefined;
+    this.#leftBefore.clear();
     this.#parts.own.change({ saved: undefined, missed: undefined, chosen: undefined });
   }
   #off() {
@@ -192,7 +214,10 @@ export class InTurn {
     if (left !== undefined) engine.inTurn = left;
     if (chosen) {
       const all = chosen.names.length;
-      engine.chosen = { at: Math.min(all, all - chosen.left.length + 1), all, over: !chosen.left.length, names: chosen.names, left: chosen.left, missed: missed.map(({ name }) => name) };
+      engine.chosen = { at: (chosen.left[0] === undefined ? all : chosen.names.indexOf(chosen.left[0]) + 1) || Math.min(all, all - chosen.left.length + 1), all, over: !chosen.left.length, names: chosen.names, left: chosen.left, missed: missed.map(({ name }) => name) };
+      // Once its turn has come again, its run says how far it is.
+      const later = this.#later;
+      if (later && chosen.left.indexOf(later.name) > 0) engine.chosen.later = later;
     }
     if (between) {
       const { situation: _, ...rest } = run;
@@ -268,13 +293,23 @@ export class InTurn {
   }
   #turn(run: HostState['run']) {
     this.#ended = run.startedAt;
-    const last = this.comes.length === 1;
+    // Only a visit that ended well leaves posts. What a whole collection says it left, nobody comes back for.
+    const took = run.progress?.posts_processed ?? 0;
+    const left = run.phase === 'completed' && this.comes.length && !this.#whole ? (run.progress?.posts_left ?? 0) : 0;
+    // A visit that was sealed before the app closed or paused only waits for its end, and its run cannot say
+    // what it left. So the profile comes once more, and then its run says it.
+    const unsaid = run.phase === 'completed' && this.#begun !== run.startedAt && this.comes.length > 1 && !took && !run.progress?.posts_left;
+    // Of pages that only fail as many are left as before. The profile does not come again for them
+    // in this turn, or they would be opened at every round.
+    const again = unsaid || (left > 0 && left < (this.#leftBefore.get(this.comes[0] ?? '') ?? Infinity));
+    const last = this.comes.length === 1 && !again;
     this.#between = !last;
     // The photos of the present run are counted with it.
     if (!last) this.#saves(this.#parts.saved());
     const name = run.progress?.profile ?? this.#parts.state()?.selectedProfile;
     if (run.phase === 'needs_attention' && run.situation && name) this.#miss([{ name, situation: run.situation }]);
-    this.#done();
+    if (again) this.#comesAgain(took, left);
+    else this.#done();
     if (last) return this.#parts.changed();
     const decision = this.#decision;
     // The host still tells of the end.
@@ -312,7 +347,13 @@ export class InTurn {
       // Its work may not have come back. Collecting would then be from another one.
       const { mode, selectedProfile } = state()!;
       taken = name ? mode === 'one' && selectedProfile === name : mode === 'all';
-      if (taken) answer = await run({ type: 'collect' }, word);
+      if (taken) {
+        // The last of the chosen, one alone and all profiles are collected whole.
+        const visit = chosen !== undefined && this.comes.length > 1;
+        this.#whole = !visit;
+        answer = await run({ type: 'collect' }, visit ? { ...word, visit } : word);
+        this.#begun = state()?.run.startedAt ?? null;
+      }
       else if (name) {
         this.#miss([{ name, situation: 'problem' }]);
         if (chosen) this.#done();

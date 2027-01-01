@@ -32,7 +32,10 @@ const READ: &str =
 const SAVE: &str = "INSERT INTO library.settings(category,name,revision_no,schema_version,document,created_by,created_at,activated_at,activated_by,active)
  VALUES('chosen',$1,1,1,$2,$3,clock_timestamp(),clock_timestamp(),$3,true)
  ON CONFLICT(category,name,revision_no) DO UPDATE SET document=EXCLUDED.document,activated_at=EXCLUDED.activated_at,activated_by=EXCLUDED.activated_by";
-const PROFILES: &str = include_str!("../../sql/compact/chosen/profiles.sql");
+const PROFILES: &str = concat!(
+    include_str!("../../sql/compact/posts/left_to_next.sql"),
+    include_str!("../../sql/compact/chosen/profiles.sql")
+);
 const CONNECTED: &str = "SELECT EXISTS(SELECT FROM library.clients WHERE id=$1 AND kind='desktop' AND enabled AND revoked_at IS NULL)";
 
 const TAKEN: &str =

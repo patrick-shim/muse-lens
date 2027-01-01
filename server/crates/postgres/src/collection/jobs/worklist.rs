@@ -5,10 +5,12 @@ use chrono::{DateTime, Utc};
 use muselens_core::{
     Error, Result,
     base::refusals::Refusal,
+    collection::visit::{Waiting, order},
     contracts::{Validate, jobs::*},
 };
 use serde_json::Value;
-use sqlx::Row;
+use sqlx::{Postgres, Row, Transaction};
+use std::collections::HashMap;
 use uuid::Uuid;
 
 pub(super) async fn job_status(
@@ -61,6 +63,48 @@ pub(super) async fn job_status(
     };
     transaction.commit().await.map_err(crate::database_error)?;
     Ok(response)
+}
+
+/// The place of every post of the job in the order in which an app opens them. An app goes
+/// through the places downwards once it reached the end of the list, and upwards before that,
+/// and it refuses the whole answer for a place outside of 0 to 1000000.
+async fn places(
+    transaction: &mut Transaction<'_, Postgres>,
+    job_id: Uuid,
+    reached_end: bool,
+) -> Result<HashMap<i64, i64>> {
+    const LAST: i64 = 1_000_000;
+    let began: DateTime<Utc> =
+        sqlx::query_scalar(include_str!("../../../sql/compact/jobs/jobs_18.sql"))
+            .bind(job_id)
+            .fetch_one(&mut **transaction)
+            .await
+            .map_err(crate::database_error)?;
+    let rows = sqlx::query(include_str!("../../../sql/compact/jobs/waiting.sql"))
+        .bind(job_id)
+        .fetch_all(&mut **transaction)
+        .await
+        .map_err(crate::database_error)?;
+    let posts: Vec<_> = rows
+        .iter()
+        .map(|row| Waiting {
+            post_id: row.get("post_id"),
+            post_code: row.get("shortcode"),
+            position: row.get("discovery_position"),
+            begun: row.get("begun"),
+            reopened: row.get("reopened"),
+            appeared_later: row.get("appeared_later"),
+            failed: row.get("failed"),
+        })
+        .collect();
+    let order = order(job_id, began, Utc::now(), &posts);
+    Ok((0..)
+        .zip(order)
+        .map(|(rank, post)| {
+            let rank = rank.min(LAST);
+            (post, if reached_end { LAST - rank } else { rank })
+        })
+        .collect())
 }
 
 pub(super) async fn job_worklist(
@@ -148,12 +192,17 @@ pub(super) async fn job_worklist(
             .await
             .map_err(crate::database_error)?;
     let more = rows.len() > request.limit as usize;
+    let places = places(&mut transaction, job_id, session.get("reached_end")).await?;
     let posts: Vec<JobWorklistPost> = rows
         .into_iter()
         .take(request.limit as usize)
         .map(|v| {
-            serde_json::from_value(v)
-                .map_err(|_| Error::broken("Stored worklist membership is invalid."))
+            let mut post: JobWorklistPost = serde_json::from_value(v)
+                .map_err(|_| Error::broken("Stored worklist membership is invalid."))?;
+            post.discovery_position = *places
+                .get(&post.post_id)
+                .ok_or_else(|| Error::broken("A post of the worklist has no place in it."))?;
+            Ok(post)
         })
         .collect::<Result<_>>()?;
     let cursor = if more {

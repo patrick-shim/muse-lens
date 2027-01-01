@@ -5,8 +5,12 @@ mod jobs;
 mod old_work;
 mod resuming;
 mod scans;
+mod strangers;
+mod visits;
 mod world;
-use self::{answers::*, jobs::*, old_work::*, resuming::*, scans::*, world::*};
+use self::{
+    answers::*, jobs::*, old_work::*, resuming::*, scans::*, strangers::*, visits::*, world::*,
+};
 use chrono::{DateTime, Duration, SecondsFormat, TimeZone, Utc};
 use muselens_core::{
     base::refusals::Refusal,
@@ -34,6 +38,7 @@ use muselens_postgres::{
         jobs::{JobAdministrationRepository, JobRepository},
         pace::PaceRepository,
         posts::PostRepository,
+        reopened_posts::Reopened,
     },
     computers::agents::{AgentAdministrationRepository, AgentRepository},
     photos::worker::{jobs::JobFinalizer, registry::WorkerRegistry},
@@ -71,7 +76,8 @@ async fn random_histories_miss_no_post(world: &World) {
         let mut campaign = Uuid::new_v4();
         let mut resumed = false;
         let mut setting = json!({});
-        // Seen by a scan that closed, while its job stopped before it opened all of them.
+        // Seen by a scan that closed, while its job stopped before it opened all of them or left
+        // them because of its limit.
         let mut unopened = HashSet::new();
         for round in 0..=10 {
             // The last run has no limit and no range, so every post has to be there.
@@ -173,6 +179,7 @@ async fn random_histories_miss_no_post(world: &World) {
             if run.mode == "head" && matches!(until, Until::Worked(_)) {
                 unopened.extend(shown[..run.loaded].iter().map(|post| post.code.clone()));
             }
+            unopened.extend(profile.unopened.drain());
             if until != Until::Done {
                 resumed = random.below(2) == 0;
                 if !resumed {
@@ -241,6 +248,31 @@ macro_rules! database_tests {
     )+};
 }
 database_tests! {
+    visits: a_profile_is_taken_in_visits,
+    visit_cut: a_visit_that_was_cut_goes_on,
+    visit_fails: a_post_that_fails_does_not_hold_the_visits,
+    visit_late: a_post_of_the_next_visit_is_not_opened,
+    visit_range: old_dates_are_opened_once,
+    visit_apps: an_app_that_knows_no_visits_takes_all,
+    visit_loading: a_visit_cut_while_its_list_loads_reads_the_top_again,
+    visit_fifty: a_visit_cut_after_its_last_post_opens_no_more,
+    visit_ending: a_visit_cut_before_its_end_only_ends,
+    visit_given_up: a_visit_that_is_given_up_loses_nothing,
+    visit_dark: a_computer_that_went_dark_opens_one_page_again,
+    visit_two: two_computers_take_a_profile_one_after_the_other,
+    visit_gone: a_post_that_cannot_be_opened_counts_in_the_visit,
+    visit_again: a_post_that_is_opened_again_has_its_place_in_the_visit,
+    visit_dates: the_dates_change_between_visits,
+    visit_rescan: a_full_rescan_between_two_visits_takes_everything,
+    visit_rescan_limit: a_full_rescan_with_a_limit_ends_and_leaves_the_rest,
+    visit_again_fails: a_post_that_is_opened_again_in_vain_holds_no_visit,
+    visit_limits: the_share_is_the_smaller_of_the_limit_and_fifty,
+    visit_order: the_order_of_a_run_stays_the_same,
+    visit_short_fails: a_post_that_fails_does_not_hold_a_short_visit,
+    visit_others: a_post_of_somebody_else_counts_in_the_visit,
+    visit_others_late: a_post_of_somebody_else_is_thrown_away_after_the_others_were_left,
+    visit_soak: a_profile_survives_every_cut,
+    visit_thousand: a_thousand_posts_survive_every_cut,
     stop_rule: the_server_checks_the_stop_rule,
     interrupted: an_interrupted_scan_covers_nothing,
     open_list: a_list_without_an_end_gives_its_posts,

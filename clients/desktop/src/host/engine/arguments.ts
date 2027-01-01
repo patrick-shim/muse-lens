@@ -23,6 +23,7 @@ export function engineArguments(mode: Mode, bootstrap: string, input: RunOptions
     'expectedJobId',
     'sameProfile',
     'asked',
+    'visit',
     'enrollmentCode',
     'agentName',
   ];
@@ -49,6 +50,8 @@ export function engineArguments(mode: Mode, bootstrap: string, input: RunOptions
     (input.asked !== undefined &&
       (input.asked !== true ||
         (mode !== 'retry' && (mode !== 'run' || input.expectedJobId !== undefined)))) ||
+    // Only work on posts can be one visit of several.
+    (input.visit !== undefined && (input.visit !== true || (mode !== 'run' && mode !== 'retry'))) ||
     (mode === 'retry' &&
       (input.expectedCampaignId === undefined || input.expectedJobId === undefined)) ||
     (movement && input.expectedCampaignId === undefined) ||
@@ -72,5 +75,6 @@ export function engineArguments(mode: Mode, bootstrap: string, input: RunOptions
     if (input[key] !== undefined) args.push(option, input[key]);
   }
   if (input.asked) args.push('--asked-by', 'owner');
+  if (input.visit) args.push('--as', 'visit');
   return args;
 }

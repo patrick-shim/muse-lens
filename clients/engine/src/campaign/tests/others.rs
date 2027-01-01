@@ -15,24 +15,35 @@ const PROFILE: &str = "fixture_profile";
 const UPLOAD: Uuid = Uuid::from_u128(5);
 
 /// How far a run of before came with the list.
-fn listed(state: &str) -> muselens_core::contracts::jobs::ResumeDiscovery {
+pub(super) fn listed(state: &str) -> muselens_core::contracts::jobs::ResumeDiscovery {
     serde_json::from_value(json!({"mode":"bootstrap","state":state,"reached_end":true,
-        "passes":[]}))
+        "passes":if state == "finalize" {
+            json!([{"pass_number":1,"next_batch_sequence":3,"reload_id":null}])
+        } else { json!([]) }}))
     .unwrap()
 }
 
-/// What a server knows of one profile: posts of which each has one photo.
-struct Server {
-    job: ClaimResponse,
+/// What a server knows of one profile: posts of which each has one photo. A post whose name begins
+/// with `Left` is one that the job leaves to the next one, because it has its share, and one with
+/// `Skipped` was skipped by it.
+pub(super) struct Server {
+    pub(super) job: ClaimResponse,
     /// The page of the profile shows its posts. Else the list was closed by a run of before.
     reads_list: bool,
     /// The list of this job came to its end.
-    closed: bool,
+    pub(super) closed: bool,
     /// This is answered in a way that no app can read, and without any effect.
     garbled: Option<&'static str>,
+    /// The end of the job is refused: a post is not finished.
+    pub(super) refuses_end: bool,
+    /// A post that fails has failed too often with that: the server skips it, and only the list says so.
+    pub(super) gives_up: bool,
+    skipped: Vec<String>,
+    /// So often the app asked for the end of the job.
+    pub(super) ends_asked: u32,
     /// In the order in which the app opens them, from the oldest on.
     codes: Vec<&'static str>,
-    sealed: Vec<String>,
+    pub(super) sealed: Vec<String>,
     /// Those that the app said to be of somebody else.
     thrown_away: Vec<String>,
     /// A server of before takes no such word about a post with photos.
@@ -40,9 +51,9 @@ struct Server {
     /// The post of which a photo is on its way.
     current: String,
     identity: Option<ByteIdentity>,
-    state: &'static str,
+    pub(super) state: &'static str,
     asks: Vec<(String, String)>,
-    reasons: Vec<Value>,
+    pub(super) reasons: Vec<Value>,
 }
 impl Server {
     fn answer(&mut self, asked: &Observation) -> Reply {
@@ -66,6 +77,11 @@ impl Server {
         }
         if self.garbled == Some(what) {
             return Reply::Raw(200, "application/json", b"no answer");
+        }
+        self.ends_asked += u32::from(what == "complete");
+        if what == "complete" && self.refuses_end {
+            let unfinished = muselens_core::base::refusals::Refusal::PostsUnfinished;
+            return Reply::Refused(409, unfinished);
         }
         let answer = match what {
             "heartbeat" => {
@@ -98,11 +114,12 @@ impl Server {
             }
             // What the list adds is only known when it was read.
             "worklist" => {
-                let shown = if self.closed || self.job.resume_discovery.is_none() {
-                    &self.codes[..]
-                } else {
-                    &self.codes[..1]
-                };
+                let shown =
+                    if self.closed || !self.reads_list || self.job.resume_discovery.is_none() {
+                        &self.codes[..]
+                    } else {
+                        &self.codes[..1]
+                    };
                 let posts = shown.iter().enumerate().map(|(at, code)| {
                     let mut post = json!({"post_id":at + 1,"shortcode":code,
                         "canonical_url":format!("https://www.instagram.com/p/{code}/"),
@@ -113,14 +130,31 @@ impl Server {
                     if self.thrown_away.iter().any(|other| other == code) {
                         post["ownership_skipped"] = json!(true);
                     }
+                    if self.skipped.iter().any(|skipped| skipped == code) {
+                        post["acquisition_skipped"] = json!(true);
+                        post["skip_stage"] = json!("navigation");
+                        post["skip_reason"] = json!("navigation_failed");
+                    }
                     post
                 });
                 json!({"job_id":self.job.job_id,"run_id":self.job.run_id,
                     "fence_generation":self.job.fence_generation,"scope_total":shown.len(),
                     "history_terminal_count":0,"ownership_skipped_count":self.thrown_away.len(),
-                    "acquisition_skipped_count":0,
+                    "acquisition_skipped_count":self.skipped.len(),
                     "coverage_closed":self.closed,"unresolved_count":0,
                     "next_after_post_id":null,"posts":posts.collect::<Vec<_>>()})
+            }
+            "resume" if self.current.starts_with("Left") => {
+                json!({"shortcode":self.current,"post_id":post,"carousel_complete":false,
+                    "date_action":"deferred_limit","expected_assets":null,
+                    "terminal_for_job":true,"slides":[]})
+            }
+            "resume" if self.current.starts_with("Skipped") => {
+                self.skipped.push(self.current.clone());
+                json!({"shortcode":self.current,"post_id":post,"carousel_complete":false,
+                    "date_action":"process","expected_assets":null,"terminal_for_job":true,
+                    "slides":[],"acquisition_skipped":true,"skip_stage":"navigation",
+                    "skip_reason":"navigation_failed"})
             }
             "resume" => {
                 let sealed = self.sealed.contains(&self.current);
@@ -177,7 +211,12 @@ impl Server {
                 self.thrown_away.push(self.current.clone());
                 json!({"post_id":post,"shortcode":self.current,"state":"ownership_skipped"})
             }
-            "defer" => json!({"post_id":post,"shortcode":self.current,"state":"deferred_error"}),
+            "defer" => {
+                if self.gives_up {
+                    self.skipped.push(self.current.clone());
+                }
+                json!({"post_id":post,"shortcode":self.current,"state":"deferred_error"})
+            }
             "fail" => {
                 self.state = "failed";
                 json!({"status":"failed"})
@@ -212,7 +251,7 @@ impl Server {
         })
     }
     /// What was asked about one post, or about its photo.
-    fn asked_of(&self, code: &str) -> Vec<&str> {
+    pub(super) fn asked_of(&self, code: &str) -> Vec<&str> {
         let of = self.asks.iter().filter(|(_, post)| post == code);
         of.map(|(what, _)| what.as_str()).collect()
     }
@@ -343,16 +382,20 @@ fn page(request: &Value, path: &mut String, lists: &[(String, Vec<&str>)]) -> St
     }
 }
 
-struct World {
+pub(super) struct World {
     root: tempfile::TempDir,
     journal: Arc<Journal>,
     servers: Arc<Vec<Mutex<Server>>>,
     /// The posts that are done, as the app is told of them.
     done: Arc<Mutex<Vec<u64>>>,
+    /// The last that the app heard of the posts of a profile.
+    pub(super) last: Arc<Mutex<Value>>,
+    /// What the run counted, as the app hears it at the end.
+    pub(super) summary: Mutex<BTreeMap<String, u64>>,
 }
 impl World {
     /// The list was read and verified by a run of before.
-    fn new(codes: &[&'static str]) -> Self {
+    pub(super) fn new(codes: &[&'static str]) -> Self {
         Self::with(Some(PROFILE), &[(PROFILE, false, codes)])
     }
     fn of_all(profiles: &[(&str, bool, &[&'static str])]) -> Self {
@@ -383,6 +426,10 @@ impl World {
                 reads_list,
                 closed: !reads_list,
                 garbled: None,
+                refuses_end: false,
+                gives_up: false,
+                skipped: Vec::new(),
+                ends_asked: 0,
                 codes: codes.to_vec(),
                 sealed: Vec::new(),
                 thrown_away: Vec::new(),
@@ -400,9 +447,11 @@ impl World {
             journal,
             servers: Arc::new(servers),
             done: Arc::default(),
+            last: Arc::default(),
+            summary: Mutex::default(),
         }
     }
-    fn server(&self, at: usize) -> MutexGuard<'_, Server> {
+    pub(super) fn server(&self, at: usize) -> MutexGuard<'_, Server> {
         self.servers[at].lock().unwrap()
     }
     /// The owner pressed the button to go on when they were asked about this profile.
@@ -413,7 +462,7 @@ impl World {
             .unwrap();
     }
     /// One run, and how many photos it downloaded.
-    async fn runs(&self) -> (Result<()>, usize) {
+    pub(super) async fn runs(&self) -> (Result<()>, usize) {
         let shared = self.servers.clone();
         let peer = Peer::answering(Uuid::new_v4(), move |asked| answer(&shared, asked)).await;
         let list = |server: &Mutex<Server>| {
@@ -456,7 +505,7 @@ impl World {
         let (engine, host) = std::os::unix::net::UnixStream::pair().unwrap();
         host.set_nonblocking(true).unwrap();
         let output = rustix::io::dup(&engine).unwrap();
-        let told = self.done.clone();
+        let (told, last) = (self.done.clone(), self.last.clone());
         let app = tokio::spawn(async move {
             let mut reader = BufReader::new(tokio::net::UnixStream::from_std(host).unwrap());
             let (mut line, mut path) = (String::new(), "/".to_owned());
@@ -464,6 +513,7 @@ impl World {
                 let frame: Value = serde_json::from_str(&line).unwrap();
                 line.clear();
                 if frame["type"] == "progress" {
+                    last.lock().unwrap().clone_from(&frame["snapshot"]);
                     let done = frame["snapshot"]["posts_processed"].as_u64().unwrap();
                     let mut told = told.lock().unwrap();
                     if told.last() != Some(&done) {
@@ -486,6 +536,7 @@ impl World {
             ..checkpointed_runner(peer.client.clone(), self.journal.clone())
         };
         let done = runner.campaign(None, None, &staging, None, false).await;
+        self.summary.lock().unwrap().clone_from(&runner.summary);
         drop(runner);
         app.await.unwrap();
         photos.abort();
@@ -585,6 +636,51 @@ async fn posts_that_may_be_of_a_profile_with_a_new_name_are_left_for_later() {
     let world = World::new(&["OtherOne", "CoPost", "OtherTwo", "OtherThree", "OtherFour"]);
     world.runs().await.0.unwrap();
     assert_eq!(world.server(0).thrown_away.len(), 5);
+}
+
+/// The visit is full while the app is not sure yet whose the post is. The server has left it with
+/// the others, and the visit ends well.
+#[tokio::test]
+async fn a_full_visit_ends_well_with_a_post_that_may_be_of_somebody_else() {
+    for named in [false, true] {
+        let codes: &[&str] = if named {
+            &["OtherPost", "CoPost", "LeftA", "LeftB"]
+        } else {
+            &["OtherPost", "LeftA", "LeftB"]
+        };
+        let world = World::new(codes);
+        world.server(0).job.visit_contract = Some(1);
+        let (done, downloads) = world.runs().await;
+        done.unwrap();
+        assert_eq!(downloads, 0);
+        let server = world.server(0);
+        assert_eq!(server.state, "succeeded");
+        assert_eq!(server.asked_of("OtherPost"), ["resume", "defer"]);
+        assert_eq!(server.asked_of("LeftA"), ["resume"]);
+        assert!(server.asked_of("LeftB").is_empty());
+        let thrown_away: &[&str] = if named { &codes[..2] } else { &[] };
+        assert_eq!(server.thrown_away, thrown_away);
+    }
+}
+
+/// The server counts the pages of a visit by what it is told. So nothing waits once the owner has
+/// said whose the profile is.
+#[tokio::test]
+async fn after_the_owners_word_each_post_of_somebody_else_is_thrown_away_at_once() {
+    let others = ["OtherOne", "OtherTwo", "OtherThree", "OtherFour"];
+    let world = World::new(&others);
+    let job = world.server(0).job.clone();
+    assert!(world.journal.asks_whose(&job).unwrap());
+    world.same_person(PROFILE);
+    world.runs().await.0.unwrap();
+    let server = world.server(0);
+    assert_eq!(server.thrown_away, others);
+    let of_posts = server
+        .asks
+        .iter()
+        .filter(|(_, post)| others.contains(&post.as_str()));
+    let order: Vec<_> = of_posts.map(|(what, _)| what.as_str()).collect();
+    assert_eq!(order, ["resume", "defer"].repeat(4));
 }
 
 /// What is known already is told before the next post, as the run may end there.

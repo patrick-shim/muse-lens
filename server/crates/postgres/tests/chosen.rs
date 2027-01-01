@@ -130,8 +130,13 @@ async fn two_computers_share_the_profiles_and_the_jobs_say_what_is_done() {
         .await;
     let now = store.chosen(Some(mac)).await.unwrap();
     assert_eq!(own(&now).0, [(a, true), (b, true)]);
-    // One is done by whichever computer, and the other cannot be had.
+    // A visit that left a post to the next one. The turn goes on for the rest of them.
+    ends(LEFT).await;
     ends("UPDATE library.jobs SET finished_at=clock_timestamp() WHERE id=$1").await;
+    let now = store.chosen(Some(mac)).await.unwrap();
+    assert_eq!(own(&now).0, [(a, true), (b, true)]);
+    // One is done by whichever computer, and the other cannot be had.
+    ends("UPDATE library.job_posts SET job_state='accepted' WHERE job_id=$1").await;
     let now = store.chosen(Some(mac)).await.unwrap();
     assert_eq!(own(&now).0, [(a, false), (b, true)]);
     let passed = ChosenPassed {
@@ -351,3 +356,11 @@ const JOB: &str = "WITH config AS (INSERT INTO library.settings(category,name,re
   config_overrides_snapshot,execution_contract,state,priority,not_before,requested_by,cancel_requested,created_at,started_at,finished_at)
  SELECT gen_random_uuid(),$1,'sync',config.id,'compact_fixture','{}','{}','fixture','succeeded',0,
   clock_timestamp(),'fixture',false,clock_timestamp(),clock_timestamp(),clock_timestamp() FROM config RETURNING id";
+/// A post that this collection left to the next one.
+const LEFT: &str = "WITH post AS (INSERT INTO library.posts(profile_id,shortcode,canonical_url,discovery_order,source,
+  status,carousel_complete,force_rescan,attempts,discovered_at,last_seen_at,updated_at)
+  SELECT profile_id,'ChosenLeft','https://www.instagram.com/p/ChosenLeft/',1,'fixture','discovered',false,false,0,'x','x','x'
+  FROM library.jobs WHERE id=$1 RETURNING id)
+ INSERT INTO library.job_posts(job_id,scan_id,post_id,discovery_position,discovery_disposition,frontier_member,
+  job_state,date_action,carousel_complete,created_at,updated_at,membership_state)
+ SELECT $1,1,post.id,1,'new',false,'deferred_limit','deferred_limit',false,clock_timestamp(),clock_timestamp(),'verified' FROM post";

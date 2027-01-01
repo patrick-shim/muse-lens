@@ -65,7 +65,9 @@ Once connected, the app gets its settings from the server. There is nothing else
   doing, just as when you open the lid again. Work that you paused waits until you click **Continue**. You can turn this off at
   **Settings → Collection**.
 - **Only photos with people in them are saved.** You can change the rule in **Settings**, and also look at the photos that were not saved.
-- **Schedules:** choose several profiles in **Profiles** to have them collected at regular times.
+- **Schedules:** choose several profiles in **Profiles** to have them collected at regular times. They take
+  turns: at each turn the app opens up to 50 posts of a profile, the new ones first, and goes on to the next profile. The
+  older posts that are left follow at later turns, and none is lost.
 - **Captions are optional.** If a computer has [Ollama](https://ollama.com) and a model that can see pictures, start them at
   **Captions** in the app. Each photo then gets a short text about what is in it.
 - **The app also has a command, `muselens`,** which does what the window does. Open a new terminal and type

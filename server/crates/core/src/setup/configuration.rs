@@ -572,8 +572,21 @@ impl ValidatedConfiguration {
     /// Whether a job that took so many new posts takes no other one, whatever its date is. Such a
     /// post need not be opened.
     pub fn is_post_limit_full(&self, selected: i64) -> bool {
-        let limit = self.0["run"]["post_limit"].as_i64().unwrap_or_default();
-        limit > 0 && selected >= limit
+        self.post_limit().is_some_and(|limit| selected >= limit)
+    }
+    /// So many posts does one job open, when there is such a limit. It leaves the others to the
+    /// next job.
+    pub fn post_limit(&self) -> Option<i64> {
+        self.0["run"]["post_limit"]
+            .as_i64()
+            .filter(|limit| *limit > 0)
+    }
+    /// For a job that is one visit of several to its profile: the share of one visit, or the
+    /// limit that is set when that is smaller.
+    pub fn for_a_visit(mut self) -> Self {
+        let share = crate::collection::visit::POSTS_IN_ONE_VISIT;
+        self.0["run"]["post_limit"] = self.post_limit().map_or(share, |set| set.min(share)).into();
+        self
     }
     pub fn select_post(&self, date: NaiveDate, selected: i64) -> PostSelection {
         let date = date.format("%Y-%m-%d").to_string();

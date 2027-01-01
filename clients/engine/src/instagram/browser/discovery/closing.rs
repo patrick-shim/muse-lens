@@ -1,6 +1,13 @@
 //! Closes the passes once every post of the list was looked at.
 use super::*;
 
+impl Discovery {
+    /// Posts of the list are still not known to be of the profile, or a pass did not see all of
+    /// it. Such a list cannot be closed.
+    pub fn is_uncovered(&self) -> bool {
+        self.unresolved_count != 0 || self.passes.iter().any(|pass| pass.coverage_incomplete)
+    }
+}
 /// Close only after publication inspection has classified the finite scope.
 /// Both full-scan passes retain their independent server-side eligible-set proof.
 pub async fn close(
@@ -18,9 +25,7 @@ pub async fn close(
     if discovery.passes.is_empty() {
         return Err(Error::new(Kind::Protocol));
     }
-    if discovery.unresolved_count != 0
-        || discovery.passes.iter().any(|pass| pass.coverage_incomplete)
-    {
+    if discovery.is_uncovered() {
         let _ = pipe.event(&format!("Coverage remains open: {} registered member identities need verification; primary collection coverage must be resolved before completion. Verified photos are preserved.",discovery.unresolved_count),true).await;
         return Err(Error::new(Kind::IncompleteWork));
     }

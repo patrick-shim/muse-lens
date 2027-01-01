@@ -359,6 +359,15 @@ fn resume_checkpoint_wire_preserves_legacy_shape_and_requires_exact_passes() {
     });
     let legacy = ClaimResponse::decode(claim.clone()).unwrap();
     assert_eq!(serde_json::to_value(legacy).unwrap(), claim);
+    let mut visit = claim.clone();
+    visit["visit_contract"] = json!(1);
+    let decoded = ClaimResponse::decode(visit.clone()).unwrap();
+    assert_eq!(decoded.visit_contract, Some(1));
+    assert_eq!(serde_json::to_value(decoded).unwrap(), visit);
+    for other in [json!(0), json!(2), json!(true), json!("1")] {
+        visit["visit_contract"] = other;
+        assert!(ClaimResponse::decode(visit.clone()).is_err());
+    }
     let mut listed = claim.clone();
     listed["covered_posts"] = json!(["New_1", "Old-2"]);
     let decoded = ClaimResponse::decode(listed.clone()).unwrap();

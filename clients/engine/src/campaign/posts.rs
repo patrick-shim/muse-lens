@@ -33,6 +33,7 @@ impl Runner {
         // A profile that has another name now looks like posts of somebody else. They are thrown
         // away once one post shows that the profile still has its name, or all were opened.
         let mut of_others = Vec::new();
+        let visit = job.visit_contract == Some(1);
         for (index, shortcode) in remaining.iter().enumerate() {
             // Before any wait, as a run that ends in it would open them once more.
             self.throw_away(work, &mut of_others, &mut skipped, posts, false)
@@ -68,6 +69,14 @@ impl Runner {
                     acquisition_skipped.insert(shortcode.clone());
                     *row = Default::default();
                 }
+                Ok(post) if visit && post.limited => {
+                    *row = Default::default();
+                    let rest = (&remaining[index..], discovered.finished.as_slice());
+                    let kept = (&mut *posts, &mut *unlisted);
+                    if self.leave_to_next(job, rest, post, kept).await? {
+                        break;
+                    }
+                }
                 Ok(post) => {
                     self.pipe
                         .progress(Update::Post {
@@ -99,22 +108,7 @@ impl Runner {
                     }
                     // Only this post has to be looked for in the list. The others have addresses.
                     if error.is_list_limit() {
-                        unlisted.leave(shortcode, error);
-                        self.journal.keep_only_in_list(shortcode)?;
-                        self.pipe.trace(
-                            "navigation",
-                            "decision",
-                            "warning",
-                            json!({"shortcode":shortcode}),
-                            json!({"phase":"anchor_search","outcome":"deferred","reason":"limit"}),
-                            None,
-                        );
-                        self.pipe
-                            .event(
-                                "This post is only found through the list, of which no more may be read for now. The other posts go on.",
-                                false,
-                            )
-                            .await?;
+                        self.only_in_the_list(unlisted, shortcode, error).await?;
                         continue;
                     }
                     let error = self.or_network_away(error).await;
@@ -203,10 +197,11 @@ impl Runner {
         )
         .await?;
         if !skipped.is_empty() || !acquisition_skipped.is_empty() {
+            let failed = Self::failed(posts);
             discovery::reread_after_skips(
                 discovered,
-                &skipped,
-                &acquisition_skipped,
+                (&skipped, &acquisition_skipped),
+                &failed,
                 &self.api,
                 job,
                 lease,
@@ -215,6 +210,30 @@ impl Runner {
             .await?;
         }
         Ok(())
+    }
+    /// The post waits until more of the list may be read.
+    async fn only_in_the_list(
+        &self,
+        unlisted: &mut Unlisted,
+        shortcode: &str,
+        error: Error,
+    ) -> Result<()> {
+        unlisted.leave(shortcode, error);
+        self.journal.keep_only_in_list(shortcode)?;
+        self.pipe.trace(
+            "navigation",
+            "decision",
+            "warning",
+            json!({"shortcode":shortcode}),
+            json!({"phase":"anchor_search","outcome":"deferred","reason":"limit"}),
+            None,
+        );
+        self.pipe
+            .event(
+                "This post is only found through the list, of which no more may be read for now. The other posts go on.",
+                false,
+            )
+            .await
     }
     /// Has the server remember that the posts are of somebody else, so that they are not opened
     /// again. One of before may not do so for a post with photos. Such a post is left for later, and
@@ -228,11 +247,15 @@ impl Runner {
         last: bool,
     ) -> Result<()> {
         // Where no post says it, the list does, when this run read it under this name, or the owner.
+        // The owner's word counts at once: the server counts no page of a visit before it hears of it.
+        if of_others.is_empty() {
+            return Ok(());
+        }
         let named = self.unread.knows_the_profile()
+            || self.journal.told_whose(work.job)
             || last
                 && (work.job.resume_discovery.is_none()
-                    || work.checkpoint_profile.get() == CheckpointProfile::Ready
-                    || self.journal.told_whose(work.job));
+                    || work.checkpoint_profile.get() == CheckpointProfile::Ready);
         if !named && !last {
             return Ok(());
         }
@@ -259,6 +282,80 @@ impl Runner {
             );
         }
         Ok(())
+    }
+    /// The server leaves the first of these posts to the next job, and the job is one visit. True
+    /// when the visit is over with that: the server has left all the others with it then, so
+    /// nobody asks for them. They do not wait for this job and have not failed. What an earlier
+    /// run of the job took stays taken.
+    async fn leave_to_next(
+        &self,
+        job: &ClaimResponse,
+        (rest, finished): (&[String], &[String]),
+        post: PostOutcome,
+        (posts, unlisted): (&mut BTreeMap<String, PostOutcome>, &mut Unlisted),
+    ) -> Result<bool> {
+        let Some((shortcode, others)) = rest.split_first() else {
+            return Ok(false);
+        };
+        if !post.without_navigation {
+            self.unread.read();
+        }
+        let over = post.without_navigation && !is_of_the_next_job(job, shortcode);
+        let mut left = vec![shortcode.clone()];
+        posts.insert(shortcode.clone(), post);
+        for code in others.iter().filter(|_| over) {
+            let outcome = PostOutcome {
+                limited: !finished.contains(code),
+                without_navigation: true,
+                ..Default::default()
+            };
+            if outcome.limited {
+                left.push(code.clone());
+            }
+            posts.insert(code.clone(), outcome);
+        }
+        if over {
+            // Those that waited for the list were left with the others.
+            for code in unlisted.forget() {
+                let outcome = PostOutcome {
+                    limited: true,
+                    without_navigation: true,
+                    ..Default::default()
+                };
+                posts.insert(code.clone(), outcome);
+                left.push(code);
+            }
+        }
+        self.pipe.progress(Update::Left(&left)).await?;
+        Ok(over)
+    }
+    /// Those whose page failed in this run.
+    pub(super) fn failed(posts: &BTreeMap<String, PostOutcome>) -> BTreeSet<String> {
+        let failed = posts.iter().filter(|(_, post)| post.deferred);
+        failed.map(|(shortcode, _)| shortcode.clone()).collect()
+    }
+    /// A post that failed and that the server gave up since is skipped, as its list says. So the job
+    /// neither waits for it nor leaves it.
+    pub(super) fn forget_given_up(
+        posts: &mut BTreeMap<String, PostOutcome>,
+        discovered: &discovery::Discovery,
+    ) {
+        posts.retain(|code, post| {
+            let mut skips = discovered.acquisition_skipped.iter();
+            !post.deferred || !skips.any(|skip| skip.shortcode == *code)
+        });
+    }
+    /// Whether this post is one that a job that is one visit leaves to the next job: one over its
+    /// share, and one whose page failed. The server leaves the second kind when it takes the end
+    /// of the job, and only if the job has nothing of the post. So it counts as left once the job
+    /// has ended, and until then it waits like any other.
+    pub(super) fn is_left(job: &ClaimResponse, post: &PostOutcome) -> bool {
+        job.visit_contract == Some(1) && (post.limited || post.deferred)
+    }
+    /// Whether this post keeps the app from asking for the end of its job, because a later run of
+    /// the same job has to open it again.
+    pub(super) fn holds(job: &ClaimResponse, post: &PostOutcome) -> bool {
+        post.deferred && !Self::is_left(job, post)
     }
     /// The post is left for a later run. What was accepted of it stays.
     async fn defer(
@@ -356,4 +453,12 @@ impl Runner {
         }
         Ok(())
     }
+}
+/// The server leaves a post that was made after the job began, whether the job has its share of
+/// posts or not, and with it only the others like it. Such an answer does not end a visit.
+fn is_of_the_next_job(job: &ClaimResponse, shortcode: &str) -> bool {
+    job.scope.as_ref().is_some_and(|scope| {
+        let began = scope.published_at_or_before.utc();
+        muselens_core::collection::visit::comes_too_late(shortcode, began, Utc::now())
+    })
 }

@@ -111,3 +111,18 @@ test('a question on another site: nothing says that it can be answered where it 
   assert.deepEqual([lent.page, why(lent)], ['이 사이트는 앱에서 열지 않습니다', undefined]);
   assert.match(lent.lead, /웹브라우저/);
 });
+
+test('a profile that left posts for its next turn is told while the next one is collected, and in the facts of its run', () => {
+  const run = { state: 'working', profile: 'demo_b', postsDone: 2, postsTotal: 5, step: 'open' };
+  const chosen = { at: 1, all: 3, over: false, names: ['demo_a', 'demo_b', 'demo_c'], left: ['demo_b', 'demo_c', 'demo_a'], missed: [] };
+  const lead = (more) => words(collecting(view(run, { chosen: { ...chosen, ...more } }), now).lead).map(([, said]) => said);
+  assert.deepEqual(lead({ later: { name: 'demo_a', posts: 50, left: 120 } }).slice(0, 2), [
+    '고른 프로필 3개 중 1번째입니다. 끝나면 다음 프로필을 받습니다.',
+    'demo_a의 포스트 50개를 받았고, 남은 120개는 다음 차례에 받습니다.',
+  ]);
+  assert.equal(lead({}).some((said) => said.includes('다음 차례')), false);
+  const facts = { failed: 0, before: 0, later: 0, unsure: 0, skipped: { count: 0, posts: [] } };
+  const told = (more) => collecting(view({ state: 'done' }, { facts: { ...facts, ...more } }), now).facts.map(({ label, value }) => [label, value]);
+  assert.deepEqual(told({ nextTurn: 120 }), [['다음 차례에 받을 포스트', '120개']]);
+  assert.deepEqual(told({}), []);
+});

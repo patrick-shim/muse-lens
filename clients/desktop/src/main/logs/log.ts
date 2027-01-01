@@ -151,8 +151,14 @@ export function hostInto(log: Log) {
 export function runInto(log: Log) {
   let before = '';
   let state = '';
+  let went = '';
   return ({ run, saved, engine, choice }: AppView) => {
     const counts = engine.photos.counts;
+    // A visit left posts, so its profile has another turn after the others of its set.
+    const { later } = engine.chosen ?? {};
+    const goes = later ? `${later.name} ${later.posts} ${later.left}` : '';
+    if (later && goes !== went) log.write('INFO', { code: 'profile_to_the_end', profile: later.name, posts: later.posts, posts_left: later.left, profiles_left: engine.chosen?.left.length });
+    went = goes;
     const fields = {
       state: run.state,
       situation: run.situation,

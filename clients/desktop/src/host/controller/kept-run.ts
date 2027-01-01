@@ -17,6 +17,12 @@ type Run = DesktopState['run'];
 /** Why the work ended that now stands still until its owner does something. */
 type Stopped = { phase: 'needs_attention' | 'failed'; message: string; situation: Situation };
 
+/** An app of before refuses what it does not know, and the posts for the next turn are only of use at the end of a run. */
+function kept(progress: Run['progress']): Run['progress'] {
+  if (!progress || !('posts_left' in progress)) return progress;
+  const { posts_left: _, ...known } = progress;
+  return known;
+}
 function stoppedOf({ phase, message, situation }: Run): Stopped | null {
   // What the owner stopped needs no reason.
   if ((phase !== 'needs_attention' && phase !== 'failed') || !situation || situation === 'paused') return null;
@@ -73,7 +79,9 @@ export class KeptRun {
         if (recovery.profile_username !== null) state.selectedProfile = recovery.profile_username;
         state.run.phase = 'paused';
         state.run.message = restoredRecoveryPendingMessage;
-      }
+        // An app of before kept no such thing, and its work goes on whole.
+        if (s['visit'] === true && recovery.profile_username !== null) state.visit = true;
+      } else if (s['visit'] === true) state.visit = true;
       const wait = savedWait(s['wait']);
       // Nobody has done anything about it since, so it does not look as if the owner had paused.
       const stopped = recovery && !wait && savedStop(s['stopped']);
@@ -113,8 +121,10 @@ export class KeptRun {
           format: 1,
           timestamp: new Date().toISOString(),
           current: state.recovery.current,
+          // Work that has just begun is not known as unfinished yet, and is a visit all the same.
+          ...(state.visit && state.mode === 'one' ? { visit: true } : {}),
           saved: state.recovery.saved,
-          progress: state.run.progress,
+          progress: kept(state.run.progress),
           progressCampaignId: state.recovery.current?.campaign_id ?? null,
           phase: state.run.phase,
           stopped: state.recovery.current && stoppedOf(state.run),

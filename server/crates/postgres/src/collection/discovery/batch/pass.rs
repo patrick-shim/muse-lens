@@ -1,6 +1,9 @@
 //! Which reading of the list a batch goes on with: one that is open, or a new one.
 use super::{
-    super::opening::{adopt_pending_source_posts, apply_remembered_acquisition_skips, start_scan},
+    super::opening::{
+        adopt_pending_source_posts, apply_remembered_acquisition_skips, pass_known_dates,
+        start_scan,
+    },
     super::reactivate_older_deferrals,
     Batch,
 };
@@ -143,6 +146,7 @@ impl Batch<'_> {
             // First, because the next one leaves these posts as they are.
             crate::collection::reopened_posts::adopt(transaction, self.job_id, scan).await?;
             adopt_pending_source_posts(transaction, self.job_id, scan, self.profile_id).await?;
+            pass_known_dates(transaction, self.job_id, scan, &self.config).await?;
             apply_remembered_acquisition_skips(transaction, self.job_id, scan).await?;
             (session, false)
         };
