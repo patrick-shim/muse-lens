@@ -224,6 +224,33 @@ async fn the_server_draws_five_profiles_for_each_computer() {
     }
     restarted.pool.close().await;
 
+    turns_end(&world, mac, pc, &first).await;
+    computers_go_and_come(&world, [mac, pc, third], &first, free).await;
+    beside_the_old_ways(&world, mac, pc).await;
+
+    // Leave the database as the other suites expect it.
+    world
+        .run(
+            "UPDATE library.profiles SET enabled=true WHERE id=ANY($1)",
+            others,
+        )
+        .await;
+    world
+        .run(
+            "UPDATE library.profiles SET enabled=false WHERE username LIKE $1",
+            "rota.%",
+        )
+        .await;
+    world
+        .run(
+            "UPDATE library.settings SET document=document #- ARRAY['slices',$1] WHERE category='pace_together'",
+            mac.to_string(),
+        )
+        .await;
+}
+
+/// A turn is over after a job, the long rest, or what the app tells. Nothing else ends it.
+async fn turns_end(world: &World, mac: Uuid, pc: Uuid, first: &[RotaNext; 3]) {
     // A job of the profile ended, whoever did it: the next of the five.
     let (profile, _) = at(&first[0]);
     let second = world.done(mac).await;
@@ -268,7 +295,17 @@ async fn the_server_draws_five_profiles_for_each_computer() {
     assert_eq!(told(after(4, RotaBecame::Lists)).await.turn, fifth.turn);
     // That one waits for lists too, and the turn stays where it is.
     assert_eq!(told(after(5, RotaBecame::Lists)).await.turn, fifth.turn);
+}
 
+/// Work that was begun elsewhere, a computer that is silent and comes back, profiles that go,
+/// and a computer that is removed.
+async fn computers_go_and_come(
+    world: &World,
+    computers: [Uuid; 3],
+    first: &[RotaNext; 3],
+    free: i64,
+) {
+    let [mac, pc, third] = computers;
     // The profile that nobody has was begun at the PC, so the Mac does not get it: it takes from
     // its last five, as the others are at the other computers.
     world.job(free, Some(pc)).await;
@@ -365,7 +402,11 @@ async fn the_server_draws_five_profiles_for_each_computer() {
     assert_eq!(world.state().await.computers.len(), 2);
     let gone = world.store().next(third, &NOTHING).await;
     assert_eq!(gone.unwrap_err().kind, ErrorKind::NotFound);
+}
 
+/// Many questions at once, and the sets and the switch beside it.
+async fn beside_the_old_ways(world: &World, mac: Uuid, pc: Uuid) {
+    let owner = &world.owner;
     // Many rounds of three computers that end a job and ask at once.
     let fourth = computer(owner, "Fourth").await;
     for _ in 0..12 {
@@ -414,8 +455,6 @@ async fn the_server_draws_five_profiles_for_each_computer() {
     };
     assert_eq!(fives(&kept), fives(&off));
     world.store().switch(false, "owner").await.unwrap();
-
-    // Leave the database as the other suites expect it.
     chosen
         .choose(
             mac,
@@ -426,24 +465,6 @@ async fn the_server_draws_five_profiles_for_each_computer() {
         )
         .await
         .unwrap();
-    world
-        .run(
-            "UPDATE library.profiles SET enabled=true WHERE id=ANY($1)",
-            others,
-        )
-        .await;
-    world
-        .run(
-            "UPDATE library.profiles SET enabled=false WHERE username LIKE $1",
-            "rota.%",
-        )
-        .await;
-    world
-        .run(
-            "UPDATE library.settings SET document=document #- ARRAY['slices',$1] WHERE category='pace_together'",
-            mac.to_string(),
-        )
-        .await;
 }
 
 /// Sixteen that no other suite has.
