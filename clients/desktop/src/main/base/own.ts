@@ -42,7 +42,7 @@ export type OwnState = {
 };
 
 const isNames = (value: unknown): value is string[] => Array.isArray(value) && value.every((one) => typeof one === 'string');
-const isChosen = (value: unknown): value is { names: string[]; left: string[] } => isFields(value) && isNames(value.names) && isNames(value.left) && value.left.length > 0;
+const isChosen = (value: unknown): value is { names: string[]; left: string[] } => isFields(value) && isNames(value.names) && isNames(value.left);
 /** There was one set before, and `begun` told that its turn went on. */
 const isTurn = (value: unknown): value is { set?: unknown; due: string; still?: unknown } => isFields(value) && typeof value.due === 'string' && (typeof value.set === 'number' || value.begun === true);
 const isRest = (value: unknown): value is { turn: string; next: number } => isFields(value) && typeof value.turn === 'string' && typeof value.next === 'number';
@@ -65,7 +65,8 @@ export class Own {
     this.#now = {
       working: kept.working === true,
       ...(kept.everybody === true ? { everybody: true as const } : {}),
-      ...(isChosen(kept.chosen) ? { chosen: { names: kept.chosen.names, left: kept.chosen.left } } : {}),
+      // Of a turn that goes on, also that all of them were done: else it looks like one that the owner stopped.
+      ...(isChosen(kept.chosen) && (kept.chosen.left.length || isTurn(kept.turn)) ? { chosen: { names: kept.chosen.names, left: kept.chosen.left } } : {}),
       ...(Array.isArray(kept.missed) && kept.missed.some(isMissed) ? { missed: kept.missed.filter(isMissed) } : {}),
       ...(typeof kept.saved === 'number' && kept.saved > 0 ? { saved: kept.saved } : {}),
       ...(isTurn(kept.turn) ? { turn: { set: typeof kept.turn.set === 'number' ? kept.turn.set : 1, due: kept.turn.due, ...(typeof kept.turn.still === 'number' ? { still: kept.turn.still } : {}) } } : {}),

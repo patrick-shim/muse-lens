@@ -150,6 +150,8 @@ try {
     tell(`${round + 1}. ${scenario.name} with ${account}: ${scenario.title}`);
     // The limits of the app stay as they are. Each scenario only begins as after some calm
     // days, or the app would rest, or go slowly because of an earlier 429, for most of the run.
+    // And by day: after hours of scenarios the server is given the noon of another zone.
+    await server.noon();
     await server.restedFor(25, true);
     const since = Date.now();
     await scenario.run({ site, server, app, captions, accounts, account, other, another, newcomer, random, tell });

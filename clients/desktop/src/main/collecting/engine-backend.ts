@@ -25,6 +25,7 @@ import { ServerVersions } from '../server/versions';
 import type { Updater } from '../upkeep/updater';
 import { ByHand } from './by-hand';
 import { BySchedule } from './by-schedule';
+import type { Comes } from './comes';
 import { CaptionWatch } from './caption-watch';
 import { changesCaptionComputer, changesLibrary, changesSetting } from './changes';
 import { SOON, askedAbout, askedInVain, problemWords } from './engine-view';
@@ -93,7 +94,8 @@ export class EngineBackend {
 
   readonly #library: Library;
   readonly #schedule: Schedule;
-  readonly #bySchedule: BySchedule;
+  /** What begins by itself. */
+  readonly #comes: Comes;
   readonly #health: Health;
   readonly #computers: Computers;
   readonly #faces: Faces;
@@ -192,7 +194,7 @@ export class EngineBackend {
     });
     this.#library = new Library(askLibrary, () => this.#emit(), () => this.#lookAgain(), () => this.#lookAgain(true));
     this.#schedule = new Schedule(askLibrary, () => this.#emit());
-    this.#bySchedule = new BySchedule({
+    this.#comes = new BySchedule({
       own,
       schedule: this.#schedule,
       turns: this.#inTurn,
@@ -383,7 +385,7 @@ export class EngineBackend {
     if (this.#phase === 'ready') {
       this.#captions.follow();
       void this.#library.look();
-      void this.#bySchedule.look();
+      void this.#comes.look();
       if (this.#seen()) this.#faces.look();
       // Another computer or the administrator may have changed the settings.
       if (this.#versions.look()) void this.#settings.sync();
@@ -442,7 +444,7 @@ export class EngineBackend {
     else if (COLLECTS.includes(type)) this.#own.change({ paused: undefined });
     const answer = type === 'resume' && paused ? await this.#endsPause(command) : await this.#follows(command, byOwner);
     // Without other work a pause is about the turns that are to come.
-    const turns = type === 'pause' && !!this.#schedule.view?.mine.length;
+    const turns = type === 'pause' && this.#comes.any;
     if (!answer.ok && !turns && (type === 'pause' || COLLECTS.includes(type))) this.#own.change({ paused });
     this.#emit();
     return turns && answer.code === nothing().code ? DONE : answer;
@@ -451,7 +453,7 @@ export class EngineBackend {
   async #endsPause(command: Command): Promise<CommandAnswer> {
     if (this.host && this.view().engine.unfinished) return this.#follows(command);
     if (this.#inTurn.on) return this.#follows({ type: 'collect' });
-    return this.#schedule.view?.mine.length ? DONE : this.#follows(command);
+    return this.#comes.any ? DONE : this.#follows(command);
   }
 
   async #follows(command: Command, byOwner = true): Promise<CommandAnswer> {

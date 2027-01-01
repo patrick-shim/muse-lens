@@ -43,7 +43,8 @@ export async function run({ site, app, another, server, accounts, tell }) {
   await Promise.all(both.map((each) => each.quit()));
   publish();
   await server.restedFor(25);
-  await server.opened((await server.aDay()) - LEFT, 2);
+  // Longer ago than the three hours that have a limit of their own.
+  await server.opened((await server.aDay()) - LEFT, 4);
   await server.chosenDayComes();
   const asked = site.asked.length;
   await app.start();

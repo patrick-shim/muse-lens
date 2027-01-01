@@ -1,9 +1,13 @@
 // When the turn of the profiles comes that this computer has for itself. The dates are the server's.
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { BySchedule } from '../out/test/by-schedule.mjs';
 import { Schedule } from '../out/test/schedule.mjs';
 import { InTurn } from '../out/test/in-turn.mjs';
+import { Own } from '../out/test/own.mjs';
 
 const HOUR = 3_600_000;
 const T = Date.parse('2026-12-29T00:00:00Z');
@@ -73,6 +77,26 @@ test('it begins on the day, once, and goes on after the app broke down', async (
   await mac.at(30);
   assert.equal(mac.begun.length, 1);
   assert.deepEqual(mac.server.passed, []);
+});
+
+test('the app is closed right after the last of them: the next turn has no day of rest', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'muselens-turn-'));
+  try {
+    const mac = world();
+    await mac.at(0);
+    mac.server.left = [];
+    mac.done();
+    // Nobody looked between the end and the close.
+    writeFileSync(join(folder, 'own.json'), JSON.stringify(mac.own.state));
+    mac.own.state = { ...new Own(join(folder, 'own.json')).state };
+    mac.open();
+    mac.server.due = T + HOUR;
+    mac.server.left = [...mac.server.profiles];
+    await mac.at(1);
+    assert.equal(mac.begun.length, 2);
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
 });
 
 test('it was off on the day, or the server was: it begins once when both are there', async () => {
