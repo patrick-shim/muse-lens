@@ -43,7 +43,8 @@ export async function run({ site, app, server, account, tell }) {
       } catch (error) {
         failed.push(`${name}, ${how}: ${error.message}`);
         tell(`   ${failed.at(-1)}`);
-        await over();
+        // It may be back already, and the others are still to be tried.
+        await Promise.resolve(over()).catch(() => undefined);
         await sleep(3_000);
         await app.run(['cancel-wait']);
         await app.settle(account);
