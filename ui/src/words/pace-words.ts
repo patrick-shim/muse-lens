@@ -86,11 +86,15 @@ export function canSkipRest({ windows, zone, free_until }: HoursState, now: numb
 /** `10:00~13:00, 17:00~22:00`, until when they do not count, and when this computer goes on. With `all` it is told of every computer. */
 export function hoursNote({ on, windows, free_until, zone, opens_at }: HoursState, all = false): string {
   const clock = (minutes: number) => `${twoDigits(Math.floor(minutes / 60))}:${twoDigits(minutes % 60)}`;
-  const times = byDay({ on, windows }).map(({ from, to }) => `${clock(from)}~${clock(to)}`).join(', ');
+  const day = byDay({ on, windows });
+  const times = day.map(({ from, to }) => `${clock(from)}~${clock(to)}`).join(', ');
   const told = [say('Photos are collected only at {times} ({zone}).', { times, zone: zoneName(zone) })];
   if (free_until) told.push(say('Until {until} these hours are set aside, and photos are collected from 09:00 to 22:00.', { until: dayAndTime(new Date(free_until)) }));
-  if (all) told.push(say('Each computer begins its day at a time of its own between 09:00 and 11:00.'));
-  else if (opens_at) told.push(say('It is resting time now, and this computer begins again on {when}.', { when: dayAndTime(new Date(opens_at)) }));
+  // Hours that begin later, or end before all have begun, have no such span.
+  const first = free_until ? BY_DAY : day[0]!;
+  if (all) {
+    if (first.from < ALL_BEGAN && first.to >= ALL_BEGAN) told.push(say('Each computer begins its day at a time of its own between {from} and 11:00.', { from: clock(first.from) }));
+  } else if (opens_at) told.push(say('It is resting time now, and this computer begins again on {when}.', { when: dayAndTime(new Date(opens_at)) }));
   return told.join(' ');
 }
 /** What a field for a date and time holds, by the clock of this computer. */

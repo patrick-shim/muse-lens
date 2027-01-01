@@ -54,7 +54,7 @@ pub(super) async fn run(server: &Server, asked: Speed, out: &Out) -> Done {
     if !change.is_empty() {
         facts = changed(server, routes::SPEED_CHANGE, json!(change)).await?;
     }
-    out.tell(&facts, || speed::told(&facts));
+    out.tell(&facts, || speed::told(&facts, true));
     Ok(())
 }
 

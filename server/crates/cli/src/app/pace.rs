@@ -59,7 +59,8 @@ impl App<'_> {
                 ),
             ));
         }
-        self.out.tell(speed, || crate::shared::speed::told(speed));
+        self.out
+            .tell(speed, || crate::shared::speed::told(speed, false));
         Ok(())
     }
     pub(super) async fn hours(&self, change: HoursChange) -> Done {

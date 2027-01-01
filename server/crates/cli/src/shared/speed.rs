@@ -78,7 +78,8 @@ pub(crate) fn developing(speed: &Value) -> Option<String> {
         posts = speed["developing"]["posts_an_hour"]
     ))
 }
-pub(crate) fn told(speed: &Value) -> String {
+/// `all`: the server tells of all computers, and each begins its day at a time of its own.
+pub(crate) fn told(speed: &Value, all: bool) -> String {
     let offers = speed["offers"].as_array().into_iter().flatten();
     let mut lines: Vec<_> = offers
         .map(|offer| {
@@ -123,7 +124,10 @@ pub(crate) fn told(speed: &Value) -> String {
         });
     }
     if let Some(from) = shown(&speed["posts_from"]) {
-        lines.push(say!("The next post is opened from {from} on.", from));
+        lines.push(match all && speed["posts_limit"] == "hours" {
+            true => say!("The next post is opened at {from} at the earliest.", from),
+            false => say!("The next post is opened from {from} on.", from),
+        });
     }
     if let Some(developing) = developing(speed) {
         lines.push(developing);

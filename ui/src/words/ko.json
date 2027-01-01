@@ -24,7 +24,7 @@
   "Korean time": "한국 시간",
   "{zone} time": "{zone} 시간",
   "It is resting time now, and this computer begins again on {when}.": "지금은 쉬는 시간이고, 이 컴퓨터는 {when}에 다시 시작합니다.",
-  "Each computer begins its day at a time of its own between 09:00 and 11:00.": "컴퓨터마다 09:00~11:00 사이의 정해진 때에 하루를 시작합니다.",
+  "Each computer begins its day at a time of its own between {from} and 11:00.": "컴퓨터마다 {from}~11:00 사이의 정해진 때에 하루를 시작합니다.",
   "Photos are collected only at {times} ({zone}).": "{times}에만 받습니다 ({zone}).",
   "Until {until} these hours are set aside, and photos are collected from 09:00 to 22:00.": "{until}까지는 이 시간을 지키지 않고 09:00~22:00에 받습니다.",
   "when it is time": "때가 되면",

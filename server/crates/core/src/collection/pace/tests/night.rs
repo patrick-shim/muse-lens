@@ -48,9 +48,16 @@ fn the_night_is_closed_for_all_but_the_photos_of_the_open_post() {
             }
             assert!(ask(&mut pace, now, Wanted::Photos, Report::default()).granted);
         }
-        // The last second of the day.
-        let mut pace = with_hours(hours.of(MAC));
-        assert!(act(&mut pace, korea(22) - 1).granted);
+        // The last permits of the day are used before it ends.
+        let pace = with_hours(hours.of(MAC));
+        assert!(act(&mut pace.clone(), korea(22) - PERMIT_SECONDS - 1).granted);
+        for wanted in [Wanted::Action, Wanted::List] {
+            let late = korea(22) - PERMIT_SECONDS;
+            let closed = ask(&mut pace.clone(), late, wanted, Report::default());
+            let wait = closed.wait.unwrap();
+            assert_eq!(wait.until, Some(pace.hours.opens(korea(22))));
+            assert_eq!(pace.told(wait, late).1, Some(Limited::Hours));
+        }
     }
 }
 #[test]
@@ -90,6 +97,24 @@ fn a_day_that_was_full_yesterday_is_not_what_the_night_is_told_as() {
     let wait = own.look(now, Wanted::Nothing, false).wait.unwrap();
     assert_eq!(wait.until, Some(begins(MAC)));
     assert_eq!(own.told(wait, now), (wait, Some(Limited::Hours)));
+}
+#[test]
+fn a_day_that_is_full_beyond_the_beginning_is_told_as_the_night_until_morning() {
+    let mut pace = with_hours(Hours::off().of(MAC));
+    pace.speed = Speed::Normal;
+    looking::count(&mut pace.actions, korea(-12), 500);
+    let told = |pace: &LoginPace, now| {
+        let wait = pace.look(now, Wanted::Action, false).wait.unwrap();
+        assert!(wait.until.unwrap() >= korea(12));
+        pace.told(wait, now)
+    };
+    for now in [korea(-2), korea(3), korea(9) - 1] {
+        assert_eq!(told(&pace, now).1, Some(Limited::Hours));
+    }
+    assert_eq!(told(&pace, korea(11)).1, Some(Limited::Day));
+    // While a refusal lasts, that is the reason.
+    pace.wait_until = Some(korea(5));
+    assert_eq!(told(&pace, korea(3)).0.reason, SlowDown);
 }
 #[test]
 fn each_computer_hears_its_own_beginning() {

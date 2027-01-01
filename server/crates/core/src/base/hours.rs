@@ -165,6 +165,10 @@ impl Hours {
         let wall = self.zone.wall(now).rem_euclid(DAY) / 60;
         (BY_DAY.from..BY_DAY.to).contains(&wall)
     }
+    /// Whether it is the night that these hours keep closed.
+    pub(crate) fn is_night(&self, now: i64) -> bool {
+        self.day.is_some() && !self.is_day(now)
+    }
     /// Whether the posts of 24 hours are limited at this time.
     pub fn day_counts(&self, now: i64) -> bool {
         // A later time comes from a clock that was set back since.

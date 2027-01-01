@@ -1,6 +1,6 @@
 //! In which hours is collected, as it is asked and told: the same for the app and the server.
 use crate::shared::time::{shown, written, zone_of};
-use muselens_core::base::hours::{BY_DAY, Window};
+use muselens_core::base::hours::{BEGINS_WITHIN, BY_DAY, Window};
 use muselens_language::say;
 use serde_json::{Value, json};
 
@@ -92,14 +92,14 @@ pub(crate) fn told(hours: &Value, run: &Value) -> String {
     // Without a choice the whole day counts. Only a server of before tells it like this.
     let chosen = hours["windows"].as_array().filter(|_| hours["on"] == true);
     let whole = vec![json!(BY_DAY)];
-    let windows: Vec<_> = chosen
-        .unwrap_or(&whole)
+    let windows = chosen.filter(|w| !w.is_empty()).unwrap_or(&whole);
+    let times: Vec<_> = windows
         .iter()
         .map(|w| format!("{}~{}", clock(&w["from"]), clock(&w["to"])))
         .collect();
     let mut lines = vec![say!(
         "Collecting hours: {hours} ({zone})",
-        hours = windows.join(", "),
+        hours = times.join(", "),
         zone = zone_of(&hours["zone"])
     )];
     if let Some(until) = shown(&hours["free_until"]) {
@@ -108,11 +108,20 @@ pub(crate) fn told(hours: &Value, run: &Value) -> String {
             until
         ));
     }
-    if run.is_null() {
-        lines.push(
-            say!("Each computer begins its day at a time of its own between 9:00 and 11:00.")
-                .into(),
-        );
+    // Hours that begin later, or end before all have begun, have no such span.
+    let first = match hours["free_until"].is_null() {
+        true => &windows[0],
+        false => &whole[0],
+    };
+    let all_began = BY_DAY.from + BEGINS_WITHIN;
+    if run.is_null()
+        && first["from"].as_i64().is_some_and(|from| from < all_began)
+        && first["to"].as_i64().is_some_and(|to| to >= all_began)
+    {
+        lines.push(say!(
+            "Each computer begins its day at a time of its own between {from} and 11:00.",
+            from = clock(&first["from"])
+        ));
     }
     if let Some(opens) = shown(&hours["opens_at"]) {
         lines.push(match run.is_null() {
@@ -159,6 +168,10 @@ mod tests {
         let all = told(&hours, &Value::Null);
         assert!(all.contains("컴퓨터마다 9:00~11:00"), "{all}");
         assert!(all.contains("빠르면 12월 29일 09:43에"), "{all}");
+        let split = json!({"on":true,"windows":[{"from":600,"to":780},{"from":1020,"to":1320}]});
+        assert!(told(&split, &Value::Null).contains("컴퓨터마다 10:00~11:00"));
+        let late = json!({"on":true,"windows":[{"from":780,"to":1080}]});
+        assert!(!told(&late, &Value::Null).contains("컴퓨터마다"));
         // A server of before has no hours at all.
         let off = json!({"on":false,"windows":[{"from":600,"to":780}]});
         assert!(told(&off, &json!({})).starts_with("받는 시간: 9:00~22:00"));

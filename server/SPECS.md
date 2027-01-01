@@ -757,8 +757,9 @@ are off or set aside, no developer mode.
   one tomorrow. It is stored nowhere. Every question about the pace is answered with the hours of
   the computer that asks. Where no computer is known, as on the screens of the server, it is told
   from when on the first one may begin.
-- A wait at night names the hours, never the posts of a day, unless the limit of a day holds
-  beyond the next beginning.
+- A permit may be used for 30 seconds, so in the last 30 seconds before 22:00 none is given.
+- A wait at night names the hours, never the posts of a day, also when the limit of a day holds a
+  little beyond the next beginning. While a refusal lasts, that is the reason.
 
 **The owner's hours.** Within the day the owner may choose narrower hours, for example 10 to 13
 and 17 to 22. They are a timetable, not a protection: they never allow more than the limits.
