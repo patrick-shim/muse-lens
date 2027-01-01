@@ -3,9 +3,10 @@
 mod answers;
 mod jobs;
 mod old_work;
+mod resuming;
 mod scans;
 mod world;
-use self::{answers::*, jobs::*, old_work::*, scans::*, world::*};
+use self::{answers::*, jobs::*, old_work::*, resuming::*, scans::*, world::*};
 use chrono::{DateTime, Duration, SecondsFormat, TimeZone, Utc};
 use muselens_core::{
     base::refusals::Refusal,
@@ -265,4 +266,6 @@ database_tests! {
     old_run_of_all: a_run_of_all_leaves_out_nobody,
     old_shapes: today_leaves_no_new_shape,
     run_order: a_run_starts_with_profiles_that_need_only_new_posts,
+    kept_place: every_end_of_a_run_keeps_the_place_in_the_list,
+    taken_by_name: a_claim_by_name_ends_the_job_that_another_computer_started,
 }
