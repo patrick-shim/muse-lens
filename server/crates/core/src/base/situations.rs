@@ -102,8 +102,8 @@ said! {
             youcan "The daily limit counts for the Instagram account, so another profile does not change it. It doubles after every 7 days of collecting without trouble, and is back to normal after about 14 days at most.";
         Hours "hours" Ok
             "It is resting time now"
-            "Photos are collected only at the hours that you set. It continues by itself {when}."
-            youcan "You can change the hours in the settings.";
+            "Photos are collected only during the collecting hours. It continues by itself {when}."
+            youcan "You can change the hours in the settings, between 09:00 and 22:00.";
         Rest "rest" Ok
             "Taking a short rest"
             "It continues by itself {when}.";

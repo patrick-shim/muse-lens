@@ -11,7 +11,8 @@ pub struct Logins {
     pub used: Vec<Used>,
     /// The lowest limit among them.
     pub lowered: Option<Lowered>,
-    /// When the next post may be opened. Only for a single login, as it differs between them.
+    /// When the next post may be opened, also when none was for a day. Only for a single login, as it
+    /// differs between them.
     pub posts_from: Option<(i64, Option<Limited>)>,
     /// The end of the wait after a 429, while it lasts.
     pub refused_until: Option<i64>,
@@ -34,6 +35,11 @@ impl Logins {
         let developing = logins.first().and_then(LoginPace::developing_state);
         let refused = logins.iter().filter_map(|pace| pace.refused_until(now));
         let refused_until = refused.max();
+        // The hours hold also before anything was opened.
+        let only = match &logins[..] {
+            [pace] => pace.posts_from(now),
+            _ => None,
+        };
         let logins = logins.into_iter().filter_map(|pace| {
             let used = pace.used(now);
             (used.last_24_hours != Opened::default()).then_some((used, pace))
@@ -50,7 +56,7 @@ impl Logins {
                 .min_by_key(|lowered| lowered.posts_a_day),
             posts_from: match &paces[..] {
                 [pace] => pace.posts_from(now),
-                _ => None,
+                _ => only,
             },
         }
     }

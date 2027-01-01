@@ -1,0 +1,176 @@
+//! Nothing is collected at night, and each computer begins its day at a time of its own.
+use super::*;
+use crate::contracts::web::{FreeChange, HoursChange, HoursState, SpeedChange, SpeedState};
+
+/// What is stored is one of these, and maybe something that set it aside.
+fn stored_hours() -> [Hours; 4] {
+    let hours = Hours {
+        windows: vec![
+            Window { from: 480, to: 600 },
+            Window { from: 780, to: 900 },
+            Window {
+                from: 1_080,
+                to: 1_440,
+            },
+        ],
+        ..Hours::default()
+    };
+    let free = Hours {
+        free_until: Some(korea(48)),
+        day_free_until: Some(korea(24)),
+        ..hours.clone()
+    };
+    [Hours::off(), Hours::default(), hours, free]
+}
+/// Today's start of this computer with the whole day.
+fn begins(computer: Uuid) -> i64 {
+    Hours::off().of(computer).opens(korea(0))
+}
+fn state(hours: Hours, now: i64) -> HoursState {
+    HoursState::new(hours, now)
+}
+
+#[test]
+fn the_night_is_closed_for_all_but_the_photos_of_the_open_post() {
+    for hours in stored_hours() {
+        for now in [korea(0), korea(3), korea(9) - 1, korea(22), korea(24) - 1] {
+            let mut pace = with_hours(hours.clone().of(MAC));
+            let opens = hours.clone().of(MAC).opens(now);
+            let day = if now < korea(12) { 0 } else { 24 };
+            // Who begins after the first window ended waits for the second one.
+            let second = hours.windows.len() > 1 && opens == korea(day + 13);
+            assert!((korea(day + 9)..=korea(day + 11)).contains(&opens) || second);
+            for wanted in [Wanted::Action, Wanted::List, Wanted::Nothing] {
+                let closed = ask(&mut pace, now, wanted, Report::default());
+                assert_eq!(reason(closed), Some((Limit, Some(opens))));
+                let told = pace.told(closed.wait.unwrap(), now);
+                assert_eq!(told.1, Some(Limited::Hours));
+            }
+            assert!(ask(&mut pace, now, Wanted::Photos, Report::default()).granted);
+        }
+        // The last second of the day.
+        let mut pace = with_hours(hours.of(MAC));
+        assert!(act(&mut pace, korea(22) - 1).granted);
+    }
+}
+#[test]
+fn nothing_opens_the_night_also_not_developer_mode() {
+    for now in [korea(1), korea(23)] {
+        let mut pace = with_hours(split_hours().of(MAC));
+        pace.develop(now).unwrap();
+        let until = pace.developing();
+        let mut pace = pace.with_developing(until, now);
+        let opens = Hours::off().of(MAC).opens(now);
+        assert_eq!(
+            reason(act(&mut pace, now)),
+            Some((Limit, Some(pace.hours.opens(now))))
+        );
+        // What the owner chose counts again by then.
+        assert!(pace.hours.opens(now) >= opens);
+    }
+    // By day it does what it did.
+    let mut pace = with_hours(split_hours().of(MAC));
+    assert!(!act(&mut pace, korea(14)).granted);
+    pace.develop(korea(14)).unwrap();
+    let until = pace.developing();
+    let mut pace = pace.with_developing(until, korea(14));
+    assert!(act(&mut pace, korea(14)).granted);
+}
+#[test]
+fn a_day_that_was_full_yesterday_is_not_what_the_night_is_told_as() {
+    let mut pace = with_hours(Hours::off().by_day());
+    pace.speed = Speed::Normal;
+    // The first posts of yesterday leave the last 24 hours before this computer begins.
+    for hour in 9..13 {
+        looking::count(&mut pace.actions, korea(hour - 24), 125);
+    }
+    let now = korea(2);
+    assert!(pace.day_until(false, now).unwrap() < begins(MAC));
+    let own = pace.at_hours_of(MAC);
+    let wait = own.look(now, Wanted::Nothing, false).wait.unwrap();
+    assert_eq!(wait.until, Some(begins(MAC)));
+    assert_eq!(own.told(wait, now), (wait, Some(Limited::Hours)));
+}
+#[test]
+fn each_computer_hears_its_own_beginning() {
+    assert_ne!(begins(MAC), begins(PC));
+    let pace = with_hours(Hours::off().by_day());
+    for computer in [MAC, PC] {
+        let mut own = pace.at_hours_of(computer);
+        let opens = begins(computer);
+        assert_eq!(
+            own.posts_from(korea(4)),
+            Some((opens, Some(Limited::Hours)))
+        );
+        assert!(!act(&mut own.clone(), opens - 1).granted);
+        assert!(act(&mut own, opens).granted);
+        // What an app puts beside each other: the wait, the hours and the next post.
+        let hours = Hours::off().of(computer);
+        let logins = Logins::new([pace.at_hours_of(computer)], korea(4));
+        let speed = SpeedState::new(Speed::Normal, state(hours, korea(4)), logins);
+        assert_eq!(speed.hours.opens_at, speed.posts_from);
+        assert_eq!(speed.posts_limit, Some(Limited::Hours));
+        assert_eq!(speed.posts_from.unwrap().utc().timestamp(), opens);
+    }
+}
+#[test]
+fn the_hours_are_told_as_they_count() {
+    let day = [crate::base::hours::BY_DAY];
+    let [off, whole, before, free] = stored_hours().map(Hours::by_day);
+    for hours in [off, whole] {
+        let hours = Hours {
+            free_until: Some(korea(40)),
+            ..hours
+        };
+        let told = state(hours, korea(12));
+        assert_eq!((told.on, &told.windows[..]), (true, &day[..]));
+        // There is nothing that could be set aside.
+        assert_eq!((told.free_until, told.opens_at), (None, None));
+    }
+    let told = state(before.clone(), korea(23));
+    let times: Vec<_> = told.windows.iter().map(|w| (w.from, w.to)).collect();
+    assert_eq!(times, [(540, 600), (780, 900), (1_080, 1_320)]);
+    assert_eq!(told.opens_at.unwrap().utc().timestamp(), korea(33));
+    let told = state(free, korea(12));
+    assert_eq!(told.free_until.unwrap().utc().timestamp(), korea(48));
+    assert_eq!((told.windows.len(), told.opens_at), (3, None));
+}
+#[test]
+fn a_change_from_before_is_taken_and_kept_to_the_day() {
+    let after = |change: SpeedChange, before: Hours, now| change.hours_after(before, now).unwrap();
+    let hours = |on, windows| SpeedChange {
+        hours: Some(HoursChange { on, windows }),
+        ..SpeedChange::default()
+    };
+    let free = |free| SpeedChange {
+        free: Some(free),
+        ..SpeedChange::default()
+    };
+    let now = korea(23);
+    // An older screen turns the hours off, or chooses the whole day.
+    let whole = vec![Window { from: 0, to: 1_440 }];
+    for change in [hours(false, None), hours(true, Some(whole))] {
+        let hours = after(change, split_hours().by_day(), now).unwrap();
+        assert_eq!(hours, Hours::default().by_day());
+        assert_eq!(hours.opens(now), korea(33));
+    }
+    // Stored before, and only turned on again.
+    let [_, _, before, _] = stored_hours();
+    let off = Hours {
+        on: false,
+        ..before.by_day()
+    };
+    let hours = after(hours(true, None), off, now).unwrap();
+    assert!(hours.windows.iter().all(Window::is_by_day));
+    // At night there is nothing that one more time could open.
+    let split = split_hours().by_day();
+    assert_eq!(after(free(FreeChange::Once), split.clone(), now), None);
+    assert_eq!(after(free(FreeChange::Once), split.clone(), korea(8)), None);
+    let once = after(free(FreeChange::Once), split.clone(), korea(14)).unwrap();
+    assert_eq!(once.free_until, Some(korea(17)));
+    assert_eq!(once.opens(korea(14)), korea(14));
+    let until = chrono::DateTime::from_timestamp(korea(60), 0).unwrap();
+    let long = after(free(FreeChange::Until(until.into())), split, now).unwrap();
+    assert_eq!(long.opens(now), korea(33));
+    assert_eq!(long.opens(korea(38)), korea(38));
+}

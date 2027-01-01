@@ -1,5 +1,27 @@
 //! What a connected app asks about the whole library, with its own key.
 use super::*;
+use muselens_core::{base::hours::Window, contracts::Timestamp};
+
+/// What the owner chose for all computers: 10 to 13 and 17 to 22 o'clock.
+pub(super) fn split_hours() -> Hours {
+    let window = |from: i64, to: i64| Window {
+        from: from * 60,
+        to: to * 60,
+    };
+    let windows = vec![window(10, 13), window(17, 22)];
+    let hours = Hours {
+        windows,
+        ..Hours::default()
+    };
+    hours.by_day()
+}
+/// The whole day, as the computer that asks begins it.
+pub(super) fn hours_of(computer: Option<Uuid>) -> Hours {
+    match computer {
+        Some(computer) => Hours::default().of(computer),
+        None => split_hours(),
+    }
+}
 
 #[tokio::test]
 async fn a_connected_app_reads_captions_and_chooses_photos_with_its_own_key() {
@@ -133,6 +155,11 @@ async fn a_connected_app_reads_and_chooses_the_speed() {
     assert_eq!(from_app(&router, "PUT", path, false, slow).await.0, 401);
     let (status, answer) = from_app(&router, "GET", path, true, "").await;
     assert_eq!((status, &answer["speed"]), (200, &json!("normal")));
+    // The app is told when its own computer begins its day.
+    let own = hours_of(Some(COMPUTER)).opens(0);
+    assert!((1..=7_200).contains(&own));
+    let own = Timestamp::from(chrono::DateTime::from_timestamp(own, 0).unwrap());
+    assert_eq!(answer["hours"]["opens_at"], json!(own));
     let offers: Vec<_> = answer["offers"].as_array().unwrap().iter().collect();
     assert_eq!(offers.len(), 3);
     assert_eq!(
@@ -181,7 +208,15 @@ async fn a_connected_app_reads_and_chooses_the_speed() {
     let (_, answer) = from_app(&router, "PUT", path, true, hours).await;
     assert_eq!(
         answer["hours"],
-        json!({"zone":"Asia/Seoul","on":false,"windows":[{"from":0,"to":1440}]})
+        json!({"zone":"Asia/Seoul","on":true,"windows":[{"from":540,"to":1320}]})
+    );
+    // What of a choice lies at night is left out.
+    let hours =
+        r#"{"hours":{"on":true,"windows":[{"from":480,"to":600},{"from":1080,"to":1440}]}}"#;
+    let (_, answer) = from_app(&router, "PUT", path, true, hours).await;
+    assert_eq!(
+        answer["hours"]["windows"],
+        json!([{"from":540,"to":600},{"from":1080,"to":1320}])
     );
 }
 

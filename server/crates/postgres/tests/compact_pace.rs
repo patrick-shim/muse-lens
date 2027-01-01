@@ -1,9 +1,10 @@
 //! The shared pace on the disconnected compact fixture, with invented logins only.
 use muselens_core::{
-    base::hours::{Hours, Window},
-    collection::pace::Speed,
+    base::hours::{BY_DAY, Hours, Window},
+    collection::pace::{Limited, Speed},
     contracts::web::{
         CountChange, DevelopingChange, FreeChange, HoursChange, SlowdownChange, SpeedChange,
+        SpeedState,
     },
     services::web_views::LibraryOverview,
 };
@@ -116,6 +117,56 @@ async fn counted_apart(pool: &PgPool, login: &str, pace: &LoginPace, lists: Opti
         .unwrap();
     }
 }
+/// The clock of the database, which is the only one of the pace, as it goes in these tests: by day
+/// and at night whenever they run.
+struct Clock<'a>(&'a PgPool);
+impl<'a> Clock<'a> {
+    async fn new(owner: &'a PgPool) -> Self {
+        sqlx::raw_sql(
+            "DROP SCHEMA IF EXISTS fixture_clock CASCADE;
+             CREATE SCHEMA fixture_clock;
+             CREATE TABLE fixture_clock.ahead AS SELECT 0::bigint AS seconds;
+             CREATE FUNCTION fixture_clock.clock_timestamp() RETURNS timestamptz LANGUAGE sql VOLATILE
+              AS 'SELECT pg_catalog.clock_timestamp()+make_interval(secs=>seconds) FROM fixture_clock.ahead';
+             GRANT USAGE ON SCHEMA fixture_clock TO muselens_runtime;
+             GRANT SELECT ON fixture_clock.ahead TO muselens_runtime;",
+        )
+        .execute(owner)
+        .await
+        .unwrap();
+        Self(owner)
+    }
+    async fn now(&self) -> i64 {
+        sqlx::query_scalar(
+            "SELECT floor(extract(epoch FROM fixture_clock.clock_timestamp()))::bigint",
+        )
+        .fetch_one(self.0)
+        .await
+        .unwrap()
+    }
+    /// It goes on until the clock on the wall shows this the next time.
+    async fn goes_on_until(&self, hour: i64, minute: i64) -> i64 {
+        let from = hour * 60 + minute;
+        let then = Hours {
+            windows: vec![Window { from, to: from + 1 }],
+            ..Hours::default()
+        };
+        let now = self.now().await;
+        let then = then.opens(now);
+        sqlx::query("UPDATE fixture_clock.ahead SET seconds=seconds+$1")
+            .bind(then - now)
+            .execute(self.0)
+            .await
+            .unwrap();
+        then
+    }
+    async fn ends(self) {
+        sqlx::raw_sql("DROP SCHEMA fixture_clock CASCADE")
+            .execute(self.0)
+            .await
+            .unwrap();
+    }
+}
 async fn pool_as(user: &str) -> PgPool {
     let socket = std::path::PathBuf::from(
         std::env::var_os("MUSELENS_COMPACT_FIXTURE_SOCKET").expect("Explicit disposable socket"),
@@ -129,6 +180,8 @@ async fn pool_as(user: &str) -> PgPool {
                 .port(5432)
                 .username(user)
                 .database("muselens_review")
+                // Before the clock is there, and after, it is the one of the database.
+                .options([("search_path", "fixture_clock,pg_catalog")])
                 .ssl_mode(PgSslMode::Disable),
         )
         .await
@@ -150,10 +203,12 @@ async fn computers_share_one_pace() {
     assert!(isolated);
     let pace = PaceRepository::new(pool.clone(), KEY.to_vec()).unwrap();
     forget(&owner).await;
+    let clock = Clock::new(&owner).await;
+    clock.goes_on_until(12, 0).await;
     let computers = [Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4()];
     let (shared, other) = ("71000000001", "71000000002");
 
-    // At any time of the day. The hours have their own part at the end.
+    // By day. The hours have their own part at the end.
     let library = LibraryRepository::new(pool.clone());
     let hours = async |on, windows| {
         let change = SpeedChange {
@@ -163,19 +218,23 @@ async fn computers_share_one_pace() {
             }),
             ..SpeedChange::default()
         };
-        library.change_speed(&change, "fixture").await.unwrap()
+        library
+            .change_speed(&change, "fixture", None)
+            .await
+            .unwrap()
     };
-    let first = library.speed().await.unwrap();
+    let first = library.speed(None).await.unwrap();
     // The owner chose nothing yet.
     assert_eq!(first.speed, Speed::Normal);
     let fast = SpeedChange {
         speed: Some(Speed::Fast),
         ..SpeedChange::default()
     };
-    library.change_speed(&fast, "fixture").await.unwrap();
+    library.change_speed(&fast, "fixture", None).await.unwrap();
     let first = first.hours;
-    assert!(!first.on && first.windows.len() == 2);
-    assert_eq!(hours(false, first.windows).await.hours.opens_at, None);
+    // The whole day, and an older screen that turns them off is told the same.
+    assert_eq!((first.on, &first.windows[..]), (true, &[BY_DAY][..]));
+    assert_eq!(hours(false, first.windows.clone()).await.hours, first);
 
     // Three computers ask at the same moment, also for a login nobody knew yet.
     let mut questions = tokio::task::JoinSet::new();
@@ -239,8 +298,8 @@ async fn computers_share_one_pace() {
         && limit.is_none()));
 
     // The next ones wait 16 and 24 hours. The fourth stops until the owner goes on.
-    for (round, hours) in [(1, 8), (2, 16)] {
-        pass(&pool, hours * HOUR).await;
+    for (round, hours, to) in [(1, 8, (20, 5)), (2, 16, (12, 10))] {
+        clock.goes_on_until(to.0, to.1).await;
         let action = ask(shared, "action");
         let answer = pace.ask(computers[1], Uuid::new_v4(), &action).await;
         assert!(answer.unwrap().granted);
@@ -250,7 +309,9 @@ async fn computers_share_one_pace() {
             .unwrap();
         waits_for(&answer, WaitReason::SlowDown, (hours + 8) * HOUR);
     }
-    pass(&pool, 24 * HOUR).await;
+    // On the next day.
+    clock.goes_on_until(0, 0).await;
+    clock.goes_on_until(12, 15).await;
     let fourth = pace
         .slow_down(computers[2], Uuid::new_v4(), &slow_down(shared, 3))
         .await
@@ -277,7 +338,7 @@ async fn computers_share_one_pace() {
     let answer = pace.ask(computers[0], Uuid::new_v4(), &action).await;
     assert!(answer.is_err());
     assert!(waiting_computers(&pool).await.unwrap().is_empty());
-    assert!(library.speed().await.unwrap().used.is_empty());
+    assert!(library.speed(None).await.unwrap().used.is_empty());
 
     // An earlier server reads the copy of a login and its lists beside it.
     forget(&owner).await;
@@ -312,9 +373,12 @@ async fn computers_share_one_pace() {
             speed: Some(speed),
             ..SpeedChange::default()
         };
-        library.change_speed(&change, "fixture").await.unwrap()
+        library
+            .change_speed(&change, "fixture", None)
+            .await
+            .unwrap()
     };
-    assert_eq!(library.speed().await.unwrap().speed, Speed::Fast);
+    assert_eq!(library.speed(None).await.unwrap().speed, Speed::Fast);
     let page = ask(third, "action");
     assert_eq!(speed(Speed::Slow).await.speed, Speed::Slow);
     let answer = pace.ask(computer, Uuid::new_v4(), &page).await.unwrap();
@@ -343,7 +407,7 @@ async fn computers_share_one_pace() {
         .execute(&pool)
         .await
         .unwrap();
-        library.speed().await.unwrap().speed
+        library.speed(None).await.unwrap().speed
     };
     let here: Value = sqlx::query_scalar(
         "SELECT document FROM library.settings WHERE category='speed' AND name='collection'",
@@ -361,7 +425,7 @@ async fn computers_share_one_pace() {
     }
     assert_eq!(speed(Speed::Fast).await.speed, Speed::Fast);
     // The day begins anew. What was opened stays.
-    let counted = library.speed().await.unwrap().counted.unwrap();
+    let counted = library.speed(None).await.unwrap().counted.unwrap();
     assert_eq!((counted.posts, counted.lists, counted.since), (5, 84, None));
     // Its group of ten seconds counts, so that nothing slips through.
     tokio::time::sleep(std::time::Duration::from_secs(11)).await;
@@ -369,7 +433,7 @@ async fn computers_share_one_pace() {
         count: Some(CountChange::Anew),
         ..SpeedChange::default()
     };
-    let now = library.change_speed(&anew, "fixture").await.unwrap();
+    let now = library.change_speed(&anew, "fixture", None).await.unwrap();
     let counted = now.counted.unwrap();
     assert_eq!((counted.posts, counted.lists), (0, 0));
     assert!(counted.since.is_some());
@@ -381,17 +445,12 @@ async fn computers_share_one_pace() {
         .await
         .unwrap();
 
-    // The owner's hours, half a day away from now.
+    // The owner's hours, some hours away from now.
     forget(&owner).await;
-    let now: i64 =
-        sqlx::query_scalar("SELECT (extract(epoch FROM clock_timestamp())::bigint+32400)%86400/60")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-    let from = if now < 720 { 1_380 } else { 0 };
+    clock.goes_on_until(12, 30).await;
     let window = Window {
-        from,
-        to: from + 60,
+        from: 1_020,
+        to: 1_080,
     };
     let closed = hours(true, vec![window]).await.hours.opens_at.unwrap();
     let list = ask("71000000009", "list");
@@ -404,15 +463,14 @@ async fn computers_share_one_pace() {
             free: Some(free),
             ..SpeedChange::default()
         };
-        let changed = library.change_speed(&change, "fixture").await;
+        let changed = library.change_speed(&change, "fixture", None).await;
         changed.unwrap().hours
     };
     assert_eq!(free(FreeChange::Once).await.free_until, Some(closed));
     let answer = pace.ask(computer, Uuid::new_v4(), &list).await.unwrap();
     assert!(answer.granted);
     assert!(free(FreeChange::End).await.opens_at.is_some());
-    // The suites after this one use the same database at any time of the day.
-    assert!(!hours(false, vec![window]).await.hours.on);
+    assert_eq!(hours(false, vec![window]).await.hours.windows, [BY_DAY]);
     forget(&owner).await;
     // What a long list still needs is kept for the next question of another computer.
     let ahead = async |computer, long_list: Option<i64>| {
@@ -437,13 +495,13 @@ async fn computers_share_one_pace() {
         .await
         .unwrap();
     waits_for(&answer, WaitReason::SlowDown, 28_800);
-    assert!(library.speed().await.unwrap().lowered.unwrap().refused);
+    assert!(library.speed(None).await.unwrap().lowered.unwrap().refused);
     let lift = SpeedChange {
         slowdown: Some(SlowdownChange::Lift),
         ..SpeedChange::default()
     };
     for _ in 0..2 {
-        let now = library.change_speed(&lift, "fixture").await.unwrap();
+        let now = library.change_speed(&lift, "fixture", None).await.unwrap();
         assert_eq!(now.lowered, None);
         let question = ask("71000000012", "nothing");
         let answer = pace.ask(pc, Uuid::new_v4(), &question).await.unwrap();
@@ -458,7 +516,7 @@ async fn computers_share_one_pace() {
             developing: Some(to),
             ..SpeedChange::default()
         };
-        library.change_speed(&change, "fixture").await
+        library.change_speed(&change, "fixture", None).await
     };
     assert!(hours(true, vec![window]).await.hours.opens_at.is_some());
     let on = develop(DevelopingChange::Begin).await.unwrap();
@@ -471,7 +529,10 @@ async fn computers_share_one_pace() {
         let answer = pace.ask(mac, Uuid::new_v4(), &page).await.unwrap();
         assert!(answer.granted);
     }
-    let again = LibraryRepository::new(pool.clone()).speed().await.unwrap();
+    let again = LibraryRepository::new(pool.clone())
+        .speed(None)
+        .await
+        .unwrap();
     assert_eq!(again.developing.unwrap().until, until);
     let off = develop(DevelopingChange::End).await.unwrap();
     assert_eq!((off.developing, off.hours.free_until), (None, None));
@@ -481,14 +542,102 @@ async fn computers_share_one_pace() {
     pace.slow_down(pc, Uuid::new_v4(), &slow_down("71000000010", 0))
         .await
         .unwrap();
-    assert_eq!(library.speed().await.unwrap().developing, None);
+    assert_eq!(library.speed(None).await.unwrap().developing, None);
     let refused = develop(DevelopingChange::Begin).await.unwrap_err();
     assert_eq!(refused.code, "developing_waits");
-    assert!(!hours(false, vec![window]).await.hours.on);
+    assert_eq!(hours(false, vec![window]).await.hours.windows, [BY_DAY]);
     forget(&owner).await;
+    clock.goes_on_until(13, 0).await;
     apart(&pool, &pace, computers).await;
     forget(&owner).await;
+    at_night(&pool, &clock).await;
+    forget(&owner).await;
+    clock.ends().await;
     pool.close().await;
+}
+
+/// Whatever is stored, nothing but photos is allowed, and every answer says the same time: the one
+/// at which this computer begins its day.
+async fn at_night(pool: &PgPool, clock: &Clock<'_>) {
+    // These two begin at other minutes on every day near this one, or the test says nothing.
+    let computers = [Uuid::from_u128(1), Uuid::from_u128(2)];
+    let login = "71000000020";
+    let library = LibraryRepository::new(pool.clone());
+    let pace = || PaceRepository::new(pool.clone(), KEY.to_vec()).unwrap();
+    for stored in [
+        // Nothing was ever chosen.
+        None,
+        // As a server of before wrote them, which reads the new ones too.
+        Some(json!({"on":false,"windows":[{"from":600,"to":780},{"from":1020,"to":1320}]})),
+        Some(
+            json!({"on":true,"windows":[{"from":480,"to":600},{"from":780,"to":900},
+            {"from":1080,"to":1440}],"free_until":4_000_000_000_i64,"day_free_until":null}),
+        ),
+    ] {
+        sqlx::query("UPDATE library.settings SET document=coalesce($1,'null'::jsonb) WHERE category='speed' AND name='hours'")
+            .bind(stored)
+            .execute(pool)
+            .await
+            .unwrap();
+        for (hour, minute) in [(22, 0), (23, 59), (0, 0), (8, 58)] {
+            let now = clock.goes_on_until(hour, minute).await;
+            let all = library.speed(None).await.unwrap().hours.opens_at.unwrap();
+            let nine = Hours::off().by_day().opens(now);
+            assert_eq!(all.utc().timestamp(), nine);
+            for computer in computers {
+                // A server that was started anew says the same.
+                let begins = Hours::off().of(computer).opens(now);
+                for wants in ["list", "action", "nothing"] {
+                    let answer = pace()
+                        .ask(computer, Uuid::new_v4(), &ask(login, wants))
+                        .await;
+                    let answer = answer.unwrap();
+                    let wait = answer.wait.unwrap();
+                    assert_eq!((answer.granted, wait.reason), (false, WaitReason::Limit));
+                    assert_eq!(wait.until.unwrap().utc().timestamp(), begins);
+                }
+                let photos = ask(login, "photos");
+                let answer = pace().ask(computer, Uuid::new_v4(), &photos).await.unwrap();
+                assert!(answer.granted);
+                let nothing = ask(login, "nothing");
+                let question = pace().ask(computer, Uuid::new_v4(), &nothing).await;
+                let until = question.unwrap().wait.unwrap().until;
+                let told: SpeedState = library.speed(Some(computer)).await.unwrap();
+                assert_eq!(told.hours.opens_at, until);
+                assert_eq!(told.posts_from, until);
+                assert_eq!(told.posts_limit, Some(Limited::Hours));
+            }
+            let waiting = waiting_computers(pool).await.unwrap();
+            for computer in computers {
+                let (_, (wait, limit)) = waiting.iter().find(|(id, _)| *id == computer).unwrap();
+                let begins = Hours::off().of(computer).opens(now);
+                assert_eq!((wait.until, *limit), (Some(begins), Some(Limited::Hours)));
+            }
+        }
+    }
+    // Developer mode does not open the night, and the day begins for each at its own time.
+    let develop = SpeedChange {
+        developing: Some(DevelopingChange::Begin),
+        ..SpeedChange::default()
+    };
+    let now = clock.goes_on_until(23, 0).await;
+    let [mac, pc] = computers;
+    let on = library.change_speed(&develop, "fixture", Some(mac)).await;
+    let on = on.unwrap();
+    assert!(on.developing.is_some());
+    let begins = [mac, pc].map(|computer| Hours::off().of(computer).opens(now));
+    assert_ne!(begins[0], begins[1]);
+    assert_eq!(on.hours.opens_at.unwrap().utc().timestamp(), begins[0]);
+    let list = ask(login, "list");
+    let answer = pace().ask(mac, Uuid::new_v4(), &list).await.unwrap();
+    assert!(!answer.granted);
+    for (hour, granted) in [(8, false), (11, true), (21, true)] {
+        clock.goes_on_until(hour, 1).await;
+        for computer in computers {
+            let answer = pace().ask(computer, Uuid::new_v4(), &list).await.unwrap();
+            assert_eq!(answer.granted, granted);
+        }
+    }
 }
 
 /// The logins were counted by themselves until now, or are again by an earlier server.
@@ -515,7 +664,7 @@ async fn apart(pool: &PgPool, pace: &PaceRepository, [mac, pc, _]: [Uuid; 3]) {
     let (first, second) = ("71000000011", "71000000012");
     let library = LibraryRepository::new(pool.clone());
     let posts = async || {
-        let used = library.speed().await.unwrap().used;
+        let used = library.speed(None).await.unwrap().used;
         assert_eq!(used.len(), 1);
         used[0].last_24_hours
     };

@@ -1,5 +1,5 @@
 //! What the owner chooses for every computer: which photos, how fast and at which hours.
-use crate::base::hours::{Hours, LONGEST_DAY_FREE, LONGEST_FREE, Window};
+use crate::base::hours::{BY_DAY, Hours, LONGEST_DAY_FREE, LONGEST_FREE, Window};
 use crate::contracts::Timestamp;
 use crate::contracts::pace::{Limited, Lowered, Speed, Used};
 use schemars::JsonSchema;
@@ -92,12 +92,13 @@ pub struct SpeedState {
     /// [`SpeedChange::count`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub counted: Option<Counted>,
-    /// Only in developer mode. The `hours` are told as set aside then, so that an app of before
-    /// goes on, too.
+    /// Only in developer mode. The day, and hours that are not the whole day, are told as set aside
+    /// then, so that an app of before goes on, too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub developing: Option<DevelopingState>,
 }
-/// For a short time only the limit of an hour and the waits after a 429 hold. The next 429 ends it.
+/// For a short time only the night, the limit of an hour and the waits after a 429 hold. The next 429
+/// ends it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct DevelopingState {
     pub until: Timestamp,
@@ -114,7 +115,9 @@ pub struct Counted {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since: Option<Timestamp>,
 }
-/// The hours of the day in which the owner wants to collect, in the time zone of the server.
+/// The hours of the day in which is collected, in the time zone of the server: what the owner chose,
+/// as far as it lies by day. Nothing is collected at night, so they are never `off` and never reach
+/// into it. A server up to 0.01.01 tells the choice as it is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct HoursState {
     /// Of the windows. A server from before 0.00.57 does not tell it: Asia/Seoul.
@@ -122,13 +125,14 @@ pub struct HoursState {
     pub zone: Option<String>,
     pub on: bool,
     pub windows: Vec<Window>,
-    /// Until then the hours do not count.
+    /// Until then only the day counts, and not the windows. Left out where that is the same.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub free_until: Option<Timestamp>,
     /// Until then the posts of 24 hours are not limited. Every other limit stays.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub day_free_until: Option<Timestamp>,
-    /// Only while nothing is collected because of the hours.
+    /// Only while nothing is collected because of the hours: when the computer that asks begins
+    /// again, or the first of all where nobody in particular asks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opens_at: Option<Timestamp>,
 }
@@ -140,11 +144,15 @@ impl HoursState {
             .day_free_until
             .filter(|_| !hours.day_counts(now))
             .and_then(time);
+        let windows = hours.counting_windows();
+        let free_until = hours
+            .free_until
+            .filter(|at| *at > now && windows != [BY_DAY]);
         Self {
-            zone: Some(crate::base::zone::here().name().into()),
-            on: hours.on,
-            windows: hours.windows,
-            free_until: hours.free_until.filter(|at| *at > now).and_then(time),
+            zone: Some(hours.zone.name().into()),
+            on: true,
+            windows,
+            free_until: free_until.and_then(time),
             day_free_until,
             opens_at: opens.and_then(time),
         }
@@ -212,12 +220,13 @@ pub enum DayChange {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct HoursChange {
+    /// Without them the whole day counts.
     pub on: bool,
-    /// Left out, they stay as they are.
+    /// Left out, they stay as they are. What of them lies at night is left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub windows: Option<Vec<Window>>,
 }
-/// Set the hours aside for a time. The limits of the pace stay.
+/// Set the hours aside for a time. The limits of the pace stay, and the night stays closed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FreeChange {
@@ -234,13 +243,14 @@ impl SpeedChange {
         if let Some(HoursChange { on, windows }) = self.hours.clone() {
             hours.on = on;
             hours.windows = windows.unwrap_or(hours.windows);
-            hours = hours.checked()?;
+            // Older screens and commands still send hours of the night, or none at all.
+            hours = hours.checked()?.kept_to_the_day();
         }
         match &self.free {
-            // Without a rest there is nothing to set aside.
+            // Without a rest there is nothing to set aside, and nothing sets aside the night.
             Some(FreeChange::Once) => {
                 let opens = hours.opens(now);
-                if opens > now {
+                if opens > now && hours.is_day(now) {
                     hours.free_until = Some(opens);
                 }
             }

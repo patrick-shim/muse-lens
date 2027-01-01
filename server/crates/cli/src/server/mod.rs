@@ -73,10 +73,11 @@ enum Command {
     /// It holds for all computers together
     Speed(speed::Speed),
     /// Developer mode: for 2 hours only the limit of an hour and the waiting after a refusal
-    /// hold. No collecting hours, no daily limit and no rests, for all computers together. The
-    /// next refusal ends it
+    /// hold. No chosen hours, no daily limit and no rests, for all computers together. Nothing is
+    /// collected from 22 to 9 o'clock. The next refusal ends it
     DevMode(speed::DevMode),
-    /// Collecting hours, in the time zone of the server. They hold for all computers
+    /// Collecting hours between 9 and 22 o'clock, in the time zone of the server. They hold for
+    /// all computers
     Hours(HoursChange),
     /// Photos to save: any_trace when any trace of a person shows, person only when a person
     /// is clear

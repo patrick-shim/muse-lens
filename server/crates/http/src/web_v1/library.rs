@@ -275,8 +275,8 @@ async fn choose(
 }
 
 async fn speed(State(app): State<AppLibrary>, headers: HeaderMap) -> ApiResult<Json<SpeedState>> {
-    app.computer(&headers, AuthenticationMode::ReadOnly).await?;
-    Ok(Json(app.library.speed().await?))
+    let asking = app.computer(&headers, AuthenticationMode::ReadOnly).await?;
+    Ok(Json(app.library.speed(Some(asking)).await?))
 }
 
 async fn change_speed(
@@ -291,7 +291,7 @@ async fn change_speed(
     changes(&change)?;
     Ok(Json(
         app.library
-            .change_speed(&change, &actor.to_string())
+            .change_speed(&change, &actor.to_string(), Some(actor))
             .await?,
     ))
 }

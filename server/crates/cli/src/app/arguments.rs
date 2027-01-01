@@ -159,9 +159,9 @@ pub(super) enum Command {
     /// computers from their next step on. With fast, Instagram is more likely to refuse
     /// requests. When left out, it shows the current one
     Speed(SpeedChange),
-    /// Collecting hours, in the time zone of the server. They hold for all computers. Outside
-    /// of them nothing is asked of Instagram. The daily limit and the waiting after a refusal
-    /// stay as they are. When left out, it shows the current ones
+    /// Collecting hours between 9 and 22 o'clock, in the time zone of the server. They hold for
+    /// all computers. Outside of them nothing is asked of Instagram. The daily limit and the
+    /// waiting after a refusal stay as they are. When left out, it shows the current ones
     Hours(HoursChange),
     /// Profiles that this computer collects by itself at intervals. Those of other computers
     /// stay with them and are left out when all profiles are collected. When left out, it

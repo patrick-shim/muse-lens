@@ -77,7 +77,7 @@ impl PaceRepository {
         begin_question(&mut transaction).await?;
         let now = clock(&mut *transaction).await?;
         let speed = speed(&mut *transaction).await?;
-        let hours = hours(&mut *transaction).await?;
+        let hours = hours(&mut *transaction).await?.of(agent_id);
         let counted = counted_from(&mut *transaction).await?;
         let mut kept = kept(&mut transaction, now).await?;
         if kept.joined > 0 {
@@ -233,7 +233,8 @@ pub(crate) async fn save_speed(pool: &PgPool, speed: Speed, actor: &str) -> Resu
     tracing::info!(event="speed_chosen",detail=?speed,stage="speed","The owner chose how fast to collect");
     Ok(())
 }
-/// The owner's hours. They do not count before the owner turned them on.
+/// The owner's hours, or the whole day before the owner chose any. Never the night, as any computer
+/// may begin. For one that is known take [`Hours::of`].
 pub(crate) async fn hours(from: impl PgExecutor<'_>) -> Result<Hours> {
     let stored: Option<Value> = sqlx::query_scalar(HOURS)
         .fetch_optional(from)
@@ -246,7 +247,8 @@ pub(crate) async fn hours(from: impl PgExecutor<'_>) -> Result<Hours> {
                 .checked()
                 .ok()
         })
-        .unwrap_or_else(Hours::off))
+        .unwrap_or_else(Hours::off)
+        .by_day())
 }
 pub(crate) async fn save_hours(to: impl PgExecutor<'_>, hours: &Hours, actor: &str) -> Result<()> {
     sqlx::query(SAVE_SPEED)
@@ -446,7 +448,9 @@ pub async fn waiting_computers(pool: &PgPool) -> Result<Vec<(Uuid, (Wait, Option
     let pace = kept.pace.with(speed, hours, Counted::new());
     Ok(pace
         .asked(now)
-        .filter_map(|(computer, _, wait)| Some((computer, pace.told(wait?, now))))
+        .filter_map(|(computer, _, wait)| {
+            Some((computer, pace.at_hours_of(computer).told(wait?, now)))
+        })
         .collect())
 }
 

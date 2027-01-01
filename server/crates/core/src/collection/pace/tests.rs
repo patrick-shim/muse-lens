@@ -5,6 +5,7 @@ use WaitReason::*;
 mod ahead;
 mod day;
 mod developing;
+mod night;
 mod together;
 mod told;
 
@@ -43,6 +44,18 @@ fn act(pace: &mut LoginPace, now: i64) -> Allowance {
 }
 fn reason(allowance: Allowance) -> Option<(WaitReason, Option<i64>)> {
     allowance.wait.map(|wait| (wait.reason, wait.until))
+}
+/// 10 to 13 and 17 to 22 o'clock.
+fn split_hours() -> Hours {
+    Hours {
+        windows: [(10, 13), (17, 22)]
+            .map(|(from, to)| Window {
+                from: from * 60,
+                to: to * 60,
+            })
+            .into(),
+        ..Hours::default()
+    }
 }
 /// Six hours and nine: two fifths of a day and the rest, long enough for the most posts of any speed.
 fn long_hours() -> Hours {
@@ -1097,7 +1110,7 @@ fn with_hours(hours: Hours) -> LoginPace {
 }
 #[test]
 fn nothing_begins_outside_of_the_owners_hours() {
-    let mut pace = with_hours(Hours::default());
+    let mut pace = with_hours(split_hours());
     for wanted in [Wanted::Action, Wanted::List, Wanted::Nothing] {
         let closed = ask(&mut pace, korea(9), wanted, Report::default());
         assert_eq!(reason(closed), Some((Limit, Some(korea(10)))));
@@ -1117,7 +1130,7 @@ fn nothing_begins_outside_of_the_owners_hours() {
     // The owner set the hours aside.
     let free = Hours {
         free_until: Some(korea(13)),
-        ..Hours::default()
+        ..split_hours()
     };
     let mut pace = with_hours(free);
     assert!(act(&mut pace, korea(3)).granted);
@@ -1128,12 +1141,12 @@ fn nothing_begins_outside_of_the_owners_hours() {
 }
 #[test]
 fn a_wait_after_a_429_ends_in_the_owners_hours() {
-    let mut pace = with_hours(Hours::default());
+    let mut pace = with_hours(split_hours());
     assert!(act(&mut pace, korea(11)).granted);
     let told = pace.slow_down(korea(11), (MAC, Uuid::new_v4()), 0, None, false);
     // Eight hours are over within the evening.
     assert_eq!(reason(told), Some((SlowDown, Some(korea(19)))));
-    let mut pace = with_hours(Hours::default());
+    let mut pace = with_hours(split_hours());
     assert!(act(&mut pace, korea(20)).granted);
     let told = pace.slow_down(korea(20), (MAC, Uuid::new_v4()), 0, None, false);
     assert_eq!(reason(told), Some((SlowDown, Some(korea(34)))));

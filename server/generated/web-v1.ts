@@ -670,7 +670,10 @@ export type DayChange = { until: string } | "end";
 /** See [`DevelopingState`]. */
 export type DevelopingChange = "end" | "begin";
 
-/** For a short time only the limit of an hour and the waits after a 429 hold. The next 429 ends it. */
+/**
+ * For a short time only the night, the limit of an hour and the waits after a 429 hold. The next 429
+ * ends it.
+ */
 export interface DevelopingState {
   /** For all computers together. Fewer while Instagram is asked more gently. */
   posts_an_hour: number;
@@ -783,7 +786,7 @@ export interface FileProblem {
 
 export type FileProblemKind = "folder_not_readable" | "damaged" | "unusable" | "name_collision" | "name_in_use";
 
-/** Set the hours aside for a time. The limits of the pace stay. */
+/** Set the hours aside for a time. The limits of the pace stay, and the night stays closed. */
 export type FreeChange = "once" | { until: string } | "end";
 
 export interface FromTrash {
@@ -857,19 +860,27 @@ export type HealthPart = "database" | "backup" | "server" | "archive" | "caption
 export type HealthTone = "ok" | "warn" | "bad";
 
 export interface HoursChange {
+  /** Without them the whole day counts. */
   on: boolean;
-  /** Left out, they stay as they are. */
+  /** Left out, they stay as they are. What of them lies at night is left out. */
   windows?: Window[] | null;
 }
 
-/** The hours of the day in which the owner wants to collect, in the time zone of the server. */
+/**
+ * The hours of the day in which is collected, in the time zone of the server: what the owner chose,
+ * as far as it lies by day. Nothing is collected at night, so they are never `off` and never reach
+ * into it. A server up to 0.01.01 tells the choice as it is.
+ */
 export interface HoursState {
   /** Until then the posts of 24 hours are not limited. Every other limit stays. */
   day_free_until?: string | null;
-  /** Until then the hours do not count. */
+  /** Until then only the day counts, and not the windows. Left out where that is the same. */
   free_until?: string | null;
   on: boolean;
-  /** Only while nothing is collected because of the hours. */
+  /**
+   * Only while nothing is collected because of the hours: when the computer that asks begins
+   * again, or the first of all where nobody in particular asks.
+   */
   opens_at?: string | null;
   windows: Window[];
   /** Of the windows. A server from before 0.00.57 does not tell it: Asia/Seoul. */
@@ -1717,8 +1728,8 @@ export interface SpeedState {
    */
   counted?: Counted | null;
   /**
-   * Only in developer mode. The `hours` are told as set aside then, so that an app of before
-   * goes on, too.
+   * Only in developer mode. The day, and hours that are not the whole day, are told as set aside
+   * then, so that an app of before goes on, too.
    */
   developing?: DevelopingState | null;
   hours: HoursState;

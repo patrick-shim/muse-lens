@@ -215,6 +215,14 @@ impl LoginPace {
         self.lists = lists;
         self
     }
+    /// The same pace with the day of one computer, for what that one is told.
+    #[must_use]
+    pub fn at_hours_of(&self, computer: Uuid) -> Self {
+        Self {
+            hours: self.hours.clone().of(computer),
+            ..self.clone()
+        }
+    }
     /// The posts and lists before this second no longer fill a day.
     pub fn counted_from(mut self, from: Option<i64>) -> Self {
         self.counted_from = from;
