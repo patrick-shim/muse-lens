@@ -630,7 +630,7 @@ export function catalog(frame: Record<string, unknown>): Catalog {
     !Array.isArray(frame['profiles']) ||
     frame['profiles'].length > 10_000 ||
     !Array.isArray(frame['saved_runs']) ||
-    frame['saved_runs'].length > 256 ||
+    frame['saved_runs'].length > 768 ||
     typeof frame['can_save_current'] !== 'boolean'
   )
     throw new ClientFault('protocol', 'profiles frame');

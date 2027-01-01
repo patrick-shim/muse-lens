@@ -413,7 +413,7 @@ export const SITUATIONS: Record<Situation, Words> = {
     "youCan": "Read what Instagram says, then press Continue."
   },
   "saved_full": {
-    "doing": "Up to 256 paused collections can be kept, so the current one could not be put aside. Everything collected is safe.",
+    "doing": "Up to 768 paused collections can be kept, so the current one could not be put aside. Everything collected is safe.",
     "title": "There is no room for more paused work",
     "tone": "bad",
     "youCan": "Press Continue to finish the present work. After that you can choose another profile."

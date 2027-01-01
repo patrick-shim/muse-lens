@@ -150,7 +150,7 @@ test(
       campaign_id: '33333333-3333-4333-8333-333333333333',
       job_id: '44444444-4444-4444-8444-444444444444',
     };
-    const fullSaved = Array.from({ length: 256 }, (_, index) => ({
+    const fullSaved = Array.from({ length: 768 }, (_, index) => ({
       ...saved,
       campaign_id: `33333333-3333-4333-8333-${String(index + 1).padStart(12, '0')}`,
       job_id: `44444444-4444-4444-8444-${String(index + 1).padStart(12, '0')}`,
@@ -194,8 +194,8 @@ test(
               assert.equal(f.controller.state.run.message, pending);
             } else if (canSave) {
               assert.equal(f.controller.state.run.message, `${nextStatus} ${switchGuidance}`);
-            } else if (savedRuns.length === 256) {
-              assert.match(f.controller.state.run.message, /Saved runs is full \(256\)/);
+            } else if (savedRuns.length === 768) {
+              assert.match(f.controller.state.run.message, /Saved runs is full \(768\)/);
             } else {
               assert.match(f.controller.state.run.message, /Save for later is unavailable/);
               assert.doesNotMatch(f.controller.state.run.message, /Saved runs is full/);
