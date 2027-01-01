@@ -22,7 +22,8 @@ export async function run({ site, app, server, account, other, tell }) {
   const begun = await rests('the long rest');
   const left = (begun.until - Date.now()) / MINUTE;
   assert.ok(left > 58 && left <= 120, `it rests for ${left} minutes`);
-  assert.equal(begun.postsDone, 2, 'the last post was not finished');
+  // What was collected of the profile before counts as done, too.
+  assert.equal(begun.postsTotal - begun.postsDone, posts - 2, 'the last post was not finished, or one more was opened');
   tell(`   ${Math.round(left)} minutes`);
 
   await sleep(5_000);
