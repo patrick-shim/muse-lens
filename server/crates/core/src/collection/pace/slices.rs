@@ -11,8 +11,9 @@ pub const AT_A_TIME: i64 = crate::collection::visit::POSTS_IN_ONE_VISIT;
 pub const LONG_REST: (i64, i64) = (65 * 60, 120 * 60);
 /// A computer that opened nothing for so long has rested, for whatever reason.
 const RESTED: i64 = 60 * 60;
-/// So long after its end a rest is still known, for the rota, which gives the computer another
-/// profile when it began: its app may have been closed all the while.
+/// So long it is known when the last long rest began, for the rota, which gives the computer
+/// another profile then: its app may have been closed all the while, or have opened a post
+/// before it asked.
 const REMEMBERED: i64 = 3 * 24 * 60 * 60;
 
 /// How far one computer is.
@@ -24,13 +25,20 @@ pub struct Slice {
     last: i64,
     /// Until when it rests.
     until: Option<i64>,
+    /// When its last long rest began. Nothing here reads it: it is for the rota.
+    #[serde(default)]
+    rested: Option<i64>,
 }
 pub type Slices = BTreeMap<Uuid, Slice>;
 
 impl Slice {
-    /// When its long rest began, whether that is over or not.
+    /// When its last long rest began, whether that is over or not.
     pub fn rest_began(&self) -> Option<i64> {
-        self.until.map(|_| self.last)
+        self.rested
+    }
+    /// Until when it rests now.
+    pub fn rests_until(&self, now: i64) -> Option<i64> {
+        self.until.filter(|until| *until > now)
     }
 }
 
@@ -49,8 +57,7 @@ impl LoginPace {
     }
     /// The end of the rest of the computer that asks now.
     pub(super) fn rests_until(&self, now: i64) -> Option<i64> {
-        let slice = self.slices.as_ref()?.get(&self.asks?)?;
-        slice.until.filter(|until| *until > now)
+        self.slices.as_ref()?.get(&self.asks?)?.rests_until(now)
     }
     /// The computer that asks now may open a post.
     pub(super) fn slice_on(&mut self, now: i64) {
@@ -59,12 +66,16 @@ impl LoginPace {
         };
         let slice = slices.entry(computer).or_default();
         if slice.until.is_some() || now - slice.last >= RESTED {
-            *slice = Slice::default();
+            *slice = Slice {
+                rested: slice.rested,
+                ..Slice::default()
+            };
         }
         slice.opened += 1;
         slice.last = now;
         if slice.opened >= AT_A_TIME {
             slice.until = Some(now + rest_of(computer, now));
+            slice.rested = Some(now);
         }
     }
     /// Forget who rested long ago, and move with a clock that was set back.
@@ -75,10 +86,15 @@ impl LoginPace {
         for slice in slices.values_mut() {
             slice.last -= back;
             slice.until = slice.until.map(|until| until - back);
+            slice.rested = slice.rested.map(|rested| rested - back);
         }
-        slices.retain(|_, slice| match slice.until {
-            Some(until) => until + REMEMBERED > now,
-            None => now - slice.last < RESTED,
+        slices.retain(|_, slice| {
+            slice.rested = slice.rested.filter(|rested| now - rested < REMEMBERED);
+            let counts = match slice.until {
+                Some(until) => until > now,
+                None => now - slice.last < RESTED,
+            };
+            counts || slice.rested.is_some()
         });
     }
 }

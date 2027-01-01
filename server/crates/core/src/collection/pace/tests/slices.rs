@@ -177,3 +177,19 @@ fn a_hundred_posts_take_about_as_long_as_is_told() {
         assert!((told - 10..=told + 10).contains(&mean), "{speed:?}: {mean}");
     }
 }
+#[test]
+fn the_beginning_of_the_last_long_rest_is_known_after_the_next_post() {
+    let mut pace = resting(Speed::Fast);
+    let (_, at) = slice(&mut pace, MAC, T);
+    let began = pace.slices()[&MAC].rest_began().unwrap();
+    assert!((at - 20..=at).contains(&began));
+    let until = pace.rests_until(at).unwrap();
+    // Its app was killed and opens a post before it asks for its next profile.
+    assert!(of(&mut pace, MAC, until, Wanted::Action).granted);
+    assert_eq!(kept(&pace).slices()[&MAC].rest_began(), Some(began));
+    // Two days later it is still known, and after three it is forgotten.
+    of(&mut pace, MAC, until + 2 * 24 * HOUR, Wanted::Nothing);
+    assert_eq!(pace.slices()[&MAC].rest_began(), Some(began));
+    of(&mut pace, MAC, until + 4 * 24 * HOUR, Wanted::Nothing);
+    assert!(!pace.slices().contains_key(&MAC));
+}
