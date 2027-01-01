@@ -161,13 +161,17 @@ pub struct Step {
 }
 
 impl Turn {
-    fn over(&self, facts: &Facts) -> Option<Why> {
+    /// The long rest ends it only when `computer` worked on its profile within the turn. Else other
+    /// posts filled the fifty, as those of a profile that the owner chose, and its turn is to come.
+    fn over(&self, computer: Uuid, facts: &Facts) -> Option<Why> {
         let worked = |ended: &&Ended| Some(ended.job) != self.job && ended.worked >= self.since;
         if facts.ended.get(&self.profile).filter(worked).is_some() {
             return Some(Why::Job);
         }
         let rested = |began: i64| Some(began) != self.rest && began >= self.since;
-        facts.rest.is_some_and(rested).then_some(Why::Rest)
+        let begun = facts.profiles.get(&self.profile).and_then(Option::as_ref);
+        let at_it = |work: &Work| work.computer == computer && work.worked >= self.since;
+        (facts.rest.is_some_and(rested) && begun.is_some_and(at_it)).then_some(Why::Rest)
     }
 }
 
@@ -258,7 +262,7 @@ impl Rota {
         mine.put_back.retain(kept);
         let mut over = match &mine.turn {
             Some(turn) if !kept(&turn.profile) => Some(Why::Away),
-            Some(turn) => turn.over(facts),
+            Some(turn) => turn.over(computer, facts),
             None => None,
         };
         if let (None, Some(turn), Some(after)) = (over, &mine.turn, after)
@@ -298,7 +302,10 @@ impl Rota {
                 }
             }
         }
-        if mine.turn.is_none() {
+        if let Some(turn) = &mut mine.turn {
+            // A rest that did not end it does not do so later either, once its work began.
+            turn.rest = facts.rest.or(turn.rest);
+        } else {
             if mine.next().is_none() {
                 if !mine.profiles.is_empty() {
                     mine.last = std::mem::take(&mut mine.profiles);

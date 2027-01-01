@@ -22,8 +22,10 @@ use uuid::Uuid;
 
 /// Its name among the records of the chosen profiles.
 const NAME: &str = "rota";
+/// The profiles that an app can choose, as `ELIGIBLE` in `profiles/directory` lists them.
 const POOL: &str = "SELECT id::bigint,username FROM library.profiles
- WHERE enabled AND archived_at IS NULL AND deleted_at IS NULL";
+ WHERE settings_updated_at IS NOT NULL AND enabled AND archived_at IS NULL AND deleted_at IS NULL
+ AND length(btrim(download_folder_name))>0";
 const BEGUN: &str = include_str!("../../sql/compact/rota/begun.sql");
 const ENDED: &str = include_str!("../../sql/compact/rota/ended.sql");
 const OPEN: &str = include_str!("../../sql/compact/rota/open.sql");

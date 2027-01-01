@@ -60,6 +60,16 @@ impl Rota {
         *self = serde_json::from_value(serde_json::to_value(&*self).unwrap()).unwrap();
         self.next(computer, None, facts, facts.now as u64)
     }
+    /// The work of this computer on the profile of its turn opened the fiftieth post just now.
+    fn rests(&mut self, computer: Uuid, facts: &mut Facts) -> Step {
+        let worked = Work {
+            computer,
+            worked: facts.now,
+        };
+        facts.profiles.insert(self.at(computer).0, Some(worked));
+        facts.rest = Some(facts.now);
+        self.ask(computer, facts)
+    }
     /// Ends the turn of this computer as a job of its profile does.
     fn done(&mut self, computer: Uuid, facts: &mut Facts) -> i64 {
         let (profile, number) = self.at(computer);
@@ -108,8 +118,7 @@ fn a_turn_lasts_until_a_job_ends_the_rest_begins_or_the_profile_cannot_be_had() 
         assert_eq!(rota.of(MAC).profiles, before.of(MAC).profiles);
     }
     // Fifty posts were opened: the rest began.
-    facts.rest = Some(facts.now);
-    assert_eq!(rota.ask(MAC, &facts).ended, Some(Why::Rest));
+    assert_eq!(rota.rests(MAC, &mut facts).ended, Some(Why::Rest));
     let (second, number) = rota.at(MAC);
     assert_ne!(second, first);
     assert_eq!(number, 2);
@@ -152,8 +161,7 @@ fn a_job_that_ended_before_the_turn_does_not_end_it() {
     rota.ask(MAC, &facts);
     assert_eq!(rota.ask(MAC, &facts), Step::default());
     // A rest of the same second as the beginning ends it once.
-    facts.rest = Some(NOW);
-    assert_eq!(rota.ask(MAC, &facts).ended, Some(Why::Rest));
+    assert_eq!(rota.rests(MAC, &mut facts).ended, Some(Why::Rest));
     assert_eq!(rota.ask(MAC, &facts), Step::default());
 }
 
@@ -405,8 +413,7 @@ fn only_a_job_that_this_computer_worked_on_within_the_turn_ends_it() {
     facts.now = NOW - 2 * HOUR;
     rota.ask(MAC, &facts);
     facts.now = NOW - HOUR;
-    facts.rest = Some(facts.now);
-    assert_eq!(rota.ask(MAC, &facts).ended, Some(Why::Rest));
+    assert_eq!(rota.rests(MAC, &mut facts).ended, Some(Why::Rest));
     facts.now = NOW;
     assert_eq!(rota.ask(MAC, &facts), Step::default());
     let number = rota.at(MAC).1;
@@ -423,6 +430,27 @@ fn only_a_job_that_this_computer_worked_on_within_the_turn_ends_it() {
     facts.ended.insert(1, ended(2, facts.now));
     assert_eq!(rota.ask(MAC, &facts), Step::default());
     assert_eq!(rota.of(MAC).before, Some(Why::Job));
+}
+
+#[test]
+fn a_rest_that_other_posts_brought_leaves_the_turn() {
+    let (mut rota, mut facts) = (on(), facts(7));
+    rota.ask(MAC, &facts);
+    let turn = rota.at(MAC);
+    // The owner collected from another one, or the work of the turn before came to its fifty. This
+    // profile was last worked on before its turn.
+    for (before, rest) in [(None, 60), (work(MAC, 1), 120)] {
+        facts.profiles.insert(turn.0, before);
+        facts.now = NOW + rest;
+        facts.rest = Some(facts.now);
+        assert_eq!(rota.ask(MAC, &facts), Step::default());
+        assert_eq!(rota.at(MAC), turn);
+    }
+    // Its work begins when that rest is over, and the same rest does not end it then.
+    facts.now += 2 * HOUR;
+    facts.profiles.insert(turn.0, work(MAC, NOW - facts.now));
+    assert_eq!(rota.ask(MAC, &facts), Step::default());
+    assert_eq!(rota.rests(MAC, &mut facts).ended, Some(Why::Rest));
 }
 
 #[test]

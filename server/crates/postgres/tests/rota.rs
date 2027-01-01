@@ -71,6 +71,10 @@ fn apart(state: &RotaState) {
         assert!(one.five.len() <= state.most);
         for profile in &one.five {
             assert!(
+                !profile.username.starts_with("unfit"),
+                "no app can choose it"
+            );
+            assert!(
                 seen.insert(profile.id),
                 "{} is at two computers",
                 profile.id
@@ -203,6 +207,7 @@ async fn the_server_draws_five_profiles_for_each_computer() {
         .fetch_all(&owner)
         .await
         .unwrap();
+    sqlx::query(UNFIT).execute(&owner).await.unwrap();
     let config: i64 = sqlx::query_scalar(CONFIG).fetch_one(&owner).await.unwrap();
     let world = World {
         pool: pool_as("muselens_runtime").await,
@@ -304,8 +309,10 @@ async fn turns_end(world: &World, mac: Uuid, pc: Uuid, first: &[RotaNext; 3]) {
     let pace = PaceRepository::new(world.pool.clone(), vec![42; 64]).unwrap();
     let ask = PaceAskRequest::decode(json!({"login":"72000000001","wants":"nothing"})).unwrap();
     pace.ask(mac, Uuid::new_v4(), &ask).await.unwrap();
+    let begun = world.job(at(&second).0, "queued", Some((mac, 0.0))).await;
     world.run(REST, mac.to_string()).await;
     let third_turn = world.next(mac).await;
+    world.cancel(begun).await;
     assert_eq!(at(&third_turn).1, 5);
     assert_ne!(at(&third_turn).0, at(&second).0);
     assert_eq!(third_turn.ended, Some(RotaWhy::Rest));
@@ -713,15 +720,18 @@ async fn beside_the_old_ways(world: &World, mac: Uuid, pc: Uuid) {
 }
 
 /// Sixteen that no other suite has.
-const PROFILES: &str = "INSERT INTO library.profiles(username,download_folder_name,enabled,created_at,updated_at)
- SELECT 'rota.'||n,'rota.'||n,true,now()::text,now()::text FROM generate_series(1,16) n RETURNING id::bigint";
+const PROFILES: &str = "INSERT INTO library.profiles(username,download_folder_name,enabled,created_at,updated_at,settings_updated_at)
+ SELECT 'rota.'||n,'rota.'||n,true,now()::text,now()::text,now() FROM generate_series(1,16) n RETURNING id::bigint";
 const CONFIG: &str =
     "INSERT INTO library.settings(category,name,revision_no,document,created_by,created_at)
  VALUES('policy','rota',1,'{}','fixture',clock_timestamp()) RETURNING id::bigint";
+/// One whose settings were never saved, and one without a folder. They waited longest of all.
+const UNFIT: &str = "INSERT INTO library.profiles(username,download_folder_name,enabled,created_at,updated_at,settings_updated_at)
+ VALUES('unfit.1','unfit.1',true,now()::text,now()::text,NULL),('unfit.2',NULL,true,now()::text,now()::text,now())";
 /// It comes later, and nobody ever collected from it.
 const ANOTHER: &str =
-    "INSERT INTO library.profiles(username,download_folder_name,enabled,created_at,updated_at)
- VALUES($1,$1,true,now()::text,now()::text) RETURNING id::bigint";
+    "INSERT INTO library.profiles(username,download_folder_name,enabled,created_at,updated_at,settings_updated_at)
+ VALUES($1,$1,true,now()::text,now()::text,now()) RETURNING id::bigint";
 /// What a computer asked for: all profiles, or the one of this name.
 const CAMPAIGN: &str =
     "INSERT INTO library.campaigns(id,agent_id,profile_username,config_revision_id,

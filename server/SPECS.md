@@ -966,7 +966,8 @@ are in `crates/core/src/collection/rota.rs`, the record is one row of `library.s
 (`chosen`, `rota`) under the lock of the chosen sets, taken after the lock of the claims.
 
 - **Five at a time.** When a computer asks (`POST /api/v1/rota/next`), the server draws five
-  profiles for it from all registered ones that are on. The computer collects from them one at a
+  profiles for it from all registered ones that are on and that an app can choose (saved, with a
+  folder). The computer collects from them one at a
   time, in a random order. When each had its turn, it gets the next five, without the last five
   unless there are too few others. With few profiles each computer that asks gets its part:
   the profiles divided by the computers, rounded up, at most five. While a computer that asks
@@ -989,7 +990,8 @@ are in `crates/core/src/collection/rota.rs`, the record is one row of `library.s
   post, or that could not be had, is not drawn again for eleven hours. With few profiles, or when
   all is collected, nothing is free then, and the computers ask again every ten minutes. A job
   that failed before its profile was looked through does not count: the app waits an hour.
-- **A turn ends** when the long rest of its computer began since it started, when a job of its
+- **A turn ends** when the long rest of its computer began since it started and the computer
+  worked on its profile within the turn (fifty posts of another profile leave it), when a job of its
   profile ended that this computer worked on within the turn (its browser part, however long
   the server takes for the photos; also one that was running when the turn began, and one that
   the owner cancelled while it was worked on), or when the app says that the profile cannot be
