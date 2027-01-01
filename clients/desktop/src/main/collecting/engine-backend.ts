@@ -451,8 +451,12 @@ export class EngineBackend {
     return wholeView(this.#known, { state: this.#state ?? this.host!.controller.state, host: this.host, connected: this.#phase === 'ready', lost: this.#lost });
   }
 
+  /** So often the owner decided what is collected. */
+  #pressed = 0;
   /** `byOwner`: they want it just now. The day of a set of profiles begins by itself. */
   async command(command: Command, byOwner = true): Promise<CommandAnswer> {
+    if (byOwner && DECIDES.includes(command.type)) this.#pressed++;
+    const pressed = this.#pressed;
     if (command.type === 'stop') {
       const all = this.#comes.on;
       this.#comes.leaves();
@@ -466,7 +470,10 @@ export class EngineBackend {
     }
     // Nothing is waited for without need, or a pause right after this would be overlooked.
     const drawn = byOwner && this.#wantsDrawn(command);
-    if (typeof drawn === 'object' ? await drawn : drawn) return this.#draws();
+    const draws = typeof drawn === 'object' ? await drawn : drawn;
+    // They wanted something else while the server was asked.
+    if (pressed !== this.#pressed) return nothing();
+    if (draws) return this.#draws();
     if (byOwner && command.type === 'select-profile' && this.#orders.takes(command)) this.#comes.picked();
     return this.#does(command, byOwner);
   }
@@ -477,8 +484,8 @@ export class EngineBackend {
     if (!run || isActive(run) || (type !== 'collect' && run.retryAt !== undefined)) return false;
     const over = this.#own.state.chosen?.visit === true && this.#inTurn.over;
     if (!this.#comes.begins && !this.#everything() && !(type === 'collect' && over)) return false;
-    // Right after the start the server may not have said yet whether it draws.
-    if (this.#schedule.draws === undefined && this.#phase === 'ready' && this.#versions.now.can?.includes('ask_rota')) return this.#schedule.begin().then(() => this.#schedule.draws === true);
+    // It may not have said yet whether it draws, or its owner has just turned that on.
+    if (this.#schedule.draws !== true && this.#phase === 'ready' && this.#versions.now.can?.includes('ask_rota')) return this.#schedule.begin().then(() => this.#schedule.draws === true);
     return this.#schedule.draws === true;
   }
   /** All profiles, in the order that the server draws them. */

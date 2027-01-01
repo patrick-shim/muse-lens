@@ -13,6 +13,7 @@ export function sim({ ownPath, first = {}, settings = new AppSettings(), renewed
   server ??= { drawn: true, on: true, number: 1, at: 0, names: NAMES, up: true, asked: [] };
   const askLibrary = async ({ method, path, body }) => {
     if (!server.up) return { status: 0 };
+    if (path === '/chosen' && method === 'GET' && server.answers) await server.answers();
     if (path === '/chosen' && method === 'GET') return { status: 200, body: { most: 5, sets: 3, now: new Date().toISOString(), mine: [], others: [], picked: [], drawn: server.drawn } };
     if (path === '/chosen/now') return { status: 200, body: { most: 5, sets: 3, now: new Date().toISOString(), mine: [], others: [], picked: [], drawn: server.drawn } };
     if (path === '/rota/next') {
@@ -27,7 +28,7 @@ export function sim({ ownPath, first = {}, settings = new AppSettings(), renewed
     server.number++;
     server.at = (server.at + 1) % server.names.length;
   };
-  const backend = new EngineBackend({ own, settings, askLibrary, renewed });
+  const backend = new EngineBackend({ own, settings, askLibrary, renewed, askVersion: async () => ({ status: 200, body: { version: '0.01.10', can: ['ask_rota'] } }) });
   let runs = 0;
   let campaigns = 0;
   const controller = {
