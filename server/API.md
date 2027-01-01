@@ -187,7 +187,8 @@ imitates a person, changes the login or passes a check screen.
   measured with a clock that nobody can set. Do not use `wait.until` for that. Without
   `seconds` only the owner ends the wait. The server never answers these routes with `429`.
 - Start the action within `use_within_seconds`, measured from sending the question.
-  Otherwise ask for a new permit. An unused permit is lost, not given back.
+  Otherwise ask for a new permit. An unused permit is lost, not given back. In the last ten
+  seconds before the rest there is none: the answer is the wait until after it.
 - `rest_in_seconds` after sending the question the program stops everything on the platform,
   photos too, until another question was granted.
 - Without an answer there is no permit. Repeat the question with the same

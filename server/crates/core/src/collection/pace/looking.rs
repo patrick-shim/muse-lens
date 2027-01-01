@@ -37,12 +37,18 @@ pub(super) fn free_at(group: i64, span: i64) -> i64 {
 impl LoginPace {
     pub(super) fn look(&self, now: i64, wanted: Wanted, gentler: bool) -> Allowance {
         let factor = self.factor_for(gentler);
+        // What is open may go on until the rest begins.
+        let least = match wanted {
+            Wanted::Action | Wanted::List => LEAST_PERMIT,
+            Wanted::Photos | Wanted::Nothing => 0,
+        };
         let rest = self
             .work_started_at
-            .filter(|start| start + WORK <= now && !self.develops(now))
+            .filter(|start| start + WORK < now + least.max(1) && !self.develops(now))
             .map(|start| Wait {
                 reason: WaitReason::Rest,
-                until: Some(start + WORK + REST),
+                // An app gives its work back for a longer wait. It asks once more then.
+                until: Some((start + WORK + REST).min(now + REST)),
             });
         // Another list would only wait at its next scroll, so nothing else waits for it.
         let limit = match wanted {

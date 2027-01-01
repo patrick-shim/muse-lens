@@ -303,14 +303,14 @@ fn photos_and_reports_cost_no_permit_but_photos_rest_too() {
 fn fifty_minutes_of_work_and_ten_of_rest_for_all_computers_together() {
     let mut pace = at_factor(1);
     assert_eq!(act(&mut pace, T).rest_at, Some(T + 50 * MINUTE));
-    let late = T + 50 * MINUTE - 1;
+    let late = T + 50 * MINUTE - LEAST_PERMIT;
     let pc = |pace: &mut LoginPace, now| {
         let asked = (PC, Uuid::new_v4());
         pace.ask(now, asked, Wanted::Action, false, Report::default())
     };
     // A computer that starts late rests with the other one.
     assert_eq!(pc(&mut pace, late).rest_at, Some(T + 50 * MINUTE));
-    for now in [late + 1, T + 60 * MINUTE - 1] {
+    for now in [T + 50 * MINUTE, T + 60 * MINUTE - 1] {
         assert_eq!(
             reason(pc(&mut pace, now)),
             Some((Rest, Some(T + 60 * MINUTE)))
