@@ -36,8 +36,6 @@ function splitNext({ result }) {
   assert.equal(result.preparation.length, 5);
   assert(Object.values(result.scopedPublication).every((value) => value === true));
   assert.equal(result.semanticDiagnostics.restored, true);
-  assert.equal(result.semanticMissingAuthor.missing, 'owner_missing');
-  assert.equal(result.semanticMissingAuthor.changed, 'unavailable');
   assert.deepEqual(
     result.preparation.map((entry) => entry.acknowledgement),
     ['not_visible', 'revealed', 'revealed', 'revealed', 'not_visible'],
@@ -61,8 +59,6 @@ function splitNext({ result }) {
   assert.equal(result.deniedRequests, 0);
 }
 function sharedPost({ result }) {
-  assert.equal(result.associationProvided, true);
-  assert.equal(result.sharedOwnershipSkip, 'possible_collaborator');
   assert.equal(result.sharedCanonical.kind, 'photo');
   assert.equal(result.sharedCanonical.selectedOwnerOnly, true);
   assert.equal(result.sharedNext, 'clicked');
@@ -73,7 +69,7 @@ function sharedPost({ result }) {
     selectedOwnerOnly: true,
     clicks: 1,
   });
-  assert.equal(result.sharedRefusals.length, 18);
+  assert.equal(result.sharedRefusals.length, 10);
   assert(result.sharedRefusals.every((facts) => facts.refused));
   assert.deepEqual(result.sharedManual, { blocked: true, count: 0 });
   assert.deepEqual(
@@ -121,13 +117,6 @@ function sharedPost({ result }) {
 function summary({ result }) {
   assert.equal(result.anchorAcknowledgement, 'clicked');
   assert.equal(result.summaryQualified, true);
-  assert.deepEqual(result.summaryOpenWindow.filter(({ variant }) => variant !== 'short_deadline'), [
-    { variant: 'late', stage: 'resolved' },
-    { variant: 'transient_overlap', stage: 'resolved' },
-    { variant: 'persistent_overlap', stage: 'popup_not_recognized' },
-    { variant: 'already_expired', stage: 'preclose_deadline' },
-  ]);
-  assert.equal(result.summaryOpenWindow.length, 5);
   assert(result.namedPair > 10);
 }
 
@@ -147,7 +136,7 @@ test(
   (t) => runCase(t, 'shared-canonical', sharedPost),
 );
 test(
-  'summarized collaborators prove ownership only after a guarded dialog close',
+  'a post whose page names only its first author is that author\'s alone',
   { timeout: 45_000 },
   (t) => runCase(t, summaryCase, summary),
 );

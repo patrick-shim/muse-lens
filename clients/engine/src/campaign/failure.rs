@@ -45,7 +45,8 @@ struct OfJob {
     id: Option<Uuid>,
     /// By name, as a job that goes on opens them again.
     of_others: BTreeSet<String>,
-    one_was_read: bool,
+    /// A post showed the name of the profile, so that it still has it.
+    named: bool,
     /// Posts that the server refused since the job was claimed. No page is to blame for them.
     refused: u64,
     /// The last answer of the server about a post that could not be read.
@@ -57,7 +58,11 @@ impl Unread {
 
     pub(super) fn read(&self) {
         self.one_was_read.set(true);
-        self.of_job.borrow_mut().one_was_read = true;
+        self.of_job.borrow_mut().named = true;
+    }
+    /// One post of this job was of the profile, or names it beside its author.
+    pub(super) fn knows_the_profile(&self) -> bool {
+        self.of_job.borrow().named
     }
     /// A photo was judged, so the detector works.
     pub(super) fn judged(&self) {
@@ -107,8 +112,13 @@ impl Unread {
             return false;
         }
         let mut job = self.of_job.borrow_mut();
+        // A name that still stands beside another author was not given up.
+        if error.names_the_profile() {
+            job.named = true;
+            return false;
+        }
         job.of_others.insert(shortcode.to_owned());
-        !job.one_was_read && job.of_others.len() >= ENOUGH
+        !job.named && job.of_others.len() >= ENOUGH
     }
     /// False: so many that it is the page and not the posts.
     pub(super) fn may_pass_over(&self, error: &Error) -> bool {
@@ -290,5 +300,11 @@ mod tests {
         // What was opened of one profile says nothing about the next.
         unread.next_job(second);
         assert!(!asks("One") && !asks("Two") && asks("Three"));
+        // One that names the profile beside its author shows that the name still stands.
+        unread.next_job(first);
+        assert!(!asks("One") && !unread.knows_the_profile());
+        assert!(!unread.is_of_others("Two", &Error::other_author(true)));
+        assert!(unread.knows_the_profile());
+        assert!(!asks("Three") && !asks("Four") && !asks("Five"));
     }
 }

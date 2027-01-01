@@ -1,4 +1,4 @@
-    function transportPublication(shortcode, owner, allowCoauthors = false, association = null) {
+    function transportPublication(shortcode, owner, profileLink = false) {
         const canonicalOrigin = url => instagramHosts.includes(url.hostname);
         const route = postRoute(location.href);
         if (!route || route.shortcode !== shortcode || route.owner || !canonicalOrigin(route.url)) {
@@ -11,31 +11,14 @@
         try {
             const blocked = blockingSurface(route.url);
             if (blocked) return noOwner(refusalName(blocked.reason));
-            const profileLink = allowCoauthors === true;
-            const active = activePost(route, null, profileLink ? owner : null, association, false, owner);
-            if (active.reason === "The shared-post association is invalid.") return loading("association_invalid");
+            const active = activePost(route, null, false, owner);
             if (active.reason === "The post header has conflicting owner evidence.") {
-                return loading("owner_conflict", active.step, profileLink ? authorPairShape(active.article, owner) : undefined);
+                return loading("owner_conflict", undefined, profileLink ? authorPairShape(active.article, owner) : undefined);
             }
             if (!active.scope || active.reason) return noOwner(refusalName(active.reason));
             if (!active.owner) return noOwner("header_owner_missing");
-            if (active.owner !== owner) {
-                if (profileLink && association === null && collaboratorSummary(active.scope, route, active.owner)) {
-                    return JSON.stringify({kind:"collaborator_summary"});
-                }
-                return wrongOwner();
-            }
+            if (active.owner !== owner) return wrongOwner();
             const publication = candidates => JSON.stringify({kind:"publication", candidates, owners:[owner]});
-            if (active.coauthored) {
-                // Keep the ready scope requirement for profile-link association.
-                const proof = active.association || association;
-                if (!proof) return noOwner("association_missing");
-                if (transportOwner(shortcode, owner, true, active.scope, association) !== "owned") {
-                    return noOwner("association_not_ready");
-                }
-                return publication([{source:"permalink_time", timestamp:proof.published_at_utc}]);
-            }
-
             // The split layout binds its timestamp to the card, beside the
             // separately scoped media pane. Neither path scans a global article.
             const scope = active.authorProof?.card || active.scope;
@@ -82,27 +65,8 @@
         }
     }
 
-    function transportOwner(shortcode, owner, allowCoauthors = false, expectedScope = null, association = null) {
-        const route = postRoute(location.href);
-        if (!route || route.shortcode !== shortcode) return "wrong_page";
-        if (allowCoauthors !== true || !expectedScope || blockingSurface(route.url)) return "missing";
-        const active = activePost(route, null, owner, association, true, owner);
-        if (!active.scope || active.reason || !active.owner) return "missing";
-        if (active.owner !== owner) return "wrong_owner";
-        return active.coauthored === true && active.scope === expectedScope ? "owned" : "missing";
-    }
-
-    function transportAssociation(shortcode, owner, allowCoauthors = false) {
-        const route = postRoute(location.href);
-        if (!route || route.shortcode !== shortcode) return JSON.stringify({ kind: "wrong_page" });
-        if (allowCoauthors !== true || blockingSurface(route.url)) return JSON.stringify({ kind: "missing" });
-        const active = activePost(route, null, owner, null, true, owner);
-        return JSON.stringify(active.scope && !active.reason && active.owner === owner && active.association
-            ? { kind: "association", association: active.association } : { kind: "missing" });
-    }
-
-    function transportNext(shortcode, owner, expectedSignature, allowCoauthors = false, association = null) {
-        const current = transportObservation(shortcode, owner, allowCoauthors, association);
+    function transportNext(shortcode, owner, expectedSignature) {
+        const current = transportObservation(shortcode, owner);
         if (current.kind === 'wrong_page') return 'wrong_page';
         if (current.kind === 'wrong_owner') return 'wrong_owner';
         if (current.kind === 'loading') return 'missing';

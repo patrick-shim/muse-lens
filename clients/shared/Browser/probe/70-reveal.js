@@ -1,4 +1,4 @@
-    function revealNextControl(route, owner, active, media, allowCoauthors, association) {
+    function revealNextControl(route, owner, active, media) {
         const scope = active.scope, candidates = nextControlCandidates(scope, media);
         if (candidates.capped || candidates.controls.length > 1) return "ambiguous";
         if (!candidates.controls.length) return "missing";
@@ -43,8 +43,7 @@
                 !authorProofSurvivesScroll(active, target - scrollY)))) return "not_visible";
         const stillOwned = () => {
             if (document !== originalDocument || location.href !== originalRoute || !scope.isConnected || blockingSurface(route.url)) return false;
-            const current = activePost(route, null, allowCoauthors === true ? owner : null,
-                allowCoauthors === true ? association : null, true, owner);
+            const current = activePost(route, null, true, owner);
             return !current.reason && current.scope === scope && current.owner === owner &&
                 (!(obstruction || splitOffscreen) || sameSplitAuthorProof(active, current));
         };
@@ -63,8 +62,7 @@
             window.scrollTo({ left: scrollX, top: target, behavior: "instant" });
             if (stillOwned() && sameFixedSurface() && Math.abs(window.scrollX - scrollX) <= 1 &&
                 (!(obstruction || splitOffscreen) || Math.abs(window.scrollY - target) <= 1) && identity() === originalIdentity) {
-                const fresh = observePost(route, null, allowCoauthors === true ? owner : null,
-                    allowCoauthors === true ? association : null, owner);
+                const fresh = observePost(route, null, owner);
                 if (!fresh.reason && fresh.scope === scope && fresh.owner === owner && fresh.media?.length === 1 &&
                     fresh.media[0].element === element && fresh.media[0].candidate.kind === media.candidate.kind &&
                     fresh.media[0].candidate.source === media.candidate.source) {
@@ -100,11 +98,10 @@
         return target;
     }
 
-    function revealPhoto(route, owner, active, allowCoauthors, association) {
+    function revealPhoto(route, owner, active) {
         const scope = active.scope;
         const split = active.scopeKind === "split_media_pane";
         const viewportHeight = split ? Math.min(innerHeight, document.documentElement.clientHeight || innerHeight) : innerHeight;
-        const retainedAssociation = association || active.association || null;
         const currentMedia = () => {
             const elements = scope.querySelectorAll("img, video");
             if (elements.length > 100) return null;
@@ -138,10 +135,9 @@
         if (target === null) return "not_visible";
         const stillOwned = () => {
             if (document !== originalDocument || location.href !== originalRoute || !scope.isConnected || blockingSurface(route.url)) return false;
-            const current = activePost(route, null, allowCoauthors === true ? owner : null,
-                allowCoauthors === true ? retainedAssociation : null, !split, owner);
+            const current = activePost(route, null, !split, owner);
             return !current.reason && current.scope === scope && current.owner === owner &&
-                current.coauthored === active.coauthored && (!split || sameSplitAuthorProof(active, current));
+                (!split || sameSplitAuthorProof(active, current));
         };
         let outcome = "not_visible";
         try {
@@ -150,10 +146,9 @@
                 (!split || (Math.abs(window.scrollY - target) <= 1 && identity() === originalIdentity)) &&
                 element.currentSrc === source && element.naturalWidth === width && element.naturalHeight === height) {
                 const current = currentMedia();
-                const fresh = observePost(route, null, allowCoauthors === true ? owner : null,
-                    allowCoauthors === true ? retainedAssociation : null, owner);
+                const fresh = observePost(route, null, owner);
                 if (current?.length === 1 && current[0] === element && !fresh.reason && fresh.scope === scope &&
-                    fresh.owner === owner && fresh.coauthored === active.coauthored &&
+                    fresh.owner === owner &&
                     (!split || sameSplitAuthorProof(active, fresh)) &&
                     fresh.media?.length === 1 && fresh.media[0].element === element &&
                     fresh.media[0].candidate.kind === "image" && fresh.media[0].candidate.source === source) {
@@ -169,28 +164,20 @@
         return outcome;
     }
 
-    function transportPrepareMedia(shortcode, owner, allowCoauthors = false, association = null) {
+    function transportPrepareMedia(shortcode, owner) {
         const route = postRoute(location.href);
         if (!route || route.shortcode !== shortcode) return "wrong_page";
         if (blockingSurface(route.url)) return "missing";
-        const active = activePost(route, null, allowCoauthors === true ? owner : null,
-            allowCoauthors === true ? association : null, false, owner);
+        const active = activePost(route, null, false, owner);
         if (!active.scope || active.reason || !active.owner) return "missing";
         if (active.owner !== owner) return "wrong_owner";
         const scope = active.scope, admitted = active.media || mediaIn(scope, route);
         if (admitted.length > 1) return "ambiguous";
-        if (admitted.length === 1) return revealNextControl(route, owner, active, admitted[0], allowCoauthors, association);
+        if (admitted.length === 1) return revealNextControl(route, owner, active, admitted[0]);
         // A generic metadata ancestor may include comment attachments. Only a
         // separately proven split media pane grants new articleless preparation.
         if (scope.tagName !== "ARTICLE" && active.scopeKind !== "split_media_pane") return "missing";
-        if (scope.tagName === "ARTICLE") {
-            const initialHeader = profileOwner(scope, true);
-            if (initialHeader.ambiguous && !active.coauthored) return "ambiguous";
-            // Semantic ownership survives genuine scrolling; media and controls
-            // still require their separate exposure and hit-test guards.
-            if (active.coauthored ? !rendered(scope.querySelector("header")) : initialHeader.owner !== owner) return "missing";
-        }
-        const photo = revealPhoto(route, owner, active, allowCoauthors, association);
+        const photo = revealPhoto(route, owner, active);
         if (photo !== "missing") return photo;
         const videoCandidates = () => {
             const videos = scope.querySelectorAll("video");
@@ -261,8 +248,7 @@
         const stillOwned = () => {
             if (document !== originalDocument || location.href !== originalRoute || !scope.isConnected) return false;
             if (blockingSurface(route.url)) return false;
-            const current = activePost(route, null, allowCoauthors === true ? owner : null,
-                allowCoauthors === true ? association : null, false, owner);
+            const current = activePost(route, null, false, owner);
             return !current.reason && current.scope === scope && current.owner === owner &&
                 current.scopeKind === active.scopeKind && (!split || sameSplitAuthorProof(active, current));
         };

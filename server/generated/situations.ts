@@ -231,10 +231,10 @@ export const SITUATIONS: Record<Situation, Words> = {
     "youCan": "Leave it for about a day, then start it yourself. It continues where it stopped."
   },
   "hours": {
-    "doing": "Photos are collected only at the hours that you set. It continues by itself {when}.",
+    "doing": "Photos are collected only during the collecting hours. It continues by itself {when}.",
     "title": "It is resting time now",
     "tone": "ok",
-    "youCan": "You can change the hours in the settings."
+    "youCan": "You can change the hours in the settings, between 09:00 and 22:00."
   },
   "list_limited": {
     "doing": "The app cannot tell whether it read all of them, so it stopped. Everything collected is safe.",

@@ -20,10 +20,6 @@
             scopeSemanticRenderedLinks: 0, scopeSemanticProfileTargets: 0,
             scopeSemanticTextProfileLinks: 0, scopeSemanticAvatarLinks: 0,
             scopeSemanticImages: 0, scopeSemanticPrefixedOwners: 0, scopeSemanticCapped: 0,
-            scopeSemanticSummaryRefusal: 0,
-            scopeCollaboratorPopupRefusal: 0, scopeCollaboratorCloseRefusal: 0,
-            scopeCollaboratorParticipantRefusal: 0, scopeCollaboratorProfiles: 0,
-            scopeCollaboratorRenderedNames: 0, scopeCollaboratorHitNames: 0,
             article: 0, main: 0, roleMain: 0, dialogs: 0,
             mainFound: 0, mainTop: 0, mainBottom: 0, mainLeft: 0,
             mainRight: 0, mainWidth: 0, mainHeight: 0,
@@ -191,7 +187,6 @@
         }
         result.pageKind = "post";
         result.shortcode = route.shortcode;
-        collaboratorPopupDiagnostics(route, result.diagnostics);
         const active = observePost(route, result.diagnostics);
         if (active.reason) {
             result.blockReason = active.reason;

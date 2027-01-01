@@ -57,7 +57,8 @@ Once connected, the app gets its settings from the server. There is nothing else
 ## Good to know
 
 - **It takes its time.** To protect your account, the app rests between photos and gets only so many a day. The screen tells
-  when it continues. You can change **Daily limit** and **Collecting hours** at **Settings → Collection**.
+  when it continues. It collects from 9:00 to 22:00, and each computer begins at a time of its own between 9:00 and 11:00.
+  You can change **Daily limit** and choose shorter **Collecting hours** at **Settings → Collection**.
 - **You can close the window.** The app keeps collecting. Open it again from its icon in the menu bar (Mac) or the notification
   area (Windows). Choose **Quit** there to end it.
 - **It continues after a restart.** When you sign in to your computer, the app starts by itself and continues what it was

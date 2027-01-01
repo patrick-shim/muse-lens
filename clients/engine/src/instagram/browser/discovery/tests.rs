@@ -122,7 +122,6 @@ async fn finite_scope_finalization_preserves_independent_passes_and_unresolved_g
         let reloads = [Uuid::new_v4(), Uuid::new_v4()];
         let mut discovered = Discovery {
             shortcodes: vec!["Verified".into()],
-            ownership_skip_candidates: Vec::new(),
             membership_skip_candidates: Vec::new(),
             ownership_skipped: Vec::new(),
             acquisition_skipped: Vec::new(),

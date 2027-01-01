@@ -34,12 +34,13 @@ pub(crate) fn routes() -> Routes<SpeedDesk> {
 
 async fn show(State(s): State<SpeedDesk>, headers: HeaderMap) -> ApiResult<Json<SpeedState>> {
     signed_in(&s.page, &headers).await?;
-    Ok(Json(s.library.speed().await?))
+    Ok(Json(s.library.speed(None).await?))
 }
 async fn change(State(s): State<SpeedDesk>, request: Request) -> ApiResult<Json<SpeedState>> {
     let (who, input) = asked(&s.page, request, |input: &ChangeSpeed| input.request_id).await?;
     changes(&input.change)?;
-    Ok(Json(s.library.change_speed(&input.change, &who).await?))
+    let changed = s.library.change_speed(&input.change, &who, None).await?;
+    Ok(Json(changed))
 }
 
 async fn choice(

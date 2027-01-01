@@ -181,8 +181,8 @@
     // Scope proof and its selected media belong to this synchronous observation.
     // Article-less scope admission already inspects its fixed media pane; reuse
     // that result rather than repeating ownership and exposure work afterward.
-    function observePost(route, diagnostics = null, expectedCoauthor = null, association = null, expectedPrimaryOwner = null) {
-        const active = activePost(route, diagnostics, expectedCoauthor, association, true, expectedPrimaryOwner);
+    function observePost(route, diagnostics = null, expectedPrimaryOwner = null) {
+        const active = activePost(route, diagnostics, true, expectedPrimaryOwner);
         if (!active.scope || active.reason) return active;
         return { ...active, media: active.media || mediaIn(active.scope, route, diagnostics) };
     }

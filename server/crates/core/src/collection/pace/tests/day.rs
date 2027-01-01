@@ -199,7 +199,7 @@ fn the_day_is_set_aside_until_a_time_and_then_counts_what_was_opened() {
     let free = Hours {
         free_until: Some(korea(13)),
         day_free_until: Some(korea(13)),
-        ..Hours::default()
+        ..split_hours()
     };
     let mut pace = with_hours(free.clone());
     pace.speed = Speed::Normal;

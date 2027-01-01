@@ -4,8 +4,7 @@ import assert from 'node:assert/strict';
 export async function sharedPost(world, shared) {
   const { result, invoke } = world;
   const {
-    reloadShared, mediaFacts, readPublication, association, advanceShared, manualFacts, shortcode,
-    probeArguments,
+    reloadShared, mediaFacts, readPublication, advanceShared, manualFacts, whose, shortcode,
   } = shared;
   result.stage = 'shared-canonical-positive';
   await reloadShared('twoAuthors:canonical');
@@ -21,22 +20,29 @@ export async function sharedPost(world, shared) {
   assert.equal(result.sharedCanonical.fixtureSource, true);
   assert.equal(result.sharedCanonical.signaturePresent, true);
   assert.equal(result.sharedCanonical.next, true);
-  assert.deepEqual(await readPublication('loading_fixture', true, association), {
-    kind: 'publication',
-    owners: ['loading_fixture'],
-    candidates: [{ source: 'permalink_time', timestamp: association.published_at_utc }],
-  });
+  const canonical = await readPublication('fixture_original');
+  assert.equal(canonical.kind, 'publication');
+  assert.deepEqual(canonical.owners, ['fixture_original']);
+  // The post is the first author's alone. To the second one, and to anybody else, it is not their own.
   assert.equal((await readPublication('loading_fixture')).kind, 'loading');
-  const sharedAdvance = await advanceShared(association, 'loading_fixture');
+  assert.equal(await whose('fixture_original'), 'owned');
+  assert.equal(await whose('loading_fixture'), 'co_author');
+  assert.equal(await whose('other_selected'), 'other_author');
+  assert.equal(await whose('loading_fixture', { signedIn: false }), 'unavailable');
+  // What the page says only once is not enough: it may still be filling.
+  assert.equal(await whose('loading_fixture', {
+    meanwhile: "document.querySelector('.permalink time').removeAttribute('datetime')",
+  }), 'unavailable');
+  await reloadShared('twoAuthors:canonical');
+  const sharedAdvance = await advanceShared();
   result.sharedNext = sharedAdvance.next;
   result.sharedFinal = sharedAdvance.final;
   result.sharedRefusals = [];
-  for (const [name, variant] of [
+  for (const [name, variant, secondAuthor = 'unavailable', kind = 'loading'] of [
     ['third_author', 'twoAuthors:thirdAuthor'],
-    ['foreign_selected', 'twoAuthors:foreignSelected'],
+    ['profile_not_named', 'twoAuthors:foreignSelected', 'other_author', 'photo'],
     ['wrong_original', 'twoAuthors:wrongOriginal'],
     ['swapped_authors', 'twoAuthors:swappedAuthors'],
-    ['wrong_publication', 'twoAuthors:wrongTime'],
     ['covered_names', 'twoAuthors:coveredNames'],
     ['hidden_selected', 'twoAuthors:hiddenSelected'],
     ['ambiguous_cards', 'twoAuthors:competingCards'],
@@ -46,76 +52,27 @@ export async function sharedPost(world, shared) {
     const facts = await mediaFacts();
     result.sharedRefusals.push({
       name,
-      refused: facts.kind === 'loading',
+      refused: facts.kind === kind,
       reason: facts.reason,
       diagnostic: facts.diagnostic,
     });
-    assert.equal(facts.kind, 'loading', name);
+    assert.equal(facts.kind, kind, name);
+    assert.equal((await mediaFacts('loading_fixture')).kind, 'loading', name);
+    assert.equal(await whose('loading_fixture'), secondAuthor, name);
   }
   await reloadShared('twoAuthors:canonical');
-  for (const [name, tuple, selected, code, allow] of [
-    ['no_tuple', null, 'loading_fixture', 'LoadingFixtureOne', true],
-    ['manual_default', association, 'loading_fixture', 'LoadingFixtureOne', false],
-    ['wrong_selected', association, 'other_selected', 'LoadingFixtureOne', true],
-    [
-      'wrong_profile',
-      { ...association, profile: 'other_selected' },
-      'loading_fixture',
-      'LoadingFixtureOne',
-      true,
-    ],
-    [
-      'wrong_original',
-      { ...association, original_author: 'other_original' },
-      'loading_fixture',
-      'LoadingFixtureOne',
-      true,
-    ],
-    [
-      'self_original',
-      { ...association, original_author: 'loading_fixture' },
-      'loading_fixture',
-      'LoadingFixtureOne',
-      true,
-    ],
-    [
-      'wrong_shortcode',
-      { ...association, shortcode: 'OtherCode' },
-      'loading_fixture',
-      'LoadingFixtureOne',
-      true,
-    ],
-    ['wrong_route', association, 'loading_fixture', 'OtherCode', true],
-    [
-      'stale_time',
-      { ...association, published_at_utc: '2025-01-01T00:00:00.000Z' },
-      'loading_fixture',
-      'LoadingFixtureOne',
-      true,
-    ],
-    [
-      'invalid_version',
-      { ...association, v: 2 },
-      'loading_fixture',
-      'LoadingFixtureOne',
-      true,
-    ],
+  for (const [name, selected, code, kind] of [
+    ['second_author', 'loading_fixture', shortcode, 'loading'],
+    ['somebody_else', 'other_selected', shortcode, 'loading'],
+    ['wrong_route', 'fixture_original', 'OtherCode', 'wrong_page'],
   ]) {
     result.stage = `shared-refusal-${name}`;
-    const facts = await mediaFacts(tuple, selected, code, allow);
-    const expectedKind = name === 'wrong_route' ? 'wrong_page' : 'loading';
-    result.sharedRefusals.push({
-      name,
-      refused: facts.kind === expectedKind,
-      kind: facts.kind,
-      reason: facts.reason,
-      diagnostic: facts.diagnostic,
-    });
-    assert.equal(facts.kind, expectedKind, name);
+    const facts = await mediaFacts(selected, code);
+    result.sharedRefusals.push({ name, refused: facts.kind === kind, kind: facts.kind });
+    assert.equal(facts.kind, kind, name);
   }
   result.sharedManual = await manualFacts();
   assert.deepEqual(result.sharedManual, { blocked: true, count: 0 });
-  // Original-author identity is independent of the managed coauthor flag.
   result.primaryProofs = [];
   for (const [name, variant, selected, links, avatars, rowHeight] of [
     ['primary_pair', 'twoAuthors:canonical', 'fixture_original', 2, 2, 60],
@@ -123,7 +80,7 @@ export async function sharedPost(world, shared) {
   ]) {
     result.stage = `shared-positive-${name}`;
     await reloadShared(variant);
-    const facts = await mediaFacts(null, selected);
+    const facts = await mediaFacts(selected);
     assert.equal(facts.kind, 'photo', JSON.stringify(facts));
     assert.equal(facts.selectedOwnerOnly, true);
     assert.equal(facts.fixtureSource, true);
@@ -133,10 +90,7 @@ export async function sharedPost(world, shared) {
     assert.equal(facts.names, links);
     assert.equal(facts.avatars, avatars);
     assert.equal(facts.rowHeight, rowHeight);
-    const direct = await mediaFacts(null, selected, shortcode, false);
-    assert.equal(direct.kind, 'photo');
-    assert.equal(direct.fixtureSource, true);
-    assert.equal(direct.selectedOwnerOnly, true);
+    assert.equal(await whose(selected), 'owned', name);
     const publication = await readPublication(selected);
     assert.equal(publication.kind, 'publication');
     assert.deepEqual(publication.owners, [selected]);
@@ -145,7 +99,7 @@ export async function sharedPost(world, shared) {
     result.primaryProofs.push({
       name,
       strictPublication: true,
-      ...(await advanceShared(null, selected, false)),
+      ...(await advanceShared(selected)),
     });
   }
   // Exercise actual DOM source attributes without starting playback. The
@@ -157,7 +111,7 @@ export async function sharedPost(world, shared) {
       script: `(()=>{
             const code=${JSON.stringify(shortcode)},owner='fixture_original',frame=document.querySelector('.left .frame');
             const poster=document.querySelector('#desktopPhoto').currentSrc,otherPoster=document.querySelector('.comments img').currentSrc;
-            const read=()=>JSON.parse(InstagramProbe.transportMedia(code,owner,false,null,true));
+            const read=()=>JSON.parse(InstagramProbe.transportMedia(code,owner,true));
             const proof=(postCode=code,expectedOwner=owner)=>JSON.parse(InstagramProbe.transportCarouselProofMedia(postCode,expectedOwner));
             const unmarked=proof();
             frame.setAttribute('role','group');frame.setAttribute('aria-label','Video player');
@@ -182,9 +136,9 @@ export async function sharedPost(world, shared) {
             setVideo(playback(),poster);const beforeNext=read(),button=document.createElement('button');
             let clicks=0;button.className='next';button.setAttribute('aria-label','Next');button.textContent='Next';button.addEventListener('click',()=>clicks++);frame.append(button);
             const oldNext=read();frame.querySelector('video').src=playback();const freshNext=read();
-            const stale=InstagramProbe.transportNext(code,owner,oldNext.signature,false,null),staleClicks=clicks;
-            const fresh=InstagramProbe.transportNext(code,owner,freshNext.signature,false,null);
-            const wrong=JSON.parse(InstagramProbe.transportMedia(code,'loading_fixture',false,null,true));
+            const stale=InstagramProbe.transportNext(code,owner,oldNext.signature),staleClicks=clicks;
+            const fresh=InstagramProbe.transportNext(code,owner,freshNext.signature);
+            const wrong=JSON.parse(InstagramProbe.transportMedia(code,'loading_fixture',true));
             const manual=InstagramProbe.snapshot();
             return JSON.stringify({primaryVideo:a.value.kind==='video'&&a.value.owners.length===1&&a.value.owners[0]===owner,
               coverParity,coverClassified:coveredProof.imageProvenance==='video_player_cover',
@@ -220,7 +174,7 @@ export async function sharedPost(world, shared) {
   ]) {
     result.stage = `shared-refusal-${name}`;
     await reloadShared(variant);
-    const facts = await mediaFacts(null, selected, shortcode, false);
+    const facts = await mediaFacts(selected);
     assert.equal(facts.kind, 'loading', `${name}: ${JSON.stringify(facts)}`);
     assert.equal(facts.fixtureSource, false);
     assert.equal(facts.next, false);
@@ -268,12 +222,9 @@ export async function sharedPost(world, shared) {
             })()`,
     });
     const positive = name === 'audio' || name === 'location';
-    const primary = await mediaFacts(null, 'fixture_original', shortcode, false);
-    const retained = await mediaFacts();
-    assert.equal(primary.kind, positive ? 'photo' : 'loading', `${name}: primary`);
-    assert.equal(retained.kind, positive ? 'photo' : 'loading', `${name}: retained`);
+    const primary = await mediaFacts();
+    assert.equal(primary.kind, positive ? 'photo' : 'loading', name);
     assert.equal(primary.fixtureSource, positive, name);
-    assert.equal(retained.fixtureSource, positive, name);
     assert.deepEqual(await manualFacts(), { blocked: true, count: 0 }, name);
     const diagnostic = JSON.parse(
       await invoke('evaluate', {
@@ -299,32 +250,13 @@ export async function sharedPost(world, shared) {
       assert.equal(diagnostic.kind, name === 'audio' ? 1 : 2, name);
       assert.equal(diagnostic.refusal, 0, name);
       assert.equal(diagnostic.forms & 4, 4, name);
-      assert.equal((await mediaFacts(null, 'loading_fixture')).kind, 'loading', name);
-      assert.equal(
-        (await mediaFacts(association, 'loading_fixture', shortcode, false)).kind,
-        'loading',
-        name,
-      );
-      assert.equal(
-        (await mediaFacts({ ...association, published_at_utc: '2025-01-01T00:00:00.000Z' }))
-          .kind,
-        'loading',
-        name,
-      );
-      const noTupleNext = await invoke('evaluate', {
-        script: `(()=>{
-                const media=JSON.parse(InstagramProbe.transportMedia(${probeArguments(association, 'loading_fixture', shortcode, true)}));
-                return InstagramProbe.transportNext(${JSON.stringify(shortcode)},'loading_fixture',media.signature,true,null);
-              })()`,
-      });
-      assert.equal(noTupleNext, 'missing', name);
-      result.sharedMetadata.push({
-        name,
-        diagnostic,
-        ...(await advanceShared(association, 'loading_fixture')),
-      });
+      assert.equal((await mediaFacts('loading_fixture')).kind, 'loading', name);
+      assert.equal(await whose('fixture_original'), 'owned', name);
+      assert.equal(await whose('loading_fixture'), 'co_author', name);
+      result.sharedMetadata.push({ name, diagnostic, ...(await advanceShared()) });
     } else {
       if (name === 'unproven_pair') assert.equal(diagnostic.refusal & 64, 64, name);
+      assert.equal(await whose('loading_fixture'), 'unavailable', name);
       result.sharedMetadata.push({ name, diagnostic, refused: true });
     }
   }
@@ -402,12 +334,9 @@ export async function sharedPost(world, shared) {
               return true;
             })()`,
     });
-    const primary = await mediaFacts(null, 'fixture_original', shortcode, false);
-    const retained = await mediaFacts();
-    assert.equal(primary.kind, positive ? 'photo' : 'loading', `${name}: primary`);
-    assert.equal(retained.kind, positive ? 'photo' : 'loading', `${name}: retained`);
+    const primary = await mediaFacts();
+    assert.equal(primary.kind, positive ? 'photo' : 'loading', name);
     assert.equal(primary.fixtureSource, positive, name);
-    assert.equal(retained.fixtureSource, positive, name);
     assert.deepEqual(await manualFacts(), { blocked: true, count: 0 }, name);
     const facts = JSON.parse(
       await invoke('evaluate', {
@@ -449,20 +378,14 @@ export async function sharedPost(world, shared) {
       assert.equal(facts.otherAvatar, 0, name);
     }
     if (positive) {
-      assert.equal((await mediaFacts(null, 'loading_fixture')).kind, 'loading', name);
+      assert.equal((await mediaFacts('loading_fixture')).kind, 'loading', name);
       // The second author opened directly: refused, and the log can tell what the row looks like.
       const direct = JSON.parse(await invoke('evaluate', {
         script: `InstagramProbe.transportWorklistMedia(${JSON.stringify(shortcode)},'loading_fixture')`,
       }));
       assert.equal(direct.diagnostic.reason, 'split_owner_row', name);
       assert.deepEqual(direct.diagnostic.shape, ['permalink_of_another', 'author_row_two_names'], name);
-      assert.equal(
-        (await mediaFacts({ ...association, published_at_utc: '2025-01-01T00:00:00.000Z' }))
-          .kind,
-        'loading',
-        name,
-      );
-      await advanceShared(association, 'loading_fixture');
+      await advanceShared();
     }
     result.sharedHiddenLinks.push({ name, ...facts, accepted: positive });
   }
@@ -499,7 +422,7 @@ export async function sharedPost(world, shared) {
                 const other=document.createElement('a');other.href='/other_original/p/${shortcode}/';document.querySelector('.footer').append(other);stamp(other);
               }
               if(name==='duplicate_prefix')permalink.after(permalink.cloneNode(true));
-              const media=JSON.parse(InstagramProbe.transportMedia(${JSON.stringify(shortcode)},'fixture_original',true,null,true));
+              const media=JSON.parse(InstagramProbe.transportMedia(${JSON.stringify(shortcode)},'fixture_original',true));
               const snapshot=InstagramProbe.snapshot(),d=snapshot.diagnostics;
               return JSON.stringify({kind:media.kind,reason:media.diagnostic?.reason||'none',
                 mask:d.scopeSplitPublicationMask,times:d.scopeSplitPublicationTimes,
@@ -573,9 +496,9 @@ export async function sharedPost(world, shared) {
                 row.querySelectorAll=selector=>{if(selector==='*')throw new Error('PRIVATE_DIAGNOSTIC_CANARY');return original(selector)};
               }
               const beforeDOM=document.querySelector('main').outerHTML;
-              const before=InstagramProbe.transportMedia(${JSON.stringify(shortcode)},${JSON.stringify(selected)},true,null,true);
+              const before=InstagramProbe.transportMedia(${JSON.stringify(shortcode)},${JSON.stringify(selected)},true);
               const snapshot=InstagramProbe.snapshot();
-              const after=InstagramProbe.transportMedia(${JSON.stringify(shortcode)},${JSON.stringify(selected)},true,null,true);
+              const after=InstagramProbe.transportMedia(${JSON.stringify(shortcode)},${JSON.stringify(selected)},true);
               const details=Object.fromEntries(Object.entries(snapshot.diagnostics).filter(([key])=>key.startsWith('scopeSplit')));
               return JSON.stringify({details,blocked:!!snapshot.blockReason,unchanged:before===after,
                 immutable:beforeDOM===document.querySelector('main').outerHTML,numeric:Object.values(details).every(Number.isSafeInteger)});

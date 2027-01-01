@@ -12,6 +12,7 @@
 -- of a post that is not of this profile. The remaining one says that the list does not show the
 -- post any more. A list that stopped too early says so too, so it takes two of them.
 -- $4 tries in $5 days are enough, and $6 in all.
+-- A post that a job found to be somebody else's is never opened again, whatever else is known.
 -- A post outside the dates that apply now is not wanted.
 WITH dates AS (
     SELECT CASE WHEN own ? 'date_from' THEN own->>'date_from' ELSE base->>'date_from' END AS first,
@@ -21,6 +22,11 @@ WITH dates AS (
     CROSS JOIN LATERAL (SELECT coalesce(profiles.overrides->'selection', '{}') AS own,
                                active.document->'selection' AS base) selection
     WHERE profiles.id = $1
+), others AS (
+    SELECT DISTINCT t.post_id
+    FROM library.jobs j
+    JOIN library.job_posts t ON t.job_id = j.id
+    WHERE j.profile_id = $1 AND t.job_state = 'ownership_skipped'
 ), skips AS (
     SELECT DISTINCT ON (t.post_id) t.post_id, t.defer_reason AS reason
     FROM library.jobs j
@@ -77,7 +83,7 @@ WITH dates AS (
                -- The job took everything that there was. A photo that is still only chosen was
                -- chosen after the job had passed it.
                WHEN 'accepted' THEN j.state = 'succeeded' AND wanted.chosen = 0
-               ELSE t.job_state = 'ownership_skipped' END)
+               ELSE false END)
            OR count(DISTINCT ended.at) FILTER (WHERE t.job_state = 'acquisition_skipped'
                AND t.defer_reason <> ALL($2::text[])) > 1 AS over
     FROM library.jobs j
@@ -91,9 +97,11 @@ WITH dates AS (
       AND (t.discovery_disposition = 'missing_photo' OR t.job_state = 'acquisition_skipped')
     GROUP BY wanted.post_id
 ), candidates AS (
-    SELECT wanted.post_id, wanted.photos, wanted.chosen, wanted.larger, wanted.asked, coalesce(wanted.skipped, tries.reason) AS reason,
+    SELECT wanted.post_id, wanted.photos, wanted.chosen, wanted.larger, wanted.asked,
+           CASE WHEN others.post_id IS NOT NULL THEN 'ownership_unverified'
+                ELSE coalesce(wanted.skipped, tries.reason) END AS reason,
            coalesce(tries.every, 0) AS tries, tries.last,
-           CASE WHEN wanted.skipped = ANY($3::text[]) THEN 'never'
+           CASE WHEN others.post_id IS NOT NULL OR wanted.skipped = ANY($3::text[]) THEN 'never'
                 WHEN posts.publication_calendar_date < dates.first
                   OR posts.publication_calendar_date > dates.last THEN 'outside_dates'
                 WHEN tries.over OR tries.every >= $6 THEN 'on_request'
@@ -103,5 +111,6 @@ WITH dates AS (
     JOIN library.posts ON posts.id = wanted.post_id
     CROSS JOIN dates
     LEFT JOIN tries USING (post_id)
+    LEFT JOIN others USING (post_id)
     WHERE wanted.skipped IS NOT NULL OR cardinality(wanted.photos) + wanted.chosen > 0 OR tries.over IS NOT TRUE
 )

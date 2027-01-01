@@ -115,14 +115,14 @@ fn a_shorter_limit_is_not_told_as_the_day() {
     };
     assert_eq!(pace.limited(&rest, T), None);
     // The owner's hours, long before they open and right before it.
-    let mut pace = with_hours(Hours::default());
+    let mut pace = with_hours(split_hours());
     for now in [korea(3), korea(10) - 60] {
         assert_eq!(limit(&mut pace, now), Some(Limited::Hours));
     }
     // The day is set aside: the limit of three hours lasts until after the hours.
     let mut pace = with_hours(Hours {
         day_free_until: Some(korea(23)),
-        ..Hours::default()
+        ..split_hours()
     });
     count_posts(&mut pace, korea(11), 1_000);
     assert_eq!(limit(&mut pace, korea(11) + 60), Some(Limited::Hours));
@@ -133,7 +133,7 @@ fn a_post_that_is_due_after_the_open_hours_waits_for_the_next_ones() {
     // 10 to 13 and 17 to 22 o'clock, slowed down by a refusal.
     let slowed = || LoginPace {
         floor: FACTOR_AFTER_429,
-        ..at_factor(FACTOR_AFTER_429).with(Speed::Normal, Hours::default(), Counted::new())
+        ..at_factor(FACTOR_AFTER_429).with(Speed::Normal, split_hours(), Counted::new())
     };
     let end = korea(13);
     let next = |opened, now| {

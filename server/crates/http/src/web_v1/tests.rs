@@ -305,18 +305,23 @@ impl LibraryOverview for Fake {
             ..photo_choice(change.choice)
         })
     }
-    async fn speed(&self) -> Result<SpeedState> {
-        let hours = HoursState::new(Hours::default(), 0);
+    async fn speed(&self, computer: Option<Uuid>) -> Result<SpeedState> {
+        let hours = HoursState::new(library::hours_of(computer), 0);
         Ok(SpeedState::new(Speed::default(), hours, Logins::default()))
     }
-    async fn change_speed(&self, change: &SpeedChange, actor: &str) -> Result<SpeedState> {
-        let hours = change.hours_after(Hours::default(), 0)?;
+    async fn change_speed(
+        &self,
+        change: &SpeedChange,
+        actor: &str,
+        _: Option<Uuid>,
+    ) -> Result<SpeedState> {
+        let hours = change.hours_after(library::split_hours(), 0)?;
         let speed = change.speed.unwrap_or_default();
         self.calls.lock().unwrap().push(match change.count {
             Some(_) => format!("{speed:?} anew {actor}"),
             None => format!("{speed:?} {actor}"),
         });
-        let hours = HoursState::new(hours.unwrap_or_default(), 0);
+        let hours = HoursState::new(hours.unwrap_or_else(library::split_hours), 0);
         Ok(SpeedState::new(speed, hours, Logins::default()))
     }
     async fn photo_sample(&self, _: Uuid, count: u16) -> Result<PhotoSample> {

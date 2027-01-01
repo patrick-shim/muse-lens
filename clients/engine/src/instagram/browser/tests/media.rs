@@ -342,13 +342,13 @@ async fn media_terminal_diagnostic_uses_only_last_closed_observation() {
             "replace" => assert_eq!(
                 message.as_str(),
                 format!(
-                    "{legacy} diagnostic_stage=active_scope; diagnostic_reason=split_owner_row; scope=split_media_pane; media_count=0; scroll_y=414; viewport_height=227; preparation_attempted=true; profile_proven=false; association_present=false."
+                    "{legacy} diagnostic_stage=active_scope; diagnostic_reason=split_owner_row; scope=split_media_pane; media_count=0; scroll_y=414; viewport_height=227; preparation_attempted=true; profile_proven=false."
                 )
             ),
             "malformed" => assert_eq!(
                 message.as_str(),
                 format!(
-                    "{legacy} diagnostic_stage=media_cardinality; diagnostic_reason=unclassified; preparation_attempted=true; profile_proven=false; association_present=false."
+                    "{legacy} diagnostic_stage=media_cardinality; diagnostic_reason=unclassified; preparation_attempted=true; profile_proven=false."
                 )
             ),
             _ => assert_eq!(message.as_str(), legacy, "{mode}"),

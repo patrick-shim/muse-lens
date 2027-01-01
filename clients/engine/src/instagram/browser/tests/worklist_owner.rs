@@ -2,7 +2,7 @@
 use super::*;
 
 #[tokio::test]
-async fn worklist_entry_bypasses_grid_without_profile_or_coauthor_authority() {
+async fn worklist_entry_bypasses_the_list() {
     let mut path = "/p/First/".to_owned();
     let driver = Driver::new(move |request| {
         match request["op"].as_str() {
@@ -33,7 +33,7 @@ async fn worklist_entry_bypasses_grid_without_profile_or_coauthor_authority() {
             {
                 return Some(Reply::json(owned_worklist_media(PROFILE)));
             }
-            if script == scripts::publication(PROFILE, code).unwrap() {
+            if script == scripts::publication(PROFILE, code, false).unwrap() {
                 return Some(Reply::json(json!({"kind":"publication","owners":[PROFILE],
                     "candidates":[{"source":"permalink_time","timestamp":"2026-10-01T01:00:00Z"}]})));
             }
@@ -61,7 +61,6 @@ async fn worklist_entry_bypasses_grid_without_profile_or_coauthor_authority() {
         );
         assert_eq!(browser.proven_shortcode(), Some(code));
         assert_eq!(browser.profile_link_shortcode(), None);
-        assert!(browser.post_association(code).is_none());
         browser.publication(code).await.unwrap();
         browser.media(code, None).await.unwrap();
     }
@@ -99,15 +98,6 @@ async fn worklist_entry_bypasses_grid_without_profile_or_coauthor_authority() {
             2
         );
         assert_eq!(
-            driver.count_script(&scripts::association(PROFILE, code).unwrap()),
-            0
-        );
-        assert_eq!(
-            driver
-                .count_script(&scripts::media_with_association(PROFILE, code, true, None).unwrap()),
-            0
-        );
-        assert_eq!(
             driver.count_script(&scripts::history(PROFILE, code).unwrap()),
             0
         );
@@ -141,8 +131,11 @@ async fn worklist_missing_independent_owner_falls_back_without_history_back() {
                         "diagnostic":{"stage":"active_scope","reason":refusal}})
                 }));
             }
-            if script == scripts::ownership_skip_check(PROFILE, "Target", false).unwrap() {
-                return Some(Reply::text("owner_missing"));
+            if script == scripts::ownership_check(PROFILE, "Target").unwrap() {
+                return Some(Reply::text("unavailable"));
+            }
+            if script == scripts::membership_check(PROFILE, "Target").unwrap() {
+                return Some(Reply::text("membership_unverified"));
             }
             if script == scripts::grid(PROFILE).unwrap() {
                 assert_eq!(path, "/fixture_profile/");
@@ -169,7 +162,6 @@ async fn worklist_missing_independent_owner_falls_back_without_history_back() {
             PostEntry::ProfileLink
         );
         assert_eq!(browser.profile_link_shortcode(), Some("Target"));
-        assert!(browser.post_association("Target").is_none());
         assert_eq!(driver.count_op("navigate"), 2);
         assert_eq!(driver.count_op("reload"), 0);
         assert_eq!(
@@ -380,6 +372,9 @@ async fn worklist_entry_refuses_foreign_stopped_and_unknown_mutations_without_re
                     value["state"] = json!(case);
                 }
                 return Some(Reply::json(value));
+            }
+            if script == scripts::ownership_check(PROFILE, "Target").unwrap() {
+                return Some(Reply::text("unavailable"));
             }
             if script == scripts::worklist_media(PROFILE, "Target").unwrap() {
                 return Some(Reply::json(match case {
@@ -613,6 +608,9 @@ async fn a_first_photo_that_does_not_get_ready_is_opened_again_as_often_as_the_s
             let script = request["args"]["script"].as_str().unwrap_or("");
             if script == *scripts::STATUS {
                 return Some(Reply::json(status(path)));
+            }
+            if script == scripts::ownership_check(PROFILE, "Target").unwrap() {
+                return Some(Reply::text("unavailable"));
             }
             if script == scripts::worklist_media(PROFILE, "Target").unwrap() {
                 return Some(Reply::json(if reloaded && recovers {

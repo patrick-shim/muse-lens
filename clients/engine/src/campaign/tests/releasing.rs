@@ -49,7 +49,6 @@ async fn deferred_acquisition_blocks_completion_without_changing_post_limit_or_s
         let discovered = discovery::Discovery {
             shown_total: 0,
             shortcodes: vec!["LimitFixture".into(), "PendingFixture".into()],
-            ownership_skip_candidates: Vec::new(),
             membership_skip_candidates: Vec::new(),
             ownership_skipped: Vec::new(),
             acquisition_skipped: Vec::new(),

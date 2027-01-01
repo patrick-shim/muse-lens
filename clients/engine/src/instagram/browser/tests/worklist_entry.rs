@@ -72,7 +72,6 @@ async fn worklist_retained_response_allows_only_one_fresh_guarded_entry() {
             assert_eq!(result.unwrap(), PostEntry::WorklistCanonical);
             assert_eq!(browser.proven_shortcode(), Some("Target"));
             assert_eq!(browser.profile_link_shortcode(), None);
-            assert!(browser.post_association("Target").is_none());
             let requests = driver.requests.lock().unwrap().clone();
             let navigation = requests.iter().position(|r| r["op"] == "navigate").unwrap();
             let media = requests

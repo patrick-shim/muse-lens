@@ -701,7 +701,7 @@ async fn empty_document_recovery_loads_profile_before_next_registered_post() {
                                 "owners":[PROFILE],"next":false,"nextCount":0})
                                 .to_string(),
                             )
-                        } else if script == scripts::publication(PROFILE, NEXT).unwrap() {
+                        } else if script == scripts::publication(PROFILE, NEXT, false).unwrap() {
                             Ok(
                                 json!({"kind":"publication","owners":[PROFILE],"candidates":[{
                                 "source":"permalink_time","timestamp":"2026-10-01T01:00:00Z"}]})

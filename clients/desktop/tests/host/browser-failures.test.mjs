@@ -103,7 +103,7 @@ test('managed media failure diagnostics are opt-in closed projections of the exi
       );
     }
     const payload = runInNewContext(
-      `${source}\nwindow.InstagramProbe.transportMedia('PrivateCode','fixture_owner',false,null,${JSON.stringify(optIn)});`,
+      `${source}\nwindow.InstagramProbe.transportMedia('PrivateCode','fixture_owner',${JSON.stringify(optIn)});`,
       {
         window,
         document,

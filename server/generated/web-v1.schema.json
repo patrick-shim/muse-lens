@@ -2136,7 +2136,7 @@
       ]
     },
     "DevelopingState": {
-      "description": "For a short time only the limit of an hour and the waits after a 429 hold. The next 429 ends it.",
+      "description": "For a short time only the night, the limit of an hour and the waits after a 429 hold. The next 429\nends it.",
       "properties": {
         "posts_an_hour": {
           "description": "For all computers together. Fewer while Instagram is asked more gently.",
@@ -2473,7 +2473,7 @@
       ]
     },
     "FreeChange": {
-      "description": "Set the hours aside for a time. The limits of the pace stay.",
+      "description": "Set the hours aside for a time. The limits of the pace stay, and the night stays closed.",
       "oneOf": [
         {
           "const": "once",
@@ -2821,10 +2821,11 @@
       "additionalProperties": false,
       "properties": {
         "on": {
+          "description": "Without them the whole day counts.",
           "type": "boolean"
         },
         "windows": {
-          "description": "Left out, they stay as they are.",
+          "description": "Left out, they stay as they are. What of them lies at night is left out.",
           "items": {
             "$ref": "#/$defs/Window"
           },
@@ -2840,7 +2841,7 @@
       "type": "object"
     },
     "HoursState": {
-      "description": "The hours of the day in which the owner wants to collect, in the time zone of the server.",
+      "description": "The hours of the day in which is collected, in the time zone of the server: what the owner chose,\nas far as it lies by day. Nothing is collected at night, so they are never `off` and never reach\ninto it. A server up to 0.01.01 tells the choice as it is.",
       "properties": {
         "day_free_until": {
           "description": "Until then the posts of 24 hours are not limited. Every other limit stays.",
@@ -2851,7 +2852,7 @@
           ]
         },
         "free_until": {
-          "description": "Until then the hours do not count.",
+          "description": "Until then only the day counts, and not the windows. Left out where that is the same.",
           "format": "date-time",
           "type": [
             "string",
@@ -2862,7 +2863,7 @@
           "type": "boolean"
         },
         "opens_at": {
-          "description": "Only while nothing is collected because of the hours.",
+          "description": "Only while nothing is collected because of the hours: when the computer that asks begins\nagain, or the first of all where nobody in particular asks.",
           "format": "date-time",
           "type": [
             "string",
@@ -5980,7 +5981,7 @@
               "type": "null"
             }
           ],
-          "description": "Only in developer mode. The `hours` are told as set aside then, so that an app of before\ngoes on, too."
+          "description": "Only in developer mode. The day, and hours that are not the whole day, are told as set aside\nthen, so that an app of before goes on, too."
         },
         "hours": {
           "$ref": "#/$defs/HoursState"

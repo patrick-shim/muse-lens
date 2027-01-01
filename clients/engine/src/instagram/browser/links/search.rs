@@ -225,8 +225,6 @@ impl Browser {
             generation: self.generation,
             entry: PostEntry::ProfileLink,
             profile_click_acknowledged,
-            association_capture_pending: true,
-            association: None,
         });
         self.remember_post_grid_position(shortcode, search.grid.scroll);
         self.grid_position = Some(GridPositionHint {

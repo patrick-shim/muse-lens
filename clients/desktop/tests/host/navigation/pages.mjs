@@ -219,7 +219,7 @@ export async function pages(world) {
         });
       }
       if (caseName === summaryCase)
-        return new Response(collaboratorFixture(world.summaryVariant), {
+        return new Response(collaboratorFixture(), {
           headers: {
             'Content-Type': 'text/html; charset=utf-8',
             'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob:",

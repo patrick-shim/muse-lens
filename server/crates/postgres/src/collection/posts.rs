@@ -70,6 +70,33 @@ async fn left_in_vain(
             .map_err(crate::database_error)?;
     Ok(enough == Some(true))
 }
+/// Gives up what the app did not send of a post. False when photos of it are still on their way.
+async fn settled(
+    tx: &mut Transaction<'_, Postgres>,
+    (job_id, agent_id, run_id): (Uuid, Uuid, Uuid),
+    fence_generation: i64,
+    post_id: i64,
+) -> Result<bool> {
+    recover_unsubmitted_post(
+        tx,
+        job_id,
+        agent_id,
+        run_id,
+        fence_generation,
+        post_id,
+        UnsubmittedDisposition::Skip,
+    )
+    .await?;
+    let active: bool = sqlx::query_scalar(include_str!(
+        "../../sql/compact/posts/acquisition_skip_active.sql"
+    ))
+    .bind(job_id)
+    .bind(post_id)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(crate::database_error)?;
+    Ok(!active)
+}
 /// A post that a job goes on without. The next checks decide when it is opened again.
 struct AcquisitionSkip<'a> {
     job_id: Uuid,
@@ -85,25 +112,8 @@ struct AcquisitionSkip<'a> {
 impl AcquisitionSkip<'_> {
     /// False when photos of the post are still on their way. Then nothing of this may be kept.
     async fn save(&self, tx: &mut Transaction<'_, Postgres>) -> Result<bool> {
-        recover_unsubmitted_post(
-            tx,
-            self.job_id,
-            self.agent_id,
-            self.run_id,
-            self.fence_generation,
-            self.post_id,
-            UnsubmittedDisposition::Skip,
-        )
-        .await?;
-        let active: bool = sqlx::query_scalar(include_str!(
-            "../../sql/compact/posts/acquisition_skip_active.sql"
-        ))
-        .bind(self.job_id)
-        .bind(self.post_id)
-        .fetch_one(&mut **tx)
-        .await
-        .map_err(crate::database_error)?;
-        if active {
+        let ids = (self.job_id, self.agent_id, self.run_id);
+        if !settled(tx, ids, self.fence_generation, self.post_id).await? {
             return Ok(false);
         }
         sqlx::query(include_str!("../../sql/compact/posts/posts_2.sql"))
@@ -366,8 +376,7 @@ impl Posts for PostRepository {
         };
         if request.stage == PostDeferRequestStage::Ownership {
             let response =
-                skip_unverified_post(&mut transaction, job_id, agent_id, shortcode, request)
-                    .await?;
+                skip_post_of_others(&mut transaction, job_id, agent_id, shortcode, request).await?;
             return call.accept(transaction, response).await;
         }
         let state = sqlx::query(include_str!("../../sql/compact/posts/posts_11.sql"))
@@ -435,17 +444,28 @@ impl Posts for PostRepository {
         call.accept(transaction, response).await
     }
 }
+/// The post that a word about its owner is for, locked. What an app of before says proves less, so
+/// `pristine` leaves out those of which something is known or stored.
 async fn lock_ownership_skip_candidate(
     connection: &mut PgConnection,
     job_id: Uuid,
     run_id: Uuid,
     shortcode: &str,
+    pristine: bool,
 ) -> Result<Option<i64>> {
-    sqlx::query_scalar(concat!(
-        include_str!("../../sql/compact/posts/lock_ownership_skip_candidate.sql"),
-        include_str!("../../sql/compact/posts/ownership_skip_pristine.sql"),
-        "FOR UPDATE OF states, posts"
-    ))
+    sqlx::query_scalar(if pristine {
+        concat!(
+            include_str!("../../sql/compact/posts/lock_ownership_skip_candidate.sql"),
+            include_str!("../../sql/compact/posts/ownership_skip_pristine.sql"),
+            "FOR UPDATE OF states, posts"
+        )
+    } else {
+        concat!(
+            include_str!("../../sql/compact/posts/lock_ownership_skip_candidate.sql"),
+            "  AND states.job_state IN ('discovered', 'actionable')\n",
+            "FOR UPDATE OF states, posts"
+        )
+    })
     .bind(job_id)
     .bind(run_id)
     .bind(shortcode)
@@ -454,14 +474,16 @@ async fn lock_ownership_skip_candidate(
     .map_err(crate::database_error)
 }
 
-async fn skip_unverified_post(
+/// The post is somebody else's. Photos that came of it stay, and no later job opens it again.
+async fn skip_post_of_others(
     transaction: &mut Transaction<'_, Postgres>,
     job_id: Uuid,
     agent_id: Uuid,
     shortcode: &str,
     request: &PostDeferRequest,
 ) -> Result<PostDeferResponse> {
-    let post_id = lock_ownership_skip_candidate(transaction, job_id, request.run_id, shortcode)
+    let run_id = request.run_id;
+    let post_id = lock_ownership_skip_candidate(transaction, job_id, run_id, shortcode, false)
         .await?
         .ok_or_else(|| {
             Error::refused(
@@ -469,6 +491,13 @@ async fn skip_unverified_post(
                 "The post is not eligible for an ownership skip.",
             )
         })?;
+    let ids = (job_id, agent_id, run_id);
+    if !settled(transaction, ids, request.fence_generation, post_id).await? {
+        return Err(Error::refused(
+            Refusal::PostSettling,
+            "Accepted photo work must settle before this post can be skipped.",
+        ));
+    }
     sqlx::query(include_str!("../../sql/compact/posts/posts_13.sql"))
         .bind(job_id)
         .bind(post_id)

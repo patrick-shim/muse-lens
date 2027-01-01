@@ -215,11 +215,6 @@ impl Browser {
         // A profile-link click can retain SPA carousel position or display query.
         // Native reload acknowledges only a new document at this query-free route;
         // an ambiguous acknowledgment propagates without another mutation.
-        if let Some(proof) = self.provenance.as_mut() {
-            // Only the original, independently inspected profile-click view can
-            // establish an association. A canonical recovery cannot recapture it.
-            proof.association_capture_pending = false;
-        }
         let result = self.reload_document(&address::post(shortcode)).await;
         if result.is_err() {
             self.provenance = None;

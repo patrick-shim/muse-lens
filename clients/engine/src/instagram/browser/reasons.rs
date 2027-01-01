@@ -1,44 +1,6 @@
 //! What the scripts say of a page that is not as expected, in the few words that may be logged.
 use super::*;
 
-pub(super) const RESOLVER_REFUSAL_STAGES: &[&str] = &[
-    "route_invalid",
-    "selected_invalid",
-    "preflight_blocked",
-    "preflight_scope",
-    "preflight_error",
-    "summary_refused",
-    "summary_route_changed",
-    "summary_hit_failed",
-    "summary_read_error",
-    "summary_click_error",
-    "open_route_changed",
-    "open_article_detached",
-    "open_dialog_detached",
-    "popup_lost",
-    "popup_replaced",
-    "popup_not_recognized",
-    "popup_read_error",
-    "preclose_deadline",
-    "preclose_article_detached",
-    "preclose_dialog_detached",
-    "preclose_article_moved",
-    "preclose_popup_lost",
-    "preclose_popup_replaced",
-    "preclose_blocked",
-    "close_refused",
-    "close_read_error",
-    "close_click_error",
-    "close_route_changed",
-    "close_article_detached",
-    "close_dialog_detached",
-    "participants_refused",
-    "after_close_blocked",
-    "after_close_scope",
-    "after_close_summary",
-    "after_close_deadline",
-    "after_close_read_error",
-];
 pub(super) fn grid_loading_reason(value: &Value) -> &'static str {
     match value["reason"].as_str() {
         Some("missing_grid_root") => "missing_grid_root",
@@ -266,7 +228,6 @@ pub(super) const MEDIA_FAILURE_REASONS: &[&str] = &[
     "login_required",
     "restricted",
     "unclear_notice",
-    "association_invalid",
     "post_dialog_not_unique",
     "dialog_obscured",
     "article_not_unique",
@@ -296,33 +257,18 @@ pub(super) const MEDIA_FAILURE_REASONS: &[&str] = &[
 pub(super) fn publication_loading(value: &Value) -> (Option<&'static str>, Option<&'static str>) {
     const REASONS: &[&str] = &[
         "missing_post_owner",
-        "association_invalid",
         "owner_conflict",
         "missing_publication_timestamp",
         "publication_inspection_limit",
         "publication_dom_inspection_error",
-    ];
-    const DETAILS: &[&str] = &[
-        "header_owner_missing",
-        "association_missing",
-        "association_not_ready",
-        "author_pair_header",
-        "author_pair_place",
-        "author_pair_more_names",
-        "author_pair_picture_links",
-        "author_pair_other_links",
-        "author_pair_names",
-        "author_pair_row",
-        "author_pair_pictures",
-        "author_pair_publication",
-        "author_pair_changed",
     ];
     let known = |name: &str, words: &[&'static str]| {
         let word = value[name].as_str()?;
         words.iter().copied().find(|known| *known == word)
     };
     let reason = known("reason", REASONS);
-    let detail = known("detail", DETAILS).or_else(|| known("detail", MEDIA_FAILURE_REASONS));
+    let detail = known("detail", &["header_owner_missing"])
+        .or_else(|| known("detail", MEDIA_FAILURE_REASONS));
     (reason, detail)
 }
 /// What the header of a shared post looks like when its two names prove nothing. Words that are not
@@ -457,8 +403,7 @@ pub(super) fn validate_independent_refusal(value: &Value) -> Result<()> {
     }
     Ok(())
 }
-/// These observations grant no owner authority. A genuine profile visit may
-/// establish the missing association; contradictory route/permalink evidence may not.
+/// These observations prove nobody. Contradictory route/permalink evidence is none of them.
 pub(super) fn independent_owner_unavailable(value: &Value) -> bool {
     value["kind"] == "loading"
         && (value["reason"] == "missing_post_owner"
@@ -492,8 +437,7 @@ pub(super) fn independent_owner_rejection(value: &Value) -> Option<Error> {
         Some("challenge" | "restricted") => Kind::Restriction,
         Some("unclear_notice") => return Some(Error::unclear_notice()),
         Some(
-            "association_invalid"
-            | "post_dialog_not_unique"
+            "post_dialog_not_unique"
             | "article_not_unique"
             | "route_owner_conflict"
             | "scope_owner_conflict"

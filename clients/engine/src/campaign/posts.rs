@@ -30,7 +30,13 @@ impl Runner {
         let lease = work.lease;
         let mut skipped = BTreeSet::new();
         let mut acquisition_skipped = BTreeSet::new();
+        // A profile that has another name now looks like posts of somebody else. They are thrown
+        // away once one post shows that the profile still has its name, or all were opened.
+        let mut of_others = Vec::new();
         for (index, shortcode) in remaining.iter().enumerate() {
+            // Before any wait, as a run that ends in it would open them once more.
+            self.throw_away(work, &mut of_others, &mut skipped, posts, false)
+                .await?;
             // Between two posts nothing is half done.
             self.make_way.check(&self.api, &self.pipe).await?;
             if only_in_list.contains(shortcode)
@@ -51,7 +57,7 @@ impl Runner {
             let began = wake::mark();
             let judged = self.pipe.photos_judged().await;
             let result = match work.process(browser, shortcode).await {
-                Ok(post) if post.ownership_skipped => awake_since(began).map(|()| post),
+                Err(error) if error.is_other_author() => awake_since(began).and(Err(error)),
                 result => result,
             };
             if self.pipe.photos_judged().await > judged {
@@ -60,11 +66,6 @@ impl Runner {
             match result {
                 Ok(post) if post.acquisition_skipped => {
                     acquisition_skipped.insert(shortcode.clone());
-                    *row = Default::default();
-                }
-                Ok(post) if post.ownership_skipped => {
-                    self.record_ownership_skip(work, shortcode).await?;
-                    skipped.insert(shortcode.clone());
                     *row = Default::default();
                 }
                 Ok(post) => {
@@ -120,6 +121,16 @@ impl Runner {
                     let Some((stage, reason)) = workflow::recoverable(&error) else {
                         return Err(error);
                     };
+                    if self.unread.is_of_others(shortcode, &error)
+                        && self.journal.asks_whose(job)?
+                    {
+                        return Err(Error::new(Kind::ProfileReplaced));
+                    }
+                    if error.is_other_author() {
+                        of_others.push((shortcode.clone(), error));
+                        *row = Default::default();
+                        continue;
+                    }
                     self.unread.heard(&error);
                     // It would take of the list again before the new posts, perhaps for nothing.
                     if browser.needed_the_list(shortcode) {
@@ -131,11 +142,6 @@ impl Runner {
                         .is_no_photo_judged(&error, s.consecutive_failures)
                     {
                         return Err(Error::person_check_unavailable());
-                    }
-                    if self.unread.is_of_others(shortcode, &error)
-                        && self.journal.asks_whose(job)?
-                    {
-                        return Err(Error::new(Kind::ProfileReplaced));
                     }
                     let skip_pending = if workflow::permanent_skip(&error).is_some() {
                         if !self.unread.may_pass_over(&error) {
@@ -183,6 +189,8 @@ impl Runner {
             }
             self.refresh_progress(job).await?;
         }
+        self.throw_away(work, &mut of_others, &mut skipped, posts, true)
+            .await?;
         if let Some(rest) = unlisted.rest() {
             return Err(rest);
         }
@@ -191,7 +199,7 @@ impl Runner {
             work,
             discovered,
             checked_unresolved,
-            (&mut skipped, &mut acquisition_skipped),
+            &mut acquisition_skipped,
         )
         .await?;
         if !skipped.is_empty() || !acquisition_skipped.is_empty() {
@@ -205,6 +213,50 @@ impl Runner {
                 &self.pipe,
             )
             .await?;
+        }
+        Ok(())
+    }
+    /// Has the server remember that the posts are of somebody else, so that they are not opened
+    /// again. One of before may not do so for a post with photos. Such a post is left for later, and
+    /// so are all when the profile may have another name now. Until the `last` one they only wait.
+    async fn throw_away(
+        &self,
+        work: &Work<'_>,
+        of_others: &mut Vec<(String, Error)>,
+        skipped: &mut BTreeSet<String>,
+        posts: &mut BTreeMap<String, PostOutcome>,
+        last: bool,
+    ) -> Result<()> {
+        // Where no post says it, the list does, when this run read it under this name, or the owner.
+        let named = self.unread.knows_the_profile()
+            || last
+                && (work.job.resume_discovery.is_none()
+                    || work.checkpoint_profile.get() == CheckpointProfile::Ready
+                    || self.journal.told_whose(work.job));
+        if !named && !last {
+            return Ok(());
+        }
+        for (shortcode, error) in of_others.drain(..) {
+            if named && self.record_ownership_skip(work, &shortcode).await? {
+                skipped.insert(shortcode);
+                continue;
+            }
+            let why = workflow::recoverable(&error).ok_or_else(|| error.clone())?;
+            self.defer(work, &shortcode, &error, why).await?;
+            let deferred = true;
+            self.pipe
+                .progress(Update::Post {
+                    shortcode: &shortcode,
+                    deferred,
+                })
+                .await?;
+            posts.insert(
+                shortcode,
+                PostOutcome {
+                    deferred,
+                    ..Default::default()
+                },
+            );
         }
         Ok(())
     }
@@ -270,14 +322,14 @@ impl Runner {
         Ok(())
     }
     /// Opens the posts of which the list did not say enough. Those that are not to be taken go
-    /// into the two sets.
+    /// into the set.
     async fn check_unresolved(
         &self,
         browser: &mut Browser,
         work: &Work<'_>,
         discovered: &discovery::Discovery,
         checked_unresolved: &mut BTreeSet<String>,
-        (skipped, acquisition_skipped): (&mut BTreeSet<String>, &mut BTreeSet<String>),
+        acquisition_skipped: &mut BTreeSet<String>,
     ) -> Result<()> {
         let lease = work.lease;
         for shortcode in &discovered.membership_skip_candidates {
@@ -299,24 +351,6 @@ impl Runner {
                 Ok(None) => {
                     self.pipe.news(News::PostUnread,None,"A registered post could not be checked reliably. It remains unfinished; other registered posts will continue.",true).await?;
                 }
-                Err(error) => return Err(error),
-            }
-        }
-        for shortcode in &discovered.ownership_skip_candidates {
-            if !checked_unresolved.insert(shortcode.clone()) {
-                continue;
-            }
-            lease.check().await?;
-            let began = wake::mark();
-            match work.check_unresolved_ownership(browser, shortcode).await {
-                Ok(true) => {
-                    awake_since(began)?;
-                    self.record_ownership_skip(work, shortcode).await?;
-                    skipped.insert(shortcode.clone());
-                }
-                Ok(false) => {}
-                Err(error)
-                    if workflow::recoverable(&error).is_some() && !self.slept_through(&error) => {}
                 Err(error) => return Err(error),
             }
         }

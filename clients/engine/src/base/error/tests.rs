@@ -259,24 +259,6 @@ fn api_diagnostic_never_surfaces_unknown_codes_or_operation_text() {
 }
 
 #[test]
-fn collaborator_verification_keeps_validation_and_explains_the_stop() {
-    let error = Error::new(Kind::Validation)
-        .at_local_operation(LocalOperation::CollaboratorVerification)
-        .at_local_operation(LocalOperation::Publication);
-    assert_eq!(error.kind, Kind::Validation);
-    assert!(
-        error
-            .diagnostic()
-            .contains("Instagram Collaborators dialog")
-    );
-    assert!(
-        error
-            .diagnostic()
-            .contains("checkpoint and saved photos are preserved")
-    );
-}
-
-#[test]
 fn local_operation_context_is_innermost_fixed_and_bounded() {
     let operations = [
         (LocalOperation::ProfileGrid, "profile_grid"),

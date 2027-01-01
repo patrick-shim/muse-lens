@@ -3,7 +3,7 @@ use super::*;
 
 /// At three in the night, on a day that is full.
 fn on() -> LoginPace {
-    let mut pace = with_hours(Hours::default());
+    let mut pace = with_hours(split_hours());
     looking::count(&mut pace.actions, korea(-3), 1_000);
     assert!(!act(&mut pace.clone(), korea(3)).granted);
     pace.develop(korea(3)).unwrap();
@@ -68,7 +68,7 @@ fn lists_go_on_without_their_rests_but_not_without_end() {
 }
 #[test]
 fn a_429_ends_it_and_it_cannot_begin_during_the_wait() {
-    let mut pace = with_hours(Hours::default());
+    let mut pace = with_hours(split_hours());
     pace.develop(korea(3)).unwrap();
     let until = pace.developing();
     let mut pace = pace.with_developing(until, korea(3));

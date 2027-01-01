@@ -94,18 +94,6 @@ pub fn anchor(p: &str, s: &str, click: bool) -> Result<String> {
             .replace("__SHOULD_CLICK__", if click { "true" } else { "false" }),
     )
 }
-pub(super) fn verified_anchor(p: &str, s: &str) -> Result<String> {
-    let probe = anchor(p, s, true)?;
-    let admission = "exactShortcode(anchor) === expectedShortcode";
-    if probe.matches(admission).count() != 1 {
-        return Err(Error::new(Kind::Protocol));
-    }
-    Ok(probe.replacen(
-        admission,
-        "exactShortcode(anchor) === expectedShortcode && !anchor.closest('header,nav,aside,footer,article,[role=\"navigation\"],[role=\"dialog\"]')",
-        1,
-    ))
-}
 pub fn search(p: &str, direction: &str) -> Result<String> {
     if !matches!(direction, "up" | "down") {
         return Err(Error::new(Kind::Protocol));
@@ -126,67 +114,13 @@ pub fn reset(p: &str) -> Result<String> {
 pub fn history(p: &str, s: &str) -> Result<String> {
     build(HISTORY, p, Some(s))
 }
-pub fn publication(p: &str, s: &str) -> Result<String> {
-    publication_with_coauthors(p, s, false)
-}
-pub fn publication_with_coauthors(p: &str, s: &str, allow_coauthors: bool) -> Result<String> {
-    publication_with_association(p, s, allow_coauthors, None)
-}
-pub(super) fn publication_with_association(
-    p: &str,
-    s: &str,
-    allow_coauthors: bool,
-    association: Option<&super::PostAssociation>,
-) -> Result<String> {
+/// With `profile_link` the post was opened through its link in the list.
+pub fn publication(p: &str, s: &str, profile_link: bool) -> Result<String> {
     build("", p, Some(s))?;
-    let proof = association_literal(p, s, allow_coauthors, association)?;
     Ok(format!(
-        "{PROBE}\nwindow.InstagramProbe.transportPublication({},{},{allow_coauthors},{proof});",
+        "{PROBE}\nwindow.InstagramProbe.transportPublication({},{},{profile_link});",
         literal(s),
         literal(p),
-    ))
-}
-fn association_literal(
-    p: &str,
-    s: &str,
-    allow_coauthors: bool,
-    association: Option<&super::PostAssociation>,
-) -> Result<String> {
-    let Some(association) = association else {
-        return Ok("null".to_owned());
-    };
-    if !allow_coauthors {
-        return Err(Error::new(Kind::Protocol));
-    }
-    association.validate(p, s)?;
-    serde_json::to_string(association).map_err(crate::base::error::protocol)
-}
-pub(super) fn association(p: &str, s: &str) -> Result<String> {
-    build("", p, Some(s))?;
-    Ok(format!(
-        "{PROBE}\nwindow.InstagramProbe.transportAssociation({},{},true);",
-        literal(s),
-        literal(p)
-    ))
-}
-pub(super) fn resolve_collaborators(
-    p: &str,
-    s: &str,
-    readiness_cutoff_unix_ms: Option<u64>,
-) -> Result<String> {
-    build("", p, Some(s))?;
-    let host_deadline = "muselensBrowserOperationDeadlineUnixMs";
-    let deadline = match readiness_cutoff_unix_ms {
-        Some(cutoff) if (1..=9_007_199_254_740_991).contains(&cutoff) => {
-            format!("Math.min({host_deadline},{cutoff})")
-        }
-        Some(_) => return Err(Error::new(Kind::Protocol)),
-        None => host_deadline.to_owned(),
-    };
-    Ok(format!(
-        "{PROBE}\nwindow.InstagramProbe.transportResolveCollaborators({},{},'managed',{deadline});",
-        literal(s),
-        literal(p)
     ))
 }
 pub fn scroll(p: &str) -> Result<String> {
@@ -195,7 +129,7 @@ pub fn scroll(p: &str) -> Result<String> {
 pub fn media(p: &str, s: &str) -> Result<String> {
     build("", p, Some(s))?;
     Ok(format!(
-        "{PROBE}\nwindow.InstagramProbe.transportMedia({},{},false,null,true);",
+        "{PROBE}\nwindow.InstagramProbe.transportMedia({},{},true);",
         literal(s),
         literal(p)
     ))
@@ -207,10 +141,10 @@ pub(super) fn profile_ownership_health(p: &str) -> Result<String> {
         literal(p)
     ))
 }
-pub(super) fn ownership_skip_check(p: &str, s: &str, profile_link: bool) -> Result<String> {
+pub(crate) fn ownership_check(p: &str, s: &str) -> Result<String> {
     build("", p, Some(s))?;
     Ok(format!(
-        "{PROBE}\nwindow.InstagramProbe.transportOwnershipSkipCheck({},{},{profile_link},true);",
+        "{PROBE}\nwindow.InstagramProbe.transportOwnershipCheck({},{});",
         literal(s),
         literal(p)
     ))
@@ -231,49 +165,10 @@ pub(crate) fn worklist_media(p: &str, s: &str) -> Result<String> {
         literal(p)
     ))
 }
-pub(super) fn media_with_association(
-    p: &str,
-    s: &str,
-    allow_coauthors: bool,
-    association: Option<&super::PostAssociation>,
-) -> Result<String> {
-    let proof = association_literal(p, s, allow_coauthors, association)?;
-    if !allow_coauthors {
-        return media(p, s);
-    }
-    build("", p, Some(s))?;
-    Ok(format!(
-        "{PROBE}\nwindow.InstagramProbe.transportMedia({},{},true,{proof},true);",
-        literal(s),
-        literal(p)
-    ))
-}
 pub fn prepare_media(p: &str, s: &str) -> Result<String> {
     build("", p, Some(s))?;
     Ok(format!(
         "{PROBE}\nwindow.InstagramProbe.transportPrepareMedia({},{});",
-        literal(s),
-        literal(p)
-    ))
-}
-pub(super) fn prepare_media_with_association(
-    p: &str,
-    s: &str,
-    allow_coauthors: bool,
-    association: Option<&super::PostAssociation>,
-) -> Result<String> {
-    let proof = association_literal(p, s, allow_coauthors, association)?;
-    if !allow_coauthors {
-        return prepare_media(p, s);
-    }
-    build("", p, Some(s))?;
-    let suffix = if association.is_some() {
-        format!(",{proof}")
-    } else {
-        String::new()
-    };
-    Ok(format!(
-        "{PROBE}\nwindow.InstagramProbe.transportPrepareMedia({},{},true{suffix});",
         literal(s),
         literal(p)
     ))
@@ -285,33 +180,6 @@ pub fn next(p: &str, s: &str, signature: &str) -> Result<String> {
     }
     Ok(format!(
         "{PROBE}\nwindow.InstagramProbe.transportNext({},{},{});",
-        literal(s),
-        literal(p),
-        literal(signature)
-    ))
-}
-pub(super) fn next_with_association(
-    p: &str,
-    s: &str,
-    signature: &str,
-    allow_coauthors: bool,
-    association: Option<&super::PostAssociation>,
-) -> Result<String> {
-    let proof = association_literal(p, s, allow_coauthors, association)?;
-    if !allow_coauthors {
-        return next(p, s, signature);
-    }
-    build("", p, Some(s))?;
-    if signature.is_empty() || signature.len() > 65536 {
-        return Err(Error::new(Kind::Protocol));
-    }
-    let suffix = if association.is_some() {
-        format!(",{proof}")
-    } else {
-        String::new()
-    };
-    Ok(format!(
-        "{PROBE}\nwindow.InstagramProbe.transportNext({},{},{},true{suffix});",
         literal(s),
         literal(p),
         literal(signature)

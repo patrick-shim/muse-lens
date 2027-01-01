@@ -4,7 +4,7 @@ import { ago, atTime, count, countdown, date, lasting, profileLabel, until } fro
 import type { IconName } from '../../../../ui/src/base/icon-paths';
 import { inEachLanguage } from '../../../../ui/src/words/language';
 import { reason, situation, type Situation } from '../../../../ui/src/words/words';
-import { beginNote, byStanding, dayNote, elsewhereNote, goesOn, goesOnAt, listsNote, mainAction, refusalNote, workChoice } from './presentation';
+import { beginNote, byStanding, canSkipRest, dayNote, elsewhereNote, goesOn, goesOnAt, listsNote, mainAction, refusalNote, workChoice } from './presentation';
 import type { AppView, Choice, Command, EngineView, Facts, Missed, Pause, PhotoStage, PhotoStep, PhotosView, Run, Step } from './view';
 import { say } from './words/say';
 
@@ -375,8 +375,8 @@ export function collecting(view: AppView, now: number) {
     notices: notices(view, now),
     rest: restOf(run, now),
     canStop: busy || ((run.state === 'paused' || run.state === 'needs_you') && !!engine.unfinished),
-    // It sets only the hours aside. With a day that is full, or while they are open, nothing would come of it.
-    canSkip: run.state === 'waiting' && run.situation === 'hours' && !run.day && !run.closing,
+    // It sets only the owner's hours aside. With a day that is full, at night, or while they are open, nothing would come of it.
+    canSkip: run.state === 'waiting' && run.situation === 'hours' && !run.day && !run.closing && !!view.speed?.hours && canSkipRest(view.speed.hours, now),
     bar: bar(view, now, pause),
     ribbon: ribbon(view, pause),
     facts: engine.facts && factsOf(run, engine.facts, now),
