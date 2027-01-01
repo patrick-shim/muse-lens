@@ -118,6 +118,7 @@ impl Known {
                 let ended = Ended {
                     job: row.get("job"),
                     worked: row.get::<i64, _>("worked").min(now),
+                    nothing: row.get("nothing"),
                 };
                 facts.ended.insert(row.get("profile"), ended);
             }

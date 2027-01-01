@@ -34,6 +34,7 @@ fn ended(number: u128, worked: i64) -> Ended {
     Ended {
         job: Uuid::from_u128(1_000 + number),
         worked,
+        nothing: false,
     }
 }
 fn on() -> Rota {
@@ -242,6 +243,10 @@ fn few_profiles_are_enough() {
     }
     let told = after(4, RotaBecame::Unavailable);
     rota.next(MAC, told.as_ref(), &facts, 1);
+    // It cannot be had, so nothing is free for the rest of the day.
+    assert_eq!(rota.of(MAC).turn, None);
+    facts.now += NOTHING_NEW;
+    rota.next(MAC, told.as_ref(), &facts, 1);
     assert_eq!(rota.at(MAC), (1, 5));
     assert_eq!(rota.next(MAC, told.as_ref(), &facts, 1), Step::default());
 
@@ -271,19 +276,71 @@ fn few_profiles_are_enough() {
 
 #[test]
 fn computers_that_ask_together_share_few_profiles() {
-    let (mut rota, mut facts) = (on(), facts(4));
+    let (mut rota, facts) = (on(), facts(4));
     rota.ask(MAC, &facts);
-    // It was alone and took them all. The other one gets none until these had their turn.
+    // It was alone and took them all. The other one gets its part with the next question.
     assert_eq!(rota.of(MAC).profiles.len(), 4);
     assert_eq!(rota.ask(PC, &facts).drawn, Some(0));
-    for _ in 0..4 {
-        rota.done(MAC, &mut facts);
-    }
-    assert_eq!(rota.of(MAC).profiles.len(), 2);
+    let turn = rota.at(MAC);
+    rota.ask(MAC, &facts);
+    assert_eq!((rota.at(MAC), rota.of(MAC).profiles.len()), (turn, 2));
     assert_eq!(rota.ask(PC, &facts).drawn, Some(2));
+    // Both have some, so nobody gives up anything more.
+    rota.ask(MAC, &facts);
+    assert_eq!(rota.of(MAC).profiles.len(), 2);
     apart(&rota, NOW);
     assert_eq!(rota.held(None, NOW).len(), 4);
     assert_eq!(rota.held(Some(PC), NOW).len(), 2);
+}
+
+#[test]
+fn where_nothing_was_found_nobody_looks_again_on_the_same_day() {
+    let (mut rota, mut facts) = (on(), facts(3));
+    rota.ask(MAC, &facts);
+    let mut seen = BTreeSet::new();
+    for _ in 0..3 {
+        let (profile, number) = rota.at(MAC);
+        let job = Ended {
+            nothing: number != 2,
+            ..ended(u128::from(number), facts.now)
+        };
+        facts.ended.insert(profile, job);
+        rota.ask(MAC, &facts);
+        seen.insert(profile);
+        facts.now += 60;
+    }
+    assert_eq!(seen.len(), 3);
+    // Only the one that gave posts comes again. It is looked at until it has nothing either.
+    assert_eq!(rota.of(MAC).profiles.len(), 1);
+    let (profile, number) = rota.at(MAC);
+    let job = Ended {
+        nothing: true,
+        ..ended(u128::from(number), facts.now)
+    };
+    facts.ended.insert(profile, job);
+    let step = rota.ask(MAC, &facts);
+    assert_eq!((step.drawn, step.began), (Some(0), false));
+    facts.now += NOTHING_NEW;
+    assert_eq!(rota.ask(MAC, &facts).drawn, Some(3));
+}
+
+#[test]
+fn what_was_begun_is_not_given_to_a_computer_that_has_none() {
+    let (mut rota, mut facts) = (on(), facts(4));
+    rota.ask(MAC, &facts);
+    for id in 1..=4 {
+        facts.profiles.insert(id, work(MAC, 0));
+    }
+    rota.ask(PC, &facts);
+    rota.ask(MAC, &facts);
+    assert_eq!(rota.of(MAC).profiles.len(), 4);
+    // Nor for one that asked days ago.
+    let (mut rota, mut facts) = (on(), self::facts(4));
+    rota.ask(MAC, &facts);
+    rota.ask(PC, &facts);
+    facts.now = NOW + GONE;
+    rota.ask(MAC, &facts);
+    assert_eq!(rota.of(MAC).profiles.len(), 4);
 }
 
 #[test]

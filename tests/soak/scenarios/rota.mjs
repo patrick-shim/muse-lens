@@ -91,6 +91,13 @@ export async function run({ site, app, another, server, accounts, tell }) {
   const same = (await jobs()).filter(({ id }) => id === begun.id);
   assert.equal(same[0]?.state, 'succeeded', 'the work that rested was not brought to its end');
 
+  // Nothing is new any more: each is looked at once more at most, and then nobody has a turn.
+  await comes('the end of all turns', 900, async () => (await fives()).every(({ turn }) => !turn));
+  const all = site.asked.length;
+  await sleep(90_000);
+  assert.equal(site.asked.length, all, 'profiles without new posts are looked at again and again');
+  tell('   all is collected, and nobody looks again today');
+
   await app.ask(['stop']);
   await second.ask(['stop']);
   await sleep(5_000);

@@ -130,6 +130,7 @@ impl World {
                 .execute(&self.owner)
                 .await
                 .unwrap();
+            self.run(OPENED, job).await;
         }
         job
     }
@@ -158,6 +159,14 @@ impl World {
         assert!(at(&next).1 > before.1);
         assert_eq!(next.ended, Some(RotaWhy::Job));
         next
+    }
+    /// A visit of this computer opened nothing, as there is nothing new.
+    async fn nothing_new(&self, computer: Uuid) -> (i64, RotaNext) {
+        let (profile, _) = at(&self.next(computer).await);
+        let job = self.job(profile, "succeeded", Some((computer, 0.0))).await;
+        let none = "UPDATE library.job_posts SET inspected_at=NULL WHERE job_id=$1";
+        self.run(none, job).await;
+        (profile, self.next(computer).await)
     }
     /// Sets a time of the stored record back by so many days.
     async fn ago(&self, path: &[String], days: i64) {
@@ -668,6 +677,20 @@ async fn beside_the_old_ways(world: &World, mac: Uuid, pc: Uuid) {
         state.computers.iter().map(five).collect()
     };
     assert_eq!(fives(&kept), fives(&off));
+
+    // Where nothing was new nobody looks again on that day, and then it comes again.
+    let (quiet, next) = world.nothing_new(mac).await;
+    assert_eq!(next.ended, Some(RotaWhy::Job));
+    for _ in 0..30 {
+        let next = world.done(mac).await;
+        assert!(next.five.iter().all(|one| one.id != quiet || one.had));
+    }
+    world.ago(&["empty".into(), quiet.to_string()], 1).await;
+    let mut seen = false;
+    for _ in 0..30 {
+        seen |= at(&world.done(mac).await).0 == quiet;
+    }
+    assert!(seen);
     world.store().switch(false, "owner").await.unwrap();
     chosen
         .choose(
@@ -704,6 +727,14 @@ const JOB: &str = "INSERT INTO library.jobs(id,campaign_id,campaign_position,pro
   'fixture',$3,0,clock_timestamp(),'fixture',false,clock_timestamp(),
   clock_timestamp()-make_interval(secs=>$5::float8),
   CASE WHEN $3='succeeded' THEN clock_timestamp() END) RETURNING id";
+/// The browser opened one post for this job.
+const OPENED: &str = "WITH post AS (INSERT INTO library.posts(profile_id,shortcode,canonical_url,discovery_order,source,
+   status,carousel_complete,force_rescan,attempts,discovered_at,last_seen_at,updated_at)
+  SELECT profile_id,'rota-'||id,'https://example.com/'||id,1,'fixture','completed',true,false,1,now()::text,now()::text,now()::text
+  FROM library.jobs WHERE id=$1 RETURNING id)
+ INSERT INTO library.job_posts(job_id,scan_id,post_id,discovery_position,discovery_disposition,frontier_member,
+  job_state,carousel_complete,inspected_at,created_at,updated_at,membership_state)
+ SELECT $1,1,post.id,1,'new',false,'completed',true,clock_timestamp(),clock_timestamp(),clock_timestamp(),'verified' FROM post";
 /// The computer that worked on it so many seconds ago, and let it go.
 const RUN: &str = "INSERT INTO library.job_runs(id,job_id,attempt_number,agent_id,browser_name,resolved_config,
   resolved_config_sha256,storage_snapshot,state,fence_generation,lease_token_sha256,lease_expires_at,progress,

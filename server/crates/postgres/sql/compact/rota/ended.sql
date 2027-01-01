@@ -6,7 +6,9 @@
 -- minute before the turn of this computer began, can say anything of that turn or of the next,
 -- so the runs of the many jobs of before are not looked up.
 SELECT DISTINCT ON (jobs.profile_id) jobs.profile_id::bigint AS profile, jobs.id AS job,
-       floor(extract(epoch FROM greatest(runs.started_at, runs.last_heartbeat_at)))::bigint AS worked
+       floor(extract(epoch FROM greatest(runs.started_at, runs.last_heartbeat_at)))::bigint AS worked,
+       jobs.state <> 'cancelled' AND NOT EXISTS (
+           SELECT FROM library.job_posts WHERE job_id = jobs.id AND inspected_at IS NOT NULL) AS nothing
 FROM library.jobs
 JOIN LATERAL (
     SELECT agent_id, started_at, last_heartbeat_at FROM library.job_runs
