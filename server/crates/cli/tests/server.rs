@@ -208,6 +208,15 @@ fn answer(method: &str, route: &str, query: &str, headers: &HeaderMap) -> Respon
             "counted":{"posts":3,"lists":2,"most_posts":200,"since":"2026-01-02T03:04:05Z"},
             "hours":{"on":true,"windows":[{"from":600,"to":780}]},
             "offers":[{"speed":"fast","minutes_for_100_posts":30,"posts_a_day":1000}]})),
+        (_, "/web/v1/rota") => ok(json!({"on":true,"since":"2026-01-02T03:04:05Z",
+            "now":"2026-01-02T04:04:05Z","most":5,"profiles":40,"computers":[
+            {"computer":"11111111-2222-4333-8444-555555555555","name":"Mac","silent":false,
+             "asked":"2026-01-02T04:00:05Z","last":["sample.before"],
+             "turn":{"number":3,"profile":7,"username":"sample.account","since":"2026-01-02T03:30:05Z"},
+             "five":[{"id":6,"username":"sample.first","had":true},
+                     {"id":7,"username":"sample.account","had":false}]},
+            {"computer":"11111111-2222-4333-8444-555555555556","name":"PC","silent":true,
+             "asked":"2025-12-29T04:00:05Z","last":[],"five":[]}]})),
         (_, "/web/v1/photo-choice") => {
             ok(json!({"choice":"person","any_trace_from":0.291,"person_from":0.4}))
         }
@@ -416,6 +425,9 @@ const COMMANDS: &[&str] = &[
     "dev-mode",
     "dev-mode on --yes",
     "dev-mode off",
+    "rota",
+    "rota on",
+    "rota off",
     "hours",
     "hours --windows 10-13,17:30-22 --keep",
     "hours --off --free-until 2026-01-31T13:00",

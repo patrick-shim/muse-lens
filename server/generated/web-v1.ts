@@ -264,6 +264,12 @@ export interface ChangePhotoChoice {
   request_id: string;
 }
 
+/** `POST /web/v1/rota`, as the administrator asks it. The same once more changes nothing. */
+export interface ChangeRota {
+  change: RotaChange;
+  request_id: string;
+}
+
 /** `POST /web/v1/speed`, as the administrator asks it. */
 export interface ChangeSpeed {
   change: SpeedChange;
@@ -320,6 +326,11 @@ export type CheckStep = "listing" | "waiting" | "reading" | "writing" | "rereadi
 export interface Chosen {
   /** `ChosenChange.computer` and `ChosenChange.was` are known here. An earlier server refuses them. */
   anywhere: boolean;
+  /**
+   * The server draws the profiles for the computers now, so an app asks it for its next
+   * one. The sets stay as they are and none begins meanwhile.
+   */
+  drawn?: boolean;
   /**
    * Those of a change that are in another set, or that another computer collects from now. They
    * stay there, and the others of the change count. With `ChosenNow.begin` nothing counts then.
@@ -391,6 +402,8 @@ export interface ChosenChange {
 export interface ChosenElsewhere {
   /** The name of the computer that has it. */
   computer: string;
+  /** The server drew it for that computer, which collects from it by turns. */
+  drawn?: boolean;
   id: number;
   /** It is the computer that asks. */
   own: boolean;
@@ -1467,6 +1480,107 @@ export interface RenamedFolder {
   from: string;
   to: string;
 }
+
+/** Of which turn the app tells something. A later app may say more, which this server passes over. */
+export interface RotaAfter {
+  became: RotaBecame;
+  /**
+   * `RotaTurn.number` as the server told it. Another turn than the present one changes
+   * nothing, so the same question twice gets the same answer.
+   */
+  turn: number;
+}
+
+/**
+ * `POST /api/v1/rota/next`: what this computer collects from now. That a job ended or the long
+ * rest began the server knows by itself, so an app says only what the server cannot know.
+ */
+export interface RotaAsk {
+  after?: RotaAfter | null;
+}
+
+/** What became of a turn that neither a job nor a rest ended. */
+export type RotaBecame = "unavailable" | "lists";
+
+export interface RotaChange {
+  on: boolean;
+}
+
+/** What one computer has. */
+export interface RotaComputer {
+  /** When it asked for its next profile last. */
+  asked: string;
+  computer: string;
+  five: RotaProfile[];
+  /** The names of the five before these, which the next five leave out. */
+  last: string[];
+  name: string;
+  /** It did not ask for three days, so others may be given its profiles. */
+  silent: boolean;
+  turn?: RotaTurn | null;
+}
+
+/** The answer to `POST /api/v1/rota/next`. */
+export interface RotaNext {
+  /** Without a turn: when to ask again. */
+  again_at?: string | null;
+  /** Why the turn before this one ended. The same with every answer until the next one ends. */
+  ended?: RotaWhy | null;
+  /** The profiles of this computer, in the order of their turns. */
+  five: RotaProfile[];
+  /** The clock of the server. */
+  now: string;
+  /** Off: the server draws nothing, and the app collects as before. */
+  on: boolean;
+  open?: RotaOpen | null;
+  /** While this computer is in its long rest: its end, as the pace tells it. */
+  rests_until?: string | null;
+  /** Nothing while it is on: no profile is free for this computer now. It asks again later. */
+  turn?: RotaTurn | null;
+}
+
+/**
+ * Work of this computer on the profile of the turn that is begun and not over. The app goes on
+ * with it and does not begin anew.
+ */
+export interface RotaOpen {
+  campaign: string;
+  job: string;
+}
+
+export interface RotaProfile {
+  /** Its turn in these five is over. */
+  had: boolean;
+  id: number;
+  username: string;
+}
+
+/** `GET /web/v1/rota`, and the answer to its change. */
+export interface RotaState {
+  computers: RotaComputer[];
+  /** So many profiles one computer gets at a time. */
+  most: number;
+  now: string;
+  on: boolean;
+  /** So many registered profiles are on. */
+  profiles: number;
+  /** When it was turned on or off last, if ever. */
+  since?: string | null;
+  /** What was stored cannot be read, so nothing is drawn. Turning it on or off begins anew. */
+  unreadable?: boolean;
+}
+
+/** The profile that a computer is at. */
+export interface RotaTurn {
+  /** Counted over all computers and never given twice. The same number: the same turn goes on. */
+  number: number;
+  profile: number;
+  since: string;
+  username: string;
+}
+
+/** Why a turn is over. */
+export type RotaWhy = "rest" | "job" | "unavailable" | "lists" | "away";
 
 /** `POST /web/v1/archive-check/run`. One that waits already is not asked for again. */
 export interface RunCheck {

@@ -7,7 +7,8 @@ use muselens_core::{
     Error, ErrorKind, Result,
     base::{hours::Hours, security::derive_login_name},
     collection::pace::{
-        Allowance, Counted, Limited, LoginPace, Logins, LongLists, Report, Speed, Wait, Wanted,
+        Allowance, Counted, Limited, LoginPace, Logins, LongLists, Report, Slices, Speed, Wait,
+        Wanted,
     },
     contracts::{
         pace::{PaceAnswer, PaceAskRequest, PaceGoOnRequest, PaceSlowDownRequest},
@@ -99,6 +100,7 @@ impl PaceRepository {
             .with_chosen(kept.beside.chosen, asks_for_chosen, now)
             .counted_from(counted)
             .with_long_lists(kept.beside.long_lists)
+            .with_slices(kept.beside.slices)
             .with_developing(kept.beside.developing, now);
         let allowance = decide(&mut pace, now, &mut before);
         if let Some(before) = before {
@@ -111,6 +113,7 @@ impl PaceRepository {
         kept.lists = pace.lists().clone();
         kept.beside.chosen = pace.of_chosen().clone();
         kept.beside.long_lists = pace.long_lists().clone();
+        kept.beside.slices = pace.slices();
         let ended = kept.beside.developing.is_some() && pace.developing().is_none();
         kept.beside.developing = pace.developing();
         kept.pace = pace;
@@ -166,6 +169,9 @@ struct Beside {
     chosen: Counted,
     #[serde(default)]
     long_lists: LongLists,
+    /// How far each computer is until its next long rest. After an earlier server it begins anew.
+    #[serde(default)]
+    slices: Slices,
     /// Until when the owner develops.
     #[serde(default)]
     developing: Option<i64>,
@@ -341,7 +347,7 @@ pub(crate) async fn clock(from: impl PgExecutor<'_>) -> Result<i64> {
 pub(crate) async fn lowered(db: &mut PgConnection, whole: i64) -> Result<i64> {
     let (speed, hours) = (speed(&mut *db).await?, hours(&mut *db).await?);
     let now = clock(&mut *db).await?;
-    let logins = logins(db, speed, hours, now).await?;
+    let logins = logins(db, speed, hours, None, now).await?;
     Ok(logins
         .lowered
         .map_or(whole, |lowered| lowered.share(whole, speed)))
@@ -354,19 +360,25 @@ async fn shown(db: &mut PgConnection, now: i64) -> Result<Option<Kept>> {
         kept => kept.map(Some),
     }
 }
-/// What the logins did in the last day, and what holds for them.
+/// What the logins did in the last day, and what holds for them, or for one computer.
 pub(crate) async fn logins(
     db: &mut PgConnection,
     speed: Speed,
     hours: Hours,
+    computer: Option<Uuid>,
     now: i64,
 ) -> Result<Logins> {
     let kept = shown(db, now).await?;
     let counted = counted_from(&mut *db).await?;
     let pace = kept.map(|kept| {
-        let pace = kept.pace.with(speed, hours, kept.lists);
-        pace.counted_from(counted)
-            .with_developing(kept.beside.developing, now)
+        let pace = (kept.pace.with(speed, hours, kept.lists))
+            .counted_from(counted)
+            .with_slices(kept.beside.slices)
+            .with_developing(kept.beside.developing, now);
+        match computer {
+            Some(computer) => pace.as_told_to(computer),
+            None => pace,
+        }
     });
     Ok(Logins::new(pace, now))
 }
@@ -449,7 +461,7 @@ pub async fn waiting_computers(pool: &PgPool) -> Result<Vec<(Uuid, (Wait, Option
     Ok(pace
         .asked(now)
         .filter_map(|(computer, _, wait)| {
-            Some((computer, pace.at_hours_of(computer).told(wait?, now)))
+            Some((computer, pace.as_told_to(computer).told(wait?, now)))
         })
         .collect())
 }
@@ -475,6 +487,7 @@ mod tests {
             "lists": [[980,3]],
             "chosen": [[990,1]],
             "long_lists": {&computer:{"lists":12,"until":1_500}},
+            "slices": {&computer:{"opened":50,"last":990,"until":5_400}},
             "developing": 2_000,
             "rounds": {"login":{"own":1,"joined":2}},
         });

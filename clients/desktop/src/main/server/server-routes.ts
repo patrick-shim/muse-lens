@@ -23,6 +23,7 @@ export const ROUTES = [
   'POST /chosen/passed',
   'POST /chosen/left',
   'PUT /chosen/now',
+  'POST /rota/next',
   'POST /logs',
   'GET /faces',
   'POST /faces/pictures',

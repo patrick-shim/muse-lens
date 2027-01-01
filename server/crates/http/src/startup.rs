@@ -215,6 +215,10 @@ pub async fn api_application(
     .merge(web_v1::chosen_router(web_v1::AppChosen {
         agents: Arc::clone(&state.agents),
         store: Arc::new(pg::collection::chosen::ChosenRepository::new(pool.clone())),
+    }))
+    .merge(web_v1::rota_router(web_v1::AppRota {
+        agents: Arc::clone(&state.agents),
+        store: Arc::new(pg::collection::rota::RotaRepository::new(pool.clone())),
     }));
     let connections = api::connections_router(api::ConnectionsState {
         desk: Arc::new(pg::computers::connections::Connections::new(pool.clone())),
@@ -395,6 +399,10 @@ async fn administration(
         page: page_state.clone(),
         library: Arc::new(pg::screens::library::LibraryRepository::new(pool.clone())),
     };
+    let rota = web_v1::RotaDesk {
+        page: page_state.clone(),
+        store: Arc::new(pg::collection::rota::RotaRepository::new(pool.clone())),
+    };
     let computers = web_v1::ComputersState {
         page: page_state.clone(),
         desk: Arc::new(pg::computers::connections::Connections::new(pool.clone())),
@@ -436,6 +444,7 @@ async fn administration(
                 web_v1::records_check_routes().with_state(records),
                 web_v1::computer_routes().with_state(computers),
                 web_v1::speed_routes().with_state(speed),
+                web_v1::rota_routes().with_state(rota),
                 web_v1::operator_routes().with_state(operator),
             ],
             outside_only: database_setup.into_iter().collect(),

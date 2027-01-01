@@ -105,8 +105,8 @@ said! {
             "Photos are collected only during the collecting hours. It continues by itself {when}."
             youcan "You can change the hours in the settings, between 09:00 and 22:00.";
         Rest "rest" Ok
-            "Taking a short rest"
-            "It continues by itself {when}.";
+            "Taking a rest"
+            "After 50 posts it rests for one to two hours, and after longer work for ten minutes. It continues by itself {when}.";
         Network "network" Warn
             "The internet connection was lost"
             "It continues where it stopped once it is connected again."

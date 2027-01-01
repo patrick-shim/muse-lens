@@ -109,6 +109,7 @@ try {
     ['-p','muselens-postgres','--test','compact_discovery','--','--ignored'],
     ['-p','muselens-postgres','--test','app_settings','--','--ignored'],
     ['-p','muselens-postgres','--test','chosen','--','--ignored'],
+    ['-p','muselens-postgres','--test','rota','--','--ignored'],
     ['-p','muselens-postgres','--test','phones','--','--ignored'],
     ['-p','muselens-postgres','--test','computers','--','--ignored'],
     ['-p','muselens-postgres','--test','gallery','--','--ignored','--test-threads=1'],

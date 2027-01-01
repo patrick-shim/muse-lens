@@ -402,8 +402,8 @@ export const SITUATIONS: Record<Situation, Words> = {
     "youCan": "Nothing is wrong with this computer. The limits count for all computers together, so another profile does not change it."
   },
   "rest": {
-    "doing": "It continues by itself {when}.",
-    "title": "Taking a short rest",
+    "doing": "After 50 posts it rests for one to two hours, and after longer work for ten minutes. It continues by itself {when}.",
+    "title": "Taking a rest",
     "tone": "ok"
   },
   "restricted": {

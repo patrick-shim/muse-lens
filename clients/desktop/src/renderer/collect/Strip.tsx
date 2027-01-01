@@ -96,15 +96,15 @@ export function Strip({ view, told, onProfiles }: { view: AppView; told: boolean
   const gone = begun && run.profile ? { name: run.profile, ...(run.folder ? { folder: run.folder } : {}) } : undefined;
   const current: Choice | undefined = names.find((c) => c.name === present) ?? gone;
   const part = (looked ?? '').trim().toLowerCase();
-  const { chosen } = engine;
+  const { chosen, drawn } = engine;
   // A search is for any of them.
-  const some = chosen && !everyone && !part;
-  const { chosen: _, ...rest } = engine;
+  const some = (chosen ?? drawn) && !everyone && !part;
+  const { chosen: _, drawn: __, ...rest } = engine;
   const now = collectedNow({ ...view, engine: some ? engine : rest });
   const fits = (c: Choice) => !(begun && c.name === current?.name) && `${c.name} ${c.folder ?? ''}`.toLowerCase().includes(part);
   const done = now.done.filter(fits);
   const left = now.left.filter(fits);
-  const kind = chosen ? say('Chosen {at}/{all}', { at: count(chosen.at), all: count(chosen.all) }) : engine.selected === '' || engine.inTurn !== undefined ? say('All profiles') : say('One profile');
+  const kind = chosen ? say('Chosen {at}/{all}', { at: count(chosen.at), all: count(chosen.all) }) : drawn ? say('Drawn {at}/{all}', { at: count(drawn.at), all: count(drawn.names.length) }) : engine.selected === '' || engine.inTurn !== undefined ? say('All profiles') : say('One profile');
   const locked = engine.switching || run.step === 'stop' ? say('The current work is being put aside.') : undefined;
   // Work goes on here, or rests. Changing it is asked first.
   const holds = holding(run);
@@ -187,7 +187,7 @@ export function Strip({ view, told, onProfiles }: { view: AppView; told: boolean
       )}
       <div className="strip-rows">
         <Row title={say('Collected')} all={done.length} tone="done">
-          {done.length ? done.map((c) => item(c, some && chosen.missed.includes(c.name) ? say('Skipped') : c.lastCheck === undefined ? say('Done') : dayOf(c))) : nobody}
+          {done.length ? done.map((c) => item(c, some && chosen?.missed.includes(c.name) ? say('Skipped') : c.lastCheck === undefined ? say('Done') : dayOf(c))) : nobody}
         </Row>
         <Row title={say('To collect')} all={left.length} tone="left">
           {left.length ? left.map((c) => item(c, waiting(c))) : nobody}
@@ -214,7 +214,7 @@ export function Strip({ view, told, onProfiles }: { view: AppView; told: boolean
             onBlur={() => part || setLooked(undefined)}
           />
         )}
-        {chosen && (
+        {(chosen ?? drawn) && (
           <button aria-label={everyone ? say('Show only the chosen profiles') : say('Show all profiles')} onClick={() => setEveryone(!everyone)}>
             <Icon name={everyone ? 'check' : 'users'} /> <span>{everyone ? say('Only chosen') : say('Show all')}</span>
           </button>

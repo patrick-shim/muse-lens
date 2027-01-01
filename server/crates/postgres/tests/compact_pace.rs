@@ -160,6 +160,13 @@ impl<'a> Clock<'a> {
             .unwrap();
         then
     }
+    async fn goes_on(&self, seconds: i64) {
+        sqlx::query("UPDATE fixture_clock.ahead SET seconds=seconds+$1")
+            .bind(seconds)
+            .execute(self.0)
+            .await
+            .unwrap();
+    }
     async fn ends(self) {
         sqlx::raw_sql("DROP SCHEMA fixture_clock CASCADE")
             .execute(self.0)
@@ -550,10 +557,50 @@ async fn computers_share_one_pace() {
     clock.goes_on_until(13, 0).await;
     apart(&pool, &pace, computers).await;
     forget(&owner).await;
+    after_fifty(&pool, &clock).await;
+    forget(&owner).await;
     at_night(&pool, &clock).await;
     forget(&owner).await;
     clock.ends().await;
     pool.close().await;
+}
+
+/// After fifty posts a computer rests, also with a server that was started anew meanwhile, and only
+/// that one. Every place names the same time.
+async fn after_fifty(pool: &PgPool, clock: &Clock<'_>) {
+    let [mac, pc] = [Uuid::new_v4(), Uuid::new_v4()];
+    let library = LibraryRepository::new(pool.clone());
+    clock.goes_on_until(12, 0).await;
+    let asks = async |computer, wants| {
+        let pace = PaceRepository::new(pool.clone(), KEY.to_vec()).unwrap();
+        let request = ask("71000000030", wants);
+        pace.ask(computer, Uuid::new_v4(), &request).await.unwrap()
+    };
+    let (mut posts, mut rest) = (0, None);
+    while rest.is_none() {
+        let answer = asks(mac, "action").await;
+        posts += i64::from(answer.granted);
+        clock.goes_on(90).await;
+        rest = answer.wait.filter(|wait| wait.seconds.unwrap() > 600);
+    }
+    let rest = rest.unwrap();
+    let until = rest.until;
+    assert_eq!((posts, rest.reason), (50, WaitReason::Rest));
+    assert!((60 * 60..=120 * 60).contains(&rest.seconds.unwrap()));
+    for wants in ["action", "list", "nothing"] {
+        let wait = asks(mac, wants).await.wait.unwrap();
+        assert_eq!((wait.reason, &wait.until), (WaitReason::Rest, &until));
+    }
+    let told = library.speed(Some(mac)).await.unwrap();
+    assert_eq!((&told.posts_from, told.posts_limit), (&until, None));
+    let waiting = waiting_computers(pool).await.unwrap();
+    let (_, (wait, _)) = waiting.iter().find(|(id, _)| *id == mac).unwrap();
+    assert_eq!(wait.until, until.as_ref().map(|at| at.utc().timestamp()));
+
+    assert_ne!(library.speed(Some(pc)).await.unwrap().posts_from, until);
+    assert!(asks(pc, "list").await.granted);
+    clock.goes_on(rest.seconds.unwrap()).await;
+    assert!(asks(mac, "action").await.granted);
 }
 
 /// Whatever is stored, nothing but photos is allowed, and every answer says the same time: the one

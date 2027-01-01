@@ -12,6 +12,7 @@ mod password;
 mod phones;
 mod profiles;
 mod report;
+mod rota;
 pub mod routes;
 mod setup;
 mod speed;
@@ -76,6 +77,9 @@ enum Command {
     /// hold. No chosen hours, no daily limit and no rests, for all computers together. Nothing is
     /// collected from 22 to 9 o'clock. The next refusal ends it
     DevMode(speed::DevMode),
+    /// The profiles that the server draws for each computer, five at a time. Off: each app
+    /// collects as before
+    Rota(rota::Rota),
     /// Collecting hours between 9 and 22 o'clock, in the time zone of the server. They hold for
     /// all computers
     Hours(HoursChange),
@@ -202,6 +206,7 @@ async fn signed_in(server: &Server, command: Command, out: &Out) -> Done {
         Command::AppSettings(command) => app_settings::run(server, command, out).await,
         Command::Speed(command) => speed::run(server, command, out).await,
         Command::DevMode(command) => speed::dev_mode(server, command, out).await,
+        Command::Rota(command) => rota::run(server, command, out).await,
         Command::Hours(command) => speed::hours(server, command, out).await,
         Command::PhotoChoice(command) => speed::photo_choice(server, command, out).await,
         Command::Storage(command) => setup::storage(server, command, out).await,

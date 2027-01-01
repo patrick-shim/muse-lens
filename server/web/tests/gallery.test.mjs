@@ -87,7 +87,8 @@ test('views, folders and words narrow the list, and the address keeps them', asy
   await page.waitForURL(/q=RED/);
   await page.reload();
   await page.getByText('burgundy').first().waitFor();
-  for (const text of await tiles(page).locator('p').allInnerTexts()) assert.match(text, /burgundy/);
+  // Rows that are not drawn yet have a text all the same.
+  for (const text of await tiles(page).locator('p').allTextContents()) assert.match(text, /burgundy/);
   await page.getByPlaceholder('캡션에서 낱말 찾기').fill('nothing like this');
   await page.getByText('찾는 사진이 없습니다').waitFor();
 });

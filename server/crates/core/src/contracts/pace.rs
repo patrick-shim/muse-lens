@@ -23,7 +23,7 @@ pub enum Wanted {
 pub enum WaitReason {
     /// Enough actions for now.
     Limit,
-    /// Ten minutes after fifty minutes of work.
+    /// Ten minutes after fifty minutes of work, and of one computer one to two hours after fifty posts.
     Rest,
     /// Instagram asked to slow down.
     SlowDown,

@@ -140,6 +140,10 @@ function chosenNote({ run, engine: { chosen, choices } }: AppView) {
   return choices.length ? say('{left} of the {all} chosen profiles are left. ', { all: count(all), left: count(all - at + 1) }) : undefined;
 }
 
+/** Where the present profile stands among those that the server drew. */
+const drawnNote = ({ engine: { drawn } }: AppView) =>
+  drawn && say('Number {at} of the {all} profiles drawn for this computer. After up to 50 posts the next one has its turn.', { at: count(drawn.at), all: count(drawn.names.length) });
+
 /** The profile that went to the end of the chosen, while another one is collected. */
 const laterNote = ({ engine: { chosen } }: AppView) =>
   chosen?.later && say('Posts collected from {name}: {posts}. The {left} that are left are collected at its next turn.', { name: chosen.later.name, posts: count(chosen.later.posts), left: count(chosen.later.left) });
@@ -156,6 +160,7 @@ function lead(view: AppView, now: number, pause: Pause | undefined, choice: Choi
     return lines(
       ['text', chosenNote(view)],
       ['text', laterNote(view)],
+      ['text', drawnNote(view)],
       ['text', engine.inTurn !== undefined && turnNote(engine.inTurn)],
       ['text', far],
       pause ? ['resting', goesOn(pause.situation, pause.until, now)] : ['now', run.restsUntil !== undefined && run.restsUntil > now && run.step !== 'stop' ? say('Checking how much of the rest is left') : DOING[run.step ?? 'prepare'].words],

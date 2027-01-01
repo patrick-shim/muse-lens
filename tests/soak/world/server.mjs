@@ -197,6 +197,11 @@ export async function startServer({ folder, name, image, port, profiles, muselen
         [['pace', '{actions}'], ['pace_together', '{pace,actions}']].map(([category, at]) =>
           `UPDATE library.settings SET document=jsonb_set(document, '${at}', (document#>'${at}') || jsonb_build_array(jsonb_build_array(extract(epoch FROM clock_timestamp())::bigint - ${hours * 3600}, ${posts}))) WHERE category='${category}' AND active`).join(';'));
     },
+    /** As if each computer that asked before had opened so many posts since its last long rest. */
+    async sinceTheRest(posts) {
+      await docker('exec', name, 'psql', '-XqAt', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'muselens_db', '-c',
+        `UPDATE library.settings SET document=jsonb_set(document, '{slices}', (SELECT jsonb_object_agg(id, jsonb_build_object('opened', ${posts}, 'last', extract(epoch FROM clock_timestamp())::bigint, 'until', null)) FROM jsonb_object_keys(document#>'{pace,computers}') id)) WHERE category='pace_together' AND active`);
+    },
     /** As if the only lists that the login read lately were so many, so many hours ago. */
     async listsRead(lists, hours) {
       const at = `(extract(epoch FROM clock_timestamp())::bigint - ${hours * 3600})`;

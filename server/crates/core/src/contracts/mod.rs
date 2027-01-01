@@ -26,6 +26,7 @@ pub mod pace;
 pub mod password;
 pub mod phones;
 pub mod records_check;
+pub mod rota;
 mod rules;
 pub mod updates;
 pub mod web;

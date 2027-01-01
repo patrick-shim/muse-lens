@@ -48,7 +48,16 @@ function certificate(folder) {
   return { key: readFileSync(at('leaf.key')), cert: readFileSync(at('leaf.crt')) };
 }
 
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+/** The code of a post as the platform gives it: it tells when the post was made. */
+function codeOf(time, number) {
+  const id = (BigInt(Math.floor(time) - 1_314_220_021_721) << 23n) | BigInt(number);
+  return Array.from({ length: 11 }, (_, at) => LETTERS[Number((id >> BigInt(6 * (10 - at))) & 63n)]).join('');
+}
+
 export class Instagram {
+  /** The codes of new posts tell when they were made, as real ones do. */
+  datedCodes = false;
   /** By name: the posts of an account, newest first. */
   accounts = new Map();
   /** What was asked, in order: { at, host, path }. */
@@ -119,7 +128,7 @@ export class Instagram {
     const posts = this.accounts.get(account) ?? [];
     this.accounts.set(account, posts);
     const number = (this.#published += 1);
-    const code = `S${createHash('sha256').update(`${account}/${number}`).digest('base64url').replace(/[-_]/g, 'x').slice(0, 10)}`;
+    const code = this.datedCodes ? codeOf(time, number) : `S${createHash('sha256').update(`${account}/${number}`).digest('base64url').replace(/[-_]/g, 'x').slice(0, 10)}`;
     const post = { code, time: new Date(time).toISOString(), caption: `글 ${number}`, photos: kinds.map((kind, slide) => ({ id: `${code}_${slide + 1}`, kind })) };
     for (const { id, kind } of post.photos) this.#photos.set(id, kind);
     posts.unshift(post);
@@ -229,7 +238,7 @@ export class Instagram {
       if (at && (place !== at || !host.startsWith(on))) return send(302, { location: `https://${on}${at}` });
       return send(200, { 'content-type': 'text/html; charset=utf-8' }, question(QUESTIONS[this.asks]));
     }
-    if (place !== '/accounts/login/' && !/^\/([\w.]+\/)?(p\/\w+\/?)?$/.test(place)) return send(404);
+    if (place !== '/accounts/login/' && !/^\/([\w.]+\/)?(p\/[\w-]+\/?)?$/.test(place)) return send(404);
     const [moved] = [...this.elsewhere].filter((code) => place.includes(`/p/${code}`));
     if (moved) return send(302, { location: `/${[...this.accounts].find(([, posts]) => posts.some((post) => post.code === moved))[0]}/` });
     const led = [...this.leads].find(([code]) => place.includes(`/p/${code}`))?.[1];
@@ -248,7 +257,7 @@ export class Instagram {
     let shown = this.redesigned ? page.replaceAll('article', 'section').replaceAll('<time ', '<span ') : page;
     if (after) shown = shown.replace(/<nav>.*?<\/nav>/, '').replace("route(true)});route();", `route(true)});setTimeout(route,${after});`);
     // As the real one: the page comes with the photos of its own post, for whoever reads them there.
-    const code = /\/p\/(\w+)/.exec(place)?.[1];
+    const code = /\/p\/([\w-]+)/.exec(place)?.[1];
     const own = Object.values(data).flatMap(({ posts }) => posts).find((post) => post.code === code);
     const media = own && { require: [['ScheduledServerJS', 'handle', null, [{ data: { xdt_api__v1__media__shortcode__web_info: { items: [{ code, carousel_media: own.photos }] } } }]]] };
     send(200, { 'content-type': 'text/html; charset=utf-8', ...cookies }, shown.replace('/*DATA*/{}', () => JSON.stringify(data)).replace('/*SHOWS*/12', String(this.shows))
