@@ -382,13 +382,14 @@ impl Harness {
         (reply.json(), key, request)
     }
     /// The whole list of the profile, unless the server still has it from the run before.
+    /// A code that begins with `PINNED` is of a post in a pinned place.
     pub async fn discover(&self, client: &Client, claim: &Value, codes: &[&str]) -> Value {
         let Some(scan) = whole_list(claim) else {
             return Value::Null;
         };
         let mut body = lease(claim);
         body["scan"] = scan;
-        body["posts"]=json!(codes.iter().enumerate().map(|(index,code)|json!({"shortcode":code,"canonical_url":format!("https://www.instagram.com/p/{code}/"),"position":index+1,"pin_state":"unpinned","membership_state":"verified"})).collect::<Vec<_>>());
+        body["posts"]=json!(codes.iter().enumerate().map(|(index,code)|json!({"shortcode":code,"canonical_url":format!("https://www.instagram.com/p/{code}/"),"position":index+1,"pin_state":if code.starts_with("PINNED") {"pinned"} else {"unpinned"},"membership_state":"verified"})).collect::<Vec<_>>());
         let reply = self
             .api(
                 "POST",

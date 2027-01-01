@@ -1,7 +1,7 @@
 //! A post of somebody else is thrown away once, and what is stored of it stays.
 use super::*;
 
-const OTHERS: [&str; 3] = ["THEIRS", "THEIRS1", "THEIRS2"];
+const OTHERS: [&str; 4] = ["PINNED_THEIRS", "THEIRS", "THEIRS1", "THEIRS2"];
 
 impl Nas {
     /// The app read for certain that the post has another author.
@@ -23,7 +23,7 @@ impl Nas {
 }
 
 pub(super) async fn a_post_of_somebody_else_is_never_opened_again(nas: &mut Nas) {
-    // Of one nothing is known. One is finished and lost its photo. One stops in the middle.
+    // Of two nothing is known, and one of them is pinned. One is finished and lost its photo. One stops in the middle.
     let photos = [1, 2].map(|blue| png([48, 0, blue, 255]));
     nas.collect(&[("THEIRS1", &photos[0])]).await;
     std::fs::remove_file(nas.h.file(&nas.path_of("THEIRS1").await)).unwrap();
@@ -34,6 +34,7 @@ pub(super) async fn a_post_of_somebody_else_is_never_opened_again(nas: &mut Nas)
         work.iter().map(String::as_str).collect::<BTreeSet<_>>(),
         BTreeSet::from(OTHERS)
     );
+    nas.is_thrown_away(&job, "PINNED_THEIRS").await;
     nas.is_thrown_away(&job, "THEIRS").await;
     nas.is_thrown_away(&job, "THEIRS1").await;
     nas.h.inspect(&nas.client, &job.claim, "THEIRS2").await;
