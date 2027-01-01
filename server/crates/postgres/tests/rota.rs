@@ -6,9 +6,9 @@ use muselens_core::{
     collection::{chosen::ChosenStore, rota::RotaStore},
     contracts::{
         Validate,
-        chosen::{ChosenChange, Every},
+        chosen::{ChosenChange, ChosenNow, Every},
         pace::PaceAskRequest,
-        rota::{RotaAfter, RotaAsk, RotaBecame, RotaNext, RotaState},
+        rota::{RotaAfter, RotaAsk, RotaBecame, RotaNext, RotaOpen, RotaState, RotaWhy},
     },
     services::control::Pace,
 };
@@ -101,37 +101,62 @@ impl World {
         apart(&state);
         state
     }
-    /// A job of this profile: one that ended just now, or one that `began` at a computer and
-    /// is not over.
-    async fn job(&self, profile: i64, began: Option<Uuid>) -> Uuid {
-        let state = if began.is_some() {
-            "queued"
-        } else {
-            "succeeded"
-        };
+    /// A job of this profile in this state. `run`: the computer that worked on it last, and
+    /// how many seconds ago. It began then.
+    async fn job(&self, profile: i64, state: &str, run: Option<(Uuid, f64)>) -> Uuid {
+        self.job_of(profile, state, run, None).await
+    }
+    async fn job_of(
+        &self,
+        profile: i64,
+        state: &str,
+        run: Option<(Uuid, f64)>,
+        campaign: Option<Uuid>,
+    ) -> Uuid {
         let job: Uuid = sqlx::query_scalar(JOB)
             .bind(profile)
             .bind(self.config)
             .bind(state)
+            .bind(campaign)
+            .bind(run.map(|(_, ago)| ago))
             .fetch_one(&self.owner)
             .await
             .unwrap();
-        if let Some(computer) = began {
+        if let Some((computer, ago)) = run {
             sqlx::query(RUN)
                 .bind(job)
                 .bind(computer)
+                .bind(ago)
                 .execute(&self.owner)
                 .await
                 .unwrap();
         }
         job
     }
-    /// Ends the turn of this computer as a job of its profile does. Gives back the next one.
+    /// What this computer asked for: a run of all profiles, or of this one alone.
+    async fn campaign(&self, computer: Uuid, alone: Option<&str>) -> Uuid {
+        let campaign = sqlx::query_scalar(CAMPAIGN)
+            .bind(computer)
+            .bind(alone)
+            .bind(self.config)
+            .fetch_one(&self.owner);
+        campaign.await.unwrap()
+    }
+    /// As a claim by name ends work that was left (jobs_07.sql).
+    async fn cancel(&self, job: Uuid) {
+        let sql = include_str!("../sql/compact/jobs/jobs_07.sql");
+        let done = sqlx::query(sql).bind(vec![job]).execute(&self.owner).await;
+        assert_eq!(done.unwrap().rows_affected(), 1);
+    }
+    /// Ends the turn of this computer as a job of its profile does that it worked on. Gives back
+    /// the next one.
     async fn done(&self, computer: Uuid) -> RotaNext {
         let before = at(&self.next(computer).await);
-        self.job(before.0, None).await;
+        self.job(before.0, "succeeded", Some((computer, 0.0))).await;
         let next = self.next(computer).await;
         assert_ne!(at(&next), before);
+        assert!(at(&next).1 > before.1);
+        assert_eq!(next.ended, Some(RotaWhy::Job));
         next
     }
     /// Sets a time of the stored record back by so many days.
@@ -185,6 +210,7 @@ async fn the_server_draws_five_profiles_for_each_computer() {
     // It is off until the owner turns it on, and nothing is kept until then.
     let off = world.next(mac).await;
     assert!(!off.on && off.turn.is_none() && off.five.is_empty());
+    assert_eq!((off.again_at, off.ended, off.open), (None, None, None));
     let kept: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM library.settings WHERE category='chosen' AND name='rota'",
     )
@@ -220,13 +246,19 @@ async fn the_server_draws_five_profiles_for_each_computer() {
     for (computer, before) in [mac, pc, third].into_iter().zip(&first) {
         let again = restarted.next(computer).await;
         assert_eq!((&again.turn, &again.five), (&before.turn, &before.five));
-        assert_eq!(at(&again).1, 1);
+        assert_eq!((again.ended, again.again_at), (None, None));
     }
     restarted.pool.close().await;
+    // The turns are counted over all computers.
+    let numbers: BTreeSet<u64> = first.iter().map(|one| at(one).1).collect();
+    assert_eq!(numbers, BTreeSet::from([1, 2, 3]));
 
     turns_end(&world, mac, pc, &first).await;
     computers_go_and_come(&world, [mac, pc, third], &first, free).await;
+    only_its_own_work_ends_a_turn(&world, mac).await;
+    beside_the_picks_of_the_owners(&world, mac, pc).await;
     beside_the_old_ways(&world, mac, pc).await;
+    a_record_that_cannot_be_read(&world, mac).await;
 
     // Leave the database as the other suites expect it.
     world
@@ -251,10 +283,10 @@ async fn the_server_draws_five_profiles_for_each_computer() {
 
 /// A turn is over after a job, the long rest, or what the app tells. Nothing else ends it.
 async fn turns_end(world: &World, mac: Uuid, pc: Uuid, first: &[RotaNext; 3]) {
-    // A job of the profile ended, whoever did it: the next of the five.
+    // A job of the profile ended that this computer worked on: the next of the five.
     let (profile, _) = at(&first[0]);
     let second = world.done(mac).await;
-    assert_eq!(at(&second).1, 2);
+    assert_eq!(at(&second).1, 4);
     assert_eq!(ids(&second), ids(&first[0]));
     assert!(second.five.iter().all(|one| one.had == (one.id == profile)));
     assert_eq!(world.next(mac).await.turn, second.turn);
@@ -265,8 +297,15 @@ async fn turns_end(world: &World, mac: Uuid, pc: Uuid, first: &[RotaNext; 3]) {
     pace.ask(mac, Uuid::new_v4(), &ask).await.unwrap();
     world.run(REST, mac.to_string()).await;
     let third_turn = world.next(mac).await;
-    assert_eq!(at(&third_turn).1, 3);
+    assert_eq!(at(&third_turn).1, 5);
     assert_ne!(at(&third_turn).0, at(&second).0);
+    assert_eq!(third_turn.ended, Some(RotaWhy::Rest));
+    assert!(
+        third_turn
+            .rests_until
+            .is_some_and(|until| until > third_turn.now)
+    );
+    assert_eq!(world.next(pc).await.rests_until, None);
     for _ in 0..2 {
         assert_eq!(world.next(mac).await.turn, third_turn.turn);
     }
@@ -277,24 +316,26 @@ async fn turns_end(world: &World, mac: Uuid, pc: Uuid, first: &[RotaNext; 3]) {
 
     // What only the app knows it says with the number of the turn. Another number says nothing.
     let told = async |ask: RotaAsk| world.store().next(mac, &ask).await.unwrap();
-    for number in [2, 4] {
+    for number in [4, 6] {
         let same = told(after(number, RotaBecame::Unavailable)).await;
         assert_eq!(same.turn, third_turn.turn);
     }
-    let fourth = told(after(3, RotaBecame::Unavailable)).await;
-    assert_eq!(at(&fourth).1, 4);
+    let fourth = told(after(5, RotaBecame::Unavailable)).await;
+    assert_eq!(at(&fourth).1, 6);
+    assert_eq!(fourth.ended, Some(RotaWhy::Unavailable));
     assert_eq!(
-        told(after(3, RotaBecame::Unavailable)).await.turn,
+        told(after(5, RotaBecame::Unavailable)).await.turn,
         fourth.turn
     );
     // A wait for lists puts it behind the only other one that is left.
-    let fifth = told(after(4, RotaBecame::Lists)).await;
-    assert_eq!(at(&fifth).1, 5);
+    let fifth = told(after(6, RotaBecame::Lists)).await;
+    assert_eq!(at(&fifth).1, 7);
+    assert_eq!(fifth.ended, Some(RotaWhy::Lists));
     assert_eq!(ids(&fifth).last(), Some(&at(&fourth).0));
     assert!(fifth.five.iter().filter(|one| !one.had).count() == 2);
-    assert_eq!(told(after(4, RotaBecame::Lists)).await.turn, fifth.turn);
+    assert_eq!(told(after(6, RotaBecame::Lists)).await.turn, fifth.turn);
     // That one waits for lists too, and the turn stays where it is.
-    assert_eq!(told(after(5, RotaBecame::Lists)).await.turn, fifth.turn);
+    assert_eq!(told(after(7, RotaBecame::Lists)).await.turn, fifth.turn);
 }
 
 /// Work that was begun elsewhere, a computer that is silent and comes back, profiles that go,
@@ -308,16 +349,17 @@ async fn computers_go_and_come(
     let [mac, pc, third] = computers;
     // The profile that nobody has was begun at the PC, so the Mac does not get it: it takes from
     // its last five, as the others are at the other computers.
-    world.job(free, Some(pc)).await;
+    world.job(free, "queued", Some((pc, 0.0))).await;
     world.done(mac).await;
     let next = world.done(mac).await;
-    assert_eq!(at(&next).1, 7);
     assert!(!ids(&next).contains(&free));
     assert!(ids(&next).iter().all(|id| ids(&first[0]).contains(id)));
-    // The PC was not heard of for four days. What it began is free, and the next five are new.
+    // The app of the PC is open, so it is heard of, but it has not worked on that for four
+    // days. It still asks, so what it began stays with it.
     world
         .run(
-            "UPDATE library.clients SET last_seen_at=clock_timestamp()-interval '4 days' WHERE id=$1",
+            "UPDATE library.job_runs SET started_at=clock_timestamp()-interval '4 days',
+              last_heartbeat_at=clock_timestamp()-interval '4 days' WHERE agent_id=$1",
             pc,
         )
         .await;
@@ -325,11 +367,11 @@ async fn computers_go_and_come(
     for _ in 0..ids(&next).len() {
         next = world.done(mac).await;
     }
-    assert!(ids(&next).contains(&free), "{next:?}");
+    assert!(!ids(&next).contains(&free), "{next:?}");
     let state = world.state().await;
     assert!(state.computers.iter().all(|one| !one.silent));
 
-    // It did not ask for four days either: its five are free for the others.
+    // It did not ask for four days either: that work and its five are free for the others.
     world
         .ago(&["computers".into(), pc.to_string(), "asked".into()], 4)
         .await;
@@ -347,16 +389,11 @@ async fn computers_go_and_come(
         for _ in 0..ids(&next).len() {
             next = world.done(mac).await;
         }
-        taken.extend(ids(&next).into_iter().filter(|id| before.contains(id)));
+        let new = |id: &i64| before.contains(id) || *id == free;
+        taken.extend(ids(&next).into_iter().filter(new));
     }
-    assert!(!taken.is_empty());
+    assert!(taken.contains(&free) && taken.len() > 1, "{taken:?}");
     // It comes back and asks: what the Mac has now it does not take back.
-    world
-        .run(
-            "UPDATE library.clients SET last_seen_at=clock_timestamp() WHERE id=$1",
-            pc,
-        )
-        .await;
     let back = world.next(pc).await;
     assert!(back.turn.is_some());
     let mine = ids(&world.next(mac).await);
@@ -382,8 +419,11 @@ async fn computers_go_and_come(
         .await;
     let without = world.next(pc).await;
     assert!(!ids(&without).contains(&current) && !ids(&without).contains(&waits));
+    assert_eq!(without.ended, Some(RotaWhy::Away));
     if let Some(turn) = &without.turn {
-        assert_eq!(turn.number, number + 1);
+        assert!(turn.number > number);
+    } else {
+        assert!(without.again_at.is_some_and(|again| again > without.now));
     }
     world
         .run(
@@ -404,6 +444,171 @@ async fn computers_go_and_come(
     assert_eq!(gone.unwrap_err().kind, ErrorKind::NotFound);
 }
 
+/// A job that ended says nothing of a turn unless this computer worked on it within the turn.
+async fn only_its_own_work_ends_a_turn(world: &World, mac: Uuid) {
+    let owner = &world.owner;
+    let old = computer(owner, "Rota Old").await;
+    let (profile, number) = at(&world.next(mac).await);
+    let same = async |what: &str| {
+        let now = world.next(mac).await;
+        assert_eq!(at(&now), (profile, number), "{what}");
+        now
+    };
+    // An app of before asks for a run of all, and the claim leaves out what is drawn: its job
+    // of this profile, which never began, is cancelled.
+    let all = world.campaign(old, None).await;
+    let waiting = world.job_of(profile, "queued", None, Some(all)).await;
+    assert_eq!(same("a job that never began").await.open, None);
+    let left: Vec<Uuid> = sqlx::query_scalar(include_str!("../sql/compact/jobs/leave_chosen.sql"))
+        .bind(all)
+        .bind(vec![profile])
+        .fetch_all(owner)
+        .await
+        .unwrap();
+    assert_eq!(left, vec![waiting]);
+    same("a job that never began and was cancelled").await;
+    // Another computer worked on it just now and was removed. A claim by name takes that over.
+    let gone = computer(owner, "Rota Gone").await;
+    let removed =
+        "UPDATE library.clients SET enabled=false,revoked_at=clock_timestamp() WHERE id=$1";
+    world.run(removed, gone).await;
+    let begun = world.job(profile, "queued", Some((gone, 0.0))).await;
+    same("work of a computer that is gone").await;
+    world.cancel(begun).await;
+    same("work of another computer that was cancelled").await;
+    // What this computer began in a turn of before, and left.
+    let left = world.job(profile, "queued", Some((mac, 3_600.0))).await;
+    same("its own work of before").await;
+    world.cancel(left).await;
+    same("its own work of before that was cancelled").await;
+    // It works on the profile now. The answer names that work, so that the app goes on with it.
+    let alone = world.campaign(mac, Some("sample.account")).await;
+    let begun = world
+        .job_of(profile, "queued", Some((mac, 0.0)), Some(alone))
+        .await;
+    let open = RotaOpen {
+        campaign: alone,
+        job: begun,
+    };
+    assert_eq!(same("its own work").await.open, Some(open));
+    // An app of before begins anew all the same: the job that it leaves says nothing while
+    // the new one is there.
+    world.cancel(begun).await;
+    let anew = world.campaign(mac, Some("sample.account")).await;
+    let again = world.job_of(profile, "queued", None, Some(anew)).await;
+    let open = RotaOpen {
+        campaign: anew,
+        job: again,
+    };
+    assert_eq!(same("begun anew").await.open, Some(open));
+    // The owner ends that too, and nothing comes after it: the turn is over, as this computer
+    // worked on the profile in it.
+    world.cancel(again).await;
+    let next = world.next(mac).await;
+    assert_ne!(at(&next).0, profile);
+    assert_eq!((next.ended, &next.open), (Some(RotaWhy::Job), &None));
+
+    // A job that was running when the turn began, and that ends as it should, ends the turn.
+    let (profile, number) = at(&next);
+    let running = world.job(profile, "running", Some((mac, 3_600.0))).await;
+    assert_eq!(at(&world.next(mac).await), (profile, number));
+    world
+        .run(
+            "UPDATE library.job_runs SET last_heartbeat_at=clock_timestamp() WHERE job_id=$1",
+            running,
+        )
+        .await;
+    assert_eq!(at(&world.next(mac).await), (profile, number));
+    world
+        .run(
+            "UPDATE library.jobs SET state='succeeded',finished_at=clock_timestamp() WHERE id=$1",
+            running,
+        )
+        .await;
+    let next = world.next(mac).await;
+    assert_ne!(at(&next).0, profile);
+    assert_eq!(next.ended, Some(RotaWhy::Job));
+    world.run(removed, old).await;
+}
+
+/// The owner of a computer picks profiles there himself. He is told what is drawn for another
+/// computer, and what he picked is not drawn for another.
+async fn beside_the_picks_of_the_owners(world: &World, mac: Uuid, pc: Uuid) {
+    let chosen = ChosenRepository::new(world.pool.clone());
+    let mine = world.next(mac).await;
+    let (profile, _) = at(&mine);
+    let begin = |profiles: Vec<i64>, begin| ChosenNow { profiles, begin };
+    let told = chosen.picked(pc, &begin(vec![profile], true)).await;
+    let told = told.unwrap();
+    assert_eq!(told.elsewhere.len(), 1);
+    let there = &told.elsewhere[0];
+    assert_eq!((there.id, &*there.computer), (profile, "Rota Mac"));
+    assert!(there.drawn && !there.own && there.set.is_none());
+    assert!(chosen.chosen(Some(mac)).await.unwrap().picked.is_empty());
+    // Its own are its own.
+    let own = chosen.picked(mac, &begin(vec![profile], true)).await;
+    assert!(own.unwrap().elsewhere.is_empty());
+    chosen.picked(mac, &begin(vec![], false)).await.unwrap();
+    // He begins it all the same: that counts, and the turn of the other computer stays.
+    let lonely: i64 = sqlx::query_scalar(ANOTHER)
+        .bind("rota.18")
+        .fetch_one(&world.owner)
+        .await
+        .unwrap();
+    let both = chosen
+        .picked(pc, &begin(vec![profile, lonely], false))
+        .await;
+    assert!(both.unwrap().elsewhere.is_empty());
+    assert_eq!(world.next(mac).await.turn, mine.turn);
+    // The other one that he picked there waited longest of all, and is not drawn all the same.
+    let mut next = mine;
+    for _ in 0..2 {
+        for _ in 0..ids(&next).len() {
+            next = world.done(mac).await;
+        }
+        assert!(!ids(&next).contains(&lonely), "{next:?}");
+    }
+    chosen.picked(pc, &begin(vec![], false)).await.unwrap();
+    world
+        .run(
+            "UPDATE library.profiles SET enabled=false WHERE id=$1",
+            lonely,
+        )
+        .await;
+}
+
+/// What is stored cannot be read. The sets and the claims go on as if it were off, and the owner
+/// is told.
+async fn a_record_that_cannot_be_read(world: &World, mac: Uuid) {
+    let owner = &world.owner;
+    let chosen = ChosenRepository::new(world.pool.clone());
+    // It is off here. A question takes none of the locks then.
+    let mut held = owner.begin().await.unwrap();
+    let locks = "SELECT pg_advisory_xact_lock(1144711904),
+      pg_advisory_xact_lock(hashtextextended('muselens.chosen',0))";
+    sqlx::query(locks).execute(&mut *held).await.unwrap();
+    let asked = tokio::time::timeout(std::time::Duration::from_secs(5), world.next(mac));
+    assert!(!asked.await.expect("a question waits while it is off").on);
+    held.rollback().await.unwrap();
+
+    world
+        .run(
+            "UPDATE library.settings SET document=$1::jsonb WHERE category='chosen' AND name='rota'",
+            r#"{"on":true,"computers":[]}"#,
+        )
+        .await;
+    assert!(chosen.late().await.is_ok());
+    assert!(chosen.chosen(Some(mac)).await.is_ok());
+    let asked = world.next(mac).await;
+    assert!(!asked.on && asked.turn.is_none());
+    let state = world.store().state().await.unwrap();
+    assert!(state.unreadable && !state.on && state.computers.is_empty());
+    // Turning it on or off begins anew.
+    let anew = world.store().switch(false, "owner").await.unwrap();
+    assert!(!anew.unreadable && !anew.on);
+    assert!(!world.store().state().await.unwrap().unreadable);
+}
+
 /// Many questions at once, and the sets and the switch beside it.
 async fn beside_the_old_ways(world: &World, mac: Uuid, pc: Uuid) {
     let owner = &world.owner;
@@ -413,13 +618,14 @@ async fn beside_the_old_ways(world: &World, mac: Uuid, pc: Uuid) {
         let mut before = Vec::new();
         for computer in [mac, pc, fourth] {
             let (profile, number) = at(&world.next(computer).await);
-            world.job(profile, None).await;
+            world.job(profile, "succeeded", Some((computer, 0.0))).await;
             before.push(number);
         }
         let asked = tokio::join!(world.next(mac), world.next(pc), world.next(fourth));
         let after = [asked.0, asked.1, asked.2].map(|answer| at(&answer).1);
-        let next: Vec<u64> = before.iter().map(|number| number + 1).collect();
-        assert_eq!(after.to_vec(), next);
+        let most = *before.iter().max().unwrap();
+        assert!(after.iter().all(|number| *number > most), "{after:?}");
+        assert_eq!(BTreeSet::from(after).len(), 3);
         world.state().await;
     }
     let state = world.state().await;
@@ -427,7 +633,11 @@ async fn beside_the_old_ways(world: &World, mac: Uuid, pc: Uuid) {
 
     // While the server draws, the sets of the computers stay and do not begin.
     let chosen = ChosenRepository::new(world.pool.clone());
-    let lonely: i64 = sqlx::query_scalar(ANOTHER).fetch_one(owner).await.unwrap();
+    let lonely: i64 = sqlx::query_scalar(ANOTHER)
+        .bind("rota.17")
+        .fetch_one(owner)
+        .await
+        .unwrap();
     let set = ChosenChange {
         profiles: vec![lonely],
         every: Every::Week,
@@ -436,7 +646,9 @@ async fn beside_the_old_ways(world: &World, mac: Uuid, pc: Uuid) {
         computer: None,
         was: None,
     };
-    let own = chosen.choose(mac, &set).await.unwrap().own.unwrap();
+    let answer = chosen.choose(mac, &set).await.unwrap();
+    assert!(answer.drawn && chosen.chosen(None).await.unwrap().drawn);
+    let own = answer.own.unwrap();
     assert!(!own.due && !own.late && !own.profiles[0].left);
     assert_eq!(chosen.late().await.unwrap(), None);
 
@@ -444,7 +656,9 @@ async fn beside_the_old_ways(world: &World, mac: Uuid, pc: Uuid) {
     let off = world.store().switch(false, "owner").await.unwrap();
     assert!(!off.on && off.computers.len() == 3);
     assert!(!world.next(mac).await.on);
-    let own = chosen.chosen(Some(mac)).await.unwrap().own.unwrap();
+    let answer = chosen.chosen(Some(mac)).await.unwrap();
+    assert!(!answer.drawn);
+    let own = answer.own.unwrap();
     assert!(own.due && !own.late);
     let kept = world.store().switch(true, "owner").await.unwrap();
     let fives = |state: &RotaState| -> Vec<Vec<i64>> {
@@ -476,22 +690,31 @@ const CONFIG: &str =
 /// It comes later, and nobody ever collected from it.
 const ANOTHER: &str =
     "INSERT INTO library.profiles(username,download_folder_name,enabled,created_at,updated_at)
- VALUES('rota.17','rota.17',true,now()::text,now()::text) RETURNING id::bigint";
-/// A collection from this profile in this state, which began just now.
-const JOB: &str = "INSERT INTO library.jobs(id,profile_id,job_type,config_revision_id,storage_location_key,profile_snapshot,
-  config_overrides_snapshot,execution_contract,state,priority,not_before,requested_by,cancel_requested,created_at,started_at,finished_at)
- VALUES(gen_random_uuid(),$1,'sync',$2,'compact_fixture','{}','{}','fixture',$3,0,
-  clock_timestamp(),'fixture',false,clock_timestamp(),clock_timestamp(),
+ VALUES($1,$1,true,now()::text,now()::text) RETURNING id::bigint";
+/// What a computer asked for: all profiles, or the one of this name.
+const CAMPAIGN: &str =
+    "INSERT INTO library.campaigns(id,agent_id,profile_username,config_revision_id,
+  storage_location_key,state,profile_count,created_at)
+ VALUES(gen_random_uuid(),$1,$2,$3,'compact_fixture','open',1,clock_timestamp()) RETURNING id";
+/// A collection from this profile in this state. With $5 it began so many seconds ago.
+const JOB: &str = "INSERT INTO library.jobs(id,campaign_id,campaign_position,profile_id,job_type,config_revision_id,
+  storage_location_key,profile_snapshot,config_overrides_snapshot,execution_contract,state,priority,not_before,
+  requested_by,cancel_requested,created_at,started_at,finished_at)
+ VALUES(gen_random_uuid(),$4,CASE WHEN $4::uuid IS NOT NULL THEN 1 END,$1,'sync',$2,'compact_fixture','{}','{}',
+  'fixture',$3,0,clock_timestamp(),'fixture',false,clock_timestamp(),
+  clock_timestamp()-make_interval(secs=>$5::float8),
   CASE WHEN $3='succeeded' THEN clock_timestamp() END) RETURNING id";
-/// The computer that worked on it and let it go.
+/// The computer that worked on it so many seconds ago, and let it go.
 const RUN: &str = "INSERT INTO library.job_runs(id,job_id,attempt_number,agent_id,browser_name,resolved_config,
   resolved_config_sha256,storage_snapshot,state,fence_generation,lease_token_sha256,lease_expires_at,progress,
   started_at,last_heartbeat_at,finished_at,browser_slot)
  VALUES(gen_random_uuid(),$1,1,$2,'chrome','{}','x','{}','released',1,decode(repeat('00',32),'hex'),
-  clock_timestamp(),'{}',clock_timestamp(),clock_timestamp(),clock_timestamp(),1)";
+  clock_timestamp(),'{}',clock_timestamp()-make_interval(secs=>$3::float8),
+  clock_timestamp()-make_interval(secs=>$3::float8),clock_timestamp(),1)";
 /// The fiftieth post of this computer was allowed just now, as the pace writes it.
 const REST: &str = "UPDATE library.settings SET document=jsonb_set(document,'{slices}',
   coalesce(document->'slices','{}')||jsonb_build_object($1::text,jsonb_build_object('opened',50,
    'last',floor(extract(epoch FROM clock_timestamp()))::bigint,
+   'rested',floor(extract(epoch FROM clock_timestamp()))::bigint,
    'until',floor(extract(epoch FROM clock_timestamp()))::bigint+5000)))
  WHERE category='pace_together' AND name='all'";

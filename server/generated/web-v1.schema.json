@@ -1117,6 +1117,10 @@
           "description": "`ChosenChange.computer` and `ChosenChange.was` are known here. An earlier server refuses them.",
           "type": "boolean"
         },
+        "drawn": {
+          "description": "The server draws the profiles for the computers now, so an app asks it for its next\none. The sets stay as they are and none begins meanwhile.",
+          "type": "boolean"
+        },
         "elsewhere": {
           "description": "Those of a change that are in another set, or that another computer collects from now. They\nstay there, and the others of the change count. With `ChosenNow.begin` nothing counts then.",
           "items": {
@@ -1274,6 +1278,10 @@
         "computer": {
           "description": "The name of the computer that has it.",
           "type": "string"
+        },
+        "drawn": {
+          "description": "The server drew it for that computer, which collects from it by turns.",
+          "type": "boolean"
         },
         "id": {
           "format": "int64",
@@ -5103,8 +5111,7 @@
       "type": "object"
     },
     "RotaAfter": {
-      "additionalProperties": false,
-      "description": "Of which turn the app tells something.",
+      "description": "Of which turn the app tells something. A later app may say more, which this server passes over.",
       "properties": {
         "became": {
           "$ref": "#/$defs/RotaBecame"
@@ -5123,7 +5130,6 @@
       "type": "object"
     },
     "RotaAsk": {
-      "additionalProperties": false,
       "description": "`POST /api/v1/rota/next`: what this computer collects from now. That a job ended or the long\nrest began the server knows by itself, so an app says only what the server cannot know.",
       "properties": {
         "after": {
@@ -5223,6 +5229,25 @@
     "RotaNext": {
       "description": "The answer to `POST /api/v1/rota/next`.",
       "properties": {
+        "again_at": {
+          "description": "Without a turn: when to ask again.",
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ended": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RotaWhy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the turn before this one ended. The same with every answer until the next one ends."
+        },
         "five": {
           "default": [],
           "description": "The profiles of this computer, in the order of their turns.",
@@ -5240,6 +5265,24 @@
           "description": "Off: the server draws nothing, and the app collects as before.",
           "type": "boolean"
         },
+        "open": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RotaOpen"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rests_until": {
+          "description": "While this computer is in its long rest: its end, as the pace tells it.",
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "turn": {
           "anyOf": [
             {
@@ -5256,6 +5299,24 @@
         "on",
         "now",
         "five"
+      ],
+      "type": "object"
+    },
+    "RotaOpen": {
+      "description": "Work of this computer on the profile of the turn that is begun and not over. The app goes on\nwith it and does not begin anew.",
+      "properties": {
+        "campaign": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "job": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "campaign",
+        "job"
       ],
       "type": "object"
     },
@@ -5315,6 +5376,10 @@
             "string",
             "null"
           ]
+        },
+        "unreadable": {
+          "description": "What was stored cannot be read, so nothing is drawn. Turning it on or off begins anew.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -5330,7 +5395,7 @@
       "description": "The profile that a computer is at.",
       "properties": {
         "number": {
-          "description": "Counted for each computer from 1 on. The same number: the same turn goes on.",
+          "description": "Counted over all computers and never given twice. The same number: the same turn goes on.",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
@@ -5354,6 +5419,36 @@
         "since"
       ],
       "type": "object"
+    },
+    "RotaWhy": {
+      "description": "Why a turn is over.",
+      "oneOf": [
+        {
+          "const": "rest",
+          "description": "The long rest of the computer began.",
+          "type": "string"
+        },
+        {
+          "const": "job",
+          "description": "A job of the profile that this computer worked on in the turn ended.",
+          "type": "string"
+        },
+        {
+          "const": "unavailable",
+          "description": "The app said that the profile cannot be had.",
+          "type": "string"
+        },
+        {
+          "const": "lists",
+          "description": "The run waited for lists only. The profile comes again behind the others.",
+          "type": "string"
+        },
+        {
+          "const": "away",
+          "description": "The profile is off or deleted, or another computer has it by now.",
+          "type": "string"
+        }
+      ]
     },
     "RunCheck": {
       "additionalProperties": false,

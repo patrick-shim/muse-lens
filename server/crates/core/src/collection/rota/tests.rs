@@ -17,9 +17,23 @@ const THIRD: Uuid = Uuid::from_u128(3);
 fn facts(profiles: i64) -> Facts {
     Facts {
         now: NOW,
-        profiles: (1..=profiles).map(|id| (id, Profile::default())).collect(),
-        computers: [MAC, PC, THIRD].map(|id| (id, NOW)).into(),
-        rest: None,
+        profiles: (1..=profiles).map(|id| (id, None)).collect(),
+        computers: [MAC, PC, THIRD].into(),
+        ..Facts::default()
+    }
+}
+/// Work that this computer began and touched so long ago.
+fn work(computer: Uuid, ago: i64) -> Option<Work> {
+    Some(Work {
+        computer,
+        worked: NOW - ago,
+    })
+}
+/// A job that the computer that asks worked on at that time, and that ended.
+fn ended(number: u128, worked: i64) -> Ended {
+    Ended {
+        job: Uuid::from_u128(1_000 + number),
+        worked,
     }
 }
 fn on() -> Rota {
@@ -27,9 +41,6 @@ fn on() -> Rota {
         on: true,
         ..Rota::default()
     }
-}
-fn job(number: u128) -> Option<Uuid> {
-    Some(Uuid::from_u128(1_000 + number))
 }
 fn after(turn: u64, became: RotaBecame) -> Option<RotaAfter> {
     Some(RotaAfter { turn, became })
@@ -51,8 +62,8 @@ impl Rota {
     /// Ends the turn of this computer as a job of its profile does.
     fn done(&mut self, computer: Uuid, facts: &mut Facts) -> i64 {
         let (profile, number) = self.at(computer);
-        facts.profiles.get_mut(&profile).unwrap().ended =
-            job(u128::from(number) << 64 | computer.as_u128());
+        let job = ended(u128::from(number) << 64 | computer.as_u128(), facts.now);
+        facts.ended.insert(profile, job);
         assert_eq!(self.ask(computer, facts).ended, Some(Why::Job));
         profile
     }
@@ -90,7 +101,6 @@ fn a_turn_lasts_until_a_job_ends_the_rest_begins_or_the_profile_cannot_be_had() 
     // The night, a 429, a crash and Stop are nothing that the server sees: it goes on.
     for later in [60, 14 * HOUR, 2 * DAY] {
         facts.now = NOW + later;
-        facts.computers.insert(MAC, facts.now);
         let before = rota.clone();
         assert_eq!(rota.ask(MAC, &facts), Step::default());
         assert_eq!(rota.at(MAC), (first, 1));
@@ -135,8 +145,8 @@ fn a_turn_lasts_until_a_job_ends_the_rest_begins_or_the_profile_cannot_be_had() 
 #[test]
 fn a_job_that_ended_before_the_turn_does_not_end_it() {
     let (mut rota, mut facts) = (on(), facts(3));
-    for one in facts.profiles.values_mut() {
-        one.ended = job(1);
+    for id in 1..=3 {
+        facts.ended.insert(id, ended(1, NOW));
     }
     rota.ask(MAC, &facts);
     assert_eq!(rota.ask(MAC, &facts), Step::default());
@@ -212,7 +222,7 @@ fn the_next_five_leave_out_the_last_five() {
         seen.extend(&next.profiles);
     }
     assert_eq!(seen.len(), 12);
-    assert_eq!(rota.of(MAC).turns, 16);
+    assert_eq!(rota.turns, 16);
 }
 
 #[test]
@@ -279,28 +289,106 @@ fn computers_that_ask_together_share_few_profiles() {
 #[test]
 fn work_that_another_computer_began_stays_with_it_until_it_is_gone() {
     let (mut rota, mut facts) = (on(), facts(5));
-    facts.profiles.get_mut(&2).unwrap().open = Some(PC);
-    facts.profiles.get_mut(&3).unwrap().open = Some(MAC);
+    facts.profiles.insert(2, work(PC, 0));
+    facts.profiles.insert(3, work(MAC, 0));
     rota.ask(MAC, &facts);
     let mut mine = rota.of(MAC).profiles.clone();
     mine.sort_unstable();
     assert_eq!(mine, [1, 3, 4, 5]);
     // The other one began it meanwhile, as its owner picked it there.
-    facts.profiles.get_mut(&4).unwrap().open = Some(PC);
+    facts.profiles.insert(4, work(PC, 0));
     rota.ask(MAC, &facts);
     assert!(!rota.of(MAC).profiles.contains(&4));
-    // That computer was not heard of for three days, or it was removed.
-    facts.computers.insert(PC, NOW - GONE);
+    // That computer did not touch them for three days and did not ask either.
+    facts.profiles.insert(2, work(PC, GONE));
+    facts.profiles.insert(4, work(PC, GONE));
     for _ in 0..3 {
         rota.done(MAC, &mut facts);
     }
     assert!(rota.of(MAC).profiles.contains(&2) && rota.of(MAC).profiles.contains(&4));
+    // Or it was removed.
     let mut facts = self::facts(5);
-    facts.profiles.get_mut(&2).unwrap().open = Some(PC);
+    facts.profiles.insert(2, work(PC, 0));
     facts.computers.remove(&PC);
     rota = on();
     rota.ask(MAC, &facts);
     assert_eq!(rota.of(MAC).profiles.len(), 5);
+}
+
+/// The app of a computer is open, so the server hears of it, but it collects nothing for weeks.
+#[test]
+fn a_computer_that_is_open_and_stopped_keeps_its_begun_work_for_three_days_only() {
+    let (mut rota, mut facts) = (on(), facts(3));
+    rota.ask(PC, &facts);
+    for id in 1..=3 {
+        facts.profiles.insert(id, work(PC, 0));
+    }
+    // The night, a wait of a day after a 429 and a pause of two days: nobody takes it.
+    for later in [14 * HOUR, DAY, 2 * DAY, GONE - 1] {
+        facts.now = NOW + later;
+        assert_eq!(rota.ask(MAC, &facts).drawn, Some(0), "{later}");
+    }
+    // It asks, so it is still at it, whenever it last worked.
+    facts.now = NOW + 2 * DAY;
+    rota.ask(PC, &facts);
+    facts.now = NOW + GONE + DAY;
+    assert_eq!(rota.ask(MAC, &facts).drawn, Some(0));
+    // It works, so it is still at it, whenever it last asked.
+    facts.now = NOW + 2 * GONE;
+    facts.profiles.insert(1, work(PC, -2 * GONE + HOUR));
+    rota.ask(MAC, &facts);
+    assert_eq!(rota.of(MAC).profiles.len(), 2);
+    assert!(!rota.of(MAC).profiles.contains(&1));
+}
+
+#[test]
+fn only_a_job_that_this_computer_worked_on_within_the_turn_ends_it() {
+    let (mut rota, mut facts) = (on(), facts(1));
+    // It worked on a job an hour ago. The turn of then ended with the rest.
+    facts.now = NOW - 2 * HOUR;
+    rota.ask(MAC, &facts);
+    facts.now = NOW - HOUR;
+    facts.rest = Some(facts.now);
+    assert_eq!(rota.ask(MAC, &facts).ended, Some(Why::Rest));
+    facts.now = NOW;
+    assert_eq!(rota.ask(MAC, &facts), Step::default());
+    let number = rota.at(MAC).1;
+    // The app begins the profile anew and the server cancels what was left: that job ended
+    // now, and this computer worked on it last, but before this turn.
+    facts.ended.insert(1, ended(1, NOW - HOUR - 60));
+    facts.now = NOW + 60;
+    assert_eq!(rota.ask(MAC, &facts), Step::default());
+    assert_eq!(rota.at(MAC), (1, number));
+    // A job that was running when the turn began and that it went on with ends it.
+    facts.ended.insert(1, ended(2, NOW + 30));
+    assert_eq!(rota.ask(MAC, &facts).ended, Some(Why::Job));
+    // The same one does not end the next turn, though it was worked on in its very second.
+    facts.ended.insert(1, ended(2, facts.now));
+    assert_eq!(rota.ask(MAC, &facts), Step::default());
+    assert_eq!(rota.of(MAC).before, Some(Why::Job));
+}
+
+#[test]
+fn what_the_owner_of_another_computer_picked_there_is_not_drawn() {
+    let (mut rota, mut facts) = (on(), facts(7));
+    facts.picked = [2, 3].into();
+    rota.ask(MAC, &facts);
+    let mut mine = rota.of(MAC).profiles.clone();
+    mine.sort_unstable();
+    assert_eq!(mine, [1, 4, 5, 6, 7]);
+    // Picked after it was drawn: the owner is told there, and what he does then wins.
+    facts.picked = [4].into();
+    assert_eq!(rota.ask(MAC, &facts), Step::default());
+    assert!(rota.of(MAC).profiles.contains(&4));
+}
+
+#[test]
+fn a_reason_that_a_later_server_wrote_is_passed_over() {
+    let later = r#"{"computers":{"00000000-0000-0000-0000-000000000001":{"before":"moon"},
+        "00000000-0000-0000-0000-000000000002":{"before":"lists"}}}"#;
+    let later: Rota = serde_json::from_str(later).unwrap();
+    assert_eq!(later.of(MAC).before, None);
+    assert_eq!(later.of(PC).before, Some(Why::Lists));
 }
 
 #[test]
@@ -312,7 +400,7 @@ fn profiles_come_and_go_in_the_middle_of_five() {
     // The one of the turn is switched off, and one that waits is deleted.
     facts.profiles.remove(&first);
     facts.profiles.remove(&five[3]);
-    facts.profiles.insert(7, Profile::default());
+    facts.profiles.insert(7, None);
     let step = rota.ask(MAC, &facts);
     assert_eq!((step.ended, step.drawn), (Some(Why::Away), None));
     assert_eq!(rota.of(MAC).profiles, [five[1], five[2], five[4]]);
@@ -326,7 +414,7 @@ fn profiles_come_and_go_in_the_middle_of_five() {
     let next = &rota.of(MAC).profiles;
     let left: i64 = (1..=6).find(|id| !five.contains(id)).unwrap();
     assert!(next.contains(&7) && next.contains(&left), "{next:?}");
-    facts.profiles.insert(first, Profile::default());
+    facts.profiles.insert(first, None);
     let mut seen = BTreeSet::new();
     for _ in 0..10 {
         seen.insert(rota.done(MAC, &mut facts));
@@ -345,7 +433,7 @@ fn a_computer_that_is_gone_keeps_nothing_and_takes_nothing_back() {
     let pcs = rota.of(PC).profiles.clone();
     // The PC says nothing for three days. Its three are free for the Mac.
     facts.now = NOW + GONE;
-    facts.computers.insert(MAC, facts.now);
+    facts.computers.insert(MAC);
     assert_eq!(rota.ask(MAC, &facts), Step::default());
     assert_eq!(rota.held(None, facts.now).len(), 5);
     for _ in 0..5 {
@@ -354,7 +442,7 @@ fn a_computer_that_is_gone_keeps_nothing_and_takes_nothing_back() {
     let taken: Vec<i64> = rota.of(MAC).profiles.clone();
     assert!(pcs.iter().all(|id| taken.contains(id)), "{taken:?} {pcs:?}");
     // It comes back: what the Mac has now it does not take back, and gets others.
-    facts.computers.insert(PC, facts.now);
+    facts.computers.insert(PC);
     let step = rota.ask(PC, &facts);
     assert_eq!(step.ended, Some(Why::Away));
     assert_ne!(rota.at(PC), (at, number));
@@ -409,11 +497,11 @@ fn a_month_with_several_computers_leaves_no_profile_behind_and_none_at_two() {
         until: i64,
     }
     let mut rota = on();
-    let mut profiles: BTreeMap<i64, Profile> =
-        (1..=60).map(|id| (id, Profile::default())).collect();
+    let mut profiles: BTreeMap<i64, Option<Work>> = (1..=60).map(|id| (id, None)).collect();
+    let mut ended: BTreeMap<Uuid, BTreeMap<i64, Ended>> = BTreeMap::new();
     let mut new_posts: BTreeMap<i64, i64> = BTreeMap::new();
     let mut desks: BTreeMap<Uuid, Desk> = BTreeMap::new();
-    let mut heard: BTreeMap<Uuid, i64> = BTreeMap::new();
+    let mut heard: BTreeSet<Uuid> = BTreeSet::new();
     let mut turns: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
     let mut numbers: BTreeMap<Uuid, u64> = BTreeMap::new();
     let (mut jobs, mut questions, mut fives) = (0_u128, 0_u64, 0);
@@ -430,9 +518,9 @@ fn a_month_with_several_computers_leaves_no_profile_behind_and_none_at_two() {
             }
             match day {
                 5 => drop(profiles.remove(&7)),
-                6 => profiles.extend((61..=64).map(|id| (id, Profile::default()))),
+                6 => profiles.extend((61..=64).map(|id| (id, None))),
                 8 => drop(profiles.remove(&12)),
-                12 => drop(profiles.insert(7, Profile::default())),
+                12 => drop(profiles.insert(7, None)),
                 _ => {}
             }
         }
@@ -456,12 +544,12 @@ fn a_month_with_several_computers_leaves_no_profile_behind_and_none_at_two() {
                     desks.remove(&computer);
                     // What it began is nobody's any more.
                     for one in profiles.values_mut() {
-                        one.open = one.open.filter(|id| *id != THIRD);
+                        *one = one.filter(|work| work.computer != THIRD);
                     }
                 }
                 continue;
             }
-            heard.insert(computer, now);
+            heard.insert(computer);
             let desk = desks.entry(computer).or_insert(Desk {
                 opened: 0,
                 rest: None,
@@ -471,6 +559,8 @@ fn a_month_with_several_computers_leaves_no_profile_behind_and_none_at_two() {
                 now,
                 profiles: profiles.clone(),
                 computers: heard.clone(),
+                picked: BTreeSet::new(),
+                ended: ended.get(&computer).cloned().unwrap_or_default(),
                 rest: desk.rest,
             };
             // Profile 13 is private: the app can only say so.
@@ -496,8 +586,8 @@ fn a_month_with_several_computers_leaves_no_profile_behind_and_none_at_two() {
             if step.drawn.is_some() {
                 fives += 1;
                 let free = |id: &&i64| {
-                    facts.free_for(computer, **id)
-                        && !rota.held(Some(computer), now).contains(id)
+                    rota.free_for(computer, **id, &facts)
+                        && !rota.held(Some(computer), now).contains_key(id)
                         && !five.last.contains(id)
                 };
                 if profiles.keys().filter(free).count() >= FIVE {
@@ -526,15 +616,19 @@ fn a_month_with_several_computers_leaves_no_profile_behind_and_none_at_two() {
             let opens = (*left).min(8).min(50 - desk.opened);
             *left -= opens;
             desk.opened += opens;
-            known.open = Some(computer);
+            *known = Some(Work {
+                computer,
+                worked: now,
+            });
             if desk.opened == 50 {
                 desk.opened = 0;
                 desk.rest = Some(now);
                 desk.until = now + 65 * 60 + (questions as i64 % 56) * 60;
             } else if *left == 0 {
                 jobs += 1;
-                known.ended = job(jobs);
-                known.open = None;
+                let job = self::ended(jobs, now);
+                ended.entry(computer).or_default().insert(turn.profile, job);
+                *known = None;
             }
         }
     }
@@ -560,4 +654,21 @@ fn a_month_with_several_computers_leaves_no_profile_behind_and_none_at_two() {
     assert!((61..=64).all(|id| turns.contains_key(&id)));
     assert!(!rota.ended.contains_key(&12));
     assert!(!rota.computers.contains_key(&THIRD));
+}
+
+#[test]
+fn the_numbers_of_turns_go_on_after_a_computer_was_removed_and_came_back() {
+    let (mut rota, mut facts) = (on(), facts(20));
+    rota.ask(MAC, &facts);
+    rota.done(MAC, &mut facts);
+    rota.done(MAC, &mut facts);
+    let before = rota.at(MAC);
+    facts.computers.remove(&MAC);
+    rota.ask(PC, &facts);
+    facts.computers.insert(MAC);
+    rota.ask(MAC, &facts);
+    assert!(rota.at(MAC).1 > before.1);
+    // What its app still wanted to tell of a turn of before says nothing of this one.
+    let told = after(before.1, RotaBecame::Unavailable);
+    assert_eq!(rota.next(MAC, told.as_ref(), &facts, 1), Step::default());
 }

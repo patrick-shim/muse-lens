@@ -16,9 +16,35 @@ pub enum RotaBecame {
     Lists,
 }
 
-/// Of which turn the app tells something.
+/// Why a turn is over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Hash)]
+#[serde(rename_all = "snake_case")]
+pub enum RotaWhy {
+    /// The long rest of the computer began.
+    Rest,
+    /// A job of the profile that this computer worked on in the turn ended.
+    Job,
+    /// The app said that the profile cannot be had.
+    Unavailable,
+    /// The run waited for lists only. The profile comes again behind the others.
+    Lists,
+    /// The profile is off or deleted, or another computer has it by now.
+    Away,
+}
+impl RotaWhy {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Rest => "rest",
+            Self::Job => "job",
+            Self::Unavailable => "unavailable",
+            Self::Lists => "lists",
+            Self::Away => "away",
+        }
+    }
+}
+
+/// Of which turn the app tells something. A later app may say more, which this server passes over.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct RotaAfter {
     /// `RotaTurn.number` as the server told it. Another turn than the present one changes
     /// nothing, so the same question twice gets the same answer.
@@ -29,7 +55,6 @@ pub struct RotaAfter {
 /// `POST /api/v1/rota/next`: what this computer collects from now. That a job ended or the long
 /// rest began the server knows by itself, so an app says only what the server cannot know.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct RotaAsk {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<RotaAfter>,
@@ -46,11 +71,19 @@ pub struct RotaProfile {
 /// The profile that a computer is at.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RotaTurn {
-    /// Counted for each computer from 1 on. The same number: the same turn goes on.
+    /// Counted over all computers and never given twice. The same number: the same turn goes on.
     pub number: u64,
     pub profile: i64,
     pub username: String,
     pub since: Timestamp,
+}
+
+/// Work of this computer on the profile of the turn that is begun and not over. The app goes on
+/// with it and does not begin anew.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RotaOpen {
+    pub campaign: Uuid,
+    pub job: Uuid,
 }
 
 /// The answer to `POST /api/v1/rota/next`.
@@ -66,6 +99,17 @@ pub struct RotaNext {
     /// The profiles of this computer, in the order of their turns.
     #[serde(default)]
     pub five: Vec<RotaProfile>,
+    /// Why the turn before this one ended. The same with every answer until the next one ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended: Option<RotaWhy>,
+    /// Without a turn: when to ask again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub again_at: Option<Timestamp>,
+    /// While this computer is in its long rest: its end, as the pace tells it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rests_until: Option<Timestamp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<RotaOpen>,
 }
 
 /// What one computer has.
@@ -98,6 +142,9 @@ pub struct RotaState {
     /// So many registered profiles are on.
     pub profiles: usize,
     pub computers: Vec<RotaComputer>,
+    /// What was stored cannot be read, so nothing is drawn. Turning it on or off begins anew.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unreadable: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

@@ -24,6 +24,7 @@ impl ChosenStore for Fake {
             others: Vec::new(),
             picked: Vec::new(),
             elsewhere: Vec::new(),
+            drawn: false,
         })
     }
     async fn choose(&self, computer: Uuid, change: &ChosenChange) -> Result<Chosen> {
@@ -105,6 +106,10 @@ mod rota {
                 now: Utc::now().into(),
                 turn: None,
                 five: Vec::new(),
+                ended: None,
+                again_at: None,
+                rests_until: None,
+                open: None,
             })
         }
         async fn state(&self) -> Result<RotaState> {
@@ -115,6 +120,7 @@ mod rota {
                 most: 5,
                 profiles: 0,
                 computers: Vec::new(),
+                unreadable: false,
             })
         }
         async fn switch(&self, on: bool, by: &str) -> Result<RotaState> {
@@ -135,7 +141,9 @@ mod rota {
         });
         let path = "/api/v1/rota/next";
         let told = r#"{"after":{"turn":7,"became":"lists"}}"#;
-        for body in ["{}", told] {
+        // An app of later may say more, which is passed over.
+        let later = r#"{"after":{"turn":7,"became":"lists","more":1},"later":[true]}"#;
+        for body in ["{}", told, later] {
             assert_eq!(from_app(&router, "POST", path, false, body).await.0, 401);
             let (status, answer) = from_app(&router, "POST", path, true, body).await;
             assert_eq!((status, &answer["on"]), (200, &json!(false)));
@@ -145,7 +153,6 @@ mod rota {
             r#"{"after":{"turn":7}}"#,
             r#"{"after":{"turn":7,"became":"rested"}}"#,
             r#"{"after":{"turn":-1,"became":"lists"}}"#,
-            r#"{"computer":"11111111-2222-4333-8444-555555555555"}"#,
         ] {
             assert_eq!(from_app(&router, "POST", path, true, wrong).await.0, 422);
         }
