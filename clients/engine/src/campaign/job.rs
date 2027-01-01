@@ -352,16 +352,18 @@ impl Runner {
         posts: &mut BTreeMap<String, PostOutcome>,
         checkpoint_mode: Option<ResumeDiscoveryMode>,
     ) -> Result<()> {
-        discovery::close(
-            discovered,
-            &self.api,
-            job,
-            &self.journal,
-            s,
-            lease,
-            &self.pipe,
-        )
-        .await?;
+        if !discovered.left {
+            discovery::close(
+                discovered,
+                &self.api,
+                job,
+                &self.journal,
+                s,
+                lease,
+                &self.pipe,
+            )
+            .await?;
+        }
         if checkpoint_mode == Some(ResumeDiscoveryMode::Finalize) {
             let failed = Self::failed(posts);
             discovery::recheck_finalized_checkpoint(
@@ -395,7 +397,7 @@ impl Runner {
     ) -> Result<()> {
         lease.check().await?;
         // Pinned limit exclusions are intentional; acquisition errors remain unfinished work.
-        if !discovered.coverage_closed
+        if !(discovered.coverage_closed || discovered.left)
             || discovered.unresolved_count != 0
             || posts.iter().any(|post| Self::holds(job, post))
         {
@@ -405,6 +407,9 @@ impl Runner {
         let left = posts.iter().filter(|post| Self::is_left(job, post));
         let processed = posts.len() - left.count();
         body["summary"] = json!({"discovered":discovered.scope_total,"history_terminal":discovered.history_terminal,"processed":processed,"ownership_skipped":discovered.ownership_skipped.len(),"acquisition_skipped":discovered.acquisition_skipped.len()});
+        if discovered.left {
+            body["list_left"] = json!(true);
+        }
         let request = envelope(job.job_id, None, None, &body)?;
         let status: JobStatusResponse = self
             .api

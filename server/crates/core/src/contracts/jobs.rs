@@ -141,6 +141,13 @@ pub struct ClaimResponse {
     /// The app may work on the posts of a list that it has not read to the end.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub open_list_contract: Option<i64>,
+    /// The job may end before its list was read to the end. The next one reads it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left_list_contract: Option<i64>,
+    /// With it: so many posts of the profile the lists of its jobs showed until now. A list that was
+    /// not read to its end shows a new one only behind them, or at its top.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listed_posts: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub post_skip_contract: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -268,6 +275,9 @@ impl Validate for HeadSyncSnapshot {
 pub struct JobCompleteRequest {
     pub fence_generation: i64,
     pub lease_token: String,
+    /// No more of the list may be read for a long time, so it is left open for the next job.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub list_left: Option<bool>,
     pub run_id: Uuid,
     #[serde(default = "super::empty_object")]
     pub summary: serde_json::Value,

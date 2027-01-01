@@ -77,6 +77,11 @@ const MOST_REQUESTS: u64 = 1_000_000;
 const LONGEST_RETRY_AFTER: u64 = 7 * 86_400;
 const MOST_STORED: usize = 4 * 1024 * 1024;
 
+/// The page of a list is not kept for so long, and the job would be given back.
+pub(crate) fn is_long(seconds: u64) -> bool {
+    seconds > KEEP_LIST_WAIT
+}
+
 /// What an app asks the server.
 #[derive(Clone, Copy)]
 struct Question {
@@ -315,22 +320,29 @@ impl Pace {
     /// off before that, it waits for a time from which it gets that far, or for the best one. Then
     /// the server hears that it begins, and tells the other computers that these loads are taken. A
     /// server up to 0.00.94 knows none of it, and one of 0.00.95 does not keep them.
+    /// With `leaves` the answer is false instead of a long wait, or when no day is enough for the
+    /// list. That costs nothing.
     pub(crate) async fn list_fits(
         &self,
         loads: i64,
+        leaves: bool,
         gentler: bool,
         cancel: &Cancellation,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         let mut asked = Question::of(Wanted::Nothing, gentler);
         loop {
             let (mut answer, sent) = self.ask_that(asked, cancel).await?;
             let ahead = answer.lists_ahead.take().unwrap_or_default();
             let Some(time) = when_it_fits(&ahead, loads) else {
-                return Ok(());
+                return Ok(true);
             };
+            let never = ahead.iter().all(|time| time.lists < loads);
+            if leaves && (never || is_long(time.in_seconds.unsigned_abs())) {
+                return Ok(false);
+            }
             if time.in_seconds == 0 {
                 if asked.long_list.is_some() || answer.keeps_long_lists != Some(true) {
-                    return Ok(());
+                    return Ok(true);
                 }
                 asked.long_list = Some(loads.clamp(1, MOST_LOADS));
                 continue;

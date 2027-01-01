@@ -364,6 +364,8 @@ pub(super) struct World {
     pub(super) left: Mutex<Vec<usize>>,
     /// The limits of the server, and what happens in a wait of more than ten minutes.
     pub(super) limits: Option<Limits>,
+    /// A visit, and how many posts earlier ones had found. It may end before its list does.
+    pub(super) listed: Option<i64>,
 }
 #[derive(Clone, Copy)]
 pub(super) struct Limits {
@@ -393,6 +395,7 @@ impl World {
             resumed: false,
             left: Mutex::default(),
             limits: None,
+            listed: None,
         }
     }
     pub(super) fn page(&self) -> MutexGuard<'_, Page> {
@@ -416,6 +419,12 @@ impl World {
         job.head_sync = serde_json::from_value(head).unwrap();
         job.covered_posts = Some(self.server().covered.iter().cloned().collect());
         job.known_posts = self.known.clone();
+        if self.listed.is_some() {
+            job.left_list_contract = Some(1);
+            job.listed_posts = self.listed;
+            // Only a list that was read to its end covers any.
+            job.covered_posts = Some(Vec::new());
+        }
         if self.resumed {
             job.open_list_contract = Some(1);
             job.resume_discovery = serde_json::from_value(
@@ -599,7 +608,7 @@ impl World {
         }
         lease.stop().await.unwrap();
         peer.finish().await;
-        if self.limits.is_some() {
+        if self.limits.is_some() && self.listed.is_none() {
             let rested = fixture.host.rested.lock().unwrap().clone();
             assert!(rested.iter().any(|seconds| *seconds > 600), "{rested:?}");
         }

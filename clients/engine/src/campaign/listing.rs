@@ -4,6 +4,7 @@ use super::*;
 use crate::{
     base::cooldown::Hold,
     instagram::browser::discovery::{Begun, Discovery},
+    pace::permits::is_long,
     waiting::wake::Instant,
 };
 use muselens_core::collection::pace::LISTS_A_DAY;
@@ -82,6 +83,20 @@ fn sooner(list: Error, since: Instant, posts: Option<Error>) -> Error {
 }
 
 impl Runner {
+    /// The list was cut off for so long that the job would be given back. A visit that has nothing
+    /// else to do ends then, and the next one opens what is known of the same list.
+    fn leaves_for(job: &ClaimResponse, rest: &Error) -> bool {
+        discovery::may_leave(job)
+            && (rest.hold()).is_some_and(|hold| hold.seconds.is_none_or(is_long))
+    }
+    async fn tell_left(&self) -> Result<()> {
+        self.pipe
+            .event(
+                "The visit ends here. The rest of the list is read at another one, when enough of it may be read at once.",
+                false,
+            )
+            .await
+    }
     /// Reads the list. When no more of it may be loaded today, the posts that it showed until
     /// then are opened before the job is given back.
     pub(super) async fn read_list(
@@ -108,6 +123,9 @@ impl Runner {
             &goes_on,
         )
         .await;
+        if matches!(&read, Ok((discovered, _)) if discovered.left) {
+            self.tell_left().await?;
+        }
         let rest = match read {
             Err(rest) if is_limit(&rest) && discovery::goes_on(job, work.settings) => rest,
             read => return read,
@@ -125,6 +143,12 @@ impl Runner {
             .iter()
             .all(|code| looked.posts.contains_key(code))
         {
+            if Self::leaves_for(job, &rest)
+                && let Some(left) = known.left_open()
+            {
+                self.tell_left().await?;
+                return Ok((left, None));
+            }
             return Err(rest);
         }
         self.pipe
@@ -141,6 +165,13 @@ impl Runner {
         {
             Err(posts) if is_limit(&posts) => Err(sooner(rest, since, Some(posts))),
             Err(error) if !error.is_of_these_posts() => Err(error),
+            Ok(()) if Self::leaves_for(job, &rest) => match known.left_open() {
+                Some(left) => {
+                    self.tell_left().await?;
+                    Ok((left, None))
+                }
+                None => Err(sooner(rest, since, None)),
+            },
             _ => Err(sooner(rest, since, None)),
         }
     }
@@ -155,6 +186,22 @@ mod tests {
             reason: WaitReason::Limit,
             seconds: Some(seconds),
         })
+    }
+    #[test]
+    fn only_a_visit_leaves_a_list_that_waits_for_long() {
+        let job = |contract, status: &str| {
+            let mut job = crate::campaign::tests::job(Uuid::new_v4());
+            job.left_list_contract = contract;
+            job.head_sync.bootstrap_status = serde_json::from_value(json!(status)).unwrap();
+            job
+        };
+        let leaves = |job: &_, seconds| Runner::leaves_for(job, &limit(seconds));
+        let visit = job(Some(1), "partial");
+        assert!(leaves(&visit, 8 * 3_600));
+        assert!(!leaves(&visit, 1_200));
+        // The server does not know of it, or the list was read to its end before.
+        assert!(!leaves(&job(None, "partial"), 8 * 3_600));
+        assert!(!leaves(&job(Some(1), "ready"), 8 * 3_600));
     }
     #[test]
     fn a_list_is_left_for_an_update_only_in_its_first_half() {

@@ -8,7 +8,7 @@ import { CLIENT_BUILD, PRODUCT_NAME, CLIENT_VERSION } from './release';
 import type { AppView, Choice, Command, RefusalView, Run } from './view';
 import { say } from './words/say';
 
-export { SPEEDS, byDay, canSkipRest, developingNote, hoursNote, writtenTime, speedNote } from '../../../../ui/src/words/pace-words';
+export { SPEEDS, byDay, canSkipRest, closesBefore, developingNote, hoursNote, writtenTime, speedNote } from '../../../../ui/src/words/pace-words';
 export { PHOTO_CHOICES };
 
 /** Why a wait with a known end waits, in brackets behind that time. */

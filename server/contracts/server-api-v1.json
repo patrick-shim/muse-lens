@@ -712,6 +712,14 @@
         "type": "integer",
         "const": 1
       },
+      "left_list_contract": {
+        "type": "integer",
+        "const": 1
+      },
+      "listed_posts": {
+        "type": "integer",
+        "minimum": 0
+      },
       "visit_contract": {
         "type": "integer",
         "const": 1
@@ -1507,6 +1515,11 @@
         "minLength": 32,
         "title": "Lease Token",
         "type": "string"
+      },
+      "list_left": {
+        "const": true,
+        "title": "List Left",
+        "type": "boolean"
       },
       "run_id": {
         "format": "uuid",

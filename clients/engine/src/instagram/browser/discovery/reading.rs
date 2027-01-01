@@ -32,6 +32,11 @@ pub async fn discover(
     }
 }
 
+/// Whether the job may end with its list open. Only the end of the first whole reading can wait for
+/// another job: what is new since a list that was read to its end is known by the end of its scan.
+pub(crate) fn may_leave(job: &ClaimResponse) -> bool {
+    job.left_list_contract == Some(1) && job.head_sync.bootstrap_status.as_str() != "ready"
+}
 /// Whether a list that is cut off is gone on with later, so that its posts may be opened before.
 pub fn goes_on(job: &ClaimResponse, settings: &Settings) -> bool {
     !is_full(job, settings)
@@ -113,6 +118,12 @@ impl<'a> Reading<'a> {
     pub(super) fn before(&self) -> HashSet<&str> {
         let more = self.known.iter().chain(&self.found).map(String::as_str);
         self.covered.iter().copied().chain(more).collect()
+    }
+
+    /// So many posts the lists of earlier jobs showed, if this one may leave its own.
+    pub(super) fn listed_before(&self) -> usize {
+        let listed = self.job.listed_posts.filter(|_| may_leave(self.job));
+        listed.map_or(0, |listed| usize::try_from(listed).unwrap_or(0))
     }
 
     pub(super) fn asks_whose(&self) -> Result<bool> {
@@ -221,11 +232,24 @@ async fn read_list(
         let known = (begun.as_ref()).map_or(reading.found.len() + reading.covered.len(), |begun| {
             begun.opened.len()
         });
+        // Earlier jobs may have found many more than this one saw until now. It takes over what they
+        // left with the top of its list, so that is read in any case.
+        let known = if begun.is_some() || job.resume_discovery.is_some() {
+            known.max(reading.listed_before())
+        } else {
+            known
+        };
         if known >= FIRST_POSTS {
             let pacing = browser.settings.action_pacing.clone();
-            pacing
-                .list_fits(loads_to_new_posts(known), &browser.cancellation)
-                .await?;
+            let loads = loads_to_new_posts(known);
+            let cancel = &browser.cancellation;
+            if !pacing.list_fits(loads, may_leave(job), cancel).await? {
+                let known = worklist::known(api, job, lease, &browser.pipe).await?;
+                if let Some(left) = known.left_open() {
+                    return Ok((left, None));
+                }
+                pacing.list_fits(loads, false, cancel).await?;
+            }
         }
     }
     let mut reached_end = false;

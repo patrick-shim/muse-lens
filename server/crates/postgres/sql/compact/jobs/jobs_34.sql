@@ -1,1 +1,4 @@
-SELECT run_id,scan_id,discovery_closed FROM (SELECT id AS job_id,current_run_id AS run_id,scan_id,last_batch_sequence,discovery_closed,reached_end,browser_sealed_at,browser_started_at AS created_at,browser_updated_at AS updated_at,coverage_incomplete FROM library.jobs WHERE current_run_id IS NOT NULL) WHERE job_id=$1 FOR UPDATE
+SELECT current_run_id AS run_id, scan_id, discovery_closed,
+       (SELECT scans.details->>'mode' FROM library.processing_tasks scans
+        WHERE scans.kind = 'scan' AND scans.scan_id = jobs.scan_id) AS mode
+FROM library.jobs WHERE current_run_id IS NOT NULL AND id = $1 FOR UPDATE

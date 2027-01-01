@@ -315,6 +315,7 @@ pub(super) async fn go_through_on(
         coverage_closed: true,
         unresolved_count: 0,
         reached_end: true,
+        left: false,
         passes: Vec::new(),
     };
     let downloader = media::Downloader::new().unwrap();

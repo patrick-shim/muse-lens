@@ -193,3 +193,20 @@ async fn an_update_ends_a_long_list_between_two_loads() {
     assert!(work.reached_end);
     assert_eq!(work.shortcodes.len(), 240);
 }
+
+/// Earlier visits finished all that the top shows. How far down something else may be is known
+/// before it is read, so a list that no day is enough for costs three loads and not a day.
+#[tokio::test]
+async fn a_visit_reads_the_top_and_leaves_a_list_that_it_cannot_get_through() {
+    for (listed, left) in [(10_000, true), (100, false)] {
+        let mut world = large(90, Meanwhile::Nothing);
+        world.listed = Some(listed);
+        world.server().covered = (0..listed.min(480)).map(|at| format!("Post{at}")).collect();
+        let work = world.scan().await.unwrap();
+        assert_eq!((work.left, work.reached_end), (left, !left));
+        let server = world.server();
+        assert_eq!(server.seen.len(), if left { 36 } else { 480 });
+        // The page is left once for what earlier visits had found.
+        assert_eq!(world.left.lock().unwrap()[0], 0);
+    }
+}

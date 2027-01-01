@@ -2,7 +2,8 @@
 import { forOwner } from '../../host/instagram/instagram';
 import type { HostState } from '../../host/base/types';
 import type { AppView, Run } from '../../shared/view';
-import { dayFull } from '../server/day-full';
+import { closesBefore } from '../../shared/presentation';
+import { dayFull, dayHasRoom } from '../server/day-full';
 
 const DAY = 86_400_000;
 /** The slower pace that a refusal leaves is over after this long at the latest. */
@@ -35,6 +36,12 @@ export function showHours({ run, speed }: Shown, state: HostState, now = Date.no
   else if (speed?.posts_limit === 'hours' && Math.abs(posts - run.until) < SOON) {
     run.situation = 'hours';
     run.closing = true;
+  }
+  // It was guessed from the time left, and the day is not full. A list that is too long for what is
+  // left of this evening waits like that for the next hours, and sometimes for other lists.
+  else if (run.situation === 'pace_day' && dayHasRoom(speed)) {
+    run.situation = closesBefore(speed?.hours, now, run.until) ? 'hours' : 'pace';
+    if (run.situation === 'hours') run.closing = true;
   }
 }
 

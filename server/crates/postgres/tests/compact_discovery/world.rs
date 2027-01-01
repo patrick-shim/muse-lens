@@ -64,6 +64,9 @@ pub(super) enum Until {
     FirstPass,
     /// Closed and every post opened, but the job is not completed.
     Closed,
+    /// So much of the list is read, the posts are opened, and the job ends without the rest of it.
+    /// The same when it went on with a list that was open.
+    ListLeft(usize),
 }
 pub(super) struct Run {
     pub(super) claim: ClaimResponse,
@@ -296,6 +299,7 @@ impl Profile<'_> {
         let mut capabilities = capabilities(&world.config);
         if self.visits {
             capabilities["visit_contracts"] = json!([1]);
+            capabilities["left_list_contracts"] = json!([1]);
         }
         let request = ClaimRequest::decode(json!({"campaign_id":campaign,"browser_preference":"chrome","profile_username":self.name,"capabilities":capabilities})).unwrap();
         match world
@@ -630,6 +634,11 @@ impl Profile<'_> {
                 }
                 return run(claim);
             }
+            if let Until::ListLeft(_) = until {
+                self.leave_list(&claim).await.unwrap();
+                self.finish(&claim).await;
+                return run(claim);
+            }
             // Nothing of an open list can end the job.
             assert!(self.seal(&claim).await.is_err());
             true
@@ -692,6 +701,20 @@ impl Profile<'_> {
             self.release(claim).await;
             return run;
         }
+        if let Until::ListLeft(count) = until {
+            self.show(claim, &seen[..count], |batch, _| {
+                part(1, batch, passes[0].1, false)
+            })
+            .await;
+            self.work(claim, most).await;
+            assert!(
+                self.seal(claim).await.is_err(),
+                "nobody said that it is open"
+            );
+            self.leave_list(claim).await.unwrap();
+            self.finish(claim).await;
+            return run;
+        }
         let mut sent = 0;
         for (pass, reload) in &passes {
             let scan = |batch, last| part(*pass, batch, *reload, end && last);
@@ -735,7 +758,16 @@ impl Profile<'_> {
         run
     }
     pub(super) async fn seal(&self, claim: &ClaimResponse) -> muselens_core::Result<()> {
-        let request = JobCompleteRequest::decode(lease(claim)).unwrap();
+        self.end(claim, lease(claim)).await
+    }
+    /// The job ends though its list was not read to the end.
+    pub(super) async fn leave_list(&self, claim: &ClaimResponse) -> muselens_core::Result<()> {
+        let mut body = lease(claim);
+        body["list_left"] = json!(true);
+        self.end(claim, body).await
+    }
+    async fn end(&self, claim: &ClaimResponse, body: Value) -> muselens_core::Result<()> {
+        let request = JobCompleteRequest::decode(body).unwrap();
         self.world
             .jobs
             .complete_job(claim.job_id, self.world.agent.id, &request, Uuid::new_v4())
@@ -758,6 +790,10 @@ impl Profile<'_> {
             self.release(claim).await;
             return;
         }
+        self.finish(claim).await;
+    }
+    async fn finish(&self, claim: &ClaimResponse) {
+        let world = self.world;
         world.finalizer.finalize_sealed_jobs().await.unwrap();
         let state = world
             .jobs
