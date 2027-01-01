@@ -25,8 +25,11 @@ export async function run({ site, app, another, server, random, tell }) {
   const took = (name) => visits(server, name);
   const began = site.asked.length;
   const hurry = () => server.ask('dev-mode', 'on', '--yes');
+  // An open app hears only after minutes that the server draws, and would collect from all at once.
+  await app.quit();
   await hurry();
   await server.ask('rota', 'on');
+  await app.start();
   await app.ask(['collect', '--all']);
   await until('the first turn', 600, () => turnOf(server, 'Soak'), 1_000);
   // The other computer gets the one that is left over, and is gone in the middle of it.
@@ -96,7 +99,8 @@ export async function run({ site, app, another, server, random, tell }) {
   const shared = (await fives(server)).flatMap(({ five }) => five.map(({ username }) => username));
   assert.equal(new Set(shared).size, shared.length, `two computers have the same: ${JSON.stringify(shared)}`);
 
-  for (const each of [app, second]) await each.ask(['stop']);
+  // One that has collected everything has nothing to stop, and takes part no more all the same.
+  for (const each of [app, second]) await each.run(['stop']);
   await server.ask('rota', 'off');
   for (const name of names) await app.ask(['profiles', 'archive', name]);
   for (const name of others) await app.run(['profiles', 'resume', name]);

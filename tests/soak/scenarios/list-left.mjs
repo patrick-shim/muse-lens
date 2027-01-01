@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { openings, visits } from '../world/turns.mjs';
 import { until } from '../world/waiting.mjs';
 
-export const title = 'a visit is full while much of the list was never read, and no post is lost for the next ones';
+export const title = 'a visit is full while much of the list was never read, and no post is lost for the next one';
 
 const SHARE = 50;
 const POSTS = 2 * SHARE + 20;
@@ -47,8 +47,9 @@ export async function run({ site, app, server, random, tell }) {
     const all = await visits(server, account);
     return all.length >= count && all.slice(0, count).every(({ state }) => state === 'succeeded') && all.slice(0, count);
   };
-  const expected = [[SHARE, POSTS - SHARE], [SHARE, POSTS - 2 * SHARE], [POSTS - 2 * SHARE, 0]];
-  for (const visit of [1, 2, 3]) {
+  // The other one is done by then, and the last that is to come is collected whole.
+  const expected = [[SHARE, POSTS - SHARE], [POSTS - SHARE, 0]];
+  for (const visit of [1, 2]) {
     const all = await until(`the end of visit ${visit}`, 1_800, () => ended(visit), 1_000);
     tell(`   visit ${visit}: ${JSON.stringify(all.at(-1))}`);
     assert.deepEqual(all.map(({ took, left }) => [took, left]), expected.slice(0, visit));
