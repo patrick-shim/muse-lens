@@ -986,7 +986,7 @@ are in `crates/core/src/collection/rota.rs`, the record is one row of `library.s
   next five. The others are taken at random from those that waited longest, twice as many as
   are needed. A profile that never had a turn waited longest. The time counts from the end
   of the last turn, at whichever computer, not from a whole collection.
-- **Nobody is looked at all day long.** A profile that a turn looked through without opening a
+- **Nobody is looked at all day long.** A profile that a turn looked through without collecting a
   post, or that could not be had, is not drawn again for eleven hours. With few profiles, or when
   all is collected, nothing is free then, and the computers ask again every ten minutes. A job
   that failed before its profile was looked through does not count: the app waits an hour.

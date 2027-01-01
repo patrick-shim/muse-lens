@@ -164,11 +164,11 @@ impl World {
         assert_eq!(next.ended, Some(RotaWhy::Job));
         next
     }
-    /// A visit of this computer opened nothing, as there is nothing new.
+    /// A visit of this computer read the list and found only what is known.
     async fn nothing_new(&self, computer: Uuid, state: &str) -> (i64, RotaNext) {
         let (profile, _) = at(&self.next(computer).await);
         let job = self.job(profile, state, Some((computer, 0.0))).await;
-        let none = "UPDATE library.job_posts SET inspected_at=NULL WHERE job_id=$1";
+        let none = "UPDATE library.job_posts SET job_state='history_terminal',discovery_disposition='known_terminal',carousel_complete=false WHERE job_id=$1";
         self.run(none, job).await;
         (profile, self.next(computer).await)
     }
@@ -752,7 +752,7 @@ const OPENED: &str = "WITH post AS (INSERT INTO library.posts(profile_id,shortco
   FROM library.jobs WHERE id=$1 RETURNING id)
  INSERT INTO library.job_posts(job_id,scan_id,post_id,discovery_position,discovery_disposition,frontier_member,
   job_state,carousel_complete,inspected_at,created_at,updated_at,membership_state)
- SELECT $1,1,post.id,1,'new',false,'completed',true,clock_timestamp(),clock_timestamp(),clock_timestamp(),'verified' FROM post";
+ SELECT $1,1,post.id,1,'new',false,'accepted',true,clock_timestamp(),clock_timestamp(),clock_timestamp(),'verified' FROM post";
 /// The computer that worked on it so many seconds ago, and let it go.
 const RUN: &str = "INSERT INTO library.job_runs(id,job_id,attempt_number,agent_id,browser_name,resolved_config,
   resolved_config_sha256,storage_snapshot,state,fence_generation,lease_token_sha256,lease_expires_at,progress,

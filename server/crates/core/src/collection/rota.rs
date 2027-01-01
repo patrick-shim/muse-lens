@@ -27,7 +27,7 @@ pub const FIVE: usize = 5;
 pub const GONE: i64 = super::chosen::LATE;
 /// A computer for which nothing is free asks again after so long.
 pub const AGAIN: i64 = 600;
-/// A profile of which a visit found nothing to open, or that could not be had, is not drawn again
+/// A profile of which a visit found nothing to collect, or that could not be had, is not drawn again
 /// for so long. Else few profiles would be looked at all day long. One that was looked at in the
 /// evening is there again in the morning.
 pub const NOTHING_NEW: i64 = 11 * 60 * 60;
@@ -127,7 +127,7 @@ pub struct Ended {
     pub job: Uuid,
     /// When this computer last worked on it.
     pub worked: i64,
-    /// It opened no post.
+    /// Its profile was looked through, and no post was collected.
     pub nothing: bool,
 }
 
