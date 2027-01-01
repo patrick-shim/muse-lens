@@ -1000,7 +1000,7 @@ are in `crates/core/src/collection/rota.rs`, the record is one row of `library.s
 - **With the old ways.** While it is on, a collection from all profiles leaves out the five of
   every computer that still asks, and the chosen sets stay as they are and do not begin, nor
   are they late. Off, everything is as before, and the fives are kept for the next time.
-- `rota` in `can` of `/healthz` says that the server knows the question; `on` of its answer says
+- `ask_rota` in `can` of `/healthz` says that the server knows the question; `on` of its answer says
   whether it draws. Every change of a turn, every draw and the switch are in the log
   (`rota_turn`, `rota_drawn`, `rota_switched`).
 

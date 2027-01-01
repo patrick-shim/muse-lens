@@ -177,9 +177,9 @@ async fn the_server_draws_five_profiles_for_each_computer() {
     };
     let owner = &world.owner;
     let [mac, pc, third] = [
-        computer(owner, "Mac").await,
-        computer(owner, "PC").await,
-        computer(owner, "Third").await,
+        computer(owner, "Rota Mac").await,
+        computer(owner, "Rota PC").await,
+        computer(owner, "Rota Third").await,
     ];
 
     // It is off until the owner turns it on, and nothing is kept until then.
@@ -340,7 +340,7 @@ async fn computers_go_and_come(
         .filter(|one| one.silent)
         .map(|one| &*one.name)
         .collect();
-    assert_eq!(silent, ["PC"]);
+    assert_eq!(silent, ["Rota PC"]);
     let before = ids(&first[1]);
     let mut taken = BTreeSet::new();
     for _ in 0..3 {
@@ -408,7 +408,7 @@ async fn computers_go_and_come(
 async fn beside_the_old_ways(world: &World, mac: Uuid, pc: Uuid) {
     let owner = &world.owner;
     // Many rounds of three computers that end a job and ask at once.
-    let fourth = computer(owner, "Fourth").await;
+    let fourth = computer(owner, "Rota Fourth").await;
     for _ in 0..12 {
         let mut before = Vec::new();
         for computer in [mac, pc, fourth] {

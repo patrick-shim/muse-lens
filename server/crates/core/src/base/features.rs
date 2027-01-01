@@ -26,5 +26,5 @@ features! {
     /// `POST /api/v1/computers/{id}/order`, for a computer that says its state.
     OrderComputer "order_computer";
     /// `POST /api/v1/rota/next`: the server draws the profiles of each computer, while it is on.
-    Rota "rota";
+    AskRota "ask_rota";
 }

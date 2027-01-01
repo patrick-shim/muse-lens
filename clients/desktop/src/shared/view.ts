@@ -89,7 +89,7 @@ export type Pause = { situation: 'pace' | 'rest' | 'too_many_requests'; from: nu
 export type Theme = 'system' | 'light' | 'dark';
 
 /** What a server may be able to do that one from before could not: `core/src/base/features.rs`. */
-export type Feature = 'name_computer' | 'leave_server' | 'say_state' | 'order_computer';
+export type Feature = 'name_computer' | 'leave_server' | 'say_state' | 'order_computer' | 'ask_rota';
 
 export type AppView = {
   version: string;
