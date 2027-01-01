@@ -16,7 +16,10 @@ use crate::{
         progress::{AcquisitionSkip, Phase, Update},
     },
     base::error::{Error, Kind, Result},
-    pace::settings::{Settings, mutation},
+    pace::{
+        permits::Leaves,
+        settings::{Settings, mutation},
+    },
     records::journal::{Journal, envelope},
     server::{
         api::ApiClient,
@@ -46,6 +49,7 @@ use worklist::*;
 
 pub use closing::close;
 pub use pass::{FIRST_POSTS, is_half_a_day, loads};
+pub(crate) use reading::may_leave;
 pub use reading::{Begun, discover, goes_on};
 pub use worklist::{checkpoint, known, recheck_finalized_checkpoint, reread_after_skips};
 
@@ -63,6 +67,8 @@ pub struct Discovery {
     pub coverage_closed: bool,
     pub unresolved_count: i64,
     pub(crate) reached_end: bool,
+    /// The visit ends without the rest of the list, which stays open.
+    pub(crate) left: bool,
     pub(crate) passes: Vec<PassClosure>,
 }
 pub(crate) struct PassClosure {

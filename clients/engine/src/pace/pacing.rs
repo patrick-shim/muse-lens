@@ -224,11 +224,16 @@ impl ActionPacing {
         }
     }
     /// Before a list is read whose first so many loads show nothing new.
-    pub(crate) async fn list_fits(&self, loads: i64, cancel: &Cancellation) -> Result<()> {
+    pub(crate) async fn list_fits(
+        &self,
+        loads: i64,
+        leaves: super::permits::Leaves,
+        cancel: &Cancellation,
+    ) -> Result<bool> {
         let Some(shared) = &self.shared else {
-            return Ok(());
+            return Ok(true);
         };
-        let fits = shared.pace.list_fits(loads, shared.gentler, cancel).await;
+        let fits = (shared.pace.list_fits(loads, leaves, shared.gentler, cancel)).await;
         fits.map_err(|error| error.of_lists())
     }
     /// Slides and photos may go on without a question.

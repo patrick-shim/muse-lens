@@ -207,7 +207,7 @@ async fn discovery_bottom_case(case: DiscoveryBottomCase) {
         &job,
         &journal,
         &lease,
-        None,
+        (None, false),
         &async |_, _| Ok(()),
     )
     .await

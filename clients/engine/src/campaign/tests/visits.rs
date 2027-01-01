@@ -154,7 +154,11 @@ async fn posts_that_the_list_shows_after_the_visit_is_full_are_left_too() {
 /// The job ends on the server as one without a limit does, and tells how many posts it took.
 #[tokio::test]
 async fn a_visit_that_left_posts_is_sealed_like_any_job() {
-    for (job, taken) in [(visit(), 1), (job(Uuid::new_v4()), 3)] {
+    for (job, taken, open) in [
+        (visit(), 1, false),
+        (visit(), 1, true),
+        (job(Uuid::new_v4()), 3, false),
+    ] {
         let root = private_fixture();
         let journal = Arc::new(Journal::open(root.path().join("journal.json")).unwrap());
         let (profile, models) = (
@@ -196,10 +200,11 @@ async fn a_visit_that_left_posts_is_sealed_like_any_job() {
             ownership_skipped: Vec::new(),
             acquisition_skipped: Vec::new(),
             finished: Vec::new(),
-            reached_end: true,
+            reached_end: !open,
+            left: open,
             scope_total: 3,
             history_terminal: 0,
-            coverage_closed: true,
+            coverage_closed: !open,
             unresolved_count: 0,
             passes: vec![],
         };
@@ -222,6 +227,9 @@ async fn a_visit_that_left_posts_is_sealed_like_any_job() {
         assert!(asked[1].path.ends_with("/complete"));
         assert_eq!(asked[1].body["summary"]["processed"], taken);
         assert_eq!(asked[1].body["summary"]["discovered"], 3);
+        // A server that lets no list open would not know the word.
+        let said = asked[1].body.get("list_left");
+        assert_eq!(said, open.then_some(&json!(true)));
     }
 }
 
@@ -251,6 +259,8 @@ async fn only_a_visit_asks_for_a_job_that_is_one() {
         assert_eq!(claim.path, "/api/v1/jobs/claim");
         assert_eq!(claim.body["profile_username"], json!(job.profile.username));
         let said = claim.body["capabilities"].get("visit_contracts");
+        assert_eq!(said, visit.then_some(&json!([1])));
+        let said = claim.body["capabilities"].get("left_list_contracts");
         assert_eq!(said, visit.then_some(&json!([1])));
         // The server takes both, as it takes what the computer said of itself when it was added.
         let policy = serde_json::from_value(job.configuration.document["processing"].clone());

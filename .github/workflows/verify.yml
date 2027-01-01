@@ -247,7 +247,8 @@ jobs:
         run: docker exec tools bash tests/compact-library.sh --setup
       - name: Compact database typed access
         if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
-        timeout-minutes: 8
+        # Five to eight minutes, as fast as the machine is.
+        timeout-minutes: 14
         run: docker exec tools bash tests/compact-library.sh --typed
       - name: Compact database media publication
         if: ${{ !cancelled() && steps.tools.outcome == 'success' }}

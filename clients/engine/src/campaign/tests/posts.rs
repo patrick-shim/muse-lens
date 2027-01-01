@@ -48,6 +48,7 @@ async fn finite_scope_open_coverage_cannot_seal_even_after_verified_work() {
         acquisition_skipped: Vec::new(),
         finished: Vec::new(),
         reached_end: true,
+        left: false,
         scope_total: 1,
         shown_total: 0,
         history_terminal: 0,
@@ -561,6 +562,7 @@ async fn membership_ignores_visit_missing_registered_members_and_close_all_433_w
         coverage_closed: false,
         unresolved_count: 28,
         reached_end: true,
+        left: false,
         passes: vec![discovery::PassClosure {
             mode: "bootstrap".into(),
             pass: 1,
@@ -916,6 +918,7 @@ async fn acquisition_skips_continue_past_six_media_failures_and_close_the_origin
         coverage_closed: true,
         unresolved_count: 0,
         reached_end: true,
+        left: false,
         passes: Vec::new(),
     };
     let downloader = media::Downloader::new().unwrap();

@@ -6,6 +6,11 @@ use serde_json::{Value, json};
 /// Every difference that an earlier app or server can live with, and why. The rest fails.
 const AGREED: &[(&str, &str)] = &[
     (
+        "JobCompleteRequest.list_left: new",
+        "An app sends it only for a job whose answer had `left_list_contract`, which none up to \
+         0.01.09 has.",
+    ),
+    (
         "PaceAskRequest.long_list: new",
         "An app sends it only to a server whose last answer had `keeps_long_lists`, which none up to \
          0.00.95 has.",

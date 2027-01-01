@@ -59,15 +59,36 @@ test('a post that is due after the open hours waits for the next ones, not for t
   const until = now + 3.06 * HOUR;
   const shown = (posts_limit) => {
     // So it was guessed from the time left. 18 of 125 posts were opened.
-    const speed = { speed: 'normal', lowered: { posts_a_day: 125, refused: true }, posts_from: new Date(until).toISOString(), posts_limit, hours: {}, used: [{ last_24_hours: { posts: 18 } }] };
+    const speed = { speed: 'normal', lowered: { posts_a_day: 125, refused: true }, posts_from: new Date(until).toISOString(), posts_limit, hours: { zone: Intl.DateTimeFormat().resolvedOptions().timeZone }, used: [{ last_24_hours: { posts: 18 } }] };
     const view = { run: { state: 'waiting', situation: 'pace_day', until }, speed };
     showHours(view, { run: { waitReason: 'pace_limit' } }, now);
     showRefusal(view, undefined, now);
     return [view.run.situation, view.run.closing];
   };
   assert.deepEqual(shown('hours'), ['hours', true]);
-  // An earlier server does not tell it.
-  assert.deepEqual(shown(undefined), ['pace_day_lowered', undefined]);
+  // An earlier server does not tell it, and also then a day with room is not the reason.
+  assert.deepEqual(shown(undefined), ['pace', undefined]);
+});
+
+test('a list that waits until the next morning waits for the hours while the day has room', () => {
+  const evening = Date.parse('2026-01-28T21:06:00+09:00');
+  const morning = Date.parse('2026-01-29T10:59:00+09:00');
+  const shown = (posts, { until = morning, more = {} } = {}) => {
+    const hours = { on: true, windows: [{ from: 540, to: 1320 }], zone: 'Asia/Seoul' };
+    const speed = { speed: 'normal', lowered: { posts_a_day: 125, refused: true }, hours, used: [{ last_24_hours: { posts } }], posts_from: new Date(evening + 60_000).toISOString(), ...more };
+    const view = { run: { state: 'waiting', situation: 'pace_day', until }, speed };
+    showHours(view, { run: { waitReason: 'pace_limit' } }, evening);
+    showRefusal(view, undefined, evening);
+    return [view.run.situation, view.run.closing];
+  };
+  assert.deepEqual(shown(40), ['hours', true]);
+  // At 21:58 only the day before it was known, and the reason is the right one from the first moment on.
+  assert.deepEqual(shown(47, { more: { posts_from: undefined } }), ['hours', true]);
+  assert.deepEqual(shown(125, { more: { posts_from: new Date(morning).toISOString() } }), ['pace_day_lowered', undefined]);
+  // It waits for other lists, and goes on this evening.
+  assert.deepEqual(shown(40, { until: evening + 50 * 60_000 }), ['pace', undefined]);
+  // Nothing is known of the day.
+  assert.deepEqual(shown(40, { more: { used: [] } }), ['pace_day_lowered', undefined]);
 });
 
 test('of the hours of rest and a limit, the one that ends later is the reason', () => {

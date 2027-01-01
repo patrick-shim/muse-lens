@@ -141,16 +141,16 @@ pub(super) async fn an_app_that_knows_no_visits_takes_all(world: &World) {
 }
 
 /// A profile with its list, and what each of its jobs opened.
-struct Visited<'a> {
-    profile: Profile<'a>,
-    feed: Vec<Post>,
+pub(super) struct Visited<'a> {
+    pub(super) profile: Profile<'a>,
+    pub(super) feed: Vec<Post>,
     /// Every job in the order of their first runs, with the pages that it opened.
     jobs: Vec<(Uuid, Vec<String>)>,
     /// Tells the codes of posts apart that were made in the same moment.
     number: i64,
 }
 impl<'a> Visited<'a> {
-    async fn new(world: &'a World, name: &str, count: usize) -> Self {
+    pub(super) async fn new(world: &'a World, name: &str, count: usize) -> Self {
         let mut profile = world.profile(name).await;
         profile.visits = true;
         Self {
@@ -160,7 +160,7 @@ impl<'a> Visited<'a> {
             number: 1_000_000,
         }
     }
-    async fn go(&mut self, campaign: Uuid, until: Until) -> Run {
+    pub(super) async fn go(&mut self, campaign: Uuid, until: Until) -> Run {
         let before = self.profile.opened.len();
         let feed = self.feed.clone();
         let run = self.profile.run_on(campaign, 12, until, || feed).await;
@@ -176,11 +176,11 @@ impl<'a> Visited<'a> {
         }
     }
     /// One whole visit: a new job from its claim to its end.
-    async fn visit(&mut self) -> Run {
+    pub(super) async fn visit(&mut self) -> Run {
         self.go(Uuid::new_v4(), Until::Done).await
     }
     /// The pages of the job that began last.
-    fn last(&self) -> &[String] {
+    pub(super) fn last(&self) -> &[String] {
         &self.jobs.last().unwrap().1
     }
     /// A new post on top of the list, made so long ago.
@@ -191,7 +191,7 @@ impl<'a> Visited<'a> {
         post
     }
     /// So many new posts, the newest first as the list shows them.
-    fn publish_some(&mut self, count: usize) -> Vec<String> {
+    pub(super) fn publish_some(&mut self, count: usize) -> Vec<String> {
         let mut new: Vec<_> = (1..=count)
             .rev()
             .map(|minutes| self.publish(Duration::minutes(7 * minutes as i64)).code)
@@ -200,14 +200,14 @@ impl<'a> Visited<'a> {
         new
     }
     /// No job opened more posts than its share, and each post is counted once.
-    fn within(&self, share: usize) {
+    pub(super) fn within(&self, share: usize) {
         for (job, pages) in &self.jobs {
             let posts: HashSet<_> = pages.iter().collect();
             assert!(posts.len() <= share, "{job}: {} posts", posts.len());
         }
     }
     /// Visits until one finds nothing to open. Returns how many opened something.
-    async fn until_the_end(&mut self) -> usize {
+    pub(super) async fn until_the_end(&mut self) -> usize {
         for visits in 0..40 {
             self.visit().await;
             if self.last().is_empty() {
@@ -216,7 +216,7 @@ impl<'a> Visited<'a> {
         }
         panic!("The visits do not come to an end");
     }
-    async fn state_of(&self, job: Uuid) -> String {
+    pub(super) async fn state_of(&self, job: Uuid) -> String {
         sqlx::query_scalar("SELECT state FROM library.jobs WHERE id=$1")
             .bind(job)
             .fetch_one(&self.profile.world.pool)
@@ -224,7 +224,7 @@ impl<'a> Visited<'a> {
             .unwrap()
     }
     /// How many posts the job left to the next one.
-    async fn left_by(&self, job: Uuid) -> i64 {
+    pub(super) async fn left_by(&self, job: Uuid) -> i64 {
         sqlx::query_scalar(
             "SELECT count(*) FROM library.job_posts WHERE job_id=$1 AND job_state='deferred_limit'",
         )

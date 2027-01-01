@@ -193,3 +193,42 @@ async fn an_update_ends_a_long_list_between_two_loads() {
     assert!(work.reached_end);
     assert_eq!(work.shortcodes.len(), 240);
 }
+
+/// Earlier visits finished all that the top shows. How far down something else may be is known
+/// before it is read, so a list that no day is enough for costs three loads and not a day.
+#[tokio::test]
+async fn a_visit_reads_the_top_and_leaves_a_list_that_it_cannot_get_through() {
+    for (listed, left) in [(10_000, true), (100, false)] {
+        let mut world = large(90, Meanwhile::Nothing);
+        world.listed = Some(listed);
+        world.server().covered = (0..listed.min(480)).map(|at| format!("Post{at}")).collect();
+        let work = world.scan().await.unwrap();
+        assert_eq!((work.left, work.reached_end), (left, !left));
+        let server = world.server();
+        assert_eq!(server.seen.len(), if left { 36 } else { 480 });
+        // The page is left once for what earlier visits had found.
+        assert_eq!(world.left.lock().unwrap()[0], 0);
+    }
+}
+
+/// What earlier visits left was opened after the top, so the list is not left for it again.
+#[tokio::test]
+async fn posts_that_were_taken_over_are_not_what_the_list_is_left_for() {
+    for resumed in [false, true] {
+        let mut world = large(90, Meanwhile::Nothing);
+        world.listed = Some(400);
+        world.server().covered = (0..36).map(|at| format!("Post{at}")).collect();
+        world.server().waiting = (36..400).map(|at| format!("Post{at}")).collect();
+        if resumed {
+            let waiting = std::mem::take(&mut world.server().waiting);
+            for (at, code) in (1_000..).zip(waiting) {
+                (world.server().seen).insert(code, (at, "unpinned".into(), true));
+            }
+            world.resumed = true;
+        }
+        let work = world.scan().await.unwrap();
+        assert!(work.reached_end);
+        let left = world.left.lock().unwrap().clone();
+        assert_eq!(left, if resumed { vec![] } else { vec![364] });
+    }
+}

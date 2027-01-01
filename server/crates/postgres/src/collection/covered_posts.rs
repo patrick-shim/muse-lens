@@ -31,6 +31,15 @@ pub(crate) async fn known_posts(
         .map_err(crate::database_error)
 }
 
+/// How many posts of the profile the lists of its jobs showed.
+pub(crate) async fn listed_posts(connection: &mut PgConnection, profile_id: i64) -> Result<i64> {
+    sqlx::query_scalar(include_str!("../../sql/compact/discovery/listed_posts.sql"))
+        .bind(profile_id)
+        .fetch_one(connection)
+        .await
+        .map_err(crate::database_error)
+}
+
 #[derive(sqlx::FromRow)]
 struct StartedJob {
     id: Uuid,

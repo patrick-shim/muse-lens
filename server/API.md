@@ -71,6 +71,11 @@ here changes a photo, its place, a post or a job of the browser.
   of the profile has the left posts in its worklist. Without the capability, for a run of
   all profiles and for a full rescan the field is absent and the job has no such share.
   See [One visit to a profile](SPECS.md#one-visit-to-a-profile).
+- Claim capability `left_list_contracts: [1]` enables `left_list_contract: 1` for a visit
+  that owes a complete pass (`bootstrap_status` is not `ready`), with `listed_posts`, how many posts the lists of earlier jobs of the profile showed. Such a job may
+  complete with `list_left: true` while its first complete pass (`bootstrap`) is open and every post
+  that it knows is settled. The pass stays open and covers nothing. In every other scan mode, or
+  without the field, an open list refuses the completion as before.
 - Claim capability `ownership_skip_contracts: [1]` enables
   `ownership_skip_contract: 1` for the claimed run. Use `ownership_skips: true`
   in worklist requests for the exact skip count and rows. A true-only

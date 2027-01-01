@@ -92,8 +92,13 @@ pub(super) async fn complete_job(
                 "Final discovery has not been accepted.",
             )
         })?;
+    let list_left = request.list_left == Some(true) && !session.get::<bool, _>("discovery_closed");
+    // A full rescan is for the whole list. What a list for new posts did not come to is only
+    // found while the same job looks for it.
     if session.get::<Uuid, _>("run_id") != request.run_id
-        || !session.get::<bool, _>("discovery_closed")
+        || !(session.get::<bool, _>("discovery_closed")
+            || list_left
+                && session.get::<Option<String>, _>("mode").as_deref() == Some("bootstrap"))
     {
         return Err(Error::refused(
             Refusal::PostsUnfinished,
@@ -182,7 +187,11 @@ pub(super) async fn complete_job(
         agent_id,
         "job.complete",
         job_id,
-        json!({"run_id":request.run_id}),
+        if list_left {
+            json!({"run_id":request.run_id,"list_left":true})
+        } else {
+            json!({"run_id":request.run_id})
+        },
     )
     .await?;
     let response = JobStatusResponse {

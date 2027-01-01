@@ -270,6 +270,7 @@ impl Runner {
         if self.visit {
             // The server then gives a job that takes the share of one visit and leaves the rest.
             capabilities["visit_contracts"] = json!([1]);
+            capabilities["left_list_contracts"] = json!([1]);
         }
         let body = json!({"capabilities":capabilities,"browser_preference":BROWSER,"campaign_id":turns.campaign,"profile_username":turns.selector,"human_analysis_enabled":true});
         let policy = Mutation {
