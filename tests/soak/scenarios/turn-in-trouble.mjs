@@ -100,6 +100,6 @@ export async function run({ site, app, server, accounts, tell }) {
     await server.sinceTheRest(0);
     return done.length >= accounts.length - 1;
   }, 5_000);
-  await app.ask(['stop']);
+  await app.run(['stop']);
   await server.ask('rota', 'off');
 }
