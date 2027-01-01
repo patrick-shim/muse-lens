@@ -35,6 +35,12 @@ fn names(profiles: &Value) -> String {
 }
 
 fn told(facts: &Value) -> String {
+    if facts["unreadable"] == true {
+        return say!(
+            "What the server stored of the drawn profiles cannot be read, so it draws none and each app collects as before. Turning it on or off begins anew: muselens server rota on"
+        )
+        .into();
+    }
     if facts["on"] != true {
         return say!(
             "The server draws no profiles for the computers. Each app collects as before."
