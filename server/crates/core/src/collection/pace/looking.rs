@@ -37,12 +37,18 @@ pub(super) fn free_at(group: i64, span: i64) -> i64 {
 impl LoginPace {
     pub(super) fn look(&self, now: i64, wanted: Wanted, gentler: bool) -> Allowance {
         let factor = self.factor_for(gentler);
+        // What is open may go on until the rest begins.
+        let least = match wanted {
+            Wanted::Action | Wanted::List => LEAST_PERMIT,
+            Wanted::Photos | Wanted::Nothing => 0,
+        };
         let rest = self
             .work_started_at
-            .filter(|start| start + WORK <= now && !self.develops(now))
+            .filter(|start| start + WORK < now + least.max(1) && !self.develops(now))
             .map(|start| Wait {
                 reason: WaitReason::Rest,
-                until: Some(start + WORK + REST),
+                // An app gives its work back for a longer wait. It asks once more then.
+                until: Some((start + WORK + REST).min(now + REST)),
             });
         // Another list would only wait at its next scroll, so nothing else waits for it.
         let limit = match wanted {
@@ -194,7 +200,9 @@ impl LoginPace {
     pub fn limited(&self, wait: &Wait, now: i64) -> Option<Limited> {
         let until = wait.until.filter(|_| wait.reason == WaitReason::Limit)?;
         let day = self.day_until(self.speed == Speed::Slow, now);
-        if day.is_some_and(|day| day >= until) {
+        // What is due only after the open window waits for the next one.
+        let reopens = self.hours.reopens(now).filter(|opens| *opens == until);
+        if day.is_some_and(|day| day >= until || reopens == Some(self.hours.opens(day))) {
             let refused = self.lowered().is_some_and(|lowered| lowered.refused);
             return Some(if refused {
                 Limited::DayLowered
@@ -203,7 +211,7 @@ impl LoginPace {
             });
         }
         let opens = self.hours.opens(now);
-        (opens > now && opens >= until).then_some(Limited::Hours)
+        (reopens.is_some() || opens > now && opens >= until).then_some(Limited::Hours)
     }
     /// The end of the wait after a 429, while it lasts.
     pub fn refused_until(&self, now: i64) -> Option<i64> {
@@ -236,11 +244,12 @@ impl LoginPace {
             refused: self.floor > 1,
         })
     }
-    /// When the next post may be opened, if not now. A list may be read before that.
-    pub fn posts_from(&self, now: i64) -> Option<i64> {
-        self.look(now, Wanted::Action, self.speed == Speed::Slow)
-            .wait?
-            .until
+    /// When the next post may be opened, if not now, and the limit that is the reason. A list may
+    /// be read before that.
+    pub fn posts_from(&self, now: i64) -> Option<(i64, Option<Limited>)> {
+        let wait = self.look(now, Wanted::Action, self.speed == Speed::Slow);
+        let wait = wait.wait?;
+        Some((wait.until?, self.limited(&wait, now)))
     }
     pub(super) fn factor_for(&self, gentler: bool) -> i64 {
         self.times(gentler || self.speed == Speed::Slow)

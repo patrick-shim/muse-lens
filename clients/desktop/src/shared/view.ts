@@ -39,6 +39,8 @@ export type Run = {
   lists?: { postsFrom?: number };
   /** The posts of the last 24 hours, once they are as many as a day may have. */
   day?: { opened: number; most: number };
+  /** The collecting hours are still open, but nothing more begins in them. */
+  closing?: true;
   /** Before a start: from when the list is read, if not at once, and from when the photos come. */
   begins?: { listsFrom?: number; postsFrom: number; rests?: true };
   /** Instagram asks for something on this other site. `opens` is whether the page can show it once it is lent. */

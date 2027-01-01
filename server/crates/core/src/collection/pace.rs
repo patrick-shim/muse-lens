@@ -47,6 +47,9 @@ pub const KEEP_JOB_WAIT: i64 = 10 * 60;
 /// An action has to start this soon after its permit was asked for. The limits count it as
 /// if it started at the last moment.
 pub const PERMIT_SECONDS: i64 = 30;
+/// So shortly before the rest no page or scroll begins. Its permit would be over before the app
+/// uses it, and would still count.
+const LEAST_PERMIT: i64 = 10;
 /// Actions are counted in groups of this many seconds.
 const GROUP: i64 = 10;
 /// Of what a day or a window allows, for the profiles that computers collect from by themselves.

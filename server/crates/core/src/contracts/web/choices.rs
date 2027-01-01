@@ -1,7 +1,7 @@
 //! What the owner chooses for every computer: which photos, how fast and at which hours.
 use crate::base::hours::{Hours, LONGEST_DAY_FREE, LONGEST_FREE, Window};
 use crate::contracts::Timestamp;
-use crate::contracts::pace::{Lowered, Speed, Used};
+use crate::contracts::pace::{Limited, Lowered, Speed, Used};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -81,6 +81,9 @@ pub struct SpeedState {
     /// When the next post may be opened, if not now. A list may be read before that.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub posts_from: Option<Timestamp>,
+    /// The limit that `posts_from` stands for. None for the limits of an hour and of three.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub posts_limit: Option<Limited>,
     /// Only while all computers wait because Instagram refused one of them: until then no limit
     /// is the first reason.
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -55,6 +55,21 @@ test('while the account is refused, that is the reason on every computer', () =>
   assert.equal(shown(undefined, { situation: 'network' })[0], 'network');
 });
 
+test('a post that is due after the open hours waits for the next ones, not for the day', () => {
+  const until = now + 3.06 * HOUR;
+  const shown = (posts_limit) => {
+    // So it was guessed from the time left. 18 of 125 posts were opened.
+    const speed = { speed: 'normal', lowered: { posts_a_day: 125, refused: true }, posts_from: new Date(until).toISOString(), posts_limit, hours: {}, used: [{ last_24_hours: { posts: 18 } }] };
+    const view = { run: { state: 'waiting', situation: 'pace_day', until }, speed };
+    showHours(view, { run: { waitReason: 'pace_limit' } }, now);
+    showRefusal(view, undefined, now);
+    return [view.run.situation, view.run.closing];
+  };
+  assert.deepEqual(shown('hours'), ['hours', true]);
+  // An earlier server does not tell it.
+  assert.deepEqual(shown(undefined), ['pace_day_lowered', undefined]);
+});
+
 test('of the hours of rest and a limit, the one that ends later is the reason', () => {
   const opens_at = new Date(now + 4 * HOUR).toISOString();
   const shown = (until, refusal, waitReason = 'pace_limit') => {

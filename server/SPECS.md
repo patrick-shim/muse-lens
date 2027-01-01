@@ -789,7 +789,7 @@ screen of the server or with `muselens server dev-mode on`. It holds for all com
 
 | For every speed | | Why |
 |---|---|---|
-| Work without a pause | 50 minutes, then 10 minutes in which the program opens no page, scrolls, changes no slide and fetches no photo. What the open page or the owner does is only counted | Estimate |
+| Work without a pause | 50 minutes, in the last 10 seconds of which no page or scroll begins, then 10 minutes in which the program opens no page, scrolls, changes no slide and fetches no photo. What the open page or the owner does is only counted | Estimate |
 
 For comparison, the public tool instaloader allows itself 200 requests of one kind in 11
 minutes. One of our actions can cause several requests, so the values above are lower.

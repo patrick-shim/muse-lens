@@ -59,7 +59,15 @@ const mac = {
     run('/usr/bin/ditto', app, bundle);
     run('/usr/bin/plutil', '-replace', 'CFBundleVersion', '-string', String(next.build), join(bundle, 'Contents/Info.plist'));
     mac.sign(bundle);
-    run('/usr/bin/hdiutil', 'create', '-volname', 'Next', '-srcfolder', join(work, 'disk'), '-fs', 'HFS+', '-format', 'UDZO', to);
+    // macOS looks through the new volume meanwhile, and hdiutil then says that it is busy.
+    for (let left = 4; ; left--) {
+      try {
+        return run('/usr/bin/hdiutil', 'create', '-ov', '-volname', 'Next', '-srcfolder', join(work, 'disk'), '-fs', 'HFS+', '-format', 'UDZO', to);
+      } catch (error) {
+        if (!left || !`${error.stderr}`.includes('Resource busy')) throw error;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000);
+      }
+    }
   },
   folder: (path) => mkdirSync(path, { recursive: true, mode: 0o700 }),
   kept: () => {},

@@ -191,6 +191,7 @@ function ribbon({ run, engine: { photos } }: AppView, pause: Pause | undefined) 
   const through: Record<PhotoStage, number> = { download: counts.downloaded, person: counts.checked, compare: counts.compared, nas: counts.saved, caption: counts.captioned };
   return {
     running: (run.state === 'working' && !pause && run.step !== 'stop') || writing,
+    lit: run.state === 'working' || run.state === 'waiting' || writing,
     active: run.state === 'working' && !pause ? DOING[run.step ?? 'prepare'].stage : undefined,
     ahead: run.state === 'working' ? Math.max(0, (run.postsTotal ?? run.found ?? 0) - run.postsDone) : 0,
     stages: wayOf(photos).map(({ stage, label, icon, work }) => ({ id: stage, label, icon, work, count: through[stage], ...(stage === 'caption' ? { left: photos.uncaptioned } : {}) })),
@@ -374,8 +375,8 @@ export function collecting(view: AppView, now: number) {
     notices: notices(view, now),
     rest: restOf(run, now),
     canStop: busy || ((run.state === 'paused' || run.state === 'needs_you') && !!engine.unfinished),
-    // It sets only the hours aside. With a day that is full nothing would come of it.
-    canSkip: run.state === 'waiting' && run.situation === 'hours' && !run.day,
+    // It sets only the hours aside. With a day that is full, or while they are open, nothing would come of it.
+    canSkip: run.state === 'waiting' && run.situation === 'hours' && !run.day && !run.closing,
     bar: bar(view, now, pause),
     ribbon: ribbon(view, pause),
     facts: engine.facts && factsOf(run, engine.facts, now),

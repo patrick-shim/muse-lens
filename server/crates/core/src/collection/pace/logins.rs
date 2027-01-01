@@ -1,7 +1,7 @@
 //! The logins that were used in the last day, as the owner sees them.
 use super::LoginPace;
 use crate::contracts::{
-    pace::{Lowered, Opened, Used},
+    pace::{Limited, Lowered, Opened, Used},
     web::DevelopingState,
 };
 
@@ -12,7 +12,7 @@ pub struct Logins {
     /// The lowest limit among them.
     pub lowered: Option<Lowered>,
     /// When the next post may be opened. Only for a single login, as it differs between them.
-    pub posts_from: Option<i64>,
+    pub posts_from: Option<(i64, Option<Limited>)>,
     /// The end of the wait after a 429, while it lasts.
     pub refused_until: Option<i64>,
     pub counted: Counting,
