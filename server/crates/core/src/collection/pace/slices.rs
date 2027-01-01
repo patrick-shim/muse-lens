@@ -11,6 +11,9 @@ pub const AT_A_TIME: i64 = crate::collection::visit::POSTS_IN_ONE_VISIT;
 pub const LONG_REST: (i64, i64) = (65 * 60, 120 * 60);
 /// A computer that opened nothing for so long has rested, for whatever reason.
 const RESTED: i64 = 60 * 60;
+/// So long after its end a rest is still known, for the rota, which gives the computer another
+/// profile when it began: its app may have been closed all the while.
+const REMEMBERED: i64 = 3 * 24 * 60 * 60;
 
 /// How far one computer is.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -23,6 +26,13 @@ pub struct Slice {
     until: Option<i64>,
 }
 pub type Slices = BTreeMap<Uuid, Slice>;
+
+impl Slice {
+    /// When its long rest began, whether that is over or not.
+    pub fn rest_began(&self) -> Option<i64> {
+        self.until.map(|_| self.last)
+    }
+}
 
 impl LoginPace {
     /// Add how far each computer is. Without it no computer has such a rest.
@@ -57,7 +67,7 @@ impl LoginPace {
             slice.until = Some(now + rest_of(computer, now));
         }
     }
-    /// Forget who rested, and move with a clock that was set back.
+    /// Forget who rested long ago, and move with a clock that was set back.
     pub(super) fn move_slices(&mut self, now: i64, back: i64) {
         let Some(slices) = &mut self.slices else {
             return;
@@ -67,7 +77,7 @@ impl LoginPace {
             slice.until = slice.until.map(|until| until - back);
         }
         slices.retain(|_, slice| match slice.until {
-            Some(until) => until > now,
+            Some(until) => until + REMEMBERED > now,
             None => now - slice.last < RESTED,
         });
     }
