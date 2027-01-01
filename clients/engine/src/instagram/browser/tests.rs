@@ -1,6 +1,5 @@
 mod bottom;
 mod checks;
-mod coauthors;
 mod depth;
 mod diagnostics;
 mod entry;
@@ -13,6 +12,7 @@ mod new_posts;
 mod observations;
 mod ownership;
 mod pacing;
+mod publication;
 mod readiness;
 mod scrolling;
 mod worklist_entry;

@@ -1,11 +1,8 @@
-// A post of two named authors in a dialog, opened from the list of the second one.
+// A post of two named authors in a dialog: the first one has it, whatever else the header says.
 import assert from 'node:assert/strict';
 import { summaryStamp } from './fixtures.mjs';
 
 const selected = 'loading_fixture', other = 'fixture_original', shortcode = 'LoadingFixtureOne';
-const association = {
-  v: 1, profile: selected, shortcode, original_author: other, published_at_utc: summaryStamp,
-};
 const place = '<a id="place" href="/explore/locations/123456789/fixture-place/">A fixture place with a longer name than both</a>';
 
 /** The header as the page shows it, with what one case changes. */
@@ -17,23 +14,23 @@ function header({ names = [other, selected], word = '및', below = '', pictures 
 }
 
 const cases = [
-  ['names alone', header(), null],
-  ['a place below', header({ below: place }), null],
-  ['audio below', header({ word: 'and', below: '<a href="/reels/audio/123456789/">Fixture audio</a>' }), null],
-  ['hidden copy of the place', header({ below: `${place}${place.replace('<a ', '<a hidden ')}` }), null],
-  ['two places', header({ below: `${place}${place}` }), 'other_links'],
-  ['a button as the place', header({ below: place.replace('<a ', '<a role="button" ') }), 'place'],
-  ['a foreign address', header({ below: place.replace('/explore', 'https://example.com/explore') }), 'other_links'],
-  ['a tag', header({ below: '<a href="/explore/tags/fixture/">fixture</a>' }), 'other_links'],
-  ['a third name', header({ below: '<a href="/fixture_third/">fixture_third</a>' }), 'more_names'],
-  ['pictures with links', header({ pictures: `<a href="/${other}/"><img width="20" height="20"></a>` }), 'picture_links'],
-  ['two others', header({ names: [other, 'fixture_third'], below: place }), 'names'],
-  ['another word', header({ word: 'x', below: place }), 'row'],
-  ['more words beside a place', header({ below: place }).replace(`>${selected}</a></div>`, `>${selected}</a><span> fixture</span></div>`), 'row'],
-  ['a third picture', header({ pictures: '<img width="20" height="20">', below: place }), 'pictures'],
-  ['text between the names', header().replace('<div>및</div>', '및'), 'row'],
-  ['names in spans', header().replaceAll(/<div>(<a [^]*?<\/a>)<\/div>/g, '<span>$1</span>'), 'row'],
-  ['a wider row', header({ below: '<div style="width:300px">fixture</div>' }), 'row'],
+  ['names alone', header()],
+  ['a place below', header({ below: place })],
+  ['audio below', header({ word: 'and', below: '<a href="/reels/audio/123456789/">Fixture audio</a>' })],
+  ['hidden copy of the place', header({ below: `${place}${place.replace('<a ', '<a hidden ')}` })],
+  ['two places', header({ below: `${place}${place}` })],
+  ['a button as the place', header({ below: place.replace('<a ', '<a role="button" ') })],
+  ['a foreign address', header({ below: place.replace('/explore', 'https://example.com/explore') })],
+  ['a tag', header({ below: '<a href="/explore/tags/fixture/">fixture</a>' })],
+  ['a third name', header({ below: '<a href="/fixture_third/">fixture_third</a>' })],
+  ['pictures with links', header({ pictures: `<a href="/${other}/"><img width="20" height="20"></a>` })],
+  ['two others', header({ names: [other, 'fixture_third'], below: place })],
+  ['another word', header({ word: 'x', below: place })],
+  ['more words beside a place', header({ below: place }).replace(`>${selected}</a></div>`, `>${selected}</a><span> fixture</span></div>`)],
+  ['a third picture', header({ pictures: '<img width="20" height="20">', below: place })],
+  ['text between the names', header().replace('<div>및</div>', '및')],
+  ['names in spans', header().replaceAll(/<div>(<a [^]*?<\/a>)<\/div>/g, '<span>$1</span>')],
+  ['a wider row', header({ below: '<div style="width:300px">fixture</div>' })],
 ];
 
 // What the log has to say of some of them.
@@ -51,40 +48,50 @@ const shapes = {
 
 export async function namedPair({ result, invoke }) {
   result.stage = 'named-pair';
+  const own = header({ names: [selected, other], below: place });
+  const unlinked = `<span>${selected}</span>${header({ names: [other, 'fixture_third'] })}`;
   const pages = [
-    ...cases.map(([, html]) => [html, summaryStamp]),
-    [header({ below: place }), 'no moment'],
+    ...cases.map(([name, html]) => [name, html, other, name === 'two others' ? 'other_author' : 'co_author']),
+    ['the owner first', own, selected, 'owned'],
+    ['the owner first, without a place', header({ names: [selected, other] }), selected, 'owned'],
+    ['another name at the moment of the post', own, other, 'unavailable'],
+    ['the owner at the moment of the post', header({ below: place }), selected, 'unavailable'],
+    ['the owner first, not yet a link', unlinked, other, 'unavailable'],
   ];
   // One request for all of them: the page answers each within the same moment.
   const answers = JSON.parse(await invoke('evaluate', {
-    script: `(()=>{const article=document.querySelector('article'),post=['${shortcode}','${selected}'];
-      return JSON.stringify(${JSON.stringify(pages)}.map(([html,stamp])=>{
-        article.querySelector('header').innerHTML=html;article.querySelector('time').dateTime=stamp;
-        return [InstagramProbe.transportPublication(...post,true),InstagramProbe.transportAssociation(...post,true),
-          InstagramProbe.transportPublication(...post,false)].map((said)=>JSON.parse(said));}));})()`,
-  }));
+    script: `(async()=>{const article=document.querySelector('article'),post=['${shortcode}','${selected}'],wait=window.setTimeout;
+      const time=article.querySelector('time'),inbox=document.createElement('a');inbox.href='/direct/inbox/';inbox.textContent='Messages';
+      inbox.style.cssText='position:fixed;top:0;left:0;display:block;width:72px;height:24px';document.body.append(inbox);
+      window.setTimeout=(next)=>queueMicrotask(next);
+      const said=[];
+      for(const [html,author] of ${JSON.stringify(pages.map(([, html, author]) => [html, author]))}){
+        article.querySelector('header').innerHTML=html;time.dateTime='${summaryStamp}';
+        time.parentElement.href='/'+author+'/p/${shortcode}/';
+        const whose=await InstagramProbe.transportOwnershipCheck(...post);
+        const publication=JSON.parse(InstagramProbe.transportPublication(...post,true));
+        time.dateTime='no moment';
+        said.push([whose,publication,await InstagramProbe.transportOwnershipCheck(...post),
+          JSON.parse(InstagramProbe.transportPublication(...post,true))]);
+      }
+      window.setTimeout=wait;return JSON.stringify(said);})()`,
+  }, 5));
   assert.equal(answers.length, pages.length);
-  for (const [index, [name, , step]] of [...cases, ['no moment', null, 'publication']].entries()) {
-    const [published, captured, direct] = answers[index];
-    // Without the way through the list of the profile, two names prove nothing.
-    assert.notEqual(direct.kind, 'publication', name);
-    if (step) {
-      const { shape, ...refused } = published;
-      assert.deepEqual(
-        refused,
-        { kind: 'loading', reason: 'owner_conflict', detail: `author_pair_${step}` },
-        name,
-      );
-      // The log learns what the header looks like in fixed words, and nothing that stands there.
-      assert(shape.length && shape.every((word) => /^pair_[a-z_]+$/.test(word)), name);
-      for (const word of shapes[name] ?? []) assert(shape.includes(`pair_${word}`), `${name}: ${shape}`);
-      assert.deepEqual(captured, { kind: 'missing' }, name);
-      continue;
-    }
-    assert.deepEqual(captured, { kind: 'association', association }, name);
-    assert.deepEqual(published, {
-      kind: 'publication', owners: [selected], candidates: [{ source: 'permalink_time', timestamp: summaryStamp }],
-    }, name);
+  for (const [index, [name, , , expected]] of pages.entries()) {
+    const [whose, published, unread, refused] = answers[index];
+    assert.equal(whose, expected, name);
+    if (expected === 'owned') {
+      assert.deepEqual(published, {
+        kind: 'publication', owners: [selected], candidates: [{ source: 'permalink_time', timestamp: summaryStamp }],
+      }, name);
+    } else assert.notEqual(published.kind, 'publication', name);
+    // Without the moment at the address of the post nobody is known to have it.
+    assert.equal(unread, 'unavailable', name);
+    const { shape, ...said } = refused;
+    assert.deepEqual(said, { kind: 'loading', reason: 'owner_conflict' }, name);
+    // The log learns what the header looks like in fixed words, and nothing that stands there.
+    assert(shape.length && shape.every((word) => /^pair_[a-z_]+$/.test(word)), name);
+    for (const word of shapes[name] ?? []) assert(shape.includes(`pair_${word}`), `${name}: ${shape}`);
   }
-  result.namedPair = cases.length;
+  result.namedPair = pages.length;
 }

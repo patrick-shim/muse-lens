@@ -1,14 +1,13 @@
 // The same with the authors told as one name and a number.
 import assert from 'node:assert/strict';
 import {
-  canonicalSummaryLocation, canonicalSummaryLocationStyle, canonicalSummaryVariant, post,
+  canonicalSummaryLocation, canonicalSummaryLocationStyle, canonicalSummaryVariant, post, summaryStamp,
 } from './fixtures.mjs';
 
 export async function sharedSummary(world, shared) {
   const { result, invoke, window } = world;
   const {
-    reloadShared, mediaFacts, probeArguments, association, shortcode, readPublication, probe,
-    advanceShared,
+    reloadShared, mediaFacts, probeArguments, shortcode, readPublication, advanceShared, whose,
   } = shared;
   result.stage = 'shared-summary-canonical-reload';
   const previousRequests = world.postRequests;
@@ -31,39 +30,26 @@ export async function sharedSummary(world, shared) {
     links: 5, rendered: 3, original: true, summary: true, hiddenNeutral: true, noConflicts: true,
   });
 
-  result.stage = 'shared-summary-retained-and-original';
+  result.stage = 'shared-summary-original';
   const selected = 'loading_fixture';
   const original = 'fixture_original';
-  const selectedMedia = await mediaFacts();
-  result.summarySelected = selectedMedia;
-  assert.equal(selectedMedia.viewport, 354);
-  assert.equal(selectedMedia.y, 0);
-  assert.equal(selectedMedia.articles, 0);
-  assert.equal(selectedMedia.avatars, 2);
-  assert.equal(selectedMedia.countActions, 1);
-  assert.equal(selectedMedia.kind, 'photo');
-  assert.equal(selectedMedia.selectedOwnerOnly, true);
-  assert.equal(selectedMedia.fixtureSource, true);
-  assert.equal(selectedMedia.next, true);
-  assert.equal(await invoke('evaluate', {
-    script: `(()=>{
-            const media = JSON.parse(InstagramProbe.transportMedia(${probeArguments(association, selected, shortcode, true)}));
-            return media.url === document.querySelector('#desktopPhoto').currentSrc && window.desktopClicks === 0;
-          })()`,
-  }), 'true');
-  result.stage = 'shared-summary-selected-publication';
-  assert.deepEqual(await readPublication(selected, true, association), {
-    kind: 'publication',
-    owners: [selected],
-    candidates: [{ source: 'permalink_time', timestamp: association.published_at_utc }],
-  });
-  result.stage = 'shared-summary-original-media';
-  const originalMedia = await mediaFacts(null, original, shortcode, false);
+  const originalMedia = await mediaFacts();
   result.summaryOriginal = originalMedia;
+  assert.equal(originalMedia.viewport, 354);
+  assert.equal(originalMedia.y, 0);
+  assert.equal(originalMedia.articles, 0);
+  assert.equal(originalMedia.avatars, 2);
+  assert.equal(originalMedia.countActions, 1);
   assert.equal(originalMedia.kind, 'photo');
   assert.equal(originalMedia.selectedOwnerOnly, true);
   assert.equal(originalMedia.fixtureSource, true);
   assert.equal(originalMedia.next, true);
+  assert.equal(await invoke('evaluate', {
+    script: `(()=>{
+            const media = JSON.parse(InstagramProbe.transportMedia(${probeArguments(original)}));
+            return media.url === document.querySelector('#desktopPhoto').currentSrc && window.desktopClicks === 0;
+          })()`,
+  }), 'true');
   result.stage = 'shared-summary-original-publication';
   const originalPublication = await readPublication(original);
   assert.equal(originalPublication.kind, 'publication');
@@ -71,7 +57,11 @@ export async function sharedSummary(world, shared) {
   assert.equal(originalPublication.candidates.length, 1);
   const [originalTime] = originalPublication.candidates;
   assert.equal(originalTime.source, 'permalink_time');
-  assert.equal(new Date(originalTime.timestamp).toISOString(), association.published_at_utc);
+  assert.equal(new Date(originalTime.timestamp).toISOString(), summaryStamp);
+  // The one name that the row tells is somebody else's, whoever the others are.
+  assert.equal(await whose(original), 'owned');
+  assert.equal(await whose(selected), 'other_author');
+  assert.equal(await whose(selected, { signedIn: false }), 'unavailable');
 
   const setAttribute = (selector, attribute, value) => invoke('evaluate', {
     script: `document.querySelector(${JSON.stringify(selector)}).setAttribute(${JSON.stringify(attribute)}, ${JSON.stringify(value)});true`,
@@ -81,25 +71,22 @@ export async function sharedSummary(world, shared) {
   assert(bareSummary.kind === 'photo' && bareSummary.selectedOwnerOnly && bareSummary.fixtureSource);
   await setAttribute('#summaryLocation', 'style', canonicalSummaryLocationStyle);
 
-  const refuseSummary = async (name, tuple) => {
+  const refuseSummary = async (name) => {
     result.stage = `shared-summary-refusal-${name}`;
-    const media = await mediaFacts(tuple);
+    const media = await mediaFacts();
     assert.equal(media.selectedOwnerOnly, false, name);
     assert.equal(media.fixtureSource, false, name);
     assert.equal(media.next, false, name);
-    assert.notEqual((await readPublication(selected, true, tuple)).kind, 'publication', name);
+    assert.notEqual((await readPublication(original)).kind, 'publication', name);
+    assert.equal(await whose(selected), 'unavailable', name);
   };
-  await refuseSummary('no_tuple', null);
-  await refuseSummary('wrong_original', { ...association, original_author: 'foreign_owner' });
-  await refuseSummary('stale_tuple', { ...association, published_at_utc: '2025-01-01T00:00:00.000Z' });
   for (const [name, selector, attribute, changed, restore] of [
-    ['changed_time', '.permalink time', 'datetime', '2026-01-02T00:00:00Z', '2026-01-01T00:00:00Z'],
     ['unknown_attribution', '#summaryLocation', 'href', '/explore/unknown/123456789/', canonicalSummaryLocation],
     ['foreign_attribution', '#summaryLocation', 'href', 'https://example.com/explore/locations/123456789/', canonicalSummaryLocation],
     ['unrelated_hidden_link', '#summaryLocationCopy1', 'href', '/unrelated_owner/', canonicalSummaryLocation],
   ]) {
     await setAttribute(selector, attribute, changed);
-    await refuseSummary(name, association);
+    await refuseSummary(name);
     await setAttribute(selector, attribute, restore);
   }
 
@@ -139,7 +126,7 @@ export async function sharedSummary(world, shared) {
   }));
   result.stage = 'shared-summary-geometry-admitted';
   assert.deepEqual(await countGeometrySnapshot(), { refusal: 0, fields: {}, preserved: true });
-  assert.deepEqual(await mediaFacts(), selectedMedia);
+  assert.deepEqual(await mediaFacts(), originalMedia);
   result.sharedCountGeometry = [];
   for (const [name, style, bare, wrapped, boxBit, textBit] of [
     ['inflated_action', inflatedAction, false, false, 8, 0],
@@ -173,7 +160,7 @@ export async function sharedSummary(world, shared) {
   }
   await setCountGeometry('');
   assert.deepEqual(await countGeometrySnapshot(), { refusal: 0, fields: {}, preserved: true });
-  assert.deepEqual(await mediaFacts(), selectedMedia);
+  assert.deepEqual(await mediaFacts(), originalMedia);
 
   const setSummaryGap = async (gap, { width = 37, top = 0, bare = false, wrapped = false } = {}) => {
     await setCountGeometry('', bare);
@@ -225,8 +212,7 @@ export async function sharedSummary(world, shared) {
     });
     assert(Math.abs(boxCenterDelta) <= 4 && Math.abs(textCenterDelta) <= 4);
     assert.deepEqual(await countGeometrySnapshot(), { refusal: 0, fields: {}, preserved: true });
-    assert.deepEqual(await mediaFacts(), selectedMedia);
-    assert.deepEqual(await mediaFacts(null, original, shortcode, false), originalMedia);
+    assert.deepEqual(await mediaFacts(), originalMedia);
     return geometry;
   };
   result.stage = 'shared-summary-observed-gap';
@@ -237,11 +223,11 @@ export async function sharedSummary(world, shared) {
             const original = ${JSON.stringify(original)}, root = document.querySelector('main');
             const before = [root.outerHTML, location.href, scrollX, scrollY, window.desktopClicks];
             const direct = JSON.parse(InstagramProbe.transportWorklistMedia(shortcode, selected));
-            const plain = JSON.parse(InstagramProbe.transportMedia(shortcode, selected, false, null, true));
+            const plain = JSON.parse(InstagramProbe.transportMedia(shortcode, selected, true));
             const primary = JSON.parse(InstagramProbe.transportWorklistMedia(shortcode, original));
             const wrongPage = JSON.parse(InstagramProbe.transportWorklistMedia('WrongFixture', selected));
             return JSON.stringify({
-              handoff: direct.kind === 'loading' && direct.reason === 'missing_post_owner' && Object.keys(direct).length === 2,
+              foreign: direct.signature === 'invalid-owner' && JSON.stringify(direct) === JSON.stringify(plain),
               ordinaryRefusal: plain.kind === 'photo' && plain.signature === 'invalid-owner' &&
                 plain.url === 'about:blank' && plain.owners?.length === 1 && plain.owners[0] === original,
               ordinaryNotReady: plain.kind === 'loading' && plain.diagnostic?.reason === 'media_not_ready',
@@ -255,30 +241,9 @@ export async function sharedSummary(world, shared) {
   }));
   result.sharedWorklistOwnership = await worklistOwnership();
   assert.deepEqual(result.sharedWorklistOwnership, {
-    handoff: true, ordinaryRefusal: true, ordinaryNotReady: false,
+    foreign: true, ordinaryRefusal: true, ordinaryNotReady: false,
     primaryAdmitted: true, wrongPage: true, preserved: true,
   });
-  result.stage = 'shared-summary-ownership-skip-guard';
-  const readOwnershipSkip = () => invoke('evaluate', {
-    script: `${probe}\nwindow.InstagramProbe.transportOwnershipSkipCheck(${JSON.stringify(shortcode)},${JSON.stringify(selected)},false);`,
-    ownership_document: { url: post, profile: selected, entry: 'direct' },
-  });
-  assert.equal(await readOwnershipSkip(), 'unavailable');
-  assert.equal(await invoke('evaluate', { script: `(()=>{
-          const link = document.createElement('a');
-          link.id = 'ownershipInboxFixture';
-          link.href = '/direct/inbox/';
-          link.textContent = 'Messages';
-          link.style.cssText = 'position:fixed;top:0;left:0;display:block;width:72px;height:24px';
-          document.body.append(link);
-          return 'ready';
-        })()` }), 'ready');
-  result.sharedOwnershipSkip = await readOwnershipSkip();
-  assert.equal(result.sharedOwnershipSkip, 'possible_collaborator');
-  assert.equal(await invoke('evaluate', {
-    script: "document.querySelector('#ownershipInboxFixture').remove();window.desktopClicks",
-  }), '0');
-  assert.equal(world.contents.getURL(), post);
   result.stage = 'shared-summary-worklist-unready';
   const photoStyle = await invoke('evaluate', {
     script: `document.querySelector('#desktopPhoto').getAttribute('style') ?? ''`,
@@ -286,15 +251,10 @@ export async function sharedSummary(world, shared) {
   await setAttribute('#desktopPhoto', 'style', `${photoStyle};visibility:hidden`);
   result.sharedWorklistUnready = await worklistOwnership();
   assert.deepEqual(result.sharedWorklistUnready, {
-    handoff: true, ordinaryRefusal: false, ordinaryNotReady: true,
+    foreign: false, ordinaryRefusal: false, ordinaryNotReady: true,
     primaryAdmitted: false, wrongPage: true, preserved: true,
   });
   await setAttribute('#desktopPhoto', 'style', photoStyle);
-  assert.deepEqual(await readPublication(selected, true, association), {
-    kind: 'publication',
-    owners: [selected],
-    candidates: [{ source: 'permalink_time', timestamp: association.published_at_utc }],
-  });
   assert.deepEqual(await readPublication(original), originalPublication);
   for (const [name, gap, options] of [
     ['over_count_width', 38, {}],
@@ -311,36 +271,31 @@ export async function sharedSummary(world, shared) {
     if (name === 'over_maximum_gap') assert(geometry.countTextWidth > geometry.textGap && geometry.textGap > 48);
     if (name === 'displaced_center') assert(Math.abs(geometry.textCenterDelta) > 4);
     if (name === 'wrapped_count') assert(geometry.countFragments > 1);
-    await refuseSummary(name, association);
+    await refuseSummary(name);
     const direct = await worklistOwnership();
-    assert.equal(direct.handoff, false, name);
+    assert.equal(direct.foreign, false, name);
     assert.equal(direct.preserved, true, name);
   }
   result.stage = 'shared-summary-observed-gap-restored';
   await assertAdmittedGap();
-  await refuseSummary('observed_gap_wrong_owner', { ...association, original_author: 'foreign_owner' });
   await setAttribute('#summaryLocation', 'href', 'https://example.com/explore/locations/123456789/');
-  await refuseSummary('observed_gap_foreign_attribution', association);
-  assert.equal((await worklistOwnership()).handoff, false);
+  await refuseSummary('observed_gap_foreign_attribution');
+  assert.equal((await worklistOwnership()).foreign, false);
   await setAttribute('#summaryLocation', 'href', canonicalSummaryLocation);
   await setAttribute('.permalink time', 'datetime', 'invalid-time');
-  assert.equal((await worklistOwnership()).handoff, false);
+  assert.equal((await worklistOwnership()).foreign, false);
   await setAttribute('.permalink time', 'datetime', '2026-01-01T00:00:00Z');
   await assertAdmittedGap();
   result.stage = 'shared-summary-observed-gap-audio';
   await setAttribute('#summaryLocation', 'href', '/reels/audio/123456789/');
   result.sharedSummaryAudioGap = await assertAdmittedGap();
   assert.deepEqual(await worklistOwnership(), result.sharedWorklistOwnership);
-  assert.deepEqual(await readPublication(selected, true, association), {
-    kind: 'publication',
-    owners: [selected],
-    candidates: [{ source: 'permalink_time', timestamp: association.published_at_utc }],
-  });
+  assert.deepEqual(await readPublication(original), originalPublication);
 
   result.stage = 'shared-summary-reveal-preserves-visible-glyphs';
   result.sharedSummaryReveal = JSON.parse(await invoke('evaluate', {
     script: `(()=>{
-            const args = [${probeArguments(association, selected, shortcode, true)}];
+            const args = [${probeArguments(original)}];
             const row = document.querySelector('.authorRow');
             const name = row.querySelector('.twoAuthorNames a');
             const action = row.querySelector('.coauthors');
@@ -400,17 +355,16 @@ export async function sharedSummary(world, shared) {
   result.stage = 'shared-summary-authorized-next';
   const deniedNext = await invoke('evaluate', {
     script: `(()=>{
-            const args = [${JSON.stringify(shortcode)}, ${JSON.stringify(selected)}];
-            const media = JSON.parse(InstagramProbe.transportMedia(...args, true, ${JSON.stringify(association)}));
-            const outcome = InstagramProbe.transportNext(...args, media.signature, true, null);
+            const media = JSON.parse(InstagramProbe.transportMedia(${probeArguments(original)}));
+            const outcome = InstagramProbe.transportNext(${probeArguments(selected)}, media.signature);
             return outcome !== 'clicked' && window.desktopClicks === 0;
           })()`,
   });
   assert.equal(deniedNext, 'true');
   result.sharedSummary = {
     summaryShape,
-    viewport: selectedMedia.viewport,
-    ...(await advanceShared(association, selected)),
+    viewport: originalMedia.viewport,
+    ...(await advanceShared()),
   };
   result.sharedPresentation = {
     minimized: window.isMinimized(),

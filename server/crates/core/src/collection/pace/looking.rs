@@ -95,9 +95,9 @@ impl LoginPace {
                     until: Some(opens),
                 })
             }
-            None if wanted != Wanted::Photos && self.hours.opens(now) > now => Some(Wait {
+            None if wanted != Wanted::Photos => self.closed(now, wanted).map(|opens| Wait {
                 reason: WaitReason::Limit,
-                until: Some(self.hours.opens(now)),
+                until: Some(opens),
             }),
             wait => wait,
         };
@@ -109,6 +109,17 @@ impl LoginPace {
             change: self.change,
             round: self.round,
         }
+    }
+    /// When the hours open again, if nothing may begin now. What is allowed may start as late as its
+    /// permit, so right before the night nothing is allowed any more.
+    fn closed(&self, now: i64, wanted: Wanted) -> Option<i64> {
+        let begins = matches!(wanted, Wanted::Action | Wanted::List);
+        let latest = now + PERMIT_SECONDS;
+        let at = match begins && self.hours.is_night(latest) {
+            true => latest,
+            false => now,
+        };
+        Some(self.hours.opens(at)).filter(|opens| *opens > at)
     }
     /// When the next post is due, if not now. After a pause a few may follow each other at once.
     /// What the owner opened by hand delays it no longer than that.
@@ -197,6 +208,10 @@ impl LoginPace {
     /// hour and of three, and for the lists.
     pub fn limited(&self, wait: &Wait, now: i64) -> Option<Limited> {
         let until = wait.until.filter(|_| wait.reason == WaitReason::Limit)?;
+        // At night nothing would begin with any limit, also where the day lasts a little longer.
+        if self.hours.is_night(now) && self.refused_until(now).is_none() {
+            return Some(Limited::Hours);
+        }
         let day = self.day_until(self.speed == Speed::Slow, now);
         // What is due only after the open window waits for the next one.
         let reopens = self.hours.reopens(now).filter(|opens| *opens == until);

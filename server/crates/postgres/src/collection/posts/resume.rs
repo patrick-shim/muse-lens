@@ -246,7 +246,7 @@ async fn found(
     let ownership_skip_eligible = job_state == "discovered"
         && date_action.is_none()
         && slides.is_empty()
-        && lock_ownership_skip_candidate(transaction, job_id, request.run_id, shortcode)
+        && lock_ownership_skip_candidate(transaction, job_id, request.run_id, shortcode, true)
             .await?
             .is_some();
     Ok(PostResumeResponse {

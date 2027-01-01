@@ -14,7 +14,7 @@ WITH receipts AS (
     WHERE r.kind='asset' AND r.job_id=$1
       AND (r.state IN ('retained','filtered') OR NOT EXISTS (
           SELECT 1 FROM library.job_posts p JOIN library.post_photos s ON s.post_id=p.post_id
-          WHERE p.job_id=r.job_id AND s.id=r.asset_id AND p.job_state='acquisition_skipped'
+          WHERE p.job_id=r.job_id AND s.id=r.asset_id AND p.job_state IN ('ownership_skipped','acquisition_skipped')
       ))
 )
 SELECT count(*) FILTER (WHERE state NOT IN ('retained','filtered','deferred_error','quarantined')) AS pending,

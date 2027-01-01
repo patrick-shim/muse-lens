@@ -1,5 +1,5 @@
 //! Developer mode. For a short time the owner tries things out without the waits that spread the
-//! work over a day. What keeps the account from being refused stays: the limits of an hour and of
+//! work over a day. What keeps the account from being refused stays: the night, the limits of an hour and of
 //! three, the slow factor and every wait after a 429. The first 429 ends it. Everything is counted as always,
 //! so a day that was filled meanwhile is full afterwards.
 use super::*;
@@ -15,7 +15,7 @@ const POSTS: [(i64, i64); 2] = [(3_600, 100), (10_800, 250)];
 const LISTS_AN_HOUR: i64 = 250;
 
 impl Hours {
-    /// The timetable and the limit of a day are set aside as well.
+    /// The timetable and the limit of a day are set aside as well. The night is not.
     pub fn while_developing(mut self, until: Option<i64>) -> Self {
         self.free_until = self.free_until.max(until);
         self.day_free_until = self.day_free_until.max(until);

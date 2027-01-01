@@ -1,4 +1,4 @@
-    function articlelessScope(route, diagnostics, expectedCoauthor = null, association = null, expectedPrimaryOwner = null) {
+    function articlelessScope(route, diagnostics, expectedPrimaryOwner = null) {
         const count = (name, value) => { if (diagnostics) diagnostics[name] = value; };
         const refused = (stage, reason) => {
             count("scopeFallbackRefusal", stage);
@@ -46,7 +46,7 @@
         });
         count("scopeFallbackOwnerHeaders", ownerHeaders.length);
         if (!ownerHeaders.length) {
-            const split = splitPostScope(route, main, anchors, mediaElements, timed, owner, diagnostics, expectedCoauthor, association, expectedPrimaryOwner);
+            const split = splitPostScope(route, main, anchors, mediaElements, timed, owner, diagnostics, expectedPrimaryOwner);
             if (split.scope) return { ...split, scopeKind: "split_media_pane" };
             articlelessLayoutDiagnostics(main, anchors, mediaElements, seeds, owner, diagnostics);
             return refused(6, split.reason || "The intended post scope lacks an independent owner header boundary.");
@@ -101,8 +101,8 @@
         return candidate;
     }
 
-    function articlelessPost(route, diagnostics, expectedCoauthor = null, association = null, expectedPrimaryOwner = null) {
-        const candidate = articlelessScope(route, diagnostics, expectedCoauthor, association, expectedPrimaryOwner);
+    function articlelessPost(route, diagnostics, expectedPrimaryOwner = null) {
+        const candidate = articlelessScope(route, diagnostics, expectedPrimaryOwner);
         if (!candidate.scope || candidate.reason) return candidate;
         const scope = candidate.scope;
         const count = (name, value) => { if (diagnostics) diagnostics[name] = value; };
@@ -121,9 +121,7 @@
         return { ...candidate, media };
     }
 
-    function activePost(route, diagnostics = null, expectedCoauthor = null, association = null, requireReadyMedia = true, expectedPrimaryOwner = null) {
-        const retainedAssociation = association === null ? null : checkedAssociation(association, route, expectedCoauthor);
-        if (association !== null && !retainedAssociation) return { reason: "The shared-post association is invalid." };
+    function activePost(route, diagnostics = null, requireReadyMedia = true, expectedPrimaryOwner = null) {
         const dialogs = Array.from(document.querySelectorAll("[role='dialog']")).filter(visible);
         const postDialogs = dialogs.filter(dialog => dialog.querySelector("article"));
         if (postDialogs.length > 1) return { reason: "More than one post dialog is visible." };
@@ -134,8 +132,8 @@
         if (!articles.length && !dialogs.length) {
             // Preparation may use this independently proven fixed card before
             // its covered media is admitted. Ordinary observations remain strict.
-            return requireReadyMedia ? articlelessPost(route, diagnostics, expectedCoauthor, retainedAssociation, expectedPrimaryOwner)
-                : articlelessScope(route, diagnostics, expectedCoauthor, retainedAssociation, expectedPrimaryOwner);
+            return requireReadyMedia ? articlelessPost(route, diagnostics, expectedPrimaryOwner)
+                : articlelessScope(route, diagnostics, expectedPrimaryOwner);
         }
         const matching = articles.filter(article => Array.from(article.querySelectorAll("a[href]")).some(anchor => {
             const target = postRoute(anchor.href);
@@ -151,26 +149,12 @@
         // Semantic ARTICLE metadata remains owned when its genuine header scrolls
         // offscreen. This does not grant visibility to its media or controls.
         const owner = profileOwner(article, true);
-        if (diagnostics) {
-            try { collaboratorSummary(article, route, owner.owner, diagnostics); }
-            catch (_) {
-                try { diagnostics.scopeSemanticSummaryRefusal = 99; } catch (_) { /* Optional snapshot sink. */ }
-            }
-        }
         if (owner.ambiguous) {
-            const told = {}, captured = expectedCoauthor && semanticCoauthorAssociation(article, route, expectedCoauthor, told);
-            if (!captured || (retainedAssociation &&
-                (captured.original_author !== retainedAssociation.original_author ||
-                    captured.published_at_utc !== retainedAssociation.published_at_utc))) {
-                return { reason: "The post header has conflicting owner evidence.", step: captured ? "author_pair_changed" : told.step, article };
-            }
-            return { scope: article, owner: expectedCoauthor, coauthored: true, association: captured };
+            const first = firstAuthor(article, route);
+            return first ? { scope: article, owner: first } : { reason: "The post header has conflicting owner evidence.", article };
         }
         if (route.owner && owner.owner && route.owner.toLowerCase() !== owner.owner) {
             return { reason: "The post header does not match the owner in the current route." };
-        }
-        if (expectedCoauthor && corroboratedAssociation(article, route, expectedCoauthor, retainedAssociation, owner.owner)) {
-            return { scope: article, owner: expectedCoauthor, coauthored: true };
         }
         return { scope: article, owner: owner.owner };
     }

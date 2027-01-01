@@ -61,11 +61,12 @@ here changes a photo, its place, a post or a job of the browser.
   `ownership_skip_contract: 1` for the claimed run. Use `ownership_skips: true`
   in worklist requests for the exact skip count and rows. A true-only
   `ownership_skip_eligible` flags a pristine unresolved worklist row or a
-  pristine executable post in its resume response. The fenced defer route
-  accepts `ownership/ownership_unverified` and returns `ownership_skipped`
-  after a healthy exact ownership check. A skip retains source history and
-  original discovery evidence, and is excluded from eligible-set proof and
-  anchor selection. The ordinary deferral response stays `deferred_error`.
+  pristine executable post in its resume response, and only older apps read it. The
+  fenced defer route accepts `ownership/ownership_unverified` for a post that is surely of
+  somebody else and returns `ownership_skipped`, also when photos of the post are stored.
+  They stay. HTTP 409 `acquisition_skip_pending` means the same as below. A skip
+  retains source history and original discovery evidence, and is excluded from
+  eligible-set proof and anchor selection. The ordinary deferral response stays `deferred_error`.
 - Claim capability `post_skip_contracts: [2,1]` negotiates the highest supported
   `post_skip_contract`; version 1 retains verified-member acquisition skips.
   Send `post_skips: true` on worklist and Resume to receive
@@ -257,7 +258,7 @@ at `/web/v1/profiles/{id}/skipped`.
 | `later` | It failed 5 times in 30 days, so it waits until fewer of them are that recent |
 | `on_request` | Only when the owner asks or starts a full pass: the profile does not show the post any more (`navigation_failed`), 10 tries failed, or the last try took everything and no photo passed the person check |
 | `outside_dates` | Not while its date is outside the dates that are collected now |
-| `never` | It was never proven to belong to the profile (`membership_*`, `ownership_unverified`) |
+| `never` | It was never proven to belong to the profile (`membership_*`) or is of somebody else (`ownership_unverified`) |
 
 `POST /api/v1/profiles/{id}/skipped/retry` with `request_id` and `posts` (the codes, or `[]`
 for all that may be opened, except those that were taken completely) starts the count anew.
@@ -366,8 +367,8 @@ All routes except enrollment, `/api/v1/connections` and `/api/v1/server-key` req
 | `POST` | `/api/v1/chosen/left` | Yes | `set` of another `computer` that is `away` (its app has not run for ten minutes, or it was removed): with `take` it goes on at this computer under the lowest free number, with its rhythm and what is left of its turn, otherwise it ends. Refused with `computer_there` when that app runs, and with `sets_full` when this computer has no number free. |
 | `POST` | `/api/v1/chosen/passed` | Yes | `profile` cannot be collected from in the turn of `due_at`, so the turn does not wait for it. |
 | `PUT` | `/api/v1/chosen/now` | Yes | `profiles` that this computer still has to collect from because its owner picked them, all of them each time. With `begin` they are picked just now: when another computer has one of them in a set or collects from it, nothing is changed and `elsewhere` tells which. The other computers see them in `picked` until none is left, or for three days after they were said last. |
-| `GET` | `/api/v1/speed` | No | How fast is collected (`slow`, `normal`, `fast`), what each speed means, what was opened lately, `counted` with what fills the limit of a day now (`since` a time when the owner let it begin anew), and the owner's `hours`: `on`, `windows` in minutes of the day in Korea, `free_until` while they are set aside, `day_free_until` while the posts of 24 hours are not limited, and `opens_at` only while they rest. `posts_limit` which limit `posts_from` stands for (`day`, `day_lowered`, `hours`), none for those of an hour and of three. `refused_until` only while all computers wait because Instagram refused one of them. `developing` only in developer mode: `until`, and `posts_an_hour`. |
-| `PUT` | `/api/v1/speed` | Yes | Change one or more of `speed`, `hours` (`on`, and `windows` to change them), `free` (`"once"`, `"end"` or `{"until": time}`) `day` (`"end"` or `{"until": time}` within 24 hours) and `count` (`"anew"`: the posts and lists of a day are counted from nothing; the limits of an hour, a wait after a 429 and a lowered limit stay) and `developing` (`"begin"` for two hours or `"end"`; refused with `developing_waits` during a wait after a 429) for all computers, from their next question about the pace on. What is left out stays. |
+| `GET` | `/api/v1/speed` | No | How fast is collected (`slow`, `normal`, `fast`), what each speed means, what was opened lately, `counted` with what fills the limit of a day now (`since` a time when the owner let it begin anew), and the owner's `hours`: `zone` of the server, `windows` in minutes of the day there, always between 540 and 1320 (09:00 to 22:00), `on`, which is always true as the night is always closed, `free_until` while chosen windows are set aside and the whole day counts, `day_free_until` while the posts of 24 hours are not limited, and `opens_at` only while the computer that asks rests, with its own beginning of the day. `posts_limit` which limit `posts_from` stands for (`day`, `day_lowered`, `hours`), none for those of an hour and of three. `refused_until` only while all computers wait because Instagram refused one of them. `developing` only in developer mode: `until`, and `posts_an_hour`; the night stays closed in it. |
+| `PUT` | `/api/v1/speed` | Yes | Change one or more of `speed`, `hours` (`on`, and `windows` to change them; what lies outside of 09:00 to 22:00 is cut, and off or nothing left is the whole day; the answer has what counts), `free` (`"once"`, which does nothing at night, `"end"` or `{"until": time}`), `day` (`"end"` or `{"until": time}` within 24 hours) and `count` (`"anew"`: the posts and lists of a day are counted from nothing; the limits of an hour, a wait after a 429 and a lowered limit stay) and `developing` (`"begin"` for two hours or `"end"`; refused with `developing_waits` during a wait after a 429) for all computers, from their next question about the pace on. What is left out stays. |
 | `GET` | `/api/v1/photos/sample` | No | Numbers of up to `count` (1 to 3000) kept photos at random. A quarter, when there are enough, are ones in which a person was doubtful. |
 | `GET` | `/api/v1/photos/{id}/file` | No | The bytes of a kept photo of at most 20 MB, checked against its hashes. |
 | `GET` | `/api/v1/faces` | No | The photo that stands for each profile, the same for every computer: `username`, `photo` and its `sha256`. It is the one in the archive that shows a person the most clearly. A profile without a photo there is left out. |

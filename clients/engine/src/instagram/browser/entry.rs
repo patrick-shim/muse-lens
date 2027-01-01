@@ -5,7 +5,6 @@ use super::*;
 pub(super) enum PostEntry {
     ProfileLink,
     WorklistCanonical,
-    OwnershipSkipped,
 }
 #[derive(Clone, Copy)]
 pub(super) enum WorklistReadPhase {
@@ -55,15 +54,6 @@ impl Browser {
                     .event("Browser refusal: status; reason=invalid_fields.", true)
                     .await;
                 return Err(error);
-            }
-            if let Some(proof) = self.provenance.as_mut()
-                && status_route(&v).is_some_and(|route| route != address::post(&proof.shortcode))
-            {
-                // Definite departure ends this visit's association. Transient
-                // empty-route reads during the intentional reload grant no
-                // ownership and are still handled by ordinary readiness guards.
-                proof.association = None;
-                proof.association_capture_pending = false;
             }
             let retained_response = std::mem::take(&mut retained_response_available)
                 && v["state"] == "rate_limited"
@@ -202,52 +192,15 @@ impl Browser {
                 }
                 Err(error) => return Err(error),
             }
-            let skip_eligible = member.ownership_skip_eligible();
-            let mut direct_ownership = None;
-            if skip_eligible {
-                let proof = self
-                    .ownership_skip_check(shortcode, &expected, false)
-                    .await?;
-                if matches!(
-                    proof,
-                    OwnershipCheck::OwnerUnverified
-                        | OwnershipCheck::OwnerMissing
-                        | OwnershipCheck::PossibleCollaborator
-                ) {
-                    return match self.short_profile_ownership_check(shortcode, true).await? {
-                        ShortProfileCheck::NoProof
-                            if matches!(
-                                proof,
-                                OwnershipCheck::OwnerUnverified | OwnershipCheck::OwnerMissing
-                            ) =>
-                        {
-                            Ok(PostEntry::OwnershipSkipped)
-                        }
-                        ShortProfileCheck::NoProof | ShortProfileCheck::Inconclusive => {
-                            // A settled short sample cannot rule out an exact
-                            // profile link elsewhere in the bounded grid search.
-                            self.open_worklist_profile_link(shortcode, false).await?;
-                            Ok(PostEntry::ProfileLink)
-                        }
-                        ShortProfileCheck::Entered => {
-                            if matches!(
-                                self.ownership_skip_check(shortcode, &expected, true)
-                                    .await?,
-                                OwnershipCheck::OwnerUnverified | OwnershipCheck::OwnerMissing
-                            ) {
-                                self.provenance = None;
-                                Ok(PostEntry::OwnershipSkipped)
-                            } else {
-                                Ok(PostEntry::ProfileLink)
-                            }
-                        }
-                    };
-                }
-                direct_ownership = Some(proof);
-            } else {
-                self.trace_ownership_skip(shortcode, "ownership_skip_ineligible");
+            let first = self.first_media(shortcode, &expected).await;
+            // No photo of the profile came, so the page is asked whose post it is.
+            if match &first {
+                Ok(media) => media.is_none(),
+                Err(error) => error.is_other_post() || error.kind == Kind::Media,
+            } {
+                self.refuse_other_author(shortcode).await?;
             }
-            if self.first_media(shortcode, &expected).await?.is_none() {
+            if first?.is_none() {
                 self.pipe.trace("navigation","decision","warning",json!({"shortcode":shortcode,"generation":self.generation}),json!({"phase":"profile_fallback","reason":"missing_post_owner","outcome":"unknown"}),None);
                 self.pipe.event(
                     "Independent post ownership is unavailable; using its guarded profile link.",
@@ -255,33 +208,16 @@ impl Browser {
                 ).await?;
                 // Worklist entry never receives profile-click provenance, so
                 // open_post navigates to the exact profile instead of Back.
-                let ownership = match direct_ownership {
-                    Some(proof) => proof,
-                    None => {
-                        self.ownership_skip_check(shortcode, &expected, false)
-                            .await?
+                let allow_skip = match self.membership_observation(shortcode, &expected).await? {
+                    MembershipCheck::Ignored(reason) => reason == "membership_unavailable",
+                    MembershipCheck::Refused(reason) => {
+                        self.trace_membership_refusal(
+                            shortcode,
+                            &mut FirstMembershipRefusal::default(),
+                            reason,
+                        );
+                        false
                     }
-                };
-                let allow_skip = match ownership {
-                    OwnershipCheck::OwnerMissing | OwnershipCheck::OwnerUnverified => {
-                        !skip_eligible
-                    }
-                    OwnershipCheck::Unavailable => {
-                        match self.membership_observation(shortcode, &expected).await? {
-                            MembershipCheck::Ignored(reason) => {
-                                !skip_eligible || reason == "membership_unavailable"
-                            }
-                            MembershipCheck::Refused(reason) => {
-                                self.trace_membership_refusal(
-                                    shortcode,
-                                    &mut FirstMembershipRefusal::default(),
-                                    reason,
-                                );
-                                false
-                            }
-                        }
-                    }
-                    OwnershipCheck::Owned | OwnershipCheck::PossibleCollaborator => false,
                 };
                 self.open_worklist_profile_link(shortcode, allow_skip)
                     .await?;
@@ -293,8 +229,6 @@ impl Browser {
                 generation: self.generation,
                 entry: PostEntry::WorklistCanonical,
                 profile_click_acknowledged: false,
-                association_capture_pending: false,
-                association: None,
             });
             self.pipe.trace("navigation","end","info",json!({"shortcode":shortcode,"generation":self.generation}),json!({"mode":"direct_worklist","profile_proven":true,"first_slide":true,"outcome":"accepted"}),None);
             self.pipe

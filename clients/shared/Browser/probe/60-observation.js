@@ -5,7 +5,6 @@
             ["Log in manually in the browser before continuing.", "login_required"],
             ["Instagram reports a restriction; stop and review the visible browser.", "restricted"],
             ["Instagram asks to try again later without a reason.", "unclear_notice"],
-            ["The shared-post association is invalid.", "association_invalid"],
             ["More than one post dialog is visible.", "post_dialog_not_unique"],
             ["A dialog obscures the post; review the browser.", "dialog_obscured"],
             ["Cannot identify exactly one intended post article.", "article_not_unique"],
@@ -40,7 +39,7 @@
     // text of the page. First whose post its own link says it is, then the form of the row.
     function authorRowShape(route, owner) {
         const seen = {};
-        activePost(route, seen, null, null, false, owner);
+        activePost(route, seen, false, owner);
         const forms = seen.scopeSplitRowForms, mask = seen.scopeSplitRowMask;
         if (!Number.isInteger(forms) || !Number.isInteger(mask)) return ["author_row_not_read"];
         const form = forms & 4 ? "author_row_two_names" : forms & 2 ? "author_row_name_and_count" :
@@ -50,7 +49,7 @@
         return [forms & 16 ? "permalink_of_profile" : "permalink_of_another", form];
     }
 
-    function transportObservation(expectedShortcode, expectedOwner, allowCoauthors = false, association = null, diagnostics = false,
+    function transportObservation(expectedShortcode, expectedOwner, diagnostics = false,
         { proof = false, worklistPreflight = false } = {}) {
         function unavailable(stage, active = null) {
             const value = {kind:'loading', reason:'native_media_unavailable'};
@@ -83,21 +82,8 @@
         if (blocked) {
             return unavailable("blocking_surface", blocked);
         }
-        // The strict summary establishes the original author. The guarded
-        // profile-link path must independently verify the selected coauthor.
-        const needsGuardedProfile = worklistPreflight && route.owner === null ? candidate => {
-            const author = candidate.authorProof;
-            return candidate.scope && !candidate.reason && candidate.scopeKind === "split_media_pane" &&
-                candidate.owner && candidate.owner !== expectedOwner && !candidate.association &&
-                author?.action && author.attribution && author.publication;
-        } : null;
-        const active = observePost(route, null, allowCoauthors === true ? expectedOwner : null,
-            allowCoauthors === true ? association : null, expectedOwner);
+        const active = observePost(route, null, expectedOwner);
         if (!active.scope || active.reason) {
-            if (needsGuardedProfile && active.reason === mediaNotReadyReason &&
-                needsGuardedProfile(activePost(route, null, null, null, false, expectedOwner))) {
-                return {kind:'loading', reason:'missing_post_owner'};
-            }
             return unavailable("active_scope", active);
         }
         const records = active.media;
@@ -106,9 +92,6 @@
             return {kind:'loading', reason:'missing_post_owner'};
         }
         if (active.owner !== expectedOwner) {
-            if (needsGuardedProfile?.(active)) {
-                return {kind:'loading', reason:'missing_post_owner'};
-            }
             return {kind:'wrong_owner', owner:active.owner};
         }
         const current = records[0];
@@ -164,11 +147,11 @@
 
     function transportCarouselProofMedia(shortcode, owner) {
         const {kind, owners, next, nextCount, signature, imageProvenance} =
-            transportObservation(shortcode, owner, false, null, false, { proof: true });
+            transportObservation(shortcode, owner, false, { proof: true });
         return JSON.stringify({kind, owners, next, nextCount, signature, imageProvenance});
     }
 
-    function transportMedia(shortcode, owner, allowCoauthors = false, association = null, diagnostics = false) {
-        return encodeMedia(transportObservation(shortcode, owner, allowCoauthors, association, diagnostics));
+    function transportMedia(shortcode, owner, diagnostics = false) {
+        return encodeMedia(transportObservation(shortcode, owner, diagnostics));
     }
 

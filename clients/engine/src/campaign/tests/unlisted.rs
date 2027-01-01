@@ -67,11 +67,15 @@ async fn page(native: std::os::unix::net::UnixStream, lost: bool) -> Vec<String>
                 Ok("clicked".to_owned())
             }
             "evaluate"
-                if scripts::publication_with_coauthors(PROFILE, code, true)
+                if scripts::publication(PROFILE, code, true)
                     .is_ok_and(|own| own == script) =>
             {
-                Ok(json!({"kind":"loading","reason":"owner_conflict","detail":"author_pair_row"})
-                    .to_string())
+                Ok(json!({"kind":"loading","reason":"owner_conflict"}).to_string())
+            }
+            "evaluate"
+                if scripts::ownership_check(PROFILE, code).is_ok_and(|own| own == script) =>
+            {
+                Ok("unavailable".to_owned())
             }
             "evaluate" if script.contains("responseStatus") => Ok("200".to_owned()),
             "pace_facts" => Ok(json!({"v":1,"session":Uuid::from_u128(1),"login":null,
@@ -289,7 +293,6 @@ async fn go_through(
     runner.pipe.progress(scope).await.unwrap();
     let mut discovered = discovery::Discovery {
         shortcodes: shown.iter().map(|&code| code.into()).collect(),
-        ownership_skip_candidates: Vec::new(),
         membership_skip_candidates: Vec::new(),
         ownership_skipped: Vec::new(),
         acquisition_skipped: Vec::new(),

@@ -191,7 +191,7 @@ async function collect(name) {
       host.setViewport({ x: 0, y: 0, width, height: 700, visible: true });
       await send('navigate', { url: addressOf(code) });
       await sleep(700);
-      const told = JSON.parse(await send('evaluate', { script: `${PROBE}\nwindow.InstagramProbe.transportMedia('${code}', 'loading_fixture', false, null, true);` }));
+      const told = JSON.parse(await send('evaluate', { script: `${PROBE}\nwindow.InstagramProbe.transportMedia('${code}', 'loading_fixture', true);` }));
       photos.push({ code, told, shown: await send('evaluate', { script: "document.getElementById('photo').currentSrc" }) });
     }
   host.setHandsOn(true);

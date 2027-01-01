@@ -51,7 +51,6 @@ pub use worklist::{checkpoint, known, recheck_finalized_checkpoint, reread_after
 
 pub struct Discovery {
     pub shortcodes: Vec<String>,
-    pub ownership_skip_candidates: Vec<String>,
     pub membership_skip_candidates: Vec<String>,
     pub ownership_skipped: Vec<String>,
     pub acquisition_skipped: Vec<AcquisitionSkip>,

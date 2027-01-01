@@ -119,9 +119,12 @@ try {
     ['-p','muselens-media','--features','decoders','--test','library_check','--','--ignored'],
   ].filter((args)=>process.argv[3]!=='--typed'||!process.argv[4]||args.includes(process.argv[4]));
   if(!suites.length)throw Error('No such suite');
+  // Nothing is collected at night. So the tests stand where it is noon now, whenever they run.
+  const west=new Date().getUTCHours()-12;
+  const zone=`Etc/GMT${west<0?'-':'+'}${Math.abs(west)}`;
   for (const args of suites) {
     runner=spawn('cargo',['test','--offline','--locked',...args],{
-      stdio:'inherit',env:{...process.env,MUSELENS_COMPACT_FIXTURE_SOCKET:directory,
+      stdio:'inherit',env:{...process.env,MUSELENS_COMPACT_FIXTURE_SOCKET:directory,MUSELENS_TIME_ZONE:zone,
         ...(setup?{MUSELENS_COMPACT_SETUP_PORT:String(server.address().port),MUSELENS_COMPACT_SETUP_CA:ca}:{})}});
     const [status]=await once(runner,'exit');
     process.exitCode=status??1;

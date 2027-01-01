@@ -64,7 +64,7 @@ pub(crate) fn agreed_developing(yes: Consent) -> Done {
     agreed(
         yes,
         say!(
-            "For 2 hours it collects without collecting hours, daily limit and rests. Instagram refuses requests more easily then, and after that nothing is collected for 8 hours or longer. The limit of an hour stays, and everything is counted: a day that is full afterwards waits as always."
+            "For 2 hours it collects without the chosen hours, daily limit and rests, but nothing from 22 to 9 o'clock. Instagram refuses requests more easily then, and after that nothing is collected for 8 hours or longer. The limit of an hour stays, and everything is counted: a day that is full afterwards waits as always."
         ),
         json!({}),
     )
@@ -73,12 +73,13 @@ pub(crate) fn agreed_developing(yes: Consent) -> Done {
 pub(crate) fn developing(speed: &Value) -> Option<String> {
     let until = shown(&speed["developing"]["until"])?;
     Some(say!(
-        "Developer mode is on until {until}: no collecting hours, daily limit or rests, and at most {posts} posts an hour for all computers together. A refusal by Instagram ends it.",
+        "Developer mode is on until {until}: no chosen hours, daily limit or rests, but nothing from 22 to 9 o'clock, and at most {posts} posts an hour for all computers together. A refusal by Instagram ends it.",
         until,
         posts = speed["developing"]["posts_an_hour"]
     ))
 }
-pub(crate) fn told(speed: &Value) -> String {
+/// `all`: the server tells of all computers, and each begins its day at a time of its own.
+pub(crate) fn told(speed: &Value, all: bool) -> String {
     let offers = speed["offers"].as_array().into_iter().flatten();
     let mut lines: Vec<_> = offers
         .map(|offer| {
@@ -123,7 +124,10 @@ pub(crate) fn told(speed: &Value) -> String {
         });
     }
     if let Some(from) = shown(&speed["posts_from"]) {
-        lines.push(say!("The next post is opened from {from} on.", from));
+        lines.push(match all && speed["posts_limit"] == "hours" {
+            true => say!("The next post is opened at {from} at the earliest.", from),
+            false => say!("The next post is opened from {from} on.", from),
+        });
     }
     if let Some(developing) = developing(speed) {
         lines.push(developing);

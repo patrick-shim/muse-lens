@@ -81,7 +81,7 @@ const JOB_PHOTOS: &str = "SELECT
  count(*) FILTER (WHERE r.state IN ('deferred_error','quarantined')) AS failed,
  count(*) FILTER (WHERE r.state NOT IN ('retained','filtered','deferred_error','quarantined')
    AND NOT EXISTS (SELECT 1 FROM library.job_posts s JOIN library.post_photos a ON a.post_id=s.post_id
-     WHERE s.job_id=r.job_id AND a.id=r.asset_id AND s.job_state='acquisition_skipped')) AS pending
+     WHERE s.job_id=r.job_id AND a.id=r.asset_id AND s.job_state IN ('ownership_skipped','acquisition_skipped'))) AS pending
  FROM library.receipts r WHERE r.kind='asset' AND r.job_id=j.id";
 
 /// Every open page asks for fingerprints again and again, so photos are counted only

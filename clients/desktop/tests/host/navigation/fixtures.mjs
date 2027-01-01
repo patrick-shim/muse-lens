@@ -49,54 +49,19 @@ export const canonicalSummaryMarkup = `<script>
     summaryDetails.append(copy);
   }
 </script>`;
-export function collaboratorFixture(variant) {
-  const accounts = ['fixture_original', 'loading_fixture', 'fixture_peer_one', 'fixture_peer_two'];
-  if (variant === 'missing_selected') accounts[1] = 'fixture_other';
-  if (variant === 'wrong_count') accounts.pop();
-  const hiddenName = variant === 'hidden_name' ? accounts[3] : null;
+export function collaboratorFixture() {
   const postContent = `<div class="post" role="dialog" aria-label="Post"><article><header>
-    <a href="/fixture_original/">fixture_original</a><a id="summary" href="/p/LoadingFixtureOne/">${variant === 'missing_selected' ? 'and 3 others' : '외 3명'}</a>
+    <a href="/fixture_original/">fixture_original</a><a id="summary" href="/p/LoadingFixtureOne/">외 3명</a>
     <a id="location" href="/explore/locations/123456789/">Fixture location</a>
     </header><img class="fixturePhoto" alt="Fixture original"><div><a href="/fixture_original/p/LoadingFixtureOne/"><time datetime="${summaryStamp}">January 1</time></a></div></article></div>`;
   return `<!doctype html><meta charset="utf-8"><link rel="canonical" href="${post}">
     <style>body{margin:0;background:#eee}main{min-height:520px}.post{position:absolute;top:20px;left:80px;width:640px;padding:12px;background:white}
-    header{display:flex;align-items:center;gap:16px;height:48px}.fixturePhoto{display:block;width:360px;height:400px}
-    .participants{position:fixed;z-index:2;left:180px;top:40px;width:420px;padding:16px;background:white}
-    .fixtureOverlap{position:fixed;z-index:3;right:20px;top:36px;width:100px;height:40px;background:white}
-    .participants header{justify-content:space-between}.participantList{height:126px;overflow:auto}
-    .participant{display:flex;align-items:center;gap:12px;height:42px}</style>
+    header{display:flex;align-items:center;gap:16px;height:48px}.fixturePhoto{display:block;width:360px;height:400px}</style>
     <main>${postContent}</main>
     <script>
-    window.summaryFixture={opens:0,closes:0};
-    function mountCollaborators(){
+    window.summaryOpens=0;
     document.querySelector('.fixturePhoto').src=URL.createObjectURL(new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="360" height="400"><rect width="360" height="400" fill="gray"/></svg>'],{type:'image/svg+xml'}));
-    document.querySelector('#summary').addEventListener('click',event=>{
-      event.preventDefault();window.summaryFixture.opens++;
-      const delayFirstOpen=(${variant === 'delayed'}||${variant === 'late'})&&window.summaryFixture.opens===1;
-      const openedAt=performance.now();
-      const dialog=document.createElement('div');dialog.className='participants';dialog.setAttribute('role','dialog');
-      dialog.innerHTML='<header><h2>공동 작업자</h2><button type="button" aria-label="닫기">닫기</button></header><div class="participantList">'+
-        ${JSON.stringify(accounts)}.map(account=>'<div class="participant"><a href="/'+account+'/" aria-label="Avatar">●</a><a href="/'+account+'/"'+(account===${JSON.stringify(hiddenName)}?' aria-hidden="true"':'')+'>'+account+'</a><a href="/'+account+'/">Profile</a></div>').join('')+'</div>';
-      const base=document.querySelector('.post');
-      dialog.querySelector('button').addEventListener('click',()=>{window.summaryFixture.closes++;dialog.remove();base.removeAttribute('aria-hidden')});
-      const showPopup=()=>{
-        base.setAttribute('aria-hidden','true');document.body.append(dialog);
-        if (${variant === 'transient_overlap' || variant === 'persistent_overlap'}) {
-          const overlap=document.createElement('div');
-          overlap.className='fixtureOverlap';overlap.setAttribute('role','dialog');overlap.textContent='Fixture overlap';
-          document.body.append(overlap);
-          if (${variant === 'transient_overlap'}) setTimeout(()=>{window.summaryOverlapCleared=true;overlap.remove()},300);
-        }
-        if(delayFirstOpen){
-          const list=dialog.querySelector('.participantList'),name=list.lastElementChild.children[1].getBoundingClientRect();
-          window.summaryFirstPopup={delayMs:Math.round(performance.now()-openedAt),width:innerWidth,height:innerHeight,
-            clipped:name.height>0&&name.top>=list.getBoundingClientRect().bottom&&list.scrollTop===0};
-        }
-      };
-      if(delayFirstOpen)setTimeout(showPopup,${variant === 'late' ? 2050 : 150});else showPopup();
-    });
-    }
-    mountCollaborators();</script>`;
+    document.querySelector('#summary').addEventListener('click',event=>{event.preventDefault();window.summaryOpens++});</script>`;
 }
 export const loginRoute = 'https://www.instagram.com/accounts/login/';
 export const challengeRoute = 'https://www.instagram.com/challenge/';

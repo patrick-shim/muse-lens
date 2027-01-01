@@ -180,8 +180,6 @@ async fn immediate_refusals_identify_the_exact_guard_without_exposing_replies() 
                 generation: browser.generation,
                 entry: PostEntry::ProfileLink,
                 profile_click_acknowledged: true,
-                association_capture_pending: false,
-                association: None,
             });
         }
         let error = browser.open_post("PrivateCode").await.unwrap_err();
@@ -313,30 +311,12 @@ fn a_post_without_its_owner_tells_what_is_missing_in_known_words() {
     };
     let mut details = words("noOwner");
     details.extend(["dialog_obscured", "unclear_notice"]);
-    assert!(details.len() > 4);
+    assert!(details.len() > 2);
     for detail in details {
         assert_eq!(told(detail), (Some("missing_post_owner"), Some(detail)));
         assert_eq!(crate::base::trace::reason(detail), detail);
     }
     let author = include_str!("../../../../../shared/Browser/probe/20-author.js");
-    let steps = author.split("refused(").skip(1).flat_map(|rest| {
-        let call = rest.split(");").next().unwrap_or_default();
-        call.split('"').skip(1).step_by(2)
-    });
-    // Within a call the choice asks for pictures, which is no step.
-    let steps = steps.filter(|step| *step != "img").chain(["changed"]);
-    let mut told_steps = std::collections::BTreeSet::new();
-    for step in steps {
-        let step = format!("author_pair_{step}");
-        let value = json!({"kind":"loading","reason":"owner_conflict","detail":step});
-        assert_eq!(
-            publication_loading(&value),
-            (Some("owner_conflict"), Some(step.as_str()))
-        );
-        assert_eq!(crate::base::trace::reason(&step), step);
-        told_steps.insert(step);
-    }
-    assert_eq!(told_steps.len(), 10);
     // The words for the look of the header: the log knows all that the page can say.
     let shape = author.split("function authorPairShape").nth(1).unwrap();
     for word in AUTHOR_PAIR_SHAPES {

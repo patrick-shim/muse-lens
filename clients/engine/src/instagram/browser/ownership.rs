@@ -1,14 +1,6 @@
 //! Whose post it is, asked before anything of it is opened or skipped.
 use super::*;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum OwnershipCheck {
-    Owned,
-    OwnerUnverified,
-    OwnerMissing,
-    PossibleCollaborator,
-    Unavailable,
-}
 #[derive(Debug, Eq, PartialEq)]
 pub(super) enum MembershipCheck {
     Ignored(&'static str),
@@ -52,15 +44,49 @@ impl FirstMembershipRefusal {
         Some(reason)
     }
 }
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum ShortProfileCheck {
-    Entered,
-    NoProof,
-    Inconclusive,
-}
-
 impl Browser {
-    pub(super) fn trace_ownership_skip(&self, shortcode: &str, reason: &str) {
+    /// Answers an error when the page says, with the proof that a post of the profile needs as well,
+    /// that somebody else published the post. A page that is not whole says nothing.
+    pub(super) async fn refuse_other_author(&mut self, shortcode: &str) -> Result<()> {
+        let script = scripts::ownership_check(&self.settings.profile, shortcode)?;
+        let expected = address::post(shortcode);
+        let status = self.status().await?;
+        let raw = if status_route(&status).as_deref() != Some(&expected)
+            || status["ready"] == "loading"
+        {
+            "wrong_page".to_owned()
+        } else {
+            let entry = if self.profile_link_shortcode() == Some(shortcode) {
+                "profile_link"
+            } else {
+                "direct"
+            };
+            self.command(
+                "evaluate",
+                json!({"script":script,"ownership_document":{
+                "url":expected,"profile":self.settings.profile,"entry":entry}}),
+            )
+            .await?
+        };
+        let (reason, answer) = match raw.as_str() {
+            "owned" => ("ownership_skip_owned", Ok(())),
+            "other_author" => (
+                "ownership_skip_foreign_author",
+                Err(Error::other_author(false)),
+            ),
+            "co_author" => (
+                "ownership_skip_possible_collaborator",
+                Err(Error::other_author(true)),
+            ),
+            "ownership_document_unavailable" | "wrong_page" => {
+                ("ownership_skip_document_unavailable", Ok(()))
+            }
+            "unavailable" => ("ownership_skip_probe_unavailable", Ok(())),
+            "login" => return Err(Error::new(Kind::Login)),
+            "challenge" | "restricted" => return Err(Error::new(Kind::Restriction)),
+            "unclear" => return Err(Error::unclear_notice()),
+            _ => return Err(Error::new(Kind::Protocol)),
+        };
         self.pipe.trace(
             "navigation",
             "decision",
@@ -69,62 +95,7 @@ impl Browser {
             json!({"phase":"independent_owner","reason":reason}),
             None,
         );
-    }
-    pub(super) async fn ownership_skip_check(
-        &mut self,
-        shortcode: &str,
-        expected: &str,
-        profile_link: bool,
-    ) -> Result<OwnershipCheck> {
-        let script =
-            scripts::ownership_skip_check(&self.settings.profile, shortcode, profile_link)?;
-        let status = self.status().await?;
-        if status_route(&status).as_deref() != Some(expected) || status["ready"] == "loading" {
-            self.trace_ownership_skip(shortcode, "ownership_skip_document_unavailable");
-            return Ok(OwnershipCheck::Unavailable);
-        }
-        let raw = self
-            .command(
-                "evaluate",
-                json!({
-                    "script":script,
-                    "ownership_document":{
-                        "url":expected,
-                        "profile":self.settings.profile,
-                        "entry":if profile_link {"profile_link"} else {"direct"}
-                    }
-                }),
-            )
-            .await?;
-        let (check, reason) = match raw.as_str() {
-            "owned" => (OwnershipCheck::Owned, "ownership_skip_owned"),
-            "owner_unverified" => (
-                OwnershipCheck::OwnerUnverified,
-                "ownership_skip_foreign_author",
-            ),
-            "owner_missing" => (
-                OwnershipCheck::OwnerMissing,
-                "ownership_skip_missing_author",
-            ),
-            "possible_collaborator" => (
-                OwnershipCheck::PossibleCollaborator,
-                "ownership_skip_possible_collaborator",
-            ),
-            "ownership_document_unavailable" | "wrong_page" => (
-                OwnershipCheck::Unavailable,
-                "ownership_skip_document_unavailable",
-            ),
-            "unavailable" => (
-                OwnershipCheck::Unavailable,
-                "ownership_skip_probe_unavailable",
-            ),
-            "login" => return Err(Error::new(Kind::Login)),
-            "challenge" | "restricted" => return Err(Error::new(Kind::Restriction)),
-            "unclear" => return Err(Error::unclear_notice()),
-            _ => return Err(Error::new(Kind::Protocol)),
-        };
-        self.trace_ownership_skip(shortcode, reason);
-        Ok(check)
+        answer
     }
     async fn short_browser_request(
         &self,
@@ -210,222 +181,6 @@ impl Browser {
             Some("challenge") => Err(Error::new(Kind::Restriction)),
             _ => Err(Error::new(Kind::Protocol)),
         }
-    }
-    pub(super) async fn short_profile_ownership_check(
-        &mut self,
-        shortcode: &str,
-        may_enter: bool,
-    ) -> Result<ShortProfileCheck> {
-        let started = Instant::now();
-        let result = self
-            .short_profile_ownership_check_with_budget(shortcode, may_enter, Duration::from_secs(8))
-            .await;
-        let facts = match &result {
-            Ok(outcome) => json!({
-                "phase":"profile_fallback","mode":"check",
-                "reason":match outcome {
-                    ShortProfileCheck::Entered => "clicked",
-                    ShortProfileCheck::NoProof => "missing",
-                    ShortProfileCheck::Inconclusive => "unavailable",
-                }
-            }),
-            Err(error) => json!({
-                "phase":"profile_fallback","mode":"check",
-                "kind":crate::base::trace::kind(error.kind)
-            }),
-        };
-        self.pipe.trace(
-            "navigation",
-            if result.is_ok() { "end" } else { "fail" },
-            if result.is_ok() { "info" } else { "warning" },
-            json!({"shortcode":shortcode,"generation":self.generation}),
-            facts,
-            Some(started.elapsed()),
-        );
-        result
-    }
-    pub(super) async fn short_profile_ownership_check_with_budget(
-        &mut self,
-        shortcode: &str,
-        may_enter: bool,
-        budget: Duration,
-    ) -> Result<ShortProfileCheck> {
-        let profile_url = address::profile(&self.settings.profile);
-        let expected = address::post(shortcode);
-        self.action_pause(Action::Profile).await?;
-        self.admit(Action::Profile).await?;
-        let mut deadline = Instant::now() + budget;
-        let dwell_end = self.dwell_deadline(self.settings.navigation_delay);
-        self.provenance = None;
-        self.begin_load(true);
-        let navigated = self
-            .short_browser_request(deadline, "navigate", json!({"url":profile_url}))
-            .await;
-        match navigated {
-            Ok(reply) if reply == "started" => {}
-            Err(error) if matches!(error.kind, Kind::PipeTimeout | Kind::Navigation) => {
-                self.reconcile_navigation(&profile_url, error.clone())
-                    .await?;
-                return Err(error);
-            }
-            Ok(_) => return Err(Error::new(Kind::Pipe)),
-            Err(error) => return Err(error),
-        }
-        if dwell_end.end > deadline {
-            return Ok(ShortProfileCheck::Inconclusive);
-        }
-        self.remaining_dwell(dwell_end).await?;
-        let mut prior_absent = None;
-        while deadline
-            .saturating_duration_since(Instant::now())
-            .as_secs_f64()
-            >= 0.1
-        {
-            if self.short_profile_status(deadline, &profile_url).await? {
-                self.finish_load(Loaded::Unmeasured).await;
-                let Some(raw) = self
-                    .short_profile_evaluate(
-                        deadline,
-                        &profile_url,
-                        &scripts::grid(&self.settings.profile)?,
-                    )
-                    .await?
-                else {
-                    return Ok(ShortProfileCheck::Inconclusive);
-                };
-                let mut value = strict_json::parse(raw.as_bytes(), 1_048_576)?;
-                if value["kind"] == "wrong_page" {
-                    return Ok(ShortProfileCheck::Inconclusive);
-                }
-                if value["kind"] == "grid" {
-                    if let Some(fields) = value.as_object_mut() {
-                        fields.remove("membershipDiagnostics");
-                        fields.remove("membershipCandidates");
-                    }
-                    let grid = validate_grid(&value, &self.settings.profile)?;
-                    let verified = grid
-                        .observations
-                        .iter()
-                        .any(|entry| entry.shortcode == shortcode);
-                    let Some(anchor) = self
-                        .short_profile_evaluate(
-                            deadline,
-                            &profile_url,
-                            &scripts::anchor(&self.settings.profile, shortcode, false)?,
-                        )
-                        .await?
-                    else {
-                        return Ok(ShortProfileCheck::Inconclusive);
-                    };
-                    match anchor.as_str() {
-                        "found" if verified && may_enter => {
-                            deadline += self.action_pause(Action::Navigation).await?;
-                            self.admit(Action::Navigation).await?;
-                            self.begin_load(false);
-                            let click = self.short_browser_request(deadline, "evaluate",
-                                json!({"script":scripts::verified_anchor(&self.settings.profile, shortcode)?})).await;
-                            match click {
-                                Ok(reply) if reply == "clicked" => {
-                                    self.ready(&expected).await?;
-                                    self.provenance = Some(PostProvenance {
-                                        shortcode: shortcode.to_owned(),
-                                        profile: self.settings.profile.clone(),
-                                        generation: self.generation,
-                                        entry: PostEntry::ProfileLink,
-                                        profile_click_acknowledged: true,
-                                        association_capture_pending: true,
-                                        association: None,
-                                    });
-                                    self.remember_post_grid_position(shortcode, grid.scroll);
-                                    self.grid_position = Some(GridPositionHint {
-                                        generation: self.generation,
-                                        profile: self.settings.profile.clone(),
-                                        scroll: grid.scroll,
-                                    });
-                                    return Ok(ShortProfileCheck::Entered);
-                                }
-                                Err(error) if error.kind == Kind::PipeTimeout => {
-                                    self.reconcile_navigation(&expected, error.clone()).await?;
-                                    return Err(error);
-                                }
-                                Ok(reply)
-                                    if matches!(
-                                        reply.as_str(),
-                                        "not_found"
-                                            | "loading"
-                                            | "above"
-                                            | "below"
-                                            | "not_visible"
-                                            | "ambiguous"
-                                            | "wrong_page"
-                                    ) =>
-                                {
-                                    return Ok(ShortProfileCheck::Inconclusive);
-                                }
-                                Ok(_) => return Err(Error::new(Kind::Protocol)),
-                                Err(error) => return Err(error),
-                            }
-                        }
-                        "not_found"
-                            if !verified
-                                && !grid.coverage_incomplete
-                                && !grid.observations.is_empty()
-                                && !grid
-                                    .unresolved_members
-                                    .iter()
-                                    .any(|member| member.shortcode == shortcode) =>
-                        {
-                            // A short absence is never grid coverage. Only the
-                            // separate positive exact-post author proof can
-                            // combine with this settled check to permit a skip.
-                            if prior_absent
-                                .as_ref()
-                                .is_some_and(|prior| !grid_changed(prior, &grid))
-                                && self.short_profile_status(deadline, &profile_url).await?
-                            {
-                                return Ok(ShortProfileCheck::NoProof);
-                            }
-                            prior_absent = Some(grid);
-                        }
-                        "found" | "not_found" | "above" | "below" | "not_visible" | "ambiguous"
-                        | "wrong_page" => {
-                            return Ok(ShortProfileCheck::Inconclusive);
-                        }
-                        "loading" => prior_absent = None,
-                        _ => return Err(Error::new(Kind::Protocol)),
-                    }
-                } else if value["kind"] == "loading" {
-                    prior_absent = None;
-                } else {
-                    return Err(Error::new(Kind::Protocol));
-                }
-            } else {
-                prior_absent = None;
-            }
-            let remaining = deadline
-                .saturating_duration_since(Instant::now())
-                .as_secs_f64();
-            if remaining <= self.settings.poll {
-                break;
-            }
-            self.wait(self.settings.poll).await?;
-        }
-        Ok(ShortProfileCheck::Inconclusive)
-    }
-    pub(super) async fn check_unresolved_ownership(&mut self, shortcode: &str) -> Result<bool> {
-        scripts::anchor(&self.settings.profile, shortcode, false)?;
-        let expected = address::post(shortcode);
-        self.provenance = None;
-        self.navigate_worklist_canonical(&expected).await?;
-        if !matches!(
-            self.ownership_skip_check(shortcode, &expected, false)
-                .await?,
-            OwnershipCheck::OwnerUnverified | OwnershipCheck::OwnerMissing
-        ) {
-            return Ok(false);
-        }
-        Ok(self.short_profile_ownership_check(shortcode, false).await?
-            == ShortProfileCheck::NoProof)
     }
     pub(super) async fn check_unresolved_membership(
         &mut self,

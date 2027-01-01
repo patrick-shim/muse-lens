@@ -277,7 +277,7 @@ impl NativePeer {
                             on_post = true;
                             canonical_document = false;
                             "clicked".to_owned()
-                        } else if script == scripts::publication(PROFILE, CODE).unwrap() {
+                        } else if script == scripts::publication(PROFILE, CODE, false).unwrap() {
                             json!({"kind":"publication","owners":[PROFILE],"candidates":[{"source":"permalink_time","timestamp":"2026-10-01T01:00:00Z"}]}).to_string()
                         } else if script == scripts::worklist_media(PROFILE, CODE).unwrap()
                             || script == scripts::media(PROFILE, CODE).unwrap()
@@ -708,9 +708,7 @@ async fn retained_later_slide_is_restarted_before_any_ordinal_reuse_or_seal() {
     assert_eq!(next_requests(&execution, "photo", 1), 1);
     assert!(execution.browser_requests.iter().all(|request| {
         request["op"] != "evaluate"
-            || (request["args"]["script"] != super::super::scripts::grid(PROFILE).unwrap()
-                && request["args"]["script"]
-                    != super::super::scripts::association(PROFILE, CODE).unwrap())
+            || request["args"]["script"] != super::super::scripts::grid(PROFILE).unwrap()
     }));
     assert_eq!(
         execution

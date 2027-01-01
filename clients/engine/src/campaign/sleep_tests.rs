@@ -458,7 +458,7 @@ impl Computer {
                     crate::pace::permits::tests::spend();
                     self.reached(Step::Scrolling);
                     "bottom".into()
-                } else if script == scripts::publication(PROFILE, CODE).unwrap() {
+                } else if script == scripts::publication(PROFILE, CODE, false).unwrap() {
                     json!({"kind":"publication","owners":[PROFILE],"candidates":[
                         {"source":"permalink_time","timestamp":"2026-10-01T01:00:00Z"}]})
                     .to_string()

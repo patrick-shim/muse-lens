@@ -247,12 +247,7 @@ impl Browser {
                 let observation_script = if independent_entry {
                     scripts::worklist_media(&self.settings.profile, shortcode)?
                 } else {
-                    scripts::media_with_association(
-                        &self.settings.profile,
-                        shortcode,
-                        self.profile_link_shortcode() == Some(shortcode),
-                        self.post_association(shortcode),
-                    )?
+                    scripts::media(&self.settings.profile, shortcode)?
                 };
                 let v = self.json(&observation_script).await?;
                 // This local value belongs only to this poll; an absent or
@@ -366,9 +361,8 @@ impl Browser {
                     );
                     if let Some(diagnostic) = diagnostic {
                         message.push_str(&format!(
-                            " {diagnostic}; preparation_attempted={preparation_attempted}; profile_proven={}; association_present={}.",
-                            self.profile_link_shortcode() == Some(shortcode),
-                            self.post_association(shortcode).is_some()
+                            " {diagnostic}; preparation_attempted={preparation_attempted}; profile_proven={}.",
+                            self.profile_link_shortcode() == Some(shortcode)
                         ));
                     }
                     let _ = self.pipe.event(&message, true).await;
@@ -407,15 +401,10 @@ impl Browser {
         let preparation = self
             .act(
                 Action::Carousel,
-                &scripts::prepare_media_with_association(
-                    &self.settings.profile,
-                    shortcode,
-                    self.profile_link_shortcode() == Some(shortcode),
-                    self.post_association(shortcode),
-                )?,
+                &scripts::prepare_media(&self.settings.profile, shortcode)?,
             )
             .await;
-        self.pipe.trace("carousel",if preparation.is_ok(){"decision"}else{"refuse"},"info",json!({"shortcode":shortcode,"generation":self.generation}),json!({"operation":"prepare","phase":"prepare","reason":preparation.as_ref().map_or("unknown_acknowledgement",|reply|crate::base::trace::reason(reply)),"unknown_ack":preparation.as_ref().err().is_some_and(|error|error.kind==Kind::PipeTimeout),"profile_proven":self.profile_link_shortcode()==Some(shortcode),"association_present":self.post_association(shortcode).is_some()}),None);
+        self.pipe.trace("carousel",if preparation.is_ok(){"decision"}else{"refuse"},"info",json!({"shortcode":shortcode,"generation":self.generation}),json!({"operation":"prepare","phase":"prepare","reason":preparation.as_ref().map_or("unknown_acknowledgement",|reply|crate::base::trace::reason(reply)),"unknown_ack":preparation.as_ref().err().is_some_and(|error|error.kind==Kind::PipeTimeout),"profile_proven":self.profile_link_shortcode()==Some(shortcode)}),None);
         match preparation {
             Ok(reply) if reply == "prepared" => {
                 self.pipe.event(
@@ -474,7 +463,7 @@ impl Browser {
         prepared: bool,
         v: &Value,
     ) {
-        let mut facts = json!({"phase":"media_readiness","reason":reason,"prepared":prepared,"profile_proven":self.profile_link_shortcode()==Some(shortcode),"association_present":self.post_association(shortcode).is_some()});
+        let mut facts = json!({"phase":"media_readiness","reason":reason,"prepared":prepared,"profile_proven":self.profile_link_shortcode()==Some(shortcode)});
         for (source, target) in [
             ("scrollY", "scroll_y"),
             ("viewportHeight", "viewport_height"),
@@ -517,13 +506,7 @@ impl Browser {
             let result = self
                 .act(
                     Action::Carousel,
-                    &scripts::next_with_association(
-                        &self.settings.profile,
-                        shortcode,
-                        signature,
-                        self.profile_link_shortcode() == Some(shortcode),
-                        self.post_association(shortcode),
-                    )?,
+                    &scripts::next(&self.settings.profile, shortcode, signature)?,
                 )
                 .await?;
             if !matches!(

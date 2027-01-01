@@ -1,27 +1,29 @@
 //! In which hours is collected, as it is asked and told: the same for the app and the server.
 use crate::shared::time::{shown, written, zone_of};
+use muselens_core::base::hours::{BEGINS_WITHIN, BY_DAY, Window};
 use muselens_language::say;
 use serde_json::{Value, json};
 
 #[derive(clap::Args)]
 pub(crate) struct HoursChange {
-    /// Collecting hours, for example 10-13,17-22 or 9:30-12
+    /// Collecting hours between 9 and 22 o'clock, for example 10-13,17-22 or 9:30-12
     #[arg(long, value_delimiter = ',', value_parser = window)]
     pub windows: Vec<Value>,
     /// Keep to the collecting hours
     #[arg(long, conflicts_with = "off")]
     pub on: bool,
-    /// Collect at any hour
+    /// Collect the whole day, from 9 to 22 o'clock
     #[arg(long)]
     pub off: bool,
-    /// Collect without a rest until then, two weeks at most. In the time of this computer,
-    /// for example "2026-01-31 13:00"
+    /// Set the collecting hours aside until then, two weeks at most, and collect from 9 to 22
+    /// o'clock. In the time of this computer, for example "2026-01-31 13:00"
     #[arg(long, value_parser = written, conflicts_with_all = ["once", "keep"])]
     pub free_until: Option<i64>,
-    /// Collect without a rest until the next collecting hours, only this time
+    /// Skip this rest until the next collecting hours, only this time. Nothing is collected from
+    /// 22 to 9 o'clock
     #[arg(long, conflicts_with = "keep")]
     pub once: bool,
-    /// End collecting without a rest and keep to the hours again
+    /// Keep to the collecting hours again that were set aside
     #[arg(long)]
     pub keep: bool,
 }
@@ -37,14 +39,16 @@ fn window(text: &str) -> Result<Value, String> {
         .and_then(|(from, to)| Some((minutes(from)?, minutes(to)?)))
         .filter(|(from, to)| *from.max(to) <= 1440)
     {
-        Some((from, to)) if from < to => Ok(json!({"from": from, "to": to})),
-        Some((from, to)) if from > to => {
-            Err(say!("Write hours that pass midnight in two parts, like 0-2,22-24.").into())
-        }
-        Some(_) => Err(say!(
-            "The beginning and the end are the same. Write 0-24 for the whole day."
+        Some((from, to)) if from == to => Err(say!(
+            "The beginning and the end are the same. Write 9-22 for the whole day."
         )
         .into()),
+        // The server would leave out the night. Here it is said.
+        Some((from, to)) if from > to || !(Window { from, to }).is_by_day() => Err(say!(
+            "Nothing is collected from 22 to 9 o'clock. Write hours between 9 and 22, like 10-13."
+        )
+        .into()),
+        Some((from, to)) => Ok(json!({"from": from, "to": to})),
         None => Err(say!("Write them like 10-13.").into()),
     }
 }
@@ -79,29 +83,54 @@ fn goes_on(opens: &str, opens_at: &Value, run: &Value) -> String {
     }
 }
 
-/// `run` is what the app does now. The server knows nothing of it.
+/// `run` is what the app does now. The server knows nothing of it, and tells of all computers.
 pub(crate) fn told(hours: &Value, run: &Value) -> String {
     let clock = |minutes: &Value| {
         let minutes = minutes.as_i64().unwrap_or(0);
         format!("{}:{:02}", minutes / 60, minutes % 60)
     };
-    let windows = hours["windows"].as_array().into_iter().flatten();
-    let windows: Vec<_> = windows
+    // Without a choice the whole day counts. Only a server of before tells it like this.
+    let chosen = hours["windows"].as_array().filter(|_| hours["on"] == true);
+    let whole = vec![json!(BY_DAY)];
+    let windows = chosen.filter(|w| !w.is_empty()).unwrap_or(&whole);
+    let times: Vec<_> = windows
+        .iter()
         .map(|w| format!("{}~{}", clock(&w["from"]), clock(&w["to"])))
         .collect();
-    let mut lines = vec![match hours["on"] == true {
-        true => say!(
-            "Collecting hours: {hours} ({zone})",
-            hours = windows.join(", "),
-            zone = zone_of(&hours["zone"])
-        ),
-        false => say!("It collects at any hour.").into(),
-    }];
+    let mut lines = vec![say!(
+        "Collecting hours: {hours} ({zone})",
+        hours = times.join(", "),
+        zone = zone_of(&hours["zone"])
+    )];
     if let Some(until) = shown(&hours["free_until"]) {
-        lines.push(say!("It collects without a rest until {until}.", until));
+        lines.push(say!(
+            "They are set aside until {until}. Until then it collects from 9:00 to 22:00.",
+            until
+        ));
+    }
+    // Hours that begin later, or end before all have begun, have no such span.
+    let first = match hours["free_until"].is_null() {
+        true => &windows[0],
+        false => &whole[0],
+    };
+    let all_began = BY_DAY.from + BEGINS_WITHIN;
+    if run.is_null()
+        && first["from"].as_i64().is_some_and(|from| from < all_began)
+        && first["to"].as_i64().is_some_and(|to| to >= all_began)
+    {
+        lines.push(say!(
+            "Each computer begins its day at a time of its own between {from} and 11:00.",
+            from = clock(&first["from"])
+        ));
     }
     if let Some(opens) = shown(&hours["opens_at"]) {
-        lines.push(goes_on(&opens, &hours["opens_at"], run));
+        lines.push(match run.is_null() {
+            true => say!(
+                "It rests now. Collecting continues at {opens} at the earliest.",
+                opens
+            ),
+            false => goes_on(&opens, &hours["opens_at"], run),
+        });
     }
     lines.join("\n")
 }
@@ -128,10 +157,34 @@ mod tests {
     }
 
     #[test]
+    fn the_hours_are_told_for_this_computer_or_for_all() {
+        let hours = json!({"zone":"Asia/Seoul","on":true,"windows":[{"from":540,"to":1320}],
+            "opens_at":"2026-12-29T09:43:00+09:00"});
+        let own = told(&hours, &json!({"state":"idle"}));
+        assert_eq!(
+            own,
+            "받는 시간: 9:00~22:00 (한국 시간)\n지금은 쉬는 시간입니다. 12월 29일 09:43에 이어서 받습니다."
+        );
+        let all = told(&hours, &Value::Null);
+        assert!(all.contains("컴퓨터마다 9:00~11:00"), "{all}");
+        assert!(all.contains("빠르면 12월 29일 09:43에"), "{all}");
+        let split = json!({"on":true,"windows":[{"from":600,"to":780},{"from":1020,"to":1320}]});
+        assert!(told(&split, &Value::Null).contains("컴퓨터마다 10:00~11:00"));
+        let late = json!({"on":true,"windows":[{"from":780,"to":1080}]});
+        assert!(!told(&late, &Value::Null).contains("컴퓨터마다"));
+        // A server of before has no hours at all.
+        let off = json!({"on":false,"windows":[{"from":600,"to":780}]});
+        assert!(told(&off, &json!({})).starts_with("받는 시간: 9:00~22:00"));
+    }
+
+    #[test]
     fn hours_that_cannot_be_are_told_with_the_way_to_write_them() {
         assert_eq!(window("9:30-12").unwrap(), json!({"from": 570, "to": 720}));
-        assert!(window("22-2").unwrap_err().contains("0-2,22-24"));
-        assert!(window("10-10").unwrap_err().contains("0-24"));
+        assert!(window("10-10").unwrap_err().contains("9-22"));
+        assert!(window("9-22").is_ok());
+        for night in ["22-2", "0-24", "8:59-10", "21-22:01"] {
+            assert!(window(night).unwrap_err().contains("22시부터 9시까지는"));
+        }
         assert!(window("25-26").unwrap_err().contains("10-13"));
     }
 }

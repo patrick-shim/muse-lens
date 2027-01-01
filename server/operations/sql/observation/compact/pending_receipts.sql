@@ -59,6 +59,6 @@ WHERE jobs.campaign_id=$1 AND jobs.id=$2
   AND receipts.state NOT IN ('retained','filtered','deferred_error','quarantined')
   AND NOT EXISTS(SELECT 1 FROM library.job_posts skipped
                  WHERE skipped.job_id=receipts.job_id AND skipped.post_id=assets.post_id
-                   AND skipped.job_state='acquisition_skipped')
+                   AND skipped.job_state IN ('ownership_skipped','acquisition_skipped'))
 ORDER BY receipts.id
 LIMIT $3

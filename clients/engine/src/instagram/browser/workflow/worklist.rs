@@ -19,7 +19,6 @@ pub(super) fn publication_after_cutoff(job: &ClaimResponse, published: &str) -> 
 pub(in crate::instagram::browser) struct WorklistPost<'a> {
     shortcode: &'a str,
     profile: &'a str,
-    ownership_skip_eligible: bool,
 }
 impl<'a> WorklistPost<'a> {
     pub(super) fn after_resume(
@@ -37,7 +36,6 @@ impl<'a> WorklistPost<'a> {
         Ok(Self {
             shortcode,
             profile: &job.profile.username,
-            ownership_skip_eligible: resume.ownership_skip_eligible == Some(true),
         })
     }
     pub(in crate::instagram::browser) fn shortcode(&self) -> &str {
@@ -46,26 +44,9 @@ impl<'a> WorklistPost<'a> {
     pub(in crate::instagram::browser) fn profile(&self) -> &str {
         self.profile
     }
-    pub(in crate::instagram::browser) fn ownership_skip_eligible(&self) -> bool {
-        self.ownership_skip_eligible
-    }
     #[cfg(all(test, unix))]
     pub(in crate::instagram::browser) fn fixture(shortcode: &'a str, profile: &'a str) -> Self {
-        Self {
-            shortcode,
-            profile,
-            ownership_skip_eligible: false,
-        }
-    }
-    #[cfg(all(test, unix))]
-    pub(in crate::instagram::browser) fn ownership_skip_fixture(
-        shortcode: &'a str,
-        profile: &'a str,
-    ) -> Self {
-        Self {
-            ownership_skip_eligible: true,
-            ..Self::fixture(shortcode, profile)
-        }
+        Self { shortcode, profile }
     }
 }
 
@@ -116,15 +97,6 @@ impl Work<'_> {
             .validate()?;
         }
         Ok(result)
-    }
-    pub async fn check_unresolved_ownership(
-        &self,
-        browser: &mut Browser,
-        shortcode: &str,
-    ) -> Result<bool> {
-        self.lease.check().await?;
-        self.pipe.trace_post(shortcode, None);
-        browser.check_unresolved_ownership(shortcode).await
     }
     pub async fn check_unresolved_membership(
         &self,

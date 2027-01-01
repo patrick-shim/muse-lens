@@ -3,54 +3,11 @@ use super::*;
 
 #[tokio::test]
 async fn missing_link_skip_requires_healthy_direct_and_reloaded_profile_proof() {
-    for (eligible, owner, metadata, health, should_skip) in [
-        (false, "owner_missing", None, "ready", true),
-        (false, "owner_unverified", None, "ready", true),
-        (false, "possible_collaborator", None, "ready", false),
-        (true, "possible_collaborator", None, "ready", false),
-        (
-            false,
-            "unavailable",
-            Some("membership_unverified"),
-            "ready",
-            true,
-        ),
-        (
-            true,
-            "unavailable",
-            Some("membership_unverified"),
-            "ready",
-            false,
-        ),
-        (
-            true,
-            "unavailable",
-            Some("membership_refusal_missing_exact_marker"),
-            "ready",
-            false,
-        ),
-        (
-            false,
-            "unavailable",
-            Some("membership_unavailable"),
-            "ready",
-            true,
-        ),
-        (
-            true,
-            "unavailable",
-            Some("membership_unavailable"),
-            "ready",
-            true,
-        ),
-        (
-            true,
-            "unavailable",
-            Some("membership_unavailable"),
-            "unavailable",
-            false,
-        ),
-        (false, "owner_missing", None, "unavailable", false),
+    for (metadata, health, should_skip) in [
+        ("membership_unverified", "ready", false),
+        ("membership_refusal_missing_exact_marker", "ready", false),
+        ("membership_unavailable", "ready", true),
+        ("membership_unavailable", "unavailable", false),
     ] {
         let mut path = "/fixture_profile/".to_owned();
         let driver = Driver::new(move |request| {
@@ -71,18 +28,16 @@ async fn missing_link_skip_requires_healthy_direct_and_reloaded_profile_proof() 
                 Some(Reply::json(
                     json!({"kind":"loading","reason":"missing_post_owner"}),
                 ))
-            } else if script == scripts::ownership_skip_check(PROFILE, "Absent", false).unwrap() {
+            } else if script == scripts::ownership_check(PROFILE, "Absent").unwrap() {
                 assert_eq!(path, "/p/Absent/");
-                Some(Reply::text(owner))
+                Some(Reply::text("unavailable"))
             } else if script == scripts::membership_check(PROFILE, "Absent").unwrap() {
                 assert_eq!(path, "/p/Absent/");
                 assert_eq!(
                     request["args"]["ownership_document"]["entry"],
                     "membership_check"
                 );
-                Some(Reply::text(
-                    metadata.expect("Only unavailable ownership uses metadata"),
-                ))
+                Some(Reply::text(metadata))
             } else if script == scripts::grid(PROFILE).unwrap() {
                 assert_eq!(path, "/fixture_profile/");
                 Some(Reply::json(sized_grid(0.0, 800.0)))
@@ -100,11 +55,7 @@ async fn missing_link_skip_requires_healthy_direct_and_reloaded_profile_proof() 
         let mut browser = Browser::begin(driver.pipe.clone(), configured, Cancellation::default())
             .await
             .unwrap();
-        let member = if eligible {
-            workflow::WorklistPost::ownership_skip_fixture("Absent", PROFILE)
-        } else {
-            workflow::WorklistPost::fixture("Absent", PROFILE)
-        };
+        let member = workflow::WorklistPost::fixture("Absent", PROFILE);
         let error = browser.open_worklist_post(member).await.unwrap_err();
         assert_eq!(error.kind, Kind::Navigation);
         assert_eq!(error.is_settled_missing_profile_link(), health == "ready");
@@ -115,7 +66,7 @@ async fn missing_link_skip_requires_healthy_direct_and_reloaded_profile_proof() 
         assert_eq!(driver.count_op("reload"), 1);
         assert_eq!(
             driver.count_script(&scripts::membership_check(PROFILE, "Absent").unwrap()),
-            usize::from(metadata.is_some())
+            1
         );
         assert_eq!(
             driver.count_script(&scripts::anchor(PROFILE, "Absent", true).unwrap()),

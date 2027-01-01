@@ -71,13 +71,8 @@ async fn worklist_unreadable_reads_reopen_the_same_member_with_one_guarded_repla
             assert_eq!(driver.count_op("reload"), 0, "{label}/{code}");
             assert_eq!(browser.proven_shortcode(), Some("Target"));
             assert_eq!(browser.profile_link_shortcode(), None);
-            assert!(browser.post_association("Target").is_none());
             assert!(browser.post_grid_positions.is_empty());
             assert_eq!(driver.count_script(&scripts::grid(PROFILE).unwrap()), 0);
-            assert_eq!(
-                driver.count_script(&scripts::association(PROFILE, "Target").unwrap()),
-                0
-            );
             let requests = driver.requests.lock().unwrap().clone();
             let replace = requests
                 .iter()

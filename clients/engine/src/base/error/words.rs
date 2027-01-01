@@ -101,9 +101,6 @@ impl Error {
                 );
             }
             return match self.local_operation {
-                Some(LocalOperation::CollaboratorVerification) if self.kind == Kind::Validation => {
-                    "The app could not verify the selected profile in this post’s Instagram Collaborators dialog. The run stopped before processing this post. Your checkpoint and saved photos are preserved.".to_owned()
-                }
                 Some(operation) => format!(
                     "Local operation {} failed. {}",
                     operation.label(),

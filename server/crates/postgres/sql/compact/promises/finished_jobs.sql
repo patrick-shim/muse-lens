@@ -7,4 +7,4 @@ WHERE j.state = 'succeeded' AND (
     OR EXISTS (SELECT FROM library.receipts r JOIN library.post_photos s ON s.id = r.asset_id
         JOIN library.job_posts t ON t.job_id = r.job_id AND t.post_id = s.post_id
         WHERE r.job_id = j.id AND r.kind = 'asset' AND r.state NOT IN ('retained', 'filtered')
-          AND t.job_state <> 'acquisition_skipped'))
+          AND t.job_state NOT IN ('ownership_skipped', 'acquisition_skipped')))

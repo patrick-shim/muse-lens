@@ -46,10 +46,12 @@ mutate(`UPDATE library.photos SET sha512=repeat('1',128) WHERE id=1;
 UPDATE library.post_photos SET kind='video' WHERE id=1;`);
 assertion('job_counts',"bool_and((jsonb_build_object->>'retained_proof_errors')::int=1)",args.job_counts,'asset kind mismatch');
 mutate(`UPDATE library.post_photos SET kind='photo' WHERE id=1;`);
-mutate(`UPDATE library.receipts SET state='awaiting_upload',verified_file_version_id=NULL,verification_origin=NULL,terminal_at=NULL WHERE id=md5('asset')::uuid;
-UPDATE library.job_posts SET job_state='acquisition_skipped' WHERE job_id=${job};`);
-assertion('pending_receipts','count(*)=0',args.pending_receipts,'skipped receipt exclusion');
-assertion('job_counts',"bool_and((jsonb_build_object->>'acquisition_omitted_receipts')::int=1 AND (jsonb_build_object->>'receipt_pending')::int=0)",args.job_counts,'skipped receipt counts');
+mutate(`UPDATE library.receipts SET state='awaiting_upload',verified_file_version_id=NULL,verification_origin=NULL,terminal_at=NULL WHERE id=md5('asset')::uuid;`);
+for(const state of ['ownership_skipped','acquisition_skipped']) {
+  mutate(`UPDATE library.job_posts SET job_state='${state}' WHERE job_id=${job};`);
+  assertion('pending_receipts','count(*)=0',args.pending_receipts,`${state} receipt exclusion`);
+  assertion('job_counts',"bool_and((jsonb_build_object->>'acquisition_omitted_receipts')::int=1 AND (jsonb_build_object->>'receipt_pending')::int=0)",args.job_counts,`${state} receipt counts`);
+}
 // Policy 3 (configuration version 5) also uploads uncertain photos.
 mutate(`INSERT INTO library.processing_tasks(id,kind,state,job_id,run_id,details)
  VALUES(md5('observed-upload')::uuid,'upload','accepted',${job},${job},'{"byte_size":42}');

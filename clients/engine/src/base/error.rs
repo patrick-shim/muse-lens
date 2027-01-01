@@ -414,6 +414,20 @@ impl Error {
             && self.operation.is_none()
             && self.local_operation == Some(LocalOperation::MediaObservation)
     }
+    /// Somebody else published the post, and the page says so with certainty. The profile may still
+    /// be `named` beside them.
+    pub(crate) fn other_author(named: bool) -> Self {
+        let mut error =
+            Self::new(Kind::Validation).at_local_operation(LocalOperation::MediaObservation);
+        error.code = Some(if named { "co_author" } else { "other_author" }.to_owned());
+        error
+    }
+    pub(crate) fn is_other_author(&self) -> bool {
+        self.is_other_post() && matches!(self.code.as_deref(), Some("other_author" | "co_author"))
+    }
+    pub(crate) fn names_the_profile(&self) -> bool {
+        self.is_other_post() && self.code.as_deref() == Some("co_author")
+    }
     pub fn retryable(&self) -> bool {
         matches!(self.kind, Kind::Transport | Kind::Busy | Kind::Service)
     }

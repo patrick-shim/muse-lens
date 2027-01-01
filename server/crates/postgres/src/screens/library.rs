@@ -154,18 +154,27 @@ impl LibraryOverview for LibraryRepository {
         self.photo_choice().await
     }
 
-    async fn speed(&self) -> Result<SpeedState> {
+    async fn speed(&self, computer: Option<Uuid>) -> Result<SpeedState> {
         let mut db = self.pool.acquire().await.map_err(crate::database_error)?;
         let now = pace::clock(&mut *db).await?;
         let speed = pace::speed(&mut *db).await?;
         let hours = pace::hours(&mut *db).await?;
+        let hours = match computer {
+            Some(computer) => hours.of(computer),
+            None => hours,
+        };
         let logins = pace::logins(&mut db, speed, hours.clone(), now).await?;
         let until = logins.developing.as_ref();
         let hours = hours.while_developing(until.map(|state| state.until.utc().timestamp()));
         Ok(SpeedState::new(speed, HoursState::new(hours, now), logins))
     }
 
-    async fn change_speed(&self, change: &SpeedChange, actor: &str) -> Result<SpeedState> {
+    async fn change_speed(
+        &self,
+        change: &SpeedChange,
+        actor: &str,
+        computer: Option<Uuid>,
+    ) -> Result<SpeedState> {
         // First, as this alone may be refused, and then nothing is changed.
         if let Some(developing) = change.developing {
             pace::develop(&self.pool, developing).await?;
@@ -195,7 +204,7 @@ impl LibraryOverview for LibraryRepository {
         if change.count == Some(CountChange::Anew) {
             pace::count_anew(&self.pool, actor).await?;
         }
-        self.speed().await
+        self.speed(computer).await
     }
 
     async fn photo_sample(&self, archive: Uuid, count: u16) -> Result<PhotoSample> {

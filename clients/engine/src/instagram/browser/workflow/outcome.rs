@@ -10,7 +10,6 @@ pub struct PostOutcome {
     pub outside: bool,
     pub limited: bool,
     pub without_navigation: bool,
-    pub ownership_skipped: bool,
     pub acquisition_skipped: bool,
 }
 /// The slides of a post by what became of them, over every time the post is read again.

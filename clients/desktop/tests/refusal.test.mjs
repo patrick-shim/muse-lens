@@ -136,6 +136,20 @@ test('a day is full only by the numbers of the one login, while the server says 
   assert.equal(dayFull({ ...full, developing: { until: time(2), posts_an_hour: 37 } }, now), undefined);
 });
 
+test('the night after a full day is told as the hours, and not as a day that is used up', () => {
+  const opened = { ...full, lowered: undefined, used: [{ last_24_hours: { posts: 500 } }], posts_limit: 'hours', hours: { opens_at: time(9) } };
+  // The last posts of the day may hold the photos back a little longer than the list.
+  for (const from of [9, 9.5]) {
+    const view = { run: { state: 'waiting', situation: 'pace_day', until: now + 9 * HOUR }, speed: { ...opened, posts_from: time(from) } };
+    showHours(view, { run: { waitReason: 'pace_limit' } }, now);
+    assert.deepEqual([view.run.situation, view.run.day], ['hours', undefined]);
+    const idle = { run: { state: 'idle' }, speed: view.speed };
+    showBegins(idle, 0, now);
+    assert.equal(idle.run.day, undefined);
+    assert.match(beginNote(idle.run, now), /^지금은 정해 둔 쉬는 시간입니다\./);
+  }
+});
+
 test('before a start it is told from when the photos come', () => {
   const told = (speed, state = 'idle', rests = 0) => {
     const view = { run: { state }, speed };

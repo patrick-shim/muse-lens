@@ -119,9 +119,15 @@ pub trait LibraryOverview: Send + Sync {
         change: &PhotoChoiceChange,
         actor: &str,
     ) -> Result<PhotoChoiceState>;
-    async fn speed(&self) -> Result<SpeedState>;
+    /// With the hours of this computer, which begins each day at a time of its own.
+    async fn speed(&self, computer: Option<Uuid>) -> Result<SpeedState>;
     /// From the next step of every computer on.
-    async fn change_speed(&self, change: &SpeedChange, actor: &str) -> Result<SpeedState>;
+    async fn change_speed(
+        &self,
+        change: &SpeedChange,
+        actor: &str,
+        computer: Option<Uuid>,
+    ) -> Result<SpeedState>;
     /// Photos of `archive` in no order, that `kept_photo` finds. Both are refused as
     /// unavailable while the archive is away.
     async fn photo_sample(&self, archive: Uuid, count: u16) -> Result<PhotoSample>;

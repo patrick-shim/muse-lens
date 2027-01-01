@@ -291,8 +291,9 @@ both directions. Every save still checks the file itself afterwards.
 - When the platform no longer has the post, record that and do not open it again in every run.
   A full pass that the owner starts tries once more, and so do the next runs when the owner
   asks for the post. A post that was never proven to belong to the profile is not opened
-  again. A post outside the date range
-  waits until the range includes it. A video is no reason: a post is finished once its photos are.
+  again. Neither is one of somebody else, and the owner cannot ask for it or for a photo
+  of it. A post outside the date range waits until the range includes it. A video is no
+  reason: a post is finished once its photos are.
 - The owner sees these posts, the reason and when each is opened again, and can ask for
   them, on the command line of the server and of the app. One query on the server decides
   for every computer.
@@ -596,7 +597,7 @@ wants something else. Each has a default, Try it and Back to default:
 | Where are captions written? | Choose for me, only this computer, I choose | Choose for me |
 | How slow is too slow? | Drag a line over the measured speeds | Automatic |
 | How fast should it collect? | Slow, normal, fast, each with the time for 100 posts | Normal |
-| In which hours should it collect? | Any time, or up to six windows of the day; set aside until a time or once | Any time |
+| In which hours should it collect? | The whole day, or up to six windows between 09:00 and 22:00; set aside until a time or once | The whole day, 09:00 to 22:00 |
 | When should the NAS be checked? | Hourly, daily, weekly and a time | Hourly, full check 03:00 |
 | Which look do you like? | Light, dark, like the device | Like the device |
 
@@ -747,10 +748,22 @@ from the next action on, also while one collects.
   library opened in the last day, by any login, and what the owner opened by hand. The rest
   becomes lists. The sum stays, and so do the waits and the slow factor.
 
-**The owner's hours.** The owner may choose in which hours of the day is collected, for example
-10 to 13 and 17 to 22. The server holds them for all computers and reads them with its own
-clock in its time zone. They are off until the owner turns them on. They are a timetable,
-not a protection: they never allow more than the limits, and nothing in them is random.
+**The day and the night.** By decision of the owner, collecting opens something new only from
+09:00 to 22:00, and every night is closed. The server holds this for all computers and reads it
+with its own clock in its time zone. Nothing sets the night aside: no stored hours, no hours that
+are off or set aside, no developer mode.
+
+- Each computer begins each day at a time of its own between 09:00 and 11:00. The server works it
+  out from the number of the computer and the day, so it is the same after a new start and another
+  one tomorrow. It is stored nowhere. Every question about the pace is answered with the hours of
+  the computer that asks. Where no computer is known, as on the screens of the server, it is told
+  from when on the first one may begin.
+- A permit may be used for 30 seconds, so in the last 30 seconds before 22:00 none is given.
+- A wait at night names the hours, never the posts of a day, also when the limit of a day holds a
+  little beyond the next beginning. While a refusal lasts, that is the reason.
+
+**The owner's hours.** Within the day the owner may choose narrower hours, for example 10 to 13
+and 17 to 22. They are a timetable, not a protection: they never allow more than the limits.
 
 - Outside of the hours no post, profile or scroll begins. The open post is finished, and
   checks, uploads and captions go on. The app waits like for a limit and goes on by itself,
@@ -760,7 +773,15 @@ not a protection: they never allow more than the limits, and nothing in them is 
   the first one leaves enough for the others: 200 and 300 of 500 in the example. The limit of
   24 hours holds beside it.
 - They can be set aside until a time within two weeks, or once until they begin the next
-  time. Then the division does not count either. Every limit stays.
+  time. Then it is collected from 09:00 to 22:00, and the division does not count either. Every
+  limit stays. Once does nothing at night.
+- A computer whose own beginning is later than a window begins leaves out what is before it. At
+  least the last hour of the last window is left to every computer.
+- The screens offer nothing at night, and the commands refuse it with a sentence. The server itself
+  still takes what an older screen or command sends, keeps what of it lies by day, and answers and
+  stores that: off, or hours only at night, become 09:00 to 22:00. Stored hours from before
+  count in the same way and are not changed. So an app of 0.01.01 shows what is true, and a server
+  of 0.01.01 that is put back keeps to the day when the hours were changed since.
 - The owner may also leave the posts of 24 hours unlimited until a time within one day
   (`muselens app speed --no-day-limit-until`). The limits of an hour and of three, the
   rests, the limits of lists and every wait after 429 stay, and a login that is slowed down
@@ -771,9 +792,9 @@ not a protection: they never allow more than the limits, and nothing in them is 
 **Developer mode.** To try things out, the owner may turn it on for two hours, on the settings
 screen of the server or with `muselens server dev-mode on`. It holds for all computers together.
 
-- Set aside: the hours, the time between two posts, the limit of 24 hours, the part that chosen profiles
+- Set aside: the hours that the owner chose within the day, the time between two posts, the limit of 24 hours, the part that chosen profiles
   leave to others, the rest after 50 minutes and the rests between rows of lists.
-- Kept: 100 posts in an hour, 250 posts in three, also when it is turned on again, and 250 lists
+- Kept: the night, in which nothing is opened also then, and each computer's own beginning; 100 posts in an hour, 250 posts in three, also when it is turned on again, and 250 lists
   in an hour at every speed, all divided by the slow factor, and
   every wait after a 429. The lists have a limit of their own then, as only their rests held them.
 - A 429 ends it at once. During the wait after one it cannot be turned on (`developing_waits`).
@@ -782,7 +803,7 @@ screen of the server or with `muselens server dev-mode on`. It holds for all com
   writes without it: after going back to one, it is off. A clock that was set back ends it.
 - Everything is counted as always. If more was opened than a day may have, nothing is opened
   afterwards before fewer than the limit remain in the last 24 hours.
-- Apps are told the hours and the day as set aside, so an app of before 0.00.98 goes on as well.
+- Apps are told the chosen hours and the day as set aside, so an app of before 0.00.98 goes on as well, by day.
   An app that waits for a limit hears of it within a minute or two; one that is in the middle of
   a post or a list sits out a rest of at most ten minutes that it has begun. An app from 0.00.98
   on also ends a rest between two posts early, and shows "Developer mode" on every screen.
@@ -1092,16 +1113,27 @@ yet, the app reads the list instead of giving the job back. Opening a profile an
 have limits of their own, and no limit changes. The posts wait for their limit afterwards.
 After a 429 or during a rest nothing goes on in this way.
 
-Supporting clients use remembered ownership skips by default. For an exact
-registered profile/post identity, accept a fenced idempotent skip only after
-the client verifies a healthy signed-in exact post and a short guarded check
-leaves ownership unverified. Keep the original membership evidence and use an
-explicit terminal disposition for that job. Retain the profile/post skip
-across jobs, preserve accepted data, and never create or alter a source
-closure, asset, receipt or archive record for a skip. Keep temporary browser,
+A post whose author is not the owner of the profile is thrown away. The author is the
+first name in the header of the post: when that is the profile, the post is taken whoever
+else is named, and when the profile only comes after another name, it is not. The client may
+say so only with the proof that it needs for a post of the profile: a healthy signed-in exact
+post with one author row, whose own timed permalink gives one instant under the same name,
+read twice. It does not look for such a post in the list of the profile. A page that is not
+whole, contradicts itself or names nobody leaves the author unread, and that post is opened
+again later like any other that failed. When the first posts of a job are all of somebody
+else and none names the profile, the owner is asked whether the profile has another name now,
+and none of them is thrown away before the answer. Fewer than three are thrown away only when
+another post named the profile, this run read its list, or the owner answered. Otherwise they
+are left for later.
+
+Supporting clients use remembered ownership skips for this by default. Accept a fenced
+idempotent skip for an exact registered profile/post identity that is not finished in its
+job, also when photos of it are stored. Accepted work has to settle first. Keep the original
+membership evidence and use an explicit terminal disposition for that job. Retain the
+profile/post skip across jobs, also beside stored photos, which stay as they are. Never create
+or alter a source closure, asset, receipt or archive record for a skip. Keep temporary browser,
 login, rate-limit, loading, route and ambiguous mutation failures retryable.
-An exact unresolved candidate can be checked for a skip without acquisition
-authority. Unobserved identities and incomplete traversal remain unresolved.
+Unobserved identities and incomplete traversal remain unresolved.
 Exclude ownership skips from eligible-set proof and committed anchors. Report
 skips separately from acquired and historical work and preserve old wire
 responses for clients that have not opted in.
@@ -1252,12 +1284,10 @@ bounded incomplete-media or carousel attempts. Generic command timeouts require
 readiness classification before they establish a post-specific failure.
 
 The existing `navigation/navigation_failed` acquisition skip is also valid
-when a fresh healthy exact verified post lacks independent ownership, the
-ordinary ownership skip is ineligible, and a bounded exact profile-link
+when the author of a fresh exact verified post cannot be read, the guarded
+membership probe finds the post unavailable, and a bounded exact profile-link
 search with one acknowledged fresh reload establishes stable bottom and an
-absent exact link. When the owner layout is unavailable, the guarded
-membership probe may supply positive fresh exact-post metadata instead.
-Possible collaborators and ambiguous or temporary
+absent exact link. Ambiguous or temporary
 navigation failures stay retryable. Keep the existing fenced skip and
 publication settlement guards and preserve any prior source history.
 
@@ -1543,6 +1573,7 @@ Every value has one definition in `core`. Change one only with a test that shows
 | Lists | 200 rows at most |
 | Writer retry | 2 seconds, doubling to 60 seconds |
 | Shared pace | Normal: 60 posts in an hour, spread evenly, 170 in three hours, 500 in 24 hours unless the owner set the day aside. 70 lists in a row, then 5 minutes without one, and 400 lists in 24 hours. Slow and fast as in the table of the shared pace. Divided by the slow factor and rounded down. 10 minutes of rest after 50 minutes. Factor 1 to 8, at least 4 after a 429 |
+| Collecting hours | 09:00 to 22:00 in the time zone of the server, always. Each computer begins each day at a time of its own within the first two hours. The owner may choose up to six narrower windows |
 | After sleep | Noticed when the wall clock ran 30 seconds further than the other clock. Server asked after 2 seconds, doubling to 60 seconds, without an end |
 
 An operation of the archive writer is one `processing_tasks` row of kind `move`. Its
@@ -1599,6 +1630,7 @@ if it is wrong.
 | A lower value for uncertain photos | Real photos chosen with the owner | Policy 3 active |
 | No production record still needs a correction command | Read-only query | Removing those commands |
 | Windows continues with a locked screen, also on a Modern Standby laptop with power supply | Recorded pages on such a computer for 30 minutes, locked, screen off | Stage 3 in production |
+| From 22:00 to 09:00 no list, post or photo of new work is opened, also with hours that are off or set aside and in developer mode, and each computer begins at the time that is shown for it | The pace suite at 08:59, 09:00, 21:59 and 22:00, in another time zone and over a change of the clocks, then the counts of each hour in use | Version 0.01.03 |
 | A lid closed for 10 minutes and for 10 hours ends in automatic continuation on both systems | The same recorded pages, with the owner closing the lid | Stage 3 in production |
 | The limits of the shared pace fit the owner's account | Two weeks of normal use after the owner agreed, starting with few profiles. Compare signs and 429 answers, then adjust | Any higher value |
 
