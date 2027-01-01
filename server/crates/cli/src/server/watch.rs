@@ -241,7 +241,7 @@ mod tests {
         assert!(said.contains("DB 인증서 5일 남음"), "{said}");
         assert!(said.contains("DB 인증서 만료"), "{said}");
         assert!(said.contains("겹친 사진 7장"), "{said}");
-        assert!(said.contains("잠깐 쉬는 시간입니다"), "{said}");
+        assert!(said.contains("쉬었다가 이어서 받습니다"), "{said}");
         // Which limit it is, as the screens say it.
         for (limit, words) in [
             ("hours", "지금은 쉬는 시간입니다"),

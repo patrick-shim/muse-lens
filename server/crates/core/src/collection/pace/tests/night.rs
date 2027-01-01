@@ -93,7 +93,7 @@ fn a_day_that_was_full_yesterday_is_not_what_the_night_is_told_as() {
     }
     let now = korea(2);
     assert!(pace.day_until(false, now).unwrap() < begins(MAC));
-    let own = pace.at_hours_of(MAC);
+    let own = pace.as_told_to(MAC);
     let wait = own.look(now, Wanted::Nothing, false).wait.unwrap();
     assert_eq!(wait.until, Some(begins(MAC)));
     assert_eq!(own.told(wait, now), (wait, Some(Limited::Hours)));
@@ -121,7 +121,7 @@ fn each_computer_hears_its_own_beginning() {
     assert_ne!(begins(MAC), begins(PC));
     let pace = with_hours(Hours::off().by_day());
     for computer in [MAC, PC] {
-        let mut own = pace.at_hours_of(computer);
+        let mut own = pace.as_told_to(computer);
         let opens = begins(computer);
         assert_eq!(
             own.posts_from(korea(4)),
@@ -131,7 +131,7 @@ fn each_computer_hears_its_own_beginning() {
         assert!(act(&mut own, opens).granted);
         // What an app puts beside each other: the wait, the hours and the next post.
         let hours = Hours::off().of(computer);
-        let logins = Logins::new([pace.at_hours_of(computer)], korea(4));
+        let logins = Logins::new([pace.as_told_to(computer)], korea(4));
         let speed = SpeedState::new(Speed::Normal, state(hours, korea(4)), logins);
         assert_eq!(speed.hours.opens_at, speed.posts_from);
         assert_eq!(speed.posts_limit, Some(Limited::Hours));

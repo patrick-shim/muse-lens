@@ -17,26 +17,26 @@ pub struct Stage {
     /// So many of them in a row, and then [`LIST_REST`] seconds without one. The owner chose
     /// five minutes after 1,000 posts, and one of them shows about 12.
     pub lists_in_a_row: i64,
-    /// About how long 100 posts take at an even pace.
+    /// About how long one computer takes for 100 posts at an even pace, with the long rest between them.
     pub minutes_for_100_posts: u32,
 }
 const SLOW: Stage = Stage {
     posts: [(3_600, 40), (10_800, 110), (86_400, 300)],
     lists_a_day: 250,
     lists_in_a_row: 42,
-    minutes_for_100_posts: 165,
+    minutes_for_100_posts: 250,
 };
 const NORMAL: Stage = Stage {
     posts: [(3_600, 60), (10_800, 170), (86_400, 500)],
     lists_a_day: 400,
     lists_in_a_row: 70,
-    minutes_for_100_posts: 105,
+    minutes_for_100_posts: 185,
 };
 const FAST: Stage = Stage {
     posts: [(3_600, 100), (10_800, 250), (86_400, 1_000)],
     lists_a_day: LISTS_A_DAY,
     lists_in_a_row: 84,
-    minutes_for_100_posts: 70,
+    minutes_for_100_posts: 145,
 };
 /// So many posts may follow each other at once. Then they come evenly, so that an hour is not used
 /// up in its first minutes and waited out. A slowed pace divides it.

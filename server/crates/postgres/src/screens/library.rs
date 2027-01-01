@@ -163,7 +163,7 @@ impl LibraryOverview for LibraryRepository {
             Some(computer) => hours.of(computer),
             None => hours,
         };
-        let logins = pace::logins(&mut db, speed, hours.clone(), now).await?;
+        let logins = pace::logins(&mut db, speed, hours.clone(), computer, now).await?;
         let until = logins.developing.as_ref();
         let hours = hours.while_developing(until.map(|state| state.until.utc().timestamp()));
         Ok(SpeedState::new(speed, HoursState::new(hours, now), logins))

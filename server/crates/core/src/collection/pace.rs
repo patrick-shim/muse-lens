@@ -12,6 +12,7 @@ mod looking;
 mod page_loads;
 mod run_order;
 mod shown;
+mod slices;
 mod stages;
 mod together;
 
@@ -32,6 +33,7 @@ pub use logins::*;
 use looking::*;
 pub use page_loads::*;
 pub use run_order::*;
+pub use slices::*;
 pub use stages::*;
 
 /// Seconds of work, and the seconds in which the program then does nothing.
@@ -153,6 +155,12 @@ pub struct LoginPace {
     /// Until then the owner develops. Stored apart, and an earlier server forgets it.
     #[serde(skip)]
     developing: Option<i64>,
+    /// How far each computer is until its next long rest. Stored apart like the lists.
+    #[serde(skip)]
+    slices: Option<Slices>,
+    /// Whose question this is.
+    #[serde(skip)]
+    asks: Option<Uuid>,
     work_started_at: Option<i64>,
     last_action_at: Option<i64>,
     factor: i64,
@@ -191,6 +199,8 @@ impl LoginPace {
             for_chosen: false,
             long_lists: LongLists::new(),
             developing: None,
+            slices: None,
+            asks: None,
             work_started_at: None,
             last_action_at: None,
             factor: 1,
@@ -215,11 +225,12 @@ impl LoginPace {
         self.lists = lists;
         self
     }
-    /// The same pace with the day of one computer, for what that one is told.
+    /// The same pace with the day and the rest of one computer, for what that one is told.
     #[must_use]
-    pub fn at_hours_of(&self, computer: Uuid) -> Self {
+    pub fn as_told_to(&self, computer: Uuid) -> Self {
         Self {
             hours: self.hours.clone().of(computer),
+            asks: Some(computer),
             ..self.clone()
         }
     }
@@ -330,6 +341,7 @@ impl LoginPace {
         report: Report,
     ) -> Allowance {
         self.move_to(now);
+        self.asked_by(computer);
         if self.computers.get(&computer).map(|c| c.question) != Some(question) {
             self.take(now, report);
         }
@@ -345,6 +357,7 @@ impl LoginPace {
                         count(&mut self.of_chosen, now, 1);
                     }
                     self.day(now).actions += 1;
+                    self.slice_on(now);
                 }
                 Wanted::List => {
                     count(&mut self.lists, now, 1);
@@ -385,6 +398,7 @@ impl LoginPace {
         progress: bool,
     ) -> Allowance {
         self.move_to(now);
+        self.asked_by(computer);
         self.end_developing();
         let asked = retry_after.map(|seconds| now + seconds.clamp(0, LONGEST_RETRY_AFTER));
         // A higher round than the server's comes from before a lost record. It is new too.
@@ -427,6 +441,7 @@ impl LoginPace {
     /// for stays, and so does the slower pace.
     pub fn go_on(&mut self, now: i64, (computer, question): (Uuid, Uuid), round: i64) -> Allowance {
         self.move_to(now);
+        self.asked_by(computer);
         if self.stopped && round >= self.round {
             self.stopped = false;
             self.resumes = 0;
@@ -504,6 +519,7 @@ impl LoginPace {
                 }
             }
         }
+        self.move_slices(now, back);
         for groups in [&mut self.actions, &mut self.lists] {
             while groups
                 .front()

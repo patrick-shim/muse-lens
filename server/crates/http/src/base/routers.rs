@@ -226,6 +226,8 @@ home         POST /web/v1/storage
 home         GET /web/v1/photos/records
 home         GET /web/v1/audit
 home         POST /web/v1/computers/code
+home         GET /web/v1/rota
+home         POST /web/v1/rota
 home         GET /web/v1/photo-choice
 home         POST /web/v1/photo-choice
 home outside GET /web/v1/update
@@ -255,6 +257,7 @@ home outside POST /web/v1/phones/{id}/try
             crate::web_v1::archive_check_routes().served().to_vec(),
             crate::web_v1::records_check_routes().served().to_vec(),
             crate::web_v1::speed_routes().served().to_vec(),
+            crate::web_v1::rota_routes().served().to_vec(),
             crate::web_v1::computer_routes().served().to_vec(),
             crate::web_v1::operator_routes().served().to_vec(),
         ]

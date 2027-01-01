@@ -784,11 +784,20 @@ from the next action on, also while one collects.
 | Posts in 24 hours | 300 | 500 | 1,000 | The owner chose them. A 429 came mostly after 320 to 1,138 posts in 24 hours, and the best days without one had 508, 506, 426 and 397. Eight hours of collecting give about 280, 440 and 650 |
 | Lists in a row, then a rest without one | 42, 10 minutes | 70, 5 minutes | 84, 5 minutes | The owner chose 5 minutes after 1,000 posts. One list shows about 12, an estimate. Slow and fast follow from it |
 | Lists in 24 hours | 250 | 400 | 500 | Estimate. They do not follow the posts: one list shows about 12 of them |
-| About how long 100 posts take | 165 minutes | 105 minutes | 70 minutes | A third of the limit of three hours |
+| About how long one computer takes for 100 posts | 250 minutes | 185 minutes | 145 minutes | The time between two posts, and the long rest after the first 50 |
 
 - Posts come evenly, so that an hour is not used up in its first minutes and then waited out. After
   a pause, and after posts with many photos, up to five may follow each other at once, or
   what the slow factor leaves of the five. All computers together share this time between two posts.
+- **The long rest.** By decision of the owner, a computer rests for one to two hours after 50 posts.
+  They are added up over the profiles, so a few with little new are collected one after the other,
+  and only then it rests. The rest is between 65 and 120 minutes long, another length each time, from
+  the moment the last post was allowed. No post is opened and no list is read in it, and the photos
+  of the last post are still fetched. An hour without a post was such a rest, whatever the reason.
+  Each computer rests for itself. The server keeps the count (`slices` in the record of the pace), so
+  a new start of the app or of the server changes nothing. A rest that reaches into the night
+  is told as the night. One computer gets about 250 posts in a day at normal speed in this way, and
+  the limits of a day still hold for all together.
 - A list that comes before the rest is over still belongs to the row before it. Posts do
   not count in it, and may be opened during this rest.
 - Slow is a slow factor of at least 2, so its lists wait longer too. The table shows its
@@ -851,7 +860,7 @@ and 17 to 22. They are a timetable, not a protection: they never allow more than
 screen of the server or with `muselens server dev-mode on`. It holds for all computers together.
 
 - Set aside: the hours that the owner chose within the day, the time between two posts, the limit of 24 hours, the part that chosen profiles
-  leave to others, the rest after 50 minutes and the rests between rows of lists.
+  leave to others, the rest after 50 minutes, the long rest after 50 posts and the rests between rows of lists.
 - Kept: the night, in which nothing is opened also then, and each computer's own beginning; 100 posts in an hour, 250 posts in three, also when it is turned on again, and 250 lists
   in an hour at every speed, all divided by the slow factor, and
   every wait after a 429. The lists have a limit of their own then, as only their rests held them.
@@ -948,6 +957,74 @@ with that later.
   the browser's identity, switching platform logins to get around a limit, or getting past
   a check screen. A check screen, a restriction or a sign-out stops the work and tells the
   owner. No setting skips a wait after a 429 or a rest.
+
+### Five profiles for each computer, drawn by the server (target)
+
+From 0.01.06 the server can do it, and it is off until the owner turns it on
+(`muselens server rota on`, `POST /web/v1/rota`). The apps follow it from 0.01.07 on. The rules
+are in `crates/core/src/collection/rota.rs`, the record is one row of `library.settings`
+(`chosen`, `rota`) under the lock of the chosen sets, taken after the lock of the claims.
+
+- **Five at a time.** When a computer asks (`POST /api/v1/rota/next`), the server draws five
+  profiles for it from all registered ones that are on. The computer collects from them one at a
+  time, in a random order. When each had its turn, it gets the next five, without the last five
+  unless there are too few others. With few profiles each computer that asks gets its part:
+  the profiles divided by the computers, rounded up, at most five.
+- **Never at two computers.** No profile is among the five of two computers. A profile whose
+  work was begun at another computer and is not over is drawn only for that computer, until it
+  was removed, or neither worked on it nor asked the server for its next profile for three
+  days. That the app is open is not enough: a computer that is open and stopped keeps nothing
+  for ever. The night, a wait of a day after a 429 and a pause of two days are shorter. A job
+  that never began is nobody's work.
+- **Beside the picks of the owners.** What the owner of another computer picked there to be
+  collected from now is not drawn. Who begins a profile himself that is drawn for another
+  computer is told so before (`elsewhere` with `drawn`); what he does then all the same wins.
+- **Nobody waits for ever.** The profile whose last turn ended longest ago is always among the
+  next five. The others are taken at random from those that waited longest, twice as many as
+  are needed. A profile that never had a turn waited longest. The time counts from the end
+  of the last turn, at whichever computer, not from a whole collection.
+- **A turn ends** when the long rest of its computer began since it started, when a job of its
+  profile ended that this computer worked on within the turn (its browser part, however long
+  the server takes for the photos; also one that was running when the turn began, and one that
+  the owner cancelled while it was worked on), or when the app says that the profile cannot be
+  had: private, gone or replaced. A job that never began, one whose last run was of another
+  computer, one that this computer left in a turn of before, and one that was cancelled because
+  this computer began the profile anew end no turn. The first two are read
+  from the pace and the jobs, so nothing has to be told and nothing is lost with an app that
+  broke down. The night, a 429, a sign-in, the network, the disk, a crash, Stop, a closed app and
+  a restart of the server end no turn: the same profile goes on, and the place in the five stays.
+  The server keeps for three days when a long rest began, also after the next post was opened,
+  so an app that was closed all the while still gets another profile.
+- **The rota rests and counts nothing.** Fifty posts and the rest are the pace's, added up over
+  the profiles. The claim never writes the record, and the pace never reads it.
+- **A wait for lists.** When a run ended in a wait for lists only, the app says so, and the
+  profile comes again behind the others of these five, without having had its turn. After one
+  pass through the others, or when it is the only one left, the turn stays where it is.
+- **The same question twice** gets the same answer: each turn has a number, and what an app
+  tells counts only for the turn with that number. The numbers are counted over all computers
+  and go on after a computer was removed and came back.
+- **What the answer tells beside the turn:** why the turn before ended, when to ask again if
+  nothing is free, the end of the long rest of this computer while it rests, and the collection
+  from the profile of the turn that this computer has open, so that the app goes on with it.
+- **Profiles and computers that change.** A profile that is switched off, put away or deleted
+  leaves its five at the next question, and one that is added is drawn with the next five. A
+  computer that was removed is forgotten. One that did not ask for three days keeps its five,
+  but the others may be given them; when it asks again it goes on with those that no other has
+  by then, and does not take the others back.
+- **With the old ways.** While it is on, a collection from all profiles leaves out the five of
+  every computer that still asks, and the chosen sets stay as they are and do not begin, nor
+  are they late. Off, everything is as before, and the fives are kept for the next time.
+- **A record that cannot be read** stops neither the sets nor a claim: it counts as off, is in
+  the log (`rota_unreadable`), and `muselens server rota` says so. Turning it on or off begins
+  anew. While it is off a question takes no lock.
+- `ask_rota` in `can` of `/healthz` says that the server knows the question; `on` of its answer,
+  and `drawn` of `GET /api/v1/chosen` for an app that is stopped and does not ask, say
+  whether it draws. Every change of a turn, every draw and the switch are in the log
+  (`rota_turn`, `rota_drawn`, `rota_switched`).
+- One question reads the few jobs that are active and, of those that ended, only the ones of
+  the asking computer's own profiles since its turn began: some 15 ms with 300 profiles and
+  100,000 ended jobs. (`library.jobs` has no index that begins with the profile, so that part
+  still walks an index of all jobs.)
 
 ### Menu bar and notification area (target)
 
@@ -1632,7 +1709,7 @@ Every value has one definition in `core`. Change one only with a test that shows
 | Wait after 429 | 8, 16, 24 hours, three resumes. The setting `limit_rest_hours` can only make them longer |
 | Lists | 200 rows at most |
 | Writer retry | 2 seconds, doubling to 60 seconds |
-| Shared pace | Normal: 60 posts in an hour, spread evenly, 170 in three hours, 500 in 24 hours unless the owner set the day aside. 70 lists in a row, then 5 minutes without one, and 400 lists in 24 hours. Slow and fast as in the table of the shared pace. Divided by the slow factor and rounded down. 10 minutes of rest after 50 minutes. Factor 1 to 8, at least 4 after a 429 |
+| Shared pace | Normal: 60 posts in an hour, spread evenly, 170 in three hours, 500 in 24 hours unless the owner set the day aside. 70 lists in a row, then 5 minutes without one, and 400 lists in 24 hours. Slow and fast as in the table of the shared pace. Divided by the slow factor and rounded down. 10 minutes of rest after 50 minutes, and one to two hours for a computer after its 50 posts. Factor 1 to 8, at least 4 after a 429 |
 | Collecting hours | 09:00 to 22:00 in the time zone of the server, always. Each computer begins each day at a time of its own within the first two hours. The owner may choose up to six narrower windows |
 | After sleep | Noticed when the wall clock ran 30 seconds further than the other clock. Server asked after 2 seconds, doubling to 60 seconds, without an end |
 

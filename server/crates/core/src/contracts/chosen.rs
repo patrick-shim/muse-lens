@@ -47,6 +47,10 @@ pub struct Chosen {
     /// stay there, and the others of the change count. With `ChosenNow.begin` nothing counts then.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub elsewhere: Vec<ChosenElsewhere>,
+    /// The server draws the profiles for the computers now, so an app asks it for its next
+    /// one. The sets stay as they are and none begins meanwhile.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub drawn: bool,
 }
 
 fn one() -> usize {
@@ -124,6 +128,9 @@ pub struct ChosenElsewhere {
     /// picked it there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub set: Option<u8>,
+    /// The server drew it for that computer, which collects from it by turns.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub drawn: bool,
 }
 
 /// A set as its owner saw it before changing it.

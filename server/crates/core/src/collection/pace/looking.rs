@@ -51,6 +51,13 @@ impl LoginPace {
                 // An app gives its work back for a longer wait. It asks once more then.
                 until: Some((start + WORK + REST).min(now + REST)),
             });
+        // Longer, and only of this computer. The photos of its last post are still fetched.
+        let long_rest = (self.rests_until(now))
+            .filter(|_| limits.spread && wanted != Wanted::Photos)
+            .map(|until| Wait {
+                reason: WaitReason::Rest,
+                until: Some(until),
+            });
         // Another list would only wait at its next scroll, so nothing else waits for it.
         let limit = match wanted {
             Wanted::Photos => None,
@@ -75,7 +82,7 @@ impl LoginPace {
                 until: None,
             })
         } else {
-            [limit, rest, slow_down]
+            [limit, rest, long_rest, slow_down]
                 .into_iter()
                 .flatten()
                 .max_by_key(|wait| wait.until)

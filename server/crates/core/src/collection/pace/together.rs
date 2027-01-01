@@ -121,6 +121,8 @@ impl LoginPace {
             for_chosen: false,
             long_lists: LongLists::new(),
             developing: None,
+            slices: None,
+            asks: None,
             version: VERSION,
             seen_at: any.seen_at,
             actions: opened.actions,

@@ -18,7 +18,7 @@ const RESTS = inEachLanguage<Partial<Record<Situation, string>>>(() => ({
   pace_day_lowered: say('resting, because the limit of the day is used up'),
   pace: say('protecting the account'),
   pace_day: say('resting, because the limit of the day is used up'),
-  rest: say('a short rest'),
+  rest: say('a rest'),
   hours: say('outside your collecting hours'),
 }));
 /** `20:43에 자동으로 이어집니다 (계정 보호 중, 지금부터 7:58:12 남음)` */
@@ -181,7 +181,8 @@ export function byStanding(choices: readonly Choice[]): Record<'stopped' | 'left
  * The profiles of the present collection: those that were chosen together in their order, or all.
  * `left` has the present one, too. Whoever of them is no choice any more stays by its name.
  */
-export function collectedNow({ engine: { choices, chosen, selected } }: AppView): { kind: 'chosen' | 'all' | 'one'; done: Choice[]; left: Choice[] } {
+export function collectedNow({ engine: { choices, chosen: own, drawn, selected } }: AppView): { kind: 'chosen' | 'all' | 'one'; done: Choice[]; left: Choice[] } {
+  const chosen = own ?? drawn;
   if (!chosen) {
     const { stopped, left, received } = byStanding(choices);
     return { kind: selected === '' ? 'all' : 'one', done: received, left: [...stopped, ...left] };

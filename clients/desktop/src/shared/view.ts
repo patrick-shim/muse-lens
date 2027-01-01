@@ -89,7 +89,7 @@ export type Pause = { situation: 'pace' | 'rest' | 'too_many_requests'; from: nu
 export type Theme = 'system' | 'light' | 'dark';
 
 /** What a server may be able to do that one from before could not: `core/src/base/features.rs`. */
-export type Feature = 'name_computer' | 'leave_server' | 'say_state' | 'order_computer';
+export type Feature = 'name_computer' | 'leave_server' | 'say_state' | 'order_computer' | 'ask_rota';
 
 export type AppView = {
   version: string;
@@ -291,6 +291,8 @@ export type EngineView = {
   inTurn?: number;
   /** Several were chosen: whose turn it is, or was last, out of how many, and whether all had theirs. */
   chosen?: { at: number; all: number; over: boolean; names: readonly string[]; /** With the present one. */ left: readonly string[]; missed: readonly string[]; /** Who went to the end of those that are left last: so many posts were collected, and so many wait for its next turn. */ later?: { name: string; posts: number; left: number } };
+  /** The server drew these profiles for this computer: those that are still to come, and the place of the present one. */
+  drawn?: { names: readonly string[]; left: readonly string[]; at: number };
   /** Why the server could not be asked, while `connection` is a problem. */
   trouble?: Situation;
   joining: Joining;

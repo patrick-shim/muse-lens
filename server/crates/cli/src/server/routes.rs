@@ -91,6 +91,8 @@ routes! {
     PASSWORD_CHANGE = "POST" "/web/v1/password";
     SPEED = "GET" "/web/v1/speed";
     SPEED_CHANGE = "POST" "/web/v1/speed";
+    ROTA = "GET" "/web/v1/rota";
+    ROTA_CHANGE = "POST" "/web/v1/rota";
     PHOTO_CHOICE = "GET" "/web/v1/photo-choice";
     PHOTO_CHOICE_CHANGE = "POST" "/web/v1/photo-choice";
     UPDATE = "GET" "/web/v1/update";

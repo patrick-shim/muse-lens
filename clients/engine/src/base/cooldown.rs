@@ -49,7 +49,7 @@ impl Hold {
                 "Enough was opened on Instagram for now. Your progress is preserved and the run continues by itself."
             }
             (WaitReason::Rest, _) => {
-                "Resting after a longer time of work. Your progress is preserved and the run continues by itself."
+                "Resting after many posts or a longer time of work. Your progress is preserved and the run continues by itself."
             }
             (WaitReason::SlowDown, _) => {
                 "Instagram asked to slow down. Your progress is preserved."
@@ -61,7 +61,7 @@ impl Hold {
         let seconds = self.seconds.unwrap_or(0);
         let what = match self.reason {
             WaitReason::Limit => "enough was opened on Instagram for now",
-            WaitReason::Rest => "resting after a longer time of work",
+            WaitReason::Rest => "resting after many posts or a longer time of work",
             WaitReason::SlowDown => "Instagram asked to slow down",
             WaitReason::Stopped => "stopped",
         };

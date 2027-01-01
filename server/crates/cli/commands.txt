@@ -172,6 +172,7 @@ muselens server profiles retry --post= --since= --slide= --smaller-than= <name>!
 muselens server profiles settings --order= --overrides= --weight= <name>!
 muselens server profiles skipped <name>!
 muselens server report
+muselens server rota <mode>=on|off
 muselens server speed --count-anew --day-limit --lift-slowdown --yes <speed>=slow|normal|fast
 muselens server status --timeout= --until-idle --watch
 muselens server storage

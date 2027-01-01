@@ -33,8 +33,8 @@ const listed = (names: readonly string[]) => names.map((name) => `@${name}`).joi
 
 type Wish = Omit<Extract<Command, { type: 'schedule' }>, 'type'>;
 
-const cannot = (held: Parameters<typeof placeOf>[0] & { username: string }) =>
-  say('@{username}: {place}, so it cannot be collected here now. {next}', { username: held.username, place: placeOf(held), next: held.set == null ? say('Choose it once that computer has collected it.') : say('To collect it on this computer, move it into a set of this computer first.') });
+const cannot = (held: Parameters<typeof placeOf>[0] & { username: string }, drawn?: boolean) =>
+  drawn && held.set == null ? say('@{username}: it is one of those that {computer} collects from now, so it cannot be collected here. Its turn comes there.', { username: held.username, computer: held.computer }) : say('@{username}: {place}, so it cannot be collected here now. {next}', { username: held.username, place: placeOf(held), next: held.set == null ? say('Choose it once that computer has collected it.') : say('To collect it on this computer, move it into a set of this computer first.') });
 
 const unread = () => say('The interval cannot be set, as the server is not reached yet. Check the server and try again.');
 const saving = () => say('The last choice is still being saved on the server. Try again in a moment.');
@@ -65,6 +65,10 @@ export class Schedule {
     readonly changed: () => void,
   ) {}
 
+  /** The server draws the profiles of every computer, and the sets rest. Nothing before it said so. */
+  get draws() {
+    return this.behind ? false : this.#now && this.#now.drawn === true;
+  }
   /** Nothing before the server told it, or while it is from before this. */
   get view(): ScheduleView | undefined {
     return this.#now && { ...this.#now, busy: this.#busy };
@@ -101,7 +105,7 @@ export class Schedule {
     if (command.type === 'switch-profile') {
       // What was begun here may come to its end here.
       const held = stopped(command.name) ? undefined : heldFromNow(now, command.name);
-      return held && cannot(held);
+      return held && cannot(held, this.draws);
     }
     if (command.type !== 'collect-chosen' && command.type !== 'change-chosen') return undefined;
     // What is left of an earlier choice was the owner's word already, also where another computer has it too.
@@ -120,7 +124,7 @@ export class Schedule {
     this.#age++;
     this.#now = rest;
     this.changed();
-    if (elsewhere.length) return elsewhere.map(cannot).join(' ');
+    if (elsewhere.length) return elsewhere.map((one) => cannot(one, this.draws)).join(' ');
     this.#told = { ids: String(ids), at: now };
     this.#picked = now;
     return undefined;

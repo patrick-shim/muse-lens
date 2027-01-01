@@ -194,7 +194,7 @@ test('a computer that waits for the pace says why and when it goes on', async (t
   mac.waiting = { reason: 'rest', until: at.toISOString() };
   pc.waiting = { reason: 'stopped' };
   server.push({ kind: 'progress', id: 'pace' });
-  await page.getByText(/잠깐 쉬는 시간입니다 · .*에 다시 시작/).first().waitFor();
+  await page.getByText(/쉬었다가 이어서 받습니다 · .*에 다시 시작/).first().waitFor();
   await page.getByText(/직접 눌러야 다시 시작/).first().waitFor();
   const text = await page.locator('main').innerText();
   assert.ok(text.includes('인스타그램이 계속 요청을 막습니다'));

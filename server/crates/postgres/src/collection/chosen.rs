@@ -26,7 +26,7 @@ use std::{
 use uuid::Uuid;
 
 /// For the time of one question or change.
-const LOCK: &str = "SELECT pg_advisory_xact_lock(hashtextextended('muselens.chosen',0))";
+pub(super) const LOCK: &str = "SELECT pg_advisory_xact_lock(hashtextextended('muselens.chosen',0))";
 const READ: &str =
     "SELECT document FROM library.settings WHERE category='chosen' AND name=$1 AND active";
 const SAVE: &str = "INSERT INTO library.settings(category,name,revision_no,schema_version,document,created_by,created_at,activated_at,activated_by,active)
@@ -63,7 +63,10 @@ impl There {
     }
 }
 
-async fn read<T: DeserializeOwned + Default>(db: &mut PgConnection, name: &str) -> Result<T> {
+pub(super) async fn read<T: DeserializeOwned + Default>(
+    db: &mut PgConnection,
+    name: &str,
+) -> Result<T> {
     let stored: Option<serde_json::Value> = sqlx::query_scalar(READ)
         .bind(name)
         .fetch_optional(db)
@@ -77,7 +80,12 @@ async fn read<T: DeserializeOwned + Default>(db: &mut PgConnection, name: &str) 
         },
     )
 }
-async fn save(db: &mut PgConnection, name: &str, value: &impl Serialize, by: &str) -> Result<()> {
+pub(super) async fn save(
+    db: &mut PgConnection,
+    name: &str,
+    value: &impl Serialize,
+    by: &str,
+) -> Result<()> {
     let document = serde_json::to_value(value)
         .map_err(|_| Error::internal("The choice of profiles could not be encoded."))?;
     sqlx::query(SAVE)
@@ -113,6 +121,8 @@ struct Now {
     facts: Facts,
     names: BTreeMap<i64, String>,
     computers: BTreeMap<Uuid, Computer>,
+    /// The profiles that the server drew, each with its computer. Nothing: it does not draw.
+    drawn: Option<BTreeMap<i64, Uuid>>,
 }
 impl Now {
     /// `also`: profiles that are about to be chosen.
@@ -126,6 +136,10 @@ impl Now {
         let there: There = read(db, "there").await?;
         let mut picks: Picks = read(db, "picks").await?;
         picks.settle(at);
+        let rota = super::rota::or_off(db).await?;
+        let drawn = rota.on.then(|| rota.held(None, at));
+        // While the server drew, no set could begin. Nobody was late then.
+        let there = there.now(at).since.max(rota.since.min(at));
         let mut of: BTreeMap<i64, Uuid> = also.iter().map(|id| (*id, Uuid::nil())).collect();
         for (computer, plan) in stored.all() {
             of.extend(plan.profiles.iter().map(|id| (*id, computer)));
@@ -136,13 +150,14 @@ impl Now {
         let (ids, owners): (Vec<i64>, Vec<Uuid>) = of.into_iter().unzip();
         let mut now = Self {
             at,
-            there: there.now(at).since,
+            there,
             plans: stored.clone(),
             stored,
             picks,
             facts: Facts::new(),
             names: BTreeMap::new(),
             computers: BTreeMap::new(),
+            drawn,
         };
         for row in sqlx::query(PROFILES)
             .bind(&ids)
@@ -160,13 +175,9 @@ impl Now {
             now.facts.insert(id, known);
             now.names.insert(id, row.get("username"));
         }
-        let ids: Vec<Uuid> = now
-            .plans
-            .0
-            .keys()
-            .chain(now.picks.0.keys())
-            .copied()
-            .collect();
+        let drawn = now.drawn.iter().flat_map(BTreeMap::values);
+        let ids = now.plans.0.keys().chain(now.picks.0.keys()).chain(drawn);
+        let ids: Vec<Uuid> = ids.copied().collect();
         let computers = format!(
             "SELECT id,name,revoked_at IS NOT NULL OR NOT enabled AS removed,
                extract(epoch FROM {HEARD_AT})::bigint AS seen,extract(epoch FROM created_at)::bigint AS since
@@ -216,7 +227,11 @@ impl Now {
         Ok(())
     }
 
+    /// While the server draws the profiles, the sets stay as they are and none begins.
     fn turn(&self, computer: Uuid, plan: &Plan) -> Turn {
+        if self.drawn.is_some() {
+            return Turn::default();
+        }
         let worked = self.plans.worked(computer, &self.facts);
         plan.turn(&self.facts, self.at, self.there, worked)
     }
@@ -231,8 +246,25 @@ impl Now {
                 .unwrap_or_default(),
             own: held.computer == asks,
             set: held.set,
+            drawn: false,
         };
         held.into_iter().map(one).collect()
+    }
+    /// Those of `profiles` that the server drew for another computer than the one that asks.
+    fn drawn(&self, profiles: &[i64], asks: Uuid) -> Vec<ChosenElsewhere> {
+        let one = |id: &i64| {
+            let computer = self.drawn.as_ref()?.get(id).filter(|one| **one != asks)?;
+            let name = self.computers.get(computer).map(|one| one.name.clone());
+            Some(ChosenElsewhere {
+                id: *id,
+                username: self.username(*id),
+                computer: name.unwrap_or_default(),
+                own: false,
+                set: None,
+                drawn: true,
+            })
+        };
+        profiles.iter().filter_map(one).collect()
     }
     fn of(&self, id: Uuid, plan: &Plan) -> ChosenOfComputer {
         let computer = self.computers.get(&id);
@@ -264,6 +296,11 @@ impl Now {
     /// What a run of all profiles leaves to the computers that have them.
     fn for_all(&self) -> ForAll {
         let mut all = ForAll::default();
+        if let Some(drawn) = &self.drawn {
+            // The sets hold nothing then: the server draws from all profiles.
+            all.held.extend(drawn.keys());
+            return all;
+        }
         let removed = self.removed();
         for (id, plan) in self.plans.all().filter(|(id, _)| !removed.contains(id)) {
             let turn = self.turn(id, plan);
@@ -306,6 +343,7 @@ impl Now {
             others,
             picked: self.picked(computer),
             elsewhere: Vec::new(),
+            drawn: self.drawn.is_some(),
         }
     }
 }
@@ -375,7 +413,7 @@ pub(crate) struct ForAll {
 pub(crate) async fn for_all(db: &mut Transaction<'_, Postgres>) -> Result<ForAll> {
     Ok(Now::read(db, &[]).await?.for_all())
 }
-fn time(seconds: i64) -> Timestamp {
+pub(super) fn time(seconds: i64) -> Timestamp {
     chrono::DateTime::from_timestamp(seconds, 0)
         .unwrap_or_default()
         .into()
@@ -528,6 +566,10 @@ impl ChosenStore for ChosenRepository {
             };
             let refused = now.plans.refuses(computer, &known, &held);
             elsewhere = now.elsewhere(refused, computer);
+            // Told before it begins. What the owner does then all the same wins.
+            let told: BTreeSet<i64> = elsewhere.iter().map(|one| one.id).collect();
+            let drawn = now.drawn(&known, computer);
+            elsewhere.extend(drawn.into_iter().filter(|one| !told.contains(&one.id)));
         }
         if elsewhere.is_empty() {
             now.picks.say(computer, &known, now.at)?;

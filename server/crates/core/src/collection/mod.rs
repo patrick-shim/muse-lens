@@ -3,4 +3,5 @@ pub mod chosen;
 pub mod coverage;
 pub mod pace;
 pub mod reopened;
+pub mod rota;
 pub mod visit;
