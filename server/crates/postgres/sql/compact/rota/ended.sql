@@ -5,9 +5,11 @@
 -- began the profile anew: then the new one counts when it ends. Only what ended since $3, a
 -- minute before the turn of this computer began, can say anything of that turn or of the next,
 -- so the runs of the many jobs of before are not looked up.
+-- `nothing`: its profile was looked through and no post was opened. One that failed before that, as
+-- while the archive or the network was away, says nothing of its profile.
 SELECT DISTINCT ON (jobs.profile_id) jobs.profile_id::bigint AS profile, jobs.id AS job,
        floor(extract(epoch FROM greatest(runs.started_at, runs.last_heartbeat_at)))::bigint AS worked,
-       jobs.state <> 'cancelled' AND NOT EXISTS (
+       (jobs.browser_sealed_at IS NOT NULL OR jobs.state = 'succeeded') AND jobs.state <> 'cancelled' AND NOT EXISTS (
            SELECT FROM library.job_posts WHERE job_id = jobs.id AND inspected_at IS NOT NULL) AS nothing
 FROM library.jobs
 JOIN LATERAL (

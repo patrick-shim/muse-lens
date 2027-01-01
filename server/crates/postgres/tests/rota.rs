@@ -161,9 +161,9 @@ impl World {
         next
     }
     /// A visit of this computer opened nothing, as there is nothing new.
-    async fn nothing_new(&self, computer: Uuid) -> (i64, RotaNext) {
+    async fn nothing_new(&self, computer: Uuid, state: &str) -> (i64, RotaNext) {
         let (profile, _) = at(&self.next(computer).await);
-        let job = self.job(profile, "succeeded", Some((computer, 0.0))).await;
+        let job = self.job(profile, state, Some((computer, 0.0))).await;
         let none = "UPDATE library.job_posts SET inspected_at=NULL WHERE job_id=$1";
         self.run(none, job).await;
         (profile, self.next(computer).await)
@@ -679,7 +679,7 @@ async fn beside_the_old_ways(world: &World, mac: Uuid, pc: Uuid) {
     assert_eq!(fives(&kept), fives(&off));
 
     // Where nothing was new nobody looks again on that day, and then it comes again.
-    let (quiet, next) = world.nothing_new(mac).await;
+    let (quiet, next) = world.nothing_new(mac, "succeeded").await;
     assert_eq!(next.ended, Some(RotaWhy::Job));
     for _ in 0..30 {
         let next = world.done(mac).await;
@@ -691,6 +691,14 @@ async fn beside_the_old_ways(world: &World, mac: Uuid, pc: Uuid) {
         seen |= at(&world.done(mac).await).0 == quiet;
     }
     assert!(seen);
+    // One that failed before its profile was looked through says nothing of it.
+    let (failed, next) = world.nothing_new(mac, "failed").await;
+    assert_eq!(next.ended, Some(RotaWhy::Job));
+    let mut seen = false;
+    for _ in 0..30 {
+        seen |= at(&world.done(mac).await).0 == failed;
+    }
+    assert!(seen, "a failure of another kind kept a profile out");
     world.store().switch(false, "owner").await.unwrap();
     chosen
         .choose(
@@ -726,7 +734,7 @@ const JOB: &str = "INSERT INTO library.jobs(id,campaign_id,campaign_position,pro
  VALUES(gen_random_uuid(),$4,CASE WHEN $4::uuid IS NOT NULL THEN 1 END,$1,'sync',$2,'compact_fixture','{}','{}',
   'fixture',$3,0,clock_timestamp(),'fixture',false,clock_timestamp(),
   clock_timestamp()-make_interval(secs=>$5::float8),
-  CASE WHEN $3='succeeded' THEN clock_timestamp() END) RETURNING id";
+  CASE WHEN $3 IN('succeeded','failed') THEN clock_timestamp() END) RETURNING id";
 /// The browser opened one post for this job.
 const OPENED: &str = "WITH post AS (INSERT INTO library.posts(profile_id,shortcode,canonical_url,discovery_order,source,
    status,carousel_complete,force_rescan,attempts,discovered_at,last_seen_at,updated_at)
