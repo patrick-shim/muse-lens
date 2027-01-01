@@ -70,6 +70,19 @@ describe('the server draws for the app', { concurrency: true }, () => {
     assert.deepEqual(begun(app.log), ['start:visit']);
   });
 
+  test('Stop while no profile is free is done, and no visit begins when one is free again', async (t) => {
+    const app = await collecting(t);
+    const { names } = app.server;
+    app.server.names = [];
+    app.ends(false);
+    await sleep(1500);
+    assert.equal((await app.backend.command({ type: 'stop' })).ok, true);
+    assert.equal((await app.backend.command({ type: 'stop' })).code, 'nothing_to_do');
+    app.server.names = names;
+    await sleep(2500);
+    assert.deepEqual(begun(app.log), ['start:visit']);
+  });
+
   test('the app is killed after the last work was put aside: the next visit begins when it opens', async (t) => {
     const folder = mkdtempSync(join(tmpdir(), 'muselens-'));
     t.after(() => rmSync(folder, { recursive: true, force: true }));

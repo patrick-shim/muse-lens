@@ -171,12 +171,13 @@ pub(crate) async fn adopt(db: &mut PgConnection, job: Uuid, scan: i64) -> Result
     Ok(())
 }
 
-/// Before a job goes on in a new run: a skipped post that it opened again in vain is
-/// skipped again, and only a later job tries it once more.
+/// Before a job goes on in a new run: a post that it opened again in vain is skipped again, and
+/// a finished one stays finished after three runs. Only a later job tries it once more.
 pub(crate) async fn rest(db: &mut PgConnection, job: Uuid, run: Uuid) -> Result<()> {
     sqlx::query(include_str!("../../sql/compact/reopened/rest.sql"))
         .bind(job)
         .bind(run)
+        .bind(muselens_core::base::limits::LEFT_IN_VAIN)
         .execute(db)
         .await
         .map_err(database_error)?;

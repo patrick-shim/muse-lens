@@ -42,6 +42,7 @@ function world({ collects = true, draws = true, own = { state: {}, change: (now)
       waits: () => all.waits && { run: String(all.run), ...all.waits },
       everything: () => all.everything,
       visit: async (name) => {
+        if (all.refuses) return { ok: false };
         all.begun.push(name);
         Object.assign(all, { works: true, waits: undefined, everything: false, run: all.run + 1 });
         own.change({ chosen: { names: [name], left: [name], visit: true }, missed: undefined });
@@ -233,6 +234,19 @@ test('a visit whose end the server does not know is made once more, and then giv
     await mac.after(2 * MINUTE);
   }
   assert.deepEqual(mac.begun, ['one', 'one', 'one', 'two']);
+});
+
+test('the visit before says nothing of one that could not begin', async () => {
+  const mac = world();
+  await mac.after();
+  mac.ends();
+  mac.next();
+  mac.refuses = true;
+  for (let times = 0; times < 5; times++) await mac.after(2 * MINUTE);
+  assert.deepEqual([...new Set(mac.asked)], [''], 'nothing is told of a profile that nobody looked at');
+  mac.refuses = false;
+  await mac.after(2 * MINUTE);
+  assert.deepEqual(mac.begun, ['one', 'two']);
 });
 
 test('between two of them it is one collection', async () => {

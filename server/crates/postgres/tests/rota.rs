@@ -71,6 +71,10 @@ fn apart(state: &RotaState) {
         assert!(one.five.len() <= state.most);
         for profile in &one.five {
             assert!(
+                !profile.username.starts_with("unfit"),
+                "no app can choose it"
+            );
+            assert!(
                 seen.insert(profile.id),
                 "{} is at two computers",
                 profile.id
@@ -130,6 +134,7 @@ impl World {
                 .execute(&self.owner)
                 .await
                 .unwrap();
+            self.run(OPENED, job).await;
         }
         job
     }
@@ -158,6 +163,28 @@ impl World {
         assert!(at(&next).1 > before.1);
         assert_eq!(next.ended, Some(RotaWhy::Job));
         next
+    }
+    /// A visit of this computer read the list and found only what is known.
+    async fn nothing_new(&self, computer: Uuid, state: &str) -> (i64, RotaNext) {
+        let known = "job_state='history_terminal',discovery_disposition='known_terminal'";
+        self.visit(computer, state, known).await
+    }
+    /// A visit whose one post came to this.
+    async fn visit(&self, computer: Uuid, state: &str, post: &str) -> (i64, RotaNext) {
+        let (profile, _) = at(&self.next(computer).await);
+        let job = self.job(profile, state, Some((computer, 0.0))).await;
+        let sql =
+            format!("UPDATE library.job_posts SET carousel_complete=false,{post} WHERE job_id=$1");
+        self.run(&sql, job).await;
+        (profile, self.next(computer).await)
+    }
+    /// Whether it has a turn of this computer again on the same day.
+    async fn again(&self, computer: Uuid, profile: i64) -> bool {
+        let mut seen = false;
+        for _ in 0..30 {
+            seen |= at(&self.done(computer).await).0 == profile;
+        }
+        seen
     }
     /// Sets a time of the stored record back by so many days.
     async fn ago(&self, path: &[String], days: i64) {
@@ -194,6 +221,7 @@ async fn the_server_draws_five_profiles_for_each_computer() {
         .fetch_all(&owner)
         .await
         .unwrap();
+    sqlx::query(UNFIT).execute(&owner).await.unwrap();
     let config: i64 = sqlx::query_scalar(CONFIG).fetch_one(&owner).await.unwrap();
     let world = World {
         pool: pool_as("muselens_runtime").await,
@@ -295,8 +323,10 @@ async fn turns_end(world: &World, mac: Uuid, pc: Uuid, first: &[RotaNext; 3]) {
     let pace = PaceRepository::new(world.pool.clone(), vec![42; 64]).unwrap();
     let ask = PaceAskRequest::decode(json!({"login":"72000000001","wants":"nothing"})).unwrap();
     pace.ask(mac, Uuid::new_v4(), &ask).await.unwrap();
+    let begun = world.job(at(&second).0, "queued", Some((mac, 0.0))).await;
     world.run(REST, mac.to_string()).await;
     let third_turn = world.next(mac).await;
+    world.cancel(begun).await;
     assert_eq!(at(&third_turn).1, 5);
     assert_ne!(at(&third_turn).0, at(&second).0);
     assert_eq!(third_turn.ended, Some(RotaWhy::Rest));
@@ -668,6 +698,25 @@ async fn beside_the_old_ways(world: &World, mac: Uuid, pc: Uuid) {
         state.computers.iter().map(five).collect()
     };
     assert_eq!(fives(&kept), fives(&off));
+
+    // Where nothing was new nobody looks again on that day, and then it comes again.
+    let (quiet, next) = world.nothing_new(mac, "succeeded").await;
+    assert_eq!(next.ended, Some(RotaWhy::Job));
+    assert!(!world.again(mac, quiet).await);
+    world.ago(&["empty".into(), quiet.to_string()], 1).await;
+    assert!(world.again(mac, quiet).await);
+    // One that failed before its profile was looked through says nothing of it.
+    let (failed, next) = world.nothing_new(mac, "failed").await;
+    assert_eq!(next.ended, Some(RotaWhy::Job));
+    assert!(world.again(mac, failed).await);
+    // Posts are left that the visit did not come to: it goes on with them on the same day.
+    let left = "job_state='deferred_limit'";
+    let (more, _) = world.visit(mac, "succeeded", left).await;
+    assert!(world.again(mac, more).await);
+    // Only one is left, whose page fails each time.
+    let broken = "job_state='deferred_limit',defer_reason='page_failed'";
+    let (broken, _) = world.visit(mac, "succeeded", broken).await;
+    assert!(!world.again(mac, broken).await);
     world.store().switch(false, "owner").await.unwrap();
     chosen
         .choose(
@@ -682,15 +731,18 @@ async fn beside_the_old_ways(world: &World, mac: Uuid, pc: Uuid) {
 }
 
 /// Sixteen that no other suite has.
-const PROFILES: &str = "INSERT INTO library.profiles(username,download_folder_name,enabled,created_at,updated_at)
- SELECT 'rota.'||n,'rota.'||n,true,now()::text,now()::text FROM generate_series(1,16) n RETURNING id::bigint";
+const PROFILES: &str = "INSERT INTO library.profiles(username,download_folder_name,enabled,created_at,updated_at,settings_updated_at)
+ SELECT 'rota.'||n,'rota.'||n,true,now()::text,now()::text,now() FROM generate_series(1,16) n RETURNING id::bigint";
 const CONFIG: &str =
     "INSERT INTO library.settings(category,name,revision_no,document,created_by,created_at)
  VALUES('policy','rota',1,'{}','fixture',clock_timestamp()) RETURNING id::bigint";
+/// One whose settings were never saved, and one without a folder. They waited longest of all.
+const UNFIT: &str = "INSERT INTO library.profiles(username,download_folder_name,enabled,created_at,updated_at,settings_updated_at)
+ VALUES('unfit.1','unfit.1',true,now()::text,now()::text,NULL),('unfit.2',NULL,true,now()::text,now()::text,now())";
 /// It comes later, and nobody ever collected from it.
 const ANOTHER: &str =
-    "INSERT INTO library.profiles(username,download_folder_name,enabled,created_at,updated_at)
- VALUES($1,$1,true,now()::text,now()::text) RETURNING id::bigint";
+    "INSERT INTO library.profiles(username,download_folder_name,enabled,created_at,updated_at,settings_updated_at)
+ VALUES($1,$1,true,now()::text,now()::text,now()) RETURNING id::bigint";
 /// What a computer asked for: all profiles, or the one of this name.
 const CAMPAIGN: &str =
     "INSERT INTO library.campaigns(id,agent_id,profile_username,config_revision_id,
@@ -703,7 +755,15 @@ const JOB: &str = "INSERT INTO library.jobs(id,campaign_id,campaign_position,pro
  VALUES(gen_random_uuid(),$4,CASE WHEN $4::uuid IS NOT NULL THEN 1 END,$1,'sync',$2,'compact_fixture','{}','{}',
   'fixture',$3,0,clock_timestamp(),'fixture',false,clock_timestamp(),
   clock_timestamp()-make_interval(secs=>$5::float8),
-  CASE WHEN $3='succeeded' THEN clock_timestamp() END) RETURNING id";
+  CASE WHEN $3 IN('succeeded','failed') THEN clock_timestamp() END) RETURNING id";
+/// The browser opened one post for this job.
+const OPENED: &str = "WITH post AS (INSERT INTO library.posts(profile_id,shortcode,canonical_url,discovery_order,source,
+   status,carousel_complete,force_rescan,attempts,discovered_at,last_seen_at,updated_at)
+  SELECT profile_id,'rota-'||id,'https://example.com/'||id,1,'fixture','completed',true,false,1,now()::text,now()::text,now()::text
+  FROM library.jobs WHERE id=$1 RETURNING id)
+ INSERT INTO library.job_posts(job_id,scan_id,post_id,discovery_position,discovery_disposition,frontier_member,
+  job_state,carousel_complete,inspected_at,created_at,updated_at,membership_state)
+ SELECT $1,1,post.id,1,'new',false,'accepted',true,clock_timestamp(),clock_timestamp(),clock_timestamp(),'verified' FROM post";
 /// The computer that worked on it so many seconds ago, and let it go.
 const RUN: &str = "INSERT INTO library.job_runs(id,job_id,attempt_number,agent_id,browser_name,resolved_config,
   resolved_config_sha256,storage_snapshot,state,fence_generation,lease_token_sha256,lease_expires_at,progress,

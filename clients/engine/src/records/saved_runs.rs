@@ -16,8 +16,10 @@ use std::{
 };
 use uuid::Uuid;
 
-/// Far more than anyone leaves unfinished. Ended work is not kept, see [`OwnedRuns::discard`].
-pub const MAX_SAVED_RUNS: usize = 256;
+/// Far more than anyone leaves unfinished, also when the long rest cuts a visit to each of many
+/// profiles short. A claim names them all and has room for no more than about 800. Ended work is
+/// not kept, see [`OwnedRuns::discard`].
+pub const MAX_SAVED_RUNS: usize = 768;
 const CURRENT: &str = "protocol-outbox.json";
 const SAVED: &str = "saved-runs";
 const ASIDE: &str = "retry-recovery";

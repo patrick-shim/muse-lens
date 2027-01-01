@@ -377,7 +377,7 @@ said! {
             youcan "Turn on new collection settings on the server's administration screen. Profiles that stopped halfway can still continue now.";
         SavedFull "saved_full" Bad
             "There is no room for more paused work"
-            "Up to 256 paused collections can be kept, so the current one could not be put aside. Everything collected is safe."
+            "Up to 768 paused collections can be kept, so the current one could not be put aside. Everything collected is safe."
             youcan "Press Continue to finish the present work. After that you can choose another profile.";
         ListLimited "list_limited" Bad
             "There are more posts than the list may hold"

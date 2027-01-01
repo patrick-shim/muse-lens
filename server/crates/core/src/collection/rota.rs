@@ -27,6 +27,10 @@ pub const FIVE: usize = 5;
 pub const GONE: i64 = super::chosen::LATE;
 /// A computer for which nothing is free asks again after so long.
 pub const AGAIN: i64 = 600;
+/// A profile of which a visit found nothing to collect, or that could not be had, is not drawn again
+/// for so long. Else few profiles would be looked at all day long. One that was looked at in the
+/// evening is there again in the morning.
+pub const NOTHING_NEW: i64 = 11 * 60 * 60;
 
 pub type Why = RotaWhy;
 
@@ -101,6 +105,9 @@ pub struct Rota {
     /// When the last turn of each profile ended, at whichever computer.
     #[serde(default)]
     pub ended: BTreeMap<i64, i64>,
+    /// When a turn of these found nothing to collect.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub empty: BTreeMap<i64, i64>,
     /// The number of the last turn that began anywhere. A computer that was removed and came
     /// back goes on from here.
     #[serde(default)]
@@ -120,6 +127,8 @@ pub struct Ended {
     pub job: Uuid,
     /// When this computer last worked on it.
     pub worked: i64,
+    /// Its profile was looked through, and no post was collected.
+    pub nothing: bool,
 }
 
 /// What is there when a computer asks.
@@ -152,13 +161,17 @@ pub struct Step {
 }
 
 impl Turn {
-    fn over(&self, facts: &Facts) -> Option<Why> {
+    /// The long rest ends it only when `computer` worked on its profile within the turn. Else other
+    /// posts filled the fifty, as those of a profile that the owner chose, and its turn is to come.
+    fn over(&self, computer: Uuid, facts: &Facts) -> Option<Why> {
         let worked = |ended: &&Ended| Some(ended.job) != self.job && ended.worked >= self.since;
         if facts.ended.get(&self.profile).filter(worked).is_some() {
             return Some(Why::Job);
         }
         let rested = |began: i64| Some(began) != self.rest && began >= self.since;
-        facts.rest.is_some_and(rested).then_some(Why::Rest)
+        let begun = facts.profiles.get(&self.profile).and_then(Option::as_ref);
+        let at_it = |work: &Work| work.computer == computer && work.worked >= self.since;
+        (facts.rest.is_some_and(rested) && begun.is_some_and(at_it)).then_some(Why::Rest)
     }
 }
 
@@ -217,6 +230,10 @@ impl Rota {
             *at = (*at).min(now);
             facts.profiles.contains_key(id)
         });
+        self.empty.retain(|id, at| {
+            *at = (*at).min(now);
+            facts.profiles.contains_key(id) && now - *at < NOTHING_NEW
+        });
     }
 
     /// What `computer` collects from now: its turn while that lasts, else the next of its five,
@@ -239,12 +256,13 @@ impl Rota {
         // was silent for long, is not taken back.
         let free = |id: &i64| self.free_for(computer, *id, facts) && !others.contains_key(id);
         mine.profiles.retain(free);
+        self.shares(&mut mine, computer, facts);
         let kept = |id: &i64| mine.profiles.contains(id);
         mine.had.retain(kept);
         mine.put_back.retain(kept);
         let mut over = match &mine.turn {
             Some(turn) if !kept(&turn.profile) => Some(Why::Away),
-            Some(turn) => turn.over(facts),
+            Some(turn) => turn.over(computer, facts),
             None => None,
         };
         if let (None, Some(turn), Some(after)) = (over, &mine.turn, after)
@@ -276,10 +294,18 @@ impl Rota {
                     mine.had.insert(turn.profile);
                     mine.put_back.clear();
                     self.ended.insert(turn.profile, now);
+                    let job = facts.ended.get(&turn.profile);
+                    let nothing = why == Why::Job && job.is_some_and(|job| job.nothing);
+                    if nothing || why == Why::Unavailable {
+                        self.empty.insert(turn.profile, now);
+                    }
                 }
             }
         }
-        if mine.turn.is_none() {
+        if let Some(turn) = &mut mine.turn {
+            // A rest that did not end it does not do so later either, once its work began.
+            turn.rest = facts.rest.or(turn.rest);
+        } else {
             if mine.next().is_none() {
                 if !mine.profiles.is_empty() {
                     mine.last = std::mem::take(&mut mine.profiles);
@@ -305,6 +331,42 @@ impl Rota {
         step
     }
 
+    /// As many as one computer gets while `others` ask, too.
+    fn part(facts: &Facts, others: usize) -> usize {
+        facts.profiles.len().div_ceil(others + 1).clamp(1, FIVE)
+    }
+
+    /// While another computer that asks has none, this one gives up what is more than its part:
+    /// those whose turn is still to come and whose work it did not begin. It keeps its turn.
+    fn shares(&self, mine: &mut Five, computer: Uuid, facts: &Facts) {
+        let asking = || {
+            self.computers
+                .values()
+                .filter(|five| !five.silent(facts.now))
+        };
+        if !asking().any(|five| five.profiles.is_empty()) {
+            return;
+        }
+        let at = mine.turn.as_ref().map(|turn| turn.profile);
+        let begun = |id: &i64| {
+            let work = facts.profiles.get(id).and_then(Option::as_ref);
+            work.is_some_and(|work| work.computer == computer)
+        };
+        let to_come = |id: &&i64| !mine.had.contains(id);
+        let mut more = mine.profiles.iter().filter(to_come).count();
+        more = more.saturating_sub(Self::part(facts, asking().count()));
+        let mut kept = Vec::new();
+        for id in mine.profiles.iter().rev() {
+            if more > 0 && Some(*id) != at && !mine.had.contains(id) && !begun(id) {
+                more -= 1;
+            } else {
+                kept.push(*id);
+            }
+        }
+        kept.reverse();
+        mine.profiles = kept;
+    }
+
     /// The next five of `computer`, which is not among `self.computers` meanwhile. The profile
     /// that waited longest since its last turn is always one of them, so none waits for ever.
     /// The others are taken at random from those that waited longest, and the order of the
@@ -313,12 +375,12 @@ impl Rota {
         let now = facts.now;
         let others = self.held(None, now);
         let asking = self.computers.values().filter(|five| !five.silent(now));
-        let most = facts.profiles.len().div_ceil(asking.count() + 1);
-        let most = most.clamp(1, FIVE);
+        let most = Self::part(facts, asking.count());
         let free = |id: &&i64| {
             self.free_for(computer, **id, facts)
                 && !others.contains_key(id)
                 && !facts.picked.contains(id)
+                && !self.empty.contains_key(id)
         };
         let mut free: Vec<i64> = facts.profiles.keys().filter(free).copied().collect();
         let waited = |id: &i64| self.ended.get(id).copied().unwrap_or(i64::MIN);
