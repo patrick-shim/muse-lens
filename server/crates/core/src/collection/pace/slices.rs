@@ -26,7 +26,7 @@ pub struct Slice {
     /// Until when it rests.
     until: Option<i64>,
     /// When its last long rest began. Nothing here reads it: it is for the rota.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     rested: Option<i64>,
 }
 pub type Slices = BTreeMap<Uuid, Slice>;
