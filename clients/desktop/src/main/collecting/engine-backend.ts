@@ -641,7 +641,7 @@ export class EngineBackend {
     if (!run || run.retryAt === undefined || isActive(run) || this.#byHand.on || this.#orders.beginning || this.#orders.switching) return undefined;
     const { speed } = this.#library;
     const posts = Date.parse(speed?.posts_from ?? '');
-    return { run: run.startedAt ?? '', reason: run.waitReason ?? '', lists: run.waitReason === 'pace_limit' && run.progress?.phase === 'discovery' && speed !== undefined && !(posts > Date.now()) };
+    return { run: run.startedAt ?? '', reason: run.waitReason ?? '', until: run.retryAt, lists: run.waitReason === 'pace_limit' && run.progress?.phase === 'discovery' && speed !== undefined && !(posts > Date.now()) };
   }
 
   /** Without waiting for anything first, or a pause right after this would be overlooked. */

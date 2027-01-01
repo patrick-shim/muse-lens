@@ -295,3 +295,21 @@ test('whom it draws is known also when the app was opened in the middle of a vis
   mac.by.tells(view);
   assert.equal(view.engine.drawn.at, 1);
 });
+
+test('whom the owner picks is left to them for ten minutes, or until something was collected', async () => {
+  const mac = world();
+  await mac.after();
+  mac.ends();
+  mac.by.picked(mac.now);
+  await mac.after(9 * MINUTE);
+  assert.equal(mac.begun.length, 1);
+  await mac.after(2 * MINUTE);
+  assert.equal(mac.begun.length, 2);
+  mac.ends();
+  mac.by.picked(mac.now);
+  Object.assign(mac, { works: true });
+  await mac.after();
+  Object.assign(mac, { works: false, everything: true, waits: { reason: 'pace_rest', lists: false } });
+  await mac.after();
+  assert.equal(mac.begun.length, 3, 'all profiles were collected since, and wait');
+});

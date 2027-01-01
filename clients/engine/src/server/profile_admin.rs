@@ -26,6 +26,7 @@ const CHOSEN: &str = "/api/v1/chosen";
 const PASSED: &str = "/api/v1/chosen/passed";
 const LEFT: &str = "/api/v1/chosen/left";
 const PICKED: &str = "/api/v1/chosen/now";
+const NEXT: &str = "/api/v1/rota/next";
 const FACES: &str = "/api/v1/faces";
 const PICTURES: &str = "/api/v1/faces/pictures";
 /// No route: where the screens of the server open, and the key that has to answer there.
@@ -64,7 +65,9 @@ fn allowed(method: &str, path: &str, has_body: bool) -> Option<Method> {
         ("PUT", CHOICE | SPEED | SETTINGS | CHOSEN | PICKED | OWN_NAME | STATE, true) => {
             return Some(Method::PUT);
         }
-        ("POST", LOGS | PASSED | LEFT | LEAVE | PICTURES, true) => return Some(Method::POST),
+        ("POST", LOGS | PASSED | LEFT | NEXT | LEAVE | PICTURES, true) => {
+            return Some(Method::POST);
+        }
         ("POST", _, true) if orders(path) => return Some(Method::POST),
         _ => {}
     }

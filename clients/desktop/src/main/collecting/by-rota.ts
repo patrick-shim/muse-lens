@@ -18,8 +18,8 @@ const DAY = 24 * HOUR;
 /** Only the profile is the reason. With anything else the next one may fare the same. */
 const ITS_OWN: readonly Situation[] = ['profile_private', 'profile_gone', 'profile_replaced', 'profile_off', 'other_computer'];
 
-/** Work that waits: for what, and whether only the list of its profile does. */
-export type Waits = { run: string; reason: string; lists: boolean };
+/** Work that waits: for what, until when, and whether only the list of its profile does. */
+export type Waits = { run: string; reason: string; until: string; lists: boolean };
 type Parts = {
   own: Own;
   sets: Comes;
@@ -49,6 +49,8 @@ export class ByRota implements Comes {
   #asked = { at: 0, as: '' };
   /** Not before that. */
   #again = 0;
+  /** The owner chose a profile, and until then may collect from it. */
+  #theirs = 0;
   /** The turn whose wait for lists was told. */
   #lists: number | undefined;
   /** The run that failed for a reason that the next profile may meet too. An hour goes by before another. */
@@ -73,7 +75,7 @@ export class ByRota implements Comes {
   async takesPart(): Promise<void> {
     this.#keep({ on: true });
     this.#asked = { at: 0, as: '' };
-    this.#again = 0;
+    this.#again = this.#theirs = 0;
     await this.look();
   }
   /** A visit has yet to begin. What stands here meanwhile is not what the owner wants to go on. */
@@ -83,7 +85,7 @@ export class ByRota implements Comes {
   /** The owner chose a profile, and has some time to say what they want with it. */
   picked(now = Date.now()) {
     if (this.#own?.begins) this.#keep({ begins: undefined });
-    this.#again = now + SELDOM;
+    this.#theirs = now + SELDOM;
   }
   /** The owner stopped it. It stays so until they collect from all again. */
   leaves() {
@@ -114,6 +116,8 @@ export class ByRota implements Comes {
     if (!this.on || own.state.paused) return;
     const waiting = waits();
     const standing = waiting ? undefined : idle();
+    // They did, or wanted something else.
+    if (!standing) this.#theirs = 0;
     if (this.#owners(now)) return this.#stands(!!standing, now);
     if (!waiting && !standing) {
       this.#stands(false, now);
@@ -126,7 +130,8 @@ export class ByRota implements Comes {
       }
       return;
     }
-    const as = waiting ? `${waiting.run} ${waiting.reason} ${waiting.lists}` : `${standing!.run} ${this.#parts.turns.over}`;
+    const as = waiting ? `${waiting.run} ${waiting.reason} ${waiting.until} ${waiting.lists}` : `${standing!.run} ${this.#parts.turns.over}`;
+    if (now < this.#theirs && this.#theirs - now <= SELDOM) return;
     if (now < this.#again && this.#again - now <= HOUR) return;
     if (as === this.#asked.as && since(this.#asked.at) < (waiting || this.#own?.still !== undefined ? SELDOM : MINUTE)) return;
     if (standing && this.#fails && this.#failed !== standing.run) {
