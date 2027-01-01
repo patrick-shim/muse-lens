@@ -73,6 +73,10 @@ export async function run({ site, app, another, server, accounts, tell }) {
 
   // Another computer gets none of these, and both bring all to their end.
   const second = await another();
+  for (const name of ['soak_four', 'soak_five', 'soak_six', 'soak_seven']) {
+    await app.ask(['profiles', 'add', name, '--folder', name]);
+    site.open(name, [['person']]);
+  }
   await sleep(25_000);
   await second.ask(['collect', '--all']);
   await comes('the profiles of both', 120, async () => (await fives()).filter(({ five }) => five.length).length === 2);
