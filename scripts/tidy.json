@@ -206,7 +206,7 @@
         "clients/shared/Browser/probe/00-begin.js",
         "server/operations/sql/changes/66ccfbf1ce11760a-44c18d5155f6241e.sql"
       ],
-      "why": "The public address of Instagram. Leaves the code before 1.00.00: each language gets one place for it."
+      "why": "The public address of Instagram, which is no setting. Each language has one place for it."
     },
     {
       "value": "https://api\\.github\\.com",
