@@ -404,15 +404,8 @@ impl World {
     pub(super) fn server(&self) -> MutexGuard<'_, Server> {
         self.server.lock().unwrap()
     }
-    pub(super) async fn scan(&self) -> Result<discovery::Discovery> {
-        if self.resumed {
-            let mut server = self.server();
-            assert!(!server.closed && !server.reached_end);
-            (server.pass, server.sequence) = (0, 0);
-        } else {
-            self.server().begin();
-        }
-        self.first.lock().unwrap().clear();
+    /// What the server says of the profile with the job.
+    fn claimed(&self) -> ClaimResponse {
         let mut job = claim(Uuid::new_v4());
         let mut head = serde_json::to_value(&job.head_sync).unwrap();
         head["bootstrap_status"] = json!(if self.ready { "ready" } else { "partial" });
@@ -425,6 +418,18 @@ impl World {
             // Only a list that was read to its end covers any.
             job.covered_posts = Some(Vec::new());
         }
+        job
+    }
+    pub(super) async fn scan(&self) -> Result<discovery::Discovery> {
+        if self.resumed {
+            let mut server = self.server();
+            assert!(!server.closed && !server.reached_end);
+            (server.pass, server.sequence) = (0, 0);
+        } else {
+            self.server().begin();
+        }
+        self.first.lock().unwrap().clear();
+        let mut job = self.claimed();
         if self.resumed {
             job.open_list_contract = Some(1);
             job.resume_discovery = serde_json::from_value(
