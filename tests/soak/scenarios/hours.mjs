@@ -3,15 +3,12 @@ import { sleep } from '../world/waiting.mjs';
 
 export const title = 'the hours for collecting end in the middle of a post, the app is killed meanwhile, and the next hours begin by themselves';
 
-const DAY = 1440;
-/** Minutes since midnight in Korea, where the hours are read. */
-const minute = () => (Math.floor(Date.now() / 60_000) + 9 * 60) % DAY;
 const clock = (at) => `${Math.floor(at / 60)}:${String(at % 60).padStart(2, '0')}`;
 
-/** `words` begins the collection. `away` ends the app during the rest. */
-export async function overTheHours({ site, app, words, away }) {
-  while (minute() < 1 || minute() > DAY - 25) await sleep(20_000);
-  const now = minute();
+/** `words` begins the collection. `away` ends the app during the rest. The hours are read by the
+ *  clock of the server, where it is about noon. */
+export async function overTheHours({ site, app, server, words, away }) {
+  const now = server.minute();
   // A rest of up to ten minutes is waited for in place. This one gives the work back.
   const again = now + 14;
   await app.ask(['hours', '--on', '--windows', `${clock(now - 1)}-${clock(now + 2)},${clock(again)}-${clock(again + 6)}`]);
@@ -20,7 +17,7 @@ export async function overTheHours({ site, app, words, away }) {
     await app.told('hours', 240);
     const { state, until } = (await app.status()).run;
     assert.equal(state, 'waiting');
-    assert.equal((Math.floor(until / 60_000) + 9 * 60) % DAY, again, 'it rests until the next hours');
+    assert.equal(server.minute(until), again, 'it rests until the next hours');
 
     // The rest is one also after the end of the app, and Instagram is asked nothing in it.
     await sleep(5_000);
@@ -38,8 +35,8 @@ export async function overTheHours({ site, app, words, away }) {
   }
 }
 
-export async function run({ site, app, account }) {
+export async function run({ site, app, server, account }) {
   site.open(account, Array.from({ length: 24 }, () => ['person', 'person']));
-  await overTheHours({ site, app, words: ['collect', account], away: () => app.kill() });
+  await overTheHours({ site, app, server, words: ['collect', account], away: () => app.kill() });
   await app.settle(account);
 }

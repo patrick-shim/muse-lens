@@ -90,7 +90,8 @@ export async function long(world, { hours, path, scenarios, seed, stopping }) {
     const seen = app.hands.length;
     let photoSeconds;
     try {
-      // A new rest of the app would else take most of the run, see run.mjs.
+      // The night is not collected in, and a new rest of the app would else take most of the run, see run.mjs.
+      await server.noon();
       await server.restedFor(25, true);
       await captions.start();
       photoSeconds = await work();

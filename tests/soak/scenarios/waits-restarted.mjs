@@ -3,8 +3,6 @@ import { sleep } from '../world/waiting.mjs';
 
 export const title = 'the app is restarted or updated while it waits: every wait goes on by itself, and only what its owner paused stays paused';
 
-/** Minutes since midnight in Korea, where the hours are read. */
-const minute = () => (Math.floor(Date.now() / 60_000) + 9 * 60) % 1440;
 const clock = (at) => `${Math.floor(at / 60)}:${String(at % 60).padStart(2, '0')}`;
 
 export async function run({ site, app, server, account, tell }) {
@@ -21,9 +19,10 @@ export async function run({ site, app, server, account, tell }) {
   };
   const fresh = () => site.open(account, [['person'], ['person', 'person'], ['person']]);
   /** The server says until when, for hours. */
-  const opens = (minute() + 180) % 1440;
+  // By the clock of the server, where it is early enough in the day for this.
+  const opens = server.minute() + 180;
   const limits = {
-    hours: [() => app.ask(['hours', '--on', '--windows', opens < 1380 ? `${clock(opens)}-${clock(opens + 60)}` : '10:00-11:00']), () => app.ask(['hours', '--off'])],
+    hours: [() => app.ask(['hours', '--on', '--windows', `${clock(opens)}-${clock(opens + 60)}`]), () => app.ask(['hours', '--off'])],
     pace_day: [async () => server.opened(await server.aDay()), () => server.restedFor(25)],
     too_many_requests: [() => void (site.tooMany = true), async () => { site.tooMany = false; await server.restedFor(25, true); }],
   };

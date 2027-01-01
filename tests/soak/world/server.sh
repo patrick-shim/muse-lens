@@ -7,6 +7,7 @@
 # Docker, so run.mjs asks for it only with --privileged.
 # With SERVER_SOURCE the database is that of this source, as the image of an earlier version needs
 # it, and `replace` leads it to the one of NEXT_SOURCE, as an update does.
+# MUSELENS_TIME_ZONE of the caller is that of the server, also of the one that `replace` makes.
 # Only this computer reaches it, and the database has no way out at all.
 set -euo pipefail
 cd "$(dirname "$0")/../../../server"
@@ -32,6 +33,8 @@ if [[ ${1:-} == replace && $# -ge 4 ]]; then
                 -d muselens_db < "$NEXT_SOURCE/server/operations/sql/changes/$step" >/dev/null
         done
     fi
+    # Of two of a name Docker takes the later one: that of before is in the file.
+    [[ -z ${MUSELENS_TIME_ZONE:-} ]] || server+=(-e "MUSELENS_TIME_ZONE=$MUSELENS_TIME_ZONE")
     for setting in "${@:5}"; do server+=(-e "$setting"); done
     docker create --name "$3-server" "${server[@]}" "$4" >/dev/null
     docker network connect --ip "$server_address" "$3" "$3-server"
@@ -125,6 +128,7 @@ server=(--init --read-only --cap-drop ALL
     --mount "$(part private /run/secrets),readonly" --mount "$(part trust /run/trust),readonly"
     --mount "$(part staging /var/lib/muselens/staging)" --mount "$(part updates /var/lib/muselens/updates)"
     --mount "$(part database /var/lib/muselens/database)" --mount "$archive")
+[[ -z ${MUSELENS_TIME_ZONE:-} ]] || server+=(-e "MUSELENS_TIME_ZONE=$MUSELENS_TIME_ZONE")
 server_address=$range.20
 declare -p server server_address > "$work/server"
 docker create --name "$name-server" "${server[@]}" "$image" >/dev/null
