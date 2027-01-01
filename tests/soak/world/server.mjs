@@ -149,17 +149,21 @@ export async function startServer({ folder, name, image, port, profiles, muselen
      * login goes up to eight times slower for days with work; `calm` says that these went by too.
      */
     async restedFor(hours, calm = false) {
-      const earlier = (value) =>
-        typeof value === 'number' && value > 1e9 ? value - hours * 3600
-        : Array.isArray(value) ? value.map(earlier)
-        : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, inside]) => [key, earlier(inside)]))
-        : value;
-      for (const { id, document } of await server.rows("SELECT id, document FROM settings WHERE category IN ('pace','pace_lists','pace_together') AND active")) {
-        const then = earlier(document);
-        for (const pace of [then, then.pace]) if (calm && pace?.factor > 1) Object.assign(pace, { factor: 1, floor: 1 });
-        await docker('exec', name, 'psql', '-XqAt', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'muselens_db', '-c',
-          `UPDATE library.settings SET document='${JSON.stringify(then)}' WHERE id=${id}`);
-      }
+      // All at once and under the lock of the server. Asked in between, it would find records that differ,
+      // and count again what had gone by.
+      await docker('exec', name, 'psql', '-XqAt', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'muselens_db', '-1', '-c', `
+        CREATE FUNCTION pg_temp.earlier(value jsonb) RETURNS jsonb LANGUAGE plpgsql AS $$ BEGIN RETURN CASE jsonb_typeof(value)
+          WHEN 'number' THEN CASE WHEN value::numeric > 1e9 THEN to_jsonb(value::numeric - ${hours * 3600}) ELSE value END
+          WHEN 'array' THEN (SELECT coalesce(jsonb_agg(pg_temp.earlier(one) ORDER BY at), '[]') FROM jsonb_array_elements(value) WITH ORDINALITY t(one, at))
+          WHEN 'object' THEN (SELECT coalesce(jsonb_object_agg(key, pg_temp.earlier(inside)), '{}') FROM jsonb_each(value) t(key, inside))
+          ELSE value END; END $$;
+        CREATE FUNCTION pg_temp.calm(pace jsonb) RETURNS jsonb LANGUAGE sql AS $$
+          SELECT CASE WHEN ${calm} AND (pace->>'factor')::int > 1 THEN pace || '{"factor":1,"floor":1}' ELSE pace END $$;
+        DO $$ BEGIN PERFORM pg_advisory_xact_lock(hashtextextended('pace',4)); END $$;
+        UPDATE library.settings SET document = CASE category WHEN 'pace' THEN pg_temp.calm(pg_temp.earlier(document))
+            WHEN 'pace_together' THEN jsonb_set(pg_temp.earlier(document), '{pace}', pg_temp.calm(pg_temp.earlier(document->'pace')))
+            ELSE pg_temp.earlier(document) END
+          WHERE category IN ('pace','pace_lists','pace_together') AND active`);
     },
     /** The computer of the server and the database loses its power, and is switched on again. */
     power: {
@@ -216,7 +220,8 @@ export async function startServer({ folder, name, image, port, profiles, muselen
       const at = `(extract(epoch FROM clock_timestamp())::bigint - ${hours * 3600})`;
       const read = lists ? `jsonb_build_array(jsonb_build_array(${at}, ${lists}))` : "'[]'::jsonb";
       await docker('exec', name, 'psql', '-XqAt', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'muselens_db', '-c',
-        `UPDATE library.settings SET document=${read} WHERE category='pace_lists' AND active; UPDATE library.settings SET document=jsonb_set(document, '{lists}', ${read}) WHERE category='pace_together' AND active`);
+        `DO $$ BEGIN PERFORM pg_advisory_xact_lock(hashtextextended('pace',4)); END $$;
+         UPDATE library.settings SET document=${read} WHERE category='pace_lists' AND active; UPDATE library.settings SET document=jsonb_set(document, '{lists}', ${read}) WHERE category='pace_together' AND active`);
     },
     /** The place of the archive no longer proves to be it, as when the NAS is not mounted. */
     storage: {
