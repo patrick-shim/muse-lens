@@ -8,6 +8,8 @@ X=$2 W=~/.cache/$2 PG=postgres:18.7-alpine
 shards() { for i in $(seq 0 9); do
     docker rm -fv $X-app-$i $X-server-$i $X-db-$i || true; docker volume rm $X-db-$i || true; docker network rm $X-$i || true; rm -rf "$W/s$i"
   done >/dev/null 2>&1; }
+# Nothing is collected at night, so the servers stand where it is noon now.
+zone=Etc/GMT$(printf %+d $((10#$(date -u +%H) - 12)))
 case $1 in
 build)
   (cd $W/app && rm -f .dockerignore && nice docker build -q -f $W/test/app.Dockerfile -t $X-app .)
@@ -30,7 +32,7 @@ restore)
   printf 'subjectAltName=%s\nbasicConstraints=critical,CA:FALSE\nextendedKeyUsage=serverAuth\n' "$(for i in $(seq 0 9); do printf 'IP:10.231.%s.10,' $i; done | sed 's/,$//')" > ext
   openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 6 -extfile ext -out server.crt 2>/dev/null
   openssl rand -hex 24 > super; openssl rand -hex 24 > role
-  # A backup of one database does not have the rights on the database itself. Collecting is not held back by the hours.
+  # A backup of one database does not have the rights on the database itself. Collecting is not held back by the hours that the owner chose.
   base psql -XqAtU postgres -d muselens_db -v ON_ERROR_STOP=1 <<SQL
 alter role postgres password '$(cat super)'; alter role muselens_runtime password '$(cat role)'; alter role muselens_migration password '$(cat role)';
 revoke create, temporary on database muselens_db from public;
@@ -77,7 +79,7 @@ PY
       -e MUSELENS_ADMIN_PASSWORD_FILE=/run/secrets/admin -e MUSELENS_SESSION_SECRET_FILE=/run/secrets/session -e MUSELENS_TOKEN_DERIVATION_SECRET_FILE=/run/secrets/token \
       -e MUSELENS_STAGING_ROOT=/var/lib/muselens/staging -e MUSELENS_LOGS_DIR=/var/lib/muselens/staging/logs -e MUSELENS_UPDATES_DIR=/var/lib/muselens/updates \
       -e MUSELENS_ARCHIVE_ROOT=/archive -e MUSELENS_ARCHIVE_UUID=$UUID -e MUSELENS_SITE_HOST=127.0.0.1 -e MUSELENS_SITE_PORT=8080 -e MUSELENS_BASE_URL=http://127.0.0.1:8080 \
-      -e MUSELENS_ADMIN_FQDN=soak.invalid -e MUSELENS_ADMIN_PUBLIC_URL=https://soak.invalid -e MUSELENS_TRUSTED_EDGE_ADDRESS=192.0.2.1 -e MUSELENS_WORKER_NAME=soak-worker \
+      -e MUSELENS_ADMIN_FQDN=soak.invalid -e MUSELENS_ADMIN_PUBLIC_URL=https://soak.invalid -e MUSELENS_TRUSTED_EDGE_ADDRESS=192.0.2.1 -e MUSELENS_WORKER_NAME=soak-worker -e MUSELENS_TIME_ZONE=$zone \
       -v $w/private:/run/secrets:ro -v $w/trust:/run/trust:ro -v $w/staging:/var/lib/muselens/staging -v $w/updates:/var/lib/muselens/updates -v $w/database:/var/lib/muselens/database -v $w/archive:/archive $X-server >/dev/null
     docker run -d --pull never --name $X-app-$i --network container:$X-server-$i --cpus 3 --cpu-shares 128 --memory 6g --shm-size 1g --init --user 1000 -e HOME=/home/soak -e LANG=C.UTF-8 \
       -e DB_HOST=$net.10 -e SHARD=$i -e SHARDS=$N -e ONLY=$ONLY -e JOURNALS=1 -e EXTRA=${EXTRA:-30} -e LEFT=${LEFT:-80} -e SEED=${SEED:-1} -v $w/private:/private:ro -v $W/test:/src/tests/all-profiles:ro -v $W/out:/out -v $w/archive:/archive -w /src $X-app \
