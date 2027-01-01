@@ -198,7 +198,8 @@ impl RotaStore for RotaRepository {
         save(&mut db, NAME, &rota, &computer.to_string()).await?;
         db.commit().await.map_err(database_error)?;
         let mine = &rota.computers[&computer];
-        if let Some(count) = step.drawn {
+        // A computer for which nothing is free asks again and again.
+        if let Some(count) = step.drawn.filter(|count| *count > 0) {
             tracing::info!(
                 event = "rota_drawn",
                 computer_id = %computer,
