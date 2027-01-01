@@ -972,26 +972,40 @@ are in `crates/core/src/collection/rota.rs`, the record is one row of `library.s
   the profiles divided by the computers, rounded up, at most five.
 - **Never at two computers.** No profile is among the five of two computers. A profile whose
   work was begun at another computer and is not over is drawn only for that computer, until it
-  was removed or not heard of for three days. A job that never began is nobody's work.
+  was removed, or neither worked on it nor asked the server for its next profile for three
+  days. That the app is open is not enough: a computer that is open and stopped keeps nothing
+  for ever. The night, a wait of a day after a 429 and a pause of two days are shorter. A job
+  that never began is nobody's work.
+- **Beside the picks of the owners.** What the owner of another computer picked there to be
+  collected from now is not drawn. Who begins a profile himself that is drawn for another
+  computer is told so before (`elsewhere` with `drawn`); what he does then all the same wins.
 - **Nobody waits for ever.** The profile whose last turn ended longest ago is always among the
   next five. The others are taken at random from those that waited longest, twice as many as
   are needed. A profile that never had a turn waited longest. The time counts from the end
   of the last turn, at whichever computer, not from a whole collection.
 - **A turn ends** when the long rest of its computer began since it started, when a job of its
-  profile ended since (its browser part, however long the server takes for the photos), or when
-  the app says that the profile cannot be had: private, gone or replaced. The first two are read
+  profile ended that this computer worked on within the turn (its browser part, however long
+  the server takes for the photos; also one that was running when the turn began, and one that
+  the owner cancelled while it was worked on), or when the app says that the profile cannot be
+  had: private, gone or replaced. A job that never began, one whose last run was of another
+  computer, one that this computer left in a turn of before, and one that was cancelled because
+  this computer began the profile anew end no turn. The first two are read
   from the pace and the jobs, so nothing has to be told and nothing is lost with an app that
   broke down. The night, a 429, a sign-in, the network, the disk, a crash, Stop, a closed app and
   a restart of the server end no turn: the same profile goes on, and the place in the five stays.
-  The server keeps for three days when a long rest began, so an app that was closed all the
-  while still gets another profile.
+  The server keeps for three days when a long rest began, also after the next post was opened,
+  so an app that was closed all the while still gets another profile.
 - **The rota rests and counts nothing.** Fifty posts and the rest are the pace's, added up over
   the profiles. The claim never writes the record, and the pace never reads it.
 - **A wait for lists.** When a run ended in a wait for lists only, the app says so, and the
   profile comes again behind the others of these five, without having had its turn. After one
   pass through the others, or when it is the only one left, the turn stays where it is.
 - **The same question twice** gets the same answer: each turn has a number, and what an app
-  tells counts only for the turn with that number.
+  tells counts only for the turn with that number. The numbers are counted over all computers
+  and go on after a computer was removed and came back.
+- **What the answer tells beside the turn:** why the turn before ended, when to ask again if
+  nothing is free, the end of the long rest of this computer while it rests, and the collection
+  from the profile of the turn that this computer has open, so that the app goes on with it.
 - **Profiles and computers that change.** A profile that is switched off, put away or deleted
   leaves its five at the next question, and one that is added is drawn with the next five. A
   computer that was removed is forgotten. One that did not ask for three days keeps its five,
@@ -1000,9 +1014,17 @@ are in `crates/core/src/collection/rota.rs`, the record is one row of `library.s
 - **With the old ways.** While it is on, a collection from all profiles leaves out the five of
   every computer that still asks, and the chosen sets stay as they are and do not begin, nor
   are they late. Off, everything is as before, and the fives are kept for the next time.
-- `ask_rota` in `can` of `/healthz` says that the server knows the question; `on` of its answer says
+- **A record that cannot be read** stops neither the sets nor a claim: it counts as off, is in
+  the log (`rota_unreadable`), and `muselens server rota` says so. Turning it on or off begins
+  anew. While it is off a question takes no lock.
+- `ask_rota` in `can` of `/healthz` says that the server knows the question; `on` of its answer,
+  and `drawn` of `GET /api/v1/chosen` for an app that is stopped and does not ask, say
   whether it draws. Every change of a turn, every draw and the switch are in the log
   (`rota_turn`, `rota_drawn`, `rota_switched`).
+- One question reads the few jobs that are active and, of those that ended, only the ones of
+  the asking computer's own profiles since its turn began: some 15 ms with 300 profiles and
+  100,000 ended jobs. (`library.jobs` has no index that begins with the profile, so that part
+  still walks an index of all jobs.)
 
 ### Menu bar and notification area (target)
 
