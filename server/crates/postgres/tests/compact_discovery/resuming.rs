@@ -171,6 +171,43 @@ fn batch(mode: &str, number: i64, last: bool, end: bool) -> Value {
     json!({"mode":mode,"pass_number":1,"reload_id":null,"batch_sequence":number,"final_batch":last,"reached_end":end,"coverage_incomplete":false})
 }
 
+/// The job goes on to its end after all of that. A list whose end was not seen is read from its top
+/// once more, where a post came meanwhile. What was finished stays so and nothing is missing.
+async fn to_the_end(
+    profile: &Profile<'_>,
+    claim: &ClaimResponse,
+    (read, mut feed): (Read, Vec<Post>),
+    mut done: HashSet<String>,
+) {
+    let last = batch("bootstrap", 2, true, true);
+    if matches!(read, Read::Part) {
+        let mut new = feed[0].clone();
+        new.code.push_str("New");
+        new.published += Duration::hours(1);
+        feed.insert(0, new);
+        let mut again = batch("bootstrap", 1, false, true);
+        again["restart_checkpoint"] = json!(true);
+        profile.send(claim, again, &feed).await.unwrap();
+    }
+    if !matches!(read, Read::Closed) {
+        assert_eq!(profile.send(claim, last, &[]).await.unwrap(), "closed");
+    }
+    let now = listed(profile, claim).await;
+    let all: HashSet<_> = now.iter().map(|post| post.code.clone()).collect();
+    assert_eq!((now.len(), all), (feed.len(), codes(&feed)), "{read:?}");
+    assert_eq!(finished(&now), done, "{read:?}");
+    for post in &feed {
+        // The app asks this before it opens a post, and a finished one stays closed.
+        let told = resumed(profile, claim, &post.code).await;
+        assert_eq!(told.terminal_for_job, done.contains(&post.code), "{read:?}");
+        if done.insert(post.code.clone()) {
+            finish(profile, claim, post).await;
+        }
+    }
+    profile.complete(claim).await;
+    assert_eq!(profile.next().await, ("ready".into(), codes(&feed)));
+}
+
 /// A job with finished posts, a post that was only opened, and others that wait, ended in every
 /// way one after the other. The same computer gets the same job, with the same place in the
 /// list and the same posts: none is lost, and none that is finished is asked for again.
@@ -246,7 +283,7 @@ pub(super) async fn every_end_of_a_run_keeps_the_place_in_the_list(world: &World
             assert_eq!(order(&now), order(&places), "{told}");
             assert_eq!(finished(&now), done, "{told}");
         }
-        profile.give_up(&claim).await;
+        to_the_end(&profile, &claim, (read, feed), done).await;
     }
 }
 
