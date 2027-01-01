@@ -87,6 +87,33 @@ fn the_posts_of_hours_come_evenly() {
     }
 }
 #[test]
+fn right_before_the_rest_nothing_begins_that_would_not_be_used() {
+    let end = T + WORK;
+    for wanted in [Wanted::Action, Wanted::List] {
+        let asked = |now| {
+            let mut pace = new();
+            act(&mut pace, T);
+            act(&mut pace, T + 25 * MINUTE);
+            let answer = ask(&mut pace, now, wanted, Report::default());
+            let photos = ask(&mut pace, now, Wanted::Photos, Report::default());
+            let opened = pace.used(now).last_24_hours;
+            (answer, photos.granted, opened.posts + opened.lists)
+        };
+        let (answer, _, count) = asked(end - LEAST_PERMIT);
+        assert!(answer.granted);
+        assert_eq!((answer.rest_at, count), (Some(end), 3));
+        for before in 1..LEAST_PERMIT {
+            let (answer, photos, count) = asked(end - before);
+            // The rest is not shorter by it, and the open post may still be finished.
+            assert_eq!(reason(answer), Some((Rest, Some(end - before + REST))));
+            let again = asked(end - before + REST).0;
+            assert_eq!(reason(again), Some((Rest, Some(end + REST))));
+            assert_eq!((photos, count), (true, 2));
+        }
+        assert!(asked(end + REST).0.granted);
+    }
+}
+#[test]
 fn what_the_morning_left_is_there_in_the_evening() {
     for (began, morning) in [(11, 35), (13, 0)] {
         let mut pace = at(Speed::Slow);

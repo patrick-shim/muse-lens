@@ -31,6 +31,11 @@ export function showHours({ run, speed }: Shown, state: HostState, now = Date.no
   else if (opens > now && run.until < opens + SOON) run.situation = 'hours';
   // Until now it was guessed from the time left, which in the last hour looks like a short limit.
   else if (day && posts > run.until - SOON) run.situation = 'pace_day';
+  // The next post is due only after the hours that are open now.
+  else if (speed?.posts_limit === 'hours' && Math.abs(posts - run.until) < SOON) {
+    run.situation = 'hours';
+    run.closing = true;
+  }
 }
 
 /** What a start would come to now. Before it, so that the owner need not find out. Until `rests` the account asks for nothing. */

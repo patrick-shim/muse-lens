@@ -681,6 +681,25 @@ async fn developer_mode_ends_a_rest_before_the_next_post() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_post_that_waits_for_the_rest_counts_once() {
+    for left in 1..=12 {
+        let fixture = Fixture::new();
+        let pace = fixture.open();
+        let started = Instant::now();
+        permits(&pace, 1).await;
+        tokio::time::advance(Duration::from_secs(25 * 60)).await;
+        permits(&pace, 1).await;
+        let asks = Duration::from_secs(50 * 60 - left);
+        tokio::time::advance(asks.saturating_sub(started.elapsed())).await;
+        // The answer takes a while, so a permit of a few seconds is almost over when it comes.
+        fixture.rules().delay = Duration::from_secs(3);
+        let before = fixture.rules().granted;
+        permits(&pace, 1).await;
+        assert_eq!(fixture.rules().granted, before + 1, "{left}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn nothing_happens_during_the_rest_after_fifty_minutes() {
     let fixture = Fixture::new();
     let pace = fixture.open();
@@ -988,7 +1007,7 @@ async fn the_last_seconds_before_a_rest_end_no_run() {
         if delay > 0 {
             assert!((600..=606).contains(&started.elapsed().as_secs()));
         }
-        assert!(fixture.rules().granted <= 3);
+        assert_eq!(fixture.rules().granted, 2);
     }
 }
 

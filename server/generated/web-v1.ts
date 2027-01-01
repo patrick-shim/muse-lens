@@ -1727,6 +1727,8 @@ export interface SpeedState {
   offers: SpeedOffer[];
   /** When the next post may be opened, if not now. A list may be read before that. */
   posts_from?: string | null;
+  /** The limit that `posts_from` stands for. None for the limits of an hour and of three. */
+  posts_limit?: Limited | null;
   /**
    * Only while all computers wait because Instagram refused one of them: until then no limit
    * is the first reason.

@@ -111,6 +111,11 @@ impl Hours {
             .find(|from| *from > now)
             .unwrap_or(now)
     }
+    /// When the next window opens after the one that is open at this time.
+    pub(crate) fn reopens(&self, now: i64) -> Option<i64> {
+        let (_, to) = self.window(now).filter(|_| self.count(now))?;
+        Some(self.opens(to)).filter(|opens| *opens > to)
+    }
     /// The last midnight, when the open window ends, and what of a day may be used until then:
     /// by the length of the windows, in steps of a twentieth. So 10 to 13 o'clock gets 40% and
     /// leaves the rest to 17 to 22 o'clock, and what it did not use is there for them too.
