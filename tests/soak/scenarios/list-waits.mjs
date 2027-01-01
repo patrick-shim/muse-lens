@@ -15,8 +15,10 @@ export async function run({ site, app, server, random, tell }) {
   const number = Math.floor(random() * 1e9);
   const [account, other] = ['long', 'short'].map((name) => `soak_${name}${number}`);
   for (const name of [account, other]) await app.ask(['profiles', 'add', name, '--folder', name]);
-  site.open(other, [['person']]);
   site.datedCodes = true;
+  // The last profile of a turn is collected to its end and waits for its list, as nobody comes after it. So this
+  // one still has posts left when the long one is visited for the second time.
+  site.open(other, Array.from({ length: SHARE + 6 }, () => ['person']));
   site.open(account, Array.from({ length: POSTS }, () => ['person']));
   const began = site.asked.length;
   /** The long rest after fifty posts is over, and for two hours nothing but the page itself holds the work up. */
@@ -26,8 +28,12 @@ export async function run({ site, app, server, random, tell }) {
   };
   /** Once visit `count` took so many posts, the day has only so many lists left. The next ones are free in two hours. */
   const scarce = async (count, posts, lists) => {
-    await until(`${posts} posts of visit ${count}`, 900, async () => (await visits(server, account))[count - 1]?.took >= posts, 100);
+    await until(`${posts} posts of visit ${count}`, 1_800, async () => (await visits(server, account))[count - 1]?.took >= posts, 100);
+    // What the other profile took does not count against the limits of an hour.
+    if (count > 1) await server.restedFor(5);
     await server.listsRead(500 - lists, 22);
+    // Its posts count towards the long rest as well, which would begin before the end of this visit.
+    if (count > 1) await server.sinceTheRest(0);
     await server.ask('dev-mode', 'off');
   };
   const listed = async () => (await server.rows(`SELECT count(*)::int AS posts FROM posts p JOIN profiles r ON r.id=p.profile_id WHERE r.username='${account}' AND EXISTS (SELECT FROM job_posts t WHERE t.post_id=p.id)`))[0].posts;
@@ -46,7 +52,7 @@ export async function run({ site, app, server, random, tell }) {
 
   await later();
   await app.ask(['collect', account, other]);
-  await scarce(1, 20, loadsFor(102));
+  await scarce(1, 44, loadsFor(102));
   const first = await ended(1);
   const seen = await listed();
   assert.equal(first[0].took, SHARE);
@@ -55,9 +61,9 @@ export async function run({ site, app, server, random, tell }) {
 
   // The next one knows after the top that more would show it nothing new.
   await later();
-  await scarce(2, 30, 4);
+  await scarce(2, 42, 4);
   const second = await ended(2);
-  assert.ok(second[1].took >= Math.min(SHARE, seen - SHARE), JSON.stringify(second));
+  assert.equal(second[1].took, Math.min(SHARE, seen - SHARE), JSON.stringify(second));
   assert.equal(await listed(), seen, 'the known part of the list was read for nothing');
   assert.equal(await left(), 2);
 

@@ -57,10 +57,13 @@ export async function run({ site, app, another, server, accounts, tell }) {
   assert.equal(site.asked.length, asks, 'it collected while it was paused');
   publish(5);
   await server.sinceTheRest(48);
-  for (const { id } of await jobs()) known.add(id);
+  // One that the pause met takes nothing that was published since it began. Its profile has had its look then.
+  for (const { id, state } of await jobs()) if (state === 'succeeded') known.add(id);
   await app.ask(['resume']);
   await comes('the long rest', 600, async () => { const { run } = await app.status(); return run.state === 'waiting' && run.situation === 'rest'; });
-  const begun = (await jobs()).find(({ state }) => state !== 'succeeded');
+  // A visit that begins anew cancels the one that the pause met.
+  const begun = (await jobs()).findLast(({ state }) => !['succeeded', 'cancelled'].includes(state));
+  assert.ok(begun, `nobody rests with its work: ${JSON.stringify(await jobs())}`);
   // When the three had their turns they are drawn again, and the same one may come first: then with nothing done yet.
   await comes('the turn of the next', 120, async () => { const { run } = await app.status(); return run.state === 'waiting' && run.situation === 'rest' && (run.profile !== begun.profile || !run.postsDone); });
   tell(`   ${begun.profile} rests with its work, and the next one waits`);
@@ -90,7 +93,7 @@ export async function run({ site, app, another, server, accounts, tell }) {
   }
   await comes('all of them again', 1800, collected);
   const same = (await jobs()).filter(({ id }) => id === begun.id);
-  assert.equal(same[0]?.state, 'succeeded', 'the work that rested was not brought to its end');
+  assert.equal(same[0]?.state, 'succeeded', `the work that rested was not brought to its end: ${JSON.stringify([begun, await jobs()])}`);
 
   // Nothing is new any more: each is looked at once more at most, and then nobody has a turn.
   await comes('the end of all turns', 900, async () => (await fives()).every(({ turn }) => !turn));
