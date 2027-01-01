@@ -57,6 +57,8 @@ pub(super) struct Pass<'a> {
     /// The posts that need not be opened any more, or were left to be opened, when the list may be
     /// left for its posts.
     opened: Option<HashSet<String>>,
+    /// The list was not left yet in this job.
+    first: bool,
     pub(super) grid: Grid,
     pub(super) step: usize,
     /// Looks at the bottom of the page that showed nothing new.
@@ -91,6 +93,8 @@ impl<'a> Pass<'a> {
             open_again(browser).await?;
         }
         let reload = reading.full.then(Uuid::new_v4);
+        // One that goes on has its posts from the server, and opened them before this.
+        let first = begun.is_none() && reading.job.resume_discovery.is_none();
         let Begun {
             observed,
             reported,
@@ -123,6 +127,7 @@ impl<'a> Pass<'a> {
             reported,
             sequence,
             opened,
+            first,
             connected_at: grid.scroll,
             grid,
             step: 0,
@@ -340,7 +345,13 @@ impl<'a> Pass<'a> {
         };
         let factor = browser.settings.action_pacing.factor();
         let (new, seen) = (self.unopened(opened), self.observed.posts.len());
-        if !is_enough(new, seen, shown, factor) {
+        // A visit to a long profile sees at the top what came since the last one. Only then it is
+        // known how far down the list something else may be, and what earlier ones left is taken over.
+        let looked = self.first
+            && seen >= FIRST_POSTS
+            && shown > LONG_LIST
+            && self.reading.listed_before() > seen;
+        if !looked && !is_enough(new, seen, shown, factor) {
             return Ok(None);
         }
         // They are told to the server only once it is known whose they are.
@@ -348,6 +359,15 @@ impl<'a> Pass<'a> {
             return Ok(None);
         }
         let mut work = self.reading.worklist(false, false, Vec::new()).await?;
+        if looked {
+            // Further down they are none to leave the list for once more.
+            if let Some(opened) = &mut self.opened {
+                opened.extend(work.shortcodes.iter().cloned());
+            }
+            work.shown_total = shown as i64;
+            publish_worklist(&work, &browser.pipe).await?;
+            return Ok(Some(work));
+        }
         // Older posts of an earlier job may be open too. They wait for the list.
         work.shortcodes
             .retain(|code| self.observed.by_code.contains_key(code));
@@ -374,8 +394,10 @@ impl<'a> Pass<'a> {
     /// To go on with this list after its posts so far.
     pub(super) fn left(mut self) -> Begun {
         self.observed.not_again = self.observed.by_code.keys().cloned().collect();
+        let mut opened = self.opened.take().unwrap_or_default();
+        opened.extend(self.observed.by_code.keys().cloned());
         Begun {
-            opened: self.observed.not_again.iter().cloned().collect(),
+            opened,
             observed: self.observed,
             reported: self.reported,
             sequence: self.sequence,

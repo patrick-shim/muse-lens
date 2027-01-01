@@ -7,6 +7,12 @@ impl Discovery {
     pub fn is_uncovered(&self) -> bool {
         self.unresolved_count != 0 || self.passes.iter().any(|pass| pass.coverage_incomplete)
     }
+    /// The same list, left open for the next visit. Only when every post of it is known to be of the
+    /// profile, as the job could not end otherwise.
+    pub(crate) fn left_open(self) -> Option<Self> {
+        let may = !self.coverage_closed && !self.reached_end && self.unresolved_count == 0;
+        may.then_some(Self { left: true, ..self })
+    }
 }
 /// Close only after publication inspection has classified the finite scope.
 /// Both full-scan passes retain their independent server-side eligible-set proof.

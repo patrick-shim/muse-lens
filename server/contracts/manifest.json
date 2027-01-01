@@ -2,7 +2,7 @@
   "files": {
     "portable/contract-v1.json": "18cec7b62d4b70f2f1635d3c31664f61e19570a24564ce8ac61a4738627e3763",
     "portable/processing-v1.schema.json": "95aa98dbe6700fd3c4727e97fea549a78150ebd754b173d73a88d55cdf399c55",
-    "server-api-v1.json": "e4b22c841298169462ebd69f6ba785a0ee14313b68978e36bd4e6afe3e7eada2"
+    "server-api-v1.json": "631bcc8100655131ab1e3411c5ba0f44706bde7f68d36377a429f8ba1f1864f1"
   },
   "portable_package": "instagram-contracts",
   "portable_version": "2.0.0",

@@ -54,6 +54,7 @@ async fn deferred_acquisition_blocks_completion_without_changing_post_limit_or_s
             acquisition_skipped: Vec::new(),
             finished: Vec::new(),
             reached_end: true,
+            left: false,
             scope_total: 3,
             history_terminal: 1,
             coverage_closed: true,

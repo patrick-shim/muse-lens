@@ -2,6 +2,7 @@
 //! stop, and that no post is missed. Ignored, explicitly socket-gated synthetic rows.
 mod answers;
 mod jobs;
+mod left_lists;
 mod old_work;
 mod resuming;
 mod scans;
@@ -9,7 +10,8 @@ mod strangers;
 mod visits;
 mod world;
 use self::{
-    answers::*, jobs::*, old_work::*, resuming::*, scans::*, strangers::*, visits::*, world::*,
+    answers::*, jobs::*, left_lists::*, old_work::*, resuming::*, scans::*, strangers::*,
+    visits::*, world::*,
 };
 use chrono::{DateTime, Duration, SecondsFormat, TimeZone, Utc};
 use muselens_core::{
@@ -251,6 +253,8 @@ database_tests! {
     visits: a_profile_is_taken_in_visits,
     visit_cut: a_visit_that_was_cut_goes_on,
     visit_fails: a_post_that_fails_does_not_hold_the_visits,
+    visit_list_left: a_visit_ends_before_its_list,
+    visit_list_kept: only_a_list_that_nobody_read_yet_is_left,
     visit_late: a_post_of_the_next_visit_is_not_opened,
     visit_range: old_dates_are_opened_once,
     visit_apps: an_app_that_knows_no_visits_takes_all,

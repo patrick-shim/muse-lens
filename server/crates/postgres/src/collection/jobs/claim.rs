@@ -11,7 +11,7 @@ use crate::{
     collection::{
         archive_checks::{Gate, gate},
         chosen::{ForAll, for_all},
-        covered_posts::{ProfileCoverage, known_posts},
+        covered_posts::{ProfileCoverage, known_posts, listed_posts},
         discovery::{self, DiscoveryReclaim},
     },
     database_error,
@@ -191,8 +191,23 @@ pub(super) async fn claim_job(
         detail["resume_discovery"] = json!(checkpoint.state);
     }
     detail["covered_posts_contract"] = json!(1);
+    // Only an app that says so leaves a list open, and only at a visit that reads all of it. What is
+    // new since a list that was read to its end is known by the end of its scan.
+    let leaves_lists = visit
+        && list.bootstrap != "ready"
+        && request.capabilities["left_list_contracts"]
+            .as_array()
+            .is_some_and(|known| known.contains(&json!(1)));
+    let listed_posts = if leaves_lists {
+        listed_posts(&mut transaction, profile_id).await?
+    } else {
+        0
+    };
     if visit {
         detail["visit_contract"] = json!(1);
+    }
+    if leaves_lists {
+        detail["left_list_contract"] = json!(1);
     }
     record_job(&mut transaction, agent.id, "job.claim", job_id, detail).await?;
     let mut response = json!({
@@ -218,6 +233,10 @@ pub(super) async fn claim_job(
     write_agreed(&mut response);
     if visit {
         response["visit_contract"] = json!(1);
+    }
+    if leaves_lists {
+        response["left_list_contract"] = json!(1);
+        response["listed_posts"] = json!(listed_posts);
     }
     if let Some(checkpoint) = resume_discovery {
         response["resume_discovery"] = serde_json::to_value(checkpoint)

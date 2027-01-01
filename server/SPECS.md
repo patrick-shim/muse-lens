@@ -731,6 +731,15 @@ for it again.
   first such post the job leaves all others of which it has nothing, so an app need not ask for each.
   In a job with a limit a post that was made after the job began, as its code tells, is left in the
   same way at any time, and with it only the others like it.
+- A visit does not wait for a long list with nothing else to do. An app that says with the claim
+  capability `left_list_contracts` version 1 that it knows this gets `left_list_contract: 1` and
+  `listed_posts`, how many posts the lists of this profile's jobs showed until now. When the list of
+  the profile was never read to its end, and reading on would mean a wait of over an hour or no day is
+  enough for it, the app opens what is known and completes the job with `list_left: true`. A visit that
+  found nothing to open still waits, unless no day is enough, so that the list is read some time. The job
+  succeeds, and its list stays open: nothing counts as read to the end, so the next visit begins it
+  again and takes over every post that is left. A list for new posts and a full rescan are never left,
+  and without the capability the job waits as before.
 - The job then completes and succeeds as always. The next one takes over every unfinished post, whether
   or not its own reading of the list shows it again.
 - A job whose share is used up holds nothing of which it has nothing. A post can come back to it after
@@ -942,6 +951,10 @@ with that later.
   for over an hour or said nothing for ten minutes, the other computers are told their times
   without these lists, so that two long lists do not cut each other off. This is no limit: no
   list is refused for it, and an app or a server up to 0.00.95 does without.
+  A visit first reads the top of a list, about 36 posts, and takes over what earlier ones left.
+  Then it knows from `listed_posts` how many lists something new further down needs. It reads on when
+  they can be had within an hour. Otherwise it opens the known posts and ends, or waits when there are none, so a list that no day
+  is enough for costs a few lists at each visit and not all of a day. The limits stay as they are.
 - **Only what is needed.** Open no post that is covered. Never reload a page to learn what
   is already known. Do not start again at the top when progress is saved.
 - **One after another.** One profile at a time on each computer, and never two computers on

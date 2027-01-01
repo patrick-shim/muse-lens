@@ -13,17 +13,17 @@ pub struct Begun {
 /// Reads the list. With a [`Begun`] in the answer it is not over: the work holds only the
 /// posts so far, and this has to be called again with it.
 /// `goes_on` hears before each load how many posts were seen, and how many the profile shows. Its
-/// error ends the reading there.
+/// error ends the reading there. `opened`: the job did some of the posts already.
 pub async fn discover(
     browser: &mut Browser,
     api: &ApiClient,
     job: &ClaimResponse,
     journal: &Journal,
     lease: &Lease,
-    begun: Option<Begun>,
+    (begun, opened): (Option<Begun>, bool),
     goes_on: &impl AsyncFn(usize, Option<u64>) -> Result<()>,
 ) -> Result<(Discovery, Option<Begun>)> {
-    match read_list(browser, api, job, journal, lease, begun, goes_on).await {
+    match read_list(browser, api, job, journal, lease, (begun, opened), goes_on).await {
         Err(error) if matches!(error.kind, Kind::Grid | Kind::Navigation) => {
             // A list that cannot be read may not be there for this login.
             Err(browser.why_no_list().await.unwrap_or(error.of_the_list()))
@@ -32,6 +32,11 @@ pub async fn discover(
     }
 }
 
+/// Whether the job may end with its list open. Only the end of the first whole reading can wait for
+/// another job: what is new since a list that was read to its end is known by the end of its scan.
+pub(crate) fn may_leave(job: &ClaimResponse) -> bool {
+    job.left_list_contract == Some(1) && job.head_sync.bootstrap_status.as_str() != "ready"
+}
 /// Whether a list that is cut off is gone on with later, so that its posts may be opened before.
 pub fn goes_on(job: &ClaimResponse, settings: &Settings) -> bool {
     !is_full(job, settings)
@@ -115,6 +120,12 @@ impl<'a> Reading<'a> {
         self.covered.iter().copied().chain(more).collect()
     }
 
+    /// So many posts the lists of earlier jobs showed, if this one may leave its own.
+    pub(super) fn listed_before(&self) -> usize {
+        let listed = self.job.listed_posts.filter(|_| may_leave(self.job));
+        listed.map_or(0, |listed| usize::try_from(listed).unwrap_or(0))
+    }
+
     pub(super) fn asks_whose(&self) -> Result<bool> {
         self.journal.asks_whose(self.job)
     }
@@ -189,7 +200,7 @@ async fn read_list(
     job: &ClaimResponse,
     journal: &Journal,
     lease: &Lease,
-    mut begun: Option<Begun>,
+    (mut begun, opened): (Option<Begun>, bool),
     goes_on: &impl AsyncFn(usize, Option<u64>) -> Result<()>,
 ) -> Result<(Discovery, Option<Begun>)> {
     browser
@@ -221,11 +232,29 @@ async fn read_list(
         let known = (begun.as_ref()).map_or(reading.found.len() + reading.covered.len(), |begun| {
             begun.opened.len()
         });
+        // Earlier jobs may have found many more than this one saw until now. It takes over what they
+        // left with the top of its list, so that is read in any case.
+        let known = if begun.is_some() || job.resume_discovery.is_some() {
+            known.max(reading.listed_before())
+        } else {
+            known
+        };
         if known >= FIRST_POSTS {
             let pacing = browser.settings.action_pacing.clone();
-            pacing
-                .list_fits(loads_to_new_posts(known), &browser.cancellation)
-                .await?;
+            let loads = loads_to_new_posts(known);
+            let cancel = &browser.cancellation;
+            let leaves = match (may_leave(job), opened) {
+                (false, _) => Leaves::Never,
+                (true, false) => Leaves::OutOfReach,
+                (true, true) => Leaves::ForLong,
+            };
+            if !pacing.list_fits(loads, leaves, cancel).await? {
+                let known = worklist::known(api, job, lease, &browser.pipe).await?;
+                if let Some(left) = known.left_open() {
+                    return Ok((left, None));
+                }
+                pacing.list_fits(loads, Leaves::Never, cancel).await?;
+            }
         }
     }
     let mut reached_end = false;

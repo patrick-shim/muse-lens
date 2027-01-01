@@ -127,6 +127,7 @@ async fn finite_scope_finalization_preserves_independent_passes_and_unresolved_g
             acquisition_skipped: Vec::new(),
             finished: Vec::new(),
             reached_end: true,
+            left: false,
             scope_total: 1,
             shown_total: 0,
             history_terminal: 0,

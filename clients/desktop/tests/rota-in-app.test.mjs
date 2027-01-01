@@ -60,6 +60,33 @@ describe('the server draws for the app', { concurrency: true }, () => {
     assert.deepEqual(begun(app.log), ['start:visit', 'start:visit']);
   });
 
+  test('Collect right after the draw was turned on takes part in it, without a new start of the app', async (t) => {
+    const app = sim();
+    t.after(() => app.backend.close());
+    app.server.drawn = false;
+    await sleep(1200);
+    app.server.drawn = true;
+    assert.ok((await app.backend.command({ type: 'collect' })).ok);
+    assert.ok(await visits(app, 'p1'));
+    assert.deepEqual(begun(app.log), ['start:visit']);
+  });
+
+  test('a pause while the server is asked whether it draws is not overlooked', async (t) => {
+    for (const drawn of [false, true]) {
+      const app = sim();
+      t.after(() => app.backend.close());
+      app.server.drawn = false;
+      await sleep(1200);
+      app.server.drawn = drawn;
+      app.server.answers = () => sleep(300);
+      const collects = app.backend.command({ type: 'collect' });
+      await app.backend.command({ type: 'pause' });
+      await collects;
+      await sleep(1500);
+      assert.deepEqual(begun(app.log), [], `drawn: ${drawn}`);
+    }
+  });
+
   test('Collect while no profile is free begins nothing', async (t) => {
     const app = await collecting(t);
     app.server.names = [];

@@ -77,6 +77,20 @@ const MOST_REQUESTS: u64 = 1_000_000;
 const LONGEST_RETRY_AFTER: u64 = 7 * 86_400;
 const MOST_STORED: usize = 4 * 1024 * 1024;
 
+/// When a list is left to another visit instead of waited for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Leaves {
+    Never,
+    /// Only when no day is enough for it. Every other list needs somebody who waits for it.
+    OutOfReach,
+    /// Also when the wait is long.
+    ForLong,
+}
+/// The page of a list is not kept for so long, and the job would be given back.
+pub(crate) fn is_long(seconds: u64) -> bool {
+    seconds > KEEP_LIST_WAIT
+}
+
 /// What an app asks the server.
 #[derive(Clone, Copy)]
 struct Question {
@@ -315,22 +329,33 @@ impl Pace {
     /// off before that, it waits for a time from which it gets that far, or for the best one. Then
     /// the server hears that it begins, and tells the other computers that these loads are taken. A
     /// server up to 0.00.94 knows none of it, and one of 0.00.95 does not keep them.
+    /// The answer is false when it is left instead, which costs nothing.
     pub(crate) async fn list_fits(
         &self,
         loads: i64,
+        leaves: Leaves,
         gentler: bool,
         cancel: &Cancellation,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         let mut asked = Question::of(Wanted::Nothing, gentler);
         loop {
             let (mut answer, sent) = self.ask_that(asked, cancel).await?;
             let ahead = answer.lists_ahead.take().unwrap_or_default();
             let Some(time) = when_it_fits(&ahead, loads) else {
-                return Ok(());
+                return Ok(true);
             };
+            let never = ahead.iter().all(|time| time.lists < loads);
+            let left = match leaves {
+                Leaves::Never => false,
+                Leaves::OutOfReach => never,
+                Leaves::ForLong => never || is_long(time.in_seconds.unsigned_abs()),
+            };
+            if left {
+                return Ok(false);
+            }
             if time.in_seconds == 0 {
                 if asked.long_list.is_some() || answer.keeps_long_lists != Some(true) {
-                    return Ok(());
+                    return Ok(true);
                 }
                 asked.long_list = Some(loads.clamp(1, MOST_LOADS));
                 continue;

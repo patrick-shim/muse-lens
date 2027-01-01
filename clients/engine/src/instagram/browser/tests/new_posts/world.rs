@@ -216,6 +216,8 @@ pub(super) struct Server {
     pub(super) heartbeats: usize,
     /// How often its work was asked for.
     pub(super) asked: usize,
+    /// Posts that earlier visits left. The first batch of a list takes them over.
+    pub(super) waiting: Vec<String>,
 }
 impl Server {
     pub(super) fn knowing(tiles: &[Tile]) -> Self {
@@ -230,6 +232,7 @@ impl Server {
             skipped: std::mem::take(&mut self.skipped),
             refuse_stops: self.refuse_stops,
             refuse_events: self.refuse_events,
+            waiting: std::mem::take(&mut self.waiting),
             ..Self::default()
         };
     }
@@ -267,6 +270,9 @@ impl Server {
         }
         assert_eq!(scan["batch_sequence"], self.sequence + 1);
         assert!(!self.closed);
+        for (at, code) in (1_000..).zip(std::mem::take(&mut self.waiting)) {
+            self.seen.insert(code, (at, "unpinned".into(), true));
+        }
         self.incomplete |= scan["coverage_incomplete"] == true;
         let posts = body["posts"].as_array().unwrap();
         for post in posts {
@@ -364,6 +370,8 @@ pub(super) struct World {
     pub(super) left: Mutex<Vec<usize>>,
     /// The limits of the server, and what happens in a wait of more than ten minutes.
     pub(super) limits: Option<Limits>,
+    /// A visit, and how many posts earlier ones had found. It may end before its list does.
+    pub(super) listed: Option<i64>,
 }
 #[derive(Clone, Copy)]
 pub(super) struct Limits {
@@ -393,6 +401,7 @@ impl World {
             resumed: false,
             left: Mutex::default(),
             limits: None,
+            listed: None,
         }
     }
     pub(super) fn page(&self) -> MutexGuard<'_, Page> {
@@ -400,6 +409,22 @@ impl World {
     }
     pub(super) fn server(&self) -> MutexGuard<'_, Server> {
         self.server.lock().unwrap()
+    }
+    /// What the server says of the profile with the job.
+    fn claimed(&self) -> ClaimResponse {
+        let mut job = claim(Uuid::new_v4());
+        let mut head = serde_json::to_value(&job.head_sync).unwrap();
+        head["bootstrap_status"] = json!(if self.ready { "ready" } else { "partial" });
+        job.head_sync = serde_json::from_value(head).unwrap();
+        job.covered_posts = Some(self.server().covered.iter().cloned().collect());
+        job.known_posts = self.known.clone();
+        if self.listed.is_some() {
+            job.left_list_contract = Some(1);
+            job.listed_posts = self.listed;
+            // Only a list that was read to its end covers any.
+            job.covered_posts = Some(Vec::new());
+        }
+        job
     }
     pub(super) async fn scan(&self) -> Result<discovery::Discovery> {
         if self.resumed {
@@ -410,12 +435,7 @@ impl World {
             self.server().begin();
         }
         self.first.lock().unwrap().clear();
-        let mut job = claim(Uuid::new_v4());
-        let mut head = serde_json::to_value(&job.head_sync).unwrap();
-        head["bootstrap_status"] = json!(if self.ready { "ready" } else { "partial" });
-        job.head_sync = serde_json::from_value(head).unwrap();
-        job.covered_posts = Some(self.server().covered.iter().cloned().collect());
-        job.known_posts = self.known.clone();
+        let mut job = self.claimed();
         if self.resumed {
             job.open_list_contract = Some(1);
             job.resume_discovery = serde_json::from_value(
@@ -571,7 +591,7 @@ impl World {
                 &job,
                 &journal,
                 &lease,
-                begun.take(),
+                (begun.take(), false),
                 &goes_on,
             );
             match list.await {
@@ -599,7 +619,7 @@ impl World {
         }
         lease.stop().await.unwrap();
         peer.finish().await;
-        if self.limits.is_some() {
+        if self.limits.is_some() && self.listed.is_none() {
             let rested = fixture.host.rested.lock().unwrap().clone();
             assert!(rested.iter().any(|seconds| *seconds > 600), "{rested:?}");
         }

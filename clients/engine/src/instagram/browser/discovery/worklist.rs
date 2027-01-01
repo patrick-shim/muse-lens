@@ -209,6 +209,7 @@ pub(super) async fn read_worklist(
         coverage_closed,
         unresolved_count,
         reached_end,
+        left: false,
         passes,
     })
 }

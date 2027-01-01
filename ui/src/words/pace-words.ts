@@ -73,14 +73,25 @@ export function byDay({ on, windows }: Pick<HoursState, 'on' | 'windows'>): Wind
   const day = windows.map(({ from, to }) => ({ from: Math.max(from, BY_DAY.from), to: Math.min(to, BY_DAY.to) })).filter(({ from, to }) => from < to);
   return on && day.length ? day : [BY_DAY];
 }
+/** The minute of the day where the server is. */
+function minuteOf(now: number, zone?: string | null): number {
+  const shown = new Intl.DateTimeFormat('en-GB', { timeZone: zone || 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
+  const [hour = 0, minute = 0] = shown.split(':').map(Number);
+  return hour * 60 + minute;
+}
+/** Whether collecting is over for these hours before `until`, or is over already. */
+export function closesBefore(hours: HoursState | undefined, now: number, until: number): boolean {
+  const at = minuteOf(now, hours?.zone);
+  const day = hours?.windows && !hours.free_until ? byDay(hours) : [BY_DAY];
+  const open = day.find(({ from, to }) => at >= from && at < to);
+  return !open || until - now >= (open.to - at) * 60_000;
+}
 /** From then on every computer has begun its day, each at a time of its own. */
 const ALL_BEGAN = 11 * 60;
 /** Whether the rest now is one of the owner's own hours, and not the night or a day that this computer did not begin yet. */
 export function canSkipRest({ windows, zone, free_until }: HoursState, now: number): boolean {
   if (free_until || isWholeDay(windows)) return false;
-  const shown = new Intl.DateTimeFormat('en-GB', { timeZone: zone || 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now);
-  const [hour = 0, minute = 0] = shown.split(':').map(Number);
-  const at = hour * 60 + minute;
+  const at = minuteOf(now, zone);
   return at >= ALL_BEGAN && at < BY_DAY.to;
 }
 /** `10:00~13:00, 17:00~22:00`, until when they do not count, and when this computer goes on. With `all` it is told of every computer. */
