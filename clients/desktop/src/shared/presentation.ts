@@ -18,7 +18,7 @@ const RESTS = inEachLanguage<Partial<Record<Situation, string>>>(() => ({
   pace_day_lowered: say('resting, because the limit of the day is used up'),
   pace: say('protecting the account'),
   pace_day: say('resting, because the limit of the day is used up'),
-  rest: say('a short rest'),
+  rest: say('a rest'),
   hours: say('outside your collecting hours'),
 }));
 /** `20:43에 자동으로 이어집니다 (계정 보호 중, 지금부터 7:58:12 남음)` */

@@ -6,6 +6,7 @@ mod ahead;
 mod day;
 mod developing;
 mod night;
+mod slices;
 mod together;
 mod told;
 

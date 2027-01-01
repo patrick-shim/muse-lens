@@ -91,14 +91,19 @@ impl LoginPace {
     /// that would end it. Each is told as if nobody asked until then, but for the computers that
     /// are at a long list now.
     pub fn lists_ahead(&self, now: i64, gentler: bool, computer: Uuid) -> Vec<(i64, i64)> {
-        let mut pace = self.clone();
+        let mut pace = Self {
+            asks: Some(computer),
+            ..self.clone()
+        };
         let others = self.long_lists.iter().filter(|(id, _)| **id != computer);
         let theirs = others.map(|(_, one)| one.lists).sum::<i64>();
         if theirs > 0 {
             count(&mut pace.lists, now, theirs);
         }
         let mut times = Vec::new();
-        let mut from = Some(now);
+        // Nothing begins in the long rest, also not when little is left of it.
+        let rested = pace.rests_until(now).filter(|_| !pace.develops(now));
+        let mut from = Some(rested.unwrap_or(now));
         while let Some(start) = from.filter(|start| *start <= now + AHEAD && times.len() < TIMES) {
             let (lists, next) = pace.lists_from(start, gentler);
             if lists > 0 {
@@ -113,7 +118,7 @@ impl LoginPace {
         let mut pace = self.clone();
         let (mut now, mut lists) = (start, 0);
         while lists < LISTS_A_DAY {
-            let asked = (Uuid::nil(), Uuid::nil());
+            let asked = (self.asks.unwrap_or_default(), Uuid::nil());
             let answer = pace.ask(now, asked, Wanted::List, gentler, Report::default());
             match answer.wait {
                 None => {

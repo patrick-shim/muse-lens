@@ -784,11 +784,20 @@ from the next action on, also while one collects.
 | Posts in 24 hours | 300 | 500 | 1,000 | The owner chose them. A 429 came mostly after 320 to 1,138 posts in 24 hours, and the best days without one had 508, 506, 426 and 397. Eight hours of collecting give about 280, 440 and 650 |
 | Lists in a row, then a rest without one | 42, 10 minutes | 70, 5 minutes | 84, 5 minutes | The owner chose 5 minutes after 1,000 posts. One list shows about 12, an estimate. Slow and fast follow from it |
 | Lists in 24 hours | 250 | 400 | 500 | Estimate. They do not follow the posts: one list shows about 12 of them |
-| About how long 100 posts take | 165 minutes | 105 minutes | 70 minutes | A third of the limit of three hours |
+| About how long one computer takes for 100 posts | 250 minutes | 185 minutes | 145 minutes | The time between two posts, and the long rest after the first 50 |
 
 - Posts come evenly, so that an hour is not used up in its first minutes and then waited out. After
   a pause, and after posts with many photos, up to five may follow each other at once, or
   what the slow factor leaves of the five. All computers together share this time between two posts.
+- **The long rest.** By decision of the owner, a computer rests for one to two hours after 50 posts.
+  They are added up over the profiles, so a few with little new are collected one after the other,
+  and only then it rests. The rest is between 65 and 120 minutes long, another length each time, from
+  the moment the last post was allowed. No post is opened and no list is read in it, and the photos
+  of the last post are still fetched. An hour without a post was such a rest, whatever the reason.
+  Each computer rests for itself. The server keeps the count (`slices` in the record of the pace), so
+  a new start of the app or of the server changes nothing. A rest that reaches into the night
+  is told as the night. One computer gets about 250 posts in a day at normal speed in this way, and
+  the limits of a day still hold for all together.
 - A list that comes before the rest is over still belongs to the row before it. Posts do
   not count in it, and may be opened during this rest.
 - Slow is a slow factor of at least 2, so its lists wait longer too. The table shows its
@@ -851,7 +860,7 @@ and 17 to 22. They are a timetable, not a protection: they never allow more than
 screen of the server or with `muselens server dev-mode on`. It holds for all computers together.
 
 - Set aside: the hours that the owner chose within the day, the time between two posts, the limit of 24 hours, the part that chosen profiles
-  leave to others, the rest after 50 minutes and the rests between rows of lists.
+  leave to others, the rest after 50 minutes, the long rest after 50 posts and the rests between rows of lists.
 - Kept: the night, in which nothing is opened also then, and each computer's own beginning; 100 posts in an hour, 250 posts in three, also when it is turned on again, and 250 lists
   in an hour at every speed, all divided by the slow factor, and
   every wait after a 429. The lists have a limit of their own then, as only their rests held them.
@@ -1632,7 +1641,7 @@ Every value has one definition in `core`. Change one only with a test that shows
 | Wait after 429 | 8, 16, 24 hours, three resumes. The setting `limit_rest_hours` can only make them longer |
 | Lists | 200 rows at most |
 | Writer retry | 2 seconds, doubling to 60 seconds |
-| Shared pace | Normal: 60 posts in an hour, spread evenly, 170 in three hours, 500 in 24 hours unless the owner set the day aside. 70 lists in a row, then 5 minutes without one, and 400 lists in 24 hours. Slow and fast as in the table of the shared pace. Divided by the slow factor and rounded down. 10 minutes of rest after 50 minutes. Factor 1 to 8, at least 4 after a 429 |
+| Shared pace | Normal: 60 posts in an hour, spread evenly, 170 in three hours, 500 in 24 hours unless the owner set the day aside. 70 lists in a row, then 5 minutes without one, and 400 lists in 24 hours. Slow and fast as in the table of the shared pace. Divided by the slow factor and rounded down. 10 minutes of rest after 50 minutes, and one to two hours for a computer after its 50 posts. Factor 1 to 8, at least 4 after a 429 |
 | Collecting hours | 09:00 to 22:00 in the time zone of the server, always. Each computer begins each day at a time of its own within the first two hours. The owner may choose up to six narrower windows |
 | After sleep | Noticed when the wall clock ran 30 seconds further than the other clock. Server asked after 2 seconds, doubling to 60 seconds, without an end |
 
