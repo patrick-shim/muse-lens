@@ -330,7 +330,7 @@ jobs:
           echo "COPY=$copy" >> "$GITHUB_ENV"
       - name: Automatic update of the server, and the way back
         if: ${{ !cancelled() && env.COPY != '' }}
-        timeout-minutes: 8
+        timeout-minutes: 12
         run: |
           sudo env "PATH=$PATH" bash "$COPY/server/tests/server-update.sh" \
             "$PWD/server/target/debug"

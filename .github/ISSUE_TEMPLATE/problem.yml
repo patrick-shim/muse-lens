@@ -32,7 +32,7 @@ body:
     attributes:
       label: Version / 버전
       description: The versions of the app and of the server. 앱과 서버의 버전 번호.
-      placeholder: "0.00.92"
+      placeholder: "1.00.00"
     validations:
       required: true
   - type: textarea
