@@ -45,8 +45,10 @@ export async function run({ site, app, server, account, other, tell }) {
   await still('a new start of the server');
   // It is added up over the profiles, so another one has to wait, too.
   site.open(other, [['person'], ['person']]);
+  await app.ask(['cancel-wait']);
   await app.ask(['collect', other]);
   await still('another profile');
+  await app.ask(['cancel-wait']);
   await app.ask(['collect', account]);
   await still('the first profile again');
   await app.ask(['pause']);
