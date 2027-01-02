@@ -2,6 +2,56 @@
 use super::*;
 use muselens_core::{base::hours::Window, contracts::Timestamp};
 
+/// Photo 7 waits, and only one computer may have it.
+#[async_trait]
+impl CaptionWork for Fake {
+    async fn waiting(
+        &self,
+        computer: Uuid,
+        _: Uuid,
+        before: i64,
+        asked: bool,
+    ) -> Result<Vec<CaptionOffer>> {
+        assert_eq!(computer, COMPUTER);
+        let offer = CaptionOffer {
+            photo: 7,
+            identity: hash_bytes(PHOTO)?,
+            person_checked: true,
+            request: None,
+            captioned: false,
+        };
+        Ok(if before > 7 && !asked {
+            vec![offer]
+        } else {
+            Vec::new()
+        })
+    }
+    async fn claim(
+        &self,
+        computer: Uuid,
+        photo: i64,
+        writer: &CaptionClaimWish,
+    ) -> Result<Option<Uuid>> {
+        let call = format!("claim {photo} {} {computer}", writer.model);
+        self.calls.lock().unwrap().push(call);
+        Ok((!self.stale.load(Ordering::SeqCst)).then_some(COMPUTER))
+    }
+    async fn finish(
+        &self,
+        _: Uuid,
+        photo: i64,
+        ticket: Uuid,
+        outcome: &Outcome,
+    ) -> Result<CaptionEnd> {
+        assert_eq!(ticket, COMPUTER);
+        self.calls
+            .lock()
+            .unwrap()
+            .push(format!("finish {photo} {}", outcome.line()));
+        Ok(CaptionEnd::Saved)
+    }
+}
+
 /// What the owner chose for all computers: 10 to 13 and 17 to 22 o'clock.
 pub(super) fn split_hours() -> Hours {
     let window = |from: i64, to: i64| Window {
@@ -298,6 +348,8 @@ async fn a_connected_app_gets_photos_from_the_server_and_never_a_path() {
     assert_eq!(page["photos"][0].get("request"), None);
     let last = get("/api/v1/captions/waiting?before=7", true).await;
     assert_eq!(last.1["photos"], json!([]));
+    let asked = get("/api/v1/captions/waiting?asked=true", true).await;
+    assert_eq!((asked.0, &asked.1["photos"]), (200, &json!([])));
     assert_eq!(get("/api/v1/captions/waiting?before=x", true).await.0, 422);
     // The archive is not there, or it is another one.
     std::fs::write(root.path().join(ARCHIVE_SENTINEL), "other").unwrap();

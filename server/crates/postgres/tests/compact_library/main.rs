@@ -298,12 +298,13 @@ async fn the_answer_of_a_caption_computer_ends_its_claim() {
     // Whether the photo is offered, and whether a person check is needed.
     let offered = async |photo: i64| {
         sqlx::query_as::<_, (i64, bool)>(&format!(
-            "SELECT id,person_checked FROM ({}) offers WHERE id=$4",
+            "SELECT id,person_checked FROM ({}) offers WHERE id=$5",
             include_str!("../../sql/compact/caption_offers.sql")
         ))
         .bind(i64::MAX)
         .bind(archive)
         .bind(client)
+        .bind(false)
         .bind(photo)
         .fetch_optional(&pool)
         .await
@@ -413,9 +414,15 @@ async fn the_answer_of_a_caption_computer_ends_its_claim() {
     .unwrap();
     assert_eq!(offered(empty).await, None);
     captions.regenerate(empty, "owner").await.unwrap().unwrap();
-    let offers = caption_claims::waiting(&pool, client, archive, i64::MAX)
-        .await
-        .unwrap();
+    let asked_for = async |asked| {
+        caption_claims::waiting(&pool, client, archive, i64::MAX, asked)
+            .await
+            .unwrap()
+    };
+    let only = asked_for(true).await;
+    assert!(only.iter().any(|(offer, _)| offer.photo == empty));
+    assert!(only.iter().all(|(offer, _)| offer.request.is_some()));
+    let offers = asked_for(false).await;
     let mut offers = offers.iter().filter(|(offer, _)| offer.photo == empty);
     let (offer, kept) = offers.next().unwrap();
     assert!(offer.person_checked && offer.request.is_some() && offers.next().is_none());
@@ -465,7 +472,7 @@ async fn a_caption_computer_works_through_the_server() {
     let captions = CaptionRepository::new(pool.clone());
     let offer = async |photo: i64| {
         captions
-            .waiting(computer, archive, photo + 1)
+            .waiting(computer, archive, photo + 1, false)
             .await
             .unwrap()
             .into_iter()
@@ -522,7 +529,9 @@ async fn a_caption_computer_works_through_the_server() {
     let again = offer(second).await.unwrap();
     assert_eq!((again.person_checked, again.request), (true, request));
 
-    let elsewhere = captions.waiting(computer, Uuid::new_v4(), i64::MAX).await;
+    let elsewhere = captions
+        .waiting(computer, Uuid::new_v4(), i64::MAX, false)
+        .await;
     assert_eq!(elsewhere.unwrap_err().kind, ErrorKind::Unavailable);
     pool.close().await;
 }

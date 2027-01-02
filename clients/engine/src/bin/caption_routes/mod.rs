@@ -5,6 +5,7 @@ pub(super) mod desk;
 pub(super) mod history;
 pub(super) mod judge;
 pub(super) mod pass;
+mod queue;
 pub(super) mod report;
 use super::*;
 use book::Book;

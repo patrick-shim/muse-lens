@@ -13,17 +13,19 @@ use sqlx::{PgPool, Row, postgres::PgRow};
 use uuid::Uuid;
 
 /// The photos of `archive` that wait for a caption, with numbers below `before` and with their
-/// places, newest first.
+/// places, newest first. `asked`: only those that the owner asked for.
 pub async fn waiting(
     pool: &PgPool,
     computer: Uuid,
     archive: Uuid,
     before: i64,
+    asked: bool,
 ) -> Result<Vec<(CaptionOffer, KeptPhoto)>> {
     sqlx::query(include_str!("../../sql/compact/caption_offers.sql"))
         .bind(before)
         .bind(archive)
         .bind(computer)
+        .bind(asked)
         .fetch_all(pool)
         .await
         .map_err(crate::database_error)?
@@ -212,10 +214,11 @@ impl CaptionWork for CaptionRepository {
         computer: Uuid,
         archive: Uuid,
         before: i64,
+        asked: bool,
     ) -> Result<Vec<CaptionOffer>> {
         // Without it, an archive that is away would look as if nothing waited.
         crate::base::reading::archive_is_there(&self.pool, archive).await?;
-        let photos = waiting(&self.pool, computer, archive, before).await?;
+        let photos = waiting(&self.pool, computer, archive, before, asked).await?;
         Ok(photos.into_iter().map(|(offer, _)| offer).collect())
     }
     async fn claim(

@@ -81,6 +81,11 @@ impl CaptionServer {
         let path = format!("/api/v1/captions/waiting?before={before}");
         self.ask(Method::GET, &path, None).await
     }
+    /// Of them those that the owner asked for. A server from before this refuses the question.
+    pub async fn asked(&self, before: i64) -> Asked<CaptionOffers> {
+        let path = format!("/api/v1/captions/waiting?asked=true&before={before}");
+        self.ask(Method::GET, &path, None).await
+    }
     /// The bytes of a photo, or `None` when the archive no longer has exactly these.
     pub async fn photo(&self, id: i64, identity: &ByteIdentity) -> Asked<Option<Vec<u8>>> {
         let path = format!("/api/v1/photos/{id}/file");

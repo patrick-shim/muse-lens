@@ -351,46 +351,6 @@ impl LibraryOverview for Fake {
     }
 }
 
-/// Photo 7 waits, and only one computer may have it.
-#[async_trait]
-impl CaptionWork for Fake {
-    async fn waiting(&self, computer: Uuid, _: Uuid, before: i64) -> Result<Vec<CaptionOffer>> {
-        assert_eq!(computer, COMPUTER);
-        let offer = CaptionOffer {
-            photo: 7,
-            identity: hash_bytes(PHOTO)?,
-            person_checked: true,
-            request: None,
-            captioned: false,
-        };
-        Ok(if before > 7 { vec![offer] } else { Vec::new() })
-    }
-    async fn claim(
-        &self,
-        computer: Uuid,
-        photo: i64,
-        writer: &CaptionClaimWish,
-    ) -> Result<Option<Uuid>> {
-        let call = format!("claim {photo} {} {computer}", writer.model);
-        self.calls.lock().unwrap().push(call);
-        Ok((!self.stale.load(Ordering::SeqCst)).then_some(COMPUTER))
-    }
-    async fn finish(
-        &self,
-        _: Uuid,
-        photo: i64,
-        ticket: Uuid,
-        outcome: &Outcome,
-    ) -> Result<CaptionEnd> {
-        assert_eq!(ticket, COMPUTER);
-        self.calls
-            .lock()
-            .unwrap()
-            .push(format!("finish {photo} {}", outcome.line()));
-        Ok(CaptionEnd::Saved)
-    }
-}
-
 #[async_trait]
 impl HealthReader for Fake {
     async fn health(&self) -> Result<ServerHealth> {

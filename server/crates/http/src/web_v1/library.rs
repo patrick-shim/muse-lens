@@ -190,6 +190,8 @@ async fn captions(
 struct WaitingQuery {
     #[serde(default = "newest")]
     before: i64,
+    #[serde(default)]
+    asked: bool,
 }
 fn newest() -> i64 {
     i64::MAX
@@ -206,7 +208,7 @@ async fn waiting(
     let archive = app.originals()?.archive();
     let photos = app
         .captions
-        .waiting(computer, archive, query.before)
+        .waiting(computer, archive, query.before, query.asked)
         .await?;
     Ok(Json(CaptionOffers { archive, photos }))
 }

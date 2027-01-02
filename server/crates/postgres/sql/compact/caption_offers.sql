@@ -1,5 +1,5 @@
 -- Few photos of a grown library wait. They are found first, and then the places of one after the
--- other until there are enough. As one join PostgreSQL reads every place there is.
+-- other until there are enough. $4: only those that the owner asked for. As one join PostgreSQL reads every place there is.
 WITH wanted AS MATERIALIZED (SELECT id FROM library.photos WHERE current_caption_id IS NULL
             AND (person_result IS NULL OR person_result IN ('human','uncertain')) AND id<$1
            UNION ALL SELECT p.id FROM library.processing_tasks t JOIN library.photos p ON p.id=t.file_id WHERE t.kind='caption'
@@ -14,7 +14,8 @@ SELECT m.id,m.current_caption_id IS NOT NULL AS captioned,m.byte_size,m.sha256,m
              AND t.state IN ('waiting','leased') AND t.requested_by IS NOT NULL)) AS person_checked,
            (SELECT t.id FROM library.processing_tasks t WHERE t.file_id=m.id AND t.kind='caption'
              AND t.state IN ('waiting','leased') AND t.requested_by IS NOT NULL) AS request
-           FROM (SELECT id FROM wanted ORDER BY id DESC) w
+           FROM (SELECT id FROM wanted WHERE NOT $4 OR EXISTS(SELECT FROM library.processing_tasks t WHERE t.file_id=wanted.id
+            AND t.kind='caption' AND t.state IN ('waiting','leased') AND t.requested_by IS NOT NULL) ORDER BY id DESC) w
            JOIN library.photos m ON m.id=w.id AND m.hash_completeness='complete_triple_hash'
            CROSS JOIN LATERAL (SELECT array_agg(coalesce(i.relative_directory,'') ORDER BY i.id) AS folders,array_agg(i.filename::text ORDER BY i.id) AS names
             FROM library.photo_locations i JOIN library.storage_roots a ON a.location_key=i.storage_location_key

@@ -107,7 +107,10 @@ impl World {
             .unwrap();
     }
     async fn offered(&self, computer: Uuid) -> Vec<i64> {
-        let offers = self.work.waiting(computer, self.archive, i64::MAX).await;
+        let offers = self
+            .work
+            .waiting(computer, self.archive, i64::MAX, false)
+            .await;
         let offers = offers.unwrap().into_iter().map(|offer| offer.photo);
         offers.filter(|id| self.photos.contains(id)).collect()
     }

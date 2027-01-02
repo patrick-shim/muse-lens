@@ -11,7 +11,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 /// `GET /api/v1/captions/waiting?before=N`: photos of the archive that still get a caption, with
-/// numbers below `before`, newest first. An empty page is the end.
+/// numbers below `before`, newest first. An empty page is the end. With `asked=true` only
+/// those that the owner asked for, which come before all others.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct CaptionOffers {
     /// The archive of these photos. A computer that was set up for another one stops here.
