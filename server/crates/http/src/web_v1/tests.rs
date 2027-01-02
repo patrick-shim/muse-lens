@@ -343,52 +343,11 @@ impl LibraryOverview for Fake {
             }
             _ => return Ok(None),
         };
-        Ok(Some(KeptPhoto {
-            identity: hash_bytes(PHOTO)?,
-            places,
-        }))
+        let identity = hash_bytes(PHOTO)?;
+        Ok(Some(KeptPhoto { identity, places }))
     }
     async fn faces(&self, _: Uuid) -> Result<Faces> {
         faces::chosen()
-    }
-}
-
-/// Photo 7 waits, and only one computer may have it.
-#[async_trait]
-impl CaptionWork for Fake {
-    async fn waiting(&self, computer: Uuid, _: Uuid, before: i64) -> Result<Vec<CaptionOffer>> {
-        assert_eq!(computer, COMPUTER);
-        let offer = CaptionOffer {
-            photo: 7,
-            identity: hash_bytes(PHOTO)?,
-            person_checked: true,
-            request: None,
-        };
-        Ok(if before > 7 { vec![offer] } else { Vec::new() })
-    }
-    async fn claim(
-        &self,
-        computer: Uuid,
-        photo: i64,
-        writer: &CaptionClaimWish,
-    ) -> Result<Option<Uuid>> {
-        let call = format!("claim {photo} {} {computer}", writer.model);
-        self.calls.lock().unwrap().push(call);
-        Ok((!self.stale.load(Ordering::SeqCst)).then_some(COMPUTER))
-    }
-    async fn finish(
-        &self,
-        _: Uuid,
-        photo: i64,
-        ticket: Uuid,
-        outcome: &Outcome,
-    ) -> Result<CaptionEnd> {
-        assert_eq!(ticket, COMPUTER);
-        self.calls
-            .lock()
-            .unwrap()
-            .push(format!("finish {photo} {}", outcome.line()));
-        Ok(CaptionEnd::Saved)
     }
 }
 

@@ -55,13 +55,13 @@ export class CaptionWatch {
     // It looks for photos by itself only now and then.
     const writing = !!report?.now && Date.now() - report.now.since < LONGEST_CAPTION;
     if (writing) this.#calls = this.#away = 0;
-    else if (report && (waiting > 0 || (library.counts?.waiting ?? 0) > (report.given_up_total ?? 0))) {
+    else if (report && (waiting > 0 || (library.counts?.waiting ?? 0) > (report.given_up_without ?? report.given_up_total ?? 0))) {
       if (!report.away) this.#away = 0;
       else if (this.#away++ % AWAY === 0) controller.captions.refresh();
       const every = this.#calls < CALLS * 10 ? 10 : report.away ? AWAY : SELDOM;
       if (this.#calls++ % every === 0) captions.wake(false);
     }
-    const looks = report ? [report.at, report.written, report.away, report.refused, report.no_server, report.server_unread, report.now?.sha256, report.now?.text.length, report.given_up_total, report.retrying].join() : '';
+    const looks = report ? [report.at, report.written, report.away, report.refused, report.no_server, report.server_unread, report.now?.sha256, report.now?.text.length, report.given_up_total, report.given_up_without, report.retrying].join() : '';
     if (looks === this.#looked && !changed) return false;
     this.#looked = looks;
     return true;

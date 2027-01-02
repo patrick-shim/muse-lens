@@ -13,6 +13,7 @@ photo from `/api/v1/photos/{id}/file`, claims it for a model and says at the end
 it. The types are `muselens_core::contracts::captions`. Check the bytes against the offered
 identity before a model sees them, and ask for no person check when `person_checked` is set.
 `request` is the number of the owner's request for a caption, so a new one is worth another try.
+`captioned` is set for a photo that has a caption and waits for another one.
 A claim ends after six minutes, or with `finish`, whatever that says. No call needs an
 idempotency key: a claim that was lost runs out, and `finish` may be said again. `503` means that
 the server gives out no photos now, before it is updated or while its archive is away. Nothing
@@ -376,7 +377,7 @@ All routes except enrollment, `/api/v1/connections` and `/api/v1/server-key` req
 | `PUT` | `/api/v1/computers/own/state` | Repeatable | How the work stands at the computer that asks (`stands`), in the `words` of its own screen, and what it `takes` just now: `pause`, `resume` or `update`. `work` is what it has in hand, with the `post` of `posts` that its own screen shows. The other screens show the same, and what the server recorded only without it. Told three times a minute and when it changes, and forgotten after a minute. The answer may have an `order`. It comes again until the app told its end in `ended`, so the app does each `id` once. Only for a server whose `can` has `say_state`. |
 | `POST` | `/api/v1/computers/{id}/order` | Yes | Ask another computer for one of the things that it takes, as if somebody pressed it there. No limit and no rest is passed over by it. The answer tells only that it was given on: `ordered` of the list says what became of it, and after 90 seconds without an answer it is `unheard` and not done any more. `409` `computer_away` when nothing was heard of it, `order_not_now` when it does not take it. Kept in memory only. Only with `order_computer` in `can`. |
 | `GET` | `/api/v1/captions` | No | How many photos of the library still get a caption, and how many were written today. |
-| `GET` | `/api/v1/captions/waiting?before=N` | No | Up to 32 photos that still get a caption, newest first, with numbers below `before`. An empty page is the end. |
+| `GET` | `/api/v1/captions/waiting?before=N` | No | Up to 32 photos that still get a caption, newest first, with numbers below `before`. An empty page is the end. With `asked=true` only those that the owner asked for. A computer does these before all others, and asks for them again between two photos. |
 | `POST` | `/api/v1/photos/{id}/caption/claim` | Yes | Claim such a photo for a model, for six minutes. `ticket` is null when another computer has it. |
 | `POST` | `/api/v1/photos/{id}/caption/finish` | Yes | Say what became of the claim: a caption, nobody in the photo, or a reason. The same answer comes when it is said again. |
 | `GET` | `/api/v1/photo-choice` | No | Whether photos with an uncertain person are saved too, and from which score. |

@@ -150,12 +150,14 @@ pub trait MaintenanceDesk: Send + Sync {
 /// The photos that wait for a caption, for the computers that write one.
 #[async_trait]
 pub trait CaptionWork: Send + Sync {
-    /// Photos of `archive` with numbers below `before`, newest first.
+    /// Photos of `archive` with numbers below `before`, newest first. `asked`: only
+    /// those that the owner asked for.
     async fn waiting(
         &self,
         computer: Uuid,
         archive: Uuid,
         before: i64,
+        asked: bool,
     ) -> Result<Vec<CaptionOffer>>;
     /// The ticket of the claim, or `None` when another computer has the photo or it gets no
     /// caption any more.

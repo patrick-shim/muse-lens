@@ -646,6 +646,10 @@
         "cancelled",
         "post_failure_ceiling",
         "incomplete_work",
+        "busy",
+        "pace_wait",
+        "update",
+        "server_too_old",
         "unknown"
       ],
       "decision": [

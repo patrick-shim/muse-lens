@@ -489,7 +489,9 @@ impl Cleanup for CleanupRepository {
                WHERE s.archive_uuid IS NOT NULL AND o.file_id=l.file_id AND o.state IN ('retained','conflicting')) AS only_here,
               -- The photo that `reopened/candidates.sql` calls missing, in short.
               EXISTS(SELECT FROM library.post_photos a JOIN library.posts o ON o.id=a.post_id JOIN library.photo_presence here ON here.file_id=a.file_id
-               WHERE a.file_id=l.file_id AND a.kind='photo' AND a.status='saved' AND o.skip_reason IS NULL AND here.shown_file_id IS NULL
+               WHERE a.file_id=l.file_id AND a.kind='photo' AND a.status<>'filtered' AND o.skip_reason IS NULL AND here.shown_file_id IS NULL
+                AND (a.status='saved' OR NOT EXISTS(SELECT FROM library.processing_tasks u WHERE u.kind='upload' AND u.asset_id=a.id
+                 AND u.state IN ('staged','processing','publishing')))
                 AND NOT EXISTS(SELECT FROM library.events e WHERE e.event_type='corrected_slide' AND e.asset_id=a.id)) AS comes_back
              FROM library.photo_locations l JOIN library.storage_roots r ON r.location_key=l.storage_location_key
              JOIN library.photos m ON m.id=l.file_id

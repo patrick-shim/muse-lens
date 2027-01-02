@@ -120,6 +120,8 @@ export type CaptionReport = {
   /** Photos that it can write no caption for, the latest first, and how many there are. */
   given_up?: GivenUp[];
   given_up_total?: number;
+  /** Those of them that have no caption at all. An earlier program does not tell them apart. */
+  given_up_without?: number;
   /** The owner wants photos to be tried again, and it has not begun with them yet. */
   retrying?: boolean;
 };

@@ -4,6 +4,8 @@
 import { appendFileSync, chmodSync, closeSync, mkdirSync, openSync, readSync, renameSync, rmSync, statSync, truncateSync } from 'node:fs';
 import { join } from 'node:path';
 import type { HostState } from '../../host/base/types';
+import { SITUATIONS } from '../../../../../ui/src/words/situations';
+import type { Situation } from '../../../../../ui/src/words/words';
 import type { AppView } from '../../shared/view';
 
 /** The same bounds as the log of the server: crates/logs/src/files.rs. */
@@ -125,6 +127,9 @@ export class Log {
   }
 }
 
+/** What a run does by itself, or as its owner wants it. A warning is for what somebody may have to look at. */
+const calm = (situation: Situation | undefined) => situation === undefined || situation === 'pace' || SITUATIONS[situation].tone === 'ok';
+
 const LEVELS = { info: 'INFO', warning: 'WARN', error: 'ERROR' } as const;
 
 /** Writes what the engine and the native host tell, each line once, and how a run ended. */
@@ -142,7 +147,8 @@ export function hostInto(log: Log) {
     }
     if (!['idle', 'starting', 'working', 'stopping'].includes(run.phase) && ended !== `${run.phase} ${run.message}`) {
       ended = `${run.phase} ${run.message}`;
-      log.write(run.phase === 'completed' ? 'INFO' : 'WARN', { code: 'run_ended', trace_id: log.job, phase: run.phase, situation: run.situation, misfit: run.misfit, message: run.message });
+      const wanted = run.phase === 'completed' || (run.situation ? calm(run.situation) : run.phase === 'paused');
+      log.write(wanted ? 'INFO' : 'WARN', { code: 'run_ended', trace_id: log.job, phase: run.phase, situation: run.situation, misfit: run.misfit, message: run.message });
     }
   };
 }
@@ -179,8 +185,8 @@ export function runInto(log: Log) {
     before = now;
     const changed = `${run.state} ${run.situation} ${fields.connection_problem}` !== state;
     state = `${run.state} ${run.situation} ${fields.connection_problem}`;
-    const calm = !changed || (run.state !== 'needs_you' && !fields.connection_problem && !run.situation);
-    log.write(calm ? 'INFO' : 'WARN', {
+    const plain = !changed || (run.state !== 'needs_you' && !fields.connection_problem && calm(run.situation));
+    log.write(plain ? 'INFO' : 'WARN', {
       code: changed ? 'run_changed' : 'run_progress',
       trace_id: log.job,
       ...fields,

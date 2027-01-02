@@ -502,6 +502,35 @@ async fn the_owner_decides_which_caption_counts() {
     assert_eq!(off.request, None);
     let off = done(gallery.call_off_caption(id).await.unwrap());
     assert_eq!(off.request, None);
+    // A computer that went away in the middle writes no more, and the request can be called off.
+    done(gallery.ask_caption(id, "owner").await.unwrap());
+    let computer: uuid::Uuid = sqlx::query_scalar(
+        "INSERT INTO library.clients(id,kind,name,os_name,protocol_version,enabled,created_at)
+         VALUES(gen_random_uuid(),'desktop','writes','macos',1,true,clock_timestamp()) RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    for (since, request) in [
+        ("1 minute", CaptionRequest::Writing),
+        ("-1 minute", CaptionRequest::Waiting),
+    ] {
+        sqlx::query(
+            "UPDATE library.processing_tasks SET state='leased',attempt=gen_random_uuid(),client_id=$3,provider='ollama',model='m',
+              prompt_revision='r',lease_expires_at=clock_timestamp()+$2::interval
+              WHERE file_id=$1 AND kind='caption' AND state IN ('waiting','leased')",
+        )
+        .bind(id)
+        .bind(since)
+        .bind(computer)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let shown = gallery.photo(id).await.unwrap().unwrap();
+        assert_eq!(shown.request, Some(request));
+    }
+    let off = done(gallery.call_off_caption(id).await.unwrap());
+    assert_eq!(off.request, None);
     let first = model_writes(&pool, id, "of the model").await;
     let open = gallery.photo(id).await.unwrap().unwrap();
     assert_eq!(open.caption.unwrap().id, mine.id);
