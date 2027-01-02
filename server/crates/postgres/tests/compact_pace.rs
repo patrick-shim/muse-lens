@@ -3,8 +3,8 @@ use muselens_core::{
     base::hours::{BY_DAY, Hours, Window},
     collection::pace::{Limited, Speed},
     contracts::web::{
-        CountChange, DevelopingChange, FreeChange, HoursChange, SlowdownChange, SpeedChange,
-        SpeedState,
+        BeginChange, BeginsLater, CountChange, DevelopingChange, FreeChange, HoursChange,
+        SlowdownChange, SpeedChange, SpeedState,
     },
     services::web_views::LibraryOverview,
 };
@@ -561,6 +561,8 @@ async fn computers_share_one_pace() {
     forget(&owner).await;
     at_night(&pool, &clock).await;
     forget(&owner).await;
+    begins_at_once(&pool, &owner, &clock, computers).await;
+    forget(&owner).await;
     clock.ends().await;
     pool.close().await;
 }
@@ -591,7 +593,14 @@ async fn after_fifty(pool: &PgPool, clock: &Clock<'_>) {
         let wait = asks(mac, wants).await.wait.unwrap();
         assert_eq!((wait.reason, &wait.until), (WaitReason::Rest, &until));
     }
-    let told = library.speed(Some(mac)).await.unwrap();
+    // To begin the day at once takes nothing of it away.
+    let begin = SpeedChange {
+        begin_now: Some(BeginChange::Here),
+        ..SpeedChange::default()
+    };
+    let told = library.change_speed(&begin, "fixture", Some(mac)).await;
+    let told = told.unwrap();
+    assert!(!asks(mac, "action").await.granted);
     assert_eq!((&told.posts_from, told.posts_limit), (&until, None));
     let waiting = waiting_computers(pool).await.unwrap();
     let (_, (wait, _)) = waiting.iter().find(|(id, _)| *id == mac).unwrap();
@@ -617,7 +626,7 @@ async fn at_night(pool: &PgPool, clock: &Clock<'_>) {
         // As a server of before wrote them, which reads the new ones too.
         Some(json!({"on":false,"windows":[{"from":600,"to":780},{"from":1020,"to":1320}]})),
         Some(
-            json!({"on":true,"windows":[{"from":480,"to":600},{"from":780,"to":900},
+            json!({"on":true,"windows":[{"from":420,"to":600},{"from":780,"to":900},
             {"from":1080,"to":1440}],"free_until":4_000_000_000_i64,"day_free_until":null}),
         ),
     ] {
@@ -626,11 +635,11 @@ async fn at_night(pool: &PgPool, clock: &Clock<'_>) {
             .execute(pool)
             .await
             .unwrap();
-        for (hour, minute) in [(22, 0), (23, 59), (0, 0), (8, 58)] {
+        for (hour, minute) in [(22, 0), (23, 59), (0, 0), (7, 58)] {
             let now = clock.goes_on_until(hour, minute).await;
             let all = library.speed(None).await.unwrap().hours.opens_at.unwrap();
-            let nine = Hours::off().by_day().opens(now);
-            assert_eq!(all.utc().timestamp(), nine);
+            let first = Hours::off().by_day().opens(now);
+            assert_eq!(all.utc().timestamp(), first);
             for computer in computers {
                 // A server that was started anew says the same.
                 let begins = Hours::off().of(computer).opens(now);
@@ -678,12 +687,102 @@ async fn at_night(pool: &PgPool, clock: &Clock<'_>) {
     let list = ask(login, "list");
     let answer = pace().ask(mac, Uuid::new_v4(), &list).await.unwrap();
     assert!(!answer.granted);
-    for (hour, granted) in [(8, false), (11, true), (21, true)] {
+    for (hour, granted) in [(7, false), (10, true), (21, true)] {
         clock.goes_on_until(hour, 1).await;
         for computer in computers {
             let answer = pace().ask(computer, Uuid::new_v4(), &list).await.unwrap();
             assert_eq!(answer.granted, granted);
         }
+    }
+}
+
+/// The owner lets one computer begin its day, which the others do at their own time.
+async fn begins_at_once(pool: &PgPool, owner: &PgPool, clock: &Clock<'_>, computers: [Uuid; 3]) {
+    let library = || LibraryRepository::new(pool.clone());
+    let list = ask("71000000040", "list");
+    let granted = async |computer| {
+        let pace = PaceRepository::new(pool.clone(), KEY.to_vec()).unwrap();
+        let answer = pace.ask(computer, Uuid::new_v4(), &list).await.unwrap();
+        answer.granted
+    };
+    let begin = async |which, asking| {
+        let change = SpeedChange {
+            begin_now: Some(which),
+            ..SpeedChange::default()
+        };
+        library().change_speed(&change, "fixture", asking).await
+    };
+    let off = SpeedChange {
+        hours: Some(HoursChange {
+            on: false,
+            windows: None,
+        }),
+        free: Some(FreeChange::End),
+        ..SpeedChange::default()
+    };
+    library().change_speed(&off, "fixture", None).await.unwrap();
+    for (computer, name) in computers.into_iter().zip(["One", "Two", "Three"]) {
+        sqlx::query(
+            "INSERT INTO library.clients(id,kind,name,os_name,protocol_version,enabled,created_at,last_seen_at)
+             VALUES($1,'desktop',$2,'macos',1,true,clock_timestamp(),clock_timestamp())",
+        )
+        .bind(computer)
+        .bind(name)
+        .execute(owner)
+        .await
+        .unwrap();
+    }
+    // At night nobody begins.
+    clock.goes_on_until(7, 58).await;
+    let [mac, pc, _] = computers;
+    for which in [BeginChange::Here, BeginChange::Computer(mac)] {
+        let told = begin(which, Some(mac)).await.unwrap().hours;
+        assert!(told.opens_at.is_some() && !told.can_begin);
+    }
+    assert!(begin(BeginChange::Here, None).await.is_err());
+    let now = clock.goes_on_until(8, 1).await;
+    let own = |computer| Hours::off().of(computer).opens(now);
+    let later = || async { library().speed(None).await.unwrap().hours.begin_later };
+    let mut waiting: Vec<_> = computers
+        .into_iter()
+        .filter(|one| own(*one) > now)
+        .collect();
+    // Two may have begun at once by themselves. Then a later day says it.
+    if waiting.len() < 2 {
+        return Box::pin(begins_at_once(
+            pool,
+            owner,
+            clock,
+            [0; 3].map(|_| Uuid::new_v4()),
+        ))
+        .await;
+    }
+    let ours = |mut told: Vec<BeginsLater>| {
+        told.retain(|one| computers.contains(&one.computer));
+        told
+    };
+    let told = ours(later().await);
+    assert_eq!(told.len(), waiting.len());
+    for one in &told {
+        assert!(!one.name.is_empty());
+        assert_eq!(one.opens_at.utc().timestamp(), own(one.computer));
+    }
+    let (first, second) = (waiting.remove(0), waiting.remove(0));
+    assert!(library().speed(Some(first)).await.unwrap().hours.can_begin);
+    for _ in 0..2 {
+        let told = begin(BeginChange::Here, Some(first)).await.unwrap().hours;
+        assert_eq!((told.opens_at, told.can_begin), (None, false));
+        assert!(granted(first).await && !granted(second).await);
+    }
+    assert_eq!(ours(later().await).len(), told.len() - 1);
+    // From the page of the server, for another one.
+    begin(BeginChange::Computer(second), None).await.unwrap();
+    assert!(granted(first).await && granted(second).await);
+    // Only on this day.
+    let now = clock.goes_on_until(8, 0).await;
+    for computer in [mac, pc] {
+        let began = Hours::off().of(computer).opens(now) == now;
+        assert_eq!(granted(computer).await, began);
     }
 }
 

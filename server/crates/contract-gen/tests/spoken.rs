@@ -24,6 +24,11 @@ const AGREED: &[(&str, &str)] = &[
         "SpeedChange.developing: new",
         "No app sends it, only the screen and the command of the server itself.",
     ),
+    (
+        "SpeedChange.begin_now: new",
+        "An app offers it only while the server told `hours.can_begin`, which none up to 0.01.10 does. \
+         A server of before refuses it and changes nothing.",
+    ),
 ];
 
 /// What was spoken when this number was new.

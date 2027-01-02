@@ -5,6 +5,7 @@ use super::zone::{Zone, here};
 use crate::{Error, Result};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use uuid::Uuid;
 
 const DAY: i64 = 86_400;
@@ -12,7 +13,7 @@ const MOST_WINDOWS: usize = 6;
 /// The owner's choice, which nothing sets aside: no developer mode, no timetable that is off and no
 /// hour without a rest.
 pub const BY_DAY: Window = Window {
-    from: 9 * 60,
+    from: 8 * 60,
     to: 22 * 60,
 };
 /// Each computer begins its day within so many minutes of that, so that they do not all begin at once.
@@ -57,6 +58,10 @@ pub struct Hours {
     /// earlier server does not know it and keeps the limit.
     #[serde(default)]
     pub day_free_until: Option<i64>,
+    /// The second at which the owner let a computer begin its day at once. It counts on that day
+    /// only. An earlier server does not know it, and the computer begins at its own time.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub early: BTreeMap<Uuid, i64>,
     /// Keeps them to the day. The server always does, see [`Hours::by_day`] and [`Hours::of`].
     #[serde(skip)]
     pub day: Option<Day>,
@@ -72,6 +77,7 @@ impl Default for Hours {
             windows: vec![BY_DAY],
             free_until: None,
             day_free_until: None,
+            early: BTreeMap::new(),
             day: None,
             zone: here(),
         }
@@ -138,13 +144,36 @@ impl Hours {
         };
         if let (Day::Of(computer), Some(last)) = (day, windows.last()) {
             let latest = last.from.max(last.to - LEFT);
-            let begins = (BY_DAY.from + begins_after(computer, midnight)).min(latest);
+            let own = (BY_DAY.from + begins_after(computer, midnight)).min(latest);
+            let begins = (self.begun_early(computer, midnight)).map_or(own, |early| own.min(early));
             windows.retain(|w| w.to > begins);
             for window in &mut windows {
                 window.from = window.from.max(begins);
             }
         }
         windows
+    }
+    /// The minute of the day that begins with this midnight at which the owner let it begin.
+    fn begun_early(&self, computer: Uuid, midnight: i64) -> Option<i64> {
+        let wall = self.zone.wall(*self.early.get(&computer)?);
+        (wall - wall.rem_euclid(DAY) == midnight).then(|| wall.rem_euclid(DAY) / 60)
+    }
+    /// The same after the owner let this computer begin its day now. Nothing else is set aside by
+    /// it: where it still rests then, as at night or outside of chosen hours, nothing changes.
+    pub fn begun_now(&self, computer: Uuid, now: i64) -> Option<Self> {
+        let waits = |hours: &Self| hours.clone().of(computer).opens(now) > now;
+        let mut hours = self.clone();
+        let today = hours.midnight(now);
+        (hours.early).retain(|_, at| self.midnight(*at) == today);
+        hours.early.insert(computer, now);
+        (waits(self) && !waits(&hours)).then_some(hours)
+    }
+    /// Whether the computer whose hours these are waits for nothing but its own beginning.
+    pub fn can_begin(&self, now: i64) -> bool {
+        match self.day {
+            Some(Day::Of(computer)) => self.begun_now(computer, now).is_some(),
+            _ => false,
+        }
     }
     /// What counts of a choice of any screen or command, also one from before the night was closed.
     /// A server of before, if the owner goes back to it, finds the same and keeps to the day, too.
@@ -351,12 +380,12 @@ mod tests {
         ] {
             let hours = hours.by_day();
             for (now, opens) in [
-                (at(0, 0), at(9, 0)),
-                (at(8, 59), at(9, 0)),
-                (at(9, 0), at(9, 0)),
+                (at(0, 0), at(8, 0)),
+                (at(7, 59), at(8, 0)),
+                (at(8, 0), at(8, 0)),
                 (at(21, 59), at(21, 59)),
-                (at(22, 0), at(33, 0)),
-                (at(23, 59), at(33, 0)),
+                (at(22, 0), at(32, 0)),
+                (at(23, 59), at(32, 0)),
             ] {
                 assert_eq!(hours.opens(now), opens, "{hours:?}");
             }
@@ -365,22 +394,22 @@ mod tests {
     #[test]
     fn the_hours_of_before_go_on_without_their_part_of_the_night() {
         let hours = Hours {
-            windows: vec![window(8, 10), window(13, 15), window(18, 24)],
+            windows: vec![window(7, 10), window(13, 15), window(18, 24)],
             ..Hours::default()
         }
         .by_day();
         for (now, opens) in [
-            (at(8, 0), at(9, 0)),
+            (at(7, 0), at(8, 0)),
             (at(9, 30), at(9, 30)),
             (at(10, 0), at(13, 0)),
             (at(21, 59), at(21, 59)),
-            (at(22, 0), at(33, 0)),
+            (at(22, 0), at(32, 0)),
         ] {
             assert_eq!(hours.opens(now), opens);
         }
         assert_eq!(
             hours.by_daylight(),
-            [window(9, 10), window(13, 15), window(18, 22)]
+            [window(8, 10), window(13, 15), window(18, 22)]
         );
     }
     #[test]
@@ -392,7 +421,7 @@ mod tests {
                 let midnight = at(24 * day, 0);
                 let opens = hours.opens(midnight);
                 let begins = (opens - midnight) / 60;
-                assert!((9 * 60..=11 * 60).contains(&begins), "{begins}");
+                assert!((8 * 60..=10 * 60).contains(&begins), "{begins}");
                 // It is the same whenever it is asked for, also after a new start of the server.
                 assert_eq!(hours.opens(opens - 1), opens);
                 assert_eq!(hours.opens(opens), opens);
@@ -401,21 +430,21 @@ mod tests {
             }
         }
         assert!(begun.len() > 60, "{}", begun.len());
-        assert!(begun.iter().any(|at| *at < 9 * 60 + 15));
-        assert!(begun.iter().any(|at| *at > 10 * 60 + 45));
+        assert!(begun.iter().any(|at| *at < 8 * 60 + 15));
+        assert!(begun.iter().any(|at| *at > 9 * 60 + 45));
     }
     #[test]
     fn a_late_beginning_leaves_something_of_every_day() {
         for computer in (1..=20).map(Uuid::from_u128) {
             let hours = Hours {
-                windows: vec![window(9, 10)],
+                windows: vec![window(8, 9)],
                 ..Hours::default()
             }
             .of(computer);
-            assert_eq!(hours.opens(at(0, 0)), at(9, 0));
+            assert_eq!(hours.opens(at(0, 0)), at(8, 0));
             let hours = split().of(computer);
             let opens = hours.opens(at(0, 0));
-            assert!((at(10, 0)..=at(11, 0)).contains(&opens));
+            assert_eq!(opens, at(10, 0));
             assert_eq!(hours.opens(at(13, 0)), at(17, 0));
         }
     }
@@ -431,10 +460,10 @@ mod tests {
             ..Hours::off()
         };
         for (closes, opens) in [
-            ("2026-07-01T22:00:00+02:00", "2026-07-02T09:00:00+02:00"),
+            ("2026-07-01T22:00:00+02:00", "2026-07-02T08:00:00+02:00"),
             // The night is an hour shorter, and in autumn an hour longer.
-            ("2026-03-28T22:00:00+01:00", "2026-03-29T09:00:00+02:00"),
-            ("2026-10-24T22:00:00+02:00", "2026-10-25T09:00:00+01:00"),
+            ("2026-03-28T22:00:00+01:00", "2026-03-29T08:00:00+02:00"),
+            ("2026-10-24T22:00:00+02:00", "2026-10-25T08:00:00+01:00"),
         ] {
             let (closes, opens) = (at(closes), at(opens));
             let any = hours.clone().by_day();
@@ -456,7 +485,7 @@ mod tests {
         // Nothing of the day is stored, so that a server of before reads it.
         assert_eq!(
             stored,
-            serde_json::json!({"on":true,"windows":[{"from":540,"to":1320}],
+            serde_json::json!({"on":true,"windows":[{"from":480,"to":1320}],
                 "free_until":null,"day_free_until":null})
         );
         let again: Hours = serde_json::from_value(stored).unwrap();
@@ -470,7 +499,77 @@ mod tests {
         }
         // So these are not to change with a version: a day that has begun would close again.
         let begins = [0, 1, 2].map(|day| (hours.opens(at(24 * day, 0)) - at(24 * day, 0)) / 60);
-        assert_eq!(begins, [547, 583, 611]);
+        assert_eq!(begins, [487, 523, 551]);
+    }
+    #[test]
+    fn the_owner_lets_one_computer_begin_at_once_on_that_day_only() {
+        let (computer, other) = (Uuid::from_u128(7), Uuid::from_u128(8));
+        let hours = Hours::default();
+        let own = |hours: &Hours, now| hours.clone().of(computer).opens(now);
+        // On the third day it begins at 09:11 by itself.
+        let (day, begins) = (48, at(48, 551));
+        assert_eq!(own(&hours, at(day, 0)), begins);
+        for now in [
+            at(day, 0),
+            at(day, 479),
+            begins,
+            at(day, 1_319),
+            at(day, 1_320),
+        ] {
+            assert_eq!(hours.begun_now(computer, now), None, "{now}");
+        }
+        for now in [at(day, 480), at(day, 500) + 31, begins - 1] {
+            assert!(hours.clone().of(computer).can_begin(now));
+            assert!(!hours.clone().by_day().can_begin(now));
+            let begun = hours.begun_now(computer, now).unwrap();
+            assert_eq!(own(&begun, now), now);
+            assert_eq!(own(&begun, at(day, 1_319)), at(day, 1_319));
+            assert!(!begun.clone().of(computer).can_begin(now));
+            assert_eq!(begun.begun_now(computer, now + 1), None);
+            // The night, the next day and the other computers stay as they are.
+            let night = at(day, 1_320);
+            assert_eq!(own(&begun, night), own(&hours, night));
+            assert_eq!(own(&begun, at(day, 0) - 7_200), now - now.rem_euclid(60));
+            let others = |hours: &Hours| hours.clone().of(other).opens(at(day, 0));
+            assert_eq!(others(&begun), others(&hours));
+            // It is kept over a new start, and is gone with the next day's.
+            let stored = serde_json::to_value(&begun).unwrap();
+            assert_eq!(serde_json::from_value::<Hours>(stored).unwrap(), begun);
+            let next = begun.begun_now(other, at(day + 24, 480)).unwrap();
+            assert_eq!(next.early.len(), 1);
+        }
+    }
+    #[test]
+    fn a_beginning_at_once_leaves_chosen_hours_and_shares_the_day_anew() {
+        let computer = Uuid::from_u128(7);
+        let chosen = |windows| Hours {
+            windows,
+            ..Hours::default()
+        };
+        // It waits for the chosen hours, not for itself.
+        let late = chosen(vec![window(13, 18)]);
+        assert_eq!(late.begun_now(computer, at(48, 600)), None);
+        let split = chosen(vec![window(9, 13), window(17, 22)]);
+        assert_eq!(split.begun_now(computer, at(48, 530)), None);
+        assert_eq!(split.begun_now(computer, at(48, 900)), None);
+        let begun = split.begun_now(computer, at(48, 545)).unwrap().of(computer);
+        assert_eq!(begun.opens(at(48, 545)), at(48, 545));
+        assert_eq!(begun.reopens(at(48, 545)), Some(at(48, 1_020)));
+        assert_eq!(
+            begun.share(at(48, 545), 500),
+            Some((at(48, 0), at(48, 780), 225))
+        );
+        // By the clock on the wall, also on the day on which it is set.
+        let zone = Zone::named("Europe/Berlin").unwrap();
+        let hours = Hours {
+            zone,
+            ..Hours::default()
+        };
+        let now = chrono::DateTime::parse_from_rfc3339("2026-03-29T08:00:00+02:00");
+        let now = now.unwrap().timestamp();
+        assert_eq!(hours.begun_now(computer, now - 1), None);
+        let begun = hours.begun_now(computer, now).unwrap().of(computer);
+        assert_eq!(begun.opens(now), now);
     }
     #[test]
     fn hours_that_were_set_aside_count_again_from_then_on() {
@@ -487,7 +586,7 @@ mod tests {
             free_until: Some(at(12, 0)),
             ..hours
         };
-        assert_eq!(hours.opens(at(8, 0)), at(9, 0));
+        assert_eq!(hours.opens(at(7, 0)), at(8, 0));
         assert_eq!(hours.opens(at(12, 0)), at(17, 0));
     }
     #[test]
@@ -508,15 +607,15 @@ mod tests {
         assert_eq!(kept(true, &[(0, 24)]), [BY_DAY]);
         assert_eq!(kept(true, &[(0, 2), (22, 24)]), [BY_DAY]);
         assert_eq!(
-            kept(true, &[(8, 10), (13, 15), (18, 24)]),
-            [window(9, 10), window(13, 15), window(18, 22)]
+            kept(true, &[(7, 10), (13, 15), (18, 24)]),
+            [window(8, 10), window(13, 15), window(18, 22)]
         );
     }
     #[test]
     fn hours_are_chosen_by_day_only() {
         for (from, to, fits) in [
-            (9, 22, true),
-            (8, 10, false),
+            (8, 22, true),
+            (7, 10, false),
             (21, 23, false),
             (0, 24, false),
         ] {

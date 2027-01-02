@@ -16,7 +16,7 @@ import {
 } from '../../../../../ui/src';
 import { collecting, offered, opening, type Line, type ScreenFact, type ScreenNotice } from '../../shared/collecting';
 import { besideEachOther } from '../../shared/computers';
-import { mainAction } from '../../shared/presentation';
+import { beginTitle, mainAction } from '../../shared/presentation';
 import type { AppView, EngineView, Run } from '../../shared/view';
 import { BrowserSlot } from './BrowserSlot';
 import { photoOnPage } from './browser-slot';
@@ -39,7 +39,7 @@ export function Collect({ view, go }: { view: AppView; go: Go }) {
   const { photos } = engine;
   const [open, setOpen] = useState<string>();
   const now = useNow(1000, run.state === 'working' || run.until !== undefined);
-  const { who, everyone, face, nothing, signIn, pause, way, writing, title, lead, notices, canStop, canSkip, rest, bar, ribbon, facts, page, pageDoing } = collecting(view, now);
+  const { who, everyone, face, nothing, signIn, pause, way, writing, title, lead, notices, canStop, canSkip, canBegin, rest, bar, ribbon, facts, page, pageDoing } = collecting(view, now);
   const main = mainAction(view);
   // While it goes on, news stands below the ribbon: what is looked at above it stays where it is.
   const under = !!way && !rest && run.state !== 'needs_you';
@@ -74,6 +74,11 @@ export function Collect({ view, go }: { view: AppView; go: Go }) {
         {canSkip && (
           <Button icon="play" disabled={view.speed?.busy ?? false} title={say('Collect without rest only until the next collecting hours begin. The amount for a day stays the same.')} onClick={() => ask({ type: 'free', until: 'once' })}>
             {say('Collect now, just this once')}
+          </Button>
+        )}
+        {canBegin && (
+          <Button icon="play" disabled={view.speed?.busy ?? false} title={beginTitle()} onClick={() => ask({ type: 'begin-now' })}>
+            {say('Start now')}
           </Button>
         )}
         {main && (

@@ -15,6 +15,8 @@ pub(super) fn split_hours() -> Hours {
     };
     hours.by_day()
 }
+/// Eight o'clock on the first of 1970 there, before any computer begins.
+pub(super) const MORNING: i64 = -3_600;
 /// The whole day, as the computer that asks begins it.
 pub(super) fn hours_of(computer: Option<Uuid>) -> Hours {
     match computer {
@@ -156,10 +158,11 @@ async fn a_connected_app_reads_and_chooses_the_speed() {
     let (status, answer) = from_app(&router, "GET", path, true, "").await;
     assert_eq!((status, &answer["speed"]), (200, &json!("normal")));
     // The app is told when its own computer begins its day.
-    let own = hours_of(Some(COMPUTER)).opens(0);
-    assert!((1..=7_200).contains(&own));
+    let own = hours_of(Some(COMPUTER)).opens(MORNING);
+    assert!((MORNING + 1..=3_600).contains(&own));
     let own = Timestamp::from(chrono::DateTime::from_timestamp(own, 0).unwrap());
     assert_eq!(answer["hours"]["opens_at"], json!(own));
+    assert_eq!(answer["hours"]["can_begin"], json!(true));
     let offers: Vec<_> = answer["offers"].as_array().unwrap().iter().collect();
     assert_eq!(offers.len(), 3);
     assert_eq!(
@@ -208,15 +211,15 @@ async fn a_connected_app_reads_and_chooses_the_speed() {
     let (_, answer) = from_app(&router, "PUT", path, true, hours).await;
     assert_eq!(
         answer["hours"],
-        json!({"zone":"Asia/Seoul","on":true,"windows":[{"from":540,"to":1320}]})
+        json!({"zone":"Asia/Seoul","on":true,"windows":[{"from":480,"to":1320}]})
     );
     // What of a choice lies at night is left out.
     let hours =
-        r#"{"hours":{"on":true,"windows":[{"from":480,"to":600},{"from":1080,"to":1440}]}}"#;
+        r#"{"hours":{"on":true,"windows":[{"from":420,"to":600},{"from":1080,"to":1440}]}}"#;
     let (_, answer) = from_app(&router, "PUT", path, true, hours).await;
     assert_eq!(
         answer["hours"]["windows"],
-        json!([{"from":540,"to":600},{"from":1080,"to":1320}])
+        json!([{"from":480,"to":600},{"from":1080,"to":1320}])
     );
 }
 

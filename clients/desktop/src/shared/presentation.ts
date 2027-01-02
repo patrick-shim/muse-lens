@@ -8,7 +8,7 @@ import { CLIENT_BUILD, PRODUCT_NAME, CLIENT_VERSION } from './release';
 import type { AppView, Choice, Command, RefusalView, Run } from './view';
 import { say } from './words/say';
 
-export { SPEEDS, byDay, canSkipRest, closesBefore, developingNote, hoursNote, writtenTime, speedNote } from '../../../../ui/src/words/pace-words';
+export { SPEEDS, beginTitle, byDay, canAskToBegin, canSkipRest, isNight, closesBefore, developingNote, hoursNote, writtenTime, speedNote } from '../../../../ui/src/words/pace-words';
 export { PHOTO_CHOICES };
 
 /** Why a wait with a known end waits, in brackets behind that time. */
@@ -194,6 +194,9 @@ export function collectedNow({ engine: { choices, chosen: own, drawn, selected }
 /** Work goes on here, or rests. Another profile is then asked about first. */
 export const holding = ({ state }: AppView['run']) => state === 'working' || state === 'waiting';
 
+/** Nothing goes on, and only the owner's press begins it. */
+export const standsStill = ({ state }: AppView['run']) => state === 'paused' || state === 'idle' || state === 'done';
+
 /** What taking up another profile does with the present work. */
 export const changing = ({ until }: AppView['run']) =>
   say('The current work is kept as it is and can continue later.{rest}', { rest: until === undefined ? '' : say(' All computers share the rest, so the new profile is collected after it, too.') });
@@ -206,7 +209,7 @@ export function worries(health: AppView['health']) {
 }
 
 /** The change of a limit or an hour as the app's own requests. */
-export function paceCommands({ speed, hours, free, day, count: counted }: SpeedChange): Command[] {
+export function paceCommands({ speed, hours, free, day, count: counted, begin_now: begin }: SpeedChange): Command[] {
   const time = (until: string) => Date.parse(until);
   return [
     ...(speed ? [{ type: 'speed', speed } as const] : []),
@@ -214,5 +217,6 @@ export function paceCommands({ speed, hours, free, day, count: counted }: SpeedC
     ...(free ? [{ type: 'free', until: typeof free === 'string' ? free : time(free.until) } as const] : []),
     ...(day ? [{ type: 'day-limit', until: typeof day === 'string' ? day : time(day.until) } as const] : []),
     ...(counted ? [{ type: 'count-anew' } as const] : []),
+    ...(begin ? [{ type: 'begin-now' } as const] : []),
   ];
 }

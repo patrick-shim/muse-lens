@@ -24,7 +24,7 @@ bash tests/soak/mixed.sh --server 203 --app 202            # before putting one 
 ```
 
 The run does not depend on the time at which it is started. From 0.01.03 on the server collects only
-from 09:00 to 22:00 by the clock of its own zone (`MUSELENS_TIME_ZONE`), so the test gives its server
+from 08:00 to 22:00 by the clock of its own zone (`MUSELENS_TIME_ZONE`), so the test gives its server
 a zone of a fixed offset in which it is about noon (`world/zone.mjs`, tried in
 `scripts/soak-zone.test.mjs`). A scenario reads the hours with `server.minute()` and not with the clock
 of this computer. Between two scenarios, once it is evening for the server, `server.noon()` puts a

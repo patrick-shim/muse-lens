@@ -55,6 +55,7 @@ export function changesLibrary(command: Command, back: AppView['undo'] | string,
     case 'count-anew':
     case 'hours':
     case 'free':
+    case 'begin-now':
       return changesPace(command, back, parts);
     default:
       return undefined;

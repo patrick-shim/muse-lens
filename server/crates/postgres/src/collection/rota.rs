@@ -30,7 +30,7 @@ const BEGUN: &str = include_str!("../../sql/compact/rota/begun.sql");
 const ENDED: &str = include_str!("../../sql/compact/rota/ended.sql");
 const OPEN: &str = include_str!("../../sql/compact/rota/open.sql");
 const NAMES: &str = "SELECT id::bigint,username FROM library.profiles WHERE id=ANY($1)";
-const COMPUTERS: &str = "SELECT id,name FROM library.clients
+pub(crate) const COMPUTERS: &str = "SELECT id,name FROM library.clients
  WHERE kind='desktop' AND enabled AND revoked_at IS NULL";
 /// How far the computer that asks is until its long rest, as the pace keeps it.
 const SLICE: &str = "SELECT document->'slices'->($1::uuid::text) FROM library.settings

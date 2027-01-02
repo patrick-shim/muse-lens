@@ -23,6 +23,15 @@ pub(super) struct SpeedChange {
     #[command(flatten)]
     yes: Consent,
 }
+#[derive(clap::Args)]
+pub(super) struct HoursHere {
+    #[command(flatten)]
+    change: HoursChange,
+    /// Let this computer begin its day now, and not at its own time: today only, and never from
+    /// 22 to 8 o'clock. What is paused goes on. Every limit and rest stays
+    #[arg(long)]
+    begin_now: bool,
+}
 impl App<'_> {
     pub(super) async fn speed(&self, change: SpeedChange) -> Done {
         let SpeedChange {
@@ -63,7 +72,8 @@ impl App<'_> {
             .tell(speed, || crate::shared::speed::told(speed, false));
         Ok(())
     }
-    pub(super) async fn hours(&self, change: HoursChange) -> Done {
+    pub(super) async fn hours(&self, asked: HoursHere) -> Done {
+        let HoursHere { change, begin_now } = asked;
         let HoursChange {
             windows,
             on,
@@ -92,6 +102,9 @@ impl App<'_> {
         if once {
             self.command(json!({"type": "free", "until": "once"}))
                 .await?;
+        }
+        if begin_now {
+            self.command(json!({"type": "begin-now"})).await?;
         }
         let view = self.view().await?;
         let hours = &view["speed"]["hours"];

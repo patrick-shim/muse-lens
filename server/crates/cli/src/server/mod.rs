@@ -21,7 +21,6 @@ mod watch;
 use crate::{
     outcome::{Done, Failure, Out},
     shared::{
-        hours::HoursChange,
         logs::{self, Logs},
         profiles::ProfileCommand,
         show,
@@ -75,14 +74,14 @@ enum Command {
     Speed(speed::Speed),
     /// Developer mode: for 2 hours only the limit of an hour and the waiting after a refusal
     /// hold. No chosen hours, no daily limit and no rests, for all computers together. Nothing is
-    /// collected from 22 to 9 o'clock. The next refusal ends it
+    /// collected from 22 to 8 o'clock. The next refusal ends it
     DevMode(speed::DevMode),
     /// The profiles that the server draws for each computer, five at a time. Off: each app
     /// collects as before
     Rota(rota::Rota),
-    /// Collecting hours between 9 and 22 o'clock, in the time zone of the server. They hold for
+    /// Collecting hours between 8 and 22 o'clock, in the time zone of the server. They hold for
     /// all computers
-    Hours(HoursChange),
+    Hours(speed::HoursOfAll),
     /// Photos to save: any_trace when any trace of a person shows, person only when a person
     /// is clear
     PhotoChoice(speed::PhotoChoice),

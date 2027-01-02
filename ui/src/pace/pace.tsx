@@ -3,10 +3,10 @@
 import { useState } from 'react';
 import type { HoursState, SpeedChange } from '../../../server/generated/web-v1';
 import { Button, IconButton, Segmented, Select, Switch, TimeField } from '../parts/controls';
-import { count } from '../words/format';
+import { count, dayAndTime } from '../words/format';
 import { Dialog, SettingRow } from '../parts/layout';
 import { say } from '../words/say';
-import { BY_DAY, SPEEDS, byDay, countedNote, developingNote, hoursNote, isWholeDay, writtenTime, speedNote, zoneName, type Pace } from '../words/pace-words';
+import { BY_DAY, SPEEDS, beginTitle, byDay, countedNote, developingNote, hoursNote, isWholeDay, writtenTime, speedNote, zoneName, type Pace } from '../words/pace-words';
 
 type Change = (change: SpeedChange) => void;
 type Window = HoursState['windows'][number];
@@ -31,12 +31,24 @@ function Hours({ hours, all, developing, busy, onChange }: { hours: HoursState; 
   return (
     <>
       <SettingRow title={say('Collecting hours')} note={hoursNote(hours, all)}>
+        {hours.can_begin && (
+          <Button icon="play" disabled={busy} title={beginTitle()} onClick={() => onChange({ begin_now: 'here' })}>
+            {say('Start now')}
+          </Button>
+        )}
         <Button disabled={busy} onClick={() => setDraft(byDay(hours))}>
           {say('Change hours')}
         </Button>
       </SettingRow>
+      {hours.begin_later?.map(({ computer, name, opens_at }) => (
+        <SettingRow key={computer} title={name} note={say('It begins its day by itself on {when}.', { when: dayAndTime(new Date(opens_at)) })}>
+          <Button icon="play" disabled={busy} title={beginTitle()} onClick={() => onChange({ begin_now: { computer } })}>
+            {say('Start now')}
+          </Button>
+        </SettingRow>
+      ))}
       <Dialog open={draft !== undefined} title={say('Collecting hours')} onClose={() => setDraft(undefined)}>
-        <p className="sui-muted">{say('Times are in {zone}. The posts of a day are spread over these hours by their length. Nothing is asked of Instagram at other times, and never from 22:00 to 09:00. Each computer begins its day at a time of its own between 09:00 and 11:00.', { zone: zoneName(hours.zone) })}</p>
+        <p className="sui-muted">{say('Times are in {zone}. The posts of a day are spread over these hours by their length. Nothing is asked of Instagram at other times, and never from 22:00 to 08:00. Each computer begins its day at a time of its own between 08:00 and 10:00.', { zone: zoneName(hours.zone) })}</p>
         {draft?.map((window, at) => (
           <div key={at} className="sui-hours">
             <Time label={say('Start {number}', { number: at + 1 })} value={window.from} from={at ? draft[at - 1]!.to + STEP : BY_DAY.from} to={window.to - STEP} onChange={(from) => change(at, { from })} />
@@ -68,7 +80,7 @@ function Hours({ hours, all, developing, busy, onChange }: { hours: HoursState; 
           <>
             <div>
               <strong>{say('Set the hours aside until')}</strong>
-              <p className="sui-muted">{say('For a time when the hours should not count, such as a busy day. Photos are then collected from 09:00 to 22:00. Up to 2 weeks.')}</p>
+              <p className="sui-muted">{say('For a time when the hours should not count, such as a busy day. Photos are then collected from 08:00 to 22:00. Up to 2 weeks.')}</p>
             </div>
             <div className="sui-hours">
               {free ? (
@@ -131,7 +143,7 @@ export function DeveloperMode({ pace, busy, onChange }: { pace: Pace; busy: bool
   const [asked, setAsked] = useState(false);
   const on = developingNote(pace);
   return (
-    <SettingRow title={say('Developer mode')} note={on ?? say('To try things out: 2 hours without the chosen hours, daily limit and rests, but nothing from 22:00 to 09:00. Then it turns off by itself.')}>
+    <SettingRow title={say('Developer mode')} note={on ?? say('To try things out: 2 hours without the chosen hours, daily limit and rests, but nothing from 22:00 to 08:00. Then it turns off by itself.')}>
       <Switch label={say('Developer mode')} checked={on !== undefined} disabled={busy} onChange={(next) => (next ? setAsked(true) : onChange({ developing: 'end' }))} />
       <Dialog
         open={asked}
@@ -153,7 +165,7 @@ export function DeveloperMode({ pace, busy, onChange }: { pace: Pace; busy: bool
           </>
         }
       >
-        <p>{say('All computers collect without the chosen hours, daily limit and rests, but nothing from 22:00 to 09:00. Instagram refuses requests more easily then, and after that nothing is collected for 8 hours or longer.')}</p>
+        <p>{say('All computers collect without the chosen hours, daily limit and rests, but nothing from 22:00 to 08:00. Instagram refuses requests more easily then, and after that nothing is collected for 8 hours or longer.')}</p>
         <p className="sui-muted">{say('The hourly limit stays, and refused requests end it at once. Everything is counted, so a day that is full afterwards waits as always.')}</p>
       </Dialog>
     </SettingRow>

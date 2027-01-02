@@ -1,6 +1,10 @@
 //! What holds for all computers: how fast and at which hours they collect, and which photos
 //! they save.
-use super::{client::Server, routes};
+use super::{
+    client::Server,
+    computers::{known, rows},
+    routes,
+};
 use crate::{
     app::photos,
     outcome::{Done, Failure, Out},
@@ -92,7 +96,28 @@ async fn changed(server: &Server, to: routes::Route, change: Value) -> Result<Va
     server.to(to).json(body).done().await
 }
 
-pub(super) async fn hours(server: &Server, asked: HoursChange, out: &Out) -> Done {
+/// Why a computer cannot begin its day at once.
+fn no_beginning() -> Failure {
+    Failure::refused(
+        "not_now",
+        say!(
+            "It cannot begin now. Nothing is collected from 22 to 8 o'clock or outside of the hours that you chose, and a computer that has begun today already does not need it."
+        ),
+    )
+}
+
+#[derive(clap::Args)]
+pub(super) struct HoursOfAll {
+    #[command(flatten)]
+    change: HoursChange,
+    /// Let this computer begin its day now, and not at its own time: today only, and never from
+    /// 22 to 8 o'clock. Every limit and rest stays. Name or number of the computer
+    #[arg(long, value_name = "computer")]
+    begin_now: Option<String>,
+}
+
+pub(super) async fn hours(server: &Server, asked: HoursOfAll, out: &Out) -> Done {
+    let HoursOfAll { change, begin_now } = asked;
     let HoursChange {
         windows,
         on,
@@ -100,8 +125,21 @@ pub(super) async fn hours(server: &Server, asked: HoursChange, out: &Out) -> Don
         free_until,
         once,
         keep,
-    } = asked;
+    } = change;
     let mut change = Map::new();
+    if let Some(wanted) = begin_now {
+        let facts = server.to(routes::COMPUTERS).done().await?;
+        let connected = (rows(&facts["computers"]).iter()).filter(|row| row["connected"] == true);
+        let id = known(connected, &wanted)?["id"].clone();
+        let hours = server.to(routes::SPEED).done().await?["hours"].take();
+        if !rows(&hours["begin_later"])
+            .iter()
+            .any(|one| one["computer"] == id)
+        {
+            return Err(no_beginning());
+        }
+        change.insert("begin_now".into(), json!({"computer": id}));
+    }
     if on || off || !windows.is_empty() {
         let mut hours = json!({"on": !off});
         if !windows.is_empty() {

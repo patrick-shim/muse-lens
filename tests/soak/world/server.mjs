@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { system } from './system.mjs';
 import { until } from './waiting.mjs';
-import { minuteIn, noonZone } from './zone.mjs';
+import { minuteIn, noonZone, zoneAt } from './zone.mjs';
 
 const MARK = '/archive/.instagram-archive-id';
 const run = promisify(execFile);
@@ -59,6 +59,11 @@ export async function startServer({ folder, name, image, port, profiles, muselen
       const hour = Math.floor(server.minute() / 60);
       if (hour >= 11 && hour < latest) return;
       zone = noonZone();
+      await server.with();
+    },
+    /** Another one takes its place, for which it is this hour. */
+    async hour(hour) {
+      zone = zoneAt(hour);
       await server.with();
     },
     /** What is in the archive, by path: the SHA-256 of each file. */

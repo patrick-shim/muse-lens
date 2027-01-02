@@ -471,6 +471,52 @@
       ],
       "type": "object"
     },
+    "BeginChange": {
+      "description": "Let one computer begin its day now, and not at its own time between 8 and 10 o'clock: today only.\nThe night, chosen hours, every rest and every limit stay. Where it waits for one of those too,\nor has begun already, nothing changes.",
+      "oneOf": [
+        {
+          "const": "here",
+          "description": "The computer that asks.",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "computer": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "computer"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "BeginsLater": {
+      "description": "A computer that did not begin its day yet and may begin it now.",
+      "properties": {
+        "computer": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "opens_at": {
+          "description": "When it begins by itself.",
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "computer",
+        "name",
+        "opens_at"
+      ],
+      "type": "object"
+    },
     "CancelJob": {
       "additionalProperties": false,
       "description": "`POST /web/v1/jobs/{job_id}/cancel`: a computer works on it and is told to end it.",
@@ -2869,6 +2915,17 @@
     "HoursState": {
       "description": "The hours of the day in which is collected, in the time zone of the server: what the owner chose,\nas far as it lies by day. Nothing is collected at night, so they are never `off` and never reach\ninto it. A server up to 0.01.01 tells the choice as it is.",
       "properties": {
+        "begin_later": {
+          "description": "The computers for which that holds, where nobody in particular asks.",
+          "items": {
+            "$ref": "#/$defs/BeginsLater"
+          },
+          "type": "array"
+        },
+        "can_begin": {
+          "description": "Only while the computer that asks waits for nothing but its own beginning of the day, so\nthat [`BeginChange::Here`] lets it begin now.",
+          "type": "boolean"
+        },
         "day_free_until": {
           "description": "Until then the posts of 24 hours are not limited. Every other limit stays.",
           "format": "date-time",
@@ -6236,6 +6293,16 @@
       "additionalProperties": false,
       "description": "`PUT /api/v1/speed`. It holds for every computer from its next step on Instagram. What is\nleft out stays.",
       "properties": {
+        "begin_now": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BeginChange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "count": {
           "anyOf": [
             {
