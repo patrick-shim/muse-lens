@@ -15,22 +15,25 @@ pub(super) const REPLACE: &str = "UPDATE library.receipts r SET descriptor=$2,de
   AND t.state='declared' AND t.started_at IS NULL AND t.details->>'content_request_id' IS NULL))
  AND NOT EXISTS(SELECT FROM library.processing_tasks t WHERE t.kind='verify' AND t.receipt_id=r.id
   AND (t.state<>'succeeded' OR t.finished_at IS NULL OR t.pending_archive_proof IS NOT NULL))";
-/// The receipt of a photo that the NAS lost starts over. Its upload and what was found out about
+/// The receipt of a photo that the NAS lost, or whose tries came to an end, starts over. Its upload and what was found out about
 /// it stay in the history. The archive is looked through again as if nobody had done it.
+/// An upload that failed is over, so that the job does not wait for it.
 /// Whoever waited for the receipt may have read the place before the photo was stored: it is asked again.
 pub(super) const TAKE_AGAIN: &str = "WITH looked AS (UPDATE library.processing_tasks SET attempt_number=0
-  WHERE kind='verify' AND receipt_id=$1 AND state='succeeded')
+  WHERE kind='verify' AND receipt_id=$1 AND state IN ('succeeded','failed')),
+ closed AS (UPDATE library.processing_tasks SET state='abandoned' WHERE kind='upload' AND state='error'
+  AND id=(SELECT upload_id FROM library.receipts WHERE id=$1))
  UPDATE library.receipts r SET descriptor=$2,descriptor_sha256=$3,byte_size=$4,sha256=$5,sha512=$6,blake3=$7,
  state=$8,report_id=NULL,analysis=NULL,upload_id=NULL,verified_file_version_id=NULL,verification_origin=NULL,
  candidate_filename=NULL,archive_uuid=NULL,relative_directory=NULL,filename=NULL,terminal_at=NULL,
  error_type=NULL,error_message=NULL,updated_at=clock_timestamp()
- WHERE r.kind='asset' AND r.id=$1 AND r.state='retained'
+ WHERE r.kind='asset' AND r.id=$1 AND (r.state='deferred_error' OR (r.state='retained'
  AND EXISTS(SELECT FROM library.post_photos a JOIN library.photo_presence p ON p.file_id=a.file_id
-  AND p.shown_file_id IS NULL WHERE a.id=r.asset_id AND a.status='saved')
+  AND p.shown_file_id IS NULL WHERE a.id=r.asset_id AND a.status='saved')))
  AND NOT EXISTS(SELECT FROM library.processing_tasks t WHERE t.kind='verify' AND t.receipt_id=r.id
-  AND (t.state<>'succeeded' OR t.pending_archive_proof IS NOT NULL))
+  AND (t.state NOT IN ('succeeded','failed') OR t.pending_archive_proof IS NOT NULL))
  AND NOT EXISTS(SELECT FROM library.processing_tasks t WHERE t.kind='publish' AND t.upload_id=r.upload_id
-  AND (t.state<>'succeeded' OR t.pending_archive_proof IS NOT NULL))";
+  AND (t.state NOT IN ('succeeded','failed') OR t.pending_archive_proof IS NOT NULL))";
 pub(super) const EVIDENCE: &str = "INSERT INTO library.events(event_type,source_key,receipt_id,occurred_at,detail)
  VALUES('verification',jsonb_build_array($1::uuid)::text,$2,clock_timestamp(),jsonb_build_object('id',$1::uuid,'origin','client_reported',
  'byte_size',$3::bigint,'sha256',$4::text,'sha512',$5::text,'blake3',$6::text,'evidence','{}'::jsonb))";

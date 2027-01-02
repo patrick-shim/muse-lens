@@ -61,10 +61,6 @@ fn receipt(
     receipt.validate()?;
     if receipt.job_id != job.job_id.to_string()
         || &receipt.byte_identity != identity
-        || matches!(
-            receipt.state,
-            ReceiptState::DeferredError | ReceiptState::Quarantined
-        )
         || prior
             .is_some_and(|p| p.asset_id != receipt.asset_id || p.receipt_id != receipt.receipt_id)
     {
