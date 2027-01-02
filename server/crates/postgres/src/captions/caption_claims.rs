@@ -46,6 +46,7 @@ fn offer(row: &PgRow) -> std::result::Result<(CaptionOffer, KeptPhoto), sqlx::Er
         identity: identity.clone(),
         person_checked: row.try_get("person_checked")?,
         request: row.try_get("request")?,
+        captioned: row.try_get("captioned")?,
     };
     let places = folders.into_iter().zip(names).collect();
     Ok((offer, KeptPhoto { identity, places }))

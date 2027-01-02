@@ -83,7 +83,7 @@ impl<D: Desk, J: Judge, W: Writers> Pass<'_, '_, D, J, W> {
                 break;
             };
             let id = offer.id;
-            self.history.met(id, pass)?;
+            self.history.met(id, pass, offer.captioned)?;
             // Whoever asks for a caption wants every computer to try again.
             if let Some(request) = offer.request
                 && self.history.is_new(id, request)?

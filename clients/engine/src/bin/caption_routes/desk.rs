@@ -18,6 +18,8 @@ pub(crate) struct Offer {
     pub id: i64,
     /// The number of the owner's request for it.
     pub request: Option<Uuid>,
+    /// It has a caption and is to get another one.
+    pub captioned: bool,
 }
 pub(crate) struct Photo {
     pub identity: ByteIdentity,
@@ -99,6 +101,7 @@ impl Desk for ServerDesk {
         Ok(Some(Offer {
             id: offer.photo,
             request: offer.request,
+            captioned: offer.captioned,
         }))
     }
     async fn take(&mut self, recipe: Recipe, provider: &str, model: &str) -> Result<Taken> {

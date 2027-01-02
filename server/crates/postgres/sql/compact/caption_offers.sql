@@ -5,7 +5,7 @@ WITH wanted AS MATERIALIZED (SELECT id FROM library.photos WHERE current_caption
            UNION ALL SELECT p.id FROM library.processing_tasks t JOIN library.photos p ON p.id=t.file_id WHERE t.kind='caption'
             AND t.state IN ('waiting','leased') AND t.requested_by IS NOT NULL AND p.id<$1
             AND (p.current_caption_id IS NOT NULL OR p.person_result IN ('no_human','error')))
-SELECT m.id,m.byte_size,m.sha256,m.sha512,m.blake3,k.folders,k.names,
+SELECT m.id,m.current_caption_id IS NOT NULL AS captioned,m.byte_size,m.sha256,m.sha512,m.blake3,k.folders,k.names,
            -- An app judged these bytes before the server kept them, the owner chose the photo, or asks.
            (coalesce(m.person_result IN ('human','uncertain'),false) OR EXISTS(SELECT FROM library.post_photos p JOIN library.receipts r ON r.asset_id=p.id AND r.kind='asset'
              WHERE p.file_id=m.id AND r.state='retained' AND (r.byte_size,r.sha256,r.sha512,r.blake3)=(m.byte_size,m.sha256,m.sha512,m.blake3)

@@ -1,6 +1,6 @@
 /** What follows every change of the app: its page, its icons, the sleep of the computer and what the owner is told. */
 import { app, nativeTheme, powerSaveBlocker } from 'electron';
-import { keepsAwake, longRunEnded, type MenuAction, progressShare } from '../../shared/presentation';
+import { keepsAwake, longRuns, type MenuAction, progressShare } from '../../shared/presentation';
 import type { AppView } from '../../shared/view';
 import { LoginItem } from '../base/login-item';
 import type { Own } from '../base/own';
@@ -37,6 +37,7 @@ export class Follower {
   #alarms: Alarms | undefined;
   #awake: number | undefined;
   #copiesLeft = false;
+  readonly #longRunEnded = longRuns();
   #last: AppView;
 
   constructor(parts: Followed) {
@@ -87,7 +88,7 @@ export class Follower {
     window.look(before, view);
     this.#loginItem?.wants(view.settings.autoResume);
     this.#alarms?.look(view);
-    const ended = longRunEnded(before, view);
+    const ended = this.#longRunEnded(before, view);
     if (ended) notices.notify(ended.title, ended.body);
   }
 

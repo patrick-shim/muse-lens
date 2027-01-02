@@ -29,6 +29,9 @@ pub struct CaptionOffer {
     /// The number of the owner's request. A new one is worth another try with every model.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request: Option<Uuid>,
+    /// It has a caption already, and the owner asked for another one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub captioned: bool,
 }
 
 /// `POST /api/v1/photos/{id}/caption/claim`. A claim lasts six minutes.

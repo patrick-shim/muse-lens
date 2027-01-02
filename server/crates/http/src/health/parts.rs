@@ -73,7 +73,9 @@ fn shape(part: HealthPart, facts: &Facts, now: DateTime<Utc>) -> (Shape, u64, Op
         },
         HealthPart::Captions => {
             let last = stored.captioned;
-            let writes = stored.captioning || last.is_some_and(|last| now - last < IDLE_AFTER);
+            // The first photo after hours without one needs its time, too.
+            let recent = |at: Option<DateTime<Utc>>| at.is_some_and(|at| now - at < IDLE_AFTER);
+            let writes = stored.captioning || recent(last) || recent(stored.captions_since);
             let shape = match stored.captions_waiting {
                 0 => Shape::CaptionsDone,
                 _ if writes || facts.rests => Shape::CaptionsWork,
@@ -154,6 +156,7 @@ mod tests {
                 has_archive: true,
                 archive: Some(now - Duration::minutes(1)),
                 captions_waiting: 0,
+                captions_since: None,
                 captioned: Some(now - Duration::days(2)),
                 captioning: false,
             },
@@ -216,12 +219,18 @@ mod tests {
         let mut facts = facts(now);
         facts.stored.archive = Some(now - Duration::minutes(16));
         facts.stored.captions_waiting = 1200;
+        facts.stored.captions_since = Some(now - Duration::minutes(61));
         facts.backup = Backup::Unknown;
         let all = parts(&facts, &[], now);
         assert_eq!(of(&all, HealthPart::Archive).0, HealthTone::Bad);
         assert_eq!(of(&all, HealthPart::Backup).0, HealthTone::Warn);
         let (tone, text) = of(&all, HealthPart::Captions);
         assert!(tone == HealthTone::Warn && text.starts_with("1,200장"));
+        // The last caption is from days ago, as no photo came since. This one came just now.
+        let mut new = facts.clone();
+        new.stored.captions_since = Some(now - Duration::minutes(1));
+        let all = parts(&new, &[], now);
+        assert_eq!(of(&all, HealthPart::Captions).0, HealthTone::Ok);
         // One that holds a photo writes, however long that takes.
         facts.stored.captioning = true;
         let all = parts(&facts, &[], now);

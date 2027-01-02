@@ -263,7 +263,10 @@ pub fn kind(kind: crate::base::error::Kind) -> &'static str {
         Kind::Transport | Kind::Service | Kind::StorageAway => "processing",
         Kind::Authentication => "authentication",
         Kind::Conflict => "conflict",
-        Kind::Busy => "unknown",
+        Kind::Busy | Kind::PreclaimWait => "busy",
+        Kind::PaceWait => "pace_wait",
+        Kind::AppUpdate | Kind::ServerUpdate => "update",
+        Kind::ServerTooOld => "server_too_old",
         Kind::LeaseLost => "lease",
         Kind::Cancelled => "cancelled",
         Kind::Stopped => "stopped",
@@ -286,6 +289,19 @@ pub fn kind(kind: crate::base::error::Kind) -> &'static str {
         Kind::RateLimited => "rate_limited",
         _ => "unknown",
     }
+}
+/// The work only rests, or its owner wants it so. Nothing failed.
+pub fn is_rest(kind: crate::base::error::Kind) -> bool {
+    use crate::base::error::Kind;
+    matches!(
+        kind,
+        Kind::PaceWait
+            | Kind::PreclaimWait
+            | Kind::AppUpdate
+            | Kind::ServerUpdate
+            | Kind::Stopped
+            | Kind::Cancelled
+    )
 }
 pub fn reason(value: &str) -> &str {
     if contract().is_some_and(|spec| member(&spec["facts"]["enums"]["reason"], value)) {

@@ -873,6 +873,8 @@ async fn progress_says_what_runs_what_waits_and_what_went_wrong() {
     )
     .await;
     assert_eq!(new, now.captions_waiting + 1);
+    let since = parts.read().await.unwrap().captions_since.unwrap();
+    assert!(chrono::Utc::now() - since >= chrono::Duration::hours(3));
     let tried = without(
         "INSERT INTO library.processing_tasks(kind,state,file_id,error_type)
          SELECT 'caption','waiting',id,'fixture' FROM library.photos WHERE sha256=repeat('e',64)",

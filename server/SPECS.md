@@ -1088,6 +1088,7 @@ technical words. Replace it with what each system's users expect.
 - Quit during work stops safely without a question. Closing the window is not Quit.
 - System notifications only when the owner has to do something and when a run that took
   longer than 10 minutes has ended, and once when the window is closed for the first time. None of them shows a photo.
+  Several profiles in turn are one run.
 - Update the state at most once a second, and keep an open menu from changing its order.
 
 ### Hidden window, locked screen and sleep

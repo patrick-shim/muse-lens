@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { byStanding, iconForm, keepsAwake, menuEntries, longRunEnded, plainSentence, progressShare, sentence } from '../out/test/presentation.mjs';
+import { byStanding, iconForm, keepsAwake, menuEntries, longRuns, plainSentence, progressShare, sentence } from '../out/test/presentation.mjs';
+const longRunEnded = (...views) => longRuns()(...views);
 import { parseCommand } from '../out/test/commands.mjs';
 import { iconPixels } from '../out/test/icons.mjs';
 import { viewFromState } from '../out/test/engine-view.mjs';
@@ -79,6 +80,18 @@ test('the end of a long run is told', () => {
   assert.ok(longRunEnded(long, done, 11 * 60_000));
   assert.equal(longRunEnded(long, done, 9 * 60_000), undefined);
   assert.equal(longRunEnded(idle, done), undefined);
+});
+
+test('the time of several profiles in turn counts as one run', () => {
+  const [idle, working, , done] = STATES;
+  const minutes = (count) => count * 60_000;
+  const one = (startedAt) => ({ ...working, run: { ...working.run, startedAt } });
+  const look = longRuns();
+  look(idle, one(0), 0);
+  look(one(0), one(minutes(7)), minutes(7));
+  assert.ok(look(one(minutes(7)), done, minutes(12)), 'five minutes of the last one and seven before');
+  look(done, one(minutes(20)), minutes(20));
+  assert.equal(look(one(minutes(20)), done, minutes(25)), undefined, 'the next run begins from nothing');
 });
 
 test('requests of the screen are checked before the app sees them', () => {

@@ -26,7 +26,7 @@ const givenUp = (value: unknown): value is GivenUp =>
 /** `recent.json` of the program, or nothing when it says something else. */
 export function parseReport(value: unknown): Omit<CaptionReport, 'away'> | undefined {
   if (!record(value) || value['v'] !== 1 || !whole(value['at']) || !whole(value['written'])) return undefined;
-  const { at, written, now, done, given_up: lost, given_up_total: total } = value;
+  const { at, written, now, done, given_up: lost, given_up_total: total, given_up_without: without } = value;
   if (!Array.isArray(done)) return undefined;
   return {
     at,
@@ -36,7 +36,7 @@ export function parseReport(value: unknown): Omit<CaptionReport, 'away'> | undef
       (entry) => record(entry) && photo(entry) && whole(entry['at']) && whole(entry['ms']) && text(entry['reason'], 200),
     ) as CaptionReport['done'],
     // An earlier program tells neither.
-    ...(Array.isArray(lost) && whole(total) ? { given_up: lost.filter(givenUp), given_up_total: total } : {}),
+    ...(Array.isArray(lost) && whole(total) ? { given_up: lost.filter(givenUp), given_up_total: total, ...(whole(without) ? { given_up_without: without } : {}) } : {}),
   };
 }
 

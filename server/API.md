@@ -13,6 +13,7 @@ photo from `/api/v1/photos/{id}/file`, claims it for a model and says at the end
 it. The types are `muselens_core::contracts::captions`. Check the bytes against the offered
 identity before a model sees them, and ask for no person check when `person_checked` is set.
 `request` is the number of the owner's request for a caption, so a new one is worth another try.
+`captioned` is set for a photo that has a caption and waits for another one.
 A claim ends after six minutes, or with `finish`, whatever that says. No call needs an
 idempotency key: a claim that was lost runs out, and `finish` may be said again. `503` means that
 the server gives out no photos now, before it is updated or while its archive is away. Nothing

@@ -41,6 +41,7 @@ impl Desk for Session<'_> {
         Ok(next.map(|id| Offer {
             id,
             request: self.0.asked.get(&id).copied(),
+            captioned: false,
         }))
     }
     async fn take(&mut self, _: Recipe, _: &str, _: &str) -> Result<Taken> {

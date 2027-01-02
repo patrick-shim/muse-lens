@@ -343,10 +343,8 @@ impl LibraryOverview for Fake {
             }
             _ => return Ok(None),
         };
-        Ok(Some(KeptPhoto {
-            identity: hash_bytes(PHOTO)?,
-            places,
-        }))
+        let identity = hash_bytes(PHOTO)?;
+        Ok(Some(KeptPhoto { identity, places }))
     }
     async fn faces(&self, _: Uuid) -> Result<Faces> {
         faces::chosen()
@@ -363,6 +361,7 @@ impl CaptionWork for Fake {
             identity: hash_bytes(PHOTO)?,
             person_checked: true,
             request: None,
+            captioned: false,
         };
         Ok(if before > 7 { vec![offer] } else { Vec::new() })
     }
