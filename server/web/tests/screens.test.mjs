@@ -312,9 +312,11 @@ test('a refused name or folder is said at its field and nothing is lost', async 
 test('an answer that arrives after its form was closed is said and leaves the new form', async (t) => {
   const { page } = await open(t, '/app/profiles');
   await rows(page).first().waitFor();
+  // The answer waits for the new form and not for a time, which a busy computer may need to get there.
+  const typed = Promise.withResolvers();
   await page.route('**/web/v1/profiles', async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await typed.promise;
     await route.fallback();
   });
   await page.getByRole('button', { name: '프로필 추가' }).click();
@@ -323,6 +325,7 @@ test('an answer that arrives after its form was closed is said and leaves the ne
   await page.getByRole('button', { name: '닫기' }).click();
   await page.getByRole('button', { name: '프로필 추가' }).click();
   await page.getByLabel('인스타그램 이름').fill('second_typing');
+  typed.resolve();
   await page.getByText(/demo_haru_0001: 이미 있는 이름입니다/).waitFor();
   assert.equal(await page.getByLabel('인스타그램 이름').inputValue(), 'second_typing');
 });
