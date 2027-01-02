@@ -142,14 +142,26 @@ export function progressShare(run: Run): number {
 
 const LONG_RUN = 10 * 60 * 1000;
 
-/** When a long run has ended, which its owner can turn off. What the owner has to do is told by `main/alarms.ts`. */
-export function longRunEnded(before: AppView, after: AppView, now = Date.now()) {
-  if (after.settings.notify && after.run.state === 'done' && before.run.state === 'working') {
+/**
+ * When a long run has ended, which its owner can turn off. What the owner has to do is told by
+ * `main/alarms.ts`. The time of a run is that of its profile, so that of several profiles in turn is
+ * counted here. Call it with every view.
+ */
+export function longRuns() {
+  let worked = 0;
+  let looked: number | undefined;
+  return (before: AppView, after: AppView, now = Date.now()) => {
+    const works = before.run.state === 'working';
+    if (works && looked !== undefined) worked += now - looked;
+    looked = now;
+    const all = worked;
+    if (after.run.state === 'done' || after.run.state === 'idle') worked = 0;
+    if (!after.settings.notify || after.run.state !== 'done' || !works) return undefined;
     const { startedAt = now, elapsed = 0 } = before.run;
-    if (elapsed + now - startedAt > LONG_RUN)
+    if (Math.max(all, elapsed + now - startedAt) > LONG_RUN)
       return { title: say('Collecting has ended'), body: say('{count} new photo was saved|{count} new photos were saved', { count: count(after.saved) }) };
-  }
-  return undefined;
+    return undefined;
+  };
 }
 
 /** The computer is kept awake only while work really runs. */

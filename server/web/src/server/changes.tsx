@@ -46,6 +46,7 @@ const ACTIONS: Readonly<Record<string, string>> = inEachLanguage(() => ({
   'post.acquisition_skip': say('A post was left out after several tries'),
   'post.ownership_skip': say('A post of somebody else was left out'),
   'asset.lost_photo_taken_again': say('A photo that was missing is taken again'),
+  'asset.given_up_photo_taken_again': say('A photo that could not be stored is taken again'),
   'asset.unsent_bytes_replaced': say('A photo came anew before it was sent'),
   'asset.unsubmitted_upload_adopted': say('A photo of an interrupted attempt was used'),
   'asset.unsubmitted_upload_initialized': say('A photo of an interrupted attempt is sent now'),

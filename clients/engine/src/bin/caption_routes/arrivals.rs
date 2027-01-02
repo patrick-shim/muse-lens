@@ -18,14 +18,22 @@ pub(crate) struct Arrivals {
     program: Option<SystemTime>,
     /// The newest photos without a caption.
     first: Vec<i64>,
+    /// What the owner asked for.
+    asked: Vec<(i64, Uuid)>,
 }
 impl Arrivals {
-    pub fn since(began: Instant, news: Option<Vec<u8>>, first: Vec<i64>) -> Self {
+    pub fn since(
+        began: Instant,
+        news: Option<Vec<u8>>,
+        first: Vec<i64>,
+        asked: Vec<(i64, Uuid)>,
+    ) -> Self {
         Self {
             began,
             news,
             program: program(),
             first,
+            asked,
         }
     }
     /// The app has saved photos meanwhile. They are the first of the next pass.
@@ -49,11 +57,20 @@ impl Arrivals {
             {
                 return true;
             }
+            if let Ok(page) = server.asked(i64::MAX).await
+                && self.is_asked(page.photos.iter().map(|offer| (offer.photo, offer.request)))
+            {
+                return true;
+            }
             if self.began.elapsed() >= STAYS {
                 return false;
             }
             tokio::time::sleep(LOOKS_EVERY).await;
         }
+    }
+    /// The owner asked for a caption meanwhile.
+    fn is_asked(&self, mut now: impl Iterator<Item = (i64, Option<Uuid>)>) -> bool {
+        now.any(|(id, request)| request.is_some_and(|one| !self.asked.contains(&(id, one))))
     }
     /// Older photos move up when newer ones have their captions. They are not new.
     fn is_new(&self, mut now: impl Iterator<Item = i64>) -> bool {
@@ -73,7 +90,7 @@ mod tests {
 
     #[test]
     fn only_a_photo_that_was_not_there_before_begins_another_pass() {
-        let since = |first: &[i64]| Arrivals::since(Instant::now(), None, first.to_vec());
+        let since = |first: &[i64]| Arrivals::since(Instant::now(), None, first.to_vec(), vec![]);
         let new = |first: &[i64], now: &[i64]| since(first).is_new(now.iter().copied());
         assert!(!new(&[], &[]));
         assert!(new(&[], &[7]));
@@ -85,12 +102,21 @@ mod tests {
         assert!(!new(&[7, 5], &[4, 3]));
     }
     #[test]
+    fn what_the_owner_asks_for_begins_another_pass() {
+        let (first, again) = (Uuid::from_u128(1), Uuid::from_u128(2));
+        let known = Arrivals::since(Instant::now(), None, vec![], vec![(7, first)]);
+        let asked =
+            |photo, request| known.is_asked([(9, None), (photo, Some(request))].into_iter());
+        assert!(!asked(7, first));
+        assert!(asked(7, again) && asked(3, first));
+    }
+    #[test]
     fn what_the_app_tells_counts_when_the_pass_is_old_enough() {
         let folder = tempfile::tempdir().unwrap();
         let folder = folder.path().canonicalize().unwrap();
         let long_ago = Instant::now().checked_sub(APART).unwrap();
-        let old = Arrivals::since(long_ago, report::news(&folder), vec![]);
-        let young = Arrivals::since(Instant::now(), report::news(&folder), vec![]);
+        let old = Arrivals::since(long_ago, report::news(&folder), vec![], vec![]);
+        let young = Arrivals::since(Instant::now(), report::news(&folder), vec![], vec![]);
         assert!(!old.told(&folder));
         bootstrap::atomic_private(&folder.join("new-photos"), b"1", true).unwrap();
         assert!(old.told(&folder));

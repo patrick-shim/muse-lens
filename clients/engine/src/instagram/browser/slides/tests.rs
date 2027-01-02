@@ -124,6 +124,34 @@ fn a_slide_finds_its_record_by_the_name_of_its_photo() {
     }
 }
 
+/// It said that the photos were kept, also when the NAS had none of them.
+#[test]
+fn the_log_says_what_became_of_a_record_without_a_slide() {
+    let gone = "The post does not have the slides of records";
+    for (records, page, words) in [
+        ("a b", "a b", None),
+        (
+            "a b v c!",
+            "a",
+            Some(format!(
+                "{gone} 2, 3 any more. What was saved of them is kept. {gone} 4 any more, and the server has no photo of them."
+            )),
+        ),
+        (
+            "a b! b c! c",
+            "a b c",
+            Some(
+                "Record 2 is the same photo as record 3. Record 4 is the same photo as record 5."
+                    .into(),
+            ),
+        ),
+    ] {
+        let mut looks = Looks::default();
+        let (.., slides) = walk(&post(records, true), page, &mut looks);
+        assert_eq!(slides.absence(), words, "{records} | {page}");
+    }
+}
+
 #[test]
 fn nothing_is_taken_from_a_page_that_may_be_of_another_post() {
     for (records, complete, page) in [

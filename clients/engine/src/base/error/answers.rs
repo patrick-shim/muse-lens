@@ -62,6 +62,21 @@ impl Error {
         let large = self.reason == Some(Refusal::RequestTooLarge) && self.is_of(&OF_A_PHOTO);
         Some(answer == Answer::LeaveOut || large)
     }
+    /// The server tried to store this photo until its tries came to an end. Another run tries anew.
+    pub(crate) fn photo_given_up() -> Self {
+        let mut error = Self::new(Kind::Conflict).at_operation("asset.analysis");
+        error.answer = Some(Answer::LeaveOut);
+        error
+    }
+    /// The server set this photo aside. No run of this job brings it any more, but a later job may.
+    pub(crate) fn photo_set_aside() -> Self {
+        let mut error = Self::photo_given_up();
+        error.reason = Some(Refusal::PhotoSetAside);
+        error
+    }
+    pub(crate) fn is_photo_set_aside(&self) -> bool {
+        self.reason == Some(Refusal::PhotoSetAside) && self.is_refused_photo()
+    }
     /// The server refused one photo, and nothing says that it would refuse the next.
     pub(crate) fn is_refused_photo(&self) -> bool {
         self.is_of(&OF_A_PHOTO) && self.leaves_out().unwrap_or(self.kind == Kind::Conflict)

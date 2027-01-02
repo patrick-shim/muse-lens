@@ -164,7 +164,20 @@ pub(crate) async fn seal(
         .await
         .map_err(crate::database_error)?;
     if !gone.is_empty() {
-        tracing::info!(event="slides_gone",post_id,detail=?absent,"The post does not have these slides any more; their photos stay");
+        // A photo is also there as its edited copy.
+        let there: Vec<i32> =
+            sqlx::query_scalar(include_str!("../../sql/compact/posts/slides_there.sql"))
+                .bind(&gone)
+                .fetch_all(&mut *transaction)
+                .await
+                .map_err(crate::database_error)?;
+        let detail = format!("{absent:?}, with a photo on the NAS: {there:?}");
+        tracing::info!(
+            event = "slides_gone",
+            post_id,
+            detail,
+            "The post does not show these slides any more; what is on the NAS stays"
+        );
     }
     sqlx::query(include_str!("../../sql/compact/posts/post_seal_3.sql"))
         .bind(count)

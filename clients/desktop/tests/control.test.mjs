@@ -277,6 +277,20 @@ test('each activity is written once, and the collection only when it changed', (
   );
 });
 
+test('a rest and a pause are no warnings in the log', (t) => {
+  const at = folder(t);
+  const log = new Log(at);
+  const activity = hostInto(log);
+  for (const run of [
+    { phase: 'paused', message: 'by the owner' }, { phase: 'paused', message: 'a', situation: 'updating' },
+    { phase: 'needs_attention', message: 'b', situation: 'pace_day' }, { phase: 'needs_attention', message: 'c', situation: 'sign_in' }, { phase: 'failed', message: 'd' },
+  ]) activity({ activity: [], run });
+  const note = runInto(log);
+  const view = (state, situation) => ({ saved: 0, run: { state, postsDone: 1, situation }, engine: { photos: {} } });
+  for (const now of [view('waiting', 'rest'), view('waiting', 'too_many_requests'), view('needs_you', 'sign_in')]) note(now);
+  assert.deepEqual(lines(at).map(({ level }) => level), ['INFO', 'INFO', 'INFO', 'WARN', 'WARN', 'INFO', 'WARN', 'WARN']);
+});
+
 test('a profile that went to the end of its set is written once, with what it left', (t) => {
   const at = folder(t);
   const note = runInto(new Log(at));

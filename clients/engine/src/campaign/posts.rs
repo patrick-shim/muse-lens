@@ -146,8 +146,14 @@ impl Runner {
                             .await?
                         {
                             acquisition_skipped.insert(shortcode.clone());
-                            *row = Default::default();
                             self.refresh_progress(job).await?;
+                            if error.is_photo_set_aside() {
+                                // Nothing was wrong with the page. A server that sets every photo
+                                // aside must not use up the posts.
+                                row.add(&error, s.consecutive_failures)?;
+                            } else {
+                                *row = Default::default();
+                            }
                             continue;
                         }
                         true

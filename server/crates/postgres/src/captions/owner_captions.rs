@@ -47,10 +47,19 @@ impl OwnerCaptions {
             .await
             .map_err(crate::rule_error)
     }
-    /// False when a computer has started already. A computer that is about to take this very
+    /// False when a computer writes it now. One that went away has lost its claim, and nothing
+    /// it still sends is taken. A computer that is about to take this very
     /// request either has it before, or finds nothing left to do.
     pub async fn cancel(&self, photo: i64, request: Uuid) -> Result<bool> {
         let mut change = alone(&self.pool, photo).await?;
+        sqlx::query(
+            "UPDATE library.processing_tasks SET state='waiting'
+              WHERE id=$1 AND kind='caption' AND state='leased' AND lease_expires_at<=clock_timestamp()",
+        )
+        .bind(request)
+        .execute(&mut *change)
+        .await
+        .map_err(crate::rule_error)?;
         let ended = sqlx::query_scalar("SELECT library.cancel_caption($1)")
             .bind(request)
             .fetch_one(&mut *change)

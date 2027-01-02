@@ -299,7 +299,8 @@ impl GalleryRepository {
         let Some(photo) = sqlx::query(
             "SELECT m.byte_size,coalesce(m.display_width,m.pixel_width) AS width,
              coalesce(m.display_height,m.pixel_height) AS height,m.added_at,m.removed_at,m.current_caption_id,
-             (SELECT CASE state WHEN 'waiting' THEN 'waiting' ELSE 'writing' END FROM library.processing_tasks
+             -- A computer that went away in the middle writes no more, and the next one takes it.
+             (SELECT CASE WHEN state='leased' AND lease_expires_at>clock_timestamp() THEN 'writing' ELSE 'waiting' END FROM library.processing_tasks
               WHERE file_id=m.id AND kind='caption' AND state IN ('waiting','leased') AND requested_by IS NOT NULL) AS request,
              -- An open try that came to nothing, and a photo that gets no caption by itself.
              coalesce((SELECT error_type FROM library.processing_tasks WHERE file_id=m.id AND kind='caption' AND state IN ('waiting','leased')),
@@ -686,7 +687,8 @@ impl Gallery for GalleryRepository {
 
     async fn call_off_caption(&self, id: i64) -> Result<Option<CaptionOutcome>> {
         let request = sqlx::query_scalar(
-            "SELECT id FROM library.processing_tasks WHERE file_id=$1 AND kind='caption' AND state='waiting' AND requested_by IS NOT NULL",
+            "SELECT id FROM library.processing_tasks WHERE file_id=$1 AND kind='caption' AND requested_by IS NOT NULL
+             AND (state='waiting' OR (state='leased' AND lease_expires_at<=clock_timestamp()))",
         )
         .bind(id)
         .fetch_optional(&self.pool)

@@ -1,4 +1,5 @@
-//! A receipt that begins once more: its photo is gone from the NAS, or another judgement counts now.
+//! A receipt that begins once more: its photo is gone from the NAS or never got there, or another
+//! judgement counts now.
 use super::{report_bytes, statements};
 use crate::{
     base::audit::{AuditEvent, record},
@@ -34,6 +35,12 @@ pub(super) async fn start_over(
     };
     let receipt: Uuid = previous.get("id");
     let state: String = previous.get("state");
+    if state == "quarantined" {
+        return Err(Error::refused(
+            Refusal::PhotoSetAside,
+            "This photo was set aside, and this job does not take it again.",
+        ));
+    }
     if !["awaiting_analysis", "awaiting_upload"].contains(&state.as_str()) {
         return Err(refused());
     }
@@ -133,8 +140,9 @@ pub(super) async fn begin_again(
     Ok(true)
 }
 
-/// This job stored the photo once, and the NAS does not have it any more, whatever the reason.
-/// It is taken as if it came for the first time, with these bytes or with other ones.
+/// This job stored the photo once, and the NAS does not have it any more, whatever the reason. Or
+/// the tries to store it came to an end in an earlier run. It is taken as if it came for the first
+/// time, with these bytes or with other ones.
 pub(super) async fn take_again(
     transaction: &mut Transaction<'_, Postgres>,
     context: &LeaseContext,
@@ -157,14 +165,24 @@ pub(super) async fn take_again(
             "The work that stored this photo must settle before it is taken again.",
         ));
     }
-    tracing::info!(event="photo_taken_again",trace_id=%context.job_id,slide=descriptor.slide_index,
-        "The NAS does not have this photo any more; the job that stored it takes it again");
+    let lost = previous.get::<bool, _>("lost");
+    if lost {
+        tracing::info!(event="photo_taken_again",trace_id=%context.job_id,slide=descriptor.slide_index,
+            "The NAS does not have this photo any more; the job that stored it takes it again");
+    } else {
+        tracing::info!(event="photo_tried_again",trace_id=%context.job_id,slide=descriptor.slide_index,
+            "This photo could not be stored in an earlier run; its job takes it again");
+    }
     record(
         transaction,
         AuditEvent {
             actor_type: "agent",
             actor_id: &context.agent_id.to_string(),
-            action: "asset.lost_photo_taken_again",
+            action: if lost {
+                "asset.lost_photo_taken_again"
+            } else {
+                "asset.given_up_photo_taken_again"
+            },
             target_type: "job",
             target_id: Some(&context.job_id.to_string()),
             detail: json!({"run_id":context.run_id,"fence_generation":context.fence_generation,"receipt_id":receipt,

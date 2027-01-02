@@ -39,6 +39,11 @@ fn permanent_post_skips_exclude_temporary_session_and_ambiguous_failures() {
         assert!(recoverable(&refused).is_some());
         assert!(permanent_skip(&refused).is_none());
     }
+    // One that could not be stored waits for the next run. One that was set aside would hold the
+    // job for ever, so its post is skipped.
+    assert!(recoverable(&Error::photo_given_up()).is_some());
+    assert!(permanent_skip(&Error::photo_given_up()).is_none());
+    assert!(permanent_skip(&Error::photo_set_aside()).is_some());
     for other in ["job.claim", "post.seal", "job.discoveries"] {
         let refused = Error::http(409, "conflict".into()).at_operation(other);
         assert!(recoverable(&refused).is_none());

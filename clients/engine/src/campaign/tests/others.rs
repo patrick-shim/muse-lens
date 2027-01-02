@@ -168,7 +168,14 @@ impl Server {
                 "terminal_for_job":false}),
             "preflight" => {
                 self.identity = serde_json::from_value(body["byte_identity"].clone()).unwrap();
-                self.receipt(ReceiptState::AwaitingAnalysis)
+                let of_this = |name| self.current.starts_with(name);
+                self.receipt(if of_this("Aside") {
+                    ReceiptState::Quarantined
+                } else if of_this("GivenUp") {
+                    ReceiptState::DeferredError
+                } else {
+                    ReceiptState::AwaitingAnalysis
+                })
             }
             "analysis" => {
                 let mut receipt = self.receipt(ReceiptState::AwaitingUpload);
@@ -210,6 +217,11 @@ impl Server {
                 }
                 self.thrown_away.push(self.current.clone());
                 json!({"post_id":post,"shortcode":self.current,"state":"ownership_skipped"})
+            }
+            "skip" => {
+                self.skipped.push(self.current.clone());
+                json!({"post_id":post,"shortcode":self.current,"state":"acquisition_skipped",
+                    "stage":body["stage"],"reason":body["reason"]})
             }
             "defer" => {
                 if self.gives_up {
@@ -702,6 +714,25 @@ async fn a_photo_that_its_server_cannot_give_leaves_only_its_post_for_later() {
     assert_eq!(server.sealed, ["FirstPost", "SecondPost"]);
     assert_eq!(server.asked_of("BrokenPost").last(), Some(&"defer"));
     assert_eq!(server.reasons, ["deferred_acquisition_errors"]);
+}
+
+/// What the server could not store or set aside ends no collection: the other posts are taken.
+#[tokio::test]
+async fn photos_that_the_server_gave_up_leave_only_their_posts() {
+    let world = World::new(&["GivenUpPost", "AsidePost", "FirstPost", "SecondPost"]);
+    let (done, _) = world.runs().await;
+    let error = done.unwrap_err();
+    assert_eq!(error.kind, Kind::IncompleteWork, "{error}");
+    {
+        let server = world.server(0);
+        assert_eq!(server.sealed, ["FirstPost", "SecondPost"]);
+        assert_eq!(server.asked_of("GivenUpPost").last(), Some(&"defer"));
+        assert_eq!(server.asked_of("AsidePost").last(), Some(&"skip"));
+    }
+    // One that is only set aside does not hold the job.
+    let world = World::new(&["AsidePost", "FirstPost"]);
+    world.runs().await.0.unwrap();
+    assert_eq!(world.server(0).state, "succeeded");
 }
 
 /// In another language the button to the next slide is not known, and every photo looks like the last.

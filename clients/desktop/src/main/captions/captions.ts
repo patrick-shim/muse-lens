@@ -93,7 +93,7 @@ export function captionSetup(from: HostState): CaptionSetup | undefined {
 
 export function captionsView(state: HostState, { report, names = {}, picture, waiting: without, today }: Beside = {}, now = Date.now()): CaptionsView | undefined {
   const { given_up: givenUp = [], given_up_total: total = 0 } = report ?? {};
-  const waiting = without === undefined ? undefined : Math.max(0, without - total);
+  const waiting = without === undefined ? undefined : Math.max(0, without - (report?.given_up_without ?? total));
   const s = state as CaptionState;
   const settings = s.automaticCaptions;
   if (!settings) return undefined;

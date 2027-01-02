@@ -44,7 +44,8 @@ impl History {
       CREATE TABLE IF NOT EXISTS speed(route TEXT PRIMARY KEY,n INTEGER,first_ms INTEGER,rest_ms INTEGER,measured INTEGER) STRICT;
       CREATE TABLE IF NOT EXISTS timing(scope TEXT,file_id INTEGER,wall_ms INTEGER NOT NULL,eval_ms INTEGER,clip_tokens INTEGER NOT NULL,PRIMARY KEY(scope,file_id)) STRICT;
       CREATE TABLE IF NOT EXISTS attempts(scope TEXT,file_id INTEGER,tries INTEGER NOT NULL,due INTEGER NOT NULL,state TEXT NOT NULL,PRIMARY KEY(scope,file_id)) STRICT;
-      CREATE TABLE IF NOT EXISTS given_up(archive TEXT NOT NULL,file_id INTEGER NOT NULL,sha256 TEXT,reason TEXT NOT NULL,text TEXT NOT NULL,at INTEGER NOT NULL,seen INTEGER NOT NULL,PRIMARY KEY(archive,file_id)) STRICT;")?;
+      CREATE TABLE IF NOT EXISTS given_up(archive TEXT NOT NULL,file_id INTEGER NOT NULL,sha256 TEXT,reason TEXT NOT NULL,text TEXT NOT NULL,at INTEGER NOT NULL,seen INTEGER NOT NULL,PRIMARY KEY(archive,file_id)) STRICT;
+      CREATE TABLE IF NOT EXISTS captioned(archive TEXT NOT NULL,file_id INTEGER NOT NULL,PRIMARY KEY(archive,file_id)) STRICT;")?;
         Ok(Self {
             db,
             client,
@@ -248,8 +249,17 @@ impl History {
         )?;
         Ok(known.as_ref() != Some(&photo.reason))
     }
-    /// Nothing is new about it, but this pass met it.
-    pub fn met(&self, id: i64, pass: i64) -> Result<()> {
+    /// Nothing is new about it, but this pass met it. `captioned`: it has a caption, and waits
+    /// for another one. A table of its own, as an earlier version writes whole rows of `given_up`.
+    pub fn met(&self, id: i64, pass: i64, captioned: bool) -> Result<()> {
+        self.db.execute(
+            if captioned {
+                "INSERT INTO captioned VALUES(?1,?2) ON CONFLICT DO NOTHING"
+            } else {
+                "DELETE FROM captioned WHERE archive=?1 AND file_id=?2"
+            },
+            params![self.archive.to_string(), id],
+        )?;
         self.db.execute(
             "UPDATE given_up SET seen=?3 WHERE archive=?1 AND file_id=?2",
             params![self.archive.to_string(), id, pass],
@@ -269,7 +279,20 @@ impl History {
             "DELETE FROM given_up WHERE archive=?1 AND seen<>?2",
             params![self.archive.to_string(), pass],
         )?;
+        self.db.execute(
+            "DELETE FROM captioned WHERE archive=?1 AND file_id NOT IN(SELECT file_id FROM given_up WHERE archive=?1)",
+            [self.archive.to_string()],
+        )?;
         Ok(())
+    }
+    /// How many of them have no caption at all.
+    pub fn given_up_without(&self) -> Result<i64> {
+        Ok(self.db.query_row(
+            "SELECT count(*) FROM given_up WHERE archive=?1
+               AND file_id NOT IN(SELECT file_id FROM captioned WHERE archive=?1)",
+            [self.archive.to_string()],
+            |r| r.get(0),
+        )?)
     }
     /// The latest ones first, and how many there are.
     pub fn given_up(&self, most: usize) -> Result<(Vec<GivenUp>, i64)> {
@@ -448,7 +471,10 @@ mod tests {
         }
         let (list, all) = h.given_up(2).unwrap();
         assert_eq!((list[0].id, list[1].id, all), (3, 2, 3));
-        h.met(3, 3).unwrap();
+        // One of them has a caption, so it is none of those that are left.
+        h.met(2, 2, true).unwrap();
+        assert_eq!(h.given_up_without().unwrap(), 2);
+        h.met(3, 3, false).unwrap();
         h.end_pass(3).unwrap();
         assert_eq!(h.given_up(9).unwrap().1, 1);
         h.came_to(MODEL, FIRST, 3, "format_long", 0).unwrap();

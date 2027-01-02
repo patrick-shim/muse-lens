@@ -1,13 +1,12 @@
 //! Where the photos without a caption are, and where the captions go. The rules in `pass` know
 //! only the trait.
-use super::*;
+use super::{queue::Queue, *};
 use muselens_client_engine::captions::caption_server::{CaptionServer, Refusal};
 use muselens_core::{
     captions::training::{COMPACT_REVISION, Outcome, PAIR_REVISION, REVISION},
     contracts::captions::{CaptionClaimWish, CaptionEnd, CaptionOffer},
     photos::media::ByteIdentity,
 };
-use std::collections::VecDeque;
 
 /// The claim of a photo lasts six minutes, the longest answer of a model five.
 pub(crate) const HANDOVER: Duration = Duration::from_secs(35);
@@ -18,6 +17,8 @@ pub(crate) struct Offer {
     pub id: i64,
     /// The number of the owner's request for it.
     pub request: Option<Uuid>,
+    /// It has a caption and is to get another one.
+    pub captioned: bool,
 }
 pub(crate) struct Photo {
     pub identity: ByteIdentity,
@@ -34,8 +35,8 @@ pub(crate) enum Taken {
     Unavailable,
 }
 pub(crate) trait Desk {
-    /// The next photo without a caption, newest first, or `None` after the last one. One that
-    /// is not taken stays as it is.
+    /// The next photo that waits, or `None` after the last one: those that the owner asked for,
+    /// and then the others, newest first. One that is not taken stays as it is.
     async fn offer(&mut self) -> Result<Option<Offer>>;
     /// Claims the offered photo for a model. Every photo that is taken has to be finished.
     async fn take(&mut self, recipe: Recipe, provider: &str, model: &str) -> Result<Taken>;
@@ -46,59 +47,34 @@ pub(crate) trait Desk {
 /// The server that this computer is connected to.
 pub(crate) struct ServerDesk {
     server: CaptionServer,
-    archive: Uuid,
-    page: VecDeque<CaptionOffer>,
-    before: i64,
-    ended: bool,
+    queue: Queue,
     offered: Option<CaptionOffer>,
     ticket: Option<Uuid>,
 }
 impl ServerDesk {
     /// Asks for the first photos already, so whether the server answers is known.
     pub async fn open(server: CaptionServer, archive: Uuid) -> Result<Self> {
-        let mut desk = Self {
+        Ok(Self {
+            queue: Queue::open(&server, archive).await?,
             server,
-            archive,
-            page: VecDeque::new(),
-            before: i64::MAX,
-            ended: false,
             offered: None,
             ticket: None,
-        };
-        desk.turn_page().await?;
-        Ok(desk)
+        })
     }
-    /// The photos that are offered next.
-    pub fn on_this_page(&self) -> Vec<i64> {
-        self.page.iter().map(|offer| offer.photo).collect()
-    }
-    async fn turn_page(&mut self) -> Result<()> {
-        let page = self.server.waiting(self.before).await?;
-        if page.archive != self.archive {
-            return Err("archive".into());
-        }
-        self.ended = page.photos.is_empty();
-        self.page = page.photos.into();
-        Ok(())
+    pub fn queue(&self) -> &Queue {
+        &self.queue
     }
 }
 impl Desk for ServerDesk {
     async fn offer(&mut self) -> Result<Option<Offer>> {
-        if self.page.is_empty() && !self.ended {
-            self.turn_page().await?;
-        }
-        self.offered = self.page.pop_front();
+        self.offered = self.queue.next(&self.server).await?;
         let Some(offer) = &self.offered else {
             return Ok(None);
         };
-        // Whatever the server says, a pass comes to its end.
-        if !(1..self.before).contains(&offer.photo) {
-            return Err("order".into());
-        }
-        self.before = offer.photo;
         Ok(Some(Offer {
             id: offer.photo,
             request: offer.request,
+            captioned: offer.captioned,
         }))
     }
     async fn take(&mut self, recipe: Recipe, provider: &str, model: &str) -> Result<Taken> {

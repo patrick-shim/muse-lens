@@ -81,6 +81,8 @@ pub fn permanent_skip(error: &Error) -> Option<(&'static str, &'static str)> {
     match error.kind {
         Kind::Navigation if error.is_confirmed_missing_profile_link() => recoverable(error),
         Kind::Publication | Kind::Media | Kind::Download => recoverable(error),
+        // It would hold this job for ever. A later job takes the post once more.
+        _ if error.is_photo_set_aside() => recoverable(error),
         Kind::Analysis if error.is_analysis_input_failure() => recoverable(error),
         Kind::Validation if error.is_deferrable_carousel_history_conflict() => recoverable(error),
         _ => None,

@@ -28,6 +28,8 @@ pub(crate) struct Report<'a> {
     done: Vec<Value>,
     given_up: Vec<Value>,
     given_up_total: i64,
+    /// Those of them that have no caption at all.
+    given_up_without: i64,
     told: Instant,
     /// The folder with the log of the app.
     logs: Option<PathBuf>,
@@ -46,6 +48,7 @@ impl<'a> Report<'a> {
             done,
             given_up: Vec::new(),
             given_up_total: 0,
+            given_up_without: 0,
             told: Instant::now(),
             logs,
         }
@@ -53,7 +56,8 @@ impl<'a> Report<'a> {
     fn tell(&mut self) {
         self.told = Instant::now();
         let report = json!({"v":1,"at":now_ms(),"written":self.written,"now":self.now,"done":self.done,
-            "given_up":self.given_up,"given_up_total":self.given_up_total});
+            "given_up":self.given_up,"given_up_total":self.given_up_total,
+            "given_up_without":self.given_up_without});
         if let Ok(bytes) = serde_json::to_vec(&report) {
             let _ = bootstrap::atomic_private(&self.dir.join(NAME), &bytes, true);
         }
@@ -91,7 +95,7 @@ impl<'a> Report<'a> {
         self.tell();
         text
     }
-    /// The photos without a caption that only the owner can help.
+    /// The photos that only the owner can help to their caption.
     pub fn given_up(&mut self, history: &History) -> Result<()> {
         let (list, total) = history.given_up(KEPT)?;
         self.given_up = list
@@ -99,6 +103,7 @@ impl<'a> Report<'a> {
             .map(|p| json!({"id":p.id,"sha256":p.sha256,"reason":p.reason,"text":p.text,"at":p.at * 1000}))
             .collect();
         self.given_up_total = total;
+        self.given_up_without = history.given_up_without()?;
         self.tell();
         Ok(())
     }

@@ -98,7 +98,9 @@ impl Work<'_> {
                 revalidate(browser, shortcode, &item).await?;
                 observed.sort_by_key(|slide| slide.slide_index);
                 let absent = slides.absent();
-                self.tell_absent(&absent).await?;
+                if let Some(words) = slides.absence() {
+                    self.pipe.event(&words, false).await?;
+                }
                 self.seal(shortcode, resume.post_id, &observed, &absent)
                     .await?;
                 return Ok(End::Whole);
@@ -246,22 +248,6 @@ impl Work<'_> {
                 News::PhotoKnown,
                 Some(index as u64),
                 &format!("Slide {index}: server resume accepted; transfer skipped."),
-                false,
-            )
-            .await
-    }
-
-    async fn tell_absent(&self, absent: &[i64]) -> Result<()> {
-        if absent.is_empty() {
-            return Ok(());
-        }
-        let gone: Vec<_> = absent.iter().map(i64::to_string).collect();
-        self.pipe
-            .event(
-                &format!(
-                    "The post does not have the slides of records {} any more. Their photos are kept.",
-                    gone.join(", ")
-                ),
                 false,
             )
             .await

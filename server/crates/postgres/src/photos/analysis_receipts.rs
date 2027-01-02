@@ -91,7 +91,10 @@ impl AnalysisReceipts for AnalysisReceiptRepository {
             .await
             .map_err(crate::database_error)?;
         let row = if let Some(previous) = previous {
-            if previous.get::<bool, _>("lost") {
+            // What the archive did not take in an earlier run gets new tries in this one.
+            let given_up = previous.get::<String, _>("state") == "deferred_error"
+                && previous.get::<Uuid, _>("last_run_id") != context.run_id;
+            if given_up || previous.get::<bool, _>("lost") {
                 take_again(&mut transaction, context, &previous, &descriptor, identity).await?;
             } else if row_identity(&previous)? != *identity {
                 start_over(

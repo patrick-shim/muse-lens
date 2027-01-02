@@ -1,3 +1,4 @@
+-- What failed of an upload that was given up counts no more: the job took its photo again.
 SELECT count(*) FILTER (
                           WHERE tasks.state IN (
                               'queued','leased','processing','publishing','retry_wait'
@@ -5,6 +6,8 @@ SELECT count(*) FILTER (
                       ) AS pending,
                       count(*) FILTER (
                           WHERE tasks.state IN ('failed','quarantined')
+                          AND NOT EXISTS (SELECT FROM library.processing_tasks over
+                              WHERE over.kind='upload' AND over.id=tasks.upload_id AND over.state='abandoned')
                       ) AS failed
                  FROM (SELECT t.job_id AS job_id,t.asset_id AS asset_id,(current_fact.body->>'upload_id')::uuid AS upload_id,t.occurred_at AS created_at FROM library.events t CROSS JOIN LATERAL (SELECT library.fact_detail('attached_upload',t.source_key) AS body) current_fact WHERE t.event_type='attached_upload') AS bindings
                  JOIN (SELECT t.id AS id,t.upload_id AS upload_id,t.job_id AS job_id,t.state AS state,t.priority AS priority,t.not_before AS not_before,t.worker_id AS worker_id,t.attempt_number AS attempt_number,t.fence_generation AS fence_generation,t.lease_token_sha256 AS lease_token_sha256,t.lease_expires_at AS lease_expires_at,t.started_at AS started_at,t.last_heartbeat_at AS last_heartbeat_at,t.finished_at AS finished_at,t.error_type AS error_type,t.error_message AS error_message,t.created_at AS created_at,t.pending_archive_proof AS pending_archive_proof FROM library.processing_tasks t WHERE t.kind='publish') AS tasks
