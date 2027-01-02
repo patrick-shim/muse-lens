@@ -95,7 +95,12 @@ impl Runner {
             }
             outcome => outcome,
         };
-        self.pipe.trace("lifecycle",if outcome.is_ok(){"end"}else{"fail"},if outcome.is_ok(){"info"}else{"warning"},json!({}),json!({"phase":"carousel_ingest","outcome":if outcome.is_ok(){"accepted"}else{"incomplete"},"kind":outcome.as_ref().err().map_or("unknown",|error|crate::base::trace::kind(error.kind))}),None);
+        let ended = outcome.as_ref().err().map(|error| error.kind);
+        let (event, level) = match ended {
+            Some(kind) if !crate::base::trace::is_rest(kind) => ("fail", "warning"),
+            _ => ("end", "info"),
+        };
+        self.pipe.trace("lifecycle",event,level,json!({}),json!({"phase":"carousel_ingest","outcome":if outcome.is_ok(){"accepted"}else{"incomplete"},"kind":ended.map_or("unknown",crate::base::trace::kind)}),None);
         let close = browser.close().await;
         let resolve = lease.can_resolve().await;
         let stopped = lease.stop().await;

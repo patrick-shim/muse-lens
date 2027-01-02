@@ -249,7 +249,12 @@ async fn run() -> Result<bool> {
     let line = server.photo_choice().await?.any_trace_from;
     let desk = ServerDesk::open(server, archive).await?;
     report::server(&dir, None);
-    let arrivals = Arrivals::since(began, news, desk.on_this_page());
+    let arrivals = Arrivals::since(
+        began,
+        news,
+        desk.queue().on_this_page(),
+        desk.queue().requests(),
+    );
     let gate = PersonGate::new(&dir, line)?;
     let done = Pass {
         desk,

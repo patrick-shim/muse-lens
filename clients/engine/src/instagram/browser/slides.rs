@@ -233,6 +233,50 @@ impl Slides {
         let left = self.stored.iter().filter(|slide| !slide.taken);
         left.map(|slide| slide.number).collect()
     }
+    /// What the log says of the absent records. Only the server knows whether a photo is on the
+    /// NAS, and it asks for the ones that it does not have.
+    pub(super) fn absence(&self) -> Option<String> {
+        let list = |records: &[&Stored]| {
+            let numbers: Vec<_> = records
+                .iter()
+                .map(|slide| slide.number.to_string())
+                .collect();
+            numbers.join(", ")
+        };
+        let absent = self.stored.iter().filter(|slide| !slide.taken);
+        // The numbers had moved once, and one photo was stored under two of them.
+        let twin = |slide: &Stored| {
+            let mut others = self
+                .stored
+                .iter()
+                .filter(|other| other.taken && other.photo);
+            others.find(|other| slide.photo && slide.name.is_some() && other.name == slide.name)
+        };
+        let (twins, gone): (Vec<_>, Vec<_>) = absent.partition(|slide| twin(slide).is_some());
+        let (missing, kept): (Vec<_>, Vec<_>) =
+            gone.iter().partition(|slide| slide.photo && !slide.ready);
+        let mut told = Vec::new();
+        if !kept.is_empty() {
+            told.push(format!(
+                "The post does not have the slides of records {} any more. What was saved of them is kept.",
+                list(&kept)
+            ));
+        }
+        if !missing.is_empty() {
+            told.push(format!(
+                "The post does not have the slides of records {} any more, and the server has no photo of them.",
+                list(&missing)
+            ));
+        }
+        told.extend(twins.into_iter().filter_map(|slide| {
+            let same = twin(slide)?.number;
+            Some(format!(
+                "Record {} is the same photo as record {same}.",
+                slide.number
+            ))
+        }));
+        (!told.is_empty()).then(|| told.join(" "))
+    }
     /// How many records there are when the page showed every one of them.
     pub(super) fn all_seen(&self) -> Option<i64> {
         self.absent().is_empty().then_some(self.stored.len() as i64)

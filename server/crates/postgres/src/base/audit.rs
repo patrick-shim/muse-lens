@@ -21,6 +21,7 @@ const ACTIONS: &[&str] = &[
     "archive_check.answer",
     "archive_check.run",
     "archive_check.schedule",
+    "asset.given_up_photo_taken_again",
     "asset.lost_photo_taken_again",
     "asset.unsent_bytes_replaced",
     "asset.unsubmitted_upload_adopted",

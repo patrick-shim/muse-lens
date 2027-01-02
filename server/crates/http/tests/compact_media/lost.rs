@@ -318,6 +318,85 @@ pub(super) async fn a_photo_that_could_not_be_stored_is_tried_again(nas: &mut Na
     nas.h.keeps_its_promises("after what was given up").await;
 }
 
+/// The archive refused a photo until its tries came to an end, while the job still has the post
+/// open. This run is told so, and the next one of the same job takes the photo as if it were new.
+pub(super) async fn an_open_job_takes_again_what_was_given_up(nas: &mut Nas) {
+    let (code, photo) = ("GIVENOPEN", png([73, 1, 0, 255]));
+    let mut job = nas.begin().await;
+    nas.h.discover(&nas.client, &job.claim, &[code]).await;
+    let archive = Disturbed::new(nas.h.archive());
+    let mut worker = nas.h.worker_with(archive.clone());
+    worker = worker.with_moves(nas.h.archive());
+    worker.start().await.unwrap();
+    // Another file of the photo comes in the last round.
+    for (round, bytes) in [&photo, &photo, &png([73, 2, 0, 255])].iter().enumerate() {
+        archive.broken.store(false, Ordering::Relaxed);
+        nas.h.inspect(&nas.client, &job.claim, code).await;
+        let descriptor = Harness::descriptor(code, bytes);
+        let (receipt, descriptor, report) = nas
+            .h
+            .analyze_descriptor(&nas.client, &job.claim, descriptor, bytes, Human)
+            .await;
+        nas.h.drain(&mut worker).await;
+        let slide = Started {
+            claim: job.claim.clone(),
+            receipt,
+            descriptor,
+            report: report.report_id,
+            payload: bytes.to_vec(),
+        };
+        assert!(
+            nas.h.send(&nas.client, &slide).await.uploaded,
+            "round {round}"
+        );
+        archive.broken.store(true, Ordering::Relaxed);
+        for _ in 0..3 {
+            nas.h.drain(&mut worker).await;
+            nas.h.no_wait().await;
+        }
+        let told = nas.h.declare(&nas.client, &job.claim, code, bytes).await;
+        assert_eq!(told["state"], "deferred_error", "round {round}: {told}");
+        job = nas.back(&job, code).await;
+        assert_eq!(nas.asks(&job, code).await.0, "redeclare", "round {round}");
+    }
+    assert_eq!(nas.h.copies(&photo), 0);
+    assert!(nas.download(&job, code, &photo, Human).await.uploaded);
+    let retained = (json!("retained"), json!(true));
+    assert_eq!(nas.asks(&job, code).await, retained);
+    assert_eq!(nas.record(&job, code).await, ("accepted".into(), 1, 4));
+    nas.there_once(code, &photo).await;
+    nas.end(&job).await;
+    nas.h.keeps_its_promises("after an open job").await;
+}
+
+/// A photo that was set aside is not taken by its job any more, with the same bytes or with others.
+/// The app skips its post, so that the job ends, and the next one brings it.
+pub(super) async fn a_photo_that_was_set_aside_does_not_hold_its_job(nas: &mut Nas) {
+    let (code, photo) = ("SETASIDE", png([74, 1, 0, 255]));
+    let mut job = nas.begin().await;
+    nas.h.discover(&nas.client, &job.claim, &[code]).await;
+    nas.h.inspect(&nas.client, &job.claim, code).await;
+    let told = nas.h.declare(&nas.client, &job.claim, code, &photo).await;
+    sqlx::query("UPDATE library.receipts SET state='quarantined',error_type='fixture' WHERE id=$1::text::uuid")
+        .bind(told["receipt_id"].as_str())
+        .execute(&nas.h.pool)
+        .await
+        .unwrap();
+    job = nas.back(&job, code).await;
+    let told = nas.h.declare(&nas.client, &job.claim, code, &photo).await;
+    assert_eq!(told["state"], "quarantined", "{told}");
+    let other = png([74, 2, 0, 255]);
+    let refused = nas.h.preflight(&nas.client, &job.claim, code, &other).await;
+    refused.expect(StatusCode::CONFLICT);
+    let told = refused.json()["message"].as_str().unwrap().to_owned();
+    assert!(told.starts_with("This photo was set aside"), "{told}");
+    nas.skip(&job, code, "download", "download_failed").await;
+    nas.end(&job).await;
+    let (_, work) = nas.collect(&[(code, &photo)]).await;
+    assert_eq!(work, [code]);
+    nas.there_once(code, &photo).await;
+}
+
 /// A finished post lost its photo, and its page fails in every run. After three of them the job
 /// ends without it, and each later one tries it again until the tries are used up.
 pub(super) async fn a_finished_post_that_fails_does_not_hold_its_job(nas: &mut Nas) {

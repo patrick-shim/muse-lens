@@ -368,6 +368,20 @@ async fn two_values_save_a_person_and_an_uncertain_photo_and_refuse_the_rest() {
 }
 
 #[tokio::test]
+async fn a_photo_that_the_server_gave_up_is_only_left_out() {
+    for (state, set_aside) in [
+        (ReceiptState::DeferredError, false),
+        (ReceiptState::Quarantined, true),
+    ] {
+        let outcome = download(&two_values(), state, &[], &[]).await;
+        assert!(outcome.error().is_refused_photo(), "{state:?}");
+        assert_eq!(outcome.error().is_photo_set_aside(), set_aside);
+        assert!(outcome.analysis().is_none());
+        assert!(outcome.asked.is_empty());
+    }
+}
+
+#[tokio::test]
 async fn one_value_still_refuses_what_is_below_it_and_asks_once() {
     for (score, decision, state) in [
         (0.3, "no_human", ReceiptState::Filtered),

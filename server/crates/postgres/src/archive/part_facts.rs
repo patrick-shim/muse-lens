@@ -23,6 +23,8 @@ pub struct PartFacts {
     pub archive: Option<DateTime<Utc>>,
     /// Photos that no computer has tried in vain and that have no caption.
     pub captions_waiting: u64,
+    /// Since when the one of them waits that came first.
+    pub captions_since: Option<DateTime<Utc>>,
     /// When the last caption was written.
     pub captioned: Option<DateTime<Utc>>,
     /// A computer holds a photo for a caption.
@@ -43,12 +45,15 @@ impl PartFactsRepository {
             "SELECT EXISTS(SELECT FROM library.storage_roots WHERE enabled) AS has_archive,
              (SELECT CASE WHEN bool_and(last_verified_at IS NOT NULL) THEN min(last_verified_at) END
               FROM library.storage_roots WHERE enabled) AS archive,
-             (SELECT count(*) FROM {WITHOUT_CAPTION}
-                AND NOT coalesce((SELECT true FROM library.processing_tasks t WHERE t.file_id=m.id AND t.kind='caption'
-                  AND t.state='waiting' AND t.error_type IS NOT NULL LIMIT 1),false)) AS waiting,
+             coalesce(waits.photos,0) AS waiting,waits.since,
              (SELECT max(created_at) FROM library.captions WHERE origin='model') AS captioned,
              EXISTS(SELECT FROM library.processing_tasks WHERE kind='caption' AND state='leased'
-               AND lease_expires_at>statement_timestamp()) AS captioning"
+               AND lease_expires_at>statement_timestamp()) AS captioning
+             -- A photo from before its time was written down has waited long enough.
+             FROM (SELECT count(*) AS photos,min(coalesce((SELECT p.added_at FROM library.photos p WHERE p.id=m.id),'epoch')) AS since
+              FROM {WITHOUT_CAPTION}
+                AND NOT coalesce((SELECT true FROM library.processing_tasks t WHERE t.file_id=m.id AND t.kind='caption'
+                  AND t.state='waiting' AND t.error_type IS NOT NULL LIMIT 1),false)) waits"
         ))
         .fetch_one(&self.pool)
         .await
@@ -58,6 +63,7 @@ impl PartFactsRepository {
             archive: row.get("archive"),
             captions_waiting: u64::try_from(row.get::<i64, _>("waiting"))
                 .map_err(|_| Error::conflict("Stored caption counts are invalid."))?,
+            captions_since: row.get("since"),
             captioned: row.get("captioned"),
             captioning: row.get("captioning"),
         })

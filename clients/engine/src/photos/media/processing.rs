@@ -63,6 +63,12 @@ impl PhotoProcessing<'_> {
         let mut asked = 0;
         loop {
             self.lease.check().await?;
+            // The server is through with this photo. The post waits, and the others go on.
+            match current.state {
+                ReceiptState::DeferredError => return Err(Error::photo_given_up()),
+                ReceiptState::Quarantined => return Err(Error::photo_set_aside()),
+                _ => {}
+            }
             match current.action {
                 ReceiptAction::Upload | ReceiptAction::Complete => {
                     if current.state != ReceiptState::Filtered {

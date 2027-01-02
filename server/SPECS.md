@@ -518,7 +518,7 @@ shows the newest).
 - **Target:** the owner writes or edits a caption directly. It is saved as a new caption
   and becomes current. If the caption changed since the page was opened, refuse the
   save, keep the typed text and show the newer caption.
-- **Target:** Regenerate makes a new caption at the front of the queue. If the current
+- Regenerate makes a new caption at the front of the queue. If the current
   caption came from a model or an import and did not change meanwhile, the result
   becomes current. Otherwise it is offered beside the current one.
 - An automatic job never changes a caption written by the owner. It fills only photos
@@ -1088,6 +1088,7 @@ technical words. Replace it with what each system's users expect.
 - Quit during work stops safely without a question. Closing the window is not Quit.
 - System notifications only when the owner has to do something and when a run that took
   longer than 10 minutes has ended, and once when the window is closed for the first time. None of them shows a photo.
+  Several profiles in turn are one run.
 - Update the state at most once a second, and keep an open menu from changing its order.
 
 ### Hidden window, locked screen and sleep
@@ -1457,6 +1458,13 @@ uncertain mutation acknowledgments keep their recovery behavior. Temporary
 connection failures remain retryable. A healthy exact post may be skipped after
 bounded incomplete-media or carousel attempts. Generic command timeouts require
 readiness classification before they establish a post-specific failure.
+
+A photo whose tries to be stored came to an end (`deferred_error`) is left out by the run that
+meets it, and its post waits. The next run of the same job takes it as if it came for the first
+time, with the same bytes or with others. The failed upload is then over (`abandoned`) and
+counts neither as pending nor as failed. A photo that was set aside (`quarantined`) is not taken
+again by its job: its post is skipped, which counts toward the limit of failures in a row, and a
+later job takes it. Neither ends the collection of the profile.
 
 The existing `navigation/navigation_failed` acquisition skip is also valid
 when the author of a fresh exact verified post cannot be read, the guarded

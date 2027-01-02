@@ -125,6 +125,9 @@ test('photos without a caption are told with their reason and tried again when t
   assert.deepEqual([seen.given_up, seen.given_up_total, seen.retrying], [[lost], 1, undefined]);
   const shown = captionsView(mac, { report: seen, waiting: 1 });
   assert.deepEqual([shown.waiting, shown.given_up_total, shown.given_up], [0, 1, [{ id: 386113, reason: '글이 너무 깁니다', text: 'Too long', at: 5 }]]);
+  // One that has a caption and got no other is none of those that are left.
+  tell({ given_up: [lost], given_up_total: 1, given_up_without: 0 });
+  assert.equal(captionsView(mac, { report: captions.report(), waiting: 1 }).waiting, 1);
   const asked = () => JSON.parse(readFileSync(join(folder, 'retry'), 'utf8'));
   assert.equal(captions.retry([7]), true);
   captions.retry([386113, 7]);

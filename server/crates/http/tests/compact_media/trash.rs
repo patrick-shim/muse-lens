@@ -2,6 +2,7 @@
 use super::{FOLDER, Uuid};
 use crate::support::{Client, Harness, png};
 use muselens_core::{archive::cleanup::Cleanup, contracts::cleanup::DeleteForGood};
+use muselens_media::worker::ArchiveWorker;
 use muselens_postgres::archive::cleanup::CleanupRepository;
 
 /// One that is only in the trash is not on the NAS, and neither is one that the owner deleted
@@ -55,5 +56,36 @@ pub(super) async fn a_photo_out_of_the_archive_is_the_same_one_when_it_comes_bac
         .await
         .unwrap();
         assert_eq!(caption, "By the owner");
+    }
+    a_photo_that_could_not_be_stored_comes_back(h, &cleanup, &mut worker).await;
+}
+
+/// The trash says of a photo that a collection brings again, also when its slide was left at an
+/// error, as long as no upload of it is under way.
+async fn a_photo_that_could_not_be_stored_comes_back(
+    h: &Harness,
+    cleanup: &CleanupRepository,
+    worker: &mut ArchiveWorker,
+) {
+    let photo = h.photo("BINNED").await;
+    let place: i64 = sqlx::query_scalar(
+        "SELECT id FROM library.photo_locations WHERE file_id=$1 AND state='retained'",
+    )
+    .bind(photo)
+    .fetch_one(&h.pool)
+    .await
+    .unwrap();
+    cleanup.to_trash(photo, place, true, "owner").await.unwrap();
+    h.drain(worker).await;
+    for (status, comes) in [("error", true), ("filtered", false), ("saved", true)] {
+        sqlx::query("UPDATE library.post_photos SET status=$2 WHERE file_id=$1")
+            .bind(photo)
+            .bind(status)
+            .execute(&h.pool)
+            .await
+            .unwrap();
+        let page = cleanup.trash(0, 100).await.unwrap();
+        let of = page.photos.iter().find(|one| one.place == place).unwrap();
+        assert_eq!(of.comes_back, comes, "{status}");
     }
 }
