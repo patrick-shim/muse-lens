@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AppSettings } from '../out/test/app-settings.mjs';
 import { EngineBackend } from '../out/test/engine-backend.mjs';
+import { collecting } from '../out/test/collecting.mjs';
 import { Own } from '../out/test/own.mjs';
 import { progress, state } from './fixtures/host-state.mjs';
 
@@ -171,4 +172,43 @@ test('several chosen profiles are visited in turn, and one of which posts were l
   await ends();
   assert.deepEqual([visits.length, now.backend.view().engine.chosen.over], [3, true]);
   now.backend.close();
+});
+
+test('the owner lets the day begin now: a wait for it ends, what was paused goes on, and at night it is told why not', async (t) => {
+  const at = (time) => Date.parse(`2026-01-31T${time}:00+09:00`);
+  const opens_at = new Date(at('09:40')).toISOString();
+  const windows = [{ from: 480, to: 1320 }];
+  const recovery = { current: work('demo_haru', '1'), saved: [], canSave: true };
+  const waiting = { phase: 'paused', progress, waitReason: 'pace_limit', retryAt: opens_at };
+  const paused = { phase: 'paused', progress };
+  for (const [time, run, byOwner, expected] of [
+    ['08:20', waiting, false, ['stop', 'resume']],
+    ['08:20', paused, true, ['resume']],
+    // It began by itself meanwhile.
+    ['11:00', paused, true, ['resume']],
+    ['07:59', paused, true, []],
+    ['22:00', waiting, false, []],
+  ]) {
+    t.mock.timers.enable({ apis: ['Date'], now: at(time) });
+    const waits = Date.now() < at('09:40') || Date.now() >= at('22:00');
+    const puts = [];
+    let hours = { on: true, windows, ...(waits ? { opens_at: time === '22:00' ? new Date(at('22:00') + 11 * 36e5).toISOString() : opens_at } : {}), ...(time === '08:20' ? { can_begin: true } : {}) };
+    const askLibrary = async ({ method, path, body }) => {
+      if (path !== '/speed') return { status: 404 };
+      if (method === 'PUT') puts.push(body), (hours = { on: true, windows });
+      return { status: 200, body: { speed: 'normal', offers: [{ speed: 'normal' }], used: [], hours, posts_from: hours.opens_at } };
+    };
+    const own = new Own();
+    if (byOwner) own.change({ paused: true });
+    const again = { ...waiting, retryAt: hours.opens_at ?? opens_at };
+    const { backend, sent } = hosted(state({ run: byOwner ? run : again, recovery }), { stop: () => state({ run: paused, recovery }), resume: () => state({ run: { phase: 'working', progress }, recovery }) }, own, undefined, { askLibrary });
+    await new Promise((done) => setTimeout(done, 5));
+    assert.equal(collecting(backend.view(), Date.now()).canBegin, time === '08:20' || time === '22:00', time);
+    const answer = await backend.command({ type: 'begin-now' });
+    assert.equal(answer.ok, expected.length > 0, JSON.stringify([time, answer]));
+    if (!answer.ok) assert.match(answer.words ?? backend.view().said?.words ?? JSON.stringify(backend.view()), /밤 10시부터 아침 8시까지는/);
+    assert.deepEqual([sent, puts], [expected, expected.length ? [{ begin_now: 'here' }] : []], time);
+    backend.close();
+    t.mock.timers.reset();
+  }
 });

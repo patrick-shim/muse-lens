@@ -64,7 +64,7 @@ pub(crate) fn agreed_developing(yes: Consent) -> Done {
     agreed(
         yes,
         say!(
-            "For 2 hours it collects without the chosen hours, daily limit and rests, but nothing from 22 to 9 o'clock. Instagram refuses requests more easily then, and after that nothing is collected for 8 hours or longer. The limit of an hour stays, and everything is counted: a day that is full afterwards waits as always."
+            "For 2 hours it collects without the chosen hours, daily limit and rests, but nothing from 22 to 8 o'clock. Instagram refuses requests more easily then, and after that nothing is collected for 8 hours or longer. The limit of an hour stays, and everything is counted: a day that is full afterwards waits as always."
         ),
         json!({}),
     )
@@ -73,7 +73,7 @@ pub(crate) fn agreed_developing(yes: Consent) -> Done {
 pub(crate) fn developing(speed: &Value) -> Option<String> {
     let until = shown(&speed["developing"]["until"])?;
     Some(say!(
-        "Developer mode is on until {until}: no chosen hours, daily limit or rests, but nothing from 22 to 9 o'clock, and at most {posts} posts an hour for all computers together. A refusal by Instagram ends it.",
+        "Developer mode is on until {until}: no chosen hours, daily limit or rests, but nothing from 22 to 8 o'clock, and at most {posts} posts an hour for all computers together. A refusal by Instagram ends it.",
         until,
         posts = speed["developing"]["posts_an_hour"]
     ))

@@ -601,7 +601,7 @@ wants something else. Each has a default, Try it and Back to default:
 | Where are captions written? | Choose for me, only this computer, I choose | Choose for me |
 | How slow is too slow? | Drag a line over the measured speeds | Automatic |
 | How fast should it collect? | Slow, normal, fast, each with the time for 100 posts | Normal |
-| In which hours should it collect? | The whole day, or up to six windows between 09:00 and 22:00; set aside until a time or once | The whole day, 09:00 to 22:00 |
+| In which hours should it collect? | The whole day, or up to six windows between 08:00 and 22:00; set aside until a time or once | The whole day, 08:00 to 22:00 |
 | When should the NAS be checked? | Hourly, daily, weekly and a time | Hourly, full check 03:00 |
 | Which look do you like? | Light, dark, like the device | Like the device |
 
@@ -829,15 +829,23 @@ from the next action on, also while one collects.
   becomes lists. The sum stays, and so do the waits and the slow factor.
 
 **The day and the night.** By decision of the owner, collecting opens something new only from
-09:00 to 22:00, and every night is closed. The server holds this for all computers and reads it
+08:00 to 22:00, and every night is closed. The server holds this for all computers and reads it
 with its own clock in its time zone. Nothing sets the night aside: no stored hours, no hours that
 are off or set aside, no developer mode.
 
-- Each computer begins each day at a time of its own between 09:00 and 11:00. The server works it
+- Each computer begins each day at a time of its own between 08:00 and 10:00. The server works it
   out from the number of the computer and the day, so it is the same after a new start and another
   one tomorrow. It is stored nowhere. Every question about the pace is answered with the hours of
   the computer that asks. Where no computer is known, as on the screens of the server, it is told
   from when on the first one may begin.
+- The owner may let one computer begin at once ("Start now" in the app and on the settings page of
+  the server, `muselens app hours --begin-now`, `muselens server hours --begin-now <computer>`). It
+  counts for that computer on that day only, and also after a new start of the server; the next
+  day it begins at its own time. What is paused goes on with it. Nothing else is set aside: the
+  night, narrower hours that the owner chose, the wait after a 429, every rest and every limit
+  stay. At night nothing begins, and the app says why. It is offered only while a computer waits
+  for its own beginning (`can_begin`, `begin_later`). It is stored with the owner's hours; a server
+  of 0.01.10 that is put back passes it over, and the computer begins at its own time.
 - A permit may be used for 30 seconds, so in the last 30 seconds before 22:00 none is given.
 - A wait at night names the hours, never the posts of a day, also when the limit of a day holds a
   little beyond the next beginning. While a refusal lasts, that is the reason.
@@ -853,13 +861,13 @@ and 17 to 22. They are a timetable, not a protection: they never allow more than
   the first one leaves enough for the others: 200 and 300 of 500 in the example. The limit of
   24 hours holds beside it.
 - They can be set aside until a time within two weeks, or once until they begin the next
-  time. Then it is collected from 09:00 to 22:00, and the division does not count either. Every
+  time. Then it is collected from 08:00 to 22:00, and the division does not count either. Every
   limit stays. Once does nothing at night.
 - A computer whose own beginning is later than a window begins leaves out what is before it. At
   least the last hour of the last window is left to every computer.
 - The screens offer nothing at night, and the commands refuse it with a sentence. The server itself
   still takes what an older screen or command sends, keeps what of it lies by day, and answers and
-  stores that: off, or hours only at night, become 09:00 to 22:00. Stored hours from before
+  stores that: off, or hours only at night, become 08:00 to 22:00. Stored hours from before
   count in the same way and are not changed. So an app of 0.01.01 shows what is true, and a server
   of 0.01.01 that is put back keeps to the day when the hours were changed since.
 - The owner may also leave the posts of 24 hours unlimited until a time within one day
@@ -1735,7 +1743,7 @@ Every value has one definition in `core`. Change one only with a test that shows
 | Lists | 200 rows at most |
 | Writer retry | 2 seconds, doubling to 60 seconds |
 | Shared pace | Normal: 60 posts in an hour, spread evenly, 170 in three hours, 500 in 24 hours unless the owner set the day aside. 70 lists in a row, then 5 minutes without one, and 400 lists in 24 hours. Slow and fast as in the table of the shared pace. Divided by the slow factor and rounded down. 10 minutes of rest after 50 minutes, and one to two hours for a computer after its 50 posts. Factor 1 to 8, at least 4 after a 429 |
-| Collecting hours | 09:00 to 22:00 in the time zone of the server, always. Each computer begins each day at a time of its own within the first two hours. The owner may choose up to six narrower windows |
+| Collecting hours | 08:00 to 22:00 in the time zone of the server, always. Each computer begins each day at a time of its own within the first two hours. The owner may choose up to six narrower windows |
 | After sleep | Noticed when the wall clock ran 30 seconds further than the other clock. Server asked after 2 seconds, doubling to 60 seconds, without an end |
 
 An operation of the archive writer is one `processing_tasks` row of kind `move`. Its
@@ -1792,7 +1800,7 @@ if it is wrong.
 | A lower value for uncertain photos | Real photos chosen with the owner | Policy 3 active |
 | No production record still needs a correction command | Read-only query | Removing those commands |
 | Windows continues with a locked screen, also on a Modern Standby laptop with power supply | Recorded pages on such a computer for 30 minutes, locked, screen off | Stage 3 in production |
-| From 22:00 to 09:00 no list, post or photo of new work is opened, also with hours that are off or set aside and in developer mode, and each computer begins at the time that is shown for it | The pace suite at 08:59, 09:00, 21:59 and 22:00, in another time zone and over a change of the clocks, then the counts of each hour in use | Version 0.01.03 |
+| From 22:00 to 08:00 no list, post or photo of new work is opened, also with hours that are off or set aside and in developer mode, and each computer begins at the time that is shown for it | The pace suite at 07:59, 08:00, 21:59 and 22:00, in another time zone and over a change of the clocks, then the counts of each hour in use | Version 0.01.03 |
 | A lid closed for 10 minutes and for 10 hours ends in automatic continuation on both systems | The same recorded pages, with the owner closing the lid | Stage 3 in production |
 | The limits of the shared pace fit the owner's account | Two weeks of normal use after the owner agreed, starting with few profiles. Compare signs and 429 answers, then adjust | Any higher value |
 

@@ -135,11 +135,27 @@ pub struct HoursState {
     /// again, or the first of all where nobody in particular asks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opens_at: Option<Timestamp>,
+    /// Only while the computer that asks waits for nothing but its own beginning of the day, so
+    /// that [`BeginChange::Here`] lets it begin now.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub can_begin: bool,
+    /// The computers for which that holds, where nobody in particular asks.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub begin_later: Vec<BeginsLater>,
+}
+/// A computer that did not begin its day yet and may begin it now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct BeginsLater {
+    pub computer: Uuid,
+    pub name: String,
+    /// When it begins by itself.
+    pub opens_at: Timestamp,
 }
 impl HoursState {
     pub fn new(hours: Hours, now: i64) -> Self {
         let time = |at| chrono::DateTime::from_timestamp(at, 0).map(Timestamp::from);
         let opens = Some(hours.opens(now)).filter(|at| *at > now);
+        let can_begin = hours.can_begin(now);
         let day_free_until = hours
             .day_free_until
             .filter(|_| !hours.day_counts(now))
@@ -155,6 +171,8 @@ impl HoursState {
             free_until: free_until.and_then(time),
             day_free_until,
             opens_at: opens.and_then(time),
+            can_begin,
+            begin_later: Vec::new(),
         }
     }
 }
@@ -171,6 +189,8 @@ pub struct SpeedChange {
     pub free: Option<FreeChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub day: Option<DayChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub begin_now: Option<BeginChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub count: Option<CountChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -236,9 +256,34 @@ pub enum FreeChange {
     /// The hours count again.
     End,
 }
+/// Let one computer begin its day now, and not at its own time between 8 and 10 o'clock: today only.
+/// The night, chosen hours, every rest and every limit stay. Where it waits for one of those too,
+/// or has begun already, nothing changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BeginChange {
+    /// The computer that asks.
+    Here,
+    Computer(Uuid),
+}
+impl BeginChange {
+    /// Which one it is, if `asking` asks. On the pages of the server no computer does.
+    pub fn of(self, asking: Option<Uuid>) -> crate::Result<Uuid> {
+        match self {
+            Self::Computer(computer) => Ok(computer),
+            Self::Here => asking
+                .ok_or_else(|| crate::Error::invalid("It is not said which computer is to begin.")),
+        }
+    }
+}
 impl SpeedChange {
     /// The hours after this change, or none when it does not touch them.
-    pub fn hours_after(&self, before: Hours, now: i64) -> crate::Result<Option<Hours>> {
+    pub fn hours_after(
+        &self,
+        before: Hours,
+        now: i64,
+        asking: Option<Uuid>,
+    ) -> crate::Result<Option<Hours>> {
         let mut hours = before.clone();
         if let Some(HoursChange { on, windows }) = self.hours.clone() {
             hours.on = on;
@@ -278,6 +323,10 @@ impl SpeedChange {
             }
             Some(DayChange::End) => hours.day_free_until = None,
             None => {}
+        }
+        // Last, so that it is seen with the hours that count from now on.
+        if let Some(begin) = self.begin_now {
+            hours = hours.begun_now(begin.of(asking)?, now).unwrap_or(hours);
         }
         Ok((hours != before).then_some(hours))
     }

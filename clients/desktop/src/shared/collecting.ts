@@ -4,7 +4,7 @@ import { ago, atTime, count, countdown, date, lasting, profileLabel, until } fro
 import type { IconName } from '../../../../ui/src/base/icon-paths';
 import { inEachLanguage } from '../../../../ui/src/words/language';
 import { reason, situation, type Situation } from '../../../../ui/src/words/words';
-import { beginNote, byStanding, canSkipRest, dayNote, elsewhereNote, goesOn, goesOnAt, listsNote, mainAction, refusalNote, workChoice } from './presentation';
+import { beginNote, byStanding, canAskToBegin, canSkipRest, dayNote, elsewhereNote, goesOn, goesOnAt, listsNote, mainAction, refusalNote, standsStill, workChoice } from './presentation';
 import type { AppView, Choice, Command, EngineView, Facts, Missed, Pause, PhotoStage, PhotoStep, PhotosView, Run, Step } from './view';
 import { say } from './words/say';
 
@@ -358,6 +358,14 @@ function restOf(run: Run, now: number): ScreenRest | undefined {
 /** Over the empty page, when what Instagram asks is on another site. */
 const ELSEWHERE = inEachLanguage(() => ({ opens: say('Press the button to open it yourself, and it appears here'), stays: say('The app does not open this site') }));
 
+/** Whether "Start now" is offered: while it waits for the beginning of its day, and where pressing it starts what stands still. At night it tells why nothing begins. */
+function canBegin(view: AppView, now: number): boolean {
+  const { run, speed } = view;
+  if (!speed?.hours) return false;
+  if (run.state === 'waiting') return run.situation === 'hours' && !run.day && !run.closing && canAskToBegin(speed.hours, now);
+  return standsStill(run) && !!speed.hours.can_begin && mainAction(view)?.off === false;
+}
+
 /** Everything the collect screen shows at this time. */
 export function collecting(view: AppView, now: number) {
   const { run, engine } = view;
@@ -388,6 +396,7 @@ export function collecting(view: AppView, now: number) {
     canStop: busy || ((run.state === 'paused' || run.state === 'needs_you') && !!engine.unfinished),
     // It sets only the owner's hours aside. With a day that is full, at night, or while they are open, nothing would come of it.
     canSkip: run.state === 'waiting' && run.situation === 'hours' && !run.day && !run.closing && !!view.speed?.hours && canSkipRest(view.speed.hours, now),
+    canBegin: canBegin(view, now),
     bar: bar(view, now, pause),
     ribbon: ribbon(view, pause),
     facts: engine.facts && factsOf(run, engine.facts, now),

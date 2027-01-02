@@ -3,6 +3,7 @@ import { isActive } from '../../host/base/run-presentation';
 import { ticks } from '../../host/base/ticks';
 import type { Host, HostState, Live } from '../../host/base/types';
 import { ownState } from '../../shared/computers';
+import { mainAction, standsStill } from '../../shared/presentation';
 import type { AppView, Command, CommandAnswer, Feature, ProfileRequest } from '../../shared/view';
 import { TRIALS } from '../../../../../ui/src/words/situations';
 import { Own } from '../base/own';
@@ -474,6 +475,7 @@ export class EngineBackend {
     // They wanted something else while the server was asked.
     if (pressed !== this.#pressed) return nothing();
     if (draws) return this.#draws();
+    if (command.type === 'begin-now') return this.#beginsNow(command, byOwner);
     if (byOwner && command.type === 'select-profile' && this.#orders.takes(command)) this.#comes.picked();
     return this.#does(command, byOwner);
   }
@@ -487,6 +489,13 @@ export class EngineBackend {
     // It may not have said yet whether it draws, or its owner has just turned that on.
     if (this.#schedule.draws !== true && this.#phase === 'ready' && this.#versions.now.can?.includes('ask_rota')) return this.#schedule.begin().then(() => this.#schedule.draws === true);
     return this.#schedule.draws === true;
+  }
+  /** The day begins here, and with it what stands still, as by the button beside it. */
+  async #beginsNow(command: Command, byOwner: boolean): Promise<CommandAnswer> {
+    const stood = standsStill(this.view().run);
+    const answer = await this.#does(command, byOwner);
+    const next = stood && answer.ok && standsStill(this.view().run) && mainAction(this.view());
+    return next ? this.command(next.command) : answer;
   }
   /** All profiles, in the order that the server draws them. */
   async #draws(): Promise<CommandAnswer> {

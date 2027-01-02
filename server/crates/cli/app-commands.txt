@@ -4,6 +4,7 @@
 command all-profiles
 command auto-minimize
 command auto-resume
+command begin-now
 command cancel-wait
 command caption-accept
 command caption-check

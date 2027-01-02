@@ -211,6 +211,7 @@ const CHECKS: { readonly [T in Kind]: (input: Input, type: T) => Command | undef
     const { until } = input;
     return only(input, 'until') && (oneOf(until, ['once', 'end'] as const) || whole(until, 1, LATEST)) ? { type, until } : undefined;
   },
+  'begin-now': (input, type) => (only(input) ? { type } : undefined),
   'photo-trial': (input, type) => {
     const { count } = input;
     return only(input, 'count') && whole(count, 1, 3000) ? { type, count } : undefined;
