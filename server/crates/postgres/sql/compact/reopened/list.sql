@@ -1,6 +1,14 @@
 -- The page of the list after post $7, last found first, with $8 rows at most.
 SELECT candidates.post_id, posts.shortcode AS post, posts.canonical_url AS url,
-       posts.published_at_utc::timestamptz AS published_at, candidates.reason,
+       posts.published_at_utc::timestamptz AS published_at,
+       -- Everything was taken, and the last look at a photo that is missing saw no person in it.
+       coalesce(candidates.reason, CASE WHEN candidates.tries > 0 AND EXISTS (
+           SELECT FROM library.post_photos a
+           CROSS JOIN LATERAL (SELECT r.state, r.analysis FROM library.receipts r
+               WHERE r.kind = 'asset' AND r.asset_id = a.id ORDER BY r.created_at DESC LIMIT 1) looked
+           WHERE a.post_id = candidates.post_id AND a.file_id = ANY(candidates.photos)
+             AND looked.state = 'filtered' AND NOT coalesce(looked.analysis ? 'left_post_at', false))
+           THEN 'no_person' END) AS reason,
        cardinality(candidates.photos) + candidates.chosen + candidates.larger AS missing_photos, candidates.tries,
        candidates.last AS last_try, candidates.next, (SELECT count(*) FROM candidates) AS total
 FROM candidates

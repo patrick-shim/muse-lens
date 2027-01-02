@@ -266,7 +266,8 @@ on the NAS, those found last first: those that a run skipped and no run finished
 ones with a missing photo or one that the owner chose or wants larger. Pass `next_cursor` as `cursor` for more. The browser asks the same
 at `/web/v1/profiles/{id}/skipped`.
 
-- `reason` is that of the last skip, `missing_photos` the number of known photos that are not
+- `reason` is that of the last skip, or `no_person` when a finished post was opened again and its
+  missing photos showed nobody, `missing_photos` the number of known photos that are not
   on the NAS or wanted larger, and `tries` how often the post was opened in vain since the photo was lost or
   the owner asked again. A run that only inherits a skip is no try.
 - `next` says when the post is opened again:

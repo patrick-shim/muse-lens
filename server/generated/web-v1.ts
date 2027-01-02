@@ -1797,7 +1797,10 @@ export interface SkippedPost {
   /** The code in the address of the post. */
   post: string;
   published_at?: string | null;
-  /** Why the last try failed, such as `download_failed`. */
+  /**
+   * Why the last try failed, such as `download_failed`, or `no_person` when it did not and the
+   * missing photos showed nobody.
+   */
   reason?: string | null;
   /** Tries in vain since the loss, or since the owner asked last. */
   tries: number;

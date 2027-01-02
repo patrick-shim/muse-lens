@@ -396,6 +396,7 @@
   "Profiles more than 3 days late: {count}. They are collected as soon as you start the app on their computer. If you cannot, take them on another computer or start a collection of all profiles.": "{count}개 프로필이 예정일을 3일 넘겼습니다. 맡은 컴퓨터의 앱을 켜면 바로 받습니다. 켤 수 없으면 다른 컴퓨터에서 맡거나 전체 수집을 시작해 주세요.",
   "The post did not open": "포스트가 열리지 않았습니다",
   "The post was deleted or cannot be seen": "지워졌거나 볼 수 없는 포스트입니다",
+  "No person was seen in the missing photos, so they were not saved": "다시 봤지만 사람이 없어 저장하지 않은 사진입니다",
   "No photo was found": "사진을 찾지 못했습니다",
   "Some of several photos could not be reached": "여러 장 중 일부를 넘겨 보지 못했습니다",
   "The photo could not be downloaded": "사진을 내려받지 못했습니다",

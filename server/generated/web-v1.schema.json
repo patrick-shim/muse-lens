@@ -6195,7 +6195,7 @@
           ]
         },
         "reason": {
-          "description": "Why the last try failed, such as `download_failed`.",
+          "description": "Why the last try failed, such as `download_failed`, or `no_person` when it did not and the\nmissing photos showed nobody.",
           "type": [
             "string",
             "null"

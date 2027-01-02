@@ -12,7 +12,7 @@ import { say } from '../../words/say';
 /** Only what does not come again by itself is worth a request. */
 const canBeAsked = ({ next }: SkippedPost) => next === 'later' || next === 'on_request';
 const why = ({ missing_photos, reason }: SkippedPost) =>
-  missing_photos > 0 ? say('{count} photo is not on the NAS|{count} photos are not on the NAS', { count: count(missing_photos) }) : skipped(reason ?? '');
+  missing_photos > 0 && reason !== 'no_person' ? say('{count} photo is not on the NAS|{count} photos are not on the NAS', { count: count(missing_photos) }) : skipped(reason ?? '');
 
 export function Skipped({ profile, requests }: { profile: number; requests: ProfileRequests }) {
   const [list, setList] = useState<SkippedPage>();
