@@ -19,7 +19,7 @@ export type PhotoNews = {
   sha256?: string;
 };
 type Written = Saved & { text: string; slot: number; at: number; ms?: number };
-export type PauseNews = { reason: 'step' | 'limit' | 'rest' | 'slow_down'; seconds: number; list?: true };
+export type PauseNews = { reason: 'step' | 'limit' | 'turn' | 'rest' | 'slow_down'; seconds: number; list?: true };
 
 const STAGE: Record<PhotoStep, PhotoStage> = {
   downloading: 'download',
@@ -47,7 +47,7 @@ const PASSED: Record<PhotoStep, number> = {
   sent: 4,
 };
 const PASSING = ['downloaded', 'checked', 'compared', 'saved'] as const;
-const SITUATION = { limit: 'pace', rest: 'rest', slow_down: 'too_many_requests' } as const;
+const SITUATION = { limit: 'pace', turn: 'pace', rest: 'rest', slow_down: 'too_many_requests' } as const;
 const SHOWN = 12;
 const ENOUGH = 5;
 const LATEST = KEPT;
@@ -234,7 +234,7 @@ export class PhotoFeed {
     this.#heard = ticks.shown(now);
     const until = now + news.seconds * 1000;
     if (news.reason === 'step') this.#next = until;
-    else this.#pause = { situation: SITUATION[news.reason], from: now, until, ...(news.list ? { list: true } : {}) };
+    else this.#pause = { situation: SITUATION[news.reason], from: now, until, ...(news.list ? { list: true } : {}), ...(news.reason === 'turn' ? { turn: true } : {}) };
   }
 
   view(

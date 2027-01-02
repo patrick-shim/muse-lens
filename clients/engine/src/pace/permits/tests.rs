@@ -186,6 +186,7 @@ pub(crate) struct FakeHost {
     pub facts: Mutex<Facts>,
     pub told: Mutex<Vec<String>>,
     pub rested: Mutex<Vec<u64>>,
+    pub shown: Mutex<Vec<Pause>>,
     pub looked: AtomicU64,
     /// What happens when a wait with these seconds begins.
     pub on_rest: Mutex<Option<OnRest>>,
@@ -207,6 +208,7 @@ impl FakeHost {
             }),
             told: Mutex::default(),
             rested: Mutex::default(),
+            shown: Mutex::default(),
             looked: AtomicU64::new(0),
             on_rest: Mutex::default(),
             updates: Default::default(),
@@ -225,7 +227,8 @@ impl Host for FakeHost {
     fn updates(&self) -> bool {
         self.updates.load(Ordering::Relaxed)
     }
-    fn rest(&self, _: WaitReason, _: Wanted, seconds: u64) -> BoxFuture<'_, ()> {
+    fn rest(&self, reason: Pause, _: Wanted, seconds: u64) -> BoxFuture<'_, ()> {
+        locked(&self.shown).push(reason);
         locked(&self.rested).push(seconds);
         if let Some(on_rest) = &mut *locked(&self.on_rest) {
             on_rest(seconds);
@@ -610,6 +613,45 @@ async fn a_short_limit_keeps_the_job_and_a_long_one_gives_it_back() {
     assert_eq!(refused(&pace).await.reason, WaitReason::Limit);
     tokio::time::advance(Duration::from_secs(hold.seconds.unwrap() + 1)).await;
     pace.start(Begun::Resumed, true, &cancel()).await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_post_that_another_computer_had_is_told() {
+    let fixture = Fixture::new();
+    let pace = fixture.open();
+    permits(&pace, POSTS_AT_ONCE as usize).await;
+    let other = fixture.server.another();
+    let started = locked(&other.rules).started;
+    let had = async {
+        loop {
+            let now = START + started.elapsed().as_secs() as i64;
+            let question = (other.computer, Uuid::new_v4());
+            let answer = locked(&other.rules).pace.ask(
+                now,
+                question,
+                Wanted::Action,
+                false,
+                Report::default(),
+            );
+            if answer.granted {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    };
+    tokio::join!(biased; had, permits(&pace, 1));
+    assert_eq!(*locked(&fixture.host.shown), [Pause::Limit, Pause::Turn]);
+    {
+        let told = locked(&fixture.host.told);
+        assert_eq!(told.len(), 1);
+        assert!(
+            told[0].contains("another computer had the post"),
+            "{told:?}"
+        );
+    }
+    // The next one is its own again.
+    permits(&pace, 1).await;
+    assert_eq!(locked(&fixture.host.shown)[2..], [Pause::Limit]);
 }
 
 #[tokio::test(start_paused = true)]

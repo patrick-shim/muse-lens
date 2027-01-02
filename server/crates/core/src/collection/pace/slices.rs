@@ -32,6 +32,14 @@ pub struct Slice {
 pub type Slices = BTreeMap<Uuid, Slice>;
 
 impl Slice {
+    /// When its last post was allowed.
+    pub(super) fn last(&self) -> i64 {
+        self.last
+    }
+    #[cfg(test)]
+    pub(super) fn opened(&self) -> i64 {
+        self.opened
+    }
     /// When its last long rest began, whether that is over or not.
     pub fn rest_began(&self) -> Option<i64> {
         self.rested

@@ -162,6 +162,18 @@ pub(super) async fn a_job_takes_again_what_it_stored_itself(nas: &mut Nas) {
     assert_eq!(nas.asks(&job, code).await, (json!("filtered"), json!(true)));
     assert_eq!(nas.h.copies(&other), 0);
     nas.end(&job).await;
+    // The next job looks once more, and the owner is told why the photo did not come back.
+    let next = nas.begin().await;
+    nas.h.discover(&nas.client, &next.claim, &["STAYS"]).await;
+    let work = nas.work(&next).await;
+    assert!(work.iter().any(|each| each == code), "{work:?}");
+    nas.download(&next, code, &other, NoHuman).await;
+    nas.end(&next).await;
+    let post = nas.listed(code).await;
+    assert_eq!(
+        (&post["next"], &post["missing_photos"], &post["reason"]),
+        (&json!("on_request"), &json!(1), &json!("no_person"))
+    );
     nas.h.keeps_its_promises("after the job").await;
 }
 

@@ -158,7 +158,7 @@ export type Live = {
     posted: string | null;
     sha256: string | null;
   }): void;
-  pause(news: { reason: 'step' | 'limit' | 'rest' | 'slow_down'; seconds: number }): void;
+  pause(news: { reason: 'step' | 'limit' | 'turn' | 'rest' | 'slow_down'; seconds: number }): void;
 };
 /** What the engine and the app tell for the log. The work never waits for it. */
 export type Traced = {

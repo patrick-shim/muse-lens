@@ -26,6 +26,8 @@ export function goesOn(situation: Situation | undefined, when: number, now: numb
   const why = situation && RESTS[situation];
   return say('{goesOn} ({why}{left} left)', { goesOn: goesOnAt(when, now), why: why ? `${why}, ` : '', left: countdown((when - now) / 1000) });
 }
+/** Another computer has the next post, and may have the one after it, too. */
+export const turnWait = (when: number, now: number) => say('Waiting for the turn of another computer. It continues {when} at the earliest ({left} left)', { when: atTime(new Date(when), new Date(now)), left: countdown((when - now) / 1000) });
 /** The same time without the rest of it, for a place that shows a clock beside it. */
 export const goesOnAt = (when: number, now: number) => say('It continues by itself {when}', { when: atTime(new Date(when), new Date(now)) });
 /** What goes on then, when it is not the photos yet. */
@@ -81,6 +83,7 @@ export function sentence(view: AppView, now = new Date()): string {
   const when = run.until === undefined ? undefined : new Date(run.until);
   switch (run.state) {
     case 'working':
+      if (run.pause?.turn) return say('Another computer has its turn, continues {when} at the earliest', { when: atTime(new Date(run.pause.until), now) });
       if (run.pause) return say('Resting, continues {when}', { when: atTime(new Date(run.pause.until), now) });
       return `${who} ${run.postsTotal === undefined ? say('looking for posts') : say('posts {done}/{all}', { done: count(run.postsDone), all: count(run.postsTotal) })}`.trim();
     case 'paused':

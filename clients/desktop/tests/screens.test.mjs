@@ -398,6 +398,7 @@ test('nothing moves while the words at the top of the collection change', async 
     next: { ...view, run: { ...run, next } },
     list: { ...view, run: { ...run, step: 'find', postsTotal: undefined, found: 240, next } },
     pause: pause('pace'),
+    turn: { ...view, run: { ...run, pause: { situation: 'pace', turn: true, from: next - 6e5, until: next } } },
     refused: pause('too_many_requests'),
     silent: { ...view, engine: { ...engine, facts: { ...engine.facts, heard: next - 6e5 } } },
     chosen: { ...view, run: { ...run, next }, engine: { ...engine, chosen: { at: 1, all: 3, over: false, names, left: names, missed: [] } } },

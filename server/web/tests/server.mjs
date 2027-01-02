@@ -59,7 +59,7 @@ function invented(count) {
   const skipped = {
     1: Array.from({ length: 60 }, (_, i) => ({
       post: `demo_post_${i + 1}`, url: `https://www.instagram.com/p/demo_post_${i + 1}/`, published_at: i % 7 === 6 ? null : ago(1500 * (i + 1)),
-      reason: ['download_failed', 'publication_unavailable', null][i % 3], missing_photos: i % 3 === 2 ? 3 : 0, tries: 1 + (i % 4), last_try: ago(90),
+      reason: ['download_failed', 'publication_unavailable', i === 5 ? 'no_person' : null][i % 3], missing_photos: i % 3 === 2 ? 3 : 0, tries: 1 + (i % 4), last_try: ago(90),
       next: ['next_run', 'on_request', 'later', 'outside_dates'][i % 4],
     })),
   };
