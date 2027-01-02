@@ -717,6 +717,14 @@ async fn beside_the_old_ways(world: &World, mac: Uuid, pc: Uuid) {
     let broken = "job_state='deferred_limit',defer_reason='page_failed'";
     let (broken, _) = world.visit(mac, "succeeded", broken).await;
     assert!(!world.again(mac, broken).await);
+    // All that was new was published after the job was made, as during a night over which it stood.
+    // The next job takes it. What the owner's range of dates leaves out is never taken.
+    let outside = "job_state='outside_window',published_at_utc=now()";
+    let (later, _) = (world.visit(mac, "succeeded", &format!("{outside}+interval '1 hour'"))).await;
+    assert!(world.again(mac, later).await);
+    let (beyond, _) =
+        (world.visit(mac, "succeeded", &format!("{outside}-interval '1 hour'"))).await;
+    assert!(!world.again(mac, beyond).await);
     world.store().switch(false, "owner").await.unwrap();
     chosen
         .choose(
