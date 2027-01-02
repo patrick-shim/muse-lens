@@ -26,3 +26,12 @@ test('a clock that was a day ahead and is put right delays nothing', (t) => {
   goes(1_300_000);
   assert.equal(photos.view().pause, undefined);
 });
+
+test('a wait for the turn of another computer is told apart from a rest', () => {
+  const photos = new PhotoFeed();
+  photos.pause({ reason: 'turn', seconds: 200 });
+  const { situation, turn } = photos.view().pause;
+  assert.deepEqual([situation, turn], ['pace', true]);
+  photos.pause({ reason: 'limit', seconds: 200 });
+  assert.equal(photos.view().pause.turn, undefined);
+});

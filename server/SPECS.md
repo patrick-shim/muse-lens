@@ -805,7 +805,8 @@ from the next action on, also while one collects.
 - **In turn.** Computers that wait for the same post have it in turn: the server keeps it up to ten
   seconds for the one whose last post is the longest ago, and the others come after it. No limit
   changes, and nothing is opened sooner. Without it the computer with the quickest way to the
-  server had one post after the other.
+  server had one post after the other. A computer whose post went to another one says so in its
+  window, in the status of the command and in the log, with the time at which it asks again.
 - **The long rest.** By decision of the owner, a computer rests for one to two hours after 50 posts.
   They are added up over the profiles, so a few with little new are collected one after the other,
   and only then it rests. The rest is between 65 and 120 minutes long, another length each time, from

@@ -51,6 +51,30 @@ fn step(name: &Value) -> String {
     .into()
 }
 
+/// Why nothing is opened just now although work goes on, and until when.
+pub(super) fn pause(run: &Value) -> Option<String> {
+    let pause = &run["pause"];
+    let until = pause["until"].as_i64()?;
+    if until <= chrono::Utc::now().timestamp_millis() {
+        return None;
+    }
+    let time = moment(&pause["until"]);
+    Some(match pause["situation"].as_str() {
+        _ if pause["turn"] == true => say!(
+            "Waiting for the turn of another computer, until {time} at the earliest",
+            time
+        ),
+        Some("rest") => say!("Resting until {time}", time),
+        Some("too_many_requests") => {
+            say!(
+                "Resting until {time}, because Instagram refused requests",
+                time
+            )
+        }
+        _ => say!("Waiting until {time} to protect the account", time),
+    })
+}
+
 /// The photos of this collection, in the order in which they go through it.
 fn photos(counts: &Value) -> String {
     [
@@ -511,7 +535,10 @@ pub(super) fn words(view: &Value) -> String {
     }
     add(say!("Folder"), text(&run["folder"]));
     add(say!("Posts"), posts(run));
-    add(say!("Doing"), step(&run["step"]));
+    add(
+        say!("Doing"),
+        pause(run).unwrap_or_else(|| step(&run["step"])),
+    );
     let counts = &engine["photos"]["counts"];
     if counts.is_object() {
         add(say!("Photos"), photos(counts));

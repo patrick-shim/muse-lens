@@ -4,7 +4,7 @@ import { ago, atTime, count, countdown, date, lasting, profileLabel, until } fro
 import type { IconName } from '../../../../ui/src/base/icon-paths';
 import { inEachLanguage } from '../../../../ui/src/words/language';
 import { reason, situation, type Situation } from '../../../../ui/src/words/words';
-import { beginNote, byStanding, canAskToBegin, canSkipRest, dayNote, elsewhereNote, goesOn, goesOnAt, listsNote, mainAction, refusalNote, standsStill, workChoice } from './presentation';
+import { beginNote, byStanding, canAskToBegin, canSkipRest, dayNote, elsewhereNote, goesOn, goesOnAt, listsNote, mainAction, refusalNote, standsStill, turnWait, workChoice } from './presentation';
 import type { AppView, Choice, Command, EngineView, Facts, Missed, Pause, PhotoStage, PhotoStep, PhotosView, Run, Step } from './view';
 import { say } from './words/say';
 
@@ -163,7 +163,7 @@ function lead(view: AppView, now: number, pause: Pause | undefined, choice: Choi
       ['text', drawnNote(view)],
       ['text', engine.inTurn !== undefined && turnNote(engine.inTurn)],
       ['text', far],
-      pause ? ['resting', goesOn(pause.situation, pause.until, now)] : ['now', run.restsUntil !== undefined && run.restsUntil > now && run.step !== 'stop' ? say('Checking how much of the rest is left') : DOING[run.step ?? 'prepare'].words],
+      pause ? ['resting', pause.turn ? turnWait(pause.until, now) : goesOn(pause.situation, pause.until, now)] : ['now', run.restsUntil !== undefined && run.restsUntil > now && run.step !== 'stop' ? say('Checking how much of the rest is left') : DOING[run.step ?? 'prepare'].words],
       ['refused', pause && refused(run, now)],
       ['text', chosen],
       ['next', !pause && run.next !== undefined && run.next - now >= 1000 && say('Next action in {time}', { time: lasting((run.next - now) / 1000) })],

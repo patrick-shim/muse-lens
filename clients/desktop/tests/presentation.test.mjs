@@ -45,6 +45,7 @@ test('the menu has at most eight entries, starts with a sentence and never shows
   assert.match(sentence(STATES[1]), /^demo_haru \(하루\) 포스트 3\/40$/);
   const until = Date.now() + 60_000;
   assert.match(sentence(at({ state: 'working', pause: { situation: 'pace', from: 0, until } })), /^쉬는 중, .*에 이어서 합니다$/);
+  assert.match(sentence(at({ state: 'working', pause: { situation: 'pace', from: 0, until, turn: true } })), /^다른 컴퓨터 차례, 이르면 .*에 이어서 합니다$/);
 });
 
 test('the four forms of the icon differ in shape', () => {

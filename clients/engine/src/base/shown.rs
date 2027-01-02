@@ -41,6 +41,8 @@ pub enum Pause {
     /// The usual distance between two actions.
     Step,
     Limit,
+    /// Another computer had the post that this one waited for.
+    Turn,
     Rest,
     SlowDown,
 }
@@ -49,6 +51,7 @@ impl Pause {
         match self {
             Self::Step => "step",
             Self::Limit => "limit",
+            Self::Turn => "turn",
             Self::Rest => "rest",
             Self::SlowDown => "slow_down",
         }

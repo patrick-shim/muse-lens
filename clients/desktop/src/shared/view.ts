@@ -83,8 +83,9 @@ export type Step =
   | 'check'
   | 'stop';
 
-/** `list`: the app rests from the list of the profile, which has limits of its own, and not from its posts. */
-export type Pause = { situation: 'pace' | 'rest' | 'too_many_requests'; from: number; until: number; list?: true };
+/** `list`: the app rests from the list of the profile, which has limits of its own, and not from its posts.
+ * `turn`: another computer had the post that this one waited for. */
+export type Pause = { situation: 'pace' | 'rest' | 'too_many_requests'; from: number; until: number; list?: true; turn?: true };
 
 export type Theme = 'system' | 'light' | 'dark';
 

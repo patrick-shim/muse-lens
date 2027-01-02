@@ -13,6 +13,7 @@ use crate::{
     base::{
         cooldown::Hold,
         error::{Error, Kind, RateLimitSource, Result},
+        shown::Pause,
         strict_json,
     },
     server::api::ApiClient,
@@ -132,7 +133,7 @@ pub struct Pace {
     began: Mutex<Option<String>>,
     live: Mutex<Live>,
     /// The end of the wait that the owner was told last.
-    told: Mutex<Option<(WaitReason, Instant)>>,
+    told: Mutex<Option<(WaitReason, Wanted, Instant)>>,
     /// When a page last asked to try again later without a reason.
     unclear: Mutex<Option<Instant>>,
     /// Without the time between two actions.
@@ -431,7 +432,7 @@ impl Pace {
             "Instagram asks to try again later without a reason. Resting, then looking once more.";
         self.host.tell(News::NoticeUnclear, text, true).await?;
         self.host
-            .rest(WaitReason::Rest, Wanted::Action, UNCLEAR_REST)
+            .rest(Pause::Rest, Wanted::Action, UNCLEAR_REST)
             .await;
         let seconds = UNCLEAR_REST as f64;
         #[cfg(all(test, unix))]
