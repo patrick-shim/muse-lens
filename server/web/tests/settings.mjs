@@ -12,7 +12,7 @@ export class SettingsDesk {
   speed = {
     speed: 'fast',
     offers: [['slow', 140, 300], ['normal', 60, 500], ['fast', 30, 1000]].map(([speed, minutes_for_100_posts, posts_a_day]) => ({ speed, minutes_for_100_posts, posts_a_day })),
-    hours: { on: true, windows: [{ from: 600, to: 780 }, { from: 1020, to: 1320 }] },
+    hours: { on: true, windows: [{ from: 540, to: 780 }, { from: 1020, to: 1320 }], begin_later: [{ computer: computer(2, '').id, name: '작업 PC', opens_at: '2026-01-02T00:34:00Z' }] },
     used: [],
     counted: { posts: 182, lists: 14, most_posts: 260 },
   };
@@ -37,6 +37,7 @@ export class SettingsDesk {
       if (change.speed) this.speed.speed = change.speed;
       if (change.hours) Object.assign(this.speed.hours, change.hours);
       if (change.developing) this.speed.developing = change.developing === 'begin' ? { until: new Date(Date.now() + 72e5).toISOString(), posts_an_hour: 150 } : undefined;
+      if (change.begin_now) this.speed.hours.begin_later = [];
       if (change.count) this.speed.counted = { posts: 0, lists: 0, most_posts: 500, since: '2026-01-02T03:04:05Z' };
     } else if (path.endsWith('/photo-choice')) this.photos.choice = change.choice;
     else {

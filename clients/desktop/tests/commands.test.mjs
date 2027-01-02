@@ -43,6 +43,7 @@ const RIGHT = [
   { type: 'hours', on: true, windows },
   { type: 'day-limit', until: 'end' },
   { type: 'count-anew' },
+  { type: 'begin-now' },
   { type: 'schedule', names: ['demo_haru', 'demo_jiwoo'], every: 'month', take: ['demo_haru'] },
   { type: 'schedule', names: [], every: 'two_weeks' },
   { type: 'schedule', names: ['demo_haru'], every: 'week', set: 3 },

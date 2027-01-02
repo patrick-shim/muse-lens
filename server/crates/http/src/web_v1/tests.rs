@@ -306,7 +306,7 @@ impl LibraryOverview for Fake {
         })
     }
     async fn speed(&self, computer: Option<Uuid>) -> Result<SpeedState> {
-        let hours = HoursState::new(library::hours_of(computer), 0);
+        let hours = HoursState::new(library::hours_of(computer), library::MORNING);
         Ok(SpeedState::new(Speed::default(), hours, Logins::default()))
     }
     async fn change_speed(
@@ -315,7 +315,7 @@ impl LibraryOverview for Fake {
         actor: &str,
         _: Option<Uuid>,
     ) -> Result<SpeedState> {
-        let hours = change.hours_after(library::split_hours(), 0)?;
+        let hours = change.hours_after(library::split_hours(), 0, None)?;
         let speed = change.speed.unwrap_or_default();
         self.calls.lock().unwrap().push(match change.count {
             Some(_) => format!("{speed:?} anew {actor}"),

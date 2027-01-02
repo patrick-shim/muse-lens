@@ -34,7 +34,7 @@ muselens app files-seen
 muselens app folder
 muselens app gallery
 muselens app health
-muselens app hours --free-until= --keep --off --on --once --windows=
+muselens app hours --begin-now --free-until= --keep --off --on --once --windows=
 muselens app instagram --done
 muselens app language <language>=en|ko
 muselens app log-sending --keep-mb=10|20|50|100 --level=debug|info|warn|error <state>=on|off
@@ -139,7 +139,7 @@ muselens server gallery missing
 muselens server gallery save --replace --size=400|1600 <file>! <photo>!
 muselens server gallery show <photo>!
 muselens server health
-muselens server hours --free-until= --keep --off --on --once --windows=
+muselens server hours --begin-now= --free-until= --keep --off --on --once --windows=
 muselens server jobs
 muselens server jobs cancel --all-waiting --profile= --yes <jobs>
 muselens server jobs list --history --pages= --profile=

@@ -97,6 +97,7 @@ const COMMANDS: &[&str] = &[
     "hours --off",
     "hours --once",
     "hours --keep",
+    "hours --begin-now",
     "schedule",
     "schedule fixture --every month --take",
     "schedule fixture --set 2 --every week",

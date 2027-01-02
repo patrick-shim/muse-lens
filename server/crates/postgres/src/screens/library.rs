@@ -2,14 +2,16 @@
 use crate::archive::part_facts::WITHOUT_CAPTION;
 use crate::{
     base::reading::{archive_is_there, count, midnight},
-    collection::pace,
+    collection::{pace, rota::COMPUTERS},
     profiles::configurations::ConfigurationRepository,
 };
 use muselens_core::{
     Error, Result,
+    base::hours::Hours,
     contracts::web::{
-        CaptionCounts, ComputersNow, CountChange, Face, Faces, HoursState, PhotoChoice,
-        PhotoChoiceChange, PhotoChoiceState, PhotoSample, SlowdownChange, SpeedChange, SpeedState,
+        BeginsLater, CaptionCounts, ComputersNow, CountChange, Face, Faces, HoursState,
+        PhotoChoice, PhotoChoiceChange, PhotoChoiceState, PhotoSample, SlowdownChange, SpeedChange,
+        SpeedState,
     },
     photos::media::ByteIdentity,
     services::{
@@ -18,7 +20,7 @@ use muselens_core::{
     },
     setup::{configuration::OWNER_UNCERTAIN_THRESHOLD, configuration::ValidatedConfiguration},
 };
-use sqlx::{PgPool, Row};
+use sqlx::{PgConnection, PgPool, Row};
 use uuid::Uuid;
 
 /// A photo `m` with a copy `i` that the archive `$1` should hold, small enough to send.
@@ -104,6 +106,23 @@ fn state(configuration: &ValidatedConfiguration, line: f64) -> Result<PhotoChoic
     })
 }
 
+/// The connected computers that wait for nothing but their own beginning of the day.
+async fn begin_later(db: &mut PgConnection, hours: &Hours, now: i64) -> Result<Vec<BeginsLater>> {
+    let rows = sqlx::query(COMPUTERS).fetch_all(db).await;
+    let one = |row: sqlx::postgres::PgRow| {
+        let computer: Uuid = row.get("id");
+        let own = hours.clone().of(computer);
+        let opens_at = chrono::DateTime::from_timestamp(own.opens(now), 0)?.into();
+        own.can_begin(now).then(|| BeginsLater {
+            computer,
+            name: row.get("name"),
+            opens_at,
+        })
+    };
+    let rows = rows.map_err(crate::database_error)?;
+    Ok(rows.into_iter().filter_map(one).collect())
+}
+
 #[async_trait::async_trait]
 impl LibraryOverview for LibraryRepository {
     async fn computers(&self, asking: Uuid) -> Result<ComputersNow> {
@@ -166,7 +185,11 @@ impl LibraryOverview for LibraryRepository {
         let logins = pace::logins(&mut db, speed, hours.clone(), computer, now).await?;
         let until = logins.developing.as_ref();
         let hours = hours.while_developing(until.map(|state| state.until.utc().timestamp()));
-        Ok(SpeedState::new(speed, HoursState::new(hours, now), logins))
+        let mut told = HoursState::new(hours.clone(), now);
+        if computer.is_none() {
+            told.begin_later = begin_later(&mut db, &hours, now).await?;
+        }
+        Ok(SpeedState::new(speed, told, logins))
     }
 
     async fn change_speed(
@@ -188,8 +211,15 @@ impl LibraryOverview for LibraryRepository {
         let before = pace::hours(&mut *transaction).await?;
         let now = pace::clock(&mut *transaction).await?;
         // A repeated request finds its work done.
-        if let Some(hours) = change.hours_after(before, now)? {
+        if let Some(hours) = change.hours_after(before.clone(), now, computer)? {
             pace::save_hours(&mut *transaction, &hours, actor).await?;
+            let begun = hours
+                .early
+                .iter()
+                .find(|(id, at)| before.early.get(id) != Some(at));
+            if let Some((computer, _)) = begun {
+                tracing::info!(event="hours_begun_early",computer_id=%computer,stage="speed","The owner let a computer begin its day at once");
+            }
         }
         transaction.commit().await.map_err(crate::database_error)?;
         // Before the speed, as the apps look again when they see a faster one.

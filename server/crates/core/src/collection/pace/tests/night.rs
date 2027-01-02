@@ -6,7 +6,7 @@ use crate::contracts::web::{FreeChange, HoursChange, HoursState, SpeedChange, Sp
 fn stored_hours() -> [Hours; 4] {
     let hours = Hours {
         windows: vec![
-            Window { from: 480, to: 600 },
+            Window { from: 420, to: 600 },
             Window { from: 780, to: 900 },
             Window {
                 from: 1_080,
@@ -33,13 +33,13 @@ fn state(hours: Hours, now: i64) -> HoursState {
 #[test]
 fn the_night_is_closed_for_all_but_the_photos_of_the_open_post() {
     for hours in stored_hours() {
-        for now in [korea(0), korea(3), korea(9) - 1, korea(22), korea(24) - 1] {
+        for now in [korea(0), korea(3), korea(8) - 1, korea(22), korea(24) - 1] {
             let mut pace = with_hours(hours.clone().of(MAC));
             let opens = hours.clone().of(MAC).opens(now);
             let day = if now < korea(12) { 0 } else { 24 };
             // Who begins after the first window ended waits for the second one.
             let second = hours.windows.len() > 1 && opens == korea(day + 13);
-            assert!((korea(day + 9)..=korea(day + 11)).contains(&opens) || second);
+            assert!((korea(day + 8)..=korea(day + 10)).contains(&opens) || second);
             for wanted in [Wanted::Action, Wanted::List, Wanted::Nothing] {
                 let closed = ask(&mut pace, now, wanted, Report::default());
                 assert_eq!(reason(closed), Some((Limit, Some(opens))));
@@ -88,7 +88,7 @@ fn a_day_that_was_full_yesterday_is_not_what_the_night_is_told_as() {
     let mut pace = with_hours(Hours::off().by_day());
     pace.speed = Speed::Normal;
     // The first posts of yesterday leave the last 24 hours before this computer begins.
-    for hour in 9..13 {
+    for hour in 8..12 {
         looking::count(&mut pace.actions, korea(hour - 24), 125);
     }
     let now = korea(2);
@@ -108,7 +108,7 @@ fn a_day_that_is_full_beyond_the_beginning_is_told_as_the_night_until_morning() 
         assert!(wait.until.unwrap() >= korea(12));
         pace.told(wait, now)
     };
-    for now in [korea(-2), korea(3), korea(9) - 1] {
+    for now in [korea(-2), korea(3), korea(8) - 1] {
         assert_eq!(told(&pace, now).1, Some(Limited::Hours));
     }
     assert_eq!(told(&pace, korea(11)).1, Some(Limited::Day));
@@ -154,15 +154,16 @@ fn the_hours_are_told_as_they_count() {
     }
     let told = state(before.clone(), korea(23));
     let times: Vec<_> = told.windows.iter().map(|w| (w.from, w.to)).collect();
-    assert_eq!(times, [(540, 600), (780, 900), (1_080, 1_320)]);
-    assert_eq!(told.opens_at.unwrap().utc().timestamp(), korea(33));
+    assert_eq!(times, [(480, 600), (780, 900), (1_080, 1_320)]);
+    assert_eq!(told.opens_at.unwrap().utc().timestamp(), korea(32));
     let told = state(free, korea(12));
     assert_eq!(told.free_until.unwrap().utc().timestamp(), korea(48));
     assert_eq!((told.windows.len(), told.opens_at), (3, None));
 }
 #[test]
 fn a_change_from_before_is_taken_and_kept_to_the_day() {
-    let after = |change: SpeedChange, before: Hours, now| change.hours_after(before, now).unwrap();
+    let after =
+        |change: SpeedChange, before: Hours, now| change.hours_after(before, now, None).unwrap();
     let hours = |on, windows| SpeedChange {
         hours: Some(HoursChange { on, windows }),
         ..SpeedChange::default()
@@ -177,7 +178,7 @@ fn a_change_from_before_is_taken_and_kept_to_the_day() {
     for change in [hours(false, None), hours(true, Some(whole))] {
         let hours = after(change, split_hours().by_day(), now).unwrap();
         assert_eq!(hours, Hours::default().by_day());
-        assert_eq!(hours.opens(now), korea(33));
+        assert_eq!(hours.opens(now), korea(32));
     }
     // Stored before, and only turned on again.
     let [_, _, before, _] = stored_hours();
@@ -190,13 +191,13 @@ fn a_change_from_before_is_taken_and_kept_to_the_day() {
     // At night there is nothing that one more time could open.
     let split = split_hours().by_day();
     assert_eq!(after(free(FreeChange::Once), split.clone(), now), None);
-    assert_eq!(after(free(FreeChange::Once), split.clone(), korea(8)), None);
+    assert_eq!(after(free(FreeChange::Once), split.clone(), korea(7)), None);
     let once = after(free(FreeChange::Once), split.clone(), korea(14)).unwrap();
     assert_eq!(once.free_until, Some(korea(17)));
     assert_eq!(once.opens(korea(14)), korea(14));
     let until = chrono::DateTime::from_timestamp(korea(60), 0).unwrap();
     let long = after(free(FreeChange::Until(until.into())), split, now).unwrap();
-    assert_eq!(long.opens(now), korea(33));
+    assert_eq!(long.opens(now), korea(32));
     assert_eq!(long.opens(korea(38)), korea(38));
 }
 /// 713 posts of a list were known at a quarter of the pace, and the next one shows only after 63

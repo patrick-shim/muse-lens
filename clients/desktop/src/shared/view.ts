@@ -511,6 +511,8 @@ export type Command =
   | ({ type: 'hours' } & HoursChange)
   /** Sets the hours aside until they begin again, until a time, or no longer. */
   | { type: 'free'; until: 'once' | 'end' | number }
+  /** This computer begins its day now, and not at its own time. Today only, and never at night. */
+  | { type: 'begin-now' }
   /** Until this time the posts of 24 hours are not limited. */
   | { type: 'day-limit'; until: 'end' | number }
   /** The posts and lists of a day are counted from nothing again. Nothing else changes. */

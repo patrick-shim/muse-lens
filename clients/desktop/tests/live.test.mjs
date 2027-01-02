@@ -481,20 +481,20 @@ test('a faster choice looks again at a wait for a limit, and a slower one leaves
 });
 
 test('nothing says that photos come at night, and a rest is skipped only where that helps', () => {
-  const day = [{ from: 540, to: 1320 }];
+  const day = [{ from: 480, to: 1320 }];
   const split = [{ from: 600, to: 780 }, { from: 1020, to: 1320 }];
   // What an older command sends, and what the server makes of it.
   assert.deepEqual(byDay({ on: false, windows: split }), day);
   assert.deepEqual(byDay({ on: true, windows: [{ from: 0, to: 120 }, { from: 1320, to: 1440 }] }), day);
-  assert.deepEqual(byDay({ on: true, windows: [{ from: 480, to: 600 }, { from: 780, to: 900 }, { from: 1080, to: 1440 }] }), [{ from: 540, to: 600 }, { from: 780, to: 900 }, { from: 1080, to: 1320 }]);
-  assert.match(hoursNote({ on: false, windows: split }), /^09:00~22:00에만/);
-  assert.match(hoursNote({ on: true, windows: day, opens_at: '2026-01-31T00:37:00Z' }, true), /컴퓨터마다 09:00~11:00 사이의 정해진 때에 하루를 시작합니다\.$/);
-  // Nobody begins between 9 and 11 when the hours begin in the afternoon, unless they are set aside.
+  assert.deepEqual(byDay({ on: true, windows: [{ from: 420, to: 600 }, { from: 780, to: 900 }, { from: 1080, to: 1440 }] }), [{ from: 480, to: 600 }, { from: 780, to: 900 }, { from: 1080, to: 1320 }]);
+  assert.match(hoursNote({ on: false, windows: split }), /^08:00~22:00에만/);
+  assert.match(hoursNote({ on: true, windows: day, opens_at: '2026-01-31T00:37:00Z' }, true), /컴퓨터마다 08:00~10:00 사이의 정해진 때에 하루를 시작합니다\.$/);
+  // Nobody begins between 8 and 10 when the hours begin in the afternoon, unless they are set aside.
   const late = { on: true, windows: [{ from: 780, to: 1080 }] };
   assert.equal(hoursNote(late, true), '13:00~18:00에만 받습니다 (한국 시간).');
-  assert.match(hoursNote({ ...late, free_until: '2026-01-31T04:00:00Z' }, true), /컴퓨터마다 09:00~11:00/);
+  assert.match(hoursNote({ ...late, free_until: '2026-01-31T04:00:00Z' }, true), /컴퓨터마다 08:00~10:00/);
   const at = (time, zone = '+09:00') => Date.parse(`2026-01-31T${time}:00${zone}`);
-  for (const [time, helps] of [['00:00', false], ['08:59', false], ['10:30', false], ['11:00', true], ['14:00', true], ['21:59', true], ['22:00', false]]) {
+  for (const [time, helps] of [['00:00', false], ['07:59', false], ['09:30', false], ['10:00', true], ['14:00', true], ['21:59', true], ['22:00', false]]) {
     assert.equal(canSkipRest({ on: true, windows: split }, at(time)), helps, time);
     assert.equal(canSkipRest({ on: true, windows: split, zone: 'Europe/Berlin' }, at(time, '+01:00')), helps, time);
     assert.equal(canSkipRest({ on: true, windows: day }, at(time)), false);
@@ -539,7 +539,7 @@ test('the hours of rest say when it goes on, and collecting once ends the wait',
   assert.deepEqual([asked.at(-1), sent], [{ free: 'once' }, ['stop', 'resume']]);
   const until = writtenTime('2026-01-31T13:00');
   assert.equal(new Date(until).toISOString(), '2026-01-31T04:00:00.000Z');
-  assert.match(hoursNote({ on: true, windows, free_until: '2026-01-31T04:00:00Z' }), /1월 31일 13:00까지는 이 시간을 지키지 않고 09:00~22:00에 받습니다\.$/);
+  assert.match(hoursNote({ on: true, windows, free_until: '2026-01-31T04:00:00Z' }), /1월 31일 13:00까지는 이 시간을 지키지 않고 08:00~22:00에 받습니다\.$/);
   await backend.command({ type: 'day-limit', until });
   assert.deepEqual(asked.at(-1), { day: { until: '2026-01-31T04:00:00.000Z' } });
   await backend.command({ type: 'day-limit', until: 'end' });

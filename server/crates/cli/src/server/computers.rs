@@ -84,11 +84,11 @@ pub(super) enum Computers {
     },
 }
 
-fn rows(facts: &Value) -> &[Value] {
+pub(super) fn rows(facts: &Value) -> &[Value] {
     facts.as_array().map_or(&[], Vec::as_slice)
 }
 /// The one computer that `wanted` names.
-fn known<'a>(
+pub(super) fn known<'a>(
     computers: impl Iterator<Item = &'a Value>,
     wanted: &str,
 ) -> Result<&'a Value, Failure> {

@@ -206,7 +206,7 @@ fn answer(method: &str, route: &str, query: &str, headers: &HeaderMap) -> Respon
         (_, path) if path.starts_with("/web/v1/computers") => ok(computers()),
         (_, "/web/v1/speed") => ok(json!({"speed":"fast","used":[],
             "counted":{"posts":3,"lists":2,"most_posts":200,"since":"2026-01-02T03:04:05Z"},
-            "hours":{"on":true,"windows":[{"from":600,"to":780}]},
+            "hours":{"on":true,"windows":[{"from":600,"to":780}],"begin_later":[{"computer":ID,"name":"Mac","opens_at":"2026-01-02T03:04:05Z"}]},
             "offers":[{"speed":"fast","minutes_for_100_posts":30,"posts_a_day":1000}]})),
         (_, "/web/v1/rota") => ok(json!({"on":true,"since":"2026-01-02T03:04:05Z",
             "now":"2026-01-02T04:04:05Z","most":5,"profiles":40,"computers":[
@@ -431,6 +431,7 @@ const COMMANDS: &[&str] = &[
     "hours",
     "hours --windows 10-13,17:30-22 --keep",
     "hours --off --free-until 2026-01-31T13:00",
+    "hours --begin-now Mac",
     "photo-choice",
     "photo-choice any_trace --from 0.3",
     "archive status",

@@ -144,6 +144,21 @@ export interface AuditRecord {
   target_type: string;
 }
 
+/**
+ * Let one computer begin its day now, and not at its own time between 8 and 10 o'clock: today only.
+ * The night, chosen hours, every rest and every limit stay. Where it waits for one of those too,
+ * or has begun already, nothing changes.
+ */
+export type BeginChange = "here" | { computer: string };
+
+/** A computer that did not begin its day yet and may begin it now. */
+export interface BeginsLater {
+  computer: string;
+  name: string;
+  /** When it begins by itself. */
+  opens_at: string;
+}
+
 /** `POST /web/v1/jobs/{job_id}/cancel`: a computer works on it and is told to end it. */
 export interface CancelJob {
   request_id: string;
@@ -885,6 +900,13 @@ export interface HoursChange {
  * into it. A server up to 0.01.01 tells the choice as it is.
  */
 export interface HoursState {
+  /** The computers for which that holds, where nobody in particular asks. */
+  begin_later?: BeginsLater[];
+  /**
+   * Only while the computer that asks waits for nothing but its own beginning of the day, so
+   * that [`BeginChange::Here`] lets it begin now.
+   */
+  can_begin?: boolean;
   /** Until then the posts of 24 hours are not limited. Every other limit stays. */
   day_free_until?: string | null;
   /** Until then only the day counts, and not the windows. Left out where that is the same. */
@@ -1819,6 +1841,7 @@ export type Speed = "slow" | "fast" | "normal";
  * left out stays.
  */
 export interface SpeedChange {
+  begin_now?: BeginChange | null;
   count?: CountChange | null;
   day?: DayChange | null;
   developing?: DevelopingChange | null;

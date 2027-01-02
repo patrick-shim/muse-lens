@@ -2,8 +2,9 @@
 // photos are saved at all, and how fast is collected.
 import type { CaptionCounts, DayChange, HoursState, PhotoChoice, PhotoChoiceState, Speed, SpeedChange, SpeedState } from '../../../../../server/generated/web-v1';
 import { REFUSALS, TRIALS } from '../../../../../ui/src/words/situations';
+import { until } from '../../../../../ui/src/words/format';
 import { LOWEST } from '../../shared/line';
-import { onceNote, SPEEDS } from '../../shared/presentation';
+import { isNight, onceNote, SPEEDS } from '../../shared/presentation';
 import type { Command } from '../../shared/view';
 import { failedHere } from './directory';
 import { dayFull } from './day-full';
@@ -39,7 +40,7 @@ function sooner(before: HoursState, now: HoursState) {
   return earlier || chosen || freer;
 }
 
-type PaceCommand = Extract<Command, { type: 'speed' | 'day-limit' | 'count-anew' | 'hours' | 'free' }>;
+type PaceCommand = Extract<Command, { type: 'speed' | 'day-limit' | 'count-anew' | 'hours' | 'free' | 'begin-now' }>;
 
 export class Library {
   #counts: CaptionCounts | undefined;
@@ -199,6 +200,11 @@ export class Library {
     return this.#changeSpeed(change, say('The collecting hours'));
   }
 
+  /** This computer begins its day. */
+  beginNow() {
+    return this.#changeSpeed({ begin_now: 'here' }, say('The beginning of the day'));
+  }
+
   /** Why it was refused, in words for the owner, or nothing when it was done. */
   async #changeSpeed(change: SpeedChange, what: string): Promise<string | undefined> {
     // Another computer may have chosen since the last look, so it is sent in any case.
@@ -257,23 +263,36 @@ export class Library {
   }
 }
 
+/** Why this computer does not begin its day although the owner asked for it, or nothing. */
+async function begins(library: Library): Promise<string | undefined> {
+  const hours = library.speed?.hours;
+  if (hours && isNight(hours, Date.now())) return say('Nothing is collected from 22:00 to 08:00, to protect your account. Press it from 08:00 on, and it begins at once.');
+  const refused = await library.beginNow();
+  if (refused) return refused;
+  const opens = library.speed?.hours.opens_at;
+  if (!opens) return undefined;
+  return say('It waits for the collecting hours that you chose, and goes on at {when}. Change the hours to begin earlier.', { when: until(new Date(opens)) });
+}
+
 /** What the owner changes of the speed and its hours, and why not if the server refuses. */
 export async function changePace(library: Library, command: PaceCommand): Promise<string | undefined> {
-  const until = (time: number) => ({ until: new Date(time).toISOString() });
+  const timed = (time: number) => ({ until: new Date(time).toISOString() });
   switch (command.type) {
     case 'speed':
       return library.chooseSpeed(command.speed);
     case 'day-limit':
-      return library.chooseDay(command.until === 'end' ? 'end' : until(command.until));
+      return library.chooseDay(command.until === 'end' ? 'end' : timed(command.until));
     case 'count-anew':
       return library.countAnew();
     case 'hours':
       return library.chooseHours({ hours: { on: command.on, ...(command.windows ? { windows: command.windows } : {}) } });
+    case 'begin-now':
+      return begins(library);
     case 'free': {
       // Only the hours would be set aside. With a day that is full nothing comes of it.
       const day = command.until === 'once' && dayFull(library.speed);
       if (day) return onceNote(day, Date.parse(library.speed!.posts_from!));
-      return library.chooseHours({ free: (typeof command.until === 'number' ? until(command.until) : command.until) || 'end' });
+      return library.chooseHours({ free: (typeof command.until === 'number' ? timed(command.until) : command.until) || 'end' });
     }
   }
 }
