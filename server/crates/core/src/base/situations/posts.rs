@@ -15,6 +15,9 @@ news! {
         Ownership "ownership_unverified" Warn "The post is by somebody else";
         Membership "membership_unverified" Warn "Could not confirm that the post belongs to this profile";
         Unseen "membership_unavailable" Warn "Could not see whether the post belongs to this profile";
+        // The server says these itself, of a post that was opened again and taken completely.
+        NoPerson "no_person" Ok "No person was seen in the missing photos, so they were not saved";
+        NothingMore "nothing_more" Ok "The post has no more photos to save";
     }
 }
 
@@ -51,7 +54,10 @@ mod tests {
 
     #[test]
     fn every_reason_that_the_engine_can_give_has_words() {
-        for each in Skip::ALL {
+        for each in Skip::ALL
+            .iter()
+            .filter(|each| !matches!(each, Skip::NoPerson | Skip::NothingMore))
+        {
             serde_json::from_value::<PostDeferRequestReason>(each.name().into()).unwrap();
         }
         assert_eq!(skip("of_a_newer_server"), "읽지 못했습니다");

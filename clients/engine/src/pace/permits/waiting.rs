@@ -13,6 +13,14 @@ pub(super) fn is_stopped(answer: &PaceAnswer) -> bool {
         .as_ref()
         .is_some_and(|wait| wait.reason == WaitReason::Stopped)
 }
+/// The wait for a post was sat out and no post came of it. This computer did nothing meanwhile, so
+/// another one had it.
+fn is_over(told: Option<(WaitReason, Wanted, Instant)>) -> bool {
+    told.is_some_and(|(reason, wants, end)| {
+        (reason, wants) == (WaitReason::Limit, Wanted::Action)
+            && end <= Instant::now() + Duration::from_secs(1)
+    })
+}
 
 impl Pace {
     pub(super) async fn sit_out(
@@ -36,12 +44,26 @@ impl Pace {
             return Err(self.leave(&mut stored, &login, hold)?);
         }
         let seconds = hold.seconds.unwrap_or(0).max(1);
-        if self.is_new(hold.reason, seconds) {
-            let usual = wants == Wanted::Action && hold.reason == WaitReason::Limit;
-            if !usual || seconds > BETWEEN_POSTS {
-                self.host.tell(News::Rests, &hold.notice(), false).await?;
+        let before = *locked(&self.told);
+        if self.is_new(hold.reason, wants, seconds) {
+            let usual = wants == Wanted::Action
+                && hold.reason == WaitReason::Limit
+                && seconds <= BETWEEN_POSTS;
+            let turn = usual && is_over(before);
+            let notice = match turn {
+                true => format!(
+                    "Shared pace: another computer had the post, so this one waits for its turn; asking again in {seconds} seconds."
+                ),
+                false => hold.notice(),
+            };
+            if turn || !usual {
+                self.host.tell(News::Rests, &notice, false).await?;
             }
-            self.host.rest(hold.reason, wants, seconds).await;
+            let shown = match turn {
+                true => Pause::Turn,
+                false => hold.reason.into(),
+            };
+            self.host.rest(shown, wants, seconds).await;
         }
         let time = seconds as f64;
         #[cfg(all(test, unix))]
@@ -63,10 +85,10 @@ impl Pace {
         }
     }
     /// A wait that is asked about again is told only once.
-    fn is_new(&self, reason: WaitReason, seconds: u64) -> bool {
+    fn is_new(&self, reason: WaitReason, wants: Wanted, seconds: u64) -> bool {
         let end = Instant::now() + Duration::from_secs(seconds);
-        let told = locked(&self.told).replace((reason, end));
-        told.is_none_or(|(before, at)| {
+        let told = locked(&self.told).replace((reason, wants, end));
+        told.is_none_or(|(before, _, at)| {
             before != reason
                 || end
                     .saturating_duration_since(at)

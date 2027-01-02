@@ -24,7 +24,7 @@ pub(crate) trait Host: Send + Sync {
     /// Whether the app wants to be replaced.
     fn updates(&self) -> bool;
     /// The screen counts this wait down.
-    fn rest(&self, reason: WaitReason, wants: Wanted, seconds: u64) -> BoxFuture<'_, ()>;
+    fn rest(&self, reason: Pause, wants: Wanted, seconds: u64) -> BoxFuture<'_, ()>;
 }
 /// Totals since the app was opened. A new `session` starts them again.
 #[derive(Clone, Deserialize)]
@@ -131,8 +131,8 @@ impl Host for NativePipe {
     fn updates(&self) -> bool {
         self.app_waits()
     }
-    fn rest(&self, reason: WaitReason, wants: Wanted, seconds: u64) -> BoxFuture<'_, ()> {
+    fn rest(&self, reason: Pause, wants: Wanted, seconds: u64) -> BoxFuture<'_, ()> {
         let list = wants == Wanted::List;
-        Box::pin(self.show_pause(reason.into(), list, Duration::from_secs(seconds)))
+        Box::pin(self.show_pause(reason, list, Duration::from_secs(seconds)))
     }
 }

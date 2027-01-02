@@ -427,6 +427,7 @@ test('posts that were skipped are shown with the reason and asked for again', as
   const posts = skipped.getByRole('listitem');
   assert.match(await posts.nth(1).textContent(), /지워졌거나 볼 수 없는 포스트입니다.*다시 받기를 누르면 받습니다/);
   assert.match(await posts.nth(2).textContent(), /사진 3장이 NAS에 없습니다/);
+  assert.match(await posts.nth(5).textContent(), /사람이 없어 저장하지 않은 사진입니다/);
   assert.deepEqual(await smallTargets(page), []);
   await skipped.getByRole('button', { name: '더 보기 (50 / 60)' }).click();
   await posts.nth(59).waitFor();

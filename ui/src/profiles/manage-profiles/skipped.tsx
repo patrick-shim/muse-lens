@@ -9,10 +9,12 @@ import { isProblem } from '../requests';
 import { nextTry, requestProblem, skipped } from '../../words/words';
 import { say } from '../../words/say';
 
+/** What the last look at the missing photos showed. */
+const EXPLAINED = ['no_person', 'nothing_more'];
 /** Only what does not come again by itself is worth a request. */
 const canBeAsked = ({ next }: SkippedPost) => next === 'later' || next === 'on_request';
 const why = ({ missing_photos, reason }: SkippedPost) =>
-  missing_photos > 0 ? say('{count} photo is not on the NAS|{count} photos are not on the NAS', { count: count(missing_photos) }) : skipped(reason ?? '');
+  missing_photos > 0 && !EXPLAINED.includes(reason ?? '') ? say('{count} photo is not on the NAS|{count} photos are not on the NAS', { count: count(missing_photos) }) : skipped(reason ?? '');
 
 export function Skipped({ profile, requests }: { profile: number; requests: ProfileRequests }) {
   const [list, setList] = useState<SkippedPage>();

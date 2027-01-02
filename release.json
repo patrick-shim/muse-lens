@@ -2,42 +2,46 @@
   "name": "MuseLens",
   "repository": "patrick-shim/muse-lens",
   "branch": "main",
-  "stage": "0.01.11",
+  "stage": "0.01.12",
   "client": {
-    "version": "0.01.11",
-    "build": 262,
+    "version": "0.01.12",
+    "build": 263,
     "contract": {
       "number": 2,
       "accepts_from": 2
     },
     "asks_below": 164,
     "notes": [
-      "\"지금 시작\"을 누르면 시작 시각을 기다리지 않고 바로 받습니다. 일시정지한 컴퓨터에서도 됩니다.",
-      "받는 시간을 오전 8시부터로 정할 수 있고, 하루는 8시에서 10시 사이에 스스로 시작합니다.",
-      "밤 10시부터 아침 8시까지는 눌러도 시작하지 않고, 까닭을 알려 줍니다."
+      "밤사이 올라온 포스트만 있는 프로필이 반나절 늦게 받아지던 것을 고쳤습니다.",
+      "다시 봤지만 사람이 없어 저장하지 않은 사진은 그 까닭을 보여 줍니다.",
+      "여러 컴퓨터가 함께 받을 때 포스트를 번갈아 받습니다.",
+      "다른 컴퓨터 차례를 기다릴 때 그 까닭과 이어질 시각을 화면, 명령, 로그에 보여 줍니다."
     ],
     "notes_en": [
-      "\"Start now\" begins collecting at once instead of waiting for the time of the computer, also when it is paused.",
-      "The hours can be chosen from 08:00, and the day begins by itself between 08:00 and 10:00.",
-      "Between 22:00 and 08:00 a press does not begin, and the app says why."
+      "A profile whose only new posts came during the night is no longer collected half a day late.",
+      "Photos that were looked at again and not saved because nobody is in them now say so.",
+      "Several computers that collect together have the posts in turn.",
+      "While a computer waits for the turn of another one, the window, the command and the log say so and when it goes on."
     ]
   },
   "server": {
-    "version": "0.01.11",
-    "build": 262,
+    "version": "0.01.12",
+    "build": 263,
     "contract": {
       "number": 2,
       "accepts_from": 2
     },
     "notes": [
-      "\"지금 시작\"을 누르면 시작 시각을 기다리지 않고 바로 받습니다. 일시정지한 컴퓨터에서도 됩니다.",
-      "받는 시간을 오전 8시부터로 정할 수 있고, 하루는 8시에서 10시 사이에 스스로 시작합니다.",
-      "밤 10시부터 아침 8시까지는 눌러도 시작하지 않고, 까닭을 알려 줍니다."
+      "밤사이 올라온 포스트만 있는 프로필이 반나절 늦게 받아지던 것을 고쳤습니다.",
+      "다시 봤지만 사람이 없어 저장하지 않은 사진은 그 까닭을 보여 줍니다.",
+      "여러 컴퓨터가 함께 받을 때 포스트를 번갈아 받습니다.",
+      "다른 컴퓨터 차례를 기다릴 때 그 까닭과 이어질 시각을 화면, 명령, 로그에 보여 줍니다."
     ],
     "notes_en": [
-      "\"Start now\" begins collecting at once instead of waiting for the time of the computer, also when it is paused.",
-      "The hours can be chosen from 08:00, and the day begins by itself between 08:00 and 10:00.",
-      "Between 22:00 and 08:00 a press does not begin, and the app says why."
+      "A profile whose only new posts came during the night is no longer collected half a day late.",
+      "Photos that were looked at again and not saved because nobody is in them now say so.",
+      "Several computers that collect together have the posts in turn.",
+      "While a computer waits for the turn of another one, the window, the command and the log say so and when it goes on."
     ]
   },
   "database": {

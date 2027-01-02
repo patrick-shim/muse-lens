@@ -191,6 +191,9 @@ fn work(view: &Value) -> Check {
     if let Some(why) = show::situation(&run["situation"]) {
         let _ = write!(words, ". {why}");
     }
+    if let Some(pause) = watch::pause(run) {
+        let _ = write!(words, ". {pause}");
+    }
     if run["until"].is_number() {
         words += &say!(" Until: {time}", time = watch::ends(&run["until"]));
     }

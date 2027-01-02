@@ -5,7 +5,7 @@ import type { Catalog, Request, Result, TraceInput } from '../base/protocol';
 import type { Programs } from '../base/system';
 
 export const photoSteps = ['downloading', 'comparing', 'person', 'sending', 'sent', 'kept', 'no_person'] as const;
-export const pauseReasons = ['step', 'limit', 'rest', 'slow_down'] as const;
+export const pauseReasons = ['step', 'limit', 'turn', 'rest', 'slow_down'] as const;
 /** What happens to one photo right now. */
 export interface PhotoNews {
   post: string;

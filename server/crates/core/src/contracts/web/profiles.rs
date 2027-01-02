@@ -138,7 +138,8 @@ pub struct SkippedPost {
     pub url: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub published_at: Option<Timestamp>,
-    /// Why the last try failed, such as `download_failed`.
+    /// Why the last try failed, such as `download_failed`, or `no_person` when it did not and the
+    /// missing photos showed nobody, or `nothing_more` when the post has none for them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     /// Saved photos of a finished post that are not on the NAS any more. 0: a skipped post.

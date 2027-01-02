@@ -210,6 +210,13 @@ async fn answer(request: Value, state: &str, stream: &mut (impl AsyncWriteExt + 
             }
             say(json!({"ok":true,"view":view})).await;
         }
+        "view" if state == "turn" => {
+            let mut view = view("working");
+            view["run"]["step"] = json!("open");
+            view["run"]["pause"] =
+                json!({"situation":"pace","turn":true,"from":1,"until":4_000_000_000_000_i64});
+            say(json!({"ok":true,"view":view})).await;
+        }
         "view" => say(json!({"ok":true,"view":view(state)})).await,
         "watch" => {
             say(json!({"ok":true,"view":view("working")})).await;
@@ -566,6 +573,17 @@ async fn a_report_is_made_without_the_app_and_says_when_it_cannot_be_kept() {
         told.contains("not_written") && told.contains("app_failed"),
         "{told}"
     );
+}
+
+/// It said that it opened a post for as long as it waited.
+#[tokio::test]
+async fn the_status_tells_a_wait_between_two_posts() {
+    let app = App::new("turn");
+    for command in ["status", "report"] {
+        let (_, text) = app.run(false, command).await;
+        assert!(text.contains("다른 컴퓨터 차례를 기다리는 중"), "{text}");
+        assert!(!text.contains("포스트를 열어"), "{text}");
+    }
 }
 
 #[tokio::test]
