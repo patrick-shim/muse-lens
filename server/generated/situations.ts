@@ -1439,6 +1439,7 @@ export const SKIPS: Record<string, string> = {
   "membership_unverified": "Could not confirm that the post belongs to this profile",
   "navigation_failed": "The post did not open",
   "no_person": "No person was seen in the missing photos, so they were not saved",
+  "nothing_more": "The post has no more photos to save",
   "ownership_unverified": "The post is by somebody else",
   "publication_unavailable": "The post was deleted or cannot be seen"
 };

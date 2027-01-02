@@ -309,7 +309,11 @@ pub(super) async fn a_photo_stored_twice_stays_thrown_away(nas: &mut Nas) {
     assert_eq!(nas.seal(&job, &[1, 3, 4], &[2]).await.0, StatusCode::OK);
     nas.end(&job).await;
     assert_eq!(nas.library().await, before);
-    assert_eq!(nas.listed(CODE).await["next"], json!("on_request"));
+    let post = nas.listed(CODE).await;
+    assert_eq!(
+        (&post["next"], &post["reason"]),
+        (&json!("on_request"), &json!("nothing_more"))
+    );
     for _ in 0..2 {
         let opened = nas.in_vain().await;
         assert!(!opened.iter().any(|code| code == CODE), "{opened:?}");

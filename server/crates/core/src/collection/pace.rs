@@ -15,6 +15,7 @@ mod shown;
 mod slices;
 mod stages;
 mod together;
+mod turns;
 
 use crate::{
     Error, Result,
@@ -346,6 +347,14 @@ impl LoginPace {
             self.take(now, report);
         }
         let mut allowance = self.look(now, wanted, gentler);
+        if allowance.granted
+            && wanted == Wanted::Action
+            && self.limits(gentler, now).spread
+            && let Some(wait) = self.gives_way(now)
+        {
+            allowance.granted = false;
+            allowance.wait = Some(wait);
+        }
         if allowance.granted {
             if self.work_started_at.is_none() {
                 self.work_started_at = Some(now);

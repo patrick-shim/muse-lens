@@ -802,6 +802,10 @@ from the next action on, also while one collects.
 - Posts come evenly, so that an hour is not used up in its first minutes and then waited out. After
   a pause, and after posts with many photos, up to five may follow each other at once, or
   what the slow factor leaves of the five. All computers together share this time between two posts.
+- **In turn.** Computers that wait for the same post have it in turn: the server keeps it up to ten
+  seconds for the one whose last post is the longest ago, and the others come after it. No limit
+  changes, and nothing is opened sooner. Without it the computer with the quickest way to the
+  server had one post after the other.
 - **The long rest.** By decision of the owner, a computer rests for one to two hours after 50 posts.
   They are added up over the profiles, so a few with little new are collected one after the other,
   and only then it rests. The rest is between 65 and 120 minutes long, another length each time, from

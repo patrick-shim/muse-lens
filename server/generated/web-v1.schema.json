@@ -6195,7 +6195,7 @@
           ]
         },
         "reason": {
-          "description": "Why the last try failed, such as `download_failed`, or `no_person` when it did not and the\nmissing photos showed nobody.",
+          "description": "Why the last try failed, such as `download_failed`, or `no_person` when it did not and the\nmissing photos showed nobody, or `nothing_more` when the post has none for them.",
           "type": [
             "string",
             "null"

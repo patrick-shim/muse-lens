@@ -1799,7 +1799,7 @@ export interface SkippedPost {
   published_at?: string | null;
   /**
    * Why the last try failed, such as `download_failed`, or `no_person` when it did not and the
-   * missing photos showed nobody.
+   * missing photos showed nobody, or `nothing_more` when the post has none for them.
    */
   reason?: string | null;
   /** Tries in vain since the loss, or since the owner asked last. */

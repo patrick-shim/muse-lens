@@ -267,7 +267,7 @@ ones with a missing photo or one that the owner chose or wants larger. Pass `nex
 at `/web/v1/profiles/{id}/skipped`.
 
 - `reason` is that of the last skip, or `no_person` when a finished post was opened again and its
-  missing photos showed nobody, `missing_photos` the number of known photos that are not
+  missing photos showed nobody, or `nothing_more` when the post had none for them: its owner had removed them, or they are saved as another photo of the post, `missing_photos` the number of known photos that are not
   on the NAS or wanted larger, and `tries` how often the post was opened in vain since the photo was lost or
   the owner asked again. A run that only inherits a skip is no try.
 - `next` says when the post is opened again:
